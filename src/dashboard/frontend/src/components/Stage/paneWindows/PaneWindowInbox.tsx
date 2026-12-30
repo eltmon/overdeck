@@ -21,7 +21,7 @@ import { restoreAdoptedViewState } from '../../explorer/code/view-state-registry
 import { openCodePane } from '../../explorer/openCodePane'
 import { setPendingPreviewScroll } from '../../explorer/code/preview-scroll'
 import { DeckNavigationContext, type DeckNavigation } from '../../frame/deck/deckNavigation'
-import { openIssueTabIn, useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import { openIssueTabIn } from '../../frame/deck/useIssueSessionActions'
 import { openPath } from '../../home/advanced/homeLinks'
 import { openConversationBeside, showConversation } from '../openConversationInDeck'
 import type { OpenBesideInput } from '../StageDeckContext'
@@ -173,10 +173,6 @@ export function applyPaneWindowMessage(
     case 'open-path':
       if (!isDashboardPath(message.path)) return
       openPath(message.path)
-      raise()
-      return
-    case 'plan-dialog':
-      useDeckDialogs.getState().setPlanDialogIssue(message.issue)
       raise()
       return
     case 'issue-drawer':

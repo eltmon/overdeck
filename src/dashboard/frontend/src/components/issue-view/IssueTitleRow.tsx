@@ -33,9 +33,11 @@ export interface IssueTitleRowProps {
   actions: ReactNode;
   /** After the actions: the tracker link, and the drawer's close button. */
   trailing?: ReactNode;
+  /** Under the title: why the last start failed. */
+  notice?: ReactNode;
 }
 
-export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing }: IssueTitleRowProps) {
+export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStatus, heading: Heading = 'h2', leading, actions, trailing, notice }: IssueTitleRowProps) {
   return (
     <div data-component="issue-title-row" className="@container pl-[20px] pr-[16px] pt-[8px]">
       <div data-row="meta" className="flex min-h-[30px] flex-wrap items-center gap-x-[10px] gap-y-[4px]">
@@ -51,6 +53,7 @@ export function IssueTitleRow({ issueId, title, titleStatus, agents, trackerStat
       <Heading title={title ?? undefined} className="mb-[6px] mt-[4px] line-clamp-2 break-words font-display text-[15px] font-semibold leading-[1.3] tracking-[-0.012em] text-foreground">
         <IssueHeaderTitle issueId={issueId} title={title} status={titleStatus} />
       </Heading>
+      {notice}
     </div>
   );
 }

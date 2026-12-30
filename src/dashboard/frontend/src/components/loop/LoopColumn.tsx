@@ -42,7 +42,7 @@ export function LoopColumn({
         </h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="@container/loop-col min-h-0 flex-1 overflow-y-auto">{children}</div>
     </section>
   );
 }

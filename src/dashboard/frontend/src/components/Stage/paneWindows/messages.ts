@@ -1,6 +1,5 @@
 /** The cross-window protocol of pane windows (PAN-6387). */
 import type { PaneSpec, PaneType, WorkspacePane } from '../../../lib/panesStore'
-import type { Issue } from '../../../types'
 import type { ViewMode } from '../../chat/useNeedsTerminalAutoSwitch'
 import type { OpenDockInput } from '../../dock/workDockStore'
 import type { OpenBesideInput } from '../StageDeckContext'
@@ -48,7 +47,6 @@ export type PaneWindowMessage =
   // The dashboard owns the issue drawer; a pane window has none.
   | ({ kind: 'issue-drawer'; issueId: string } & Addressed)
   | ({ kind: 'open-path'; path: string } & Addressed)
-  | ({ kind: 'plan-dialog'; issue: Issue } & Addressed)
   | ({ kind: 'xbrief'; issueId: string } & Addressed)
   | ({ kind: 'needs-you'; key: string } & Addressed)
   // Return to dashboard from a window restored from its URL: adopt the tab and confirm with `adopted`.

@@ -7,7 +7,7 @@
  * `queued`, a scheduled merge, with the countdown of a car (PAN-7368). There
  * is no action on `checks-pending` (the door refuses red or pending checks),
  * `flagged` (D1: a flagged strike stops), `merging` or `blocked`.
- * Merging while the bot review runs asks first.
+ * Merge and Retry always ask first (PAN-8025).
  */
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
@@ -20,7 +20,7 @@ import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
 import { BlockerList } from './BlockerList';
 import { CarStatusPill, Pill, ROW_BORDER, type Tone } from './CarStatusPill';
 import { MergeStepTracker } from './MergeStepTracker';
-import { STRIKE_PILL, STRIKE_REVIEW_CONFIRM, mergingPill, strikeLaneHeading, strikeMergeConfirm } from './trainCopy';
+import { STRIKE_PILL, STRIKE_REVIEW_CONFIRM, mergingPill, retryCarConfirm, strikeLaneHeading, strikeMergeConfirm } from './trainCopy';
 import { deleteJson, useInvalidateBoard, type LiveMergeRun } from './useMergeTrainBoard';
 
 export const STRIKE_TONE: Record<StrikeState, Tone> = {
@@ -64,6 +64,10 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
   const onMerge = async () => {
     const copy = strike.state === 'reviewing' ? STRIKE_REVIEW_CONFIRM : strikeMergeConfirm(strike.issueId, strike.prNumber);
     if (await confirm(copy)) merge.mutate();
+  };
+
+  const onRetry = async () => {
+    if (await confirm(retryCarConfirm(strike.issueId))) merge.mutate();
   };
 
   const scheduled = strike.state === 'queued' && !!strike.mergeAt;
@@ -111,7 +115,7 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
           </button>
         )}
         {canRetry && (
-          <button type="button" className={ACTION_CLASS} disabled={merge.isPending} onClick={() => merge.mutate()} data-testid={`strike-retry-${strike.issueId}`}>
+          <button type="button" className={ACTION_CLASS} disabled={merge.isPending} onClick={() => void onRetry()} data-testid={`strike-retry-${strike.issueId}`}>
             {merge.isPending ? 'Retrying…' : 'Retry'}
           </button>
         )}

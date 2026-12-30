@@ -38,6 +38,8 @@ export interface SimpleIssueDerivation {
   /** Nobody started it, or its plan is ready: a start is the next move unless something holds it back. */
   startable: boolean;
   hold: StartHold | null;
+  /** A plan is written: a start starts the work instead of asking how to plan. */
+  planned: boolean;
 }
 
 function formatDuration(mins: number): string {
@@ -176,6 +178,11 @@ export function isPlanReadyToStart(
   return isBareTurnEnd(pendingInputAgent);
 }
 
+/** PAN-8025: a plan is written, so a start starts the work. A plan can be on its branch only, or its work never began. */
+export function isPlanned(issue: Issue | undefined, derived: DerivedIssueState | undefined): boolean {
+  return issue?.hasPlan === true || derived?.state === 'planned' || derived?.attention === 'work-not-started';
+}
+
 /** What the open page knows beyond the read model: `useStartIssue` and `useStartHold`. */
 export interface PageStart {
   pending: boolean;
@@ -234,7 +241,8 @@ export function deriveSimpleIssue(
   const recorded = recordedStartFailure(derived);
   const pending = page ? page.pending : derived?.start?.phase === 'preparing';
   const problem = page ? page.problem : recorded && startProblem(recorded.raw);
-  const step = derived?.start?.step ?? (issue.hasPlan === true || derived?.state === 'planned' ? 'work' : 'plan');
+  const planned = isPlanned(issue, derived);
+  const step = derived?.start?.step ?? (planned ? 'work' : 'plan');
   const start = workAgentExists ? undefined
     : pending ? { phase: 'preparing' as const, step }
       : problem && (planReadyToStart || pipelineState !== 'planning_active') ? { phase: 'failed' as const, step, problem } : undefined;
@@ -259,6 +267,7 @@ export function deriveSimpleIssue(
       noAgent: agents.length === 0,
       start,
       hold: hold ?? undefined,
+      planned,
     }),
     primaryAgent,
     pendingInputAgent,
@@ -272,6 +281,7 @@ export function deriveSimpleIssue(
     activityAt: lastAgentActivity ?? null,
     startable,
     hold,
+    planned,
   };
 }
 

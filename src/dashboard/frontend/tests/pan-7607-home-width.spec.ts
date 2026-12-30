@@ -206,7 +206,7 @@ async function openSheet(page: Page, mode: Mode): Promise<void> {
   }
   await expect(page.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
   if (mode === 'advanced') {
-    for (const name of ['Recover', 'Tell it to fix them', 'Resume', 'Start work', 'Start planning']) {
+    for (const name of ['Recover', 'Tell it to fix them', 'Resume', 'Start work', 'Plan and start…']) {
       await expect(main.getByRole('button', { name, exact: true }).first(), name).toBeVisible();
     }
     await expect(page.getByTestId('home-memory-activity-row')).toBeVisible();

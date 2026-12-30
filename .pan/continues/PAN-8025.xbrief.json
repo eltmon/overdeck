@@ -1,0 +1,154 @@
+{
+  "version": "1",
+  "issueId": "PAN-8025",
+  "created": "2026-12-29T22:10:12.327Z",
+  "updated": "2026-12-29T23:53:00.995Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T23:34Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-29T23:34:40.773Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-29T23:53Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-29T23:53:00.994Z"
+    }
+  ],
+  "items": {
+    "one-start": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T22:10:12.327Z",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "one-start.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "one-start.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "one-start.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "one-start.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "one-start.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:23:00.641Z"
+    },
+    "start-everywhere": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T22:23:01.840Z",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "start-everywhere.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "start-everywhere.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "start-everywhere.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "start-everywhere.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "start-everywhere.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:33:43.880Z"
+    },
+    "merge-question": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T22:33:44.732Z",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "merge-question.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "merge-question.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "merge-question.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "merge-question.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "merge-question.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T22:40:52.220Z"
+    },
+    "browser-check": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T22:40:52.928Z",
+      "doneAt": "2026-12-29T23:06:19.261Z"
+    },
+    "browser-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:19.261Z"
+    },
+    "browser-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:19.261Z"
+    },
+    "browser-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:06:19.261Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8025",
+      "claimedAt": "2026-12-29T23:06:20.315Z",
+      "doneAt": "2026-12-29T23:07:29.381Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:07:29.381Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:07:29.381Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T23:07:29.381Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T23:34:40Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8025\n\nPull request: https://github.com/eltmon/overdeck/pull/8052 (head `c27ec332`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162884923888/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52635350647/job/162884923888  \n```\n-action id=__330c7a65-8d77-43d8-a587-7f2c52b4eee8.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f864631e-1c23-4c64-ba1f-6e8f6bee8e34' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2444) (node)\nTerminate orphan process: pid (2457) (overdeck-spawn-helper)\nTerminate orphan process: pid (2577) (node)\nTerminate orphan process: pid (3184) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-29T23:53:00Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8025\n\nPull request: https://github.com/eltmon/overdeck/pull/8052 (head `01774bbf`)\n\nSource: check_run:bare-host-linux\n\n## Failing checks (1)\n\n### bare-host-linux\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/162899935171/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52639902678/job/162899935171  \n```\npan up:  FAIL rc=n/a healthy=false forbidden-tool lines=0\n  idle:    FAIL booted=false stayedUp=false rule=pid-net value=n/a budget=50\n           PIDs: baseline=n/a (min n/a) idle=n/a (min n/a) net=n/a (n/a/s)\n  ENOENT:  FAIL repeats=0\n  result:  /home/runner/work/_temp/bare-host/result.json\n##[error]Process completed with exit code 2.\n##[group]Run actions/upload-artifact@v4\nwith:\n  name: bare-host-linux-logs\n  path: /home/runner/work/_temp/bare-host/result.json\n/home/runner/work/_temp/bare-host/*.log\n\n  if-no-files-found: warn\n  compression-level: 6\n  overwrite: false\n  include-hidden-files: false\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\n(node:13954) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.\n(Use `node --trace-deprecation ...` to show where the warning was created)\nWith the provided path, there will be 3 files uploaded\nArtifact name is valid!\nRoot directory input is valid!\nBeginning upload of artifact content to blob storage\n(node:13954) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\nUploaded bytes 1424\nFinished uploading artifact content to blob storage!\nSHA256 digest of uploaded artifact zip is e6451299aab55a8bc5d790aefc7a352a5ebfa288fc314e71cce3be8e92d1075e\nFinalizing artifact upload\nArtifact bare-host-linux-logs.zip successfully finalized. Artifact ID 18194644210\nArtifact bare-host-linux-logs has been successfully uploaded! Final size is 1424 bytes. Artifact ID is 18194644210\nArtifact download URL: https://github.com/eltmon/overdeck/actions/runs/52639902678/artifacts/18194644210\nPost job cleanup.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/9379506e-c8b2-4b94-a5fd-e2a962bb6e01' before making global git config changes\nAdding reposi\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

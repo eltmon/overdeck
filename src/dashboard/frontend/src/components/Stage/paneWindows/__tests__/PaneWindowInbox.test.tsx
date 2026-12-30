@@ -8,12 +8,10 @@ import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
 import type { NeedsYouItem } from '../../../../lib/selectors/needsYou'
 import type { PendingInputSubject } from '../../../../lib/store'
 import { useDashboardStore } from '../../../../lib/store'
-import type { Issue } from '../../../../types'
 import { useDeckLayoutStore } from '../../../../lib/deckLayoutStore'
 import { collectLeafIds, presetLayout } from '../../../../lib/paneLayout'
 import { takePendingPreviewScroll } from '../../../explorer/code/preview-scroll'
 import { TestDeckNavigationProvider, type DeckNavigation, type DeckNavigationCall } from '../../../frame/deck/deckNavigation'
-import { useDeckDialogs } from '../../../frame/deck/useIssueSessionActions'
 import { setPaneWindowLinkForTests } from '../link'
 import {
   applyPaneWindowMessage,
@@ -291,7 +289,6 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/')
     useCommandDeckSelection.setState({ selectedConversation: null, selectedFeature: null })
-    useDeckDialogs.setState({ planDialogIssue: null })
     useDashboardStore.setState({ xbriefViewerIssueId: null })
   })
 
@@ -359,12 +356,6 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
     focus.mockRestore()
   })
 
-  it('plan-dialog sets the plan dialog issue', () => {
-    const issue = { id: 'PAN-3', identifier: 'PAN-3' } as unknown as Issue
-    applyPaneWindowMessage({ kind: 'plan-dialog', ...addr, issue }, vi.fn(), deps().value)
-    expect(useDeckDialogs.getState().planDialogIssue).toEqual(issue)
-  })
-
   it('issue-drawer opens the drawer and leaves the deck tabs alone', () => {
     const d = deps()
     const before = deckPanes()
@@ -418,7 +409,6 @@ describe('applyPaneWindowMessage dashboard actions (PAN-6404)', () => {
       { kind: 'select-feature', ...addr, issueId: 'PAN-1' },
       { kind: 'issue-drawer', ...addr, issueId: 'PAN-1' },
       { kind: 'open-path', ...addr, path: '/agents' },
-      { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as unknown as Issue },
       { kind: 'xbrief', ...addr, issueId: 'PAN-1' },
       { kind: 'needs-you', ...addr, key: 'unknown' },
     ] as const

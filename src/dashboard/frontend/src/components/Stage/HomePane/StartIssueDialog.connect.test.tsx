@@ -1,6 +1,7 @@
 /** PAN-6887: connecting a prefix-only project to GitHub Issues from the dialog. */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { DialogProvider } from '../../DialogProvider'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectIssueTrackerView } from '@overdeck/contracts'
 import { useDashboardStore } from '../../../lib/store'
@@ -28,7 +29,7 @@ beforeEach(async () => {
   })
   useDashboardStore.setState({ issuesRaw: [], agentsById: {}, derivedIssueStateByIssueId: {} })
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  render(<QueryClientProvider client={client}><StartIssueDialog project={PROJECT} features={[]} onClose={vi.fn()} /></QueryClientProvider>)
+  render(<QueryClientProvider client={client}><DialogProvider><StartIssueDialog project={PROJECT} features={[]} onClose={vi.fn()} /></DialogProvider></QueryClientProvider>)
   await screen.findByText(/No tracker is connected to DFAI\./)
 })
 

@@ -26,7 +26,7 @@ import type { RowAction } from '../backlog/list/rowStatus';
 import { useProjectBacklog, type ProjectBacklog } from '../backlog/list/useProjectBacklog';
 import tableStyles from '../backlog/list/issueTable.module.css';
 import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
-import { openIssuePlanDialog } from '../Stage/HomePane/startIssue';
+import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 export type { IssueCostBreakdown };

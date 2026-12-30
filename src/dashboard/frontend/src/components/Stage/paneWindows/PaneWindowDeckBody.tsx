@@ -4,8 +4,8 @@
  * (DeckDataHost), computes the tab's props from the same queries and stores
  * the Command Deck uses, and sends every action that would change the deck or
  * navigate the dashboard to the dashboard window (D1): Stage calls through
- * `remoteStageApi`, links through the path forwarder, and the plan dialog and
- * plan viewer through their own messages. It never writes `pan-panes:<deckKey>`
+ * `remoteStageApi`, links through the path forwarder, and the plan viewer
+ * through its own message. The plan window opens here (PAN-8025). It never writes `pan-panes:<deckKey>`
  * (NFR-2) and needs no DeckNavigationProvider (D3).
  */
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
@@ -25,7 +25,6 @@ import { postNewConversation, type NewConversationRequest } from '../../frame/de
 import { harnessForAgent } from '../../frame/deck/useCreateConversation'
 import { useDeckProjects } from '../../frame/deck/useDeckProjects'
 import { useIssueCosts } from '../../frame/deck/useIssueCosts'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
 import { useProjectScope } from '../../frame/deck/useProjectScope'
 import { fetchConversations } from '../../../lib/conversationListFetch'
 import { usePageStatusPolling } from '../../../lib/pageStatusPush'
@@ -159,16 +158,7 @@ export function PaneWindowDeckBody({ pane, deckKey, ctx, post }: PaneWindowDeckB
   // Dashboard links act in the dashboard window (D13).
   useEffect(() => installPathForwarder((path) => post({ kind: 'open-path', deckKey, paneId, path })), [deckKey, paneId, post])
 
-  // The plan dialog and the plan viewer open in the dashboard window, which mounts their hosts.
-  useEffect(
-    () =>
-      useDeckDialogs.subscribe((state) => {
-        if (!state.planDialogIssue) return
-        post({ kind: 'plan-dialog', deckKey, paneId, issue: state.planDialogIssue })
-        useDeckDialogs.getState().setPlanDialogIssue(null)
-      }),
-    [deckKey, paneId, post],
-  )
+  // The plan viewer opens in the dashboard window, which mounts its host.
   useEffect(
     () =>
       useDashboardStore.subscribe((state) => {

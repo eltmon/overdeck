@@ -192,7 +192,7 @@ describe('IssueActionContextMenu', () => {
 
     fireEvent.click(screen.getByTestId('issue-action-explain-toggle'));
     expect(localStorage.getItem('overdeck.issueActions.explain')).toBe('true');
-    // Two enabled rows: the Plan… primary and the Reset to Todo Danger row.
+    // Two enabled rows: the Plan and start… primary and the Reset to Todo Danger row.
     expect(screen.getAllByTestId(/^issue-action-description-/)).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open State Dir' }));
@@ -233,7 +233,7 @@ describe('IssueActionContextMenu', () => {
     // A gated action leaves no row, no tooltip, and nothing to click.
     expect(screen.queryByTestId('issue-action-disabled-plan')).not.toBeInTheDocument();
     expect(screen.queryByTestId('issue-action-plan')).not.toBeInTheDocument();
-    expect(screen.queryByText('Plan…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Plan and start…')).not.toBeInTheDocument();
     expect(invokes.get('plan')).not.toHaveBeenCalled();
 
     // Contextual entries are not listed either, however their state reads.
@@ -270,7 +270,7 @@ describe('IssueActionContextMenu', () => {
     });
 
     const phaseSection = document.querySelector('[data-issue-action-section="phase"]') as HTMLElement;
-    expect(within(phaseSection).queryByText('Plan…')).not.toBeInTheDocument();
+    expect(within(phaseSection).queryByText('Plan and start…')).not.toBeInTheDocument();
     // `tell` is the only enabled row and it is a primary, so it renders once in
     // the phase section and every group section is empty.
     expect(screen.getAllByText('Message agent')).toHaveLength(1);

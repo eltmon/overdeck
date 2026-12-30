@@ -36,7 +36,7 @@ import { useConfirm } from '../components/DialogProvider';
 import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
 import { useHostWidth } from '../components/frame/sidePanelFit';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
-import { openIssuePlanDialog } from '../components/Stage/HomePane/startIssue';
+import { openIssuePlanDialog } from '../lib/planDialogStore';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
 import { isHomedElsewhere, useIssueHomes } from '../lib/issueHomes';
 import { useIssueBuilders } from '../lib/issueBuilders';

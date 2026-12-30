@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspacePane } from '../../../../lib/panesStore'
-import type { Issue } from '../../../../types'
 import { paneSpecOf, paneWindowLock, parsePaneWindowLock, specPatch, type PaneWindowMessage } from '../messages'
 
 function codePane(over: Partial<WorkspacePane> = {}): WorkspacePane {
@@ -54,7 +53,6 @@ describe('pane-window messages (PAN-6387)', () => {
       ['select-feature', { kind: 'select-feature', ...addr, issueId: 'PAN-1' }],
       ['issue-drawer', { kind: 'issue-drawer', ...addr, issueId: 'PAN-1' }],
       ['open-path', { kind: 'open-path', ...addr, path: '/issues/PAN-1' }],
-      ['plan-dialog', { kind: 'plan-dialog', ...addr, issue: { id: 'PAN-1' } as Issue }],
       ['xbrief', { kind: 'xbrief', ...addr, issueId: 'PAN-1' }],
       ['needs-you', { kind: 'needs-you', ...addr, key: 'k1' }],
       ['return-adopt', { kind: 'return-adopt', ...addr, spec: { paneType: 'docs', label: 'Docs', issueId: 'PAN-1' } }],
