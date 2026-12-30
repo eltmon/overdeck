@@ -6,6 +6,7 @@
  */
 import { type IssueStateGaps, needsYouCount, NO_ISSUE_STATE_GAPS } from '../../lib/needsYouPush';
 import { useState } from 'react';
+import { PLAN_AND_START } from '../../lib/issueStateWords';
 import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
 import { RowButton } from '../home/sheet/RowButton';
 import type { RowTone } from '../home/sheet/HomeRow';
@@ -57,6 +58,11 @@ function matchesFilter(row: LoopIssueRow, needle: string): boolean {
     || (issue.labels ?? []).some((label) => label.toLowerCase().includes(needle));
 }
 
+/** On two lines in a narrow column, so that the title beside it can still be read. */
+const PLAN_LABEL = (
+  <span className="w-14 whitespace-normal text-left leading-[13px] @[361px]/loop-col:w-auto @[361px]/loop-col:whitespace-nowrap">{PLAN_AND_START}</span>
+);
+
 export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
   const reading = ticketsBeingReadWords(useTicketsBeingRead());
   const [todoLimit, setTodoLimit] = useState(TODO_LIMIT);
@@ -80,7 +86,7 @@ export function LoopIssuesColumn({ groups, gaps = NO_ISSUE_STATE_GAPS, focused, 
     } else {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
-          {starting === id ? 'Starting…' : <>Start<Kc>S</Kc></>}
+          {starting === id ? 'Starting…' : <>{row.derivation.planned ? 'Start' : PLAN_LABEL}<Kc>S</Kc></>}
         </RowButton>
       );
     }

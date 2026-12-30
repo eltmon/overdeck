@@ -448,7 +448,7 @@ function deriveOperator(
 
   const labels = new Set((issue?.labels ?? []).map((label) => label.toLowerCase()));
   const issueClosed = derived?.state === 'closed' || (issue ? isClosedIssue(issue) : false);
-  const needsRelease = !issueClosed && issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
+  const needsRelease = !issueClosed && derived?.state !== 'parked' && issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
     !labels.has('parked') && !labels.has('vetoed') && !labels.has('objection');
   if (needsRelease) {
     items.push({ kind: 'pickup_gate', reason: 'The plan is ready, but work cannot be picked up until an operator releases it.' });

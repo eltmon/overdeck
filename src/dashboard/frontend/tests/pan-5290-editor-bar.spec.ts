@@ -278,7 +278,12 @@ for (const theme of ['light', 'dark'] as const) {
     await bar(page).getByRole('button', { name: 'Refresh' }).click();
     await expect(barText(page)).toHaveText('PR #42 · no conflicts. Merging squashes it into main.');
     await expect(merge).toBeEnabled();
+    // PAN-8025: a pull request whose checks passed asks too.
     await merge.click();
+    const question = page.getByRole('dialog', { name: 'Merge PR #42 to main?' });
+    await expect(question).toBeVisible();
+    expect(mergeCalls).toBe(0);
+    await question.getByRole('button', { name: 'Merge', exact: true }).click();
     await expect(barText(page)).toHaveText(/^Merged PR #42 into main\./);
     await expect.poll(() => codePaneRoot(page, 'docs/shared.md')).toBe(`project:${DECK}`);
     await shot(page, 'merged-note', theme);

@@ -8,13 +8,17 @@ import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2, Play, RotateCcw, ShieldCheck, Square } from 'lucide-react';
 import { toast } from 'sonner';
-import { useResumeRecovery, recoveryFromBody, type RecoveryRequest } from '../lib/resumeRecovery';
+import type { Harness } from '@overdeck/contracts';
+import { runIssueStart } from '../lib/issueStart';
+import { useResumeRecovery, type RecoveryRequest } from '../lib/resumeRecovery';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { toastResumeOutcome } from '../lib/resumeOutcome';
-import { useAlert } from './DialogProvider';
+import { useAlert, useConfirm } from './DialogProvider';
 import { Modal } from './shared/Modal';
 import formStyles from './shared/ModalForm.module.css';
+
+const START_URL = '/api/agents';
 
 async function postJson(url: string, body?: unknown): Promise<Record<string, unknown> | null> {
   const res = await fetch(url, {
@@ -56,9 +60,9 @@ const CONTENT: Record<RecoveryRequest['kind'], { title: (r: RecoveryRequest) => 
 export function ResumableSessionDialog() {
   const request = useResumeRecovery((s) => s.request);
   const closeRecovery = useResumeRecovery((s) => s.closeRecovery);
-  const openRecovery = useResumeRecovery((s) => s.openRecovery);
   const queryClient = useQueryClient();
   const showAlert = useAlert();
+  const confirm = useConfirm();
   const [pending, setPending] = useState<'primary' | 'fresh' | null>(null);
 
   if (!request) return null;
@@ -70,29 +74,16 @@ export function ResumableSessionDialog() {
     showAlert({ message: err instanceof Error ? err.message : 'Recovery failed', variant: 'error' });
   };
 
-  /**
-   * Start the issue after a gate clear / session reset. If the start itself
-   * hits a NEW start-block (e.g. unpausing reveals a resumable session), swap
-   * the dialog to that recovery instead of failing with a raw CLI-text alert.
-   * Returns true when the dialog was handed off to a new request.
-   */
-  const startIssue = async (): Promise<boolean> => {
-    if (!issueId) return false;
-    const res = await fetch('/api/agents', {
-      method: 'POST',
-      credentials: 'include',
-      headers: await dashboardMutationJsonHeaders(),
-      body: JSON.stringify({ issueId }),
-    });
-    if (res.ok) return false;
-    const parsed = await res.json().catch(() => null);
-    const recovery = res.status === 409 ? recoveryFromBody(parsed) : null;
-    if (recovery) {
-      setPending(null);
-      openRecovery({ ...recovery, issueId });
-      return true;
-    }
-    throw new Error((parsed as { error?: string } | null)?.error || `Request failed (${res.status})`);
+  // The dialog closes before the start is sent: a new start block opens it again (PAN-8025).
+  const done = () => {
+    setPending(null);
+    closeRecovery();
+  };
+  const retryBody = request.retry?.url === START_URL ? (request.retry.body ?? {}) as { model?: string; harness?: Harness } : null;
+  /** Starts the work with the model and harness of the start that was blocked. `runIssueStart` says what happens. */
+  const startWork = async (id: string) => {
+    done();
+    await runIssueStart({ queryClient, confirm }, id, { step: 'work', model: retryBody?.model, harness: retryBody?.harness });
   };
 
   const primary = async () => {
@@ -111,6 +102,7 @@ export function ResumableSessionDialog() {
           const parsed = await stopRes.json().catch(() => null);
           throw new Error((parsed as { error?: string } | null)?.error || `Failed to stop ${agentId}`);
         }
+        if (retryBody && issueId) return await startWork(issueId);
         if (request.retry) {
           await postJson(request.retry.url, request.retry.body ?? {});
           toast.success(`${agentId} stopped — restarting`);
@@ -126,11 +118,11 @@ export function ResumableSessionDialog() {
           // The route resumed the agent itself — a follow-up start would race it.
           toast.success(`${agentId} unpaused — resuming now`);
         } else {
-          if (await startIssue()) return;
-          toast.success(issueId ? `${agentId} unpaused — starting` : `${agentId} unpaused`);
+          if (issueId) return await startWork(issueId);
+          toast.success(`${agentId} unpaused`);
         }
       }
-      closeRecovery();
+      done();
       await refreshDashboardState(queryClient);
     } catch (err) { fail(err); }
   };
@@ -139,9 +131,9 @@ export function ResumableSessionDialog() {
     setPending('fresh');
     try {
       await postJson(`/api/agents/${encodeURIComponent(agentId)}/reset-session`);
-      if (await startIssue()) return;
-      toast.success(issueId ? `${agentId} reset — fresh session starting` : `${agentId} session memory discarded`);
-      closeRecovery();
+      if (issueId) return await startWork(issueId);
+      toast.success(`${agentId} session memory discarded`);
+      done();
       await refreshDashboardState(queryClient);
     } catch (err) { fail(err); }
   };

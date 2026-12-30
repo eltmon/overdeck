@@ -1394,13 +1394,13 @@ describe('opening tab (PAN-6326)', () => {
     await show('PAN-2');
     expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
 
+    // The start still runs, so its own issue does not offer it again (PAN-8025).
     await show('PAN-1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Start work agent' }));
-    await screen.findByRole('button', { name: 'Starting…' });
+    expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
     await act(async () => { refuse(Response.json({ error: 'No plan for the first issue' }, { status: 422 })); });
-    expect(await screen.findByText('No plan for the first issue')).toBeInTheDocument();
+    expect(await screen.findByTitle('No plan for the first issue')).toHaveTextContent('The start failed');
     await show('PAN-2');
     expect(await screen.findByRole('button', { name: 'Start work agent' })).toBeEnabled();
-    expect(screen.queryByText('No plan for the first issue')).toBeNull();
+    expect(screen.queryByTitle('No plan for the first issue')).toBeNull();
   });
 });

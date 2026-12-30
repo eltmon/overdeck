@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
 import { ChevronDown, ChevronRight, MoreHorizontal } from 'lucide-react';
 import { useMenuOpen } from '../../lib/menuOpenState';
 
@@ -32,8 +32,6 @@ import { IssueOpenInDialog } from './IssueOpenInDialog';
 import { RestartAgentDialog } from './RestartAgentDialog';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 import { useIssueActions } from './useIssueActions';
-
-const PlanDialog = lazy(() => import('../PlanDialog').then((m) => ({ default: m.PlanDialog })));
 
 // PAN-6327: 'next-step' is the issue header: the next step as at most one
 // filled button and one outlined alternative (`steps`), then an "Actions" menu
@@ -423,19 +421,6 @@ export function IssueActionDialogHost({ actions, onAfterClose }: { issueId?: str
   };
 
   if (!activeDialog) return null;
-
-  if (activeDialog.key === 'plan' && issue) {
-    return (
-      <Suspense fallback={null}>
-        <PlanDialog
-          issue={issue}
-          isOpen
-          onClose={handleClose}
-          onComplete={handleClose}
-        />
-      </Suspense>
-    );
-  }
 
   if (activeDialog.key === 'open' && workspace?.path) {
     return <IssueOpenInDialog cwd={workspace.path} onClose={handleClose} />;

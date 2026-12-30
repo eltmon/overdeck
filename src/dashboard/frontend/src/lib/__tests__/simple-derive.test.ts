@@ -396,7 +396,7 @@ describe('the state table of the simple page', () => {
   type Row = [string, Parameters<typeof simple>, string, string | null, number | null];
 
   it.each<Row>([
-    ['not started', [makeIssue({ state: 'todo' }), [], derived('backlog')], 'Not started', 'Start work', null],
+    ['not started', [makeIssue({ state: 'todo' }), [], derived('backlog')], 'Not started', 'Plan and start…', null],
     ['no state yet', [makeIssue({ state: 'todo', hasPlan: true }), []], 'Not started', 'Start work', null],
     ['preparing', [makeIssue({ state: 'todo' }), [], derived('backlog', { start: start('preparing', 'plan') })], 'Getting ready', null, 0],
     ['preparing the work beside an idle planner', [makeIssue({ hasPlan: true }), [planner], derived('planned', { start: start('preparing') }), PLAN], 'Getting ready', null, 0],
@@ -423,6 +423,7 @@ describe('the state table of the simple page', () => {
     ['done', [makeIssue(), [], derived('closed')], 'Closed', 'See what changed', 4],
     ['canceled', [makeIssue({ state: 'canceled' as never }), [], derived('closed')], 'Closed', 'See what changed', null],
     ['parked', [makeIssue({ hasPlan: true }), [], derived('parked')], 'Parked', 'Start anyway', null],
+    ['parked without a plan', [makeIssue({ hasPlan: false }), [], derived('parked')], 'Parked', 'Plan and start…', null],
     ['parked by its label', [makeIssue({ hasPlan: true, labels: ['parked'] }), [], derived('planned')], 'Planned, not started', 'Start anyway', null],
     ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Parked', null, null],
     ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null, null],

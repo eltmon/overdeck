@@ -1,14 +1,14 @@
 /**
  * PAN-6033 (FR-4, FR-7) — Advanced Home's "Ready for a go-ahead": the Simple
  * Ready list (D-5) as a table. Ready to merge offers Diff and Merge; Planned,
- * not started offers Start work; Just filed offers Start planning.
+ * not started offers Start work; Just filed offers Plan and start….
  * Presentational (D-12).
  */
 import { GitMerge } from 'lucide-react';
-import { PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
+import { useMergeIssue } from '../../../lib/issueMerge';
+import { PLAN_AND_START, PLANNED_NOT_STARTED } from '../../../lib/issueStateWords';
 import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
-import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { navigateToIssue, relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
@@ -23,6 +23,27 @@ import { openIssueTab, openPath } from './homeLinks';
 
 const S = SIMPLE_STRINGS.home;
 
+function MergeRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
+  const id = d.issue.identifier;
+  const { merge, pending } = useMergeIssue(id);
+  return (
+    <TableRow
+      lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
+      id={id}
+      title={d.issue.title}
+      onOpen={() => navigateToIssue(id)}
+      sub={d.display.title}
+      when={d.activityAt ? relativeTime(d.activityAt, now) : undefined}
+      actions={(
+        <>
+          <RowButton variant="quiet" onClick={() => openIssueTab(id, 'files')}>Diff</RowButton>
+          <RowButton disabled={pending} onClick={() => void merge()}>Merge</RowButton>
+        </>
+      )}
+    />
+  );
+}
+
 // One component per row: a pending or failed start belongs to its own row (PAN-7978).
 function PlanRow({ d }: { d: SimpleIssueDerivation }) {
   const id = d.issue.identifier;
@@ -34,7 +55,7 @@ function PlanRow({ d }: { d: SimpleIssueDerivation }) {
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
       sub={problem ? undefined : <>{d.display.title}{d.taskProgress ? <span> · {d.taskProgress.total} tasks</span> : null}</>}
-      actions={<RowButton disabled={pending} onClick={() => start(d)}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : 'Start work'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
     </TableRow>
@@ -43,7 +64,7 @@ function PlanRow({ d }: { d: SimpleIssueDerivation }) {
 
 function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
   const id = d.issue.identifier;
-  const { plan, pending, problem } = useStartIssue(id);
+  const { start, pending, needsPlan, problem } = useStartIssue(id);
   return (
     <TableRow
       lead={<RowDot tone={problem ? 'stuck' : 'waiting'} />}
@@ -51,7 +72,7 @@ function FiledRow({ d, now }: { d: SimpleIssueDerivation; now: number }) {
       title={d.issue.title}
       onOpen={() => navigateToIssue(id)}
       sub={problem ? undefined : <>{d.display.title}{d.issue.createdAt ? ` · filed ${relativeTime(d.issue.createdAt, now)}` : ''}</>}
-      actions={<RowButton disabled={pending} onClick={plan}>{pending ? S.starting : 'Start planning'}</RowButton>}
+      actions={<RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <StartProblemLine problem={problem} />
     </TableRow>
@@ -69,31 +90,10 @@ export function AdvancedReadySection({
   filed: SimpleIssueDerivation[];
   now: number;
 }) {
-  const actions = useSimpleActions();
   const total = ready.length + readyToStart.length + filed.length;
   if (total === 0) return null;
 
-  const mergeRows = ready.map((d) => {
-    const id = d.issue.identifier;
-    return (
-      <TableRow
-        key={id}
-        lead={<GitMerge className="h-3 w-3 text-muted-foreground" aria-hidden />}
-        id={id}
-        title={d.issue.title}
-        onOpen={() => navigateToIssue(id)}
-        sub={d.display.title}
-        when={d.activityAt ? relativeTime(d.activityAt, now) : undefined}
-        actions={(
-          <>
-            <RowButton variant="quiet" onClick={() => openIssueTab(id, 'files')}>Diff</RowButton>
-            <RowButton disabled={actions.merge.isPending} onClick={() => actions.merge.mutate({ issueId: id })}>Merge</RowButton>
-          </>
-        )}
-      />
-    );
-  });
-
+  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} now={now} />);
   const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} />);
   const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} now={now} />);
 

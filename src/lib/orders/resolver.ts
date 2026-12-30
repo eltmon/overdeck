@@ -7,6 +7,7 @@ import { settleWithin } from '../time-limit.js';
 import { findProjectByPath } from '../projects.js';
 import { hasRegisteredMembers } from '../workspace-manager/issue-members.js';
 import { backlogSequencePath, listOrderBookIds, listOrderBookIdsAsync, readOrderBook, readOrderBookAsync, readOrderBookIndex } from './io.js';
+import { isListedAsParked } from '../backlog/parked-list.js';
 import { orderIssueStateOf, peekMergeLanding } from './merge-landing.js';
 import type { OrderBookItemProgress, OrderBookProgress, OrderIssueLookup, OrderIssueState, SpanningLandings } from './types.js';
 
@@ -117,6 +118,7 @@ export const liveOrderIssueLookup: OrderIssueLookup = (issueIds) => {
         issue: id,
         open: !issueIsClosed(issue),
         labels: labelNames(issue),
+        parkedListed: isListedAsParked(id),
         title: typeof issue.title === 'string' ? issue.title : '',
         // `canonicalStatus`, not `status`: a canceled GitHub row shows the status `Todo`.
         closedWithoutWork: issue.closedWithoutWork === true || issue.canonicalStatus === 'canceled',

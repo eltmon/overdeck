@@ -83,9 +83,13 @@ describe('StrikeLane', () => {
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/PAN-9/merge')).toHaveLength(1));
   });
 
-  it('Retry on a failed strike posts the same route', async () => {
+  it('Retry on a failed strike asks first, then posts the same route (PAN-8025)', async () => {
     const fetchImpl = mockFetch({ 'POST /api/merge-train/strikes/PAN-9/merge': { success: true } });
     renderLane([strike({ state: 'failed' })]);
+    mocks.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByTestId('strike-retry-PAN-9'));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Retry the merge of PAN-9?' })));
+    expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/')).toHaveLength(0);
     fireEvent.click(screen.getByTestId('strike-retry-PAN-9'));
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/merge-train/strikes/PAN-9/merge')).toHaveLength(1));
   });

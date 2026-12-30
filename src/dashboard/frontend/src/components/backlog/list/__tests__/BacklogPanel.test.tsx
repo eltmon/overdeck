@@ -29,7 +29,7 @@ vi.mock('../../BacklogRowContextMenu', async () => {
           <ContextMenuContent>
             {leading}
             <div data-testid="shared-issue-menu">{issueId}</div>
-            <ContextMenuItem onSelect={() => setDialogOpen(true)}>Plan…</ContextMenuItem>
+            <ContextMenuItem onSelect={() => setDialogOpen(true)}>Plan and start…</ContextMenuItem>
           </ContextMenuContent>
           {dialogOpen && <div data-testid="mock-issue-dialog">dialog for {issueId}</div>}
         </>
@@ -196,7 +196,7 @@ describe('BacklogPanel', () => {
     const row = screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')!;
     fireEvent.contextMenu(row);
     expect(row).toHaveAttribute('data-menu-open', 'true');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan and start…' }));
     expect(screen.queryByTestId('shared-issue-menu')).toBeNull();
     expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');
     expect(screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')).toHaveAttribute('data-menu-open', 'false');
@@ -206,7 +206,7 @@ describe('BacklogPanel', () => {
     const { props, rerender } = renderPanelWithRerender();
     const row = screen.getAllByTestId('backlog-row').find((r) => r.getAttribute('data-issue-id') === 'PAN-2')!;
     fireEvent.contextMenu(row);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan…' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Plan and start…' }));
     rerender({ ...props, filter: 'nothing like this' });
     expect(screen.getByTestId('backlog-no-match')).toBeInTheDocument();
     expect(screen.getByTestId('mock-issue-dialog')).toHaveTextContent('dialog for PAN-2');

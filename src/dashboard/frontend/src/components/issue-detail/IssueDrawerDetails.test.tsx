@@ -382,7 +382,7 @@ describe('IssueDrawerDetails', () => {
     expect(screen.queryByTestId('drawer-pickup-section')).toBeNull();
     // PAN-6327: Status shows the next-step sentence; the "Closed" headline is in the header.
     expect(screen.getByTestId('drawer-details-status')).toHaveTextContent('This issue is closed. Nothing needs you.');
-    for (const label of ['Plan…', 'Start work', 'Release', 'Create PR']) {
+    for (const label of ['Plan and start…', 'Start work', 'Release', 'Create PR']) {
       expect(screen.queryByText(label)).toBeNull();
     }
     // Unmount before the shared afterEach clears `issuesRaw`: otherwise a

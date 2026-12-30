@@ -5,6 +5,7 @@ import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
 import { deriveIssueActionPhase } from '../../../lib/issueActions';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
@@ -414,9 +415,7 @@ export function ListIssueRow({
         <div className="ml-auto flex items-center gap-1 shrink-0">
           {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
               agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
-          {/* PAN-4198 (D8): one Plan button. The separate Auto-plan shortcut is
-              gone — it worked only through PlanDialog's autoStart auto-click, and
-              "Plan automatically" is one click inside the dialog. */}
+          {/* PAN-4198 (D8), PAN-8025: one button; the plan window asks how to plan. */}
           {!isRunning && (canonical === 'backlog' || canonical === 'todo' || canonical === 'in_progress') && (
             <div className="inline-flex items-center rounded border border-border/70 overflow-hidden">
               <button
@@ -425,7 +424,7 @@ export function ListIssueRow({
                   onPlan(issue);
                 }}
                 className="p-1 text-muted-foreground hover:text-primary transition-colors"
-                title={canonical === 'in_progress' ? 'Re-plan issue' : 'Plan issue'}
+                title={issue.hasPlan ? 'Plan again…' : PLAN_AND_START}
                 data-testid={`list-plan-${issue.identifier}`}
               >
                 <Play className="w-3.5 h-3.5" />

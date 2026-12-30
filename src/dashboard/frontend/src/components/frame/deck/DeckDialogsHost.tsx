@@ -1,28 +1,20 @@
 /**
  * DeckDialogsHost — the deck's dialogs, mounted once by the left column
  * (PAN-5293 §6.1): the fork / handoff modal (its own conversation-mutations
- * instance), the `/handoff` listener that opens it, and the Plan dialog
- * opened through useDeckDialogs.
+ * instance) and the `/handoff` listener that opens it.
  */
 
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { ForkModal } from '../../CommandDeck/ForkModal';
 import { useConversationMutations } from '../../CommandDeck/useConversationMutations';
-import { refreshDashboardState } from '../../../lib/refresh-dashboard-state';
 import { useCommandDeckSelection } from '../../../lib/commandDeckSelection';
-import { useDeckDialogs } from './useIssueSessionActions';
 import { useOpenConversation } from './useOpenConversation';
 
-const PlanDialog = lazy(() => import('../../PlanDialog').then((m) => ({ default: m.PlanDialog })));
-
 export function DeckDialogsHost({ selectedProject }: { selectedProject: string | null }) {
-  const queryClient = useQueryClient();
   const selectedConversation = useCommandDeckSelection((s) => s.selectedConversation);
   const openConversation = useOpenConversation(selectedProject);
   const mutations = useConversationMutations(selectedConversation, openConversation);
-  const planDialogIssue = useDeckDialogs((s) => s.planDialogIssue);
   // PAN-6057: the launch model a usage-limit card's Switch model asked for, for that conversation only;
   // cleared when the dialog closes or confirms.
   const [forkLaunchModel, setForkLaunchModel] = useState<{ conversation: string; model: string } | undefined>(undefined);
@@ -65,19 +57,6 @@ export function DeckDialogsHost({ selectedProject }: { selectedProject: string |
             mutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey, handoffExtras);
           }}
         />
-      )}
-      {planDialogIssue && (
-        <Suspense fallback={null}>
-          <PlanDialog
-            issue={planDialogIssue}
-            isOpen={true}
-            onClose={() => useDeckDialogs.getState().setPlanDialogIssue(null)}
-            onComplete={async () => {
-              useDeckDialogs.getState().setPlanDialogIssue(null);
-              await refreshDashboardState(queryClient);
-            }}
-          />
-        </Suspense>
       )}
     </>
   );

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DialogProvider } from '../../DialogProvider';
+import { usePlanDialog } from '../../../lib/planDialogStore';
 import { useDashboardStore } from '../../../lib/store';
 import type { Issue } from '../../../types';
 import { BacklogIssueActions } from '../BacklogIssueActions';
@@ -53,12 +54,13 @@ function mockFetch(record?: (input: RequestInfo | URL, init?: RequestInit) => vo
 
 afterEach(() => {
   cleanup();
+  usePlanDialog.setState({ planDialogIssue: null });
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
 
 describe('BacklogIssueActions', () => {
-  it('renders an enabled Plan button for an unplanned issue with no agent, and clicking it opens the Plan dialog', async () => {
+  it('renders an enabled "Plan and start…" button for an unplanned issue with no agent, and clicking it opens the plan window', async () => {
     vi.stubGlobal('fetch', mockFetch());
     useDashboardStore.setState({
       issuesRaw: [issue({ hasPlan: false, hasTasks: false })],
@@ -73,10 +75,10 @@ describe('BacklogIssueActions', () => {
     expect(planButton).toBeEnabled();
 
     fireEvent.click(planButton);
-    expect(await screen.findByRole('heading', { name: 'Plan: PAN-1' })).toBeInTheDocument();
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
   });
 
-  it('sends POST /api/agents with issueId and projectId when Start work is clicked on a planned issue', async () => {
+  it('sends one POST /api/agents with the issue when Start work is clicked on a planned issue', async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     vi.stubGlobal('fetch', mockFetch((input, init) => {
       calls.push({ url: String(input), body: init?.body ? JSON.parse(String(init.body)) : undefined });
@@ -94,7 +96,7 @@ describe('BacklogIssueActions', () => {
 
     await waitFor(() => {
       const call = calls.find((c) => c.url.includes('/api/agents') && !c.url.includes('/api/agents/'));
-      expect(call?.body).toEqual({ issueId: 'PAN-1', projectId: 'pan' });
+      expect(call?.body).toEqual({ issueId: 'PAN-1' });
     });
   });
 

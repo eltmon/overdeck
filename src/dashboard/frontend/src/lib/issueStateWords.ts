@@ -15,6 +15,9 @@ import { ticketStatusText } from './ticketStatus';
 /** PAN-8011: a plan is written and nobody started the work. */
 export const PLANNED_NOT_STARTED = ISSUE_WORDS.plannedNotStarted;
 
+/** PAN-8025: the button of an issue without a plan, wherever it can be started or planned. It opens the plan window. */
+export const PLAN_AND_START = 'Plan and start…';
+
 export interface IssueStateWords {
   /** The one word of the issue, for rows and badges. */
   text: string;

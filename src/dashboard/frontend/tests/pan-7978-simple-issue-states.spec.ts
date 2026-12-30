@@ -56,7 +56,7 @@ interface Row {
 const at = minutesAgo(1);
 const inProgress = { issue: { state: 'in_progress' } };
 const ROWS: Row[] = [
-  { name: 'not started', seed: { derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: ['Start work'] },
+  { name: 'not started', seed: { derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: ['Plan and start…'] },
   { name: 'preparing', seed: { derived: { state: 'backlog', start: { phase: 'preparing', step: 'plan', at } } }, title: 'Getting ready', step: 'Started', controls: [] },
   { name: 'start failed', seed: { issue: { hasPlan: true }, derived: { state: 'planned', start: { phase: 'failed', step: 'work', at, reason: 'Workspace creation failed: git worktree add exited with 128' } } }, title: 'The start failed', step: null, controls: ['Start again', 'Read the report'], text: 'Overdeck could not prepare the code.' },
   { name: 'planning', seed: { agents: [planner('running')], derived: { state: 'working', plan: 'planning' } }, title: 'Planning', step: 'Started', controls: BOX },
@@ -76,7 +76,7 @@ const ROWS: Row[] = [
   { name: 'ready to merge', seed: { ...inProgress, agents: stopped, derived: { state: 'ready', pr: PR } }, title: 'Approved, waits for the merge', step: 'Ready', controls: ['Merge to main', 'See what changed', ...TALK] },
   { name: 'merged', seed: { ...inProgress, agents: stopped, derived: { state: 'merged', pr: { ...PR, state: 'merged' } } }, title: 'Merged', step: null, controls: ['See what changed', ...FEED] },
   { name: 'canceled', seed: { issue: { state: 'canceled' }, derived: { state: 'closed' } }, title: 'Closed', step: null, controls: [] },
-  { name: 'parked', seed: { issue: { labels: ['parked'] }, derived: { state: 'parked' } }, title: 'Parked', step: null, controls: ['Start anyway'] },
+  { name: 'parked', seed: { issue: { labels: ['parked'] }, derived: { state: 'parked' } }, title: 'Parked', step: null, controls: ['Plan and start…'] },
   { name: 'vetoed', seed: { issue: { labels: ['vetoed'] }, derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: [], text: 'It was decided not to build this.' },
   { name: 'planned and vetoed', seed: { issue: { hasPlan: true, labels: ['vetoed'] }, derived: { state: 'planned' } }, title: 'Planned, not started', step: null, controls: [], text: 'It was decided not to build this.' },
   { name: 'epic', seed: { issue: { labels: ['epic'] }, derived: { state: 'backlog' } }, title: 'Not started', step: null, controls: [], text: 'This is a group of tasks.' },

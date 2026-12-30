@@ -2020,9 +2020,8 @@ library's binding statically at module scope — `CodexAuthBanner.tsx` and
 inside an already-`async` handler. The fix is a dynamic `await import(...)`
 at the call site instead of a static import at the top of the file
 (`components/plan-usage/planUsageActions.ts` is the existing precedent).
-`IssueActionMenu.tsx` and `DeckDialogsHost.tsx` each declare their own lazy
-`PlanDialog`, and `AnywhereDialogHost.tsx` declares a lazy
-`TailscaleSetupDialog`, for the same reason.
+`PlanDialogHost.tsx` declares a lazy `PlanDialog`, and `AnywhereDialogHost.tsx`
+a lazy `TailscaleSetupDialog`, for the same reason.
 
 **Vendor code-splitting groups.** `vite.config.ts` exports
 `VENDOR_CODE_SPLITTING_GROUPS`, wired into
@@ -3958,7 +3957,7 @@ its tab. So the body hands its tab a `remoteStageApi` whose calls post
 `openIssue`, `toggleTerminal`, `openTerminalDrawer`, `openDock`;
 `openOrFocusAgentPane` posts the existing `open-agent`), and posts
 `created-conversation` (after it creates the conversation itself),
-`select-feature`, `issue-drawer`, `plan-dialog`, `xbrief` and `needs-you`. Its path forwarder
+`select-feature`, `issue-drawer`, `xbrief` and `needs-you`. Its path forwarder
 (`paneWindows/pathForwarder.ts`) turns a same-origin `pushState` or
 `replaceState` to another path, and a click on a same-origin link, into an
 `open-path` message. It skips a file link (`data-file-link`), whose address is
@@ -4030,8 +4029,8 @@ state and adds no server route (NFR-1): `LoopPage` reads `useHomeDerivations()`,
 `derivedIssueStateByIssueId`, `useNeedsYouItems()` (through the Home
 derivations) and `useDecisions()`, and groups them with the pure functions in
 `lib/loop/groups.ts` (`groupLoopIssues`, `groupLoopPrs`). Start goes through
-`lib/loop/useLoopStart.ts`: a planned issue uses `useSimpleActions().startWork`,
-any other issue posts `start-planning` with `auto` and `autoStart`. The Queue
+`lib/loop/useLoopStart.ts`, which calls the one Start of `lib/issueStart.ts` (see
+"Start" in `docs/ISSUE-VIEW.md`). The Queue
 answers questions with `components/needsYou/PendingQuestionForm.tsx`, the same
 form the phone's Needs-you list uses, plans with `lib/planAction.ts`
 (`postPlanAction`, shared with the plan approval dialog), and single permission

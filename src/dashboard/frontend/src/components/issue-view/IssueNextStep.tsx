@@ -17,7 +17,7 @@ import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { pickupStageFor, pickupStatus } from '../backlog/pickupStatus';
 import { usePickupState } from '../backlog/usePickupState';
-import { issueNextSteps, type NextStep } from './issueNextSteps';
+import { issueNextSteps, waitsForStart, type NextStep } from './issueNextSteps';
 
 const RELEASE_CLASS = 'inline-flex h-[28px] shrink-0 items-center gap-[6px] whitespace-nowrap rounded-[var(--radius)] bg-primary px-[10px] text-[12.5px] font-medium text-primary-foreground transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60';
 
@@ -38,7 +38,7 @@ export function IssueNextStep({ issueId }: { issueId: string }) {
   // The registry already says a closed issue's one next move is Reopen.
   const closed = actions.primary.length === 1 && actions.primary[0]?.action.key === 'reopen';
   // PAN-7425: an issue that may have a merged pull request is not offered a plan or a start.
-  const unknown = (derived === undefined || derived.prUnknown === true) && ['QUEUED_FOR_PLAN', 'PLANNED_IDLE'].includes(actions.phase);
+  const unknown = (derived === undefined || derived.prUnknown === true) && waitsForStart(actions.phase);
   const steps: NextStep[] = closed
     ? [{ kind: 'action', key: 'reopen', style: 'outline' }]
     : unknown ? [] : issueNextSteps(actions.phase, key, derived?.closeOut, now.getTime());

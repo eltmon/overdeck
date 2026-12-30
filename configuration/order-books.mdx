@@ -362,7 +362,11 @@ A book is files in `<planHome>/.pan/orders/`. The dashboard, the MCP tools and t
 A book is finished only when it has at least one issue and every issue is terminal. For order-book progress, terminal means either:
 
 - the issue is closed; or
-- the issue carries the `parked` label.
+- the issue is parked: it carries the `parked` label (or the older `needs-design` or `needs-discussion`), or a line in the project's `.pan/parked.md` starts with it.
+
+<Note>
+  A parked issue does not hold up the others. Issues in a book that wait for it as an ordinary prerequisite can start, although its work is not done. If they need that work, park them too. A wait for a release tag stays: only the tag ends it.
+</Note>
 
 An issue that was closed without its work being done is terminal too: it does not hold the book open, and issues that wait for it can start. It does not count as landed, so the page then says, for example, "7 of 9 landed. Nothing left to start."
 

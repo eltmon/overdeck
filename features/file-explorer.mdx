@@ -168,7 +168,7 @@ On an edit workspace the bar names it and its branch, counts the files you chang
 
 **Create PR** opens a dialog. It names the edit workspace, its branch and the branch it lands in, and asks for a **Title** and an optional **Description**. The default title is a conventional-commit subject, such as `chore: edit README.md`, because the repository's commit hooks run on this commit and may reject a plain sentence. If a hook refuses the commit, the dialog shows its output so you can fix the title. **What will land** lists every file with its added and removed lines. **How should it land?** has two choices, and both need a project with a GitHub repository:
 
-- **Open a pull request**: you review and merge it yourself. When GitHub reports no conflicts, **Merge** appears in the editor bar; it asks for confirmation while the PR's checks have not all passed. **Open as a draft** opens it as a draft.
+- **Open a pull request**: you review and merge it yourself. When GitHub reports no conflicts, **Merge** appears in the editor bar. It asks before it merges, and says so when the PR's checks have not all passed. **Open as a draft** opens it as a draft.
 - **Send through the pipeline**: creates a GitHub issue and its PR, and Overdeck's review and test agents check it before it merges like any other issue. It needs a project whose tracker is GitHub Issues and that has an issue prefix.
 
 A choice the project cannot use is disabled, with the reason under it. The button is labelled by your choice: **Open pull request** or **Send through the pipeline**.
@@ -179,7 +179,7 @@ When GitHub allows the merge but the PR's checks have not all passed, for exampl
 
 A PR merged or closed on GitHub has its own line in the bar.
 
-After **Merge**, the tab returns to the main checkout and the bar says the PR was merged and the edit workspace and its branch were removed. After **Send through the pipeline** it names the new issue and PR and offers **Open PR**. After **Discard…** it says the edit workspace was discarded. Each note has **Dismiss** and **Close tab**.
+**Merge** asks first. After you confirm, the tab returns to the main checkout and the bar says the PR was merged and the edit workspace and its branch were removed. After **Send through the pipeline** it names the new issue and PR and offers **Open PR**. After **Discard…** it says the edit workspace was discarded. Each note has **Dismiss** and **Close tab**.
 
 **Discard…** lists the changes that will be lost and removes the edit workspace. While its PR is open, **Also close PR** (checked by default) closes the PR too.
 

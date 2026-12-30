@@ -36,7 +36,7 @@ pan plan done <id> [--no-prd]
 pan plan PAN-1071
 ```
 
-This calls the dashboard planning endpoint, creates the planning workspace, and starts the planning agent. The dashboard can also start the same flow from the issue card's **Plan…** action.
+This calls the dashboard planning endpoint, creates the planning workspace, and starts the planning agent. The dashboard can also start the same flow from the issue's **Plan and start…** action.
 
 ## Auto-planning
 

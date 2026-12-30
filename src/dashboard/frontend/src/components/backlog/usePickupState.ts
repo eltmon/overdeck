@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
+import { postPickupLabels } from './pickupLabelAnswer';
 import type { PickupConstraint, PickupFacts } from './pickupStatus';
 
 // PAN-6327: the pickup state of ONE issue and its mutations, in one hook.
@@ -84,7 +86,6 @@ export interface PickupStateHook {
   constraint: PickupConstraint | null;
   busy: boolean;
   toggleLabel(field: PickupLabelField, value: boolean): Promise<void>;
-  startPlanning(mode: 'auto' | 'interactive'): Promise<void>;
   setGate(gate: 'auto' | 'promote' | 'vetoed'): Promise<void>;
   dismissObjection(): Promise<void>;
   parkOnObjection(): Promise<void>;
@@ -132,20 +133,11 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
   async function toggleLabel(field: PickupLabelField, value: boolean) {
     applyPatch({ [field]: value });
     await whileBusy(async () => {
-      await fetch('/api/backlog/sequence/labels', {
-        method: 'POST', headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ issueId, [field]: value }),
-      });
-      invalidate();
-    });
-  }
-
-  async function startPlanning(mode: 'auto' | 'interactive') {
-    await whileBusy(async () => {
-      await fetch(`/api/issues/${issueId}/start-planning`, {
-        method: 'POST', headers: await dashboardMutationJsonHeaders(),
-        body: JSON.stringify({ auto: mode === 'auto', autoStart: false }),
-      }).catch(() => {});
+      const answer = await postPickupLabels(issueId, { [field]: value });
+      if (!answer.ok) {
+        toast.error(answer.error);
+        setOptimistic({ base: undefined, patch: {} });
+      } else if (answer.note) toast.info(answer.note);
       invalidate();
     });
   }
@@ -194,7 +186,6 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
     constraint: data?.constraint ?? null,
     busy,
     toggleLabel,
-    startPlanning,
     setGate,
     dismissObjection: () => toggleLabel('objection', false),
     parkOnObjection,

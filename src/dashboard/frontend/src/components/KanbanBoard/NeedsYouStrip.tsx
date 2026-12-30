@@ -114,7 +114,7 @@ export function NeedsYouRow({
         {kind === 'start-work' && (
           <button
             disabled={starting}
-            onClick={() => start(item)}
+            onClick={start}
             className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
           >
             {starting ? SIMPLE_STRINGS.home.starting : startProblem ? SIMPLE_STRINGS.home.startAgain : 'Start work'}

@@ -12,7 +12,7 @@
  * banned-words lint.
  */
 import type { PipelineState } from '../issuePipelineState';
-import { attentionWords, type IssueStateWords } from '../issueStateWords';
+import { attentionWords, PLAN_AND_START, type IssueStateWords } from '../issueStateWords';
 import { simpleStepIndex } from './phases';
 import type { StartProblem } from './startProblem';
 
@@ -41,6 +41,8 @@ export interface UserFacingInput {
   /** PAN-7978: a start that is open or failed. */
   start?: { phase: 'preparing' | 'failed'; step: 'plan' | 'work'; problem?: StartProblem };
   hold?: StartHold;
+  /** PAN-8025: a plan is written. Without one, a start asks how to plan. */
+  planned?: boolean;
 }
 
 /** Why the task needs a human, when it does. Drives copy and home grouping. */
@@ -85,7 +87,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   merged:                     { state: 'done', primaryAction: 'See what changed' },
   done:                       { state: 'done', primaryAction: 'See what changed' },
   canceled:                   { state: 'done', primaryAction: 'See what changed' },
-  generic:                    { state: 'not-started', primaryAction: 'Start work' },
+  generic:                    { state: 'not-started', primaryAction: PLAN_AND_START },
 };
 
 /**
@@ -172,9 +174,14 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
     };
   }
   if (input.hold && (baseState === 'generic' || baseState === 'planning_done_awaiting_work')) {
-    return { ...words, state: 'not-started', ...holdDisplay(input.hold), secondaryActions: [], needsYouReason: null, step: null };
+    const held = holdDisplay(input.hold);
+    const primaryAction = input.hold === 'parked' && baseState === 'generic' && !input.planned ? PLAN_AND_START : held.primaryAction;
+    return { ...words, state: 'not-started', ...held, primaryAction, secondaryActions: [], needsYouReason: null, step: null };
   }
   const base = BASE_BY_PIPELINE_STATE[baseState];
+  if (baseState === 'generic' && input.planned) {
+    return { ...words, ...base, primaryAction: 'Start work', secondaryActions: [], needsYouReason: null, step };
+  }
   if (input.noAgent && baseState === 'in_review_changes_requested') {
     return { ...words, ...base, sentence: 'The check found problems, and no agent is there to fix them.', primaryAction: null, secondaryActions: [], needsYouReason: 'problems', step };
   }

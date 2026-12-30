@@ -22,7 +22,6 @@ const FRONTEND_LITERAL_FILES = [
   'components/Settings/sections/TieredExecutionSection.tsx',
   'components/Settings/sections/ProviderManagementSection.tsx',
   'components/chat/ModelPicker.tsx',
-  'components/PlanDialog.tsx',
   'components/CommandDeck/ConversationList.tsx',
   'components/CommandDeck/ConversationRow.tsx',
   'components/CommandDeck/ForkModal.tsx',

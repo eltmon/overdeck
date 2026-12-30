@@ -18,6 +18,7 @@ function row(id: string, group: LoopIssueGroup, issue: Partial<Issue> = {}, extr
     agentStuck: false,
     reviewStuck: false,
     prUrl: null,
+    planned: issue.hasPlan === true,
   } as unknown as SimpleIssueDerivation;
   return { derivation, group, projectKey: 'overdeck', ...extra };
 }
@@ -80,6 +81,12 @@ describe('LoopIssuesColumn', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
 
     expect(onStart).toHaveBeenCalledWith(todo);
+  });
+
+  it('an issue without a plan offers Plan and start… (PAN-8025)', () => {
+    renderColumn({ groups: groups({ todo: [row('PAN-4', 'todo', { hasPlan: true })], backlog: [row('PAN-5', 'backlog')] }) });
+
+    expect(screen.getAllByRole('button', { name: /start/i }).map((button) => button.textContent)).toEqual(['StartS', 'Plan and start…S']);
   });
 
   it('offers Answer on a Needs-you row and PR on an in-progress row with a PR', () => {

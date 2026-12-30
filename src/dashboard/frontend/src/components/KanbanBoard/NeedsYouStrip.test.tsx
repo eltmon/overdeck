@@ -94,7 +94,7 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     });
 
     expect(screen.getByText('The start failed')).toBeInTheDocument();
-    expect(screen.getByText(/Something went wrong while starting\./)).toHaveAttribute('title', 'spawn guardrails still refused the work agent');
+    expect(screen.getByText(/spawn guardrails still refused the work agent/)).toHaveAttribute('title', 'spawn guardrails still refused the work agent');
     expect(screen.getByRole('button', { name: 'Start again' })).toBeEnabled();
   });
 

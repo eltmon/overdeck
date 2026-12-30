@@ -1,23 +1,25 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useDashboardStore } from '../../../lib/store'
 import { useResumeRecovery } from '../../../lib/resumeRecovery'
-import { useDeckDialogs } from '../../frame/deck/useIssueSessionActions'
+import { usePlanDialog } from '../../../lib/planDialogStore'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
+import { DialogProvider } from '../../DialogProvider'
 import { StartIssueDialog, type StartIssueDialogProps } from './StartIssueDialog'
 
 const mocks = vi.hoisted(() => ({
   refreshDashboardState: vi.fn(async () => {}),
   toastSuccess: vi.fn(),
+  toastError: vi.fn(),
 }))
 vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }))
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: mocks.refreshDashboardState }))
-vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: mocks.toastSuccess, error: mocks.toastError, loading: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }))
 
 function feature(issueId: string, overrides: Partial<ProjectFeature> = {}): ProjectFeature {
   return {
@@ -60,7 +62,7 @@ function render(onClose = vi.fn(), props: Partial<StartIssueDialogProps> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   rtlRender(
     <QueryClientProvider client={client}>
-      <StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} {...props} />
+      <DialogProvider><StartIssueDialog project={PROJECT} features={FEATURES} onClose={onClose} {...props} /></DialogProvider>
     </QueryClientProvider>,
   )
   return onClose
@@ -84,7 +86,7 @@ beforeEach(() => {
       'WFX-3': { issueId: 'WFX-3', state: 'working' },
     },
   })
-  useDeckDialogs.setState({ planDialogIssue: null })
+  usePlanDialog.setState({ planDialogIssue: null })
   useResumeRecovery.setState({ request: null })
 })
 
@@ -127,9 +129,10 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    // The dialog does not wait for the answer; the toast says it.
+    expect(onClose).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('Started WFX-2. An agent is on it.', expect.objectContaining({ id: 'start-WFX-2' })))
     expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }])
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Started WFX-2')
     expect(mocks.refreshDashboardState).toHaveBeenCalledTimes(1)
   })
 
@@ -137,14 +140,14 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     const onClose = render()
 
     fireEvent.change(field(), { target: { value: 'wfx-1' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Plan WFX-1…' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Plan and start WFX-1…' }))
 
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-1')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('WFX-1')
     expect(onClose).toHaveBeenCalledTimes(1)
     expect(postedBodies()).toEqual([])
   })
 
-  it('shows guardrail warnings inside the dialog and Start anyway re-posts with the acknowledgement', async () => {
+  it('closes, asks the one question about a warning, and Start anyway re-posts with the acknowledgement (PAN-8025)', async () => {
     agentResponses.push(() => Response.json(
       { requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'CPU pressure is high' }] } },
       { status: 409 },
@@ -155,12 +158,11 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
+    expect(onClose).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('CPU pressure is high')).toBeInTheDocument()
-    expect(onClose).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Start anyway' }))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }, { issueId: 'WFX-2', guardrailAcknowledged: true }])
+    await waitFor(() => expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }, { issueId: 'WFX-2', guardrailAcknowledged: true }]))
   })
 
   it('closes and hands a start-block 409 to the recovery dialog', async () => {
@@ -173,19 +175,19 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
-    expect(useResumeRecovery.getState().request).toMatchObject({ kind: 'paused', agentId: 'agent-wfx-2', issueId: 'WFX-2' })
+    await waitFor(() => expect(useResumeRecovery.getState().request).toMatchObject({ kind: 'paused', agentId: 'agent-wfx-2', issueId: 'WFX-2' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
-  it('shows a server error inline and stays open', async () => {
+  it('closes, and the toast says why a start failed (PAN-8025)', async () => {
     agentResponses.push(() => Response.json({ error: 'boom' }, { status: 500 }))
     const onClose = render()
 
     fireEvent.change(field(), { target: { value: 'WFX-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Start WFX-2' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('boom')
-    expect(onClose).not.toHaveBeenCalled()
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(expect.stringContaining('WFX-2 did not start: '), expect.objectContaining({ id: 'start-WFX-2' })))
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('filters by title while typing, and Enter puts the highlighted ID in the field', () => {
@@ -200,7 +202,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.keyDown(field(), { key: 'ArrowDown' })
     fireEvent.keyDown(field(), { key: 'Enter' })
     expect(field()).toHaveValue('WFX-10')
-    expect(screen.getByRole('button', { name: 'Plan WFX-10…' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Plan and start WFX-10…' })).toBeEnabled()
   })
 
   it('opens an issue with a running agent at once and starts nothing', () => {
@@ -239,7 +241,7 @@ describe('StartIssueDialog (PAN-5294 G-D9)', () => {
     fireEvent.change(field(), { target: { value: 'wfx-99' } })
     expect(screen.getAllByRole('option')[0]).toHaveTextContent('Not in the loaded list')
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(useDeckDialogs.getState().planDialogIssue?.identifier).toBe('WFX-99')
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('WFX-99')
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
@@ -265,12 +267,12 @@ describe('StartIssueDialog opened with a text (PAN-6899)', () => {
     expect(postedBodies()).toEqual([])
 
     fireEvent.keyDown(field(), { key: 'Enter' })
-    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1))
+    expect(onClose).toHaveBeenCalledTimes(1)
     expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }])
-    expect(onFinished).toHaveBeenCalledTimes(1)
   })
 
-  it.each([['opened', 'WFX-3', 'Open WFX-3'], ['planned', 'WFX-1', 'Plan WFX-1…']])('reports an issue that was %s once', (_name, id, label) => {
+  it.each([['opened', 'WFX-3', 'Open WFX-3'], ['planned', 'WFX-1', 'Plan and start WFX-1…']])('reports an issue that was %s once', (_name, id, label) => {
     const { onFinished } = openWith(id)
     try {
       fireEvent.click(screen.getByRole('button', { name: label }))
@@ -288,14 +290,22 @@ describe('StartIssueDialog opened with a text (PAN-6899)', () => {
     expect(onFinished).not.toHaveBeenCalled()
   })
 
-  it.each([
-    ['guardrail warnings', () => Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'refused' }] } }, { status: 409 })],
-    ['an error', () => Response.json({ error: 'refused' }, { status: 500 })],
-  ])('does not report a start that returns %s', async (_name, answer) => {
-    agentResponses.push(answer)
+  it('does not report a start whose warning is declined', async () => {
+    agentResponses.push(() => Response.json({ requiresAcknowledgement: true, guardrails: { warnings: [{ message: 'refused' }] } }, { status: 409 }))
     const { onFinished } = openWith('WFX-2')
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(await screen.findByText('refused')).toBeInTheDocument()
+    const question = (await screen.findByText('refused')).closest<HTMLElement>('[role="dialog"], [role="alertdialog"]')!
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByText('refused')).toBeNull())
+    expect(postedBodies()).toEqual([{ issueId: 'WFX-2' }])
+    expect(onFinished).not.toHaveBeenCalled()
+  })
+
+  it('does not report a start that returns an error', async () => {
+    agentResponses.push(() => Response.json({ error: 'refused' }, { status: 500 }))
+    const { onFinished } = openWith('WFX-2')
+    fireEvent.keyDown(field(), { key: 'Enter' })
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalled())
     expect(onFinished).not.toHaveBeenCalled()
   })
 })

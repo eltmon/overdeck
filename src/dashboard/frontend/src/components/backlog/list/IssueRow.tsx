@@ -9,6 +9,7 @@
  */
 import { useId, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import type { Opened } from '../../../lib/issueTimes';
 import { IssueOpenTime, IssueStateTime } from '../../issue-times/IssueCellTimes';
 import type { RowAction, RowStatus } from './rowStatus';
@@ -35,7 +36,7 @@ export interface IssueRowProps {
   onContextMenuOpen: (issueId: string) => void;
 }
 
-const ACTION_LABEL: Record<RowAction, string> = { start: 'Start', plan: 'Plan…', unpark: 'Unpark', decide: 'Decide' };
+const ACTION_LABEL: Record<RowAction, string> = { start: 'Start', plan: PLAN_AND_START, unpark: 'Unpark', decide: 'Decide' };
 
 /** Wrap the first case-insensitive match of the filter (or, failing that, of its first matching word) in <mark>. */
 export function highlightMatch(text: string, filter: string): ReactNode {

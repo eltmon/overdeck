@@ -15,6 +15,7 @@ import { openingIssueTab, resolveIssueTab, type OpeningTab } from '../../issue-d
 import { IssueView } from '../../issue-view/IssueView'
 import { IssueTitleRow } from '../../issue-view/IssueTitleRow'
 import { IssueNextStep } from '../../issue-view/IssueNextStep'
+import { IssueStartProblem } from '../../issue-view/IssueStartProblem'
 import { useIssueRecord } from '../../issue-view/useIssueRecord'
 import { MissionConversationTab } from './MissionConversationTab'
 import type { PaneType } from '../../../lib/panesStore'
@@ -100,6 +101,7 @@ export function IssueMissionControl({ issueId, title, projectName, launcher, age
             </span>
           )}
           actions={<IssueNextStep issueId={issueId} />}
+          notice={<IssueStartProblem issueId={issueId} />}
           trailing={trackerHref ? (
             <a
               data-testid="header-tracker-link"

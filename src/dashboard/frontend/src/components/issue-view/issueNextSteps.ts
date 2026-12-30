@@ -27,6 +27,9 @@ function plannedIdleSteps(pickup: PickupStatusKey | null): NextStep[] {
   }
 }
 
+/** No agent works on the issue yet, so its next step is a plan or a start. */
+export const waitsForStart = (phase: PipelinePhase) => phase === 'QUEUED_FOR_PLAN' || phase === 'PLANNED_IDLE';
+
 /** The header's buttons for a phase. At most one 'fill'. PAN-6327 D-3. */
 export function issueNextSteps(phase: PipelinePhase, pickup: PickupStatusKey | null, closeOut?: DerivedCloseOut, now?: number): NextStep[] {
   switch (phase) {

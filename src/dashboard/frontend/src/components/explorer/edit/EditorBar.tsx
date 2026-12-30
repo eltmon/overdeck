@@ -14,9 +14,9 @@
  * land (files, +/−) and the save state, and offers Discard… and Create PR.
  * Once a PR is open it follows it: the merge verdict's reason while GitHub
  * blocks it (the status refetches every 15 s while GitHub is still deciding,
- * C-D6), then an enabled Merge. While GitHub allows the merge but the PR's
+ * C-D6), then an enabled Merge, which always asks first (PAN-8025). While GitHub allows the merge but the PR's
  * checks have not all passed (UNSTABLE) the row is amber, Merge is an
- * outline button and asks for confirmation, and the status keeps refetching
+ * outline button and the question says so, and the status keeps refetching
  * every 15 s (PAN-5391). Merge, a pipeline send and a discard set the
  * project's landed note and move the panes back to main
  * (leaveEditWorkspace). A workspace that is not an edit workspace gets no
@@ -382,6 +382,7 @@ function WorkspaceBar({
 
   let row: ReactNode
   let unchecked = false
+  let mergeable = false
   if (pr?.state === 'OPEN') {
     // Unknown changes are never a clean workspace: Merge waits for the changes query.
     const blocked = !pr.canMerge
@@ -396,7 +397,8 @@ function WorkspaceBar({
               ? UNCOMMITTED_REASON
               : null
     // PAN-5391: GitHub allows UNSTABLE, but its checks have not all passed.
-    unchecked = blocked === null && !pr.checksPassing
+    mergeable = blocked === null
+    unchecked = mergeable && !pr.checksPassing
     row = (
       <BarRow
         lead={<StatusDot dot={blocked ? 'live' : unchecked ? 'unchecked' : 'done'} />}
@@ -415,7 +417,7 @@ function WorkspaceBar({
               className={blocked || unchecked ? BUTTON : PRIMARY_BUTTON}
               disabled={blocked !== null || merging}
               title={blocked ?? undefined}
-              onClick={() => (unchecked ? setDialog('merge') : void merge())}
+              onClick={() => setDialog('merge')}
             >
               {merging ? 'Merging…' : 'Merge'}
             </button>
@@ -490,10 +492,11 @@ function WorkspaceBar({
           onDiscarded={onDiscarded}
         />
       )}
-      {dialog === 'merge' && unchecked && pr && (
+      {dialog === 'merge' && mergeable && pr && (
         <MergeAnywayDialog
           prNumber={pr.number}
           defaultBranch={defaultBranch}
+          unchecked={unchecked}
           onCancel={() => setDialog(null)}
           onConfirm={() => {
             setDialog(null)

@@ -9,9 +9,9 @@ import {
 } from '@dnd-kit/core';
 import { Issue, Agent, STATUS_ORDER, STATUS_LABELS, CanonicalState } from '../types';
 import { Tag } from 'lucide-react';
-import { PlanDialog } from './PlanDialog';
 // PAN-1048 — SpecialistAgent type retired; specialist-style indicators now
 // derive directly from role-tagged AgentSnapshots (review / test / ship).
+import { openIssuePlanDialog } from '../lib/planDialogStore';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { toast } from 'sonner';
 import { cleanupWorkspace } from '../lib/cleanupWorkspace';
@@ -21,7 +21,7 @@ import { useBulkSelection } from '../hooks/useBulkSelection';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { matchesWorkQuery } from '../lib/work/workRoute';
 import { BulkActionBar } from './BulkActionBar';
-import { BulkAgentWarningDialog } from './BulkAgentWarningDialog';
+import { BulkCloseOutDialog } from './BulkCloseOutDialog';
 import { BulkCloseOutProgress, type BulkCloseResult } from './BulkCloseOutProgress';
 import { fetchCostsByIssue } from './frame/deck/issueCostRows';
 import { useWorkspaceStackHealthQuery } from './CommandDeck/ZoneCOverviewTabs/queries';
@@ -89,7 +89,6 @@ async function fetchIssueCosts(): Promise<Record<string, IssueCost>> {
 interface KanbanBoardProps {
   selectedIssue?: string | null;
   onSelectIssue?: (issueId: string | null) => void;
-  onPlanDialogChange?: (issueId: string | null) => void;
   bulkSelectedIds?: Set<string>;
   onBulkToggle?: (issueId: string) => void;
   onBulkSelectAll?: (issueIds: string[]) => void;
@@ -106,23 +105,14 @@ interface UndoEntry {
   timestamp: number;
 }
 
-export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, onPlanDialogChange, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false, project = null, query = '' }: KanbanBoardProps) {
+const openPlanWindow = (issue: Issue) => openIssuePlanDialog(issue.identifier);
+
+export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssue: externalOnSelectIssue, bulkSelectedIds, onBulkToggle, onBulkSelectAll, onBulkDeselectAll, keyboardShortcutsDisabled = false, project = null, query = '' }: KanbanBoardProps) {
   const queryClient = useQueryClient();
   const [internalSelectedIssue, setInternalSelectedIssue] = useState<string | null>(null);
   // PAN-1234: keyboard navigation focus target on the Board lens.
   const [focusedIssueId, setFocusedIssueId] = useState<string | null>(null);
   const resolver = useProjectResolver();
-  const [planDialogIssue, setPlanDialogIssue] = useState<Issue | null>(null); // Lifted dialog state
-  // PAN-4198 (D8): one Plan dialog, and the operator picks interview vs
-  // automatic inside it, so the board no longer pre-answers that.
-  const openPlanDialog = useCallback((issue: Issue) => {
-    setPlanDialogIssue(issue);
-  }, []);
-
-  // Notify parent when plan dialog opens/closes so it can suppress the detail panel terminal
-  useEffect(() => {
-    onPlanDialogChange?.(planDialogIssue?.identifier ?? null);
-  }, [planDialogIssue, onPlanDialogChange]);
   const [tasksDialogIssue, setTasksDialogIssue] = useState<Issue | null>(null); // Tasks viewer
   const [cycleFilter, setCycleFilter] = useState<CycleFilter>('current'); // Default to current cycle
   const [includeCompleted, setIncludeCompleted] = useState(false);
@@ -205,7 +195,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   // Bulk close-out mutation
   const [bulkCloseResults, setBulkCloseResults] = useState<BulkCloseResult[]>([]);
   const [showBulkProgress, setShowBulkProgress] = useState(false);
-  const [showBulkWarning, setShowBulkWarning] = useState(false);
+  const [asksBulkCloseOut, setAsksBulkCloseOut] = useState(false);
 
   const bulkCloseOutMutation = useMutation({
     mutationFn: async (issueIds: string[]) => {
@@ -267,19 +257,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
   }, [selectedIssues, agents]);
 
   const handleBulkCloseOut = useCallback(() => {
-    if (issuesWithAgents.length > 0) {
-      setShowBulkWarning(true);
-    } else {
-      // No active agents — proceed directly
-      const ids = selectedIssues.map(i => i.identifier);
-      setBulkCloseResults(ids.map(id => ({ issueId: id, status: 'pending' })));
-      setShowBulkProgress(true);
-      bulkCloseOutMutation.mutate(ids);
-    }
-  }, [issuesWithAgents, selectedIssues, bulkCloseOutMutation]);
-
-  const handleProceedAfterWarning = useCallback(() => {
-    setShowBulkWarning(false);
+    setAsksBulkCloseOut(false);
     const issuesWithoutAgents = selectedIssues.filter(i => !issuesWithAgents.some(wa => wa.identifier === i.identifier));
     const ids = issuesWithoutAgents.map(i => i.identifier);
 
@@ -688,7 +666,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           costsLoading={costsLoading}
           selectedIssue={selectedIssue}
           onSelectIssue={onSelectIssue}
-          onPlan={openPlanDialog}
+          onPlan={openPlanWindow}
           isBulkSelected={bulkSelection.isSelected}
           onBulkToggle={bulkSelection.toggle}
         />
@@ -702,7 +680,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
           costsLoading={costsLoading}
           selectedIssue={selectedIssue}
           onSelectIssue={onSelectIssue}
-          onPlan={openPlanDialog}
+          onPlan={openPlanWindow}
           isBulkSelected={bulkSelection.isSelected}
           onBulkToggle={bulkSelection.toggle}
         />
@@ -779,7 +757,7 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
                     focusedIssueId={focusedIssueId}
                     onSelectIssue={onSelectIssue}
                     onOpenIssue={openIssue}
-                    onPlan={openPlanDialog}
+                    onPlan={openPlanWindow}
                     onViewTasks={setTasksDialogIssue}
                     onViewXBrief={(issue) => openXbriefViewer(issue.identifier)}
                     collapsedFeatures={collapsedFeatures}
@@ -838,22 +816,6 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
         issue={syncPromptDialog.issue}
       />
 
-      {/* Plan Dialog - lifted to survive IssueCard re-renders */}
-      {planDialogIssue && (
-        <PlanDialog
-          issue={planDialogIssue}
-          isOpen={true}
-          onClose={() => {
-            setPlanDialogIssue(null);
-          }}
-          onComplete={async () => {
-            setPlanDialogIssue(null);
-            await refreshDashboardState(queryClient);
-          }}
-          onTerminalReleased={() => onPlanDialogChange?.(null)}
-        />
-      )}
-
       {/* Tasks Dialog - view tasks for issue */}
       {tasksDialogIssue && (
         <TasksDialog
@@ -865,18 +827,19 @@ export function KanbanBoard({ selectedIssue: externalSelectedIssue, onSelectIssu
       {/* Bulk Action Bar */}
       <BulkActionBar
         count={bulkSelection.count}
-        onCloseOut={handleBulkCloseOut}
+        onCloseOut={() => setAsksBulkCloseOut(true)}
         onCancel={bulkSelection.clear}
       />
 
-      {/* Bulk Agent Warning Dialog */}
-      <BulkAgentWarningDialog
-        isOpen={showBulkWarning}
-        onClose={() => setShowBulkWarning(false)}
-        onProceed={handleProceedAfterWarning}
-        issues={issues.filter(i => bulkSelection.isSelected(i.identifier))}
-        agents={agents}
-      />
+      {/* Closing several issues always asks first (PAN-8025) */}
+      {asksBulkCloseOut && selectedIssues.length > 0 && (
+        <BulkCloseOutDialog
+          issues={selectedIssues}
+          skipped={issuesWithAgents}
+          onClose={() => setAsksBulkCloseOut(false)}
+          onConfirm={handleBulkCloseOut}
+        />
+      )}
 
       {/* Bulk Close Out Progress */}
       <BulkCloseOutProgress
