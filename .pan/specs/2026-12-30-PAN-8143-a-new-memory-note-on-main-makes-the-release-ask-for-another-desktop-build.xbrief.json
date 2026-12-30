@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:38:36.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8143: A new memory note on main makes the release ask for another desktop build",
-    "updated": "2026-12-30T16:43:12.811Z"
+    "updated": "2026-12-30T16:43:50.797Z"
   },
   "plan": {
     "id": "pan-8143",
     "title": "A new memory note on main makes the release ask for another desktop build",
-    "status": "proposed",
+    "status": "running",
     "uid": "1a443cd5-2644-4908-b49f-ff86f2c397dd",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:38:36.000Z",
-    "updated": "2026-12-30T16:43:12.811Z",
+    "updated": "2026-12-30T16:43:50.797Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8143",
@@ -265,5 +265,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
