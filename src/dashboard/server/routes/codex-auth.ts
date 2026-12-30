@@ -17,6 +17,7 @@ import { FsError } from '../../../lib/errors.js';
 import { bridgeCodexAuthToCliproxy, getCliproxyAuthDir } from '../../../lib/cliproxy.js';
 import { createSession, sessionExists, listSessionNames } from '../../../lib/tmux.js';
 import { getDashboardApiUrl } from '../../../lib/config.js';
+import { claudeProgramEnv } from '../../../lib/windows/git-bash.js';
 import { validateOrigin } from './origin-validation.js';
 
 // ─── Re-auth session registry ──────────────────────────────────────────────────
@@ -190,7 +191,8 @@ export async function startAuthTerminal(command: string): Promise<{ sessionName:
   cleanupExpiredReauthSessions();
   const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in');
   try {
-    await Effect.runPromise(createSession(sessionName, homedir(), command, { env: { PATH: process.env.PATH || '' } }));
+    const env = { PATH: process.env.PATH || '', ...(await claudeProgramEnv()) };
+    await Effect.runPromise(createSession(sessionName, homedir(), command, { env }));
   } catch (err) {
     reauthSessions.delete(sessionName);
     throw err;

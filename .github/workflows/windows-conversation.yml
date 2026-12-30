@@ -1,6 +1,6 @@
 # PAN-531: does Overdeck reach Herdr on Windows, and does an agent start there?
 #
-# terminal  starts a real Herdr server on windows-latest and asks it seven
+# terminal  starts a real Herdr server on windows-latest and asks it nine
 #           questions through Overdeck's own Herdr modules, with a stand-in for
 #           Claude Code (scripts/windows/). A question whose first way and
 #           fallback both fail makes the job red. The answers stand in the job

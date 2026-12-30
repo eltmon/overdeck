@@ -20,6 +20,13 @@ export function bashPathEntry(dir: string, platform: NodeJS.Platform = process.p
   return drive ? `/${drive[1]!.toLowerCase()}/${dir.slice(3).replaceAll('\\', '/')}` : dir;
 }
 
+/**
+ * Git Bash rewrites an argument that looks like a POSIX path when it starts an
+ * `.exe`: `/review` arrives as `C:/Program Files/Git/review`. `*` in this
+ * variable switches that off, an empty value switches it on again (PAN-8132).
+ */
+export const ARG_REWRITING_VARIABLE = 'MSYS2_ARG_CONV_EXCL';
+
 /** Why no agent can start on Windows without it. */
 export const GIT_BASH_MISSING = 'Git for Windows is not installed: Overdeck starts agents in its Git Bash';
 
@@ -67,4 +74,17 @@ export async function findGitBash(deps: FindGitBashDeps = {}): Promise<string | 
     if ((await Promise.all(files.map(isFile))).every(Boolean)) return bash;
   }
   return null;
+}
+
+/**
+ * What every start of `claude.exe` gets on Windows: Claude Code runs its Bash
+ * tool in Git Bash and may refuse to start when it finds none. `{}` without a
+ * Git Bash, and on every other system.
+ */
+export async function claudeProgramEnv(
+  deps: FindGitBashDeps & { readonly platform?: NodeJS.Platform } = {},
+): Promise<Record<string, string>> {
+  if ((deps.platform ?? process.platform) !== 'win32') return {};
+  const bash = await findGitBash(deps);
+  return bash ? { CLAUDE_CODE_GIT_BASH_PATH: bash } : {};
 }

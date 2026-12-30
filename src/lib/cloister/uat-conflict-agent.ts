@@ -22,6 +22,7 @@
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { hostGitEnv } from '../git/folder-git.js';
+import { claudeProgramEnv } from '../windows/git-bash.js';
 import type { ConflictContext, ConflictResolutionResult } from './uat-generation-engine.js';
 
 const execFileAsync = promisify(execFile);
@@ -120,7 +121,7 @@ function defaultDeps(): ConflictAgentDeps {
       const { claudeLaunchEnv } = await import('../terminal-backends/launch.js');
       await execFileAsync('claude', ['-p', prompt, '--permission-mode', 'acceptEdits'], {
         cwd,
-        env: { ...process.env, ...claudeLaunchEnv('claude-code', 'uat') },
+        env: { ...process.env, ...claudeLaunchEnv('claude-code', 'uat', await claudeProgramEnv()) },
         maxBuffer: 16 * 1024 * 1024,
         timeout: timeoutMs,
       });

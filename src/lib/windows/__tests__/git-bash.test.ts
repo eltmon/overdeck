@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { guardFirstPathLines } from '../../launcher-git-guard.js';
 import { panCliShimLauncherLines } from '../../pan-cli-shim.js';
-import { bashPathEntry, findGitBash } from '../git-bash.js';
+import { bashPathEntry, claudeProgramEnv, findGitBash } from '../git-bash.js';
 
 const install = (root: string): string[] => ['bin\\bash.exe', 'cmd\\git.exe', 'usr\\bin\\msys-2.0.dll', 'mingw64\\bin\\git.exe'].map((file) => `${root}\\${file}`);
 const find = (env: Record<string, string>, files: string[]) => findGitBash({ env, isFile: async (path) => files.includes(path) });
@@ -35,6 +35,21 @@ describe('findGitBash', () => {
     for (const missing of files.slice(0, 3)) {
       expect(await find({ PATH: 'D:\\Git\\cmd' }, files.filter((file) => file !== missing))).toBeNull();
     }
+  });
+});
+
+describe('claudeProgramEnv', () => {
+  const files = install('D:\\Git');
+  const env = (platform: NodeJS.Platform, present: string[]) =>
+    claudeProgramEnv({ platform, env: { PATH: 'D:\\Git\\cmd' }, isFile: async (path) => present.includes(path) });
+
+  it('names the Git Bash that Overdeck found, and nothing when there is none', async () => {
+    expect(await env('win32', files)).toEqual({ CLAUDE_CODE_GIT_BASH_PATH: 'D:\\Git\\bin\\bash.exe' });
+    expect(await env('win32', [])).toEqual({});
+  });
+
+  it.each(['linux', 'darwin'] as const)('is empty on %s', async (platform) => {
+    expect(await env(platform, files)).toEqual({});
   });
 });
 

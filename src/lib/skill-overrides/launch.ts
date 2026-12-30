@@ -35,6 +35,7 @@ import type { SkillOverrideLayers } from './resolve.js';
 import { claudeAvailableSkillsPath, codexAvailableSkillsPath } from './launcher-lines.js';
 import { packsOfSelection } from './launch-record.js';
 import { renderUnloadedSkillsBlock, type UnloadedPack } from './unloaded-skills.js';
+import { ARG_REWRITING_VARIABLE } from '../windows/git-bash.js';
 
 /** A selected pack's applied MCP servers and whether the operator consented to them (PAN-5165). */
 export interface LaunchPackMcp {
@@ -338,7 +339,8 @@ export async function applyDeftForLaunch(
  * `extra` (SageOx env and hooks, PAN-2444; the Deft CLI deny list, PAN-3943;
  * the role's name-only skills and denied tracker servers, PAN-7457) adds nothing.
  * A skill that is both off and name-only is off. One line: the launcher accepts only '' or a single `{...}`
- * object.
+ * object. On Windows it is never '': its `env` undoes the argument rewriting that the launcher switches off
+ * for the start of the harness (PAN-8132).
  */
 export function claudeSkillSettingsJson(
   disabled: readonly string[],
@@ -358,7 +360,8 @@ export function claudeSkillSettingsJson(
       ...nameOnly.map(name => [name, 'name-only']),
     ]);
   }
-  if (extra.env && Object.keys(extra.env).length > 0) settings['env'] = extra.env;
+  const env = process.platform === 'win32' ? { ...extra.env, [ARG_REWRITING_VARIABLE]: '' } : extra.env;
+  if (env && Object.keys(env).length > 0) settings['env'] = env;
   if (extra.hooks && Object.keys(extra.hooks).length > 0) settings['hooks'] = extra.hooks;
   if (extra.deny && extra.deny.length > 0) settings['permissions'] = { deny: [...extra.deny] };
   if (extra.deniedMcpServers && extra.deniedMcpServers.length > 0) settings['deniedMcpServers'] = extra.deniedMcpServers;
