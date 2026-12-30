@@ -4,7 +4,7 @@
  * Renders a resolved conversation reference as a link. A plain left click,
  * when a `ConversationLinkOpener` is available (FR-8: not in a pop-out,
  * `/m`, or the issue drawer), opens it in the dashboard the same way the
- * deck's own rows do; the guard mirrors `TranscriptIssueLink.tsx`. Every
+ * deck's own rows do; the guard mirrors `issue-link/TrackerIssueLink.tsx`. Every
  * other click (modified, middle, or with no opener) keeps the anchor's
  * normal new-tab behaviour on the `/conv/<routeKey>` href.
  */
