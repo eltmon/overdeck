@@ -9,7 +9,7 @@
  * every `/api/*` route other than cookie pairing are unaffected;
  * `GET /api/environment` stays reachable on plain HTTP.
  */
-import { HttpServerResponse, type HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerResponse, type HttpServerRequest } from 'effect/http';
 
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { isLoopbackPeer } from './routes/dashboard-auth.js';

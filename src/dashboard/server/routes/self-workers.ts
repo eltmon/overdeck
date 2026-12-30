@@ -38,7 +38,7 @@
  */
 import { permissionWaitLabel, type WorkerReservation } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts } from '../../../lib/agents/worker/facts.js';

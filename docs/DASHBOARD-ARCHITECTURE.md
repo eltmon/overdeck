@@ -9,7 +9,7 @@ The dashboard server uses **Effect.js** for HTTP routes and structured RPC, plus
 **Server structure** (split from old 15K-line monolith in PAN-428):
 - `src/dashboard/server/main.ts` — entry point, dual-runtime (Bun dev, Node prod)
 - `src/dashboard/server/server.ts` — Effect HTTP server, route composition, layers
-- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the first real handler. If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
+- `src/dashboard/server/server-bind.ts` — bind retry on `EADDRINUSE`, and the startup request hold: Effect's server listens before `HttpRouter.serve` attaches its handler, so `holdRequestsUntilServed` queues requests that arrive in that gap and replays them to the handler of the app. That is the first `request` listener added after the server listens: Effect 4.2 adds one of its own before that, which stays silent while another listener is there (PAN-4551). If none attaches within 120 s, held and new requests get `503` with `Retry-After: 5` until one does.
 - `src/dashboard/server/ws-rpc.ts` — Effect RPC over WebSocket at `/ws/rpc`
 - `src/dashboard/server/ws-terminal.ts` — raw WebSocket terminal at `/ws/terminal`
 - `src/dashboard/server/routes/` — ~60 route modules plus domain subdirs (agents/, misc/, resources/, specialists/, workspaces/)
@@ -291,8 +291,9 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   and of the first connect at production volume (1,700 agents) under 300 ms.
 - `wsTransport.ts` — the Effect RPC client. `subscribe()` re-issues a stream
   that fails or ends. Since PAN-5767 it also re-issues every in-flight stream
-  after a **silent reconnect**: a ping timeout or a failed open, which Effect's
-  `retryTransientErrors` reconnects without failing in-flight requests. The rule
+  after a **silent reconnect**, one that did not fail it: a failed open, which Effect's
+  `retryTransientErrors` retries. A ping timeout fails the open requests since
+  Effect 4.2.2 (PAN-4551), so it is a loud close, as one by the server. The rule
   lives in `lib/socketGenerations.ts`, fed by `RpcClient.ConnectionHooks`: an
   attempt is re-issued only when its request went out on a socket that has
   since closed, so a server close (which fails every request) still
@@ -2021,7 +2022,7 @@ deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
 dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
-short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+short screen side under 600 px). Else `applyIssueRoute` opens the full page, in both Home modes (PAN-8033), with
 `openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
 the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
 `applyIssueRoute` sets only the page behind it.
@@ -2780,8 +2781,7 @@ conversation view in one click (PAN-6014, `openPendingInputSubject` in `lib/navi
 `/conv/<name>` for an `inline` prompt, where the card answers it, and `/conv/<name>?view=terminal`
 for a `terminal` one. An agent's prompt is never parsed (only `pendingQuestionReason:
 'tool_permission'` reaches the dashboard), so its row opens `/issues/<id>?tab=terminal&agent=<id>`,
-the issue drawer's per-agent Conversation | Terminal session in terminal mode. That link opens
-the drawer in Simple UI mode too, because the simple issue page has no terminal. A toast or
+the issue's per-agent Conversation | Terminal session in terminal mode. A toast or
 desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
@@ -3033,13 +3033,13 @@ stops and starts a server and compares every position.
   behind, that bootstrap attempt counts as failed and the normal reconnect
   backoff applies. A replay that fails for another reason still only resets
   the coordinator (tracked in PAN-4566).
-- **Silent reconnect (PAN-5767).** A ping timeout reconnects the socket with no
-  banner. The conversation, session-tree, issue, agent-output, UI-command and
-  explorer streams are re-issued on the new socket; conversations send
+- **Ping timeout (PAN-5767, PAN-4551).** After 20 s without a frame from the server the
+  page gives the socket up and opens a new one. Every stream fails and is
+  re-issued on the new socket, the domain stream too; conversations send
   `resume`, so the server sends only the rows the tab is missing. The domain
-  stream sets `restartOnSilentReconnect: false`, so the transport never
-  re-issues it: it recovers through the 35 s staleness watchdog, which
-  resubscribes it on the live socket and bootstraps once.
+  stream's first event then starts the settled reconnect below, which bootstraps
+  once. The 35 s staleness watchdog stays for a socket that is open while its
+  domain stream is silent.
 - **Settled reconnect (PAN-6720).** An automatic reconnect re-bootstraps only
   after it has held for `RECONNECT_SETTLE_MS` (2 s) with no new stream
   failure, capped by `RECONNECT_SETTLE_MAX_WAIT_MS` (15 s) under endless
@@ -5139,7 +5139,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
 | The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
-| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| An issue (`IssueDrawer.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
 All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
@@ -6478,13 +6478,31 @@ per agent. PRD: `.pan/drafts/pan-6440.md`.
   thread busy past the RPC client's 5 s ping interval used to make every client
   reconnect, and each reconnect scanned the whole transcript again. The browser
   now keeps its socket for 20 s after it last heard from the server
-  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/busyServerSocket.ts`),
+  (`BUSY_SERVER_GRACE_MS` in `src/dashboard/frontend/src/lib/wsTransport.ts`, the
+  `pingTimeout` of the RPC client),
   so a busy server drops nobody and a dead socket still closes within 30 s.
 - **Conversation stop**: `stopConversationRuntime()` finds the managed tmux
   server PID with `findManagedServerPidAsync()` (`src/lib/tmux-server-pid.ts`):
   an async `systemctl` MainPID on Linux, else the lowest PID in the process
   table whose args contain `tmux -L <socket>`. The sync
   `findManagedServerPid()` stays for CLI callers.
+
+## RPC between versions (PAN-4551)
+
+A page and its server can run different versions of Effect: a page stays open over an update, and a page
+or the phone app opens linked machines that were not updated. Versions up to 0.102 run Effect
+`4.0.0-beta.73`, newer ones `4.2.2`. On `/ws/rpc` they differ in two things.
+
+- **Request ids.** `4.2.2` sends numbers by default. A `beta.73` server takes only strings, answers a number
+  with `Defect: Invalid request id`, and that ends every call and stream of the socket. So `makePanRpcClient`
+  in `wsTransport.ts` counts in strings. A `4.2.2` server returns an id as it got it, so an old page works
+  without a change. Remove the string ids when no supported version runs `beta.73`.
+- **Unknown methods.** A `4.2.2` server fails only the request that names a method it does not know. A
+  `beta.73` server ends every stream of the socket (PAN-7208), so a page must still ask
+  `GET /api/environment` before it calls a method that an older server may lack.
+
+`ws-rpc-version-skew.test.ts` (old page, new server) and `wsTransport-old-server.test.ts` (new page, old
+server) hold both directions.
 
 ## Main-thread load, part 5 (PAN-6439)
 
@@ -6724,7 +6742,7 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and both Home modes render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
 | `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |

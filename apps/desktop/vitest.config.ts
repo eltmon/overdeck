@@ -6,6 +6,10 @@ const includeSlow = process.env["VITEST_INCLUDE_SLOW"] === "1";
 
 export default defineConfig({
   test: {
+    // Vitest 5 clears mock history before each test by default; our tests rely on the old behavior.
+    clearMocks: false,
+    // On by default since Vitest 5; only the root config uses the cache.
+    fsModuleCache: false,
     globals: true,
     environment: "node",
     include: ["tests/**/*.test.ts"],

@@ -1,6 +1,6 @@
 /** PAN-4499 WI-5: the kickoff door — the only path that sends a held handoff's kickoff. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { heldKickoffFocus, readHeldKickoff } from '../../../lib/overdeck/conversation-kickoff-store.js';
 import { startHeldKickoff } from '../../../lib/overdeck/conversation-kickoff.js';

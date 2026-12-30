@@ -70,7 +70,7 @@ export const COOKIE_IMPORT_CHECK_TTL_MS = 10 * 60_000;
 export const COOKIE_IMPORT_MAX_CHECKS = 4;
 
 /** Why a check, run or status failed, with the approved copy. Never carries a cookie value. */
-export class BrowserCookieImportError extends Schema.TaggedErrorClass<BrowserCookieImportError>()('BrowserCookieImportError', {
+export class BrowserCookieImportError extends Schema.TaggedError<BrowserCookieImportError>()('BrowserCookieImportError', {
   reason: Schema.String,
   title: Schema.NullOr(Schema.String),
   detail: Schema.String,

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Effect, Layer, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { DomainEvent } from '@overdeck/contracts';
 
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';

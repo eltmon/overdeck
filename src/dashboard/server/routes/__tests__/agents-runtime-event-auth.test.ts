@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { validateAgentRuntimeEventAuth } from '../agents/shared.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';

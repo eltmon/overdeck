@@ -8,7 +8,7 @@
  */
 import type { ConversationOutline } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { isClaudeSessionFile, resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { withOutlineSenders } from '../../../lib/overdeck/message-kinds.js';

@@ -13,7 +13,7 @@
  * account. It is not in `route-scopes.ts`, so it needs `admin`.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { FLY_MACHINE_ERROR_STATUS, FlyMachineError } from '../../../lib/anywhere/fly/provision.js';

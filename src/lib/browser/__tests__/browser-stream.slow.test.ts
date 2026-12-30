@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -86,7 +86,7 @@ describe('/ws/browser input-to-frame latency against real Chromium (CP-2)', () =
     const app = HttpRouter.serve(browserStreamRouteLayer, { disableLogger: true }).pipe(Layer.provideMerge(host), Layer.provideMerge(serverLayer));
     const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
     const address = Context.get(context, HttpServer.HttpServer).address;
-    if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+    if (!('port' in address)) throw new Error('expected a TCP address');
     port = address.port;
     browser = Context.get(context, ServerBrowser);
   }, 60_000);

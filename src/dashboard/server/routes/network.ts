@@ -7,7 +7,7 @@
  */
 import type { NetworkStatus, ResumeHeldResult } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { serverHourReport, serverStartReport } from '../../../lib/github-quota/budget-link.js';
 import { hostOutages } from '../../../lib/network/breaker.js';

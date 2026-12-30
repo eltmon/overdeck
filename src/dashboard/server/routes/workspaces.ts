@@ -51,7 +51,7 @@ import { promisify } from 'node:util';
 import { crc32 } from 'node:zlib';
 
 import { Cause, Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import {
   getProjectSync,

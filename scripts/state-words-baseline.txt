@@ -28,5 +28,4 @@
 1 src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts
 1 src/dashboard/frontend/src/lib/loop/groups.ts
 1 src/dashboard/frontend/src/lib/sessionOutcome.ts
-1 src/dashboard/frontend/src/lib/simple/strings.ts
 2 src/dashboard/frontend/src/lib/simple/userFacingState.ts

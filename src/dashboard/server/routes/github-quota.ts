@@ -7,7 +7,7 @@
  * publisher sends the new numbers to every page.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { refreshStaleRateLimits } from '../../../lib/github-quota/sampler.js';
 import { httpHandler } from './http-handler.js';

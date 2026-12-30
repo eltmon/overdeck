@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { startFailureMessage } from '../deploy/deployment-coherence.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';

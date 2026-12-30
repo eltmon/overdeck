@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 import { createInFlightGuard } from '../../../lib/cloister/in-flight-guard.js';
 
 import { Duration, Effect, Layer, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { IssuePipelineMembership } from '@overdeck/contracts';
 
 import { getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
