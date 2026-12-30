@@ -4381,10 +4381,30 @@ Open beside and Reveal in files. Outside a Stage chips behave as before.
 
 The top bar is the 48 px row that `App/AppChrome.tsx` renders across the full
 window width, above the left column and the routed page (PAN-5293). The
-system-notices row and the banners above it are for what waits for the operator
-(a sign-in, a missing key, a restart to approve): each pushes the page down once,
-when it comes, and stays until the operator has acted. What comes and goes by itself
-goes into the health dot instead (PAN-7212). The bar
+system-notices row and the banners above it are for what stopped or waits for the
+operator (an expired sign-in, a key that stopped working, a restart to approve): each
+pushes the page down once, when it comes, and stays until the operator has acted. What
+comes and goes by itself goes into the health dot instead (PAN-7212).
+
+A strip is never for something that nobody asked for (PAN-8159). An optional feature
+that is not set up is an offer in Settings or at its own place, so the first screen of
+a new user has no warning. Only `FirstStartLine` may stand there: it says what the
+dashboard is installing by itself, asks for nothing and goes when that is done
+(PAN-8103). Two strips follow from the rule:
+
+- `ConversationSearchBanner` shows only for an OpenAI key that worked before and is now
+  expired, rejected or without credit (`stoppedKey` in `lib/conversationSearchTrouble.ts`).
+  A missing key is the fact `unavailableKind: 'no-key'` in the status, and every other
+  fault stands in the Conversation Search card.
+- `CliproxyDownBanner` shows only while CLIProxy does not run and the status says `needed`:
+  an account of any provider is in its `auth` folder, and it is installed or its last
+  download failed.
+
+Add each new strip to `App/AppChromeStrips.test.tsx`, which shows that a fresh home has
+none and that each strip appears for its reason. `tests/pan-8159-first-screen.spec.ts`
+checks the same first screen on a real server with an empty home.
+
+The bar
 starts with the brand cell (PAN-5293 F-D14): `OverdeckMark`, which orbits while
 `useOverdeckBusy()` is true, and the "Overdeck" wordmark, as one button that
 opens Home (`/`).

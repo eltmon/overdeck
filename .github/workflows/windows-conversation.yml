@@ -257,6 +257,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
+        continue-on-error: true
         with:
           name: packed-app-${{ strategy.job-index }}
           path: C:\probe\out

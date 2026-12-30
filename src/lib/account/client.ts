@@ -119,7 +119,7 @@ function describeCause(cause: unknown): string | null {
 }
 
 /** `secrets` are the request's sensitive values; each is replaced in the whole result, cause included. */
-function describeError(error: unknown, secrets: readonly string[] = []): string {
+export function describeError(error: unknown, secrets: readonly string[] = []): string {
   let text = String(error);
   if (error instanceof Error) {
     const cause = describeCause(error.cause);

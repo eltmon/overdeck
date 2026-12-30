@@ -40,8 +40,8 @@ interface ConversationMessageNotShown {
 
 export interface CliproxyStatus {
   running: boolean;
-  /** A model goes through CLIProxy. An older server does not send it: then it counts as needed. */
-  needed?: boolean;
+  /** A model goes through it, somebody has an account in it, and its first download is over (PAN-8132, PAN-8159). */
+  needed: boolean;
   pid: number | null;
   checkedAt: string;
 }

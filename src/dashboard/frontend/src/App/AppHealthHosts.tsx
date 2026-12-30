@@ -237,9 +237,7 @@ export function MissingTrackerKeysBanner({ onOpenSettings }: { onOpenSettings: (
   );
 }
 
-const isCliproxyDown = (status: CliproxyStatus | undefined): boolean => status?.running === false && status.needed !== false;
-
-/** CLIProxy down banner — shown when the GPT subscription sidecar is not running and a model needs it; the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
+/** CLIProxy down banner — shown when the GPT subscription sidecar is not running, a model needs it and somebody has an account in it (PAN-8132, PAN-8159); the server pushes the change, or it polls every 60 s; every 10 s while the sidecar is down. */
 export function CliproxyDownBanner() {
   const queryClient = useQueryClient();
   const polling = usePageStatusPolling('cliproxy', 60_000);
@@ -247,7 +245,7 @@ export function CliproxyDownBanner() {
     queryKey: ['cliproxy-status'],
     queryFn: fetchCliproxyStatus,
     ...polling,
-    refetchInterval: (query) => (isCliproxyDown(query.state.data) ? 10_000 : polling.refetchInterval),
+    refetchInterval: (query) => (query.state.data?.running === false ? 10_000 : polling.refetchInterval),
     retry: 1,
     retryDelay: 1000,
     staleTime: 5_000, // PAN-7440: the first answers of the page may already have brought it
@@ -262,7 +260,7 @@ export function CliproxyDownBanner() {
       toast.error('Failed to restart CLIProxy: ' + err.message);
     },
   });
-  if (!isCliproxyDown(cliproxyStatus)) return null;
+  if (!cliproxyStatus?.needed || cliproxyStatus.running) return null;
   return (
     <div className="bg-warning/10 border-b-2 border-warning/40 px-4 py-3 flex items-center gap-3 shrink-0">
       <AlertTriangle className="w-5 h-5 text-warning-foreground shrink-0" />
