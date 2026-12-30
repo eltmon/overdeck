@@ -11,7 +11,7 @@ import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
 import { IssueFeedRow } from '../activityFeed/IssueFeedRow';
-import { DirectoryIssueContext } from '../Agents/directory/DirectoryIssueContext';
+import { DirectoryIssueLine } from '../Agents/directory/DirectoryIssueLine';
 import { BACKLOG_ORDERS, type IssueSort } from '../backlog/list/backlogRows';
 import { IssueRow } from '../backlog/list/IssueRow';
 import { backlogRowStatus } from '../backlog/list/rowStatus';
@@ -217,7 +217,7 @@ describe('every surface says the word of the table', () => {
     ['the hover card', () => <IssuePeek issueId="PAN-1"><div data-testid="row">row</div></IssuePeek>, '[data-testid="issue-peek-state"]'],
     ['the Simple page', () => <SimpleIssuePage issueId="PAN-1" />, SIMPLE_PAGE],
     ['Activity', () => <FeedRowOf />, '[data-testid="feed-badge"]'],
-    ['an agent of the Agents page', () => <DirectoryIssueContext issueId="PAN-1" />, 'section > div:first-child'],
+    ['an agent of the Agents page', () => <DirectoryIssueLine entry={{ issueId: 'PAN-1', issueTitle: 'Fix the login', parentId: null } as never} parent={undefined} onSelectEntry={() => undefined} />, '[data-component="directory-issue-line"]'],
     ['the tooltip of God View', () => <OrbTooltip orb={ORB} anchor={{ x: 0, y: 0, canvasWidth: 900 }} hookRate={0} eventsFired={0} />, '.confluence-tooltip-chips'],
     ['the search', () => <Command><SearchResults groupedResults={{ github: [{ issue: { ...issueNow(), source: 'github' }, score: 1, matchType: 'title' }] } as never} onSelect={() => undefined} onExternalLink={() => undefined} /></Command>, '[cmdk-item]'],
     ['Start an issue', () => <StartIssueSearch query="" onQueryChange={() => undefined} placeholder="" options={[{ issueId: 'PAN-1', title: 'Fix the login', state: null, outcome: 'start', loaded: true } as never]} hidden={0} onChoose={() => undefined} tracker={undefined} projectName="o" createLabel="" onCreate={() => undefined} onLeave={() => undefined} />, '[role="option"]'],
