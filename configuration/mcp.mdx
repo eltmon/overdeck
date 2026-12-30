@@ -1197,7 +1197,20 @@ message" level because a report puts text into your conversation. A task that
 is already claimed is being worked on by another chat of the same bot: the
 bot should not redo it unless `claimedAt` is more than 2 hours old.
 
-**Checking for tasks.** A bot does not check for tasks on its own. Bots with
+**Grok Bot notifications.** The dashboard owner can
+[link a routine](/configuration/bots#automatic-pickup-for-grok-bot) to a Grok
+client with message access. Overdeck sends the routine a webhook with the
+event `overdeck.tasks.available` and `taskIds` for that client. Task text, files
+and download links stay out of the webhook. Grok reads and claims tasks through
+the same tools as a manual check. A successful webhook leaves the tasks queued.
+
+After a timeout, connection error, HTTP 408, 429 or server error, Overdeck
+rechecks the inbox after 15 seconds and again after a further minute if needed.
+It skips claimed or expired tasks and remembers accepted notifications across
+dashboard restarts. If the first response was lost, the routine may receive the
+same ID twice. Skip a claim that returns `reclaimed: true`.
+
+**Checking for tasks without a routine.** Bots with
 the Overdeck plugin or skill (the Grok Bot plugin, the ChatGPT directory
 package) read the skill's "Overdeck tasks" section. A bot added as a custom
 connector reads only tool descriptions, so Connect a bot and the Bots page
