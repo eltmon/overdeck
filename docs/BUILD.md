@@ -477,6 +477,8 @@ The `apps/desktop` workspace builds the native Electron app using tsdown (for ma
 
 Run all commands from `apps/desktop/` (or use workspace syntax: `bun run --cwd apps/desktop ...`).
 
+`dist:win` first runs `scripts/check-shell-line-endings.mjs` over the files it packs. It fails when a shell file has CRLF line ends, because bash cannot run such a file. `.gitattributes` keeps `*.sh` and `sync-sources/` on LF in every checkout, also with `core.autocrlf=true`.
+
 Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
 
 ### tsdown Config (`apps/desktop/tsdown.config.ts`)
