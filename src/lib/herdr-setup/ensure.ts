@@ -201,7 +201,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       };
     }
     try {
-      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(exec, home)))()).binary;
+      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(home)))()).binary;
       action = 'installed';
     } catch (error) {
       return {
