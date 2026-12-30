@@ -4,6 +4,7 @@ import type { ConfluenceData } from '../useConfluenceData';
 
 const mocks = vi.hoisted(() => ({
   emitRing: vi.fn(),
+  openIssue: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-query', () => ({
@@ -29,16 +30,12 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 vi.mock('../../../../lib/store', () => {
-  const state = { recentActivity: [], observationsByIssueId: {}, agentsById: {} };
+  const state = { recentActivity: [], observationsByIssueId: {}, agentsById: {}, drawer: { issueId: null }, openIssue: mocks.openIssue };
   return {
     selectAgents: (value: typeof state) => Object.values(value.agentsById),
-    useDashboardStore: (selector: (value: typeof state) => unknown) => selector(state),
+    useDashboardStore: Object.assign((selector: (value: typeof state) => unknown) => selector(state), { getState: () => state }),
   };
 });
-
-// The word of the rail's chip is not under test here (rail-link.test.tsx).
-vi.mock('../../../CommandDeck/useIssueStanding', () => ({ useIssueStanding: () => null }));
-vi.mock('../../../issue-times/useIssueTimes', () => ({ useIssueTimes: () => ({ words: { text: 'Building' } }) }));
 
 vi.mock('../../Sidebar', () => ({
   GodViewSidebar: ({
@@ -77,6 +74,7 @@ vi.mock('../RiverCanvas', async () => {
   };
 });
 
+import { registerDrawerHost } from '../../../../lib/openIssue';
 import { ActivityFeed } from '../../ActivityFeed';
 import { GodViewConfluence } from '../GodViewConfluence';
 
@@ -151,8 +149,8 @@ describe('Confluence feed and orb linking', () => {
     expect(onIssueSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('flashes the matching orb white and opens the in-canvas issue rail', () => {
-    const pushState = vi.spyOn(window.history, 'pushState');
+  it('flashes the matching orb white and opens the issue in the drawer', () => {
+    const removeHost = registerDrawerHost();
     render(
       <GodViewConfluence
         data={data}
@@ -166,7 +164,7 @@ describe('Confluence feed and orb linking', () => {
     expect(mocks.emitRing).toHaveBeenCalledWith('PAN-3447', '#ffffff');
 
     fireEvent.click(screen.getByRole('button', { name: 'Select feed issue' }));
-    expect(screen.getByLabelText('Issue rail for PAN-3447')).toBeInTheDocument();
-    expect(pushState).not.toHaveBeenCalled();
+    expect(mocks.openIssue.mock.calls.map(([issueId]) => issueId)).toEqual(['PAN-3447']);
+    removeHost();
   });
 });

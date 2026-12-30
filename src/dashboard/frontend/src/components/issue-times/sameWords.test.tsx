@@ -22,7 +22,6 @@ import { DialogProvider } from '../DialogProvider';
 import { epicOf, ticket as epicTicket } from '../epics/__tests__/epicFixtures';
 import { EpicWorkList } from '../epics/EpicWorkList';
 import { useTicketWordOf } from '../frame/useTicketWordOf';
-import { IssueRail } from '../GodView/confluence/IssueRail';
 import { OrbTooltip } from '../GodView/confluence/OrbTooltip';
 import type { ConfluenceOrb } from '../GodView/confluence/useConfluenceData';
 import { IssuePeek } from '../issue-detail/IssuePeek';
@@ -219,7 +218,6 @@ describe('every surface says the word of the table', () => {
     ['the Simple page', () => <SimpleIssuePage issueId="PAN-1" />, SIMPLE_PAGE],
     ['Activity', () => <FeedRowOf />, '[data-testid="feed-badge"]'],
     ['an agent of the Agents page', () => <DirectoryIssueContext issueId="PAN-1" />, 'section > div:first-child'],
-    ['the rail of God View', () => <IssueRail orb={ORB} agents={[]} entries={[]} onClose={() => undefined} onOpenIssue={() => undefined} />, '.confluence-rail-head'],
     ['the tooltip of God View', () => <OrbTooltip orb={ORB} anchor={{ x: 0, y: 0, canvasWidth: 900 }} hookRate={0} eventsFired={0} />, '.confluence-tooltip-chips'],
     ['the search', () => <Command><SearchResults groupedResults={{ github: [{ issue: { ...issueNow(), source: 'github' }, score: 1, matchType: 'title' }] } as never} onSelect={() => undefined} onExternalLink={() => undefined} /></Command>, '[cmdk-item]'],
     ['Start an issue', () => <StartIssueSearch query="" onQueryChange={() => undefined} placeholder="" options={[{ issueId: 'PAN-1', title: 'Fix the login', state: null, outcome: 'start', loaded: true } as never]} hidden={0} onChoose={() => undefined} tracker={undefined} projectName="o" createLabel="" onCreate={() => undefined} onLeave={() => undefined} />, '[role="option"]'],
