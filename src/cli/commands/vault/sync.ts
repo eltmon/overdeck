@@ -1,6 +1,7 @@
 /**
  * pan vault sync — one push/pull cycle (FR-3): settle owned transcripts that
- * grew, register this machine, refresh the list cache.
+ * grew, register this machine, refresh the list cache. A refusal of the backend is
+ * printed after the counts and exits 1.
  */
 import { VaultKeyRetiredError } from '../../../lib/vault/keyring.js';
 import { syncOnce, type SyncReport } from '../../../lib/vault/sync.js';
@@ -28,5 +29,9 @@ export async function syncCommand(_options: Record<string, never> = {}, io: CliI
   for (const entry of blocked) {
     if (entry.result.verdict !== 'blocked') continue;
     io.out(`${entry.nativePath}: ${entry.result.hits.map((hit) => `blocked at line ${hit.line}: ${hit.pattern}`).join('; ')} (pan vault allow-secret ${entry.result.vaultId} <line>)`);
+  }
+  if (report.refused) {
+    io.err(report.refused.message);
+    return io.exit(1);
   }
 }

@@ -422,6 +422,7 @@ describe('the state table of an issue', () => {
     ['vetoed', [makeIssue({ hasPlan: true, labels: ['vetoed', 'parked'] }), [], derived('parked')], 'Parked', null],
     ['epic', [makeIssue({ labels: ['epic'] }), [], derived('backlog')], 'Not started', null],
     ['planned and vetoed', [makeIssue({ labels: ['vetoed'] }), [], derived('planned')], 'Planned, not started', null],
+    ['epic by its title', [makeIssue({ title: '[EPIC] Maps' }), [], derived('backlog')], 'Not started', null],
     ['planned epic', [makeIssue({ labels: ['epic'] }), [], derived('planned')], 'Planned, not started', null],
     ['a hold says nothing about work that runs', [makeIssue({ labels: ['vetoed'] }), [agent()], derived('working'), WORK], 'Building', null],
   ])('%s', (_name, input, title, primaryAction) => {

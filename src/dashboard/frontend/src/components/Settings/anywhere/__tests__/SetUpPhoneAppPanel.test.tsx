@@ -95,6 +95,19 @@ describe('SetUpPhoneAppPanel (PAN-4836, epic PAN-4823 AC-8)', () => {
     expect(img.getAttribute('data-qr-value')).toBe(`ai.overdeck.app:/pair#v=1&e=${ENV}&k=${KEY}&c=${CODE}`);
   });
 
+  it('says above step 1 that the free account needs a direct path, and not on another plan (PAN-8155)', async () => {
+    const text = 'The free account has no relay, so the phone needs a direct path to this machine. If the app finds none, install Tailscale on both.';
+    stubFetch({});
+    const { unmount } = renderWithProviders(<SetUpPhoneAppPanel />);
+    const note = await screen.findByText(text);
+    expect(note.compareDocumentPosition(screen.getByRole('heading', { name: '1. Install the Overdeck app' }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    stubFetch({ directory: { ...SIGNED_IN_DIRECTORY, plan: 'tester' } });
+    renderWithProviders(<SetUpPhoneAppPanel />);
+    await screen.findByRole('button', { name: 'Create pairing code' });
+    expect(screen.queryByText(text)).toBeNull();
+  });
+
   it('(b) shows the signed-out text and no create button when signed out', async () => {
     stubFetch({ directory: SIGNED_OUT_DIRECTORY });
     renderWithProviders(<SetUpPhoneAppPanel />);

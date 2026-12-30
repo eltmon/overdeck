@@ -49,7 +49,7 @@ import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
 import { _resetBotsFlowStoreForTests, DENIED_ANNOUNCEMENT, MACHINE_AFTER, useBotsFlowStore, type Flow } from '../botsFlowStore';
 
-const FACTS: MachineFacts = { signedIn: true, canSignIn: true, manageUrl: null, relayAddon: 'yes', publicMcp: null, relay: null };
+const FACTS: MachineFacts = { signedIn: true, canSignIn: true, relayAddon: 'yes', publicMcp: null, relay: null };
 const EMPTY: BotRowGroup = { connections: [], pending: [] };
 const SOON = new Date(Date.now() + 10 * 60_000).toISOString();
 

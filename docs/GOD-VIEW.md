@@ -74,7 +74,10 @@ and status grounded in dashboard state.
   role-count box. No decorative event bands are generated.
 - **The activity feed and orbs are linked.** Hovering an issue-linked feed row
   opens its full provenance tooltip and flashes the matching orb; clicking the
-  row or orb opens the issue drawer over God View (PAN-8031). A ring marks the orb
+  row or orb opens the issue drawer over God View (PAN-8031). While you press
+  an issue row, the feed keeps new events off screen. Release on that row to
+  open the issue you pressed. Release elsewhere to cancel. The feed then
+  shows the latest events first. A ring marks the orb
   of the issue that the drawer shows, whatever opened it.
 - **The enriched top bar** shows the clock, event rate and ECG, CPU, memory,
   memory pressure (PSI), load, merge queue, cost rate, merges, tokens, stale

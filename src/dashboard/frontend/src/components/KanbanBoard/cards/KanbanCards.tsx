@@ -5,6 +5,7 @@ import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
 import { deriveIssueActionPhase } from '../../../lib/issueActions';
+import { isEpicIssue } from '../../../lib/epicIssue';
 import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
@@ -416,7 +417,8 @@ export function ListIssueRow({
           {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
               agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
           {/* PAN-4198 (D8), PAN-8025: one button; the plan window asks how to plan. */}
-          {!isRunning && (canonical === 'backlog' || canonical === 'todo' || canonical === 'in_progress') && (
+          {/* An epic has neither (PAN-8078). */}
+          {!isRunning && !isEpicIssue(issue.title, issue.labels) && (canonical === 'backlog' || canonical === 'todo' || canonical === 'in_progress') && (
             <div className="inline-flex items-center rounded border border-border/70 overflow-hidden">
               <button
                 onClick={(e) => {

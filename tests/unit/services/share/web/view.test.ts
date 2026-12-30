@@ -25,7 +25,7 @@ function joinView(state: BrowserJoinView['state'], patch: Partial<BrowserJoinVie
 }
 
 function model(patch: Partial<ViewerModel> = {}): ViewerModel {
-  return { session: SIGNED_IN, join: null, peerPhase: 'waiting', hasHistory: false, messages: [], presence: null, notices: [], code: CODE, ...patch };
+  return { session: SIGNED_IN, join: null, peerPhase: 'waiting', connectedOnce: false, hasHistory: false, messages: [], presence: null, notices: [], code: CODE, ...patch };
 }
 
 /** The labels of a screen's controls, with the link target for links. */
@@ -45,8 +45,9 @@ describe('screenFor (PAN-4481 web-viewer-ui)', () => {
     expect(s.heading).toBe('Join in this browser');
     expect(s.lines).toEqual([
       'No install needed. Sign in with GitHub so the host can see who is asking to join.',
-      'overdeck.ai is invite-only: your GitHub account must be on the allowlist.',
+      'Signing in uses your GitHub account.',
     ]);
+    expect(s.lines.join(' ')).not.toMatch(/invite|allowlist/i);
     expect(controls(s)).toEqual([`Sign in with GitHub -> /auth/signin?code=${CODE}`]);
   });
 
@@ -110,8 +111,17 @@ describe('screenFor (PAN-4481 web-viewer-ui)', () => {
   });
 
   it('a lost peer while admitted offers Reconnect', () => {
-    const s = screenFor(model({ join: joinView('admitted'), hasHistory: true, messages: MESSAGES, peerPhase: 'lost' }));
+    const s = screenFor(model({ join: joinView('admitted'), connectedOnce: true, hasHistory: true, messages: MESSAGES, peerPhase: 'lost' }));
     expect(s).toMatchObject({ kind: 'lost', lines: ['Connection to the host was lost.'] });
+    expect(controls(s)).toEqual(['Reconnect']);
+  });
+
+  it('a peer that failed before it was ever connected says that there is no direct connection (PAN-8155)', () => {
+    const s = screenFor(model({ join: joinView('admitted'), peerPhase: 'lost' }));
+    expect(s).toMatchObject({
+      kind: 'lost',
+      lines: ['No direct connection to the host. A firewall or a strict network can block it. Try another network, then reconnect.'],
+    });
     expect(controls(s)).toEqual(['Reconnect']);
   });
 

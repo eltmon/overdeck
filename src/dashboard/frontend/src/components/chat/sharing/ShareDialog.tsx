@@ -25,7 +25,7 @@ import { create } from 'zustand';
 import { useQueryClient } from '@tanstack/react-query';
 import { Copy, Users } from 'lucide-react';
 import { toast } from 'sonner';
-import { shareScopeId, type CreateShareRequest, type ShareCommand, type ShareView } from '@overdeck/contracts';
+import { SHARE_NO_RELAY_NOTE, shareScopeId, type CreateShareRequest, type ShareCommand, type ShareView } from '@overdeck/contracts';
 
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { MenuItemButton } from '../../shared/ContextMenu';
@@ -269,6 +269,7 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
             <span className="inline-flex items-center gap-1"><Copy size={12} />Copy</span>
           </button>
         </div>
+        {share.snapshot?.relay === false ? <p className="text-xs text-muted-foreground">{SHARE_NO_RELAY_NOTE}</p> : null}
         <ConnectionLine share={share} />
         <SharingLobbyPanel share={share} onCommand={(command) => void onCommand(command)} pending={busy} allowContributors={!timelapse} />
         {timelapse ? null : (

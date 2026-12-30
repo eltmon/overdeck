@@ -140,9 +140,9 @@ The address panel of Grok Bot, ChatGPT, Claude and Other MCP app also shows the
 same task instructions as the Connect a bot dialog, so the bot checks the tasks
 Overdeck sends it.
 
-Without the relay add-on, the hosted rows say they need a public address and
-link to your account page; Tailscale Funnel, set up in **Settings → Anywhere**,
-gives one too (not for Claude).
+Without the relay add-on, the hosted rows say they need a public address. The
+add-on is not available yet. Tailscale Funnel, set up in
+**Settings → Anywhere**, gives a public address too (not for Claude).
 
 ### Send a task to a bot
 
@@ -164,6 +164,31 @@ open. A task you send from the Bots page is sent by the operator, so its report
 appears only in this list. A bot with **Read conversations** access can see a
 task but needs **Read and send messages** to claim and report it. For limits
 and how bots receive tasks, see [Bot tasks](/configuration/mcp#bot-tasks).
+
+### Automatic pickup for Grok Bot
+
+By default, a queued task waits for Grok to check its inbox. To have Overdeck
+notify Grok as soon as work arrives, link a
+[Grok routine](https://docs.grok.com/grok-bot/routine-triggers) once for each
+sign-in that should receive work.
+
+1. In **Bots → Grok Bot → Manage**, choose the sign-in with **Read and send messages** access.
+2. Open **Automatic pickup → Copy instructions**. Paste the instructions into the Grok Bot that should handle the work.
+3. In Grok Bot, open **Overdeck task pickup**. Check that the routine is active, runs when a webhook fires and has no filters.
+4. From **Webhook**, copy the URL and key into **Automatic pickup** in Overdeck.
+   You can paste the whole Authorization header into the key field. Keep both values out of chat.
+5. Check **Tasks** before you select **Link routine**. Linking also wakes Grok for work already queued.
+
+Overdeck stores the key on this machine. The notification contains task IDs.
+Grok must connect to Overdeck to read the tasks. To test the connection, use
+**Send a task** and ask Grok to report “Received” without posting anything.
+A notification can succeed while the task still says **Queued**. Look for
+**Claimed** or a report in **Tasks** to confirm pickup.
+
+If a task stays queued, check the routine's run history and access to Overdeck.
+**Retry queued tasks** sends another notification for unclaimed work.
+**Unlink routine** removes the saved credentials and stops future notifications.
+It leaves the tasks in place. To change the key, unlink and link again.
 
 ### Open the Bots page from a link
 
