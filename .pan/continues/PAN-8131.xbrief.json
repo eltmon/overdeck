@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T22:10:37.398Z",
+  "updated": "2026-12-30T22:10:38.544Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -132,6 +132,11 @@
     "setup-exe-proof.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "windows-tools-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T22:10:38.543Z"
     }
   },
   "agentModel": "claude-opus-5-6"
