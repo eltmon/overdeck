@@ -96,7 +96,7 @@ export async function searchAction(
     const outcome = await transcriptSearch(query!.trim(), { limit, offset });
     if (outcome.kind === 'ok') {
       if (outcome.hits.length === 0) {
-        printNoResults(format, [describeEmptyConversationSearch(query!, outcome.index)]);
+        printNoResults(format, [describeEmptyConversationSearch(query!, outcome.index), ...(outcome.coverage ? [outcome.coverage] : [])]);
         return;
       }
       switch (format) {
@@ -113,6 +113,8 @@ export async function searchAction(
           formatTranscriptTable(outcome.hits, { offset, durationMs: outcome.durationMs, semantic: outcome.semantic });
           break;
       }
+      // On stderr, so json and ids stay readable for a program.
+      if (outcome.coverage) console.error(chalk.dim(outcome.coverage));
       return;
     }
     console.error(chalk.yellow(`Transcript search is unavailable: ${outcome.reason}. Searching session summaries instead.`));

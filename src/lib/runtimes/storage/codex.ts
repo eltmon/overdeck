@@ -40,6 +40,11 @@ export function codexAgentSessionsDir(agentDir: string): string {
 /** The Codex app-server event log an Overdeck agent writes in its agent dir; not a transcript (PAN-6484). */
 export const CODEX_APPSERVER_EVENTS_FILE = 'appserver-events.jsonl';
 
+/** Whether `path` is a Codex rollout, by its file name (`rollout-….jsonl`). */
+export function isCodexRolloutPath(path: string): boolean {
+  return /^rollout-.+\.jsonl$/.test(basename(path))
+}
+
 /** Resolve $CODEX_HOME: env var → ~/.codex fallback. */
 export function codexHome(): string {
   return process.env.CODEX_HOME ?? join(homedir(), '.codex')

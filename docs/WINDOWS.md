@@ -101,7 +101,9 @@ of the dashboard, in this order:
 
 All steps passed for both users in
 [run @RUN@](https://github.com/eltmon/overdeck/actions/runs/@RUN@) of
-@DATE@. The conversation runs in the default permission mode `auto`.
+@DATE@. The conversation is launched in the default permission mode `auto`, but the
+stand-in runs no hooks. The job `hooks-windows` runs the hook program itself, and
+#8132 proves both together with the real Claude Code.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
@@ -116,7 +118,7 @@ left:
 
 | Issue | What is missing on Windows |
 | --- | --- |
-| [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code, one that npm installed, and the live terminal |
+| [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code in the mode `auto`, one that npm installed, and the live terminal |
 | [#8133](https://github.com/eltmon/overdeck/issues/8133) | A project with a Windows toolchain, from plan to merge |
 | [#8134](https://github.com/eltmon/overdeck/issues/8134) | The Windows computer as a linked machine |
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |

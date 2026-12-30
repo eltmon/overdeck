@@ -29,12 +29,12 @@ function isProgram(path: string): boolean {
 }
 
 /**
- * The absolute path of the Node to register, or null. In order: Overdeck's managed Node; the
+ * The absolute paths of the Nodes on this computer, the best one first. In order: Overdeck's managed Node; the
  * registered one, because two Overdeck processes with different Nodes would else rewrite the entry
  * in turn; the Node of this process; `node` on PATH. Never Electron or Bun: the path of an AppImage
  * is gone when the app ends.
  */
-export function resolveHookNode(options: HookNodeOptions = {}): string | null {
+export function hookNodeCandidates(options: HookNodeOptions = {}): string[] {
   const env = options.env ?? process.env;
   const versions = options.versions ?? process.versions;
   const name = (options.platform ?? process.platform) === 'win32' ? 'node.exe' : 'node';
@@ -45,7 +45,12 @@ export function resolveHookNode(options: HookNodeOptions = {}): string | null {
     ...(versions.electron || versions.bun ? [] : [options.execPath ?? process.execPath]),
     ...(env.PATH ?? '').split(delimiter).filter(isAbsolute).map((dir) => join(dir, name)),
   ];
-  return candidates.find(isProgram) ?? null;
+  return [...new Set(candidates)].filter(isProgram);
+}
+
+/** The Node to register, or null. */
+export function resolveHookNode(options: HookNodeOptions = {}): string | null {
+  return hookNodeCandidates(options)[0] ?? null;
 }
 
 /** Shell text that runs `script` with `node`, or with the `node` on PATH when that one is gone (a removed nvm version). */

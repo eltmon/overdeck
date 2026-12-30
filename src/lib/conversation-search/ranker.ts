@@ -49,6 +49,8 @@ export interface PaletteExcerptSegment {
 }
 
 export interface ConversationSearchHit extends RankedChunkRow {
+  /** The transcript's absolute path. Absent only on Claude hits, when the live-transcript filter missed its deadline (PAN-2649). */
+  filePath?: string;
   rank: number;
   rrfScore: number;
   excerpt: string;
@@ -211,7 +213,7 @@ export function fuseRankedRows(input: {
 }
 
 /**
- * Newest-first palette search (PAN-5677): append recency-leg rows that the
+ * Append the rows of the newest-match query (PAN-5677) that the
  * relevance hits do not already contain. Relevance hits keep their order,
  * ranks and RRF scores; appended rows score 0 and rank after them.
  */

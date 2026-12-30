@@ -107,7 +107,7 @@ const PANE_LABELS: Record<PaneType, string> = {
 const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * A read-only stand-in for a Claude session that conversation search indexed but
+ * A read-only stand-in for a session that conversation search indexed but
  * Overdeck never registered — a work-agent or plain terminal session, which is
  * most of what search can find. The palette opens such a hit by session id, so
  * without this the pane resolves nothing and spins on "Starting…" forever.
@@ -120,7 +120,7 @@ const CLAUDE_SESSION_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0
  * surface starts to, an obviously wrong 1970 is a bug report instead of a
  * quietly fabricated date.
  */
-function unregisteredSessionConversation(sessionId: string): Conversation {
+function unregisteredSessionConversation(sessionId: string, harness: Conversation['harness']): Conversation {
   const structuralTimestamp = new Date(0).toISOString()
   return {
     id: -1,
@@ -133,7 +133,7 @@ function unregisteredSessionConversation(sessionId: string): Conversation {
     endedAt: structuralTimestamp,
     lastAttachedAt: null,
     sessionAlive: false,
-    harness: 'claude-code',
+    harness,
   }
 }
 
@@ -293,9 +293,12 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
         if (!pane.conversationId) return undefined
         const conversation = conversations.find((c) => c.name === pane.conversationId)
         if (conversation) return { conversation }
-        // A palette search hit on an indexed-but-unregistered Claude session.
-        if (CLAUDE_SESSION_UUID.test(pane.conversationId)) {
-          return { conversation: unregisteredSessionConversation(pane.conversationId), readOnly: true }
+        // A palette search hit on an indexed-but-unregistered session. The pane says so itself: a new
+        // conversation that is not listed yet must keep waiting. A bare UUID is a Claude hit from before PAN-2649.
+        const harness = pane.unregisteredSession ? pane.unregisteredSession.harness
+          : CLAUDE_SESSION_UUID.test(pane.conversationId) ? 'claude-code' : undefined
+        if (harness !== undefined) {
+          return { conversation: unregisteredSessionConversation(pane.conversationId, harness), readOnly: true }
         }
         return undefined
       },
@@ -488,6 +491,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
               : p.label // creation label is already role-derived — keep it, don't clobber
             return label === p.label ? p : { ...p, label }
           }
+          if (p.unregisteredSession) return p // No row has a title; the label is the text of the search hit.
           const conv = conversations.find((c) => c.name === p.conversationId)
           const title = conv?.title?.trim()
           // The server seeds untitled chats with the literal title "New
