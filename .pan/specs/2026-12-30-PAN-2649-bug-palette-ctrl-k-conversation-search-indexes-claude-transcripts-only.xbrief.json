@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:06:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-2649: bug(palette): Ctrl+K conversation search indexes Claude transcripts only",
-    "updated": "2026-12-30T17:06:23.162Z"
+    "updated": "2026-12-30T17:07:14.693Z"
   },
   "plan": {
     "id": "pan-2649",
     "title": "bug(palette): Ctrl+K conversation search indexes Claude transcripts only",
-    "status": "proposed",
+    "status": "running",
     "uid": "8342ebc0-c9b7-414a-aeee-11b3a9e1e31e",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:06:21Z",
-    "updated": "2026-12-30T17:06:23.162Z",
+    "updated": "2026-12-30T17:07:14.693Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/2649",
@@ -949,5 +949,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
