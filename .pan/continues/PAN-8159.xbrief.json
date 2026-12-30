@@ -1,0 +1,148 @@
+{
+  "version": "1",
+  "issueId": "PAN-8159",
+  "created": "2026-12-30T18:15:24.907Z",
+  "updated": "2026-12-30T21:20:43.856Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:30Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T20:30:43.833Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:20:43.856Z"
+    }
+  ],
+  "items": {
+    "search-strip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:15:24.907Z",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-strip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-strip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-strip.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:18:18.468Z"
+    },
+    "search-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:18:24.864Z",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "search-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "search-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "search-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "search-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "search-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:19:36.803Z"
+    },
+    "cliproxy-strip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:19:37.802Z",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "first-screen-tests": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:20:31.988Z",
+      "doneAt": "2026-12-30T19:09:50.953Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8159",
+      "claimedAt": "2026-12-30T18:44:43.971Z",
+      "doneAt": "2026-12-30T18:44:48.975Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:44:48.975Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:44:48.975Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:44:48.975Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:44:48.975Z"
+    },
+    "first-screen-tests.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:09:50.953Z"
+    },
+    "first-screen-tests.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:09:50.953Z"
+    },
+    "first-screen-tests.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:09:50.953Z"
+    },
+    "first-screen-tests.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:09:50.953Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T20:30:43Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8159\n\n# Review — PAN-8159\n## Verdict: CHANGES REQUESTED — \"worked before\" and \"works again\" read a success that is recorded without using the key, so Dismiss is forgotten and a key that never worked gets the strip\n\n## Context\n- Run ID: agent-pan-8159-review-49b30d38\n- Manifest: `.pan/review/agent-pan-8159-review-49b30d38/context.json`\n- Branch / workspace: `feature/pan-8159`, `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8159`, PR #8179\n- HEAD reviewed: 49b30d38731db426f9b6fb343b0b2eaa1cab5616\n- Base / prior cycle SHA: d6fe828888e / none (first cycle)\n\n## Blocking Findings\n### [correctness] `health.lastSuccessAt` is not proof that the key worked — `src/dashboard/frontend/src/lib/conversationSearchTrouble.ts:43`\n- Severity: ⊗\n- Classification / requirement scope: implementation defect; in_pr_scope (AC 1, AC 3, FR-1, D-1, D-3). D-1 and D-3 name `health.lastSuccessAt`; their intent (\"it worked once\", \"a success\") is right, but that field does not carry it.\n- Trigger and changed-code connection: the branch gives `lastSuccessAt` two new meanings. `stoppedKey` reads it as \"the key worked before\". `searchWorksAgain` reads it as \"forget the dismissal\" (`ConversationSearchBanner.tsx`), and `shownConversationSearch` in `page-status-announced.ts` now pushes that change to the page. But the unchanged watcher calls `recordConversationSearchSuccess()` whenever an indexing run has no errors (`src/dashboard/server/services/conversation-search-watcher.ts:297` and `:540`; the reindex route does the same). `indexConversationFile` returns `errors: []` without calling `provider.embed` when there is no text to embed: an unchanged file, a file whose new lines hold no text, an excluded folder, or a sweep over no files.\n- Expected / observed / impact:\n  1. **Dismiss is forgotten (AC 3, \"it stays away\").** Expected: hidden until the key works and fails again. Observed: the key is expired and the strip dismissed; a new Claude Code session writes its first line, which holds no text; a success is recorded with zero OpenAI calls; if the page reads the status before the next failure, it deletes the stored dismissal; the first prompt then fails and the strip is back. All of the 300 newest transcripts on this machine start with such lines, so each new session opens this window.\n  2. **A key that never worked shows the strip (AC 1).** Expected: no strip. Observed: with no transcripts yet, saving a wrong key starts a sweep that records a success with zero calls, and the first search then shows \"OpenAI API key rejected\". With older transcripts the first sweep fails correctly, but the first new session sets `lastSuccessAt`, which nothing resets before a restart, and the next failure shows the strip. This one needs no timing.\n- Evidence: runtime reproduction with the real `ConversationSearchWatcher`, `indexConversationFile`, health module, `stoppedKey` and `searchWorksAgain`; only the file events, the database handle and the provider were fakes, and the provider always threw.\n  ```\n  expired key, chunkCount 10\n  a search fails with the expired key; user dismisses   embeds 0 | stoppedKey expired | worksAgain false\n  new session file, only a non-text line                embeds 0 | stoppedKey null    | worksAgain true\n  its first prompt                                      embeds 1 | stoppedKey expired | worksAgain false\n  key that never worked, chunkCount 0, no transcripts\n  startup sweep, nothing to embed                       embeds 0 | stoppedKey null    | worksAgain true\n  a search fails with a key that never worked           embeds 0 | stoppedKey rejected| worksAgain false\n  ```\n  In both runs the search failure was recorded through `recordConversationSearchFailure`, the call the search service makes. The banner's reaction to these states is what `ConversationSearchBanner.test.tsx` already asserts (\"comes back when search worked again and then failed\", \"knows from the last success that the key worked\"). Limits: not driven through a live server and browser, and consequence 1 needs a status read inside the window (the server checks every 60 s).\n- Fix: record separately that an embedding call really succeeded, for example `lastEmbedSuccessAt` in `health.ts`, set by the query embedding (`onEmbedSuccess`) and by an indexing or reindex run only when `chunksIndexed > 0`. Use it for \"worked before\" in `stoppedKey`, for `searchWorksAgain`, and for `works` in `page-status-announced.ts`. Do not simply stop recording the empty success: today that sweep also clears the old failure after a new key is saved, and `features/conversations.mdx` promises that the banner then clears within about a minute. Add tests for an indexing run with zero chunks: it keeps the dismissal, and it does not make a never-working key count as one that worked.\n\n## Non-blocking Findings\n- `?` [correctness] `src/dashboard/server/routes/cliproxy.ts:58`: with an account present, `needed` becomes true as soon as the binary is in place, a moment before the first start has finished. A status read in that gap could show \"CLIProxy is down\" for up to 10 s. Not reproduced; the length of the gap would establish impact.\n- `~` [docs] The comments in `src/lib/conversation-search/health.ts` and `conversation-search-service.ts` still say the banner shows any failure reason. It now shows only the three key failures; the rest is in the Settings card.\n- Note: the PRD and AC 14 say 14 strips; the test has 15 because main added `FirstStartLine` (PAN-8103). The docs explain why that one may stand there. Correct as merged.\n- CodeRabbit: skipped on this PR, no findings to check.\n\n## Coverage\n### Changed files (all 37 accounted for)\n| File | Result |\n|---|---|\n| `packages/contracts/src/embedding-key.ts` + test | reviewed; plain rate-limit text stays null |\n| `src/lib/conversation-search/embedding-provider.ts` + test, `ranker.ts` | reviewed, fine |\n| `src/lib/cliproxy.ts`, `tests/lib/cliproxy-bridge.test.ts` | reviewed; async, missing folder gives false |\n| `src/dashboard/server/routes/cliproxy.ts` + watchdog test | reviewed; advisory above |\n| `services/conversation-search-service.ts`, `conversation-search-status.ts` + tests | reviewed, fine |\n| `services/page-status-announced.ts` + test | reviewed; part of the blocker |\n| `frontend/src/lib/conversationSearchTrouble.ts` | reviewed; blocker |\n| `ConversationSearchBanner.tsx` + test | reviewed; part of the blocker |\n| `PaletteSemanticNotice.tsx`, `CommandPalette.tsx` + test | reviewed, fine |\n| `ConversationSearchSection.tsx` + test, `useConversationSearch.ts`, `useConversationSearchStatus.ts` | reviewed, fine |\n| `App/api.ts`, `AppHealthHosts.tsx` + requests test, `AppChromeStrips.test.tsx` | reviewed, fine |\n| `tests/pan-8159-first-screen.spec.ts`, `tests/pan-7408-network-notices.spec.ts` | read, not run |\n| `docs/DASHBOARD-ARCHITECTURE.md`, `features/conversations.mdx`, `changelog.d/pan-8159.md` | reviewed |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read in full; the xBRIEF files are planning artifacts, checked only through the manifest's criteria |\n\n### Dimensions\n- Correctness: one blocker. Traced status, health, watcher, indexer, page push, palette route and CLIProxy watchdog.\n- Security: no finding. The status carries the key's source, never the key; new links are constants.\n- Performance: no finding. One async `readdir` per CLIProxy status read; no new polling and no GitHub calls.\n- Requirements and UX: AC 1 and AC 3 unmet, the rest below.\n\n### Acceptance criteria\n| AC | State | Evidence |\n|---|---|---|\n| 1 nothing without a working key | **unmet** | missing key, network and watcher cases pass; \"never worked\" fails in the reproduction |\n| 2 three titles, no strip for a rate limit | met | banner and contracts tests |\n| 3 Dismiss | **unmet** | the component logic passes its tests; the success it relies on is recorded without an embedding |\n| 4 Settings card | met | `ConversationSearchSection.test.tsx` |\n| 5 no variable names | met | section, banner and provider tests |\n| 6 `no-key` against bare `off` | met | `conversation-search-service.test.ts`; `palette.ts` passes it on |\n| 7, 8, 9 search window line, Set it up, old notices | met | `CommandPalette.test.tsx`, code read |\n| 10 comment for PAN-8039 | met | comment of 2026-12-30T18:19:30Z |\n| 11, 12, 13 CLIProxy `needed` | met | watchdog and requests tests |\n| 14, 15 component test of all strips | met | `AppChromeStrips.test.tsx` |\n| 16, 17 Playwright first screen | unverified | spec read, not run here; CI browser job pending when checked |\n| 18, 19 conversations page | met | text read; its Dismiss sentence becomes true with the fix |\n| 20, 21 architecture doc, changelog | met | text read |\n\n## Verification\n- `npx vitest run` on the 7 changed root test files: 101 passed.\n- `npx vitest run` on the 5 changed frontend test files: 144 passed.\n- Scratch probes outside the repository, with their own HOME: output above.\n- CI on this HEAD: no failed job when checked; the test, build and lint jobs were still pending, so they are unverified.\n- Not run: the Playwright specs, `npm run typecheck` and `npm run lint:effect-diagnostics` (its CI job was pending).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8159/.pan/review/agent-pan-8159-review-49b30d38/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8159 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-6"
+}
