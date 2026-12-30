@@ -4,17 +4,17 @@
     "created": "2026-12-30T19:06:14.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8090: Private tickets, part 2 of 3: agents work on them, and no text of a ticket reaches the code repository",
-    "updated": "2026-12-30T19:06:20.059Z"
+    "updated": "2026-12-30T19:07:04.004Z"
   },
   "plan": {
     "id": "pan-8090",
     "title": "Private tickets, part 2 of 3: agents work on them, and no text of a ticket reaches the code repository",
-    "status": "proposed",
+    "status": "running",
     "uid": "185131fc-d669-4436-b127-0ef6cbf70658",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T19:06:14.000Z",
-    "updated": "2026-12-30T19:06:20.059Z",
+    "updated": "2026-12-30T19:07:04.004Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8090",
@@ -942,5 +942,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
