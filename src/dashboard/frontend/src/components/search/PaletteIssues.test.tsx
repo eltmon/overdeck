@@ -36,7 +36,7 @@ describe('Issues in the command palette', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.history.replaceState(null, '', '/context');
-    useDashboardStore.setState({ issuesRaw: [], agentsById: {}, drawer: { issueId: null, tab: 'overview' } });
+    useDashboardStore.setState({ ticketsBeingRead: [], issuesRaw: [], agentsById: {}, drawer: { issueId: null, tab: 'overview' } });
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
@@ -81,6 +81,48 @@ describe('Issues in the command palette', () => {
     await settle();
     expect(reads[1]).toContain('includeDescriptions=1');
     expect(screen.getByText(closed.title)).toBeVisible();
+  });
+
+  it('keeps the loading message until the first full list arrives', async () => {
+    const { type } = mount();
+    type('ABC-42');
+    expect(screen.getByText('Reading issues…')).toBeVisible();
+    expect(screen.queryByText(/No results/)).toBeNull();
+    await settle();
+    expect(screen.queryByText('Reading issues…')).toBeNull();
+    expect(screen.getByText(closed.title)).toBeVisible();
+  });
+
+  it('reports an incomplete project while its tracker still has tickets to send', async () => {
+    useDashboardStore.setState({ ticketsBeingRead: [{ repository: 'org/shop', prefix: 'SHOP', projectKeys: ['shop'], read: 3, total: 20 }] });
+    const { type } = mount();
+    type('unmatched');
+    await settle();
+    expect(screen.getByTestId('tickets-being-read')).toHaveTextContent('3 of 20 tickets read');
+    expect(screen.queryByText(/No results/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'ABC' } });
+    expect(screen.queryByTestId('tickets-being-read')).toBeNull();
+    expect(screen.getByText(/No results/)).toBeVisible();
+  });
+
+  it('puts an exact identifier above another tracker’s title match', async () => {
+    useDashboardStore.setState({ issuesRaw: [{ ...open, title: 'Follow ABC-42', createdAt: '2026-01-01', updatedAt: '2026-01-01', source: 'jira', state: 'todo' }] });
+    const { type } = mount();
+    type('ABC-42');
+    await settle();
+    expect(Array.from(document.querySelectorAll('[cmdk-item][data-value^="issue-"]'), row => row.getAttribute('data-value')))
+      .toEqual(['issue-ABC-42', 'issue-XYZ-22']);
+  });
+
+  it('keeps the GitHub mark on the external link inside the named dialog', async () => {
+    const { type } = mount();
+    type('ABC-42');
+    await settle();
+    const tracker = screen.getByRole('link', { name: 'Open ABC-42 in tracker' });
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toContainElement(tracker);
+    expect(tracker).toHaveTextContent('GitHub');
+    expect(tracker.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('does not retry a failed issue list on each keystroke', async () => {
