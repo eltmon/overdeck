@@ -56,6 +56,7 @@ import {
 } from './frame/workspaceRows';
 import type { Issue, Agent } from '../types';
 import {
+  conversationToolName,
   describeConversationHit,
   formatHitDate,
   type ConversationOriginFilter,
@@ -148,12 +149,13 @@ interface PaletteSearchResponse {
   observations: PaletteSearchHit[];
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
-  conversationCoverage?: { text: string };
   conversationsTotal?: number;
   conversationsHasMore?: boolean;
   conversationsTotalCapped?: boolean;
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
   conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
+  /** PAN-2649: names each harness that is not fully searched, with the reason. */
+  conversationCoverage?: { text: string };
 }
 
 const EMPTY_AGENTS: Agent[] = [];
@@ -167,7 +169,7 @@ const FIRST_PAGE = 15;
 const MAX_HITS = 50;
 const START_ACTIONS = ['new-conversation-with-options', 'new-issue', 'new-workspace'];
 
-export function compareConversationActionsNewestFirst(a: PaletteAction, b: PaletteAction): number {
+function compareRecentConversations(a: PaletteAction, b: PaletteAction): number {
   const aTs = a.sortTs ? Date.parse(a.sortTs) : Number.NaN;
   const bTs = b.sortTs ? Date.parse(b.sortTs) : Number.NaN;
   const aValid = !Number.isNaN(aTs);
@@ -779,7 +781,8 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       const meta = described.chips
         .filter(chip => chip.kind !== 'date' && chip.kind !== 'role' && (chip.kind !== 'source' || !chip.text.startsWith('Conversation ')))
         .map(chip => chip.text);
-      if (hit.harness) meta.push(hit.harness);
+      const tool = conversationToolName(hit.harness);
+      if (tool && !described.openRequest.unregisteredSession) meta.push(tool);
       if (hit.model) meta.push(hit.model);
       out.push({
         id: `conv-${hit.sessionId}-${hit.byteOffset ?? 'title'}`,
@@ -982,7 +985,8 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           const visible = actions.sort((a, b) => {
             if (place === 'conversations') {
               if (sort === 'name' && !start) return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
-              if (sort === 'recent' || empty) return compareConversationActionsNewestFirst(a, b);
+              // Typed searches already include the server's recency and relevance ranking.
+              if (empty) return compareRecentConversations(a, b);
             }
             return (a.rank ?? 0) - (b.rank ?? 0);
           }).slice(0, limit);
@@ -997,7 +1001,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                 </button>
               ) : <span>{count}{capped || (total === undefined && serverHasMore) ? '+' : ''}</span>}
             </>}>
-              {byName && serverHasMore && <p role="status" className={styles.status}>
+              {byName && (serverHasMore || capped) && <p role="status" className={styles.status}>
                 Only the first {actions.length} matches are sorted by name. Narrow your search to see others.
               </p>}
               {visible.map(action => {

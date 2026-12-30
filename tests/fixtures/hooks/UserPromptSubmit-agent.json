@@ -1,0 +1,76 @@
+{
+  "event": "UserPromptSubmit",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "responses": {
+    "/api/memory/inject": {
+      "body": {
+        "ok": true,
+        "context": "What memory holds."
+      }
+    }
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "UserPromptSubmit",
+    "prompt": "Hello \"you\"\nand more"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "What memory holds.\n",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "waiting_clear",
+          "clearedBy": "user_response",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "message_received",
+          "direction": "to_agent",
+          "source": "user",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "thinking_start",
+          "lastToolAt": "{{timestamp}}",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/hooks/user-prompt-submit",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "prompt": "Hello \"you\"\nand more"
+        }
+      },
+      {
+        "path": "/api/memory/inject",
+        "auth": "internal internal-token-1",
+        "body": {
+          "prompt": "Hello \"you\"\nand more",
+          "sessionId": "session-1",
+          "agentId": "agent-pan-1"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

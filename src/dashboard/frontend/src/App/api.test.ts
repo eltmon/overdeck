@@ -11,12 +11,12 @@ describe('fetchConversationMessageLocator (PAN-3982)', () => {
     const fetchMock = vi.fn(async () => Response.json({ messageId: 'm', messageIndex: 1, sequence: 1, byteOffset: 42 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await fetchConversationMessageLocator('parent-conv', 42, 'deadbeef01');
-    await fetchConversationMessageLocator('parent-conv', 42);
+    await fetchConversationMessageLocator('parent-conv', { byteOffset: 42, sessionId: 'agent-deadbeef01', subagentId: 'deadbeef01' });
+    await fetchConversationMessageLocator('parent-conv', { byteOffset: 42, sessionId: 'rollout-a b', subagentId: null });
 
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
-      '/api/conversations/parent-conv/message-locator?byteOffset=42&agentId=deadbeef01',
-      '/api/conversations/parent-conv/message-locator?byteOffset=42',
+      '/api/conversations/parent-conv/message-locator?byteOffset=42&session=agent-deadbeef01&agentId=deadbeef01',
+      '/api/conversations/parent-conv/message-locator?byteOffset=42&session=rollout-a+b',
     ]);
   });
 

@@ -1328,9 +1328,10 @@ door that does not exist; a real record read door would be a separate change.
 - `GET /api/conversations/:name/messages` and `/message-locator` resolve registered
   rows first: a stored name, then (PAN-6469) a numeric id — the `rowid` shown in a
   `/conv/<id>` dashboard link — when no row has that string as its name. A name that is
-  a bare Claude session UUID with no row (a Cmd-K hit on an indexed transcript Overdeck
-  never registered) falls back to an exact `<uuid>.jsonl` lookup under
-  `~/.claude/projects/` and is served read-only (no composer). `agent-*` names never
+  a session id with no row (a Cmd-K hit on an indexed transcript Overdeck never
+  registered) falls back to an exact `<uuid>.jsonl` lookup under `~/.claude/projects/`,
+  and then to the search index for the other harnesses (PAN-2649); it is served
+  read-only (no composer). `agent-*` names never
   trigger a scan: work agents use `/api/agents/:id/conversation`, and subagent hits open
   their parent conversation with `?agentId=<bare id>` (PAN-3982).
   - Windowing and paging (PAN-4558): with no paging params the messages read returns the
@@ -2750,7 +2751,7 @@ wait.
 
 **The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
 hook says about a waiting call. When the call finished after waiting more than an hour, the
-`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`/api/hooks/permission-event` answer carries `note`, and the hook program (`sync-sources/hooks/events/post-tool-use.ts`) prints it as `PostToolUse` or
 `PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
 session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
 nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
@@ -3468,8 +3469,8 @@ because groups depend on the time and the selected project:
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
-  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
-  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. The identity of the hook program
+  (`sync-sources/hooks/lib/identity.ts`) tells the two apart. Each launcher exports a new
   `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
   `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
   no event, write no session and finish no plan. They still record its cost, and its tool calls
@@ -4591,6 +4592,86 @@ live, instead of only the manual reindex's own progress bar. PRD: `.pan/drafts/P
   kept, so the next event tries again. Full reindexes and the index upgrade
   keep their own handles.
 
+## Conversation-search sources, identity and order (PAN-2649)
+
+Conversation search covers every harness in `KNOWN_HARNESSES`. PRD: `.pan/drafts/PAN-2649.md`.
+`src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts` takes a
+made-up transcript of each harness through every step below and fails with the
+harness and the step when a part is missing.
+
+- **One source table (D-1).** `TRANSCRIPT_SOURCES` in
+  `src/lib/conversation-search/transcript-sources.ts` is a `Record` over all
+  harnesses, so a new one fails the type-check until it has a row. The sweep,
+  the full reindex, the cost estimate, the watcher and the settings card take
+  their folders from this file. The collectors are in
+  `src/lib/conversations/harness-discovery.ts`; Kimi Code and Prime Agent are
+  offered only through `discoverSearchTranscripts()`, because the Sessions
+  scanner has no metadata reader for them.
+
+  | Harness | Folders |
+  | --- | --- |
+  | `claude-code` | `~/.claude/projects` |
+  | `codex` | `~/.codex/sessions`, `<agent dir>/codex-home/sessions` |
+  | `pi` | `~/.pi/agent/sessions`, `<agent dir>/sessions` |
+  | `ohmypi` | `~/.omp/agent/sessions`, `<agent dir>/sessions` |
+  | `prime-agent` | `<agent dir>/prime-sessions` |
+  | `kimi-code` | `~/.kimi-code/sessions` |
+  | `muse` | `<agent dir>/muse-data/muse/sessions` |
+  | `acp`, `opencode`, `grok`, `antigravity` | `<agent dir>/acp-session.jsonl` |
+
+- **The session id comes from the path alone (D-2).** `sessionIdFromPath`
+  (`transcript-paths.ts`) reads no file and no table, so index, prune, remove
+  and the live filter always agree.
+
+  | File | Session id |
+  | --- | --- |
+  | `<agent dir>/acp-session.jsonl` | `acp-<agent dir name>` |
+  | `.../<session id>/agents/main/wire.jsonl` (Kimi) | `<session id>` |
+  | `.../<session id>/session.jsonl` (Muse) | `museSessionId(path)` |
+  | A Pi-family run file nested below a session folder | the path from the session folder down, because the file names repeat |
+  | everything else | the file name without `.jsonl` |
+
+- **One comparator (D-6).** `src/lib/conversation-search/group-hits.ts` orders
+  the hits for both sorts, and the palette shows them by `rank` without a
+  second sort. The first difference decides: exact title; kind of match (text
+  of a person or agent or a title word, then only paths or code, then only
+  injected text); active, archived, no conversation row; started by a person,
+  then by an agent or the pipeline; then the newest match (`sort=recent`) or
+  `(score + title bonus) × 0.5^(age in days / 30)` (`sort=relevance`); then hit
+  count and id. Every search also takes the newest match of each of 300
+  sessions, so a long conversation cannot crowd out the others.
+- **Watching (D-8).** `ConversationDirectoryWatcher` polls every 15 s and treats
+  three kinds of folder differently:
+
+  | Folder | Walked |
+  | --- | --- |
+  | Claude project folders | every 15 s when written to in the last 24 h or when the folder's own time changed; all of them every 20th scan (5 min) |
+  | `~/.pi`, `~/.omp`, `~/.codex`, `~/.kimi-code` | every 15 s, fully |
+  | Agent folders | every third scan (45 s) a check for a new folder, a changed `sessions.json` or a changed known transcript; a folder with a change is walked at once and then every 15 s until 24 h after its last write; all that hold a transcript every 20th scan (5 min) |
+
+  A changed `sessions.json` also makes the Claude project folder it names
+  active, so a managed conversation resumed in a quiet project does not wait
+  for the 5-minute scan. A folder that cannot be listed for a while keeps its
+  transcripts: `unlink` is sent only for a file that is really gone, because it
+  deletes the file's index.
+- **Coverage (FR-8).** `harness-coverage.ts` keeps, in memory, the files of each
+  harness that wait, failed, or lie in a folder that cannot be read. The sweep
+  and the watcher feed it. `/api/palette/search` answers `conversationCoverage`
+  only when something is missing; `/api/settings/conversation-search/status`
+  lists all harnesses. In low-data mode the startup sweep waits, but what is
+  not indexed yet is still counted.
+- **ACP answers.** `turn_completed` does not end an answer, as in the chat view,
+  so the last answer of a transcript holds the cursor at its first line. Each
+  later run reads it again and embeds only the windows whose text changed.
+- **Opening a hit.** `GET /api/conversations/:name/message-locator` takes the
+  hit's `session` beside `byteOffset`. For harnesses other than Claude Code,
+  `services/harness-message-locator.ts` maps the offset to the id of a shown
+  message, and answers `messageId: null` with a `reason` when the conversation
+  now shows another transcript or does not show that message. A hit that no
+  conversation row owns puts `unregisteredSession` (with its harness) on the
+  pane. The Stage then shows it read-only instead of waiting for a row, and the
+  deck does not look its id up.
+
 ## GitHub state store (PAN-6698)
 
 The primary dashboard holds pull request state in memory, written by webhooks and
@@ -4676,7 +4757,7 @@ User docs: `features/usage.mdx`.
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
-  `statusline.sh` writes Claude Code's stdin `rate_limits` to
+  `statusline.cjs` writes Claude Code's stdin `rate_limits` to
   `claude-statusline.json` (direct logins only, at most every 15 s) and the Codex
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
@@ -4691,7 +4772,7 @@ User docs: `features/usage.mdx`.
   each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.cjs` (PAN-6606)
   reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
   minutes; `claude-native.ttl` is compatibility data the server still writes
   for an older installed script and the current one no longer consumes. The
@@ -4739,7 +4820,7 @@ User docs: `features/usage.mdx`.
   neither reads anything. For Claude and Codex, `denied` skips the token read,
   poll, live drops, rollouts and the pool duplicate check, and the service
   writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
-  `statusline.sh` honours.
+  `statusline.cjs` honours.
 - **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
   keeps each key or source secret in its own 0600 file under
   `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`

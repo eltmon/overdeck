@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { MessageCircle } from 'lucide-react';
 import { useConversationFacts } from '../../lib/issueBuilders';
 import { resolveEffectiveProjectKey, type RegisteredProjectLite } from '../CommandDeck/projectsData';
-import { conversationOriginLabel, matchesConversationOriginFilter, type ConversationOriginFilter, type ConversationPaletteOpenRequest } from '../palette-conversation-hits';
+import { conversationOriginLabel, conversationToolName, matchesConversationOriginFilter, type ConversationOriginFilter, type ConversationPaletteOpenRequest } from '../palette-conversation-hits';
 
 /** Use the same rows as the sidebar. A vault copy has no live conversation route. */
 export function useRecentConversations(
@@ -21,7 +21,7 @@ export function useRecentConversations(
         label,
         icon: MessageCircle,
         group: 'Conversations',
-        meta: [projectKey, conversationOriginLabel(row), row.harness, row.model].filter((value): value is string => !!value),
+        meta: [projectKey, conversationOriginLabel(row), conversationToolName(row.harness), row.model].filter((value): value is string => !!value),
         sortTs: row.lastActivityAt ?? row.lastAttachedAt ?? row.createdAt,
         onSelect: () => void open({
           sessionId: row.claudeSessionId ?? row.name, conversationId: row.name,

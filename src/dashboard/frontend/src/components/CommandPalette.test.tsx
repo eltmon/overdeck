@@ -10,6 +10,7 @@ import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
 import { PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
 import { CommandPalette } from '../test-utils/paletteUnderTest';
+import { formatHitDate } from './palette-conversation-hits';
 import { DeckNavigationProvider } from './frame/deck/deckNavigation';
 import { useActiveDock } from './dock/activeDock';
 
@@ -330,6 +331,7 @@ describe('CommandPalette conversation results', () => {
       label: 'semantic transcript hit',
       sourceLabel: 'Claude session session-',
       subagentId: null,
+      unregisteredSession: { harness: 'claude-code' },
     });
     expect(getOptionByValue('conv-session-a-42').querySelector('svg.lucide-message-circle')).not.toBeNull();
   });
@@ -452,16 +454,54 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     vi.useRealTimers();
   });
 
-  it('renders conversation hits newest-first with the saved preference', async () => {
+  it('renders conversation hits in server rank order for both Newest first and Best match (PAN-2649)', async () => {
     installConversationResults([
-      conversation('oldest', 1, '2026-01-01T00:00:00Z'),
-      conversation('newest', 3, '2026-03-01T00:00:00Z'),
-      conversation('middle', 2, '2026-02-01T00:00:00Z'),
+      conversation('newest-path', 3, '2026-03-01T00:00:00Z', 'path', '2026-11-24T00:00:00Z'),
+      conversation('undated-text', 1, null),
+      conversation('older-title', 2, '2026-01-01T00:00:00Z', 'title'),
     ]);
     localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
-    expect(optionLabels()).toEqual(['conv-newest-3', 'conv-middle-2', 'conv-oldest-1']);
+    const byRank = ['conv-undated-text-1', 'conv-older-title-2', 'conv-newest-path-3'];
+    expect(optionLabels()).toEqual(byRank);
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    const sort = screen.getByLabelText('Sort by');
+    expect(sort).toHaveValue('recent');
+    fireEvent.change(sort, { target: { value: 'match' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toEqual(byRank);
+  });
+
+  it('shows each tool name on registered conversations and opens the matching message', async () => {
+    const tools = [
+      ['claude-code', 'Claude Code'], ['codex', 'Codex'], ['pi', 'Pi'], ['ohmypi', 'Oh My Pi'],
+      ['acp', 'ACP'], ['opencode', 'OpenCode'], ['kimi-code', 'Kimi Code'], ['grok', 'Grok Build'],
+      ['antigravity', 'Antigravity'], ['muse', 'Muse Code'], ['prime-agent', 'Prime Agent'],
+    ] as const;
+    installConversationResults(tools.map(([harness], i) => ({
+      ...conversation('s' + i, i, null), harness, conversationId: 'thread-' + i,
+    })));
+    const open = vi.fn();
+    render(<CommandPalette isOpen initialScope="conversations" onClose={vi.fn()} onNavigate={vi.fn()} onOpenConversationHit={open} />);
+    await search();
+    tools.forEach(([, label], i) => expect(getOptionByValue('conv-s' + i + '-' + i)).toHaveTextContent(label));
+    selectPaletteResult(getOptionByValue('conv-s6-6'));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'thread-6', sessionId: 's6', byteOffset: 6 }));
+    expect(open.mock.calls[0]![0]).not.toHaveProperty('unregisteredSession');
+  });
+
+  it('names an unregistered tool session once and keeps its read-only target', async () => {
+    const session = { ...conversation('rollout-12345678', 8, null), harness: 'codex' };
+    installConversationResults([session]);
+    const open = vi.fn();
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onOpenConversationHit={open} />);
+    await search();
+    const row = getOptionByValue('conv-rollout-12345678-8');
+    expect(row).toHaveTextContent('Codex session 12345678');
+    expect(row.textContent?.match(/Codex/g)).toHaveLength(1);
+    selectPaletteResult(row);
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ unregisteredSession: { harness: 'codex' }, byteOffset: 8 }));
   });
 
   it('ranks a title match above a newer text match in best-match order (PAN-4358 D14)', async () => {
@@ -500,7 +540,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(optionLabels()).toEqual(['conv-older-1', 'conv-newer-2']);
   });
 
-  it('uses rank for equal timestamps and places missing timestamps last', async () => {
+  it('preserves server rank even for missing and equal dates', async () => {
     installConversationResults([
       conversation('equal-high-rank', 3, '2026-02-01T00:00:00Z'),
       conversation('missing', 1, null),
@@ -509,7 +549,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
-    expect(optionLabels()).toEqual(['conv-equal-low-rank-2', 'conv-equal-high-rank-3', 'conv-missing-1']);
+    expect(optionLabels()).toEqual(['conv-missing-1', 'conv-equal-low-rank-2', 'conv-equal-high-rank-3']);
   });
 
   it('sorts by name, remembers the choice and does not run the selection on Enter in a control', async () => {
@@ -584,13 +624,36 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ byteOffset: Number(optionLabels()[15]!.split('-').pop()) }));
   });
 
+  it('warns about partial Name sorting when the capped total equals the number returned', async () => {
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      return Response.json({
+        conversations: Array.from({ length: 50 }, (_, i) => conversation('row-' + (50 - i), i, null)),
+        conversationsTotal: 50, conversationsHasMore: false, conversationsTotalCapped: true,
+      });
+    });
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'name');
+    render(<CommandPalette isOpen initialScope="conversations" onClose={vi.fn()} onNavigate={vi.fn()} />);
+    await search();
+    expect(lastSearchUrl()).toContain('limit=50');
+    expect(optionLabels()).toHaveLength(15);
+    expect(optionLabels()[0]).toBe('conv-row-1-49');
+    expect(screen.getByText(/Only the first 50 matches are sorted by name/)).toBeVisible();
+    fireEvent.click(screen.getByText('Show more conversations'));
+    expect(optionLabels()).toHaveLength(50);
+    expect(screen.getByText(/Only the first 50 matches are sorted by name/)).toBeVisible();
+    expect(screen.queryByText('Show more conversations')).toBeNull();
+  });
+
   it('opens with creation actions and recent conversations in last activity order', async () => {
     fetchControl = installPaletteFetchMock(({ url }) => {
       if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
       if (url === '/api/palette/commands') return Response.json({ commands: [] });
       if (url === '/api/conversations') return Response.json([
         { name: 'one', title: 'Yesterday', createdAt: '2026-01-01' },
-        { name: 'two', title: 'Today', lastActivityAt: '2026-01-02', projectKey: 'Atlas' },
+        { name: 'two', title: 'Today', lastActivityAt: '2026-01-02', projectKey: 'Atlas', harness: 'kimi-code' },
       ]);
       return undefined;
     });
@@ -600,6 +663,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(Array.from(document.querySelectorAll('[cmdk-item]'), el => el.getAttribute('data-value'))).toEqual([
       'new-conversation-with-options', 'new-issue', 'new-workspace', 'recent-two', 'recent-one',
     ]);
+    expect(getOptionByValue('recent-two')).toHaveTextContent('Kimi Code');
     selectPaletteResult(screen.getByText('Today'));
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'two', projectKey: 'Atlas', byteOffset: null }));
   });
@@ -678,7 +742,7 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(String(searchCalls.at(-1)?.[0])).toContain('sort=relevance');
   });
 
-  it('renders rows in lastMatchAt order when it disagrees with ts (PAN-5677)', async () => {
+  it('shows the last matching date even when it disagrees with ts (PAN-5677)', async () => {
     installConversationResults([
       conversation('stale-ts-but-recent-match', 1, '2026-01-01T00:00:00Z', 'text', '2026-11-24T00:00:00Z'),
       conversation('fresh-ts-but-old-match', 2, '2026-10-01T00:00:00Z', 'text', '2026-02-01T00:00:00Z'),
@@ -687,6 +751,9 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-stale-ts-but-recent-match-1', 'conv-fresh-ts-but-old-match-2']);
+    expect(getOptionByValue('conv-stale-ts-but-recent-match-1').querySelector('time')).toHaveTextContent(
+      formatHitDate('2026-11-24T00:00:00Z')!,
+    );
   });
 
   const lastSearchUrl = () => String(fetchControl.fetchMock.mock.calls
@@ -1541,12 +1608,12 @@ describe('CommandPalette search timeout (PAN-5447)', () => {
 });
 
 describe('CommandPalette semantic search notice (PAN-5850)', () => {
-  function answerSearch(conversationSemantic: unknown) {
+  function answerSearch(conversationSemantic: unknown, more: Record<string, unknown> = {}) {
     fetchControl = installPaletteFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
       if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
       if (method === 'GET' && url.startsWith('/api/palette/search')) {
-        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic });
+        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic, ...more });
       }
       return undefined;
     });
@@ -1576,11 +1643,37 @@ describe('CommandPalette semantic search notice (PAN-5850)', () => {
     expect(notice).toHaveAttribute('role', 'status');
   });
 
+  it('names the harnesses that are not fully searched, also beside hits (PAN-2649)', async () => {
+    const text = 'Not fully searched: Codex (412 of 1,150 conversations still being indexed).';
+    const hit = {
+      sessionId: 's', conversationId: 'c', projectId: '', projectKey: null, title: 'A needle', archived: false, matchTier: 'title',
+      hitCount: 0, role: '', ts: null, byteOffset: null, displayContent: '', excerpt: '', excerptSegments: [], rank: 1,
+    };
+    answerSearch({ state: 'dropped', reason: 'timed-out' }, { conversations: [hit], conversationCoverage: { text, missing: [] } });
+    await search('needle');
+
+    for (const name of ['Conversations', 'All']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      const row = getOptionByValue('conv-s-title');
+      const coverage = screen.getByTestId('palette-coverage-notice');
+      const semantic = screen.getByTestId('palette-semantic-notice');
+      expect(coverage).toHaveTextContent(text);
+      expect(semantic).toHaveTextContent('Meaning-based search took too long');
+      for (const notice of [coverage, semantic]) {
+        expect(notice.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    expect(screen.queryByTestId('palette-coverage-notice')).toBeNull();
+    expect(screen.queryByTestId('palette-semantic-notice')).toBeNull();
+  });
+
   it.each([[{ state: 'ok' }], [{ state: 'off' }]])('shows no notice for %j', async (status) => {
     answerSearch(status);
     await search('needle');
 
     expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('palette-coverage-notice')).not.toBeInTheDocument();
   });
 });
 

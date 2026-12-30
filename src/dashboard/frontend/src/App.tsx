@@ -381,9 +381,8 @@ function DesktopApp() {
       const subagentId = hit.subagentId ?? undefined;
       // A title-only hit (PAN-4358) has no byte offset to resolve — open the
       // conversation pane without a message target instead of 404ing.
-      const locator = conversationHitNeedsLocator(hit)
-        ? await fetchConversationMessageLocator(conversationName, hit.byteOffset, subagentId)
-        : null;
+      const found = conversationHitNeedsLocator(hit) ? await fetchConversationMessageLocator(conversationName, hit) : null;
+      const locator = found?.messageId ? found : null;
       const nonce = Date.now();
       if (locator) {
         setPendingConversationTarget({
@@ -406,6 +405,7 @@ function DesktopApp() {
         });
         usePanesStore.getState().updatePane(projectKey, paneId, locator
           ? {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: locator.messageId,
             targetMessageIndex: locator.messageIndex,
@@ -415,6 +415,7 @@ function DesktopApp() {
           // Clear a reused pane's stale target explicitly (PAN-4358 review
           // hardening) rather than leaving a prior target unconsumed.
           : {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: undefined,
             targetMessageIndex: undefined,
@@ -423,6 +424,7 @@ function DesktopApp() {
           });
       });
       openInDeck({ projectKey, conversationRouteKey: conversationName });
+      if (found && !locator) toast.message('Opened the conversation. The matching message is not in the part shown here.');
     } catch (err) {
       toast.error(describeConversationHitOpenFailure(hit, err));
     }

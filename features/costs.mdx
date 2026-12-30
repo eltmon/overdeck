@@ -12,11 +12,11 @@ spend to issues and projects, and where to read it from the dashboard and the te
 
 ## How Overdeck counts cost
 
-Claude Code sessions record cost while they work: a `PostToolUse` hook (`heartbeat-hook`)
+Claude Code sessions record cost while they work: Overdeck's `PostToolUse` hook
 starts a recording run within 10 seconds of a tool call. The run reads the new assistant messages
 from the session transcript and prices their tokens, so one run covers a burst of tool calls. A request counts on the day it was made, also when it is read later. It also reads the transcripts of the session's subagents and workflow agents
 (`<session>/subagents/`), so their requests are recorded as they run, under the session that
-started them. A `SubagentStop` hook (`subagent-stop-hook`) records each subagent's final reply
+started them. The `SubagentStop` hook records each subagent's final reply
 when it finishes. Pi and Codex sessions do not run this hook, so Overdeck sweeps their transcripts instead,
 once when the dashboard starts and then every 5 minutes while it keeps running; their spend can
 lag the sweep by up to five minutes, and nothing is swept while the dashboard is down.

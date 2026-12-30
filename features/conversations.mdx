@@ -2230,12 +2230,13 @@ searches that same transcript text and titles, through the running dashboard; se
 
 ### Find a conversation
 
-Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the command palette with the
-**Conversations** already selected (see
-[Command palette](/features/keyboard-shortcuts#command-palette)). Each result is one row, labelled
+Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the
+[search window](/features/keyboard-shortcuts#command-palette) with **Conversations**
+already selected. Each result is one row, labelled
 by the conversation's title, or by the matching text when it has none, with the best-matching
-excerpt highlighted. Before you type, the list shows recent conversations. Results include
-the project, date and, when available, the harness and model. Archived results say **archived**.
+excerpt highlighted. Before you type, the list shows recent conversations. Search covers
+[every harness](#which-conversations-are-searched). Results include the project, date of
+the latest match and, when available, the tool and model. Archived results say **archived**.
 
 Each row also says who started the conversation. **You** marks a conversation you started from the
 dashboard, a paired device or your phone, or with `pan` in your own terminal. **Agent** marks one an
@@ -2250,24 +2251,32 @@ Use **Started by** to choose **Me**, **Agents** or **Anyone**. **Me** includes c
 no label. **Agents** includes pipeline work. **Anyone** is the default. The choice also applies to
 linked machines. The left column has its own separate filter.
 
-**Sort by** starts on **Best match**, which uses the search service's ranking. Your browser
-remembers both choices, including an earlier preference for **Newest first**. Best match favors
-these results in order.
+**Sort by** starts on **Best match**. Your browser remembers the sort and starter you
+choose. For **Best match** and **Newest first**, the first difference in this list
+determines which conversation appears higher.
 
-1. **Title matches.** Every query term starts a word of the conversation's title.
-2. **Text matches.** The query matched prose in the transcript.
-3. **Path matches.** The query matched only inside code, inline code or a file path.
+1. **The title is exactly your query.**
+2. **What matched.** Words that you or the agent wrote, or words of the title, come first. Matches
+   only inside code or a file path come next. Matches only in text that Overdeck or a tool put into
+   the conversation come last.
+3. **Whether it is active.** Active conversations come before archived ones, and those before
+   sessions that have no Overdeck conversation.
+4. **Who started it.** Conversations you started come before those of agents and the pipeline.
+5. **Time or strength.** **Newest first** puts the latest matching activity first.
+   **Best match** puts the stronger match first. A match loses half its strength every 30 days.
 
-**Newest first** asks for recent matches and orders the results by the latest matching activity.
 **Name** sorts up to 50 local matches alphabetically before showing the first 15. If there
-are more, the window tells you how many it sorted. Each machine has its own group.
+are more matches or the search cannot count them all, the window tells you how many it
+sorted. Each machine has its own group.
 
 **All** shows the first three matches per group. Open **Conversations** to see up to 15 local
 matches. Choose **Show more conversations** to see up to 50. A plus sign after a count means
 there may be more. Narrow the search to find others. Changing the search returns to the first 15.
 
 Choosing a conversation row opens it in the Command Deck and scrolls to the matching message; a
-title-only match opens the conversation without one. Opening a subagent match opens its parent
+title-only match opens the conversation without one. When the matching message is not in the part of
+the conversation that is shown, for example because the match is in an earlier session of it, the
+conversation opens and a short notice says so. Opening a subagent match opens its parent
 conversation with that subagent selected. Results from a linked machine appear under a group headed
 `On <machine label>` and open on that machine instead.
 
@@ -2278,13 +2287,49 @@ counts as typed until [PAN-5866](https://github.com/eltmon/overdeck/issues/5866)
 transcript records it the same way. Choosing a match on a message sent mid-turn scrolls to that
 message.
 
-Text search covers only Claude Code transcripts, including subagent transcripts. Conversations on
-other harnesses still match by title.
+### Which conversations are searched
+
+Text search covers every harness, in Overdeck's own agents and, where the table names a second
+folder, in sessions you started yourself in a terminal.
+
+| Harness | Transcript folders |
+| --- | --- |
+| Claude Code | `~/.claude/projects` |
+| Codex | `~/.codex/sessions`, `~/.overdeck/agents/<agent>/codex-home/sessions` |
+| Pi | `~/.pi/agent/sessions`, `~/.overdeck/agents/<agent>/sessions` |
+| Oh My Pi | `~/.omp/agent/sessions`, `~/.overdeck/agents/<agent>/sessions` |
+| Prime Agent | `~/.overdeck/agents/<agent>/prime-sessions` |
+| Kimi Code | `~/.kimi-code/sessions` |
+| Muse Code | `~/.overdeck/agents/<agent>/muse-data/muse/sessions` |
+| ACP, OpenCode, Grok Build, Antigravity | `~/.overdeck/agents/<agent>/acp-session.jsonl` |
+
+**Settings → Conversations → Conversation Search** lists the same folders with how many
+conversations of each harness are indexed.
+
+The index holds the messages you typed and the answers of the agent. For harnesses other than Claude
+Code it leaves out thinking, tool calls and tool output, and for Codex and Kimi Code also the
+sessions of their subagents.
+
+A new message is found within about one minute. In a Claude Code project that nobody used for a day,
+a message written outside Overdeck can take up to 5 minutes.
+
+When some conversations are not searched yet, the palette names the harness and the reason above the
+results, also when there are results:
+
+```text
+Not fully searched: Codex (412 of 1,150 conversations still being indexed), Pi (folder can't be read).
+```
+
+The line goes away when everything is indexed. `pan conv search` and the MCP tool
+`search_conversations` show it too.
 
 ### Set up semantic search
 
-Transcript text search is on by default, using OpenAI's `text-embedding-3-small` model. To set it up
-or change it:
+Transcript text search is on by default, using OpenAI's `text-embedding-3-small` model. Indexing
+sends the messages and answers of every harness in the
+[table above](#which-conversations-are-searched) to OpenAI, whichever provider the conversation
+itself used, for a small cost per token. Turn the search off if they must not leave your computer.
+To set it up or change it:
 
 1. Add an OpenAI key under **Settings → Providers → OpenAI**, or set the `OPENAI_API_KEY`
    environment variable on the server.

@@ -10,7 +10,7 @@ import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contra
 
 import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
 import { COMMONDIR_FIX, commondirProblem, mainGitDirOf } from '../../lib/agent-isolation/commondir-check.js';
-import { findClaudeSandboxBinaries, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
+import { findClaudeSandboxBinaries, ISOLATION_ESCAPE_HATCH, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
 import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
 import { sharedWritableRoots } from '../../lib/agent-isolation/policy.js';
@@ -139,10 +139,19 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
   const platform = deps.platform ?? process.platform;
   const harnesses = deps.harnesses ?? configuredHarnesses(config);
 
-  if (platform === 'linux' && harnesses.includes('claude-code')) {
-    // Looks only (a launch also installs Overdeck's socat), against the roots every agent can write.
-    const writableRoots = sharedWritableRoots(getOverdeckHome(), resolved.allowWrite);
-    const binaries = await findClaudeSandboxBinaries({ install: false, writableRoots }, { ...deps, platform });
+  // Looks only (a launch also installs Overdeck's socat), against the roots every agent can write.
+  const binaries = harnesses.includes('claude-code')
+    ? await findClaudeSandboxBinaries({ install: false, writableRoots: sharedWritableRoots(getOverdeckHome(), resolved.allowWrite) }, { ...deps, platform })
+    : null;
+  if (binaries && 'refused' in binaries.guardNode) {
+    checks.push({
+      name: 'Write guard of isolated agents',
+      status: 'error',
+      message: `no usable Node.js (${binaries.guardNode.refused}): every isolated Claude Code agent is refused at launch`,
+      fix: `Install Node.js where agents cannot write it, ${ISOLATION_ESCAPE_HATCH}`,
+    });
+  }
+  if (binaries && platform === 'linux') {
     const socat = binaries.managedSocatDir ? "Overdeck's verified socat" : `socat (${binaries.linked.socat})`;
     checks.push(binaries.missing.length === 0
       ? { name: 'Claude Code sandbox', status: 'ok', message: `bwrap (${binaries.linked.bwrap}) and ${socat} found` }

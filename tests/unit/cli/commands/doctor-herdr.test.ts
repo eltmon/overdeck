@@ -18,7 +18,7 @@ const OVERDECK_SETTINGS = JSON.stringify({
   hooks: {
     SessionStart: [
       { matcher: '', hooks: [{ type: 'command', command: '/home/op/.claude/hooks/herdr-agent-state.sh' }] },
-      { matcher: '.*', hooks: [{ type: 'command', command: '/home/op/.overdeck/bin/session-start-hook' }] },
+      { matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '/home/op/.overdeck/bin/overdeck-hook.cjs' SessionStart` }] },
     ],
   },
 });

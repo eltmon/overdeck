@@ -1754,7 +1754,7 @@ naming all three modes. The issue positionals still exist — they became
 
 `POST /api/memory/session/start` returns a rendered `briefing` — current status,
 a digest of recent observations, and pinned-doc titles — which
-`sync-sources/hooks/session-start-hook` emits as SessionStart
+`sync-sources/hooks/events/session-start.ts` emits as SessionStart
 `additionalContext`. Composition reads local files only: no LLM call and no FTS
 query, bounded by `SESSION_START_MEMORY_BUDGETS` in
 `src/lib/memory/session-briefing.ts` (a constant deliberately separate from the
@@ -1772,11 +1772,11 @@ A compaction keeps the system prompt, so the role and the rules survive by
 themselves. Two hooks add the rest, only in a session Overdeck launched
 (`OVERDECK_AGENT_ID` set) and never in a bare conversation:
 
-- `sync-sources/hooks/pre-compact-hook` prints instructions for the summary.
+- `sync-sources/hooks/events/pre-compact.ts` prints instructions for the summary.
   They ask for an "Open work" section: role, issue, task and next step, promises
   not yet kept, open questions and decisions, the background work still awaited,
   and in the Flywheel conversation the last `flywheel-tick:` line.
-- `sync-sources/hooks/session-start-hook`, on `source: compact`, adds these
+- `sync-sources/hooks/events/session-start.ts`, on `source: compact`, adds these
   lines after the post-compaction note and before the briefing: keep the
   promises the summary lists; the path of `planning-prompt.md` or
   `initial-prompt.md`; for a work agent, the `pan task next` and `pan task show`

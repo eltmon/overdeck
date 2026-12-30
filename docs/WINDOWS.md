@@ -89,8 +89,10 @@ All steps passed in
 2026-12-30. [Run 52799920720](https://github.com/eltmon/overdeck/actions/runs/52799920720)
 shows what a failed step prints and uploads.
 
-It uses `claude.permissionMode: bypass`. In the default mode `auto` a launch
-needs the bash hooks and `jq` (#8130).
+It uses `claude.permissionMode: bypass`. The hooks that the default mode `auto`
+needs run on Windows since #8130: one Node program, which the job `hooks-windows`
+runs there with Node alone. The stand-in starts no hooks, so a conversation in
+the mode `auto` is not proved yet; #8132 does that.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
@@ -105,9 +107,8 @@ left:
 
 | Issue | What is missing on Windows |
 | --- | --- |
-| [#8130](https://github.com/eltmon/overdeck/issues/8130) | The hooks are bash scripts that need `jq`, so the mode `auto` does not work |
 | [#8131](https://github.com/eltmon/overdeck/issues/8131) | The app does not bring Herdr, Git and Node: the user must install them |
-| [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code, one that npm installed, and the live terminal |
+| [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code in the mode `auto`, one that npm installed, and the live terminal |
 | [#8133](https://github.com/eltmon/overdeck/issues/8133) | A project with a Windows toolchain, from plan to merge |
 | [#8134](https://github.com/eltmon/overdeck/issues/8134) | The Windows computer as a linked machine |
 | [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |

@@ -79,58 +79,59 @@ describe('hook sync reports what it actually changed (PAN-3327)', () => {
 
   it('marks a byte-identical deployed hook as current, not updated', async () => {
     const { planHooksSync } = await loadSync();
-    hookSource('stop-hook', '#!/bin/bash\necho same\n');
-    deployedHook('stop-hook', '#!/bin/bash\necho same\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho same\n');
+    deployedHook('codex-notify-hook', '#!/bin/bash\necho same\n');
 
     expect(planHooksSync()).toEqual([
-      expect.objectContaining({ name: 'stop-hook', status: 'current' }),
+      expect.objectContaining({ name: 'codex-notify-hook', status: 'current' }),
     ]);
   });
 
   it('marks a diverged deployed hook as updated', async () => {
     const { planHooksSync } = await loadSync();
-    hookSource('stop-hook', '#!/bin/bash\necho fixed\n');
-    deployedHook('stop-hook', '#!/bin/bash\necho stale\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho fixed\n');
+    deployedHook('codex-notify-hook', '#!/bin/bash\necho stale\n');
 
     expect(planHooksSync()).toEqual([
-      expect.objectContaining({ name: 'stop-hook', status: 'updated' }),
+      expect.objectContaining({ name: 'codex-notify-hook', status: 'updated' }),
     ]);
   });
 
   it('marks a hook with no deployed copy as new', async () => {
     const { planHooksSync } = await loadSync();
-    hookSource('stop-hook', '#!/bin/bash\necho new\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho new\n');
 
     expect(planHooksSync()).toEqual([
-      expect.objectContaining({ name: 'stop-hook', status: 'new' }),
+      expect.objectContaining({ name: 'codex-notify-hook', status: 'new' }),
     ]);
   });
 
   it('separates changed from unchanged hooks and names the source tree', async () => {
     const { syncHooks } = await loadSync();
-    hookSource('changed-hook', '#!/bin/bash\necho fixed\n');
-    deployedHook('changed-hook', '#!/bin/bash\necho stale\n');
-    hookSource('same-hook', '#!/bin/bash\necho same\n');
-    deployedHook('same-hook', '#!/bin/bash\necho same\n');
-    hookSource('new-hook', '#!/bin/bash\necho new\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho fixed\n');
+    deployedHook('codex-notify-hook', '#!/bin/bash\necho stale\n');
+    hookSource('agent-isolation-guard', '#!/bin/bash\necho same\n');
+    deployedHook('agent-isolation-guard', '#!/bin/bash\necho same\n');
+    mkdirSync(join(dirs.base, 'built-hooks'), { recursive: true });
+    writeFileSync(join(dirs.base, 'built-hooks', 'statusline.cjs'), 'new');
 
     const result = syncHooks();
 
     expect(result.errors).toEqual([]);
-    expect(result.synced.sort()).toEqual(['changed-hook', 'new-hook', 'same-hook']);
-    expect(result.changed.sort()).toEqual(['changed-hook', 'new-hook']);
-    expect(result.unchanged).toEqual(['same-hook']);
+    expect(result.synced.sort()).toEqual(['agent-isolation-guard', 'codex-notify-hook', 'statusline.cjs']);
+    expect(result.changed.sort()).toEqual(['codex-notify-hook', 'statusline.cjs']);
+    expect(result.unchanged).toEqual(['agent-isolation-guard']);
     expect(result.sourceRoot).toBe(join(dirs.syncSources, 'hooks'));
     // The copy still happens for every hook — the counts describe it, not gate it.
-    expect(readFileSync(join(dirs.overdeck, 'bin', 'changed-hook'), 'utf-8')).toBe('#!/bin/bash\necho fixed\n');
+    expect(readFileSync(join(dirs.overdeck, 'bin', 'codex-notify-hook'), 'utf-8')).toBe('#!/bin/bash\necho fixed\n');
   });
 
   it('replaces a deployed hook atomically (PAN-6029): a held fd keeps the old bytes', async () => {
     const { syncHooks } = await loadSync();
-    hookSource('stop-hook', '#!/bin/bash\necho fixed\n');
-    deployedHook('stop-hook', '#!/bin/bash\necho stale\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho fixed\n');
+    deployedHook('codex-notify-hook', '#!/bin/bash\necho stale\n');
 
-    const targetPath = join(dirs.overdeck, 'bin', 'stop-hook');
+    const targetPath = join(dirs.overdeck, 'bin', 'codex-notify-hook');
     const oldInode = statSync(targetPath).ino;
     const fd = openSync(targetPath, 'r');
     try {
@@ -150,7 +151,7 @@ describe('hook sync reports what it actually changed (PAN-3327)', () => {
 
 describe('hook bundles come from the build, never from sync sources (PAN-6079)', () => {
   const builtDir = () => join(dirs.base, 'built-hooks');
-  const BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+  const BUNDLES = ['overdeck-hook.cjs', 'record-cost-event.js', 'semgrep-edit-hook.js', 'statusline.cjs'];
 
   beforeAll(() => {
     dirs.base = dirs.base || mkdtempSync(join(tmpdir(), 'pan-hook-bundles-'));
@@ -181,23 +182,35 @@ describe('hook bundles come from the build, never from sync sources (PAN-6079)',
     expect(result.synced).toContain('record-cost-event.js');
     expect(result.bundlesDir).toBe(builtDir());
     expect(readFileSync(join(dirs.overdeck, 'bin', 'record-cost-event.js'), 'utf-8')).toBe('// built\n');
-    expect(result.missingBundles.sort()).toEqual(['gh-issue-trailer-hook.js', 'semgrep-edit-hook.js']);
+    expect(result.missingBundles.sort()).toEqual(['overdeck-hook.cjs', 'semgrep-edit-hook.js', 'statusline.cjs']);
+  });
+
+  it('brings back no hook of an old checkout, and reports the plan made before the files were copied (PAN-8130)', async () => {
+    const { planHooksSync, syncHooks } = await loadSync();
+    hookSource('stop-hook', '#!/bin/bash\n');
+    hookSource('codex-notify-hook', 'new\n');
+    deployedHook('codex-notify-hook', 'old\n');
+    const plan = planHooksSync();
+    deployedHook('codex-notify-hook', 'new\n');
+
+    expect(syncHooks({ plan })).toMatchObject({ synced: ['codex-notify-hook'], changed: ['codex-notify-hook'], unchanged: [] });
+    expect(readdirSync(join(dirs.overdeck, 'bin'))).not.toContain('stop-hook');
   });
 
   it('ignores a .js file placed only in sync sources', async () => {
     const { syncHooks } = await loadSync();
     hookSource('record-cost-event.js', '// committed, stale\n');
-    hookSource('stop-hook', '#!/bin/bash\necho stop\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho stop\n');
 
     const result = syncHooks();
 
-    expect(result.synced).toEqual(['stop-hook']);
+    expect(result.synced).toEqual(['codex-notify-hook']);
     expect(readdirSync(join(dirs.overdeck, 'bin'))).not.toContain('record-cost-event.js');
   });
 
   it('keeps a previously synced bundle byte-identical when the built dir is empty', async () => {
     const { syncHooks } = await loadSync();
-    hookSource('stop-hook', '#!/bin/bash\necho stop\n');
+    hookSource('codex-notify-hook', '#!/bin/bash\necho stop\n');
     writeFileSync(join(builtDir(), 'record-cost-event.js'), '// built v1\n', 'utf-8');
     syncHooks();
     const deployed = join(dirs.overdeck, 'bin', 'record-cost-event.js');

@@ -800,15 +800,21 @@ The Overdeck desktop app wraps the dashboard in a native Electron window with sy
 ### Command palette conversation search
 
 Conversation results in the Cmd+K palette are one row per conversation, labelled by
-its title, with the best-matching excerpt and a hit count. Ranking is title matches
-first, then conversations matching in message text, then conversations matching
-only inside file paths, code blocks, or tool output. Archived conversations are
-included and marked **archived**. Title matching works even when conversation
+its title, with the best-matching excerpt and a hit count. The search covers the
+transcripts of every harness; a line above the results names each harness that is
+not fully indexed, with the reason. The order is: an exact title first, then matches
+in message text or title words before matches only in file paths or code, active
+before archived conversations, and those you started before those of agents. Archived
+conversations are marked **archived**. Title matching works even when conversation
 search indexing is off. Keyword and title matches still return when semantic search
 is slow or the embedding provider fails, and the palette shows
 "Search timed out after 10 s. Try again." if no answer arrives within 10 seconds.
-Open **Conversations** for **Started by** and **Sort by**. **Best match** uses server ranking.
-**Newest first** requests recent matches (`sort=recent`). **Name** sorts the returned rows by title.
+Open **Conversations** for **Started by** and **Sort by**. The server breaks ties by
+match strength for **Best match** (the default) and by latest matching activity for
+**Newest first** (`sort=recent`). A match loses half its strength every 30 days.
+**Name** sorts up to 50 local matches by title before showing the first 15.
+See [Which conversations are searched](../features/conversations.mdx#which-conversations-are-searched)
+for the folders each tool searches.
 See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
 
 ### `pan up` Electron Detection
