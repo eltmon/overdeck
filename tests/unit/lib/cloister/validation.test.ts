@@ -137,6 +137,75 @@ echo "pass stderr diagnostic" >&2
     });
   });
 
+  describe('runQualityGates plain install gate (PAN-8058)', () => {
+    const git = async (args: string) => (await execAsync(`git ${args}`, { cwd: testDir })).stdout;
+    const status = () => git('status --porcelain --untracked-files=all');
+    const commitAll = async () => {
+      await git('add -A');
+      await git('-c user.name=Test -c user.email=test@test.com -c commit.gpgsign=false commit -q -m seed');
+    };
+    const manifest = (version: string) => writeFileSync(join(testDir, 'package.json'), JSON.stringify({ name: 'fixture', version, private: true }));
+
+    beforeEach(async () => {
+      const env = { npm_config_offline: 'true', npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false' };
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+      manifest('1.0.0');
+      writeFileSync(join(testDir, '.gitignore'), 'node_modules/\n');
+      await git('init -q -b main');
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const runInstallGate = async (command: string) => {
+      const log: string[] = [];
+      const [result] = await runQualityGates({ install: { command } }, testDir, 'pre_push', { onLog: (line) => log.push(line) });
+      expect(result!.passed).toBe(true);
+      return log.join('\n');
+    };
+
+    it('writes no lock file in a project without one', async () => {
+      await commitAll();
+
+      const log = await runInstallGate('npm install');
+
+      expect(await status()).toBe('');
+      expect(log).toContain('npm install --no-package-lock');
+    }, 60_000);
+
+    it('still runs npm install with a committed lock file', async () => {
+      await execAsync('npm install', { cwd: testDir });
+      await commitAll();
+      manifest('1.0.1');
+
+      await runInstallGate('npm install');
+
+      // Only a plain install carries the new version into the lock file.
+      expect(await status()).toContain(' M package-lock.json');
+    }, 60_000);
+
+    it('runs a command that does more than a plain install as written', async () => {
+      await commitAll();
+
+      await runInstallGate('npm install && true');
+
+      expect(await status()).toBe('?? package-lock.json\n');
+    }, 60_000);
+
+    it('chooses the command after the admission wait, directly before it runs', async () => {
+      await commitAll();
+      admissionMocks.acquire.mockImplementationOnce(async () => {
+        writeFileSync(join(testDir, 'package-lock.json'), JSON.stringify({ name: 'fixture', version: '1.0.0', lockfileVersion: 3, packages: {} }));
+        return { admittedAt: '2026-07-19T00:00:00.000Z', recordPeak: admissionMocks.recordPeak, release: async () => admissionMocks.release() };
+      });
+
+      const log = await runInstallGate('npm install');
+
+      expect(log).not.toContain('--no-package-lock');
+    }, 60_000);
+  });
+
   describe('runQualityGates container gates (PAN-5809)', () => {
     it('reports a workspace container that could not be started as infra-unavailable, with the reason', async () => {
       const reason = 'workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom';

@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { installCommandFor, type WorkspacePackageManager } from '../dependency-install.js';
+import { gateInstallCommand, installCommandFor, type WorkspacePackageManager } from '../dependency-install.js';
 
 const execAsync = promisify(exec);
 
@@ -81,6 +81,24 @@ describe('installCommandFor', () => {
     expect(installCommandFor(uv, dir)).toBe('uv install');
     expect(installCommandFor(uv, dir, { keepLockfile: true })).toBe('uv install --frozen-lockfile');
   });
+});
+
+describe('gateInstallCommand', () => {
+  it.each([
+    ['npm install', 'npm install --no-package-lock'],
+    ['  npm i \n', 'npm install --no-package-lock'],
+    ['pnpm i', 'pnpm install --no-lockfile'],
+    ['bun install', BUN_FORM],
+  ])('turns the plain install %j into the one that writes no lock file', (command, expected) => {
+    expect(gateInstallCommand(command, dir)).toBe(expected);
+  });
+
+  it.each(['npm ci', 'npm install --no-audit', 'cd web && npm install', 'npm install && true', 'yarn install', 'npm init'])(
+    'leaves %j as written',
+    (command) => {
+      expect(gateInstallCommand(command, dir)).toBe(command);
+    },
+  );
 });
 
 describe('installCommandFor, run for real', () => {

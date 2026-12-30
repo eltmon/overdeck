@@ -13,6 +13,7 @@ vi.mock('../test-requirement-gate.js', () => ({
   runTestRequirementCheck: vi.fn(),
 }));
 
+import { runQualityGates } from '../../cloister/validation.js';
 import { installWorkspaceDependencies } from '../../cloister/verification-member.js';
 import type { ProjectConfig } from '../../projects.js';
 import { runPreflightChecks } from '../done-preflight.js';
@@ -66,6 +67,15 @@ describe('runPreflightChecks after an install that Overdeck ran (PAN-8058)', () 
   it('finds nothing uncommitted in a repository without a lock file', async () => {
     expect(await install()).toBe(true);
 
+    expect(await uncommittedLines()).toEqual([]);
+  }, 60_000);
+
+  it('finds nothing uncommitted after a plain install gate either', async () => {
+    const dependenciesInstalled = await install();
+
+    const [gate] = await runQualityGates({ install: { command: 'npm install' } }, repo, 'pre_push', { dependenciesInstalled });
+
+    expect(gate!.passed).toBe(true);
     expect(await uncommittedLines()).toEqual([]);
   }, 60_000);
 

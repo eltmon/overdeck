@@ -62,6 +62,27 @@ Determines which command runs during workspace creation and before verification 
 - `npm` → `npm install`
 - `pnpm` → `pnpm install`
 
+**An install that Overdeck runs writes no new lock file** (PAN-8058). An untracked
+lock file would count as somebody's uncommitted work at the automatic start, in
+`pan done` and at the merge. So the command depends on whether the manager's own
+lock file is on disk before the install:
+
+| `package_manager` | Its own lock files | None on disk |
+|---|---|---|
+| `npm` | `package-lock.json`, `npm-shrinkwrap.json` | `npm install --no-package-lock` |
+| `pnpm` | `pnpm-lock.yaml` | `pnpm install --no-lockfile` |
+| `bun` | `bun.lock`, `bun.lockb` | `bun install --no-save`, then both Bun lock files are removed |
+
+With its own lock file on disk, the command is the one above. An install that
+must leave that file as it is adds `--no-save` (npm) or `--frozen-lockfile`
+(pnpm, Bun). A lock file that an agent or a person made is on disk, so it still
+counts as uncommitted work until it is committed or removed.
+
+A Yarn project has no `package_manager` value, so Overdeck installs it with npm.
+When there is a `yarn.lock` and no npm lock file, Overdeck runs
+`npm install --no-save`, which takes the versions from `yarn.lock`, and then
+puts `yarn.lock` back as it was.
+
 If omitted, Overdeck uses bun when the workspace root has a bun.lock, and npm otherwise.
 
 When the workspace root has no package.json (every polyrepo workspace, or a non-Node project), Overdeck runs no root install and logs "No root package.json; skipped root install".
@@ -159,7 +180,7 @@ override to match.
 When `pan workspace create` runs (or when the planning dialog creates a workspace):
 
 1. **Create git worktree** — Overdeck fetches the configured base branch, then uses `origin/<base>` only to select the new branch's starting commit. `git worktree add --no-track` prevents Git from inferring the base branch as the upstream. Overdeck explicitly configures each monorepo branch and writable polyrepo member to track its same-named branch on `origin`; symlink and read-only members have no feature branch. With Git's normal `push.default=simple` policy, the first plain `git push` creates that remote feature branch without `-u`.
-2. **Install dependencies** — the project's package manager in the worktree root, only when the root has a package.json; then, for polyrepo repos that set repos[].package_manager, an install inside each such repo.
+2. **Install dependencies** — the project's package manager in the worktree root, only when the root has a package.json; then, for polyrepo repos that set repos[].package_manager, an install inside each such repo. Neither writes a new lock file (see [`package_manager`](#package_manager)).
 3. **Build workspace packages** — e.g., `cd packages/contracts && npm run build`
 4. **Install skills & templates** — Overdeck skills, CLAUDE.md, project templates
 5. **Start Docker containers** (if `--docker` flag) — runs init service which installs deps independently
@@ -173,7 +194,7 @@ Steps 2-3 ensure the worktree has its own `node_modules` with correct workspace 
 Before quality gates (typecheck, lint, test) run, the verification runner:
 
 1. Reads `package_manager` from `projects.yaml`
-2. Runs `bun install` (or npm/pnpm) in the workspace
+2. Runs `bun install` (or npm/pnpm) in the workspace, without writing a new lock file (see [`package_manager`](#package_manager))
 3. Builds all `workspace_packages` entries
 4. Then runs the configured quality gates
 

@@ -60,3 +60,10 @@ export function installCommandFor(
   const keep = options.keepLockfile ? ` ${forms?.keepFlag ?? '--frozen-lockfile'}` : '';
   return `${pkgManager} install${keep}`;
 }
+
+/** `command` as a gate runs it in `dir`: a plain install becomes the one that writes no new lock file (PAN-8058).
+ * Any other text runs as written, because Overdeck does not rewrite shell text that it cannot read safely. */
+export function gateInstallCommand(command: string, dir: string): string {
+  const manager = /^(npm|pnpm|bun)\s+(?:install|i)$/.exec(command.trim())?.[1] as WorkspacePackageManager | undefined;
+  return manager ? installCommandFor(manager, dir) : command;
+}
