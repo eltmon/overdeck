@@ -1,4 +1,4 @@
-import { useId, useState, type AriaRole, type ComponentType, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import {
@@ -11,6 +11,7 @@ import {
 import { useBusyText } from '../../lib/useBusyText';
 import { useDerivedIssueState } from '../../lib/store';
 import { pickupStageFor } from '../backlog/pickupStatus';
+import type { IssueActionMenuItemPrimitiveProps, IssueActionMenuPrimitives } from './menuPrimitives';
 import { PlanAheadItems } from './PlanAheadItems';
 import type { IssueActionView, UseIssueActionsResult } from './useIssueActions';
 
@@ -21,27 +22,7 @@ export type NonIssueActionInvocation = {
   context: NonIssueActionContext;
 };
 
-export type IssueActionMenuItemPrimitiveProps = {
-  children: ReactNode;
-  className?: string;
-  disabled?: boolean;
-  title?: string;
-  role?: AriaRole;
-  'aria-describedby'?: string;
-  'aria-expanded'?: boolean;
-  'aria-controls'?: string;
-  'aria-checked'?: boolean | 'mixed';
-  'data-testid'?: string;
-  onActivate?: () => void;
-  preventClose?: boolean;
-};
-
-export type IssueActionMenuPrimitives = {
-  Item: ComponentType<IssueActionMenuItemPrimitiveProps>;
-  DestructiveItem: ComponentType<IssueActionMenuItemPrimitiveProps>;
-  Label: ComponentType<{ children: ReactNode }>;
-  Separator: ComponentType;
-};
+export type { IssueActionMenuItemPrimitiveProps, IssueActionMenuPrimitives };
 
 export type IssueActionGroupedBodyProps = {
   actions: Pick<UseIssueActionsResult, 'all' | 'primary' | 'phase'>;

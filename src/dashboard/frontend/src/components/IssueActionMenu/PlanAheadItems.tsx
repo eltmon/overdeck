@@ -12,7 +12,7 @@ import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import type { PickupFacts, PickupStage } from '../backlog/pickupStatus';
 import { writePickupGate, writePickupLabels, type PickupLabelBody } from '../backlog/pickupWrites';
 import { usePickupState } from '../backlog/usePickupState';
-import type { IssueActionMenuPrimitives } from './IssueActionGroupedBody';
+import type { IssueActionMenuPrimitives } from './menuPrimitives';
 
 const TURNS: ReadonlyArray<{ gate: PickupFacts['gate']; label: string }> = [
   { gate: 'auto', label: 'In order' },
