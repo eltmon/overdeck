@@ -5,7 +5,7 @@
 
 import type { IssueState } from '@overdeck/contracts';
 import { compareIssueTimes, ISSUE_TIME_ORDERS, type IssueMoments, type IssueTimeOrder } from '../../../lib/issueTimes';
-import type { SequenceNode, SequenceWait } from '../sequence';
+import type { PipelineState, SequenceNode, SequenceWait } from '../sequence';
 import type { PickupFacts, PickupStage } from '../pickupStatus';
 import { BACKLOG_GROUPS, type BacklogStatusInput, backlogRowStatus, type BacklogGroupKey, type RowStatus } from './rowStatus';
 
@@ -165,6 +165,11 @@ export interface BuildBacklogRowsInput {
 
 interface Draft { row: BacklogRow; promote: boolean; line: number | null; input: BacklogStatusInput }
 
+/** The state that the pickup facts show, for an issue the dashboard has no state of. */
+export function listedStateOf(facts: PipelineState | undefined): IssueState {
+  return facts?.parked ? 'parked' : facts?.planned ? 'planned' : 'backlog';
+}
+
 /** The node's wait. A server older than PAN-6396 sends it only inside the verdict. */
 function waitOf(node: SequenceNode): SequenceWait | null {
   if (node.wait !== undefined) return node.wait;
@@ -188,7 +193,7 @@ export function buildBacklogRows(input: BuildBacklogRowsInput): BacklogRow[] {
     const activeBookName = input.activeBook?.issues.has(issueId.toUpperCase()) ? input.activeBook.name : null;
     const statusInput: BacklogStatusInput = {
       facts: pickupFacts,
-      words: input.wordsOf(issueId, facts.parked ? 'parked' : facts.planned ? 'planned' : 'backlog'),
+      words: input.wordsOf(issueId, listedStateOf(facts)),
       autoPickupBacklog: input.autoPickupBacklog,
       activeBookName,
       wait: waitOf(node),

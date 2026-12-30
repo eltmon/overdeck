@@ -35,11 +35,6 @@ export interface ProjectBacklog {
   state: ProjectBacklogState;
   rows: BacklogRow[];
   nodeById: ReadonlyMap<string, SequenceNode>;
-  activeBookName: string | null;
-  /** The order books that were read. */
-  books: readonly OrderBookView[];
-  /** The word of another issue, for example "In review"; null when not known. */
-  wordsFor: (issueId: string) => string | null;
   refetch: () => void;
 }
 
@@ -64,7 +59,7 @@ export function issuePrefixOf(issueId: string): string {
 
 const NO_ROWS: BacklogRow[] = [];
 const NO_NODES: ReadonlyMap<string, SequenceNode> = new Map();
-const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES, activeBookName: null, books: [] as readonly OrderBookView[], wordsFor: () => null };
+const EMPTY = { rows: NO_ROWS, nodeById: NO_NODES };
 
 export interface ProjectBacklogInput {
   projectKey: string | null;
@@ -146,7 +141,5 @@ export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input
     autoPickupBacklog: sequence.data.autoPickupBacklog === true,
     activeBook: active ? { name: active.name, issues: new Set(active.items.map((item) => item.issue.toUpperCase())) } : null,
   });
-  const rowById = new Map(rows.map((row) => [row.issueId.toUpperCase(), row] as const));
-  const wordsFor = (issueId: string) => rowById.get(issueId.toUpperCase())?.status.headline ?? otherWordOf(issueId);
-  return { state: 'ready', rows, nodeById, activeBookName: active?.name ?? null, books: books.data ?? [], wordsFor, refetch };
+  return { state: 'ready', rows, nodeById, refetch };
 }

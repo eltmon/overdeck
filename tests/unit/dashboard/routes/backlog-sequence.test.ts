@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
   // Defaults to null for every issue, matching the PAN-1999 default mock with
   // no project registered.
   projectForIssue: ((): string | null => null) as (ref: string) => string | null,
+  // PAN-8032: the checkout of a project that `projectForIssue` names.
+  pathOfProject: {} as Record<string, string>,
 }));
 
 vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
@@ -43,7 +45,7 @@ vi.mock('../../../../src/lib/projects.js', async (importOriginal) => {
       (mocks.registry.find((entry) => path.startsWith(String(entry.config['path'])))?.config ?? null),
     resolveProjectFromIssueSync: (ref: string) => {
       const key = mocks.projectForIssue(ref);
-      return key ? { projectKey: key } : null;
+      return key ? { projectKey: key, projectPath: mocks.pathOfProject[key] ?? '' } : null;
     },
   };
 });
@@ -405,6 +407,47 @@ describe('GET /api/backlog/sequence', () => {
     const typedBody = body as unknown as { nodes: unknown[]; zones: unknown[] };
     expect(typedBody.nodes).toEqual([]);
     expect(typedBody.zones).toEqual([{ id: 'dashboard-server', title: 'Dashboard server', paths: ['src/dashboard/server/**'], source: 'operator' }]);
+  });
+
+  describe('for one issue, and the choices of a project (PAN-8032, focused-read.ac2)', () => {
+    let otherRoot: string;
+
+    beforeEach(() => {
+      otherRoot = mkdtempSync(join(tmpdir(), 'backlog-sequence-other-'));
+      mocks.dashboardKey = 'overdeck';
+      mocks.registry = [{ key: 'myn', config: { name: 'Mind Your Now', path: otherRoot } }];
+      mocks.pathOfProject = { myn: otherRoot };
+      mocks.projectForIssue = (ref) => (ref.toUpperCase().startsWith('MIN-') ? 'myn' : null);
+      writeSequence(projectRoot, ['PAN-1', 'PAN-2']);
+      writeSequence(otherRoot, ['MIN-1', 'MIN-2', 'MIN-3'], { edges: [{ from: 'MIN-1', to: 'MIN-2', type: 'unblocks', source: 'operator', confidence: 1 }] });
+      mocks.issues = [readModelIssue('MIN-1', { title: 'First' }), readModelIssue('MIN-2', { title: 'Second' })];
+    });
+
+    afterEach(() => {
+      mocks.registry = [];
+      mocks.pathOfProject = {};
+      rmSync(otherRoot, { recursive: true, force: true });
+    });
+
+    it("cuts the sequence of the issue's own project", async () => {
+      const { status, body } = await requestSequence('/api/backlog/sequence?issue=min-2');
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ project: 'myn', unranked: [] });
+      expect(body.nodes.map((n) => [n['issueId'], n['title'], n['blockers']])).toEqual([['MIN-1', 'First', []], ['MIN-2', 'Second', ['MIN-1']]]);
+    });
+
+    it('gives empty lists for an issue that is not ranked and not open', async () => {
+      const { status, body } = await requestSequence('/api/backlog/sequence?issue=MIN-99');
+      expect(status).toBe(200);
+      expect(body).toMatchObject({ project: 'myn', nodes: [], edges: [], unranked: [] });
+    });
+
+    it('returns only the ID and the title of each ranked issue as choices', async () => {
+      const { status, body } = await requestSequence('/api/backlog/sequence?project=myn&choices=1');
+      expect(status).toBe(200);
+      expect(body).toEqual({ choices: [{ issueId: 'MIN-1', title: 'First' }, { issueId: 'MIN-2', title: 'Second' }, { issueId: 'MIN-3', title: '' }] });
+      expect((await requestSequence('/api/backlog/sequence?project=nope&choices=1')).status).toBe(404);
+    });
   });
 
   it('still refuses a gate change when sequence.md is missing (PAN-6440)', async () => {

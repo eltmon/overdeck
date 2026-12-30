@@ -40,7 +40,7 @@ once [Experimental features](#experimental-features) is turned on.
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what it waits for, and the pickup forecast. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for, and the pickup forecast. A click opens the issue over the list. |
 | Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
@@ -242,7 +242,7 @@ Type part of a title or an issue ID. The list shows the project's open issues wi
 - A planned issue goes into the field. Press Enter again, or **Start**, to start its agent.
 - An issue without a plan goes into the field. Press Enter again, or **Plan and start…**, to choose how to plan it.
 
-The dialog closes when you press Start, and a message says what happened. Every Start in Overdeck answers the same way: the message says that an agent is on it, or why the issue did not start and what to do, with **Start again**. When Overdeck has a warning, such as little free memory, it asks first, and **Start anyway** starts the issue.
+The dialog closes when you press Start, and a message says what happened. Every Start in Overdeck answers the same way: the message says that an agent is on it, or why the issue did not start and what to do, with **Start again**. When Overdeck has a warning, such as little free memory, it asks first, and **Start anyway** starts the issue. It also asks when a planned issue [waits for another one](/features/backlog-sequencing#why-an-issue-is-waiting): you can start it anyway, or let it start when that one has landed.
 
 An exact ID works even when the issue is not in the list.
 
@@ -961,9 +961,11 @@ A narrow window on a computer counts as a computer.
 
 The top is the same for every issue. The header has the issue id, its state, the cost, an **Actions**
 menu with every action, and a link to the tracker issue; the title has its own row. Below it, a row of
-steps shows Plan, Work, Review, Test, Ship, Done, with the **Pickup** chip beside it. Then one plain
+steps shows Plan, Work, Review, Test, Ship, Done. Then one plain
 sentence says where the issue stands and what happens next, with the one button that comes next at its
-right, such as **Start work** or **Merge to main**. There is no button while an agent works.
+right, such as **Start work** or **Merge to main**. There is no button while an agent works. When the issue
+waits for another one, a line below names it, and **Why it waits** opens the reasons and your
+[corrections](/features/backlog-sequencing#correct-the-sequencer) in the Overview.
 
 When an agent, the Flywheel or a conversation asks you something about the issue, the question stands
 there instead of the button. Pick an option or type your answer, and press **Send**. If the answer does

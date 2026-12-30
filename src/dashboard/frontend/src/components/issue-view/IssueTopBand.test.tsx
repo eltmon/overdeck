@@ -1,6 +1,6 @@
 /** PAN-8026 (WI-3) — the band at the top of an issue, through the real action registry. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalHandle, type AgentQuestion } from '@overdeck/contracts';
 
@@ -31,14 +31,15 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; questions?: Partial<AgentQuestion>[]; sections?: unknown[] }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[] }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
 let answerPost: (url: string) => Response | Promise<Response> = () => Response.json({ success: true });
 const openConversation = vi.fn();
+const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, questions = [], sections }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {} }: Scene) {
   const planned = over?.hasPlan ?? true;
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -52,7 +53,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
     }
     if (url.startsWith('/api/backlog/issue-state')) {
       return Response.json({
-        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true,
+        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint, condition,
         state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
       });
     }
@@ -66,7 +67,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   useDashboardStore.setState({
     issuesRaw: [issue(over)],
     agentsById: Object.fromEntries(agents.map((entry) => [entry.id, entry])),
-    derivedIssueStateByIssueId: derived ? { 'PAN-1': { issueId: 'PAN-1', state: 'working', ...derived } } : {},
+    derivedIssueStateByIssueId: derived ? { 'PAN-1': { issueId: 'PAN-1', state: 'working', ...derived }, ...others } : {},
     backendPanesById: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
     drawer: { issueId: null, tab: 'overview' },
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
@@ -74,7 +75,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   if (questions.length > 0) client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
   render(
     <QueryClientProvider client={client}>
-      <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} /></DialogProvider>
+      <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
     </QueryClientProvider>,
   );
   return within(screen.getByTestId('issue-top-band'));
@@ -89,6 +90,7 @@ beforeEach(() => {
   answerPost = () => Response.json({ success: true });
   useFixFindingsPresses.setState({ byAgent: {} });
   openConversation.mockReset();
+  openOverview.mockReset();
   useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
   useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set(), dismissedSubjectIds: new Set(), dismissedPlanSubjectIds: new Set(), answersOnTheWay: new Set(), reopenId: null });
 });
@@ -349,6 +351,58 @@ describe('IssueTopBand: the next step', () => {
     expect(names()).toEqual(['Release for pickup']);
     fireEvent.click(release);
     await waitFor(() => expect(posted('/api/backlog/sequence/labels')).toEqual([expect.objectContaining({ body: { issueId: 'PAN-1', released: true } })]));
+  });
+
+  it('says what a planned issue waits for, with a way to the Overview (PAN-8032)', async () => {
+    const band = show({
+      issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' }, constraint: { kind: 'blocked-by', blockers: ['PAN-2'] },
+      others: { 'PAN-2': { issueId: 'PAN-2', state: 'working', agentLive: true } },
+    });
+    expect(await band.findByText('It waits for PAN-2 (Building).')).toBeInTheDocument();
+    fireEvent.click(band.getByRole('button', { name: 'Why it waits' }));
+    expect(openOverview).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the objection of the planner before a wait, and no wait of an issue in flight (PAN-8032)', async () => {
+    const constraint = { kind: 'zone-busy', zone: 'map', zoneTitle: 'Map drawing', holder: 'PAN-2' };
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' }, pickup: { objection: true }, constraint });
+    expect(await band.findByText('The planner objected to it and waits for your decision.')).toBeInTheDocument();
+    expect(band.queryByText(/It waits for/)).toBeNull();
+    cleanup();
+    show({ agents: [agent()], derived: { agentLive: true }, constraint });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByTestId('issue-band-waits')).toBeNull();
+  });
+
+  it('lets a parked issue go on (PAN-8032)', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'parked' }, pickup: { parked: true } });
+    const unpark = band.getByTestId('issue-next-unpark');
+    expect(names()).toEqual(['Unpark']);
+    fireEvent.click(unpark);
+    await waitFor(() => expect(posted('/api/backlog/sequence/labels')).toEqual([expect.objectContaining({ body: { issueId: 'PAN-1', parked: false } })]));
+  });
+
+  it('closes an issue that is out of date only after the question (PAN-8032)', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' }, condition: 'stale' });
+    expect(await band.findByText('The sequencer thinks this issue is out of date.')).toBeInTheDocument();
+    fireEvent.click(band.getByRole('button', { name: 'Close issue…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(calls).toEqual([]);
+    fireEvent.click(band.getByRole('button', { name: 'Close issue…' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Close the issue' }));
+    await waitFor(() => expect(posted('/api/issues/PAN-1/close')).toHaveLength(1));
+  });
+
+  it('says that an issue blocks main, until it is merged (PAN-8032)', async () => {
+    const text = 'Its pull request merges on its own, without waiting for a batch.';
+    const band = show({ agents: [agent()], derived: { agentLive: true }, pickup: { blocksMain: true }, condition: 'stale' });
+    expect(await band.findByText(text)).toBeInTheDocument();
+    expect(band.queryByText(/out of date/)).toBeNull();
+    cleanup();
+    show({ derived: { state: 'merged', pr: { ...PR, merged: true } }, pickup: { blocksMain: true } });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(screen.queryByText(text)).toBeNull();
   });
 
   it('leaves the reason of a failed start to the line under the title (PAN-8025)', async () => {

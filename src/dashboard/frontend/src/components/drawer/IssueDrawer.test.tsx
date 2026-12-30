@@ -828,7 +828,7 @@ describe('IssueDrawer', () => {
     expect(header.querySelector('h2')).toHaveAttribute('title', 'Drawer issue');
   });
 
-  it('Escape with the pickup popover open closes the popover and keeps the drawer open', async () => {
+  it('Escape with the Actions menu open closes the menu and keeps the drawer open', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, hasPlan: true }],
     } as Parameters<typeof useDashboardStore.setState>[0]);
@@ -836,10 +836,10 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    fireEvent.click(await screen.findByTestId('pickup-chip'));
-    fireEvent.keyDown(screen.getByTestId('pickup-strip-popover'), { key: 'Escape' });
+    fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
+    fireEvent.keyDown(await screen.findByTestId('plan-ahead-ready'), { key: 'Escape' });
 
-    expect(screen.queryByTestId('pickup-strip-popover')).toBeNull();
+    expect(screen.queryByTestId('issue-action-overflow-menu')).toBeNull();
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
   });
 
@@ -867,7 +867,7 @@ describe('IssueDrawer', () => {
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
   });
 
-  it('shows no pickup strip for a merged issue and shows the checks chip', async () => {
+  it('shows the checks chip of a merged issue', () => {
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': {
@@ -882,7 +882,6 @@ describe('IssueDrawer', () => {
     renderDrawer();
 
     expect(screen.getByTestId('drawer-checks-chip')).toHaveAttribute('data-status', 'passed');
-    await waitFor(() => expect(screen.queryByTestId('drawer-pickup-strip')).toBeNull());
   });
 
   it('opening the drawer issues no skills request', async () => {
@@ -892,7 +891,7 @@ describe('IssueDrawer', () => {
 
     renderDrawer();
 
-    await screen.findByTestId('drawer-pickup-strip');
+    await screen.findByTestId('drawer-tabs');
     expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/api/skills/overrides'))).toBe(false);
   });
 

@@ -47,7 +47,7 @@ const STATES: State[] = [
   { name: 'question', seed: { issue: { state: 'in_progress' }, agents: [asking], derived: { state: 'working', agentLive: true, attention: 'needs-you' } }, sentence: 'The agent has a question', button: null },
   { name: 'changes-requested', seed: { issue: { state: 'in_review' }, agents: [agent()], derived: { state: 'changes-requested', agentLive: true, pr: { ...PR, reviewState: 'changes-requested' } } }, sentence: 'The review found problems', button: 'Tell the agent to fix them' },
   { name: 'ready', seed: { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'ready', pr: { ...PR, reviewState: 'approved', approvedAtHead: true } } }, sentence: 'Ready to merge', button: 'Merge to main' },
-  { name: 'parked', seed: { issue: { hasPlan: true, labels: ['parked'] }, derived: { state: 'parked', planWritten: true } }, sentence: 'Parked', button: null },
+  { name: 'parked', seed: { issue: { hasPlan: true, labels: ['parked'] }, derived: { state: 'parked', planWritten: true } }, sentence: 'Parked', button: 'Unpark' },
   { name: 'merged', seed: { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'merged', pr: { ...PR, state: 'merged', reviewState: 'approved' } } }, sentence: 'Merged', button: 'Close out' },
 ];
 const stateOf = (name: string) => STATES.find((state) => state.name === name)!;

@@ -30,7 +30,7 @@ export const ISSUE_VIEW_INVENTORY: readonly IssueViewInventoryEntry[] = [
   },
   { section: 'PhaseTimeline', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/IssuePhaseRail.tsx' },
   { section: 'DrawerTabs', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx' },
-  { section: 'DrawerPickupSection / PickupGateControls', view: 'console', home: 'src/dashboard/frontend/src/components/backlog/PickupGateControls.tsx' },
+  { section: 'DrawerPickupSection / PickupGateControls', view: 'console', home: 'src/dashboard/frontend/src/components/backlog/WhyItWaits.tsx' },
   { section: 'DrawerWorkspaceSection', view: 'console', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetailSections.tsx' },
   { section: 'UatEnvironmentPanel', view: 'console', home: 'src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx' },
   {
@@ -72,7 +72,7 @@ export const ISSUE_VIEW_INVENTORY: readonly IssueViewInventoryEntry[] = [
   { section: 'UatEnvironmentPanel', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx' },
   { section: 'HappenedFeed', view: 'cockpit', home: 'src/dashboard/frontend/src/components/Stage/cockpit/HappenedFeed.tsx' },
   { section: 'NowPanel', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx' },
-  { section: 'PickupGateCard', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx' },
+  { section: 'PickupGateCard', view: 'cockpit', home: 'src/dashboard/frontend/src/components/backlog/WhyItWaits.tsx' },
   { section: 'PlanMapCard', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetailTabBodies.tsx' },
   { section: 'IssueBlockerSpotlight', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx' },
   {

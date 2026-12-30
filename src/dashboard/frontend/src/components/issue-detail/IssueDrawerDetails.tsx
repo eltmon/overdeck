@@ -1,9 +1,9 @@
 /**
  * PAN-5244 · the issue drawer's Details tab body (tab id `overview`).
  *
- * Left column: the assignee and the epics, the issue's text, the latest of its work story (PAN-8026), its
- * time, the pipeline as a table (one row per phase, with its agent and
- * outcome), the reviewers, and live activity. Right column: pickup controls,
+ * Left column: the assignee and the epics, the issue's text, why it waits (PAN-8032), the latest of its work
+ * story (PAN-8026), its time, the pipeline as a table (one row per phase, with its agent and
+ * outcome), the reviewers, and live activity. Right column:
  * verification gates, the workspace with its containers, the UAT environment
  * and the issue's repositories, and a link to the Skills tab.
  *
@@ -47,7 +47,7 @@ import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
-import { PickupSection, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
+import { WorkspaceSection, openIssueOnTracker, useDrawerWorkspace } from './IssueDetailSections';
 import { RemovedFolderNote } from './RemovedFolderNote';
 import { AddMemberRepository } from './AddMemberRepository';
 import { PartOfEpics } from './PartOfEpics';
@@ -56,6 +56,7 @@ import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegi
 import { useOpenIssueFolder } from '../issue-link/useOpenIssueFolder';
 import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
+import { WhyItWaits } from '../backlog/WhyItWaits';
 import { AcceptancePanel } from '../factory-results';
 
 export interface IssueDrawerDetailsProps {
@@ -295,6 +296,10 @@ export function IssueDrawerDetails({
           <IssueText key={issueId} issueId={issueId} fold />
         </section>
 
+        {!issueClosed ? (
+          <WhyItWaits key={issueId} issueId={issueId} stage={pickupStageFor(derived?.state)} onReadObjection={() => openIssueOnTracker(issueId, issue?.url)} />
+        ) : null}
+
         <section data-testid="drawer-details-latest">
           <h3 className={HEADING_CLASS}>Latest</h3>
           <LatestWork issueId={issueId} issue={issue} session={session} listsLoaded={listsLoaded} onOpenStory={() => onOpenTab('short')} />
@@ -439,17 +444,6 @@ export function IssueDrawerDetails({
       </div>
 
       <div data-section="Awareness rail" className="min-w-0 space-y-[22px]">
-        {/* PAN-6327 D-10: three sections (Pickup, Verification, Workspace), then the Skills link. */}
-        {!issueClosed ? (
-          <section data-testid="drawer-details-pickup">
-            <h3 className={HEADING_CLASS}>Pickup</h3>
-            <div data-section="PickupGateCard" className="contents">
-              <div data-section="DrawerPickupSection / PickupGateControls">
-                <PickupSection issueId={issueId} stage={pickupStageFor(derived?.state)} onReadPlan={() => onOpenTab('plan')} />
-              </div>
-            </div>
-          </section>
-        ) : null}
         <section data-section="DrawerVerificationGates" data-testid="drawer-details-verification">
           <h3 className={HEADING_CLASS}>Verification</h3>
           <VerificationGates issueId={issueId} variant="rows" />

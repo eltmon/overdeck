@@ -19,7 +19,7 @@ import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
 import { BacklogPanel } from '../backlog/list/BacklogPanel';
-import { writePickupLabels } from '../backlog/list/BacklogPickupMenuItems';
+import { writePickupLabels } from '../backlog/pickupWrites';
 import { IssueTableHead } from '../backlog/list/IssueTableHead';
 import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type IssueSort } from '../backlog/list/backlogRows';
 import type { RowAction } from '../backlog/list/rowStatus';

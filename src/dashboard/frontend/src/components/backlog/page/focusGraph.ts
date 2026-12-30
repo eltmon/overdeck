@@ -22,7 +22,7 @@ export interface FocusGraph {
 const MORE = 'more:';
 
 /** Blockers (or dependents) of `start`, each on the row of its longest path. `guesses`: the unconfirmed neighbours of `start` to include. */
-function walk(index: BacklogIndex, start: string, direction: 'up' | 'down', deep: boolean, guesses: readonly string[] = []): Map<string, number> {
+function walk(index: BacklogIndex, start: string, direction: 'up' | 'down', guesses: readonly string[] = []): Map<string, number> {
   const depth = new Map<string, number>();
   const visit = (issueId: string, at: number, trail: ReadonlySet<string>) => {
     const hard = direction === 'up' ? index.blockers(issueId).map((entry) => entry.issueId) : index.dependents(issueId);
@@ -30,7 +30,7 @@ function walk(index: BacklogIndex, start: string, direction: 'up' | 'down', deep
     for (const next of new Set([...hard, ...soft])) {
       if (trail.has(next) || (depth.get(next) ?? 0) >= at) continue;
       depth.set(next, at);
-      if (deep) visit(next, at + 1, new Set([...trail, next]));
+      visit(next, at + 1, new Set([...trail, next]));
     }
   };
   visit(start, 1, new Set([start]));
@@ -50,17 +50,14 @@ function linesAmong(index: BacklogIndex, shown: ReadonlySet<string>, keepGuess: 
   ]);
 }
 
-/**
- * `boxesPerRow` sizes the band: it ends with "and n more" so that it fills whole
- * rows. `deep` follows blockers of blockers and dependents of dependents.
- */
-export function issueFocusGraph(index: BacklogIndex, focus: string, options: { deep: boolean; boxesPerRow: number }): FocusGraph {
+/** `boxesPerRow` sizes the band: it ends with "and n more" so that it fills whole rows. */
+export function issueFocusGraph(index: BacklogIndex, focus: string, boxesPerRow: number): FocusGraph {
   // Confirmed dependencies place the issues; a guess that contradicts one is left out of the map.
-  const above = walk(index, focus, 'up', options.deep);
-  const below = walk(index, focus, 'down', options.deep);
+  const above = walk(index, focus, 'up');
+  const below = walk(index, focus, 'down');
   const guessedAbove = index.guesses(focus).map((entry) => entry.issueId).filter((id) => !below.has(id));
-  const up = walk(index, focus, 'up', options.deep, guessedAbove);
-  const down = walk(index, focus, 'down', options.deep, index.guessedDependents(focus).filter((id) => !above.has(id)));
+  const up = walk(index, focus, 'up', guessedAbove);
+  const down = walk(index, focus, 'down', index.guessedDependents(focus).filter((id) => !above.has(id)));
   for (const issueId of up.keys()) if (!below.has(issueId)) down.delete(issueId);
   for (const issueId of down.keys()) up.delete(issueId);
   const shown = new Set([...up.keys(), focus, ...down.keys()]);
@@ -69,7 +66,7 @@ export function issueFocusGraph(index: BacklogIndex, focus: string, options: { d
   const more: FocusGraph['more'] = {};
   const middle: DagLevel[] = [];
   const placed = new Set(shown);
-  const mateLimit = options.boxesPerRow === 1 ? 3 : 2 * options.boxesPerRow - 2;
+  const mateLimit = boxesPerRow === 1 ? 3 : 2 * boxesPerRow - 2;
   for (const { zone } of index.node(focus)?.effectiveZones ?? []) {
     const others = index.inZone(zone).filter((issueId) => issueId !== focus);
     const mates = others.filter((issueId) => !placed.has(issueId) && !index.node(issueId)?.state?.parked && !index.node(issueId)?.state?.vetoed);
@@ -121,7 +118,7 @@ function inBuildOrder(index: BacklogIndex, ids: ReadonlySet<string>): string[][]
 export function epicFocusGraph(index: BacklogIndex, epicId: string): FocusGraph {
   const inside = new Set(index.children(epicId));
   // Nothing to frame: the epic itself, with what it waits for and what waits for it.
-  if (inside.size === 0) return issueFocusGraph(index, epicId, { deep: true, boxesPerRow: 1 });
+  if (inside.size === 0) return issueFocusGraph(index, epicId, 1);
 
   const own = new Set(index.blockers(epicId).map((entry) => entry.issueId));
   const above = new Set(own);

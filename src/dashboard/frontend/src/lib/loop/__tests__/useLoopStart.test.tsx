@@ -29,7 +29,9 @@ function hook() {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (
+    // No answer to the question what it waits for: it starts.
+    url.startsWith('/api/backlog/issue-state') ? Promise.resolve(Response.json({}, { status: 500 })) : fetchMock(url, init)));
   usePlanDialog.setState({ planDialogIssue: null });
   useDashboardStore.setState({
     ...INITIAL_READ_MODEL_STATE,
@@ -44,7 +46,7 @@ describe('useLoopStart', () => {
     fetchMock.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
     const result = hook();
     act(() => result.current.start('PAN-1'));
-    await waitFor(() => expect(result.current.pendingIssueId).toBe('PAN-1'));
+    expect(result.current.pendingIssueId).toBe('PAN-1');
     act(() => result.current.start('PAN-2'));
     await waitFor(() => expect(bodies()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]));
     await act(async () => { answer(Response.json({ success: true })); });
@@ -55,11 +57,11 @@ describe('useLoopStart', () => {
     await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
   });
 
-  it('asks how to plan an issue without a plan; no row is pending', () => {
+  it('asks how to plan an issue without a plan; no row is pending', async () => {
     const result = hook();
     act(() => result.current.start('PAN-3'));
     expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-3');
-    expect(result.current.pendingIssueId).toBeNull();
+    await waitFor(() => expect(result.current.pendingIssueId).toBeNull());
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

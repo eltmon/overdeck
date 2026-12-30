@@ -5,34 +5,11 @@
  * `lib/issueActions.ts`, because only a backlog row knows its pickup facts
  * (PRD D-5). The label route needs the admin scope, so agents cannot release.
  */
-import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
+import { useQueryClient } from '@tanstack/react-query';
 import { ContextMenuItem, ContextMenuLabel } from '../../shared/ContextMenu';
-import { postPickupLabels } from '../pickupLabelAnswer';
 import type { PickupFacts } from '../pickupStatus';
+import { writePickupLabels, type PickupLabelBody } from '../pickupWrites';
 import type { BacklogGroupKey } from './rowStatus';
-
-export type PickupLabelBody = { ready?: boolean; released?: boolean; parked?: boolean };
-
-function successText(issueId: string, body: PickupLabelBody): string {
-  if (body.released) return `${issueId} is released and starts in its turn`;
-  if (body.parked === true) return `${issueId} is parked`;
-  return `${issueId} is no longer parked`;
-}
-
-/** Write the pickup labels of one issue, toast the outcome, and refresh the sequence. */
-export async function writePickupLabels(queryClient: QueryClient, issueId: string, body: PickupLabelBody): Promise<boolean> {
-  const answer = await postPickupLabels(issueId, body);
-  if (!answer.ok) {
-    toast.error(answer.error);
-    return false;
-  }
-  if (answer.note) toast.success(successText(issueId, body), { description: answer.note });
-  else toast.success(successText(issueId, body));
-  void queryClient.invalidateQueries({ queryKey: ['backlog-sequence'] });
-  void queryClient.invalidateQueries({ queryKey: ['backlog-issue-state', issueId] });
-  return true;
-}
 
 export interface BacklogPickupMenuItemsProps {
   issueId: string;
