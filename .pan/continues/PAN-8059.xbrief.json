@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8059",
   "created": "2026-12-30T01:25:26.644Z",
-  "updated": "2026-12-30T01:33:03.165Z",
+  "updated": "2026-12-30T01:33:03.720Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "cli-setup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T01:33:03.165Z"
+    },
+    "dialog-setup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8059",
+      "claimedAt": "2026-12-30T01:33:03.720Z"
     }
   }
 }
