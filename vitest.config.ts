@@ -66,7 +66,9 @@ export default defineConfig({
     clearMocks: false,
     // Persist transformed module cache across runs in node_modules/.vitest-cache: re-running a
     // subset (e.g. `npm test -- foo.test.ts`) skips re-transpilation of unchanged files.
-    fsModuleCache: true,
+    // Not on CI: each job starts empty, and a worker fails when the shared folder is removed
+    // while it runs, as happened once there. Without it Vitest uses a private temporary folder.
+    fsModuleCache: !isCI,
     include: defaultInclude,
     // Vitest 5 runs *.bench.ts in a project of its own, and only there a test may use `bench`.
     benchmark: { enabled: includeBenchmarks, include: ['tests/**/*.bench.ts', 'src/**/*.bench.ts'] },
