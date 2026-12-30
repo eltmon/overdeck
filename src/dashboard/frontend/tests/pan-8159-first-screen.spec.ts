@@ -2,8 +2,9 @@
  * PAN-8159: the first screen of a fresh home has no strip above the top bar. The server is real, with
  * an empty home and without an OpenAI key. `src/App/AppChromeStrips.test.tsx` covers each strip.
  *
- * Three answers are replaced. The fixture is a peer, which never syncs by itself, so `sync-status` is
- * what a primary answers. Claude Code and the health of the host describe this machine, not the home.
+ * Some answers are replaced. The fixture is a peer, which never syncs by itself, so `sync-status` is
+ * what a primary answers. Claude Code, the health of the host and whether a CLIProxy listens on its
+ * port describe this machine, not the home; whether CLIProxy is needed is the server's own answer.
  *
  * `npm run build` first, then: npx playwright test tests/pan-8159-first-screen.spec.ts
  */
@@ -49,6 +50,11 @@ async function openHome(browser: Browser, syncStatus: Record<string, unknown>): 
     const response = await route.fetch();
     const health = await response.json() as { host: object };
     await route.fulfill({ response, json: { ...health, host: { ...health.host, reasons: [] } } });
+  });
+  // The CLIProxy of this machine would hide the strip, whatever the server says about the need.
+  await page.route('**/api/cliproxy/status', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...await response.json() as object, running: false } });
   });
   const answers = new Map<string, unknown>();
   page.on('response', (response) => {
