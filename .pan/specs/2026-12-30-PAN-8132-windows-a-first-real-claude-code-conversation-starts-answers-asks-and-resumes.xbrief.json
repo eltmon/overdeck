@@ -4,17 +4,17 @@
     "created": "2026-12-30T19:17:07Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8132: Windows: a first real Claude Code conversation starts, answers, asks and resumes",
-    "updated": "2026-12-30T19:17:10.503Z"
+    "updated": "2026-12-30T19:29:51.887Z"
   },
   "plan": {
     "id": "pan-8132",
     "title": "Windows: a first real Claude Code conversation starts, answers, asks and resumes",
-    "status": "proposed",
+    "status": "running",
     "uid": "edd0f424-da92-4fc6-94bd-bb4b13ad05fc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T19:17:07Z",
-    "updated": "2026-12-30T19:17:10.503Z",
+    "updated": "2026-12-30T19:29:51.887Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8132",
@@ -1067,5 +1067,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
