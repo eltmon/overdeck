@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8032",
   "created": "2026-12-30T09:04:42.444Z",
-  "updated": "2026-12-30T09:19:24.069Z",
+  "updated": "2026-12-30T09:19:24.533Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "plan-ahead.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T09:19:24.069Z"
+    },
+    "start-wait": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8032",
+      "claimedAt": "2026-12-30T09:19:24.533Z"
     }
   }
 }
