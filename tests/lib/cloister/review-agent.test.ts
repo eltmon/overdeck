@@ -188,6 +188,7 @@ vi.mock('../../../src/lib/git-utils.js', async (importOriginal) => {
 
 vi.mock('../../../src/lib/config-yaml.js', () => ({
   loadConfigSync: mockLoadConfigSync,
+  loadProjectConfigSync: mockLoadConfigSync,
   resolveModel: vi.fn(() => 'configured-reviewer-model'),
 }));
 

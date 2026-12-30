@@ -17,7 +17,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import { loadConfigSync, resolveModel, type ReviewMode } from '../config-yaml.js';
+import type { ReviewMode } from '../config-yaml.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import type { LaunchMember } from './budget-launches.js';
 import { admitDelegatedGroup, isBudgetRefusal, releaseUnlaunched } from './factory-limits-gate.js';
@@ -26,6 +26,7 @@ import { listOpenHolds } from './factory-limits-store.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { reviewerSettings } from './review-settings.js';
 import { reviewerReportPaths } from './silent-reviewer-detect.js';
 
 /** A review that a budget refused: nobody was started or stopped, and the review stays owed. */
@@ -38,10 +39,9 @@ export function reviewRefusal(err: unknown): ReviewRefusal | null {
 
 const parentIdOf = (issueId: string): string => `agent-${issueId.toLowerCase()}-review`;
 
-/** The model a fresh parent starts with, as `spawnRun` picks it. */
-async function parentMember(issueId: string, model?: string): Promise<LaunchMember> {
-  const { determineModel } = await import('../agents/provider-env.js');
-  return { agentId: parentIdOf(issueId), role: 'review', model: determineModel({ model, role: 'review', spawnKey: `review:${issueId}` }) };
+/** The parent, with the model a fresh one starts on, or with `model`: the chosen one, or the saved one of a resumed parent. */
+function parentMember(issueId: string, model?: string): LaunchMember {
+  return { agentId: parentIdOf(issueId), role: 'review', model: reviewerSettings({ issueId, model }).model };
 }
 
 /** The lanes, each with the model `spawnReviewSubRoleForIssue` gives it. */
@@ -49,7 +49,7 @@ function laneMembers(issueId: string, subRoles: readonly ReviewSubRole[], model?
   return subRoles.map((subRole) => ({
     agentId: `${parentIdOf(issueId)}-${subRole}`,
     role: 'review',
-    model: model ?? resolveModel('review', subRole, loadConfigSync().config),
+    model: reviewerSettings({ issueId, subRole, model }).model,
   }));
 }
 
@@ -81,7 +81,7 @@ export async function reserveOneReviewer(issueId: string, runId: string, subRole
 
 /** Reserves the parent alone, for a run whose lanes all reported. `model` is the saved one when it is resumed. */
 export async function reserveReviewParent(issueId: string, runId: string, model?: string): Promise<ReviewRefusal | null> {
-  return budgetsEnforced() ? reserveMembers(issueId, runId, [await parentMember(issueId, model)]) : null;
+  return budgetsEnforced() ? reserveMembers(issueId, runId, [parentMember(issueId, model)]) : null;
 }
 
 /** The run's lanes that have no report file yet. */
@@ -106,7 +106,7 @@ export async function reserveReviewRestart(
     return reserveReviewLanes(issueId, runId, missing.flat());
   }
   const lanes = await readMode() === 'full' ? laneMembers(issueId, REVIEW_SUB_ROLES) : [];
-  return reserveMembers(issueId, runId, [await parentMember(issueId), ...lanes]);
+  return reserveMembers(issueId, runId, [parentMember(issueId), ...lanes]);
 }
 
 export interface ReviewDoor {
@@ -150,7 +150,7 @@ async function doorMembers(door: ReviewDoor, runId: string, fresh: boolean): Pro
     hasSavedState: !!saved,
     hasSavedSession: !!getLatestSessionId(parentId),
   });
-  const parent = await parentMember(door.issueId, resumes ? saved?.model : door.model);
+  const parent = parentMember(door.issueId, resumes ? saved?.model : door.model);
   if (door.mode !== 'full') return { members: [parent], allLanes: true };
   const sameRun = resumes && saved?.reviewRunId === runId;
   const lanes = sameRun ? unreportedLanes(door.workspace, runId) : REVIEW_SUB_ROLES;
