@@ -327,14 +327,14 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
     expect(screen.getAllByRole('menuitem', { name: 'Open pull request' }).length).toBeGreaterThan(0)
   })
 
-  it('shows Open pull request as the outlined next step while review runs', () => {
+  it('leaves the next step to the band under the header while review runs (PAN-8026)', () => {
     queryMocks.withViewPr.value = true
     queryMocks.phase.value = 'REVIEW_RUNNING'
     renderMissionControl()
 
-    const viewPr = screen.getByTestId('issue-action-viewPr')
-    expect(viewPr).toHaveTextContent('Open pull request')
-    expect(viewPr).toHaveAttribute('data-emphasis', 'outline')
+    // IssueDetail, which has the band, is a mock here; IssueTopBand.test.tsx covers its button.
+    expect(screen.queryByTestId('issue-action-viewPr')).toBeNull()
+    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions')
   })
 
   it('labels the tracker link Tracker', () => {
