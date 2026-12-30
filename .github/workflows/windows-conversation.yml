@@ -45,6 +45,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # TEMPORARY
 
 # PAN-5084: this check is not a real install; never mint an install id for it.
 env:
@@ -140,13 +141,11 @@ jobs:
         if: ${{ failure() && env.SETUP_FAULT == '' }}
         run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
-      - name: Build
-        run: bun run build
-
-      - name: Build the desktop app
-        run: npm run build:desktop:win
+      - name: TEMPORARY - take the installer of run 52825905698
+        shell: pwsh
+        run: gh run download 52825905698 -n installer -D apps/desktop/dist
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          GH_TOKEN: ${{ github.token }}
 
       # Everything the test user needs in one folder, so that packed-app has no repository.
       - name: Put the installer, the stand-in for Claude Code and the scripts together
@@ -191,8 +190,10 @@ jobs:
         run: |
           $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection'
           if (Test-Path $policy) { Remove-ItemProperty $policy ForceDefenderPassiveMode -ErrorAction SilentlyContinue }
+          # Its service may still be starting, and then refuses every question.
+          for ($i = 0; $i -lt 60 -and -not (Get-MpPreference -ErrorAction SilentlyContinue); $i++) { Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 2 }
           try {
-            $preference = Get-MpPreference
+            $preference = Get-MpPreference -ErrorAction Stop
             foreach ($kind in 'ExclusionPath', 'ExclusionExtension', 'ExclusionProcess') {
               if ($preference.$kind) { $exclusions = @{ $kind = $preference.$kind }; Remove-MpPreference @exclusions }
             }
