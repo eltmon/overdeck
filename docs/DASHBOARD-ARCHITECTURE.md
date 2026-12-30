@@ -1884,7 +1884,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
 - **Two long lists send only what changed (PAN-7177):** the conversation list and the cost of every issue (`GET /api/costs/by-issue`). `lib/conversationListFetch.ts` is the one reader of the plain `GET /api/conversations`; a new reader of the `['conversations']` key uses its `fetchConversations`. `fetchCostsByIssue` (`components/frame/deck/issueCostRows.ts`) is the one reader of the costs. An issue's row also has `agentCosts`, the lifetime cost of each of its agents by agent id, which the server reads from `cost_agent_rollup`; without that rollup the rows have no `agentCosts`, and the ledger is not scanned for them (PAN-7320). It is inside the row because the delta reader keeps only rows. Both come from `createListReader` (`lib/listDeltaFetch.ts`). It sends the mark of the list it holds in the header `x-overdeck-list-mark` (`new` at first), and the server's `createListDelta(<key field>)` (`services/list-delta.ts`) answers with the changed rows, and with all keys in order when a row came, went or moved. A linked row's `machineLastSeenAt` moves with every heartbeat of its machine, so a change of that field alone sends no row (`createListDelta`'s quiet field, PAN-7186); a page shows the time only once the machine is offline, and that change sends the row with its latest time.
   - **One state for all pages.** Each row has the number of its last change, and a mark is `<server run>-<number>`. The server keeps one copy of the list and nothing per page. Rows are compared field by field, not as JSON.
   - **The whole list** goes to a page without a mark, or with one from another server run (after a restart, or when the phone shows another machine). A client that sends no header gets it as before, and so does a request with a query (`?linked=0`, `?limit=`) or from an isolated agent. An older server ignores the header.
-- **A sidebar row reads little (PAN-7177).** An expanded issue row reads `workspaces/:id` every 5 minutes (`RESTING_ROW_REFETCH_MS`), and every 30 s only during a stack operation, or while the issue has a container and the server does not announce `workspaceStacks`. When the string of an issue's stack changes, `PageStatusSync` reads that workspace at once, and again after 35 s, because the server keeps its probe of the app for 30 s (`PROBE_CACHE_TTL_MS`). A session row reads nothing: it shows its agent's cost from the `['costs-by-issue']` answer that the left column loads (`useAgentCost` in `issueCostRows.ts`, PAN-7320). The session trees carry no cost, because a working agent's cost would make every open tab download them again. The train chips read `GET /api/merge-train/generations?view=members`, which has only the fields a chip shows. The row's menu mounts when it is first opened, because it asks the server about the issue's agent (`has-session`); it then stays, because it holds the dialogs. An open row whose agent has stopped still asks once, because its chip says Resume or Start. A row reads `resource-details` only while its issue has containers. Home's browser card reads the dev servers of its five issues in one request (`GET /api/browser/dev-servers?issues=`), and takes the workspace addresses from the `['workspace', <issue>]` query that open rows read (PAN-7369).
+- **A sidebar row reads little (PAN-7177).** An issue row reads nothing for itself, folded or not (PAN-8031): its agents come with the session trees and its conversations with the issue list. The workspace is read by an open issue (`useWorkspaceQuery`, every 30 s) and by Home's browser card. When the string of an issue's stack changes, `PageStatusSync` reads that workspace at once, and again after 35 s, because the server keeps its probe of the app for 30 s (`PROBE_CACHE_TTL_MS`). A session row reads nothing: it shows its agent's cost from the `['costs-by-issue']` answer that the left column loads (`useAgentCost` in `issueCostRows.ts`, PAN-7320). The session trees carry no cost, because a working agent's cost would make every open tab download them again. The merge batch in the tab Changes reads `GET /api/merge-train/generations?view=members`, which has only the fields it shows. The row's menu mounts when it is first opened, because it asks the server about the issue's agent (`has-session`); it then stays, because it holds the dialogs. The routes `resource-details` and `resources?view=containers` have no reader in the dashboard now; they stay for a tab that was opened before an update. Home's browser card reads the dev servers of its five issues in one request (`GET /api/browser/dev-servers?issues=`), and takes the workspace addresses from the `['workspace', <issue>]` query that an open issue reads (PAN-7369).
 - **A hidden tab stays quiet (PAN-7177).** A poll must rest while the tab is hidden: a React Query `refetchInterval` does by default, and a poller that cannot use a query uses `startVisiblePoll()` (`lib/visiblePoll.ts`), never a bare `setInterval`. A hidden tab polls only `notifications/pause`, which its desktop notifications obey, and `version` for reachability, both every 60 s. A refetch that a server event starts (a new agent, a new conversation, a reconnect) goes through `refetchWhenShown()` (`lib/refetchWhenShown.ts`): a hidden tab reads once, when it is shown. `App/AppHealthHosts.requests.test.tsx` counts the requests per minute of the shell's own pollers.
 - **Health and status polls live in leaf components (PAN-6445).** `App` only dispatches routes, once per page load, and returns `<DesktopApp />`, which the React Compiler compiles. The `backend-health`, `tracker-status` and `cliproxy-status` polls, both restart mutations and the dashboard-lifecycle read live in `App/AppHealthHosts.tsx` (`BackendHealthPoller`, `DegradedModeHost`, `MissingTrackerKeysBanner`, `CliproxyDownBanner`, `UpdateDialogHost`), so a poll result re-renders only its leaf and never `DesktopApp`. Relative-time labels (`AgentsMenu`, `StoppedAgentsBanner`, `HomePage`, and `ActivityFeed` at 15 s) take `now` from `useSharedTick()` (5 s by default), so they advance without a shell re-render.
 - **Timeline rows keep their identity across streaming deltas (PAN-6445).** `deriveMessagesTimelineRows` reuses message, work and compact-boundary rows through `WeakMap` caches in `MessagesTimeline.logic.ts`, keyed on the immutable `ChatMessage`, the first `WorkLogEntry` of a group and the `CompactBoundary`, so `memo(TimelineRowRenderer)` bails out for every unchanged row. Only the trailing in-progress assistant row renders as streaming (`findStreamingAssistantRowId`: the newest assistant row after the last user message, while it has no `completedAt`), because the Claude parser leaves `completedAt` unset on every assistant message that stopped for a tool call. Edit from here still reads the conversation-wide flag, and only the `working` row receives `workingPhase`.
@@ -2515,9 +2515,8 @@ reads agent cost only when a live agent pane exists, for the history's cost-per-
 with no stacks, held resources, reclaim, forecast, titles or `JSON.stringify`. Startup runs a light tick. A `GET` or action preview that finds the cached snapshot
 missing or older than 15 s (`RESOURCES_STALE_AFTER_MS`) awaits one full build (shared with any build in
 flight) and then answers; a failed build serves the previous snapshot. Every `GET /api/resources`
-caller counts as a viewer, including the Command Deck's container-stats poll (`useContainerStats`),
-which stops while the tab is hidden (PAN-7177). The exception is `GET /api/resources?view=containers`
-(PAN-7176): it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
+caller counts as a viewer. The exception is `GET /api/resources?view=containers`
+(PAN-7176), which only a tab from before PAN-8031 still asks: it answers `{ containers }` from the Docker collector's cache and never builds the snapshot.
 `loadClosedIssueIds()` in `reclaim.ts` reads IssueDataService's derived-state cache first, then a 60 s
 per-issue cache, and sends the rest in one `loadIssueStatesForIssues()` batch, never one
 `getDerivedIssueState()` per issue; a full build calls it once, and the disk collector reads closed
@@ -4671,7 +4670,14 @@ User docs: `features/usage.mdx`.
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
   every tick and also merges live Codex rollout `token_count.rate_limits`
-  (scanned at most once a minute). After each successful Claude OAuth read
+  (scanned at most once a minute). A live window older than the stored one is
+  ignored (PAN-8081, `isOlderWindow`): its reset time is more than 60 s earlier,
+  or within 60 s of the stored one with a lower percentage, because a status
+  line that redraws without a request repeats its session's last response. A
+  later reset time is taken, also when the value is lower. Two direct paths
+  skip the rule, because they carry the provider's answer of that moment: the
+  usage poll, and `codex-reset-credit.json` from the Codex account read. After
+  each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
   `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
@@ -5472,11 +5478,10 @@ still sees it.
 | `deckNavigation.tsx` | `DeckTarget`, `DeckNavigationProvider` and `useDeckNavigation()` (`openInDeck`, `selectProject`), the pure `deckNavigationActions` rules, and `TestDeckNavigationProvider` for tests. |
 | `useDeckProjects.ts` | The `['command-deck-projects']` query (one key for every reader, 30 s) merged with the session-tree bulk query (`sessionTreesQueryKey`). It reuses the previous merge per project, so untouched projects and features keep object identity. |
 | `useSessionTreeSubscription.ts` | Subscribes to `subscribeProjectSessionTree` for each project and patches the bulk session-tree cache entry with `applySessionTreeDelta`; a `session_added` delta refetches it instead. |
-| `useContainerStats.ts` | Reads `GET /api/resources?view=containers` every 30 s under its own key `['resources', 'containers']`, only while some issue reports containers and the tab is visible, and returns the stats by container name. |
 | `issueCostRows.ts` | `fetchCostsByIssue`, the one reader of `GET /api/costs/by-issue`, and `useAgentCost(issueId, agentId)`, which a session row uses and which never fetches. It is a leaf, so a row can import it. |
 | `useIssueCosts.ts` | The `['costs-by-issue']` query (60 s) mapped to `issueCosts` and `issueCostDetails`, keyed as given and lowercased. With `enabled: false` (the Issues list without a project) it asks nothing and gives what another reader loaded. |
 | `useProjectScope.ts` | `useProjectScope(deckKey, conversations?, { poll? })` (`poll: false` reads beside another reader): the `conversations` list it scoped (the `['conversations']` query unless the caller passes one), `projectConvs`, `projectConvIdSet`, `projectIssueIds`, the project data and registry entry, `resolveConversationProjectName`, and the `membership` flags (`pending`, `registryError`, `unknown`). |
-| `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, orphan cleanup, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
+| `useIssueSessionActions.ts` | `useIssueSessionActions(deckKey)`: one memoized object of the issue and session handlers (select, terminal, transcript, stop, pause, resume, unpause, restart, deep wipe, state dir, Plan dialog). Also the `useDeckDialogs` store that holds the open Plan dialog's issue. |
 | `newConversationDefaults.ts` | The `useNewConversationDefaults` store: `model`, `harness` and `effort` for quick create, loaded from storage and re-derived when the model catalog syncs, and re-derived once the settings' default conversation model loads. |
 | `useCreateConversation.ts` | `useCreateConversation(deckKey, onCreated?)` returns `{ create, createForAgent }`: POST `/api/conversations` with the stored defaults, select it, open its pane and call `openInDeck`. |
 | `useOpenConversation.ts` | `useOpenConversation(deckKey, options?)` returns `(name) => void`: select the conversation, open its pane in its project (the No-project bucket when unscoped) and call `openInDeck`. `null` clears the selection. |
@@ -5533,9 +5538,6 @@ none of them.
 
 - `DeckDataHost`, mounted by `LeftColumn`, owns the session-tree subscription.
   It is always mounted, so the tree stays live on every desktop route.
-- `IssuesSection` owns the 30 s container-stats poll (`useContainerStats`). The
-  section is mounted while the lists are not folded away, also behind the
-  Conversations tab, and the poll runs only while an issue reports containers.
 - `ConversationsSection` and `IssuesSection` own the fallback polls of the
   conversation list, the project list and the session trees. The tab counts read
   the same queries with `poll: false`.
@@ -6361,8 +6363,8 @@ ships the change (verify `buildCommit` first), never in CI:
    `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop`
    three times, 60 s apart. Target: `p99` under 200 ms. Record `childSpawns`
    and `childSpawnCallers`.
-2. **Spawn share.** Take a 20 s CPU profile of the dashboard (inspector), with
-   Project Tree rows expanded for at least 10 workspaces. Target:
+2. **Spawn share.** Take a 20 s CPU profile of the dashboard (inspector),
+   with the drawer open on an issue that has a workspace. Target:
    `child_process.spawn` under 10% of main-thread samples.
 3. Post the numbers on PAN-6174.
 4. If a target misses, read `childSpawnCallers`: forge listings (`gh pr list`,

@@ -2198,7 +2198,7 @@ starts the whole union. Which trigger restores which reason:
 | `verification` (verification start, polyrepo post-rebase merge verification) | any open reclaim |
 | `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container; `--ui` also creates missing ui-profile containers (PAN-6449) |
 | `browser` (a waking request on the app URL, PAN-5649) | any open reclaim, then every other exited wakeable container, then creates missing ui-profile containers (PAN-6449: the wake host always asks for the ui) |
-| `dashboard` (the Command Deck `start app` action, PAN-5649) | same as `browser`: always creates missing ui-profile containers too (PAN-6449) |
+| `dashboard` (**Start and open the app** in the issue's Test stack, PAN-5649) | same as `browser`: always creates missing ui-profile containers too (PAN-6449) |
 
 The restore door starts a journaled container when its service is reclaimable
 (`api`, `fe`, `frontend`, `server`) or equals the service its reclaim entry
@@ -2337,10 +2337,10 @@ sends it to the dashboard, which starts the stack and serves a wake page.
   `--ui` for that last step.
 - **The start-app action.** `POST /api/workspaces/:issueId/wake` runs the same
   coordinator (200 started, 404 no workspace, 409 no compose project, 500
-  failed). It has no `route-scopes.ts` row, so it needs `admin`. The Command
-  Deck issue row shows a `start app` button instead of `app ↗` while
-  `stackHealth.reclaimed` is non-empty or the stack is stopped; the click opens
-  the app URL and posts the wake.
+  failed). It has no `route-scopes.ts` row, so it needs `admin`. **Test
+  stack** in the issue's Overview shows **Start and open the app** instead of the
+  address while `stackHealth.reclaimed` is non-empty or the stack is stopped; the
+  click opens the app URL and posts the wake.
 - **Not covered.** A project whose workspace hosts run behind its own Traefik
   instead of the managed `overdeck-traefik` container.
 

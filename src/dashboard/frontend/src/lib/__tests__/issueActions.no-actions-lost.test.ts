@@ -21,7 +21,7 @@ const registryByKey = new Map(ISSUE_ACTIONS.map((action) => [action.key, action]
 const repositoryRoot = resolve(import.meta.dirname, '../../../../../..');
 
 const legacyCommandDeckIssueActions = [
-  { legacyKey: 'merge', registryKey: null, surfaceText: 'Merge', note: 'Human-only MergeButton remains outside ISSUE_ACTIONS per Decision D6.' },
+  { legacyKey: 'merge', registryKey: null, surfaceText: 'Merge', note: 'Human-only: the merge step at the top of the issue (IssueTopBand).' },
   { legacyKey: 'reviewTest', registryKey: 'requestReview', surfaceText: 'Review & Test' },
   { legacyKey: 'recover', registryKey: 'recoverAgent', surfaceText: 'Recover' },
   { legacyKey: 'stopAgent', registryKey: 'stopAgent', surfaceText: 'Stop Agent' },
@@ -55,7 +55,7 @@ const badgeBarActions = [
 ] as const satisfies readonly { surfaceText: string; registryKey: IssueActionKey }[];
 
 const statusFlowActions = [
-  { surfaceText: 'MERGE', registryKey: null, note: 'Human-only MergeButton remains outside ISSUE_ACTIONS per Decision D6.' },
+  { surfaceText: 'MERGE', registryKey: null, note: 'Human-only: the merge step at the top of the issue (IssueTopBand).' },
   { surfaceText: 'Review & Test', registryKey: 'requestReview' },
   { surfaceText: 'Recover', registryKey: 'recoverAgent' },
   { surfaceText: 'Stop Agent', registryKey: 'stopAgent' },
@@ -193,18 +193,13 @@ describe('issueActions no-actions-lost audit', () => {
   it('keeps retained project-tree context-menu actions in the non-issue registry', () => {
     expect(projectTreeUtilityActions.map((action) => action.label)).toEqual(expect.arrayContaining([
       'Copy project name',
-      'View Logs',
-      'Inspect',
-      'Restart',
-      'Stop',
-      'Start',
       'Open State Dir',
       'View JSONL',
       'Deep Wipe',
     ]));
     for (const action of projectTreeUtilityActions) {
       expect(action.scope, action.label).not.toBe('issue');
-      expect(action.ownerSurface, action.label).toMatch(/ProjectNode|ContainerNode|FeatureItem/);
+      expect(action.ownerSurface, action.label).toMatch(/ProjectNode|FeatureItem/);
       expect(registryKeys.has(action.key as IssueActionKey), action.label).toBe(false);
     }
   });

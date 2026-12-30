@@ -30,6 +30,7 @@ import {
 } from '../../../lib/plan-usage/codex-account-rpc.js';
 import { readNativeCodexToken, type NativeCodexToken } from '../../../lib/plan-usage/codex.js';
 import { writeLiveDrop } from '../../../lib/plan-usage/live-drop.js';
+import { CODEX_RESET_CREDIT_DROP } from './plan-usage-files.js';
 import {
   getPlanUsageSnapshot,
   isPlanUsageFixtureMode,
@@ -42,10 +43,10 @@ import {
 } from './plan-usage-reset-credits-state.js';
 
 export { getCodexResetCreditsOverlay } from './plan-usage-reset-credits-state.js';
+export { CODEX_RESET_CREDIT_DROP };
 
 /** The refresh route's trigger keeps credits at most this old while someone looks. */
 export const CODEX_RESET_CREDITS_MAX_AGE_MS = 5 * 60_000;
-export const CODEX_RESET_CREDIT_DROP = 'codex-reset-credit.json';
 
 export interface PlanUsageResetCreditsDeps {
   readToken: () => Promise<NativeCodexToken | null>;

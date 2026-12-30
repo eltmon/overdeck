@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { openIssueFromClick } from '../../../lib/openIssue';
 import { useDashboardStore, selectAgents } from '../../../lib/store';
 import type { Agent } from '../../../types';
+import { openIssueFromGodView } from '../openIssueFromGodView';
 import { GodViewSidebar } from '../Sidebar';
 import { BottomStrip } from './BottomStrip';
 import { ConfluenceHelp } from './ConfluenceHelp';
 import { HookBus } from './HookBus';
-import { IssueRail } from './IssueRail';
 import { OrbTooltip } from './OrbTooltip';
 import { RiverCanvas, type RiverCanvasHandle } from './RiverCanvas';
 import { useConfluenceChoreography, useSweepChoreography } from './useConfluenceChoreography';
@@ -20,16 +19,6 @@ interface HoverState {
   x: number;
   y: number;
   canvasWidth: number;
-}
-
-export function selectedConfluenceIssueId(pathname = window.location.pathname): string | null {
-  const match = pathname.match(/^\/issues\/([^/]+)$/);
-  if (!match?.[1]) return null;
-  try {
-    return decodeURIComponent(match[1]);
-  } catch {
-    return null;
-  }
 }
 
 interface GodViewConfluenceProps {
@@ -56,8 +45,7 @@ export function GodViewConfluence({
   const { orbs, hookStream, meta } = data;
   const agentRows = useDashboardStore(selectAgents);
   const backendPanesById = useDashboardStore((state) => state.backendPanesById);
-  // The sidebar donut and the rail read agents as the terminal backend sees
-  // them — a stored `running` with no pane is stopped (PAN-3540).
+  // The sidebar donut reads agents as the terminal backend sees them — a stored `running` with no pane is stopped (PAN-3540).
   const agents = useMemo(
     () => withObservedLiveness(agentRows, backendPanesById) as unknown as Agent[],
     [agentRows, backendPanesById],
@@ -69,11 +57,8 @@ export function GodViewConfluence({
     [agents],
   );
   const [hover, setHover] = useState<HoverState | null>(null);
-  const [selectedId, setSelectedId] = useState(() => selectedConfluenceIssueId());
-  // Operator-reopened D-3: orb/feed clicks open the in-canvas issue rail (the
-  // mockup UX); the real issue page is the rail's explicit action button.
-  const [railId, setRailId] = useState<string | null>(null);
-  const railOrb = railId ? orbs.find((orb) => orb.id === railId) ?? null : null;
+  // The ring marks the issue of the open drawer; an orb has its ID in capitals.
+  const drawerIssueId = useDashboardStore((state) => state.drawer.issueId)?.toUpperCase() ?? null;
   useConfluenceChoreography(orbs, hookStream.entries, effectsRef);
   useSweepChoreography(effectsRef);
 
@@ -85,12 +70,6 @@ export function GodViewConfluence({
   }, [orbs]);
 
   useEffect(() => {
-    const onPopState = () => setSelectedId(selectedConfluenceIssueId());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (useDashboardStore.getState().drawer.issueId) return; // the keys belong to the drawer over this page
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || hasModalOrTextFocus()) return;
@@ -100,9 +79,6 @@ export function GodViewConfluence({
       } else if (event.key === 'Escape' && helpOpen) {
         event.preventDefault();
         onHelpOpenChange(false);
-      } else if (event.key === 'Escape' && railId) {
-        event.preventDefault();
-        setRailId(null);
       } else if (event.key === 'f') {
         event.preventDefault();
         onToggleFullscreen();
@@ -110,7 +86,7 @@ export function GodViewConfluence({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [helpOpen, onHelpOpenChange, onToggleFullscreen, railId]);
+  }, [helpOpen, onHelpOpenChange, onToggleFullscreen]);
 
   useEffect(() => {
     let resizeTimer: number | undefined;
@@ -135,25 +111,15 @@ export function GodViewConfluence({
             ref={effectsRef}
             orbs={orbs}
             hookStream={hookStream}
-            selectedId={railId ?? selectedId}
+            selectedId={drawerIssueId}
             conversations={meta.conversations}
             mergeQueue={meta.mergeQ}
             parkedTotal={meta.parkedTotal}
             flywheelLive={meta.flywheelLive === true}
             sequencerLive={(meta.roleCounts.sequencer ?? 0) > 0}
             onHover={(orb, point) => setHover(orb && point ? { orb, ...point } : null)}
-            onSelect={(orb) => setRailId(orb ? orb.id : null)}
+            onSelect={(orb) => { if (orb) void openIssueFromGodView(orb.id); }}
           />
-
-          {railOrb && (
-            <IssueRail
-              orb={railOrb}
-              agents={agents.filter((agent) => agent.issueId === railOrb.id)}
-              entries={hookStream.entries.filter((entry) => entry.issueId === railOrb.id)}
-              onClose={() => setRailId(null)}
-              onOpenIssue={openIssueFromClick}
-            />
-          )}
 
           {hover && (
             <OrbTooltip
@@ -172,7 +138,7 @@ export function GodViewConfluence({
           agents={hostedAgents}
           velocity={meta.velocity}
           onIssueHover={(issueId) => effectsRef.current?.emitRing(issueId, '#ffffff')}
-          onIssueSelect={(issueId) => setRailId(issueId)}
+          onIssueSelect={(issueId) => void openIssueFromGodView(issueId)}
         />
       </div>
 

@@ -18,32 +18,7 @@ import { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNow } from '../../hooks/useNow';
 import { lastSeenText } from '../chat/conversationMachineState';
-
-export interface RemoteCommit {
-  sha: string;
-  subject: string;
-  author: string;
-  date: string;
-}
-
-export interface WorkspaceGitState {
-  branch: string | null;
-  detached: boolean;
-  /** null when git could not read the status — not the same as zero. */
-  dirtyFiles: number | null;
-  /** null when the ahead/behind probe failed — not the same as zero. */
-  ahead: number | null;
-  behind: number | null;
-  hasUpstream: boolean;
-  upstreamRef: string | null;
-  recentRemoteCommits: RemoteCommit[];
-  /** When the remote was last read, or GitHub last confirmed that nothing changed; null when neither is known. */
-  fetchedAt: number | null;
-  /** A requested fetch did not succeed, so the counts are not freshly confirmed. */
-  fetchFailed: boolean;
-  /** The branch an issue merges into, and how far HEAD is behind it (PAN-8030). An older server sends none. */
-  target?: { branch: string; behind: number | null } | null;
-}
+import { readWorkspaceGitState, targetText, workspaceGitKey, WorkspaceGitRefused } from './workspaceGitState';
 
 export interface WorkspaceActionBandProps {
   workspaceId: string;
@@ -117,12 +92,6 @@ const LABEL = 'text-[10px] font-medium uppercase tracking-widest text-muted-fore
 const ACTION = 'text-[11px] text-muted-foreground hover:text-foreground disabled:opacity-50';
 const PRIMARY_ACTION = 'text-[11px] text-primary hover:text-primary/80 disabled:opacity-50';
 
-function targetText({ branch, behind }: { branch: string; behind: number | null }): string {
-  if (behind === null) return `State against ${branch} unknown`;
-  if (behind === 0) return `up to date with ${branch}`;
-  return `${behind} ${behind === 1 ? 'commit' : 'commits'} behind ${branch}`;
-}
-
 function errorTextFrom(body: unknown, fallback: string): string {
   if (body && typeof body === 'object' && typeof (body as { error?: unknown }).error === 'string') {
     return (body as { error: string }).error;
@@ -154,14 +123,14 @@ export function WorkspaceActionBand({
   const [openMessage, setOpenMessage] = useState<string | null>(null);
 
   const { data: git, errorUpdateCount } = useQuery({
-    queryKey: ['workspace-registry', workspaceId, 'git'],
-    queryFn: async (): Promise<WorkspaceGitState | null> => {
+    queryKey: workspaceGitKey(workspaceId),
+    queryFn: () => {
       const mode = fetchModeRef.current;
       fetchModeRef.current = '0';
-      const res = await fetch(`/api/workspace-registry/${workspaceId}/git?fetch=${mode}`);
-      if (!res.ok) return null;
-      const body = await res.json() as { git: WorkspaceGitState | null };
-      return body.git;
+      return readWorkspaceGitState(workspaceId, mode).catch((error: unknown) => {
+        if (error instanceof WorkspaceGitRefused) return null;
+        throw error;
+      });
     },
     enabled: isGitRepository,
     refetchInterval: 30000,
@@ -173,7 +142,7 @@ export function WorkspaceActionBand({
   const target = git?.target ?? null;
 
   const invalidateGit = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ['workspace-registry', workspaceId, 'git'] });
+    void queryClient.invalidateQueries({ queryKey: workspaceGitKey(workspaceId) });
   }, [queryClient, workspaceId]);
 
   const refresh = useCallback(() => {

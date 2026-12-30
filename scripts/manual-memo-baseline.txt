@@ -23,10 +23,7 @@
 4 src/dashboard/frontend/src/components/CommandDeck/IssueComposer.tsx
 1 src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx
-8 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx
-1 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourceCluster.tsx
-3 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/ResourcesGroup.tsx
-2 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/UatStackTreeGroup.tsx
+4 src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/SessionView/IssueHeader.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/SessionView/ReviewSummary.tsx
 4 src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx

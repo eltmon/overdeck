@@ -1,6 +1,6 @@
 import type { DirectoryEntry } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const conversationPanel = vi.fn();
@@ -15,13 +15,11 @@ vi.mock('../../chat/SubagentTranscript', () => ({
     <div data-testid="subagent-transcript">{subagent.agentId}|{subagent.agentType}|{subagent.description}</div>
   ),
 }));
-vi.mock('../../IssueActionMenu', () => ({
-  IssueActionMenu: ({ issueId, mode }: { issueId: string; mode: string }) => <div data-testid="issue-action-menu">{issueId}:{mode}</div>,
-}));
 vi.mock('../../issue-view/TellComposer', () => ({
   TellComposer: ({ agentId }: { agentId: string }) => <div data-testid="tell-composer">{agentId}</div>,
 }));
 
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import { DirectoryDetail } from './DirectoryDetail';
 
@@ -54,12 +52,15 @@ function renderDetail(selected: DirectoryEntry, all: DirectoryEntry[] = [selecte
     id: 7, name: 'orchestrator', tmuxSession: 'conv-orchestrator', status: 'active', cwd: '/w', issueId: null,
     createdAt: '2026-09-23T09:00:00.000Z', endedAt: null, lastAttachedAt: null, sessionAlive: true,
   }]);
-  return render(
+  const onSelectEntry = vi.fn();
+  return { onSelectEntry, ...render(
     <QueryClientProvider client={client}>
-      <DirectoryDetail entry={selected} entriesById={new Map(all.map((item) => [item.id, item]))} onSelectEntry={vi.fn()} />
+      <DirectoryDetail entry={selected} entriesById={new Map(all.map((item) => [item.id, item]))} onSelectEntry={onSelectEntry} />
     </QueryClientProvider>,
-  );
+  ) };
 }
+
+const line = () => document.querySelector<HTMLElement>('[data-component="directory-issue-line"]');
 
 beforeEach(() => {
   conversationPanel.mockReset();
@@ -101,7 +102,22 @@ describe('DirectoryDetail', () => {
     expect(screen.getByRole('button', { name: 'Spawned by Orchestrator' })).toBeInTheDocument();
   });
 
-  it('shows PR number, checks and branch from the derived issue state', () => {
+  it.each(['PAN-1', 'Fix the login'])('PAN-8031: a press on "%s" opens the issue in the drawer', (text) => {
+    const removeHost = registerDrawerHost();
+    renderDetail(entry({ id: 'agent-pan-1', issueId: 'PAN-1', issueTitle: 'Fix the login' }));
+    fireEvent.click(screen.getByText(text));
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+    act(() => useDashboardStore.getState().closeIssue());
+    removeHost();
+  });
+
+  it('PAN-8031: has one line with the issue and its word, without fields or actions', () => {
+    const selected = entry({ id: 'agent-pan-1', issueId: 'PAN-1', issueTitle: 'Fix the login' });
+    const { unmount } = renderDetail(selected);
+    // No word is a guess: the state is not known yet.
+    expect(line()).toHaveTextContent(/^PAN-1 Fix the login$/);
+    unmount();
+
     useDashboardStore.setState({
       derivedIssueStateByIssueId: {
         'PAN-1': {
@@ -112,19 +128,36 @@ describe('DirectoryDetail', () => {
         },
       },
     } as Parameters<typeof useDashboardStore.setState>[0]);
-    renderDetail(entry({ id: 'agent-pan-1', issueId: 'PAN-1' }));
-    expect(screen.getByRole('link', { name: '#42' })).toHaveAttribute('href', 'https://github.com/o/r/pull/42');
-    expect(screen.getByText('In review, a test failed')).toBeInTheDocument();
-    expect(screen.queryByText('in-review')).toBeNull();
-    expect(screen.getByText('red')).toHaveClass('text-destructive');
-    expect(screen.getByText('feature/pan-1')).toBeInTheDocument();
-    expect(screen.getByText('not computed')).toBeInTheDocument();
-    expect(screen.getByTestId('issue-action-menu')).toHaveTextContent('PAN-1:primary-strip');
+    renderDetail(selected);
+    expect(line()).toHaveTextContent(/^PAN-1 Fix the loginIn review, a test failed$/);
+    expect(screen.queryByText('Mergeable')).toBeNull();
+    expect(screen.queryByTestId('issue-action-menu')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open issue' })).toBeNull();
   });
 
-  it('omits the issue block for an issue-less conversation', () => {
+  it('PAN-8031: names who started the agent, and selects it when the page lists it', () => {
+    const parent = entry({ id: 'conv:orchestrator', kind: 'conversation', label: 'Orchestrator' });
+    const child = entry({ id: 'agent-pan-1', issueId: 'PAN-1', parentId: parent.id });
+    const { onSelectEntry, unmount } = renderDetail(child, [parent, child]);
+    fireEvent.click(within(line()!).getByRole('button', { name: 'Spawned by Orchestrator' }));
+    expect(onSelectEntry).toHaveBeenCalledExactlyOnceWith(parent.id);
+    unmount();
+
+    renderDetail(child);
+    expect(within(line()!).getByRole('button', { name: /^Spawned by / })).toBeDisabled();
+  });
+
+  it('PAN-8031: has only the starter without an issue, and no line with neither', () => {
+    const { unmount } = renderDetail(entry({ id: 'agent-1', parentId: 'conv:orchestrator' }));
+    expect(line()).toHaveTextContent(/^Spawned by /);
+    unmount();
+    renderDetail(entry({ id: 'agent-1' }));
+    expect(line()).toBeNull();
+  });
+
+  it('omits the issue line for an issue-less conversation', () => {
     renderDetail(entry({ id: 'conv:orchestrator', kind: 'conversation', transcript: { route: 'conversation', conversationName: 'orchestrator' } }));
-    expect(document.querySelector('[data-component="directory-issue-context"]')).toBeNull();
+    expect(line()).toBeNull();
     expect(screen.getByTestId('conversation-panel')).toBeInTheDocument();
     expect(conversationPanel.mock.calls.at(-1)?.[0]).toMatchObject({ conversation: { name: 'orchestrator' }, subagentRailCollapsed: true });
     expect((conversationPanel.mock.calls.at(-1)?.[0] as Record<string, unknown>).hideComposer).toBeUndefined();
