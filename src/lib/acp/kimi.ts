@@ -6,6 +6,8 @@ import * as ChildProcessSpawner from "effect/unstable/process/ChildProcessSpawne
 import type * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/schema";
 
+import { launchModelId } from "../model-retirements.js";
+
 import {
   AcpSessionRuntime,
   layer as acpSessionRuntimeLayer,
@@ -74,18 +76,19 @@ const KIMI_ACP_MODEL_IDS: Record<string, string> = {
   "k3": "kimi-code/k3-256k",
   "k3-256k": "kimi-code/k3-256k",
   "k3[1m]": "kimi-code/k3",
-  "kimi-k2.7-code": "kimi-code/kimi-for-coding",
   "kimi-for-coding": "kimi-code/kimi-for-coding",
 };
 
 /**
  * Translate an Overdeck model id to the kimi-code agent's model config value.
+ * A retired K2 id takes the value of its successor.
  * Unknown ids (including already-prefixed `kimi-code/...` values) pass through
  * unchanged so the session runtime's allowed-values validation fails loudly
  * instead of silently substituting a model the operator never chose.
  */
 export function translateKimiAcpModelId(modelId: string): string {
-  return KIMI_ACP_MODEL_IDS[modelId] ?? modelId;
+  const live = launchModelId(modelId);
+  return KIMI_ACP_MODEL_IDS[live] ?? live;
 }
 
 function authMethodSearchText(method: EffectAcpSchema.AuthMethod): string {

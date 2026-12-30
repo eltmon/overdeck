@@ -33,6 +33,7 @@ import { useNewConversationDialogStore, type NewConversationPreset } from './new
 import { MachineField, type MachineChoice, parseNeedsInput, THIS_MACHINE, useMachineCwdHint } from './MachineField';
 import styles from './NewConversationDialog.module.css';
 import { FallbackModelNotice } from '../chat/FallbackModelNotice';
+import { RetiredDraftNotice } from '../chat/RetiredDraftNotice';
 import { getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { useSettingsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { defaultModelForHarness, harnessForModelPick, modelFitsHarness, orderGroupsForHarness, type PairingContext } from './harnessModelPairing';
@@ -369,6 +370,7 @@ export function NewConversationDialog({ preset = {}, onClose }: { preset?: NewCo
       <section className={styles.section} aria-labelledby={agentHeadingId}>
         <h3 id={agentHeadingId} className={styles.sectionTitle}>Agent</h3>
         <FallbackModelNotice model={model} harness={harness} onModelChange={applyModel} onHarnessChange={chooseHarness} />
+        <RetiredDraftNotice model={model} />
         <div className={styles.grid}>
           <span id={modelLabelId} className={styles.label}>Model</span>
           <ModelSelect

@@ -135,10 +135,9 @@ operation with an `effort` string. It acknowledges the normalized effort only
 after Kimi accepts the session configuration change. Invalid values and models
 without adjustable effort are rejected.
 
-For Claude Code, the saved `kimi-k2.7-code` selection launches as
-`kimi-for-coding` when using a Kimi coding-subscription key. The main model
-and tier/subagent model variables use the same endpoint mapping. Moonshot
-platform keys retain `kimi-k2.7-code`.
+Moonshot is retiring the Kimi K2 models. A saved `kimi-k2.7-code` or older K2
+selection stays saved and launches as `k3.1-pro` on every route. K3.2 Flash
+(`k3.2-flash`) runs on Claude Code only; the Kimi CLI does not list it.
 
 The native/ACP aliases `kimi-code/k3` and `kimi-code/k3-256k` have context
 windows of 1,048,576 and 262,144 tokens, respectively. K2.8 Preview has
@@ -264,7 +263,7 @@ and should be re-checked before any decision.
 - **Why it's supported:** Apache-2.0, native AGENTS.md + skills, excellent
   headless story, and it accepts a ChatGPT-subscription sign-in. The
   Codex harness gives GPT-subscription users a first-party OpenAI agent loop
-  (the GPT-5.6 and GPT-6 models in the OpenAI provider) instead of
+  (the GPT-6 models, and GPT-5.6 with an API key, in the OpenAI provider) instead of
   CLIProxy-routing GPT into Claude Code. It's the built-in harness for OpenAI
   models. Work agents run under Overdeck's Codex app-server host by default;
   set `codex.transport: tui` to run them as live TUI sessions under the PTY
@@ -288,8 +287,8 @@ so Antigravity, not Gemini CLI, is the Google agent CLI Overdeck runs. See
 credentials, models, effort, cost and known behavior.
 
 - **Vendor / model:** Google. Gemini models only; Overdeck runs the existing
-  Google model IDs `agy` serves (`gemini-4-argon`, `gemini-4-neon`,
-  `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`,
+  Google model IDs `agy` serves (`gemini-4-neon`, `gemini-4-carbon`,
+  `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.8-flash`, `gemini-3.6-flash`,
   `gemini-3.1-pro-preview`).
 - **OSS / license:** Closed source (a native binary).
 - **Distribution:** `curl -fsSL https://antigravity.google/cli/install.sh | bash`

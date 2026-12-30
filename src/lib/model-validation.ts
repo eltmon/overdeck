@@ -1,8 +1,12 @@
 
 import { apiLaunchModelId } from './model-context-windows.js';
+import { launchModelId } from './model-retirements.js';
+
+export { adoptsSuccessor, chosenModelId, launchModelId } from './model-retirements.js';
 
 export const MODEL_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._:/@-]|\[|\]){0,127}$/;
 
+/** The validated id a launch uses. A retired id becomes its successor here (PAN-8044): every agent launch goes through it before the harness policy. */
 export function normalizeModelOverride(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') {
@@ -13,7 +17,7 @@ export function normalizeModelOverride(value: unknown): string | undefined {
   if (!MODEL_ID_PATTERN.test(trimmed)) {
     throw new Error('model must match [A-Za-z0-9._:/@-] plus square brackets, with 1-128 characters and no whitespace or shell metacharacters.');
   }
-  return trimmed;
+  return launchModelId(trimmed);
 }
 
 export function requireModelOverride(value: unknown): string {

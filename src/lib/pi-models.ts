@@ -12,7 +12,8 @@
  * Which ids pi ships changes between versions (pi 1.5.2 added gemini-4-argon,
  * MiniMax-M3.1-Flash, the MiMo v2.6 ids and grok-4.7 over 0.85.0; pi 1.6.0
  * added gemini-4-neon, gemini-4-carbon and gemini-4-hydrogen, verified
- * 2026-11-21 in pi 1.6.0's google.json), and an
+ * 2026-11-21 in pi 1.6.0's google.json; pi 1.12.0 ships every id of the
+ * PAN-8044 refresh), and an
  * entry with the same id as a built-in model REPLACES it. So the installed
  * pi's catalog is read first (`pi-ai/dist/providers/data/<provider>.json`
  * beside the `pi` binary), and only the ids it lacks are written. An entry
@@ -23,7 +24,7 @@
  * Merge rules (pi's documented models.json semantics, verified live in
  * .pan/pi-vs-omp.md):
  *   - Built-in providers (google, minimax, zai, xiaomi-token-plan-sgp, xai,
- *     mistral) get only models, upserted by id. No provider-level baseUrl,
+ *     mistral, groq, cerebras) get only models, upserted by id. No provider-level baseUrl,
  *     api or apiKey is written, so the built-in models and the user's own
  *     auth stay as they are; a model-level `api` makes each entry
  *     self-describing.
@@ -83,18 +84,26 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'google-generative-ai',
         models: [
-          { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
           { id: 'gemini-4-neon', name: 'Gemini 4 Neon' },
           { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon' },
           { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen' },
+          { id: 'gemini-helium', name: 'Gemini Helium' },
         ],
       };
     case 'minimax':
-      return { api: 'anthropic-messages', models: [{ id: 'MiniMax-M3.1-Flash', name: 'MiniMax M3.1 Flash' }] };
+      return {
+        api: 'anthropic-messages',
+        models: [
+          { id: 'MiniMax-M3.1-Flash', name: 'MiniMax M3.1 Flash' },
+          { id: 'MiniMax-M4', name: 'MiniMax M4' },
+          { id: 'MiniMax-M4-Highspeed', name: 'MiniMax M4 Highspeed' },
+        ],
+      };
     case 'zai':
       return {
         api: 'openai-completions',
         models: [
+          { id: 'glm-5.4', name: 'GLM-5.4' },
           { id: 'glm-5.3-flashx', name: 'GLM-5.3 FlashX' },
           { id: 'glm-5.1', name: 'GLM-5.1' },
           { id: 'glm-4.7-flash', name: 'GLM-4.7 Flash' },
@@ -113,13 +122,31 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
       return {
         api: 'openai-responses',
         models: [
-          { id: 'grok-build-0.1', name: 'Grok Build 0.1' },
           { id: 'grok-4.7', name: 'Grok 4.7' },
+          { id: 'grok-4.6', name: 'Grok 4.6' },
+          { id: 'grok-4.5', name: 'Grok 4.5' },
           { id: 'grok-4.3', name: 'Grok 4.3' },
         ],
       };
     case 'mistral':
-      return { api: 'mistral-conversations', models: [{ id: 'mistral-large-4-0', name: 'Mistral Large 4' }] };
+      return {
+        api: 'mistral-conversations',
+        models: [
+          { id: 'mistral-large-4-0', name: 'Mistral Large 4' },
+          { id: 'mistral-5-flash', name: 'Mistral 5 Flash' },
+          { id: 'mistral-5-nano', name: 'Mistral 5 Nano' },
+        ],
+      };
+    case 'groq':
+      return { api: 'openai-completions', models: [{ id: 'qwen/qwen3.8-27b', name: 'Qwen3.8 27B' }] };
+    case 'cerebras':
+      return {
+        api: 'openai-completions',
+        models: [
+          { id: 'qwen-3.8-27b', name: 'Qwen 3.8 27B' },
+          { id: 'inkling-2-small', name: 'Inkling 2 Small' },
+        ],
+      };
     case 'nous':
       return {
         provider: { baseUrl: getNousUpstreamBaseUrl(), api: 'openai-completions', apiKey: '$NOUS_API_KEY' },
@@ -137,6 +164,7 @@ function provisionPlan(piProvider: string): ProvisionPlan | undefined {
           { id: 'qwen3.8-flash', name: 'Qwen3.8 Flash' },
           { id: 'qwen3.7-max', name: 'Qwen3.7 Max' },
           { id: 'qwen3.8-max', name: 'Qwen3.8 Max' },
+          { id: 'qwen4-max', name: 'Qwen4 Max' },
         ],
       };
     default:

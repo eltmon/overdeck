@@ -10,6 +10,7 @@
 import { modelExhaustion, type PlanUsageProviderId, type PlanUsageSnapshot } from '@overdeck/contracts';
 import { getProviderForPickerModel, type Harness, type ModelGroup } from '../components/shared/ModelPicker';
 import type { SettingsConfig } from '../components/Settings/types';
+import { settingModelId } from '../../../../lib/model-retirements.js';
 
 export interface FallbackFrom {
   model: string;
@@ -30,7 +31,8 @@ export function resolveNewConversationModel(input: {
   snapshot: PlanUsageSnapshot | null;
   nowMs: number;
 }): NewConversationModel {
-  const { defaultModel, harness, fallbackModel, snapshot, nowMs } = input;
+  const { defaultModel, harness, snapshot, nowMs } = input;
+  const fallbackModel = input.fallbackModel && settingModelId(input.fallbackModel); // PAN-8044
   const unchanged = { model: defaultModel, fallbackFrom: null };
   if (!fallbackModel || fallbackModel === defaultModel) return unchanged;
   const exhausted = modelExhaustion(snapshot, defaultModel, harness, nowMs);

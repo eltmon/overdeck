@@ -1,0 +1,871 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T22:20:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8044: Models: 10 families have newer models, and the default for Grok was switched off in November",
+    "updated": "2026-12-29T22:21:19.043Z"
+  },
+  "plan": {
+    "id": "pan-8044",
+    "title": "Models: 10 families have newer models, and the default for Grok was switched off in November",
+    "status": "running",
+    "uid": "ccf2d511-0a2c-463c-ba24-bd280051243a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T22:20:00.000Z",
+    "updated": "2026-12-29T22:21:19.043Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8044",
+        "label": "PAN-8044",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "models",
+      "settings",
+      "providers",
+      "cost"
+    ],
+    "narratives": {
+      "Problem": "Several of our models and defaults are switched off or ending, newer ones are missing, and a chosen model that disappears is replaced without a word.",
+      "Proposal": "Retire and add models in every table from the providers' own pages, move the defaults that are off or ending and the OpenAI ones, and show who stopped a chosen model, since when, and its successor.",
+      "NonGoals": "- No feature flag, environment variable or setting for any of this\n- No automatic switch when a marked model reaches its end date; a later ticket retires it\n- No default change for Z.ai, MiniMax, Alibaba, Mistral, Meta, Groq, Cerebras or Google; they are proposals only\n- No rewrite of recorded cost events, and no first price row for an id that has none (PRD D-4)\n- No rewrite of a user's config.yaml or stored conversations without a click\n- No bulk rename of `gpt-5.6-*` or other old ids in test fixtures, recorded protocol fixtures, design mockups or old PRDs\n- No xAI, Groq, Cerebras or Mistral group in the available-models API; those providers stay where they are offered today\n- No change to the TTS summarizer or memory extraction default models\n- No model from the Nous Portal list, and no `gpt-6.2-cyber`\n- No Gemini model on another harness than Antigravity\n- No raised file-size cap\n- No removal of Gemini 3.8 Flash, 3.6 Flash or 3.1 Pro: the picker already offers only what the signed-in Antigravity lists"
+    },
+    "autoDecisions": [
+      {
+        "summary": "OpenAI preset: `gpt-6-sol` becomes `gpt-6.2-sol`; `gpt-6-astra` stays and goes into the proposals",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Kimi big and middle tiers move to `k3.1-pro`, because Kimi Code calls both K3 ids \"retiring soon\"",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Codestral migrates to `mistral-large-latest`",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Old OpenAI ids migrate to the new defaults instead of GPT-5.6",
+        "rationale": "PRD FR-6: a migration target is a default of ours, and Codex refuses GPT-5.6 Sol and Terra with a ChatGPT sign-in"
+      },
+      {
+        "summary": "GPT-5.6 Sol and Terra: refused with a ChatGPT sign-in, allowed with an API key",
+        "rationale": "PRD WI-3: refused in a live run on 2026-12-29, and OpenAI's price page still lists them for the API"
+      },
+      {
+        "summary": "The stored id stays until the user presses the button; launches use the successor",
+        "rationale": "PRD D-1: it neither fails nor is replaced in silence"
+      },
+      {
+        "summary": "Models that end later get a mark in their name, no automatic switch",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "If the Kimi CLI does not list K3.2 Flash, Kimi K2 migrates to `k3.1-pro`",
+        "rationale": "PRD CP-1"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "current-models",
+          "expected": "The pickers offer the newer models of the 10 families, with the provider's own id and price",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Each entry checked on the provider's page on the day of the work: exact id, price, context, pictures, thinking levels."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "new-models",
+            "criterion": "new-models.ac2"
+          }
+        },
+        {
+          "id": "removed-not-offered",
+          "expected": "No picker offers a model that the ticket's table says to remove",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remove from the pickers, map old choices to carbon"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "retirement-rule",
+            "criterion": "retirement-rule.ac4"
+          }
+        },
+        {
+          "id": "ending-marked",
+          "expected": "A model with a known end date still in the list shows that date",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Off on 2027-05-07, use `gemini-3.5-flash-lite`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "new-models",
+            "criterion": "new-models.ac5"
+          }
+        },
+        {
+          "id": "settings-say-so",
+          "expected": "A settings or role row with a removed model says who stopped it and when, and offers the successor",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the row says \"no longer offered by xAI since …\" and offers the successor"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "retired-model-notice",
+            "criterion": "retired-model-notice.ac1"
+          }
+        },
+        {
+          "id": "old-conversation-goes-on",
+          "expected": "An old conversation on a removed model still starts, and says what it runs on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A removed model that somebody has chosen (settings, a role, an old conversation) does not fail and is not replaced in silence"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "retired-model-notice",
+            "criterion": "retired-model-notice.ac4"
+          }
+        },
+        {
+          "id": "past-costs-stay",
+          "expected": "Costs already recorded or shown for a model do not change",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Past costs keep their prices."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "places-agree-test",
+            "criterion": "places-agree-test.ac4"
+          }
+        },
+        {
+          "id": "live-defaults",
+          "expected": "No tier default names a model that is off or ending",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "New tier defaults only where the old one is off or ending."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "new-models",
+            "criterion": "new-models.ac4"
+          }
+        },
+        {
+          "id": "openai-latest",
+          "expected": "The OpenAI tiers are gpt-6.2-sol, gpt-6.1-terra and gpt-6-luna; a user's own setting stays",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "for openAI move defaults to latest"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "openai-defaults",
+            "criterion": "openai-defaults.ac1"
+          }
+        },
+        {
+          "id": "others-proposed",
+          "expected": "Other possible default changes are listed with the price difference, not made",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "are proposed in the pull request with the price difference, for the operator to decide"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-proposals",
+            "criterion": "docs-and-proposals.ac1"
+          }
+        },
+        {
+          "id": "places-agree",
+          "expected": "A test fails when a model stands in one place and is missing in another",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test that fails when a model stands in one place and is missing in another"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "places-agree-test",
+            "criterion": "places-agree-test.ac1"
+          }
+        },
+        {
+          "id": "runs-where-offered",
+          "expected": "A model is offered only on a harness that runs it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a model is offered only where it runs (Gemini only through Antigravity)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "new-models",
+            "criterion": "new-models.ac3"
+          }
+        },
+        {
+          "id": "docs-current",
+          "expected": "The pages that list models name the current ones, and the changelog has an entry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the pages that list models, and a changelog entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-proposals",
+            "criterion": "docs-and-proposals.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "A model id is one record spread over about 15 tables that TypeScript and the new consistency test force to agree, so splitting by provider would leave each part red or half-offered. The notice needs the retired ids, and most other files are the tests and docs that name them.",
+      "integrationChecks": [
+        {
+          "interface": "retired model lookup",
+          "owner": "retired-model-notice",
+          "check": "A conversation stored on gemini-4-argon shows the notice with Gemini 4 Carbon, and its start launches gemini-4-carbon"
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-8044-models-10-families-have-newer-models-and-the-default-for-grok-was-switched-off-in-november.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "retirement-rule",
+        "title": "A retired model runs on its successor and stays stored: Grok Build, Gemini 4 Argon, Codestral, Groq Llama",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8044",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/model-retirements.ts",
+            "src/lib/model-deprecations.ts",
+            "src/lib/model-validation.ts",
+            "src/lib/settings.ts",
+            "src/lib/providers.ts",
+            "src/lib/model-capabilities.ts",
+            "src/lib/model-capability-additions.ts",
+            "src/lib/model-capability-class.ts",
+            "src/lib/model-fallback.ts",
+            "src/lib/antigravity-models.ts",
+            "src/lib/pi-models.ts",
+            "src/lib/ohmypi-models.ts",
+            "src/lib/protocol-capture/record.ts",
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/config-yaml/merge.ts",
+            "src/lib/settings-api.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-restart-all.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/cli/commands/start.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/lib/__tests__/model-retirements.test.ts",
+            "tests/unit/lib/retired-model-launch.test.ts",
+            "src/lib/__tests__/settings-api.test.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts",
+            "tests/unit/lib/antigravity-models.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-retirements.test.ts tests/unit/lib/retired-model-launch.test.ts src/lib/__tests__/settings-api.test.ts src/lib/__tests__/model-catalog-audit.test.ts src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts tests/unit/lib/antigravity-models.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "new-models",
+            "retired-model-notice"
+          ],
+          "parallelSafeReason": "First item; nothing else edits the model tables until it is done.",
+          "owns": [
+            "resolve a retired id at launch",
+            "return the id as the user wrote it from the settings API"
+          ],
+          "excludes": [
+            "show the retirement sentence on the page"
+          ],
+          "interfaces": [
+            {
+              "name": "retired model lookup",
+              "expects": "modelRetirement(id, today) returns null for a live id, else { successor, reason }; launchModelId(id) returns the successor of a RETIRED_MODELS id, else the id"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8044.md: add the retirement table and lookup, use it at every launch door, and retire the ids whose successor already exists."
+        },
+        "items": [
+          {
+            "id": "retirement-rule.ac1",
+            "title": "Given a conversation stored with `gemini-4-argon` on Antigravity, when it is resumed, then the launch receives `gemini-4-carbon`, the response is not a 409, and the conversation row still stores `gemini-4-argon`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retirement-rule.ac2",
+            "title": "When an agent whose state holds `grok-build-0.1` is resumed or restarted, or `pan start --model grok-build-0.1` runs, then the launch receives `grok-4.7`; `pan start` prints a stderr line that contains `is no longer offered by xAI since 2026-11-19`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retirement-rule.ac3",
+            "title": "Given `conversations.title_model: gemini-4-argon` in config.yaml, when settings are loaded, saved unchanged and loaded again, then the settings API returns `gemini-4-argon` both times and the runtime config resolves it to `gemini-4-carbon`; the compaction, handoff-author and default conversation models behave the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retirement-rule.ac4",
+            "title": "`PROVIDERS.xai.tierModels` resolves to `grok-4.7` in all three slots, and the page catalog, the available-models response and the Antigravity list contain none of `grok-build-0.1`, `gemini-4-argon`, `codestral-latest`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retirement-rule.ac5",
+            "title": "When switch-model posts the successor of a started conversation's retired model, then the route stores it without a relaunch; any other model still returns 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "new-models",
+        "title": "The new models of ten families stand in every place, and Kimi K2 is retired",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/settings.ts",
+            "src/lib/providers.ts",
+            "src/lib/cost.ts",
+            "src/lib/model-retirements.ts",
+            "src/lib/model-deprecations.ts",
+            "src/lib/model-capabilities.ts",
+            "src/lib/model-capability-additions.ts",
+            "src/lib/model-capability-class.ts",
+            "src/lib/model-fallback.ts",
+            "src/lib/antigravity-models.ts",
+            "src/lib/pi-models.ts",
+            "src/lib/kimi-effort.ts",
+            "src/lib/kimi-claude-routing.ts",
+            "src/lib/acp/kimi.ts",
+            "src/lib/harness-policy.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/lib/dashboard-utils.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts",
+            "tests/lib/cost.test.ts",
+            "tests/lib/model-deprecation.test.ts",
+            "src/lib/__tests__/pi-models.test.ts",
+            "src/lib/__tests__/kimi-claude-routing.test.ts",
+            "src/lib/acp/__tests__/kimi.test.ts",
+            "src/dashboard/frontend/src/components/Settings/__tests__/gemini-qwen-glm-catalog.test.ts",
+            "docs/MODEL-CONTEXT-AUDIT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-catalog-audit.test.ts src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts tests/lib/cost.test.ts tests/lib/model-deprecation.test.ts src/lib/__tests__/pi-models.test.ts src/lib/__tests__/kimi-claude-routing.test.ts src/lib/acp/__tests__/kimi.test.ts",
+            "npx vitest run --root src/dashboard/frontend src/components/Settings/__tests__/gemini-qwen-glm-catalog.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "Runs alone in its slot after retirement-rule; openai-defaults waits for it through an edge."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8044.md: read each provider page again, add the ids of table T-2 everywhere, run checkpoint CP-1, and retire Kimi K2."
+        },
+        "items": [
+          {
+            "id": "new-models.ac1",
+            "title": "Each T-2 id whose provider page shows a price resolves to its own provider in `getProviderForModel` and `getPricing` returns the price recorded for it in docs/MODEL-CONTEXT-AUDIT.md; `k3.2-flash` returns its own price and not that of `k3`, and `qwen/qwen3.8-27b` routes to Groq",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-models.ac2",
+            "title": "The page catalog shows each T-2 id with context, blended price and picture support, and none of `kimi-k2.5`, `kimi-k2.6`, `kimi-k2.7-code`, `K2.6-code-preview`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-models.ac3",
+            "title": "`gemini-helium` is accepted on Antigravity, and `canUseHarness` refuses it on every other harness",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-models.ac4",
+            "title": "`PROVIDERS.kimi.tierModels` resolves to the ids that D-6, CP-1 and CP-2 give, none of them retired; a role on `kimi-k2.7-code` with the `kimi-code` harness resolves to an alias that `kimi provider list --json` contains; docs/MODEL-CONTEXT-AUDIT.md contains the results of both checkpoints",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-models.ac5",
+            "title": "`gemini-3.1-flash-lite` shows `ends 2027-05-07` in its picker name, and the Kimi ids of D-8 show their mark",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "openai-defaults",
+        "title": "OpenAI defaults are GPT-6.2 Sol, GPT-6.1 Terra and GPT-6 Luna",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/providers.ts",
+            "src/lib/model-deprecations.ts",
+            "src/lib/harness-policy.ts",
+            "src/lib/model-presets/presets.ts",
+            "src/lib/cost.ts",
+            "src/lib/settings-model-catalog.ts",
+            "src/lib/model-capabilities.ts",
+            "src/dashboard/frontend/src/components/Settings/modelCatalog.ts",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/lib/__tests__/config-yaml-roles.test.ts",
+            "src/lib/agents/__tests__/tier-table.test.ts",
+            "src/lib/__tests__/harness-policy.test.ts",
+            "tests/lib/providers.test.ts",
+            "tests/unit/lib/providers.test.ts",
+            "tests/lib/model-deprecation.test.ts",
+            "tests/unit/lib/model-presets/presets.test.ts",
+            "tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/config-yaml-roles.test.ts src/lib/agents/__tests__/tier-table.test.ts src/lib/__tests__/harness-policy.test.ts tests/lib/providers.test.ts tests/unit/lib/providers.test.ts tests/lib/model-deprecation.test.ts tests/unit/lib/model-presets/presets.test.ts tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8044.md: move the OpenAI tiers, the old migration targets and the preset, and correct the sign-in rule for GPT-5.6."
+        },
+        "items": [
+          {
+            "id": "openai-defaults.ac1",
+            "title": "`PROVIDERS.openai.tierModels` resolves to `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, and no value of `MODEL_DEPRECATIONS` contains `gpt-5.6`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-defaults.ac2",
+            "title": "Given `workhorses.expensive: gpt-5.6-sol` in config.yaml, when a role is resolved, then it still returns `gpt-5.6-sol`: the user's own choice survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-defaults.ac3",
+            "title": "`canUseHarness('codex', 'gpt-5.6-sol', 'subscription')` returns a refusal that contains `Use GPT-6.2 Sol`, and with `api-key` it returns allowed; Terra behaves the same with GPT-6.1 Terra, and Luna's results are the same as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openai-defaults.ac4",
+            "title": "The OpenAI preset applies `gpt-6.2-sol` to the mid workhorse and the default conversation model, keeps `gpt-6-astra` for the expensive one, and shows version 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "places-agree-test",
+        "title": "A test that names a model missing in one of the places",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/__tests__/model-places.test.ts",
+            "src/lib/cost.ts",
+            "src/lib/model-fallback.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-places.test.ts",
+            "npx vitest run --root src/dashboard/frontend src/components/chat/__tests__/ModelPicker.test.tsx src/components/shared/ModelPicker/ModelPicker.test.ts",
+            "bash scripts/lint-source-introspection.sh"
+          ],
+          "expected_outputs": [
+            "model-places.test.ts and the two picker test files pass",
+            "the source-introspection check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8044.md: compare all model tables at run time, with one list of reasoned exceptions."
+        },
+        "items": [
+          {
+            "id": "places-agree-test.ac1",
+            "title": "When an id is removed from any one of the compared places, then the test fails with a message that contains the id, the provider and the place; the test proves this on a copied table with one id removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-agree-test.ac2",
+            "title": "When an exception in the list no longer applies, then the test fails and names it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-agree-test.ac3",
+            "title": "The test fails when a tier, a picker list or the Antigravity list contains a deprecated id, or when a successor is itself retired or belongs to another provider",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "places-agree-test.ac4",
+            "title": "The test fails when the price row of `gemini-4-argon`, `kimi-k2.5`, `kimi-k2.6` or `kimi-k2.7-code` changes, or when one of the four ids of D-4 gets a price row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retired-model-notice",
+        "title": "A row, draft or conversation with a retired model says so and offers the successor",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/shared/RetiredModelNotice.tsx",
+            "src/dashboard/frontend/src/components/Settings/RolesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/WorkhorsePanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/CrewRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/TieredExecutionSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSettingsSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ClaudeCodeModelOptions.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerToolbar.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerFooter.tsx",
+            "src/dashboard/frontend/src/components/chat/defaultConversationModel.ts",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/newConversation/NewConversationDialog.tsx",
+            "src/dashboard/frontend/src/lib/fallbackModel.ts",
+            "src/dashboard/frontend/src/components/shared/__tests__/RetiredModelNotice.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/RolesPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/WorkhorsePanel.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerToolbar.retired.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/fallbackModel.test.ts",
+            "src/dashboard/frontend/tests/pan-8044-retired-model.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/shared/__tests__/RetiredModelNotice.test.tsx src/components/Settings/__tests__/RolesPanel.test.tsx src/components/Settings/__tests__/WorkhorsePanel.test.tsx src/components/chat/__tests__/ComposerToolbar.retired.test.tsx src/lib/__tests__/fallbackModel.test.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8044-retired-model.spec.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "pan-8044-retired-model.spec.ts passes at desktop width and at 390 px"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "Waits for openai-defaults because both edit the two picker files; shares no file with places-agree-test.",
+          "owns": [
+            "show the retirement sentence on the page"
+          ],
+          "excludes": [
+            "resolve a retired id at launch"
+          ],
+          "interfaces": [
+            {
+              "name": "retired model lookup",
+              "expects": "modelRetirement(id, today) returns null for a live id, else { successor, reason }; launchModelId(id) returns the successor of a RETIRED_MODELS id, else the id"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8044.md: build one notice component and use it in every settings row, draft and composer that can hold a retired id."
+        },
+        "items": [
+          {
+            "id": "retired-model-notice.ac1",
+            "title": "Given the review role on `grok-build-0.1`, when Settings opens, then the row shows `is no longer offered by xAI since 2026-11-19`, its select still shows the stored model, and clicking `Use Grok 4.7` saves `grok-4.7` and the sentence closes; workhorse, crew, supervisor, compaction, title, handoff and default-model rows show the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retired-model-notice.ac2",
+            "title": "Opening Settings with a retired model and changing nothing sends no save that contains the successor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retired-model-notice.ac3",
+            "title": "Given `gemini-4-argon` as the browser's last model, when Home or the New conversation dialog opens, then the draft shows Gemini 4 Carbon with the sentence, and after Dismiss it no longer shows the sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retired-model-notice.ac4",
+            "title": "Given a started conversation on a retired model, when it opens at desktop width and at 390 px, then the composer shows the sentence and a button that stores the successor; for an agent the button is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retired-model-notice.ac5",
+            "title": "Given `gpt-5.5` as the default conversation model, when a new conversation is created without another pick, then it sends the successor as it did before; a row with a live model, a `workhorse:` value or `parent` renders no notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-proposals",
+        "title": "Docs name the current models; the default changes left to the operator stand in docs/MODEL-CONTEXT-AUDIT.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-29T22:20:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8044",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/harnesses.mdx",
+            "reference/harness-landscape.mdx",
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "docs/USAGE.md",
+            "docs/MODEL_ROUTING.md",
+            "docs/TESTING-PROVIDERS.md",
+            "docs/WORK-TYPES.md",
+            "docs/PROTOCOL-REPLAY-TESTS.md",
+            "sync-sources/skills/pan-peer-review/SKILL.md",
+            "sync-sources/skills/pan-start/SKILL.md",
+            "changelog.d/pan-8044.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8044.md: update the model lists and examples, write the proposals table and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs-and-proposals.ac1",
+            "title": "`docs/MODEL-CONTEXT-AUDIT.md` contains a section \"Proposed default changes\" with provider, slot, today's price, proposed price and difference for Z.ai, MiniMax, Alibaba and the OpenAI preset, and a dated provider source for each T-2 id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-proposals.ac2",
+            "title": "`configuration/harnesses.mdx` shows `gpt-6.2-sol` as the default OpenAI model, says that GPT-5.6 Sol and Terra need an API key, and covers what happens to a chosen model that is retired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-proposals.ac3",
+            "title": "A search of the nine other files in this item's scope for `grok-build-0.1`, `gemini-4-argon`, `kimi-k2`, `K2.6-code-preview` returns only text that marks them as retired, and `changelog.d/pan-8044.md` contains entries for the new models, the notice and the replaced defaults with a link to #8044",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "retirement-rule",
+        "to": "new-models",
+        "type": "blocks"
+      },
+      {
+        "from": "new-models",
+        "to": "openai-defaults",
+        "type": "blocks"
+      },
+      {
+        "from": "openai-defaults",
+        "to": "retired-model-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "openai-defaults",
+        "to": "places-agree-test",
+        "type": "blocks"
+      },
+      {
+        "from": "openai-defaults",
+        "to": "docs-and-proposals",
+        "type": "blocks"
+      },
+      {
+        "from": "retired-model-notice",
+        "to": "docs-and-proposals",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -109,7 +109,8 @@ describe("Kimi ACP model translation", () => {
     ["k3", "kimi-code/k3-256k"],
     ["k3-256k", "kimi-code/k3-256k"],
     ["k3[1m]", "kimi-code/k3"],
-    ["kimi-k2.7-code", "kimi-code/kimi-for-coding"],
+    ["kimi-k2.7-code", "kimi-code/k3.1-pro"],
+    ["kimi-k2.6", "kimi-code/k3.1-pro"],
     ["kimi-for-coding", "kimi-code/kimi-for-coding"],
   ])("maps Overdeck id %s to %s", (overdeckId, kimiCodeId) => {
     expect(translateKimiAcpModelId(overdeckId)).toBe(kimiCodeId);
@@ -119,7 +120,7 @@ describe("Kimi ACP model translation", () => {
     expect(translateKimiAcpModelId("kimi-code/k3")).toBe("kimi-code/k3");
     expect(translateKimiAcpModelId("kimi-code/kimi-for-coding-highspeed"))
       .toBe("kimi-code/kimi-for-coding-highspeed");
-    expect(translateKimiAcpModelId("kimi-k2.6")).toBe("kimi-k2.6");
+    expect(translateKimiAcpModelId("k3.2-flash")).toBe("k3.2-flash");
   });
 
   it("routes through resolveAcpModelId for the kimi provider and passes through otherwise", () => {
@@ -132,7 +133,8 @@ describe("Kimi ACP model translation", () => {
   // the two translation tables together: kimi-k2.7-code launched under ACP but
   // threw "no native kimi-code CLI equivalent" under kimi-code until 2026-07-30.
   it("agrees with the kimi-code harness translation for every live Kimi model", () => {
-    for (const model of PROVIDERS.kimi.models) {
+    // k3.2-flash is not in the CLI's catalog, and canUseHarness refuses it on both harnesses.
+    for (const model of PROVIDERS.kimi.models.filter((id) => id !== "k3.2-flash")) {
       expect(translateKimiAcpModelId(model)).toBe(resolveKimiCodeModelAlias(model));
     }
   });

@@ -117,7 +117,7 @@ const DEFAULTS: Record<Harness, { model: string; effort: string }> = {
   // Antigravity requires an explicit model (PAN-5587 D10). agy starts a session at
   // thought_level low and the runtime skips a set that matches, so high (Overdeck's
   // default) is what puts a thought_level frame in the fixture.
-  antigravity: { model: 'gemini-4-argon', effort: 'high' },
+  antigravity: { model: 'gemini-4-carbon', effort: 'high' },
 };
 
 export function scenarioTable(): string {

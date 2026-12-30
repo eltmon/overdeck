@@ -491,7 +491,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
     // role/tier routing, never a literal; routing failure 400s before the wipe.
     let spawnModel: string | undefined;
     try {
-      spawnModel = wantsSpawn ? newModel ?? agentState.model ?? resolveRoutedSpawnModel({ role: 'work', issueId, workspace: workspacePath }) : undefined;
+      spawnModel = wantsSpawn ? newModel ?? normalizeModelOverride(agentState.model) ?? resolveRoutedSpawnModel({ role: 'work', issueId, workspace: workspacePath }) : undefined;
     } catch (err) {
       return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, { status: 400 });
     }
