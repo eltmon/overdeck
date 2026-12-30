@@ -4,17 +4,17 @@
     "created": "2026-12-30T15:47:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8105: Model keyed PTY supervisor retries and the tmux handoff in Blood, then replay against Overdeck",
-    "updated": "2026-12-30T15:51:42.234Z"
+    "updated": "2026-12-30T15:52:07.313Z"
   },
   "plan": {
     "id": "pan-8105",
     "title": "Model keyed PTY supervisor retries and the tmux handoff in Blood, then replay against Overdeck",
-    "status": "proposed",
+    "status": "running",
     "uid": "a956edac-0404-4f8b-981a-ab1203d1ed9f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T15:47:57Z",
-    "updated": "2026-12-30T15:51:42.234Z",
+    "updated": "2026-12-30T15:52:07.313Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8105",
@@ -712,5 +712,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
