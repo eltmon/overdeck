@@ -1,0 +1,45 @@
+namespace supervisor_model
+
+const LOST_REPLY: u64 = 1u64
+
+fn watched(rule: Rule, mutant: Mutant, faults: u64) -> Watched {
+    Watched { p: Protocol { rule, mutant, faults } }
+}
+
+fn explored(m: Watched) -> verify.Proof<Act> {
+    verify.spec<Watched, St, Act>(m).try_explore(.{ name: "supervisor", max_states: .Some(200_000) }).verdict
+}
+
+test "one caller delivers once, and the supervisor remembers the key" {
+    let m = Protocol {}
+    let s = start()
+    let log: Vec<Ev> = []
+    for a in [
+        Act { who: .A, op: .Start }, Act { who: .A, op: .Token }, Act { who: .A, op: .Connect },
+        Act { who: .S, op: .Echo }, Act { who: .S, op: .Presence }, Act { who: .A, op: .Reply },
+    ] { s = apply(m, s, a, mut log) }
+    assert s.a.pos == .Succeeded
+    assert s.v.delivered && s.v.owner == 0
+    assert s.p.a1 && s.p.copy1 == 0 && s.p.key == .None
+    assert log.len() == 3
+    assert probe(m, s) == .Deduplicated
+}
+
+test "a tiny budget is bounded, never proved" {
+    let few = verify.spec<Watched, St, Act>(watched(.DuplicateAcrossCallers, .None, 0)).try_explore(.{ name: "supervisor", max_states: .Some(20) })
+    assert few.verdict is .Bounded { reason: .MaxStates, .. }
+}
+
+test "the unmodified protocol holds where the controls run" {
+    explored(watched(.DuplicateAcrossCallers, .None, 0)).assert_proved()
+    explored(watched(.ReservationLeak, .None, 0)).assert_proved()
+    explored(watched(.CrossedAfterAmbiguous, .None, LOST_REPLY)).assert_proved()
+}
+
+test "each planted defect is caught there" {
+    verify.assert_all_break([
+        verify.breaks("reservation-bypassed", explored(watched(.DuplicateAcrossCallers, .ReservationBypassed, 0)), op: .Some("supervisor")),
+        verify.breaks("reservation-kept", explored(watched(.ReservationLeak, .ReservationKept, 0)), op: .Some("supervisor")),
+        verify.breaks("lost-reply-as-refused", explored(watched(.CrossedAfterAmbiguous, .LostReplyAsRefused, LOST_REPLY)), op: .Some("supervisor")),
+    ])
+}
