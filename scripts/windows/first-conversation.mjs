@@ -73,7 +73,8 @@ function pidsOf(image) {
   return [...stdout.matchAll(/^"[^"]+","(\d+)"/gm)].map((match) => Number(match[1]));
 }
 
-const powershell = (command) => spawnSync('powershell.exe', ['-NoProfile', '-Command', command], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+/** Without the first command, PowerShell prints the `ö` of the user's folder in an old character set. */
+const powershell = (command) => spawnSync('powershell.exe', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); ${command}`], { encoding: 'utf8', windowsHide: true }).stdout.trim();
 
 /** What an installer could change for the whole computer: the variables of new programs, and Git's own key. */
 const registry = () => Object.fromEntries([
