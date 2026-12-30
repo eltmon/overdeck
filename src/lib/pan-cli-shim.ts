@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { panCliInvocation } from './pan-cli-invocation.js';
 import { getOverdeckHome } from './paths.js';
 import { shellQuote } from './shell-quote.js';
+import { bashPathEntry } from './windows/git-bash.js';
 
 export interface PanCliShimRuntime {
   nodePath?: string;
@@ -73,7 +74,8 @@ export function renderPanCliShim(runtime: PanCliShimRuntime = {}): string {
  * launcher (D-5).
  */
 export function panCliShimLauncherLines(runtime: PanCliShimRuntime = {}): string[] {
-  const dir = shellQuote(runtime.dir ?? panCliShimDir());
+  const shimDir = runtime.dir ?? panCliShimDir();
+  const dir = shellQuote(shimDir);
   const bundle = shellQuote(panCliBundlePath(runtime));
   const shimLines = renderPanCliShim(runtime).split('\n');
   shimLines.pop();
@@ -86,7 +88,7 @@ export function panCliShimLauncherLines(runtime: PanCliShimRuntime = {}): string
     'then',
     `  if chmod 0755 ${dir}/pan.tmp.$$ && cp -p ${dir}/pan.tmp.$$ ${dir}/overdeck.tmp.$$ \\`,
     `    && mv -f ${dir}/overdeck.tmp.$$ ${dir}/overdeck && mv -f ${dir}/pan.tmp.$$ ${dir}/pan; then`,
-    `    export PATH=${dir}:"$PATH"`,
+    `    export PATH=${shellQuote(bashPathEntry(shimDir))}:"$PATH"`,
     '  fi',
     `  rm -f ${dir}/pan.tmp.$$ ${dir}/overdeck.tmp.$$ 2>/dev/null`,
     'fi',

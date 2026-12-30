@@ -361,6 +361,12 @@ const postProjectReviewerRoleRestartRoute = HttpRouter.add(
 
     const body = yield* readJsonBody;
     const { model } = body as { model?: string };
+    const { reviewConfigError } = yield* Effect.promise(() => import('../../../../lib/cloister/review-settings.js'));
+    const configError = reviewConfigError(issueId);
+    if (configError) {
+      const message = `Reviewer not restarted for ${issueId}: ${configError}`;
+      return jsonResponse({ success: false, message, error: message }, { status: 409 });
+    }
     const reviewer = getAgentState(reviewerId);
     // PAN-7866: a refusal leaves the running reviewer and its finished report alone.
     const { reserveOneReviewer } = yield* Effect.promise(() => import('../../../../lib/cloister/review-budget.js'));
