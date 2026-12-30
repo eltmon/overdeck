@@ -4,17 +4,17 @@
     "created": "2026-12-30T20:54:04Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8182: Remove \"Move all now\" after a change of the Claude account: it starts every idle session again and burns tokens",
-    "updated": "2026-12-30T20:58:24.078Z"
+    "updated": "2026-12-30T20:58:59.769Z"
   },
   "plan": {
     "id": "pan-8182",
     "title": "Remove \"Move all now\" after a change of the Claude account: it starts every idle session again and burns tokens",
-    "status": "proposed",
+    "status": "running",
     "uid": "d6c225af-dfbd-4d7b-8796-56eaa30ffaa5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T20:54:04Z",
-    "updated": "2026-12-30T20:58:24.078Z",
+    "updated": "2026-12-30T20:58:59.769Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8182",
@@ -425,5 +425,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
