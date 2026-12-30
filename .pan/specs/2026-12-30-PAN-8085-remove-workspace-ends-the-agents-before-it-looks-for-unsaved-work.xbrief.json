@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:35:40Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8085: \"Remove workspace\" ends the agents before it looks for unsaved work",
-    "updated": "2026-12-30T16:40:13.532Z"
+    "updated": "2026-12-30T16:41:01.735Z"
   },
   "plan": {
     "id": "pan-8085",
     "title": "\"Remove workspace\" ends the agents before it looks for unsaved work",
-    "status": "proposed",
+    "status": "running",
     "uid": "59967f1d-ef0e-4f9d-b1b4-35cdf627ce57",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:35:40Z",
-    "updated": "2026-12-30T16:40:13.532Z",
+    "updated": "2026-12-30T16:41:01.735Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8085",
@@ -323,5 +323,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
