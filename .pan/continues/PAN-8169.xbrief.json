@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8169",
+  "created": "2026-12-30T19:30:18.637Z",
+  "updated": "2026-12-30T19:30:18.638Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "kept-message-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T19:30:18.637Z"
+    }
+  }
+}
