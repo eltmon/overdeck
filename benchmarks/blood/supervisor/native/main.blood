@@ -1,0 +1,149 @@
+/// Explores one bounded profile and prints JSON lines: a `run` line, then trace lines whose actions,
+/// events, end state and probe have the names and fields of trace.mjs.
+///
+/// Arguments, all numbers: rule, mutant, faults (a bit set), max_states, samples, harvest.
+namespace supervisor_model
+
+fn rule_of(n: u64) -> Rule {
+    let all: Vec<Rule> = [
+        .Nothing, .DuplicateInAttempt, .DuplicateOnRetry, .DuplicateAcrossCallers, .CrossedAfterAmbiguous, .FalseSuccess, .ReservationLeak, .NoProgress, .Any,
+    ]
+    all[n]
+}
+
+fn mutant_of(n: u64) -> Mutant {
+    let all: Vec<Mutant> = [.None, .ReservationBypassed, .LostReplyAsRefused, .ReservationKept]
+    all[n]
+}
+
+fn act_text(a: Act) -> str {
+    let who = match a.who { .A => "A", .B => "B", .S => "S", .Env => "env" }
+    let op = match a.op {
+        .Start => "start", .Token => "token", .Connect => "connect", .Reply => "reply", .Timeout => "timeout", .Fallback => "fallback",
+        .Echo => "echo", .Presence => "presence", .SocketMissing => "socket-missing", .SocketBack => "socket-back",
+        .MenuOpen => "menu-open", .MenuClose => "menu-close", .DashboardRestart => "dashboard-restart", .NewSupervisor => "new-supervisor",
+    }
+    let out = match a.out {
+        .Ok => "", .Fail => " fail", .Refused => " refused", .Undelivered => " undelivered", .Lost => " lost", .Missing => " missing", .Stale => " stale",
+    }
+    "$who $op$out"
+}
+
+fn attempt_name(id: u8) -> str { if id < 3 { "A$id" } else { "B${id - 2}" } }
+
+fn without_comma(s: str) -> str {
+    if s.is_empty() { "" } else { s[0..s.len() - 1] }
+}
+
+fn copies_text(a: u8, b: u8, c: u8) -> str {
+    let list = ""
+    for copy in [a, b, c] {
+        if copy != 0 { list.push("\"${attempt_name(copy)}\",") }
+    }
+    "[${without_comma(list)}]"
+}
+
+fn result_text(told: str, path: str) -> str { ",\"told\":\"$told\",\"path\":$path" }
+
+fn event_text(seq: u64, e: Ev) -> str {
+    let submit = ",\"incarnation\":${e.incarnation},\"copies\":${copies_text(e.copy1, e.copy2, e.copy3)},\"menu\":${e.menu}"
+    let path = if e.tmux { "\"tmux\"" } else { "\"supervisor\"" }
+    let kind = match e.kind {
+        .SupervisorSubmit => "supervisor-submit", .FallbackAttempt => "fallback-attempt", .FallbackSubmit => "fallback-submit",
+        .ReplyInjected | .ReplyDeduplicated | .ReplyFailed => "reply",
+        _ => "result",
+    }
+    let rest = match e.kind {
+        .SupervisorSubmit | .FallbackSubmit => submit,
+        .FallbackAttempt => "",
+        .ReplyInjected => ",\"reply\":\"injected\"",
+        .ReplyDeduplicated => ",\"reply\":\"deduplicated\"",
+        .ReplyFailed => ",\"reply\":\"failed\"",
+        .Delivered => result_text("delivered", path),
+        .Deduplicated => result_text("deduplicated", path),
+        .Ambiguous => result_text("ambiguous", "null"),
+        .MenuBlocked => result_text("menu-blocked", "null"),
+    }
+    "{\"seq\":$seq,\"type\":\"$kind\",\"attempt\":\"${attempt_name(e.by)}\"$rest},"
+}
+
+fn trace_line(m: Protocol, kind: str, steps: Vec<Act>) -> str {
+    let s = start()
+    let actions = ""
+    let events = ""
+    let seq = 0u64
+    for a in steps {
+        seq = seq + 1
+        let log: Vec<Ev> = []
+        s = apply(m, s, a, mut log)
+        actions.push("\"${act_text(a)}\",")
+        for e in log { events.push(event_text(seq, e)) }
+    }
+    let p = s.p
+    let post = "{\"composer\":${copies_text(p.copy1, p.copy2, p.copy3)},\"socket\":${p.socket},\"menu\":${p.menu},\"incarnation\":${p.incarnation}}"
+    let answer = match probe(m, s) { .Deduplicated => "deduplicated", .Injected => "injected", .Unanswered => "unanswered" }
+    "{\"type\":\"$kind\",\"rule\":\"${rule_name(m.rule)}\",\"actions\":[${without_comma(actions)}],\"events\":[${without_comma(events)}],\"post\":$post,\"probe\":\"$answer\"}\n"
+}
+
+/// The faults and outside changes on a path, in order. One trace is printed for each such list.
+fn fault_key(steps: Vec<Act>) -> str {
+    let key = ""
+    for a in steps {
+        if a.who == .Env || a.out != .Ok || a.op == .Timeout { key.push("${act_text(a)};") }
+    }
+    key
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let n: Vec<u64> = []
+        let args = std.os.args()
+        for i in 0..args.len() { n.push(std.num.parse_u64(args[i])?) }
+        if n.len() != 6 {
+            std.sys.Stdio.write_out("{\"type\":\"error\",\"detail\":\"expected 6 numbers, got ${n.len()}\"}\n")?
+            return 2
+        }
+        let m = Protocol { rule: rule_of(n[0]), mutant: mutant_of(n[1]), faults: n[2] }
+        let samples = n[4]
+        let harvest = n[5] == 1
+        let found = verify.spec<Watched, St, Act>(Watched { p: m, quiet: harvest || samples > 0 })
+            .try_explore(.{ name: "supervisor", max_states: .Some(n[3]) })
+        let verdict = match found.verdict {
+            .Proved { .. } => "\"proved\"",
+            .Bounded { reason, .. } => if reason is .MaxStates { "\"bounded\",\"reason\":\"max-states\"" } else { "\"bounded\",\"reason\":\"max-depth\"" },
+            .Violated { .. } => "\"violated\"",
+            .Unknown { .. } => "\"unknown\"",
+            .Sampled { .. } => "\"sampled\"",
+        }
+        let len = found.space.states_len()
+        let deepest = if len == 0 { 0 } else { found.space.trace(std.arena.Ordinal.of(len - 1)).len() }
+        std.sys.Stdio.write_out("{\"type\":\"run\",\"verdict\":$verdict,\"states\":$len,\"transitions\":${found.space.generated_edges()},\"depth\":$deepest}\n")?
+        if found.verdict is .Violated { witness: .Trace { steps, .. }, .. } { std.sys.Stdio.write_out(trace_line(m, "witness", steps))? }
+        let kinds: Set<str> = Set.new()
+        let healthy: Vec<u64> = []
+        for i in 0..len {
+            if found.space.get_cloned(i) is .Some(s) {
+                if !s.broken {
+                    healthy.push(i)
+                } else if harvest {
+                    let steps = found.space.trace(std.arena.Ordinal.of(i))
+                    let key = fault_key(steps)
+                    if !kinds.contains(key) {
+                        kinds.insert(key)
+                        std.sys.Stdio.write_out(trace_line(m, "kind", steps))?
+                    }
+                }
+            }
+        }
+        let count = std.num.min(samples, healthy.len())
+        for k in 0..count {
+            let i = healthy[healthy.len() - 1 - k * (healthy.len() / count)]
+            std.sys.Stdio.write_out(trace_line(m, "sample", found.space.trace(std.arena.Ordinal.of(i))))?
+        }
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow { .. } => 2,
+    }
+}

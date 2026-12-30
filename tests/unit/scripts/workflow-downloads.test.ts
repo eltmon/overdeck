@@ -31,6 +31,7 @@ const LOCAL = /https?:\/\/(?:localhost|127\.0\.0\.1)\b/;
 const ACTIONS = ['.github/actions/ripgrep/action.yml', '.github/actions/chromium/action.yml'];
 
 const EXCEPTIONS: Array<Download & { reason: string }> = [
+  { file: '.github/workflows/blood-delivery.yml', job: 'blood-delivery', line: 'curl -fsSL --connect-timeout 15 --max-time 100 --retry 1', reason: 'the step takes the cached file first, tries again and checks the sha256; an action would fail the advisory job' },
   { file: '.github/workflows/ci.yml', job: 'test-browser', line: 'sudo apt-get install -y tmux', reason: 'apt tries again itself and checks signatures; the runner image normally has tmux' },
   { file: '.github/workflows/ci.yml', job: 'integrations', line: "pip install -e 'integrations/hermes[test]'", reason: 'pip tries again itself' },
   { file: '.github/workflows/computer-use-windows.yml', job: 'wsl', line: 'for pkg in curl xz-utils', reason: 'names a package, downloads nothing' },
