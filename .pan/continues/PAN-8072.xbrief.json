@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8072",
   "created": "2026-12-30T18:01:06.536Z",
-  "updated": "2026-12-30T18:11:49.889Z",
+  "updated": "2026-12-30T18:11:50.849Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "plain-rows.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "menu-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:11:50.848Z"
     }
   }
 }
