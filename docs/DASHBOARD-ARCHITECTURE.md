@@ -4764,8 +4764,9 @@ The snapshot gains `resetCredits` and `needsSignIn` per account and
 - **Affected conversations.** `services/plan-usage-affected.ts` maps each live
   conversation to the route its traffic takes (codex harness → codex-native;
   claude-code with an OpenAI model → codex-cliproxy; claude-code with no or an
-  Anthropic model → claude-native) and lists those a switch or swap leaves on
-  the old account; busy = not at a turn boundary. Only idle conversations are
+  Anthropic model → claude-native) and lists those a Codex switch or swap
+  leaves on the old account. A Claude change lists none, because those sessions
+  take the new sign-in at their next request (PAN-8182). busy = not at a turn boundary. Only idle conversations are
   restarted (`restartConversationSession`, extracted from restart-all).
 - **Codex reset credits.** `src/lib/plan-usage/codex-account-rpc.ts` starts a
   short-lived `codex app-server` (initialize plus one account request, 20 s,
