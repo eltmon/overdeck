@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8220",
   "created": "2026-12-30T22:03:10.672Z",
-  "updated": "2026-12-30T22:07:21.455Z",
+  "updated": "2026-12-30T22:07:26.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "needs-you-dialog.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T22:07:21.455Z"
+    },
+    "chat-place-dialog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8220",
+      "claimedAt": "2026-12-30T22:07:26.834Z"
     }
   }
 }
