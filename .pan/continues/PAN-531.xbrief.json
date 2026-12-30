@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-531",
   "created": "2026-12-30T16:12:37.717Z",
-  "updated": "2026-12-30T16:55:03.749Z",
+  "updated": "2026-12-30T16:55:05.530Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "windows-terminal-proof.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "herdr-on-windows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T16:55:05.529Z"
     }
   }
 }
