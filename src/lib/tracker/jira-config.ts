@@ -9,7 +9,7 @@
  */
 
 import type { CanonicalState } from '../../core/state-mapping.js';
-import { loadConfigNoMigration } from '../config-yaml.js';
+import { loadConfigNoMigration, loadConfigSync } from '../config-yaml.js';
 import { displayPath } from '../projects/path-containment.js';
 import { userAccess } from '../user-access.js';
 import { TrackerAuthError } from './interface.js';
@@ -59,6 +59,23 @@ export function jiraDisconnectedError(site: string): TrackerAuthError {
     tracker: 'jira',
     message: `${site} is disconnected from Jira. ${JIRA_RECONNECT_FIX} To go back to an API token, choose Use an API token instead there.`,
   });
+}
+
+/**
+ * The site where this project's Jira issues live, as origin plus path without a last slash, so never
+ * with a user name. It takes the sites in the order of `resolveJiraCredentials`. Null when it cannot
+ * be told: the project list, which sends it (PAN-8088), must not fail for this. Do not use
+ * `normalizeJiraSite` of `jira-api.ts`: that file imports this one.
+ */
+export function jiraSiteOf(project: { jira?: JiraProjectConfig }): string | null {
+  try {
+    const named = project.jira?.site || loadConfigSync().config.trackerKeys?.jiraBaseUrl || jiraBindingsSnapshot().defaultSite;
+    if (!named) return null;
+    const url = new URL(named.trim());
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.origin + url.pathname.replace(/\/+$/, '') : null;
+  } catch {
+    return null;
+  }
 }
 
 /** True when the site is Jira Cloud (`*.atlassian.net`). */
