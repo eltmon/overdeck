@@ -1,0 +1,60 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Does http://localhost:3000 look right?",
+          "header": "Rollout",
+          "multiSelect": false,
+          "options": [
+            {
+              "label": "Fast",
+              "description": "Skip the deep scan."
+            },
+            {
+              "label": "Safe",
+              "description": "Scan first."
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "AskUserQuestion has a link to localhost. Give the public address of the page as url to request_sign_in or request_secret; it opens in the person's own browser. For a page you test, name the tab in words."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "AskUserQuestion",
+          "toolDescription": "",
+          "hookName": "PreToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

@@ -57,6 +57,7 @@ import * as OS from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanImportClosure } from "./import-closure.mjs";
+import { HOOK_BUNDLES } from "../../../scripts/package-files.mjs";
 import { findForbiddenPackages, SERVER_SKIP_PACKAGES, withRequiredServerPackages } from "./package-policy.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -437,9 +438,11 @@ cpSync(distCli, join(cliDir, "cli"), {
 // PAN-6079: hook bundles are build output in dist/hooks/. extraResources maps
 // cli/ to resources/dist/, so provisioning finds them at <packageRoot>/dist/hooks.
 const distHooks = join(distRoot, "hooks");
-if (!existsSync(join(distHooks, "record-cost-event.js"))) {
-  console.error("[prepare-server] dist/hooks/record-cost-event.js not found — run 'npm run build' at the repo root first.");
-  process.exit(1);
+for (const bundle of HOOK_BUNDLES) {
+  if (!existsSync(join(repoRoot, bundle))) {
+    console.error(`[prepare-server] ${bundle} not found — run 'npm run build' at the repo root first.`);
+    process.exit(1);
+  }
 }
 cpSync(distHooks, join(cliDir, "hooks"), { recursive: true });
 console.log("[prepare-server] Staged hook bundles → cli/hooks/");

@@ -11,10 +11,15 @@
  *
  * It also warns when a hook bundle is not built in `BUILT_HOOKS_DIR` (PAN-6079):
  * the bundles are build output, so `pan sync` cannot deploy one that is missing.
+ * And it names a registered Node that is gone (PAN-8130): Windows then runs no hook
+ * at all, Linux and macOS fall back to the one on PATH.
  */
+import { existsSync, readFileSync } from 'fs';
+import { homedir } from 'os';
 import { join } from 'path';
 
-import { BUILT_HOOKS_DIR, isDeploymentGenerationRoot, packageRoot, SYNC_SOURCES } from '../../lib/paths.js';
+import { registeredHookNode, type ClaudeSettings } from '../../lib/claude-hooks-registration.js';
+import { BIN_DIR, BUILT_HOOKS_DIR, isDeploymentGenerationRoot, packageRoot, SYNC_SOURCES } from '../../lib/paths.js';
 import { missingHookBundles, planHooksSync } from '../../lib/sync-hooks.js';
 
 // Structurally identical to doctor.ts's CheckResult; re-declared (like
@@ -29,9 +34,20 @@ interface CheckResult {
 /** How many drifted hook names to name before summarizing the rest. */
 const MAX_NAMED = 5;
 
+/** The Node that ~/.claude/settings.json names for the hooks, when that file is gone. */
+export function missingHookNode(settingsPath = join(homedir(), '.claude', 'settings.json'), binDir = BIN_DIR): string | null {
+  try {
+    const node = registeredHookNode(JSON.parse(readFileSync(settingsPath, 'utf8')) as ClaudeSettings, binDir);
+    return node && !existsSync(node) ? node : null;
+  } catch {
+    return null;
+  }
+}
+
 export function checkDeployedHooksDrift(
   plan: { name: string; status: 'new' | 'updated' | 'current' }[] = planHooksSync(),
   missing: string[] = missingHookBundles(),
+  goneNode: string | null = missingHookNode(),
 ): CheckResult {
   const name = 'Deployed Hooks';
 
@@ -42,6 +58,10 @@ export function checkDeployedHooksDrift(
       message: `Hook bundles not built: ${missing.join(', ')} (expected in ${BUILT_HOOKS_DIR})`,
       fix: 'Run npm run build (or pan reload), then pan sync',
     };
+  }
+
+  if (goneNode) {
+    return { name, status: 'warn', message: `The hooks are registered with ${goneNode}, which is gone`, fix: 'Run: pan sync' };
   }
 
   if (plan.length === 0) {

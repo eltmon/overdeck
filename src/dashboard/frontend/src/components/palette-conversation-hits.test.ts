@@ -42,6 +42,32 @@ describe('describeConversationHit', () => {
     expect(described.label).toBe('needle in prose');
   });
 
+  it('names the harness of a session without a conversation (PAN-2649)', () => {
+    const source = (overrides: Partial<PaletteConversationHit>): string => describeConversationHit(hit(overrides)).sourceLabel;
+    const rollout = 'rollout-2026-12-29T10-00-00-01a2c000-0000-7000-8000-00000000abcd';
+    expect(source({ sessionId: rollout, conversationId: rollout, harness: 'codex' })).toBe('Codex session 0000abcd');
+    expect(source({ sessionId: 'acp-agent-pan-1', conversationId: 'acp-agent-pan-1', harness: null })).toBe('Session nt-pan-1');
+    expect(source({ harness: 'claude-code' })).toBe('Claude session sess-a');
+    expect(source({ conversationId: 'a-conversation', harness: 'codex' })).toBe('Conversation a-conversation');
+  });
+
+  it('marks a session without a conversation, with its harness, so that it opens read-only (PAN-2649)', () => {
+    const unregistered = (overrides: Partial<PaletteConversationHit>) => describeConversationHit(hit(overrides)).openRequest.unregisteredSession;
+    expect(unregistered({ harness: 'codex' })).toEqual({ harness: 'codex' });
+    expect(unregistered({ harness: null })).toEqual({ harness: null });
+    expect(unregistered({})).toEqual({ harness: 'claude-code' });
+    expect(unregistered({ sessionId: 'agent-1', parentSessionId: 'sess-a', harness: 'claude-code' })).toEqual({ harness: 'claude-code' });
+    expect(unregistered({ conversationId: 'a-conversation', harness: 'codex' })).toBeUndefined();
+    expect(unregistered({ byteOffset: null })).toBeUndefined();
+  });
+
+  it('renders a hit of an older linked machine, which sends no harness and no model, as before (PAN-2649)', () => {
+    const old = hit();
+    expect('harness' in old || 'model' in old).toBe(false);
+    expect(describeConversationHit(old).sourceLabel).toBe('Claude session sess-a');
+    expect(describeConversationHit(old).chips).toEqual(describeConversationHit({ ...old, harness: 'claude-code', model: 'claude-x' }).chips);
+  });
+
   it('only shows a hit-count chip when hitCount > 1', () => {
     const single = describeConversationHit(hit({ hitCount: 1 }));
     expect(single.chips.some((chip) => chip.kind === 'hits')).toBe(false);

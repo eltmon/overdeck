@@ -342,7 +342,7 @@ export function generateLauncherScript(config: LauncherConfig): string {
   // them — the PTY supervisor reinstates the truthful values for the harness
   // process only (see pty-supervisor.ts).
   lines.push('export OVERDECK_HOST_TMUX="$TMUX" OVERDECK_HOST_TMUX_PANE="$TMUX_PANE"');
-  lines.push('export OVERDECK_LAUNCH_ID="$$-$RANDOM"', 'unset TMUX TMUX_PANE STY'); // PAN-7478: tells a child session apart (pan-hook-lib.sh)
+  lines.push('export OVERDECK_LAUNCH_ID="$$-$RANDOM"', 'unset TMUX TMUX_PANE STY'); // PAN-7478: tells a child session apart (sync-sources/hooks/lib/identity.ts)
   // Remote launchers run on Fly VMs where the spawning host's home is invalid.
   // PAN-4998: keep Claude Code's scratch out of /tmp, which a reboot empties.
   if (config.spawnMode !== 'remote') {

@@ -1,0 +1,36 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n",
+    "shutdown.json": {
+      "version": 1
+    }
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "Overdeck is shutting down (pan shutdown). Do not start any tool. End your turn now with one line saying where you stopped. The operator resumes this session after the restart."
+      }
+    },
+    "requests": [],
+    "files": {
+      "agents/agent-pan-1/pending-events.jsonl": null
+    }
+  }
+}

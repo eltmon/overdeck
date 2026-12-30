@@ -65,19 +65,19 @@ async function api(method, path, body) {
 
 /**
  * Like Claude Code, it runs the SessionStart hooks that the user's settings.json names and then reads
- * its prompt. It has only the PATH that Overdeck gave the agent, so jq must come from there.
+ * its prompt. It has only the PATH that Overdeck gave the agent, so Node.js must come from there.
  */
 const FAKE_CLAUDE = `#!/bin/bash
 case "$1" in --version|-v) echo "2.1.358 (Claude Code)"; exit 0 ;; esac
 exec 2>>${CLAUDE_LOG}
-for tool in node git jq; do echo "tool $tool $(command -v "$tool") $("$tool" --version)" >> ${CLAUDE_LOG}; done
+for tool in node git; do echo "tool $tool $(command -v "$tool") $("$tool" --version)" >> ${CLAUDE_LOG}; done
 id=""
 while [ $# -gt 0 ]; do
   if [ "$1" = --session-id ]; then id="$2"; fi
   shift
 done
 input="{\\"session_id\\":\\"$id\\",\\"source\\":\\"startup\\",\\"cwd\\":\\"$PWD\\",\\"hook_event_name\\":\\"SessionStart\\"}"
-jq -r '.hooks.SessionStart[].hooks[].command' "$HOME/.claude/settings.json" | while IFS= read -r hook; do
+node -p 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).hooks.SessionStart.flatMap((group) => group.hooks.map((hook) => hook.command)).join("\\n")' "$HOME/.claude/settings.json" | while IFS= read -r hook; do
   echo "hook $hook" >> ${CLAUDE_LOG}
   printf '%s' "$input" | bash -c "$hook" > /dev/null
 done
@@ -132,7 +132,7 @@ console.log(`✓ created conversation ${conversation.name}`);
 await until('the text arrived in the conversation', () => (read(CLAUDE_LOG).split('\n').some((line) => line.startsWith('input ') && line.includes(TEXT)) ? true : undefined));
 
 const claudeLog = read(CLAUDE_LOG);
-for (const tool of ['node', 'git', 'jq']) {
+for (const tool of ['node', 'git']) {
   if (!new RegExp(`^tool ${tool} /\\S+ .*\\d`, 'm').test(claudeLog)) fail(`${tool} does not work in the shell of the agent`);
 }
 console.log(claudeLog.split('\n').filter((line) => /^(?:tool|input) /.test(line)).join('\n'));

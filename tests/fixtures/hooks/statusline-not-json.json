@@ -1,0 +1,10 @@
+{
+  "program": "statusline.cjs",
+  "stdin": "not json",
+  "expect": {
+    "exit": 0,
+    "stdout": "\n\u001b[2mctx\u001b[0m \u001b[32m0%\u001b[0m  \u001b[37m0\u001b[0m/\u001b[2m0\u001b[0m  \u001b[2mout\u001b[0m 0  \u001b[2mcost\u001b[0m \u001b[33m$0.0000\u001b[0m\n",
+    "requests": [],
+    "files": {}
+  }
+}
