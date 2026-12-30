@@ -3778,33 +3778,31 @@ open it.
 
 **Pipeline row verbs (PAN-5934, PAN-6067, PAN-8028).** The state of a row is the
 word of `issueStateWords`. A badge stands beside it only for a fact about the agent:
-AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT, UNREACHABLE, STUCK or PLAN
+AGENT IDLE, WORK STARTING, WORK STOPPED, NO AGENT or PLAN
 RELEASED. All other verbs say the state again and are not shown. The desktop
-`PipelineView` row verb comes from `lib/pipeline-state.ts`: `reviewPhaseVerb` for the Review lane
-and `agentPhaseVerb` for the Work and Plan lanes, both reading
+`PipelineView` row verb comes from `agentPhaseVerb` (`lib/pipeline-state.ts`), only in the
+Work and Plan lanes; Review and Ship rows have none. It reads
 `backendPanesById` through the contracts presence rule (`working`/`blocked` =
 running, `idle`/`done`/`unknown` = idle, `exited` = gone), plus the work agent
 records (`workAgentByIssue`, with a 5-minute launch grace for `starting`
 records), `Issue.planningComplete` and the `released` label. The lane still
 comes from the derived state alone; `src/lib/agents/liveness.ts` is
-server-only and the frontend never imports it. `reviewPhaseVerb` is null for a
-pull request that is approved at its head, and a second review (`isInReviewAgain`)
-is no `CHANGES REQUESTED` (PAN-7616). The Ship lane verb comes from
-`shipRowStatus` in `lib/pipeline-state.ts` instead (PAN-6349), for a row
+server-only and the frontend never imports it. What a Ship row is comes from
+`shipRowStatus` in `lib/pipeline-state.ts` (PAN-6349), for a row
 `getPipelineIssuePhase` actually places in `ship`: post-merge limbo
 membership → merged, derived `ready` → ready to merge, derived
 `closed` → closed, anything else → merged. The project tree's meta
 line (`featureRowMetaParts`) uses the same helper, so the two surfaces cannot
-disagree about a ship-lane row's status. A merged row has no verb. The words of every row, the hover card, the
+disagree about a ship-lane row's status. The words of every row, the hover card, the
 phone and the issue header come from `issueStateWords`
 (`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
 `mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
 `DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
 `closesByItself` is true. The Pipeline page's Blocked/No PR
 chips separately force an unmerged open-PR row into the ship group for
-display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`);
-`verbBadgeForPhase` detects that case before calling `shipRowStatus` and
-uses the review verb instead, so a still-open PR is never shown as merged.
+display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`).
+Its words still come from the state of the issue, so a still-open PR is never
+shown as merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
