@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T19:20:06.854Z",
+  "updated": "2026-12-30T19:21:11.942Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,6 +164,11 @@
     "test-env.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-run": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T19:21:11.941Z"
     }
   }
 }
