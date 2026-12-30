@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
 import { installCodingAgent, type CodingAgentInstallDeps } from '../coding-agent-install.js';
 import { isConnectionFailure } from '../network/failure.js';
 
@@ -61,10 +62,10 @@ describe('installCodingAgent', () => {
     const lines: string[] = [];
     const first = installCodingAgent('codex', () => undefined, { home, ensureNode, run }).catch(() => 'failed');
     const second = installCodingAgent('pi', (line) => lines.push(line), { home, ensureNode, run }).catch(() => 'failed');
-    await vi.waitFor(() => expect(ends).toHaveLength(1));
+    await eventually(() => expect(ends).toHaveLength(1));
     expect(lines).toEqual(['Waiting for another install to finish']);
     ends[0]!(1);
-    await vi.waitFor(() => expect(ends).toHaveLength(2));
+    await eventually(() => expect(ends).toHaveLength(2));
     ends[1]!(1);
     expect(await Promise.all([first, second])).toEqual(['failed', 'failed']);
   });
