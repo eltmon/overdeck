@@ -486,10 +486,8 @@ Run by the agent for an approved rollout, with `--message` naming the issue and 
 **Billing (PAN-4294).** Deploy `overdeck-connect` with the paid-plan support first: until the Creem values below are set nobody can buy, so an older connect Worker never sees the `anywhere` plan. Then:
 
 1. Apply `0004_billing.sql` (`npx wrangler d1 migrations apply overdeck-account --remote`) and deploy this Worker.
-2. In Creem **test mode**, create the six subscription products of "Billing" (prices as in its table) and one webhook with URL `https://account.overdeck.ai/webhooks/creem` for all checkout and subscription events. Note the product ids and the webhook signing secret.
-3. Point a test deployment at `https://test-api.creem.io` (`CREEM_API_BASE`), set `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET` with `npx wrangler secret put`, and set `CREEM_PRODUCTS` (and optionally `FOUNDING_ENDS_AT`) as vars.
-4. Buy each product with a Creem test card. Confirm the account page and `pan account status` show the plan, add and remove the relay, and open **Manage billing**: the portal link must open (if Creem answers 404, change `CREEM_PORTAL_PATH` in `src/billing/creem.ts` to `/v1/customer-portal` and redeploy).
-5. Repeat steps 2–4 in live mode with `CREEM_API_BASE=https://api.creem.io` and the live key, products and webhook secret.
+2. Go through the billing cases on the test deployment ("Test deployment" below). The live Worker never uses Creem's test mode: its accounts would get paid plans from test cards.
+3. Create the live products and the webhook with `scripts/anywhere/creem-setup.ts --mode live`, then set `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET` as secrets and `CREEM_PRODUCTS` (and optionally `FOUNDING_ENDS_AT`) as vars in `wrangler.jsonc`.
 
 A refund issued in the Creem dashboard does not end access by itself: also revoke the account on the admin screen or cancel the subscription in Creem.
 
@@ -529,6 +527,48 @@ Sign-up stays invite-only until the operator does all of the following:
 6. Update the user-facing pages that say sign-up or accounts are invite-only: `anywhere.mdx` (the intro, the plan table, "Availability" and the release notes near the end), `introduction.mdx`, `configuration/shared-sessions.mdx`, `configuration/remote-access.mdx` ("The relay plan"), `configuration/linked-machines.mdx`, and `cli/share.mdx` (`pan join` step 1).
 
 To close sign-up again, remove the var and deploy. Existing accounts keep their access: open-signup grants stay valid, and only new sign-ups return to the pending-attempt flow.
+
+## Test deployment
+
+`env.test` in `services/account/wrangler.jsonc` and `services/connect/wrangler.jsonc` describes a second pair of Workers for billing cases in Creem's test mode (PAN-8156). It shares no host, database, Durable Object or service with the live pair, and `tests/unit/services/account/test-environment.test.ts` checks that. **Every command here has `--env test`.** Without it Wrangler acts on the live Worker or the live database.
+
+What Cloudflare gets: one D1 database (`overdeck-account-test`), two Workers (`overdeck-account-test`, `overdeck-connect-test`), two hosts with their DNS records and certificates (`account-test.overdeck.ai`, `connect-test.overdeck.ai`) and one hourly cron. It fits the plan the live Workers already use, so it adds no new cost. It has no GitHub sign-in, no TURN key and no push or chat secret: the accounts are written by the check tool, and a relay request of a plan with the relay answers `turn_unavailable`.
+
+Create it in this order, with the operator's yes. The two Workers name each other, so the first upload of the account Worker has no `DIRECTORY` binding:
+
+```bash
+cd services/account
+npx wrangler d1 create overdeck-account-test                                 # put the id into env.test and commit it
+npx wrangler d1 migrations apply overdeck-account-test --env test --remote
+npx wrangler deploy --env test                                               # refused because of DIRECTORY? see below
+cd ../connect && npx wrangler deploy --env test
+cd ../account && npx wrangler deploy --env test
+```
+
+If Cloudflare refuses the first deploy because `overdeck-connect-test` does not exist, take `durable_objects` out of `env.test` of the account Worker, deploy, put it back without a commit in between, and go on with the connect Worker.
+
+Then switch billing on. The key is a Creem **test** key in a private file; it never stands in a command:
+
+```bash
+CREEM_API_KEY="$(cat <key file>)" npx tsx scripts/anywhere/creem-setup.ts --mode test --install-secret   # prints CREEM_PRODUCTS for env.test
+cd services/account
+npx wrangler secret put CREEM_API_KEY --env test < <key file>
+npx wrangler deploy --env test                                               # after CREEM_PRODUCTS stands in env.test vars
+```
+
+**The check tool.** `scripts/anywhere/billing-live-check.ts` refuses every host but the two test hosts and `test-api.creem.io`, or Workers on this computer. `--home` is a folder of its own; it holds the tokens in files with mode 0600, and one signed-in Overdeck home per buyer (`<home>/user-<n>`).
+
+| Command | What it does |
+| --- | --- |
+| `seed --users <n>` | Writes the admin and `n` buyers with a free account, two devices and a web session each. A second run adds only new buyers and renews the sessions |
+| `seed --founding <n>` | Makes exactly `n` seeded founding rows; `0` removes them |
+| `agree --user <n> --expect free\|tester\|anywhere\|anywhere_relay` | One line for each place that shows or applies the plan: the account page, `/v1/me`, `pan account status`, the machine limit, the relay, the inbox and the MCP host name. Exit 1 when one differs |
+| `replay --file <event.json> [--times <n>]` | Signs a stored event with the webhook secret, which it reads from Creem with `CREEM_API_KEY`, and sends it |
+| `shift --user <n> --days <d>` | Moves the paid time of one buyer into the past |
+
+To try it without a deployment, apply the migrations with `--local`, run `npx wrangler dev --env test --local` in both service folders on two ports with the four Creem values as `--var`, and pass `--account http://127.0.0.1:<port> --connect http://127.0.0.1:<port>`. `replay` then reads `CREEM_WEBHOOK_SECRET` from the environment.
+
+**Remove it** when the cases are done: `npx wrangler delete --env test` in `services/account`, then in `services/connect`, then `npx wrangler d1 delete overdeck-account-test`. Read the name in each question before you answer it. Delete the test webhook in Creem and revoke the test key.
 
 ## Client
 
