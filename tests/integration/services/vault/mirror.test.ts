@@ -42,7 +42,8 @@ async function twoMachines() {
   return { user, token, a: hostedMachine(worker, token, folder), b: hostedMachine(worker, token, folder) };
 }
 
-describe('the mirror', () => {
+// Two tests move thousands of refs, which takes seconds on a busy computer.
+describe('the mirror', { timeout: 60_000 }, () => {
   it('an idle sync of 2,000 refs sends two requests', async () => {
     const { a } = await twoMachines();
     const keys = deriveSubkeys(createVaultKey());

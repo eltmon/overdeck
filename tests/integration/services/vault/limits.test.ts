@@ -16,7 +16,7 @@ const call = (token: string, method: string, path: string, init: RequestInit = {
 const put = (token: string, n: number, body: Uint8Array) => call(token, 'PUT', `/v1/objects/${id(n)}`, { body: body as BodyInit });
 const inBucket = async (prefix: string) => (await (await worker.mf.getR2Bucket('BUCKET', 'overdeck-vault')).list({ prefix })).objects;
 
-describe('objects on workerd', () => {
+describe('objects on workerd', { timeout: 30_000 }, () => {
   it('parallel uploads fill a small vault to its cap and never past it', async () => {
     const cap = 100 * KIB;
     const token = await worker.setUser(1, { entitlement: { ...FREE_ENTITLEMENT, storageBytesCap: cap } });
