@@ -88,7 +88,7 @@ Options:
 Herdr setup is also skipped under `CI`, under Vitest, and when the terminal
 backend is explicitly tmux (`terminal.backend: tmux` in
 `~/.overdeck/config.yaml` or `OVERDECK_TERMINAL_BACKEND=tmux`). Without Herdr
-on a Herdr host, agent launches fail with an error naming `pan install` —
+on a Herdr host, agent launches fail and the CLI names `pan install` —
 there is no silent tmux fallback.
 
 #### Manual Installation
