@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8085",
   "created": "2026-12-30T16:41:19.811Z",
-  "updated": "2026-12-30T16:52:43.437Z",
+  "updated": "2026-12-30T16:52:48.304Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "server-looks-first.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:52:43.436Z"
+    },
+    "question-and-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8085",
+      "claimedAt": "2026-12-30T16:52:48.303Z"
     }
   }
 }
