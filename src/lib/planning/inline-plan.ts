@@ -42,7 +42,8 @@ export interface InlineFacts {
   swarmActive: boolean;
   deft: boolean;
   spansProjects: boolean;
-  operatorPush: boolean;
+  /** Why its push policy refuses the small path, or null. */
+  pushRefusal: string | null;
 }
 
 export type InlineDecision =
@@ -67,11 +68,28 @@ export function decideInlinePlanning(facts: InlineFacts): InlineDecision {
   if (facts.swarmActive) return no('its swarm is active');
   if (facts.deft) return no('it runs on the Deft pipeline');
   if (facts.spansProjects) return no('it spans registered projects');
-  if (facts.operatorPush) return no('its project sets push_policy: operator');
+  if (facts.pushRefusal) return no(facts.pushRefusal);
   if (facts.labels === null || facts.labels === 'not-read') return no('its labels could not be read');
   const critic = facts.labels.find((label) => isFlaggedByLabels([label]));
   if (critic) return no(`its label "${critic}" needs an independent plan critique`);
   return { use: true, reason: facts.requested ? '--plan inline' : 'backlog size XS' };
+}
+
+/**
+ * PAN-8059: a project that stays on this computer (`never`) takes the small path, because nothing waits
+ * for a push there. Any other refusal names the value as the file has it, a typo included.
+ */
+async function pushRefusalOf(issueId: string): Promise<string | null> {
+  const [{ issuePushPolicy }, { issueStaysLocal }, { issueProjectConfig }] = await Promise.all([
+    import('../projects/push-policy.js'),
+    import('../projects/stays-local.js'),
+    import('../issue-project-path.js'),
+  ]);
+  if (issuePushPolicy(issueId) === 'agent' || issueStaysLocal(issueId)) return null;
+  let value: unknown;
+  try { value = issueProjectConfig(issueId)?.push_policy; } catch { /* projects.yaml cannot be read */ }
+  if (value === undefined || value === null || value === 'agent') return 'its push policy could not be read';
+  return `its project sets push_policy: ${typeof value === 'string' ? value : JSON.stringify(value)}`;
 }
 
 /**
@@ -88,7 +106,7 @@ export async function gatherInlineFacts(input: {
   const { issueId, projectRoot, explicit, remote, swarmActive } = input;
   const facts: InlineFacts = {
     requested: explicit, size: null, backlogPlanning: null, labels: 'not-read',
-    remote, swarmActive, deft: false, spansProjects: false, operatorPush: false,
+    remote, swarmActive, deft: false, spansProjects: false, pushRefusal: null,
   };
   try {
     const { readSequenceCached, sequencePathFor } = await import('../backlog/pickup-input.js');
@@ -98,15 +116,14 @@ export async function gatherInlineFacts(input: {
   } catch { /* no readable backlog: no size */ }
   if (!explicit && automaticMiss(facts)) return facts;
 
-  const [{ defaultGetIssueLabels }, { isDeftPipelineIssue }, { hasRegisteredMembers }, { issuePushPolicy }] = await Promise.all([
+  const [{ defaultGetIssueLabels }, { isDeftPipelineIssue }, { hasRegisteredMembers }] = await Promise.all([
     import('../cloister/auto-merge-eligibility.js'),
     import('../deft/issue-pipeline.js'),
     import('../workspace-manager/issue-members.js'),
-    import('../projects/push-policy.js'),
   ]);
   facts.deft = await isDeftPipelineIssue(issueId);
   try { facts.spansProjects = hasRegisteredMembers(issueId); } catch { facts.spansProjects = true; }
-  facts.operatorPush = issuePushPolicy(issueId) === 'operator';
+  facts.pushRefusal = await pushRefusalOf(issueId);
   facts.labels = await defaultGetIssueLabels(issueId).catch(() => null);
   return facts;
 }
