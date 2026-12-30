@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8105",
   "created": "2026-12-30T15:52:13.412Z",
-  "updated": "2026-12-30T16:10:59.544Z",
+  "updated": "2026-12-30T16:11:00.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "compare.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:10:59.544Z"
+    },
+    "report": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8105",
+      "claimedAt": "2026-12-30T16:11:00.444Z"
     }
   }
 }
