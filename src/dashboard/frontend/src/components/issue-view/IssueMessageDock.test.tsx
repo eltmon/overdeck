@@ -19,6 +19,7 @@ import { useNewConversationDefaults } from '../frame/deck/newConversationDefault
 import { resolveIssueTab } from '../issue-detail/issueTabs';
 import type { IssueConversation } from '../issue-detail/useIssueConversations';
 import { IssueMessageDock } from './IssueMessageDock';
+import { shownSession } from './shownSession';
 
 const AT = '2026-12-29T10:00:00.000Z';
 const AGENT: SessionAgent = { id: 'agent-pan-1', issueId: 'PAN-1', role: 'work', status: 'running', startedAt: AT, model: 'claude-opus-5', harness: 'claude-code', workspace: '/repo/workspaces/feature-pan-1' };
@@ -74,7 +75,7 @@ function renderDock({ tab: first = 'overview', agents = [], conversations = [], 
     return (
       <>
         {['overview', 'tasks', 'conversation'].map((id) => <button key={id} onClick={() => setTab(id)}>{`tab ${id}`}</button>)}
-        <IssueMessageDock issueId="PAN-1" entry={at.entry} view={at.view} agents={agents} conversations={conversations} selectedId={selectedId} listsLoaded={listsLoaded} projectKey={projectKey} onOpenConversation={onOpenConversation} />
+        <IssueMessageDock issueId="PAN-1" entry={at.entry} view={at.view} session={shownSession(agents, conversations, selectedId)} listsLoaded={listsLoaded} projectKey={projectKey} onOpenConversation={onOpenConversation} />
       </>
     );
   }

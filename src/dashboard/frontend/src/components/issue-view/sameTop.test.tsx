@@ -148,7 +148,7 @@ afterEach(() => {
 
 describe('the message box of an issue', () => {
   const SESSION_TABS = new Set(['conversation', 'terminal']);
-  const TAB_VALUES = ['overview', 'conversation', 'terminal', 'tasks', 'plan', 'changes', 'activity', 'discussion', 'skills'];
+  const TAB_VALUES = ['overview', 'conversation', 'short', 'terminal', 'tasks', 'plan', 'changes', 'activity', 'discussion', 'skills'];
 
   it.each(['drawer', 'page'] as const)('is there once on every tab of the %s', async (view) => {
     setScene({ state: 'working', agents: [agent()], button: null });

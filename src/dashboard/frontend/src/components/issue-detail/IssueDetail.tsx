@@ -47,7 +47,8 @@ import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { IssueMessageDock } from '../issue-view/IssueMessageDock';
-import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
+import { shownSession } from '../issue-view/shownSession';
+import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue, type SessionView } from './issueTabs';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
 import { useSharedProjects } from '../team-social/teamSocialApi';
@@ -258,8 +259,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   );
 
   const sessionPane = (
-    view: 'conversation' | 'terminal',
-    onChangeView?: (view: 'conversation' | 'terminal') => void,
+    view: SessionView,
+    onChangeView?: (view: SessionView) => void,
     drawerLayout = false,
   ) => (
     // The wrapper must be a constrained flex column (min-h-0 + flex-1): as a
@@ -282,6 +283,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     /></div></div>
   );
   const conversationPane = sessionPane('conversation');
+  const session = shownSession(sessionAgents, conversations, effectiveAgentId);
 
   const resolved = resolveIssueTab(tab);
   const entry = resolved?.entry ?? null;
@@ -334,7 +336,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
               <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
-              {sessionPane(resolved?.view === 'terminal' ? 'terminal' : 'conversation', onSelectTab, true)}
+              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', onSelectTab, true)}
             </div>
           )
           : entry === 'tasks' ? (
@@ -380,6 +382,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               issueId={issueId}
               agents={agents}
               onOpenAgentConversation={openAgentConversation}
+              session={session}
+              listsLoaded={listsLoaded}
               onOpenTab={onSelectTab}
               skillsAvailable={!skillsUnavailable}
               skillsCount={skillsCount}
@@ -391,9 +395,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         issueId={issueId}
         entry={entry}
         view={resolved?.view ?? null}
-        agents={sessionAgents}
-        conversations={conversations}
-        selectedId={effectiveAgentId}
+        session={session}
         listsLoaded={listsLoaded}
         projectKey={teamProject}
         onOpenConversation={openAgentConversation}

@@ -14,12 +14,12 @@ export function useSessionMessages(conversation: Conversation, agentId?: string)
   const queryClient = useQueryClient();
   const queryKey = conversationMessagesQueryKey(conversation.name);
   const queryFn = buildMessagesQueryFn(queryClient, queryKey, conversation.name, agentId);
-  const { data } = useQuery({
+  const { data, isError } = useQuery({
     queryKey,
     queryFn,
     enabled: !streamEnabled,
     refetchInterval: !streamEnabled && conversation.sessionAlive ? 2000 : false,
   });
   const source: TranscriptSource = { queryClient, queryKey, queryFn };
-  return { data, source };
+  return { data, source, failed: isError };
 }

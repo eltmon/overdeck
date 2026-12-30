@@ -27,6 +27,11 @@ vi.mock('../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
   dashboardMutationJsonHeaders: wsTransportMock.dashboardMutationJsonHeaders,
 }));
+// The live stream needs a server; these tests read the messages over HTTP.
+vi.mock('../chat/useConversationMessagesStream', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../chat/useConversationMessagesStream')>()),
+  useConversationMessagesStream: () => ({ enabled: false, receivedFirstPayload: false }),
+}));
 vi.mock('../issue-view/VerificationGates', () => ({ VerificationGates: () => <div data-testid="mock-gates" /> }));
 vi.mock('../issue-view/ActiveAgentPanel', () => ({ ActiveAgentPanel: () => <div data-testid="mock-active-agent" /> }));
 vi.mock('../backlog/PickupGateControls', () => ({ PickupGateControls: () => <div data-testid="mock-pickup" /> }));
@@ -71,6 +76,7 @@ vi.mock('../issue-view/StackDrawer', () => ({
 import type { Agent } from '../../types';
 import { useDashboardStore } from '../../lib/store';
 import { resetDrawerIssueSubscriptionForTest } from '../drawer/useDrawerData';
+import { shownSession } from '../issue-view/shownSession';
 import { IssueDrawerDetails, type IssueDrawerDetailsProps } from './IssueDrawerDetails';
 
 function agent(overrides: Partial<Agent> & { id: string }): Agent {
@@ -101,6 +107,8 @@ function renderDetails(props: Partial<IssueDrawerDetailsProps> = {}) {
         agents={[]}
         onOpenAgentConversation={onOpenAgentConversation}
         onOpenTab={onOpenTab}
+        session={null}
+        listsLoaded
         skillsAvailable
         skillsCount={null}
         {...props}
@@ -119,6 +127,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
   resetDrawerIssueSubscriptionForTest();
   useDashboardStore.setState({
@@ -163,6 +172,50 @@ describe('IssueDrawerDetails', () => {
     expect(within(time).getByTestId('issue-times-summary')).toHaveTextContent('Worked on for 1h 0m, 0% of it waiting. Longest: built, 50m.');
     expect(within(time).getByRole('img')).toBeInTheDocument();
     expect(within(time).getByRole('row', { name: /^Reviewed \(now\) 10m/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['planned', { plan: 'written' }],
+    ['closed', {}],
+  ])('starts with the text of the issue, also when it is %s (PAN-8026)', async (state, derived) => {
+    useDashboardStore.setState({
+      issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'One', description: 'The login page forgets the user.', status: 'Todo', labels: [] }],
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state, ...derived } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const text = screen.getByTestId('drawer-details-issue-text');
+    expect(within(text).getByRole('heading', { name: 'The issue' })).toBeInTheDocument();
+    expect(await within(text).findByText('The login page forgets the user.')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent).slice(0, 3)).toEqual(['The issue', 'Latest', 'Time']);
+  });
+
+  describe('Latest (PAN-8026)', () => {
+    const say = (n: number) => ({ id: `a${n}`, role: 'assistant', text: `Step ${n} is done.`, createdAt: `2026-05-21T23:0${n}:00.000Z` });
+    const session = shownSession([agent({ id: 'agent-pan-1', role: 'work' })], [], 'agent-pan-1');
+    const latest = () => within(screen.getByTestId('drawer-details-latest'));
+
+    it('shows the five newest entries of the shown session, newest first, and opens the whole story', async () => {
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+        String(input).startsWith('/api/agents/agent-pan-1/conversation')
+          ? Response.json({ messages: [1, 2, 3, 4, 5, 6, 7].map(say), workLog: [], streaming: false })
+          : Response.json({}))));
+      useDashboardStore.setState({ agentsById: { 'agent-pan-1': agent({ id: 'agent-pan-1', role: 'work', startedAt: '2026-05-21T23:00:00.000Z' }) } } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+      const { onOpenTab } = renderDetails({ session });
+      await latest().findByText('Step 7 is done.');
+      expect(latest().getAllByText(/^Step/).map((row) => row.textContent)).toEqual([7, 6, 5, 4, 3].map((n) => `Step ${n} is done.`));
+      expect(latest().getByText(/^started .* ago$/)).toBeInTheDocument();
+      fireEvent.click(latest().getByRole('button', { name: 'The whole story' }));
+      expect(onOpenTab).toHaveBeenCalledWith('short');
+    });
+
+    it('says so when nothing has happened, and only once the sessions are known', () => {
+      const { unmount } = renderDetails();
+      expect(latest().getByText('Nothing has happened yet. What the agents do shows up here.')).toBeInTheDocument();
+      expect(latest().queryByRole('button', { name: 'The whole story' })).not.toBeInTheDocument();
+      unmount();
+      renderDetails({ listsLoaded: false });
+      expect(latest().queryByText(/Nothing has happened/)).not.toBeInTheDocument();
+    });
   });
 
   it('renders the six pipeline rows in order', () => {

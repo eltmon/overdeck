@@ -12,7 +12,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SendHorizontal } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 
-import { agentDisplayName, agentToConversation, type SessionAgent } from '../../lib/agentConversation';
 import { useComposerStore } from '../../lib/composerStore';
 import { forgetFirstMessageDraft } from '../../lib/firstMessageDraft';
 import { inputTargetNotice } from '../../lib/subagentRouting';
@@ -38,36 +37,20 @@ import { useNewConversationDefaults } from '../frame/deck/newConversationDefault
 import { postNewConversation } from '../frame/deck/postNewConversation';
 import { NewConversationControl } from '../frame/NewConversationButton';
 import type { IssueTabEntryId, IssueTabView } from '../issue-detail/issueTabs';
-import { issueConversationName, type IssueConversation } from '../issue-detail/useIssueConversations';
 import { dockMode } from './dockMode';
-
-interface ShownSession {
-  name: string;
-  conversation: Conversation;
-  /** Set for an agent of the issue: its messages go through the agent routes. */
-  agentId?: string;
-}
+import type { ShownSession } from './shownSession';
 
 /** A new conversation takes a message as soon as its session is up. */
 function isStarting(conversation: Conversation): boolean {
   return !conversation.sessionAlive && !conversation.endedAt && !conversation.spawnError && isWithinSpawnWindow(conversation.createdAt);
 }
 
-function shownSession(agents: readonly SessionAgent[], conversations: readonly IssueConversation[], id: string | null): ShownSession | null {
-  const agent = agents.find((candidate) => candidate.id === id);
-  if (agent) return { name: agentDisplayName(agent), conversation: agentToConversation(agent), agentId: agent.id };
-  const conversation = conversations.find((candidate) => candidate.name === id);
-  return conversation ? { name: issueConversationName(conversation), conversation } : null;
-}
-
 export interface IssueMessageDockProps {
   issueId: string;
   entry: IssueTabEntryId | null;
   view: IssueTabView | null;
-  agents: readonly SessionAgent[];
-  conversations: readonly IssueConversation[];
   /** The session the Conversation tab shows. */
-  selectedId: string | null;
+  session: ShownSession | null;
   /** False until the issue's sessions are known: until then "no agent works on it" would be a guess. */
   listsLoaded: boolean;
   projectKey: string | null;
@@ -75,8 +58,7 @@ export interface IssueMessageDockProps {
   onOpenConversation: (id: string) => void;
 }
 
-export function IssueMessageDock({ issueId, entry, view, agents, conversations, selectedId, listsLoaded, projectKey, onOpenConversation }: IssueMessageDockProps) {
-  const session = shownSession(agents, conversations, selectedId);
+export function IssueMessageDock({ issueId, entry, view, session, listsLoaded, projectKey, onOpenConversation }: IssueMessageDockProps) {
   const mode = dockMode(entry, view, session && {
     live: session.conversation.sessionAlive || isStarting(session.conversation),
     elsewhere: session.conversation.origin === 'linked',

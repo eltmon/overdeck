@@ -32,6 +32,11 @@ describe('dockMode', () => {
     expect(modeOn('overview', { live: false, elsewhere: true })).toBe('elsewhere');
   });
 
+  it('Short has the message box, because it is only read', () => {
+    expect(modeOn('short', LIVE)).toBe('session');
+    expect(modeOn('short', ENDED)).toBe('first');
+  });
+
   it('an unknown tab still has a message box', () => {
     expect(dockMode(null, null, LIVE)).toBe('session');
   });
