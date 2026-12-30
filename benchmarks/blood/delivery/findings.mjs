@@ -86,7 +86,7 @@ export function judge(rule, trace, outcome, health) {
   if (waiting.length > 0) return verdict('inconclusive', `incomplete: caller ${waiting.join(' and ')} has no result yet`, sameOutcome);
   if (rule === 'no-recovery' && row.recovers === null) return verdict('inconclusive', 'incomplete: nobody tried to recover the key', sameOutcome);
   if (!health?.ok) return verdict('inconclusive', 'harness-drift: the harness did not prove itself in this replay', sameOutcome);
-  return verdict('no-longer-reproduced', 'the whole schedule ran and the rule held', sameOutcome);
+  return verdict('no-longer-reproduced', 'the whole schedule ran and did not break the rule', sameOutcome);
 }
 
 /** Why a scenario row is not what its scenario expects; the same checks as the replay test. */
@@ -245,7 +245,7 @@ export function compareFindings(fresh, archive, health) {
       const known = archive.get(key);
       const entry = finding({ id: known?.id ?? findingId(rule, key), rule, trace, outcome, health, coverage: 'explored' });
       if (!known && entry.verdict === 'still-present') entry.verdict = 'added';
-      if (!known && entry.verdict === 'no-longer-reproduced') Object.assign(entry, { verdict: 'model-only', reason: 'the model breaks the rule, but it held in the real code over the whole schedule' });
+      if (!known && entry.verdict === 'no-longer-reproduced') Object.assign(entry, { verdict: 'model-only', reason: 'the model breaks the rule; the real code ran the whole schedule and did not' });
       found.set(key, entry);
     }
   }

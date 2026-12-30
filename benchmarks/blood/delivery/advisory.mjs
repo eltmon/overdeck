@@ -2,20 +2,27 @@
  * PAN-8104: the advisory check of keyed tmux delivery.
  *
  *   node scripts/gate-admitted.mjs chain:blood-delivery -- \
- *     node --import tsx benchmarks/blood/delivery/advisory.mjs MODE [--out DIR] [--toolchain ARCHIVE]
+ *     node --import tsx benchmarks/blood/delivery/advisory.mjs MODE [--out DIR] [--toolchain ARCHIVE] [--from FILE] [--id ID]
  *
+ * `cases` replays the 11 archived cases, `explore` runs the Blood model again,
+ * `report` joins both results and `replay` runs the traces of a report by hand.
  * A mode exits 0 whenever it wrote its result file, also when rules are broken:
  * read the file, not the exit code. It never writes into the repository.
  */
-import { mkdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { appendFile, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { promisify } from 'node:util';
 
+import { annotations, buildReport, renderMarkdown } from './advisory-report.mjs';
 import { buildModel, conclusion, exploreAll, plannedRuns, PROFILES, toTrace } from './explore.mjs';
 import { archivedFindings, compareFindings, EVIDENCE_SHA256, finding, healthOf, minimalCases, removableSteps, replayJobs } from './findings.mjs';
 import { CONTROLS, gatherEvidence, predictionHolds, shorterTraces, showsRule } from './mutations.mjs';
-import { createScratch, PILOT_DIR, readEvidence, readJson, REPO_ROOT, sha256 } from './run.mjs';
+import { createScratch, PILOT_DIR, readEvidence, readJson, REPO_ROOT, sha256, SUBJECT_FILES } from './run.mjs';
+
+const exec = promisify(execFile);
 
 export const SCHEMA = 'overdeck.blood-delivery.advisory/1';
 
@@ -24,13 +31,26 @@ export class UsageError extends Error {}
 
 const MODES = {};
 
+const HARNESS_FILES = [
+  ...['advisory.mjs', 'findings.mjs', 'explore.mjs', 'fake-tmux.ts', 'mutations.mjs', 'run.mjs', 'scenarios.mjs'].map((name) => `benchmarks/blood/delivery/${name}`),
+  'tests/bench/blood-delivery-replay.slow.test.ts',
+];
+
+/** Hashes of the delivery code, the harness and the model. They tie a result to the files that made it. */
+async function hashSources() {
+  const hashes = async (files) => Object.fromEntries(await Promise.all(files.map(async (file) => [file, sha256(await readFile(join(REPO_ROOT, file)))])));
+  const model = (await readdir(join(PILOT_DIR, 'native'))).sort().map((name) => `benchmarks/blood/delivery/native/${name}`);
+  const sources = { subjects: await hashes(SUBJECT_FILES), harness: await hashes(HARNESS_FILES), model: await hashes(model) };
+  return { sources, sourcesHash: sha256(JSON.stringify(sources)) };
+}
+
 /**
  * The result file of one mode. It exists from the first moment and says
  * "inconclusive" with the phase it is in, so a killed run leaves a true file.
  */
 export async function openResult(out, mode) {
   const file = join(out, `${mode}.json`);
-  const result = { schema: SCHEMA, mode, status: 'inconclusive', phase: 'start', problems: [], findings: [] };
+  const result = { schema: SCHEMA, mode, status: 'inconclusive', phase: 'start', problems: [], findings: [], sourcesHash: (await hashSources()).sourcesHash };
   const write = async () => {
     await writeFile(`${file}.new`, `${JSON.stringify(result, null, 1)}\n`);
     await rename(`${file}.new`, file);
@@ -226,6 +246,50 @@ export async function explore(run, { toolchain }, scratch, steps = { buildModel,
 
 MODES.explore = { options: ['out', 'toolchain'], gated: true, run: explore };
 
+/** Replay the traces of a report again, one with `--id`, and give each its verdict. */
+MODES.replay = {
+  options: ['out', 'from', 'id'],
+  gated: true,
+  async run(run, { from, id }, scratch) {
+    if (!from) throw new UsageError('replay needs --from with the path of a report.json.');
+    const report = await readFile(from, 'utf8').then(JSON.parse).catch((error) => { throw new UsageError(`--from cannot be read: ${error.message}`); });
+    const wanted = [...(report.cases ?? []), ...(report.findings ?? [])].filter((entry) => id === undefined || entry.id === id);
+    if (wanted.length === 0) throw new UsageError(id === undefined ? 'The report holds no trace.' : `The report holds no trace for ${id}.`);
+    await run.phase('replay');
+    const lines = await openArchive(run);
+    // Ids of this replay: two findings of one report may come from different traces with the same id.
+    const jobs = wanted.map(({ trace }, index) => ({ trace: { ...trace, id: `replay-${index + 1}` }, defect: 'none' }));
+    const { outcomes, health } = await replayChecked(run, scratch, jobs, archivedControls(lines));
+    run.result.health = health;
+    const { findings } = compareFindings(wanted.map(({ rule }, index) => ({ rule, trace: jobs[index].trace, outcome: outcomes[index] })), archivedFindings(lines), health);
+    const keys = new Set(wanted.map((entry) => entry.key));
+    run.result.findings = findings.filter((entry) => keys.has(entry.key));
+  },
+};
+
+/** Join both results. Runs without admission, a scratch directory or the other modes. */
+async function report(out, env = process.env) {
+  const read = (name) => readFile(join(out, `${name}.json`), 'utf8').then(JSON.parse).then((file) => (file.schema === SCHEMA && file.mode === name ? file : null)).catch(() => null);
+  const { sources, sourcesHash } = await hashSources();
+  const pilot = await readJson('results.json');
+  const built = buildReport({
+    cases: await read('cases'), explore: await read('explore'),
+    context: {
+      commit: await exec('git', ['rev-parse', 'HEAD'], { cwd: REPO_ROOT }).then(({ stdout }) => stdout.trim(), () => 'unknown'),
+      pullRequestHead: env.PR_HEAD_SHA || null, event: env.GITHUB_EVENT_NAME || 'local', sources,
+      subjectsChangedSincePilot: SUBJECT_FILES.filter((file) => sources.subjects[file] !== pilot.run.sources[file]),
+      steps: env.STEPS, sourcesHash, pilotRuns: pilot.runs,
+    },
+    places: [[REPO_ROOT, '<repo>'], [overdeckHome(), '<overdeck-home>'], [homedir(), '<home>'], [env.RUNNER_TEMP, '<runner-temp>']],
+  });
+  await writeFile(join(out, 'report.json'), `${JSON.stringify(built)}\n`);
+  const markdown = renderMarkdown(built);
+  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, markdown);
+  process.stdout.write(markdown);
+  if (env.GITHUB_ACTIONS) process.stdout.write(`${annotations(built).join('\n')}\n`);
+}
+MODES.report = { options: ['out'], gated: false };
+
 const overdeckHome = () => process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
 const isInside = (folder, path) => { const way = relative(folder, path); return way === '' || (way !== '..' && !way.startsWith(`..${sep}`) && !isAbsolute(way)); };
 
@@ -262,19 +326,24 @@ async function main() {
   const { gated, run: work } = MODES[mode];
   if (gated && !admitted(process.env)) throw new UsageError(`Not admitted. Run this mode through: node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx benchmarks/blood/delivery/advisory.mjs ${mode}`);
   const out = await openOut(options.out);
+  if (mode === 'report') return report(out);
+  const started = performance.now();
   const run = await openResult(out, mode);
   let scratch = null;
   try {
     scratch = await createScratch();
     await work(run, options, scratch);
   } catch (error) {
+    if (error instanceof UsageError) throw error;
     run.problem('setup', `in the phase ${run.result.phase}: ${error.message}`);
   } finally {
     if (scratch) await rm(scratch, { recursive: true, force: true }).catch(() => {});
   }
+  run.result.durations = { ...run.result.durations, totalMs: Math.round(performance.now() - started) };
   await run.finish();
   const { status, problems, findings } = run.result;
   process.stdout.write(`${JSON.stringify({ file: join(out, `${mode}.json`), status, verdicts: tally(findings.map((entry) => entry.verdict)), problems }, null, 2)}\n`);
+  return undefined;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

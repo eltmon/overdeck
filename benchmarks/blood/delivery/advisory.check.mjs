@@ -1,6 +1,6 @@
 /**
  * PAN-8104: checks of the advisory check itself. The rows are synthetic, except
- * in the last two tests: one kills a real run, and one compares the `cases` mode with the per-case tests.
+ * in the last tests, which kill a real run, replay a real finding, and compare the `cases` mode with the per-case tests.
  *
  *   node scripts/gate-admitted.mjs chain:blood-delivery -- node --import tsx --test benchmarks/blood/delivery/advisory.check.mjs
  */
@@ -13,6 +13,7 @@ import { after, test } from 'node:test';
 import { promisify } from 'node:util';
 
 import { admitted, changedEvidence, explore, openOut, openResult, parseArgs, UsageError } from './advisory.mjs';
+import { annotations, buildReport, escapeAnnotation, NOTICE, renderMarkdown, sanitize } from './advisory-report.mjs';
 import { buildModel } from './explore.mjs';
 import { ROWS_MARK } from './fake-tmux.ts';
 import { healthOf, judge, MAX_RETRIES, MINIMAL_IDS, minimalCases, replayJobs, traceKey } from './findings.mjs';
@@ -364,6 +365,124 @@ test('a wrong toolchain archive is refused before anything is unpacked', async (
   await mkdir(join(temp, 'build'));
   await assert.rejects(buildModel(join(temp, 'wrong.tar.gz'), join(temp, 'build')), /Native comparison blocked/);
   await assert.rejects(readFile(join(temp, 'build', '.nobackup')), { code: 'ENOENT' });
+});
+
+// --- The report. ---
+
+const PLACES = [['/repo', '<repo>'], ['/home/someone', '<home>'], ['/home/someone/.overdeck', '<overdeck-home>'], ['/runner/temp', '<runner-temp>']];
+const CONTEXT = { commit: 'c0ffee', pullRequestHead: 'beef', event: 'pull_request', sources: { subjects: { 'src/lib/tmux-dedup.ts': 'aa' } }, subjectsChangedSincePilot: [], sourcesHash: 'same', pilotRuns: recorded.runs };
+const caseFile = {
+  phase: 'done', problems: [], sourcesHash: 'same', durations: { totalMs: 900 }, health: { controls: CONTROLS.map(({ mutant, rule }) => ({ mutant, rule, faulty: true, healthy: false })) },
+  findings: minimalCases(lines, summary).map(({ rule, trace: own, observed }) => ({ id: own.id, rule, key: traceKey(rule, own), verdict: 'still-present', reason: 'r', sameOutcome: true, coverage: 'archived', trace: own, observed })),
+};
+const exploreFile = { ...await explored(), sourcesHash: 'same', durations: { totalMs: 30_000 }, toolchain: { version: 'blood 0.0.26', clang: 'clang 18', archiveSha256: 'ff' } };
+/** A schedule that the archive does not hold and that breaks its rule for real: a known one with one more step. */
+const newFailure = (() => {
+  const known = witness('stray-enter-143');
+  const own = { ...known.trace, id: 'stray-enter-9', actions: [...known.trace.actions, { seq: known.trace.actions.length + 1, actor: 'env', op: 'menu-open' }] };
+  const key = traceKey('stray-enter', own);
+  return { id: `stray-enter-${key.slice(0, 8)}`, rule: 'stray-enter', key, verdict: 'added', reason: 'the rule broke', sameOutcome: true, coverage: 'explored', trace: own, observed: known.observed };
+})();
+const reportOf = (change = {}) => buildReport({ cases: caseFile, explore: exploreFile, places: PLACES, ...change, context: { ...CONTEXT, ...change.context } });
+const withFindings = (...findings) => ({ ...exploreFile, findings: [...findings, ...exploreFile.findings] });
+
+test('a new failure is shown with its schedule, its real outcome and a command to replay it', () => {
+  const report = reportOf({ explore: withFindings(newFailure) });
+  const text = renderMarkdown(report);
+  assert.deepEqual([report.status, report.findings.map((finding) => finding.id)], ['complete', [newFailure.id]]);
+  assert.match(report.result, /^1 new failure; 11 of the 11/);
+  for (const part of [`### \`${newFailure.id}\``, 'Rule: `stray-enter`', 'Faults: menu-open, operator-type', '1. A read-poison', '24. env menu-open', 'B sends Enter to pane 1 and submits text of the operator', 'End state: `pending=', `replay --from report.json --id ${newFailure.id}`]) assert.ok(text.includes(part), part);
+
+  const many = Array.from({ length: 12 }, (_, index) => ({ ...newFailure, id: `new-${index}`, key: `k${index}` }));
+  const long = reportOf({ explore: withFindings(...many) });
+  assert.deepEqual([renderMarkdown(long).match(/^### /gm).length, renderMarkdown(long).includes('2 more in the artifact.')], [10, true]);
+  assert.equal(annotations(long).filter((line) => line.startsWith('::warning')).length, 10);
+});
+
+test('the report names what was tested, counts verdicts and keeps the pilot apart', () => {
+  const report = reportOf();
+  const text = renderMarkdown(report);
+  assert.deepEqual([report.status, report.problems, report.tested.commit, report.tested.pullRequestHead, report.toolchain.version], ['complete', [], 'c0ffee', 'beef', 'blood 0.0.26']);
+  assert.deepEqual([report.cases.length, report.walks.length, report.findings.length, report.capped.length], [11, 77, 0, 10]);
+  assert.ok(report.cases.every((entry) => entry.trace.actions.length > 0));
+  assert.deepEqual([report.verdicts['stray-enter']['still-present'] > 0, report.maxWalkRssBytes > 0, report.durationsMs.explore.totalMs], [true, true, 30_000]);
+  assert.ok(Buffer.byteLength(JSON.stringify(report)) < 512 * 1024);
+  assert.match(text, /\| --- \|\n\| `stray-enter-143`/);
+  const [current, history] = text.split('## Pilot, for context only');
+  assert.match(history, /30 without violation, 37 violated, 10 capped/);
+  assert.doesNotMatch(current, /30 without|37 violated|10 capped/);
+  assert.deepEqual(annotations(report).map((line) => line.split(' ')[0]), ['::notice']);
+});
+
+test('every report starts with the notice and claims no safety', () => {
+  const failed = { ...exploreFile, phase: 'explore', problems: [{ kind: 'setup', detail: 'x' }], findings: [], walks: undefined, capped: undefined, controls: undefined, conformance: undefined, toolchain: undefined };
+  const reports = [reportOf(), reportOf({ cases: null }), reportOf({ explore: null }), reportOf({ cases: null, explore: null }), reportOf({ explore: failed })];
+  for (const report of reports) {
+    const text = renderMarkdown(report);
+    assert.equal(report.notice, NOTICE);
+    assert.ok(text.startsWith(NOTICE));
+    assert.ok(text.includes('This does not show exactly-once delivery.'));
+    assert.doesNotMatch(JSON.stringify(report).replaceAll(NOTICE, '') + text.replaceAll(NOTICE, ''), /\bholds?\b|is safe|delivers exactly once/);
+  }
+  for (const part of [/not a safety verdict/, /may hold a merge while it runs/, /cancelled on the current head/, /finding never holds one/]) assert.match(NOTICE, part);
+});
+
+test('a missing, stopped, stale or unsure part and a failed step make the report inconclusive, and the rest is shown', () => {
+  const unsure = { ...caseFile, findings: caseFile.findings.map((finding, index) => (index === 0 ? { ...finding, verdict: 'inconclusive', reason: 'unmet-precondition: x' } : finding)) };
+  const steps = JSON.stringify({ build: { outcome: 'failure', conclusion: 'success' }, cases: { outcome: 'success', conclusion: 'success' }, cache: { outcome: 'skipped' } });
+  const cases = {
+    'not-run': { explore: null },
+    stopped: { explore: { ...exploreFile, phase: 'replay' } },
+    'stale-result': { explore: { ...exploreFile, sourcesHash: 'other' } },
+    'inconclusive-finding': { cases: unsure },
+    'walk-timeout': { explore: { ...exploreFile, problems: [{ kind: 'walk-timeout', detail: 'races/stray-enter' }] } },
+    setup: { context: { steps } },
+  };
+  for (const [kind, change] of Object.entries(cases)) {
+    const report = reportOf(change);
+    const text = renderMarkdown(report);
+    assert.deepEqual([report.status, report.problems.map((problem) => problem.kind)], ['inconclusive', [kind]], kind);
+    assert.ok(report.result.startsWith(`Inconclusive (${kind})`), report.result);
+    assert.ok(text.includes('`stray-enter-143`'), kind);
+    assert.equal(annotations(report).filter((line) => line.startsWith('::warning')).length, 2, kind);
+  }
+  assert.match(reportOf(cases.setup).problems[0].detail, /step build failed/);
+  assert.equal(reportOf({ context: { steps: 'broken' } }).status, 'inconclusive');
+  assert.equal(reportOf({ cases: null, explore: null }).problems.length, 2);
+});
+
+test('paths of the machine and line breaks reach no output', () => {
+  const detail = `Error at /repo/src/a.ts\r\n in /home/someone/.overdeck/tmp/blood-delivery/run-aB3xYz/traces.json, /home/someone/x and /runner/temp/y 100%\n${'long '.repeat(200)}`;
+  const report = reportOf({ explore: { ...exploreFile, problems: [{ kind: 'setup', detail }] } });
+  const lines_ = annotations(report);
+  for (const text of [report.problems[0].detail, renderMarkdown(report), JSON.stringify(report), ...lines_]) assert.doesNotMatch(text, /\/repo|\/home|\/runner|run-aB3xYz|\r/);
+  assert.match(report.problems[0].detail, /^Error at <repo>\/src\/a\.ts in <scratch>\/traces\.json, <home>\/x and <runner-temp>\/y 100% long/);
+  assert.equal(report.problems[0].detail.length, 300);
+  assert.ok(lines_.every((line) => !line.includes('\n') && line.split('::').slice(2).join('::').length <= 300));
+  assert.equal(escapeAnnotation('100% a\nb'), '100%25 a b');
+  assert.ok(escapeAnnotation('%'.repeat(400)).length <= 300);
+  assert.match(escapeAnnotation('%'.repeat(400)), /^(%25)+$/);
+  assert.equal(sanitize('a', [[undefined, 'x'], ['', 'y'], ['/', 'z']]), 'a');
+});
+
+test('replaying a finding from a report gives the same verdict, and the report mode always exits 0', { timeout: 120_000 }, async () => {
+  assert.ok(admitted(process.env), 'Run this file through scripts/gate-admitted.mjs.');
+  const home = join(temp, 'report-home');
+  await mkdir(join(home, 'tmp'), { recursive: true });
+  const env = { ...process.env, OVERDECK_HOME: home, GITHUB_STEP_SUMMARY: join(temp, 'summary.md'), GITHUB_ACTIONS: 'true', STEPS: '' };
+  const advisory = (...args) => exec(process.execPath, ['--import', 'tsx', join(PILOT_DIR, 'advisory.mjs'), ...args], { cwd: REPO_ROOT, env, maxBuffer: 16 * 1024 * 1024 });
+  await writeFile(join(temp, 'given.json'), JSON.stringify(reportOf({ explore: withFindings(newFailure) })));
+  const replayed = async (...id) => {
+    await advisory('replay', '--from', join(temp, 'given.json'), '--out', join(temp, 'replayed'), ...id);
+    return JSON.parse(await readFile(join(temp, 'replayed', 'replay.json'), 'utf8')).findings.map((finding) => [finding.id, finding.verdict]);
+  };
+  const [one, all, empty] = [await replayed('--id', newFailure.id), await replayed(), await advisory('report', '--out', join(temp, 'nothing'))];
+  assert.deepEqual(one, [[newFailure.id, 'added']]);
+  assert.equal(all.length, 12);
+  await assert.rejects(replayed('--id', 'unknown'), { code: 2 });
+  assert.ok(empty.stdout.startsWith(NOTICE) && empty.stdout.includes('::warning title=Blood delivery::'));
+  assert.ok((await readFile(join(temp, 'summary.md'), 'utf8')).startsWith(NOTICE));
+  assert.equal(JSON.parse(await readFile(join(temp, 'nothing', 'report.json'), 'utf8')).status, 'inconclusive');
 });
 
 test('a run that is killed leaves its phase behind', { timeout: 60_000 }, async () => {
