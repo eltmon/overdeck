@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8090",
   "created": "2026-12-30T19:07:16.307Z",
-  "updated": "2026-12-30T19:07:16.307Z",
+  "updated": "2026-12-30T19:20:36.321Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "plan-stays-local": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8090",
-      "claimedAt": "2026-12-30T19:07:16.307Z"
+      "claimedAt": "2026-12-30T19:07:16.307Z",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
+    },
+    "plan-stays-local.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:36.320Z"
     }
   }
 }
