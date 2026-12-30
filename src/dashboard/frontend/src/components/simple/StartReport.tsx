@@ -1,4 +1,4 @@
-/** PAN-7978, PAN-8025: what the server or the agent said about a start that failed, on the issue's page in both modes. */
+/** PAN-7978, PAN-8025: what the server or the agent said about a start that failed. */
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 
 export function StartReport({ raw }: { raw: string | null }) {
