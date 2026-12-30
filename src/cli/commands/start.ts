@@ -580,7 +580,7 @@ import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
 import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
 import { startConstraintWarning } from './start-constraint-warning.js';
 import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
-import { requireStartableIssue } from '../../lib/projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../../lib/issue-home.js';
 
 /** The validated `--model` value; a retired id becomes its successor and one stderr line says so (PAN-8044). */
 function replaceRetiredModel(value: string | undefined): string | undefined {

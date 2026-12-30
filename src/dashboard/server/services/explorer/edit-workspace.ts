@@ -19,8 +19,6 @@ import type { EditWorkspaceSupport, ExplorerBeginEditResult } from '@overdeck/co
 import { defaultBranchForRepo, inferProjectForge } from '../../../../lib/project-repos.js';
 import { tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { getIssuePrefix, listProjectsAsync, type ProjectConfig } from '../../../../lib/projects.js';
-import { isSplitProject } from '../../../../lib/projects/issues-repo.js';
-import { SEPARATE_TICKETS_HOLD } from '../../../../lib/projects/separate-tickets-hold.js';
 import { performWorkspaceCreate, resolveWorkspaceCreateIntent } from '../../../../lib/workspaces/create.js';
 import { getWorkspaceById, getWorkspaceByName, listWorkspaces } from '../../../../lib/workspaces/resolver.js';
 import type { WorkspaceRow } from '../../../../lib/workspaces/types.js';
@@ -53,11 +51,9 @@ export function editSupport(config: ProjectConfig): EditSupport {
     return { prSupport: unsupported, pipelineSupport: unsupported, repo: null };
   }
   const pipeline = tryResolveProjectTrackerType(config) === 'github' && (getIssuePrefix(config)?.trim() ?? '') !== '';
-  // PAN-8020: the pipeline creates its ticket first, so a later refusal would leave one behind.
-  const held = isSplitProject(config);
   return {
     prSupport: { available: true, reason: null },
-    pipelineSupport: held ? { available: false, reason: SEPARATE_TICKETS_HOLD } : pipeline ? { available: true, reason: null } : { available: false, reason: PIPELINE_SUPPORT_REASON },
+    pipelineSupport: pipeline ? { available: true, reason: null } : { available: false, reason: PIPELINE_SUPPORT_REASON },
     repo: config.github_repo,
   };
 }

@@ -20,7 +20,7 @@ import {
   hasProjects,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
-import { requireStartableIssue } from '../../lib/projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../../lib/issue-home.js';
 import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';

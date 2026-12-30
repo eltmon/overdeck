@@ -1,7 +1,6 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
-import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
 import { issuesRepoStop, isSplitProject } from '../../lib/projects/issues-repo.js';
 import { PRIVATE_TICKET_RULE } from '../../lib/projects/ticket-text.js';
 import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
@@ -462,7 +461,7 @@ export async function strikeCommand(ids: string[], options: StrikeOptions = {}):
   let failures = 0;
   for (const id of ids) {
     // PAN-7128: a strike pushes its branch; refuse before the worktree is made.
-    const policyRefusal = operatorPushWorkflowRefusal(id.toUpperCase()) ?? separateTicketsHold(id);
+    const policyRefusal = operatorPushWorkflowRefusal(id.toUpperCase());
     if (policyRefusal) {
       console.error(chalk.red(policyRefusal));
       failures += 1;

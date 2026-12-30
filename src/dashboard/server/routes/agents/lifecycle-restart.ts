@@ -29,7 +29,7 @@ import {
 import { canUseHarness, GeminiHarnessError } from '../../../../lib/harness-policy.js';
 import { normalizeModelOverride, requireModelOverride } from '../../../../lib/model-validation.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
-import { requireStartableIssue } from '../../../../lib/projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../../../../lib/issue-home.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { killSession } from '../../../../lib/tmux.js';
 import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js';

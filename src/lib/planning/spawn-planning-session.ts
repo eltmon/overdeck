@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { requireStartableIssue } from '../projects/separate-tickets-hold.js';
+import { requireStartableIssue } from '../issue-home.js';
 import { issueProjectConfig } from '../issue-project-path.js';
 import { findProjectByPath } from '../projects.js';
 import {

@@ -14,8 +14,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ exitCli: vi.fn(), fly: vi.fn(), startFlyWorkAgent: vi.fn() }));
 vi.mock('../../../cli/exit.js', async (original) => ({ ...(await original<object>()), exitCli: mocks.exitCli }));
 vi.mock('../../remote/index.js', async (original) => ({ ...(await original<object>()), createFlyProviderFromConfig: mocks.fly }));
-// The hold of part 1 answers first at this door until the last item removes it.
-vi.mock('../separate-tickets-hold.js', async (original) => ({ ...(await original<object>()), requireStartableIssue: () => null }));
 vi.mock('../../config.js', async (original) => {
   const actual = await original<typeof import('../../config.js')>();
   return { ...actual, loadConfigSync: () => ({ ...actual.loadConfigSync(), remote: { enabled: true, app: 'app', provider: 'fly' } }) };
@@ -38,6 +36,7 @@ import { OVERDECK_HOME } from '../../paths.js';
 import { decideInlinePlanning, gatherInlineFacts } from '../../planning/inline-plan.js';
 import { PROJECTS_CONFIG_FILE, saveProjectsConfig, type ProjectConfig } from '../../projects.js';
 import { createRemoteWorkspace } from '../../remote-workspace.js';
+import { writeTicketsMark } from '../tickets-mark.js';
 import { writeAutoStartXBrief } from '../../xbrief/auto-synthesize.js';
 import { hasLocalPlan, localPlanDir, localPlanSpecPath } from '../../xbrief/local-plan-store.js';
 import { planNeedsNumberedItems, planStaysOutOfGit, splitWorkflowRefusal } from '../plan-place.js';
@@ -80,11 +79,12 @@ beforeEach(() => {
   git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(repo, 'init', '-q', '-b', 'main');
   git(repo, 'remote', 'add', 'origin', join(root, 'origin.git'));
-  writeFileSync(join(repo, '.gitignore'), 'workspaces/\n');
+  writeFileSync(join(repo, '.gitignore'), 'workspaces/\n.overdeck/\n');
   git(repo, 'add', '-A');
   git(repo, 'commit', '-q', '-m', 'init');
   git(repo, 'push', '-q', 'origin', 'main');
   git(repo, 'worktree', 'add', '-q', '-b', 'feature/abc-12', workspace, 'main');
+  writeTicketsMark(workspace, 'o/tickets');
   register();
   printed = [];
   const print = (...args: unknown[]) => { printed.push(args.map(String).join(' ')); };

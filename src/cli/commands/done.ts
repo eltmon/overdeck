@@ -47,14 +47,13 @@ import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
-import { splitProjectOf } from '../../lib/projects/issues-repo.js';
+import { issuesRepoStop, splitProjectOf } from '../../lib/projects/issues-repo.js';
 import { buildPullRequestText } from '../../lib/pull-request-text.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
-import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
 import { ticketTextRefusal } from '../../lib/work/ticket-text-check.js';
 import { isAdoptedMember } from '../../lib/workspace-manager/issue-members.js';
 import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
@@ -445,8 +444,8 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return;
   }
 
-  // PAN-8020: before anything is asked, committed or pushed. --force does not skip this.
-  const held = separateTicketsHold(issueId);
+  // PAN-8090: an old workspace belongs to another issue. Before anything is asked, committed or pushed; --force does not skip this.
+  const held = issuesRepoStop(issueId);
   if (held) {
     console.error(chalk.red(`\n✖ ${held}\n`));
     return exitCli(1);

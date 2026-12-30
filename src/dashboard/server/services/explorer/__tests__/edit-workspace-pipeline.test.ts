@@ -6,12 +6,6 @@ import type { GhRunner } from '../edit-workspace-gh.js';
 import { sendThroughPipeline, type EditWorkspacePipelineDeps } from '../edit-workspace-pipeline.js';
 import type { ExplorerRoot } from '../roots.js';
 
-// Until the refusal for private tickets goes away (PAN-8090), the service behind it is tested without it.
-vi.mock('../edit-workspace.js', async (original) => {
-  const actual = await original<typeof import('../edit-workspace.js')>();
-  return { ...actual, editSupport: (config: ProjectConfig) => actual.editSupport({ ...config, issues_repo: undefined }) };
-});
-
 const PATH = '/p/workspaces/scratch-edit-1';
 const INPUT = { title: 'chore: edit README.md', body: 'Some context.\n\n' };
 

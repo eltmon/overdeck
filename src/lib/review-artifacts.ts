@@ -18,7 +18,6 @@ import {
 import { emitActivityEntry } from './activity-logger.js';
 import { linkCreatedPullRequestToIssueConversations } from './overdeck/conversation-pull-requests.js';
 import { issuePushPolicy } from './projects/push-policy.js';
-import { assertTicketNotHeld } from './projects/separate-tickets-hold.js';
 import { buildPullRequestText, type PullRequestText } from './pull-request-text.js';
 
 const execAsync = promisify(exec);
@@ -72,7 +71,6 @@ export async function createReviewArtifactsForIssue(
   issueId: string,
   workspacePath: string
 ): Promise<ReviewArtifactCreationResult> {
-  assertTicketNotHeld(issueId); // PAN-8020
   let mergeSet = ensureMergeSetForIssue(issueId);
   if (!mergeSet) {
     return { mergeSet: null, artifacts: [] };

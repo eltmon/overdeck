@@ -20,7 +20,7 @@ import type { RemoteWorkspaceMetadata } from './remote/interface.js';
 import { DEFAULT_FLY_APP, type FlyProvider } from './remote/fly-provider.js';
 import { recordComputeOwner } from './costs/compute-events.js';
 import { shellQuote } from './remote/remote-tmux.js';
-import { requireStartableIssue } from './projects/separate-tickets-hold.js';
+import { requireStartableIssue } from './issue-home.js';
 import { splitWorkflowRefusal } from './projects/plan-place.js';
 import { issueProjectConfig } from './issue-project-path.js';
 import { extractTeamPrefix, resolveProjectFromIssueSync, getIssuePrefix } from './projects.js';
