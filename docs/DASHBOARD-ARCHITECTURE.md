@@ -2022,7 +2022,7 @@ deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
 dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
-short screen side under 600 px). Else `applyIssueRoute` opens the Simple page in Simple mode, or the full page with
+short screen side under 600 px). Else `applyIssueRoute` opens the full page, in both Home modes (PAN-8033), with
 `openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
 the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
 `applyIssueRoute` sets only the page behind it.
@@ -2746,7 +2746,7 @@ wait.
 
 **The note and the record (PAN-7057).** `settlePermissionOnHook` (`conversation-permission-release.ts`) reads what a
 hook says about a waiting call. When the call finished after waiting more than an hour, the
-`/api/hooks/permission-event` answer carries `note`, and `permission-event-hook` prints it as `PostToolUse` or
+`/api/hooks/permission-event` answer carries `note`, and the hook program (`sync-sources/hooks/events/post-tool-use.ts`) prints it as `PostToolUse` or
 `PostToolUseFailure` `additionalContext`; Claude Code puts it beside the tool result, and nothing is typed into the
 session. The hook prints nothing for `PermissionRequest` or `Stop`, where output could be read as a decision, and
 nothing in a bare conversation. The wait excludes the tool's own `duration_ms`. `recordPermissionAnswer`
@@ -2781,8 +2781,7 @@ conversation view in one click (PAN-6014, `openPendingInputSubject` in `lib/navi
 `/conv/<name>` for an `inline` prompt, where the card answers it, and `/conv/<name>?view=terminal`
 for a `terminal` one. An agent's prompt is never parsed (only `pendingQuestionReason:
 'tool_permission'` reaches the dashboard), so its row opens `/issues/<id>?tab=terminal&agent=<id>`,
-the issue drawer's per-agent Conversation | Terminal session in terminal mode. That link opens
-the drawer in Simple UI mode too, because the simple issue page has no terminal. A toast or
+the issue's per-agent Conversation | Terminal session in terminal mode. A toast or
 desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
@@ -3465,8 +3464,8 @@ because groups depend on the time and the selected project:
 
   **Whose session a hook speaks for (PAN-7478).** An agent waits for an answer when the last hook
   of its session says that its turn ended. A `claude` that the agent starts from its own shell
-  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. `pan_resolve_agent_id`
-  (`sync-sources/hooks/pan-hook-lib.sh`) tells the two apart. Each launcher exports a new
+  inherits `OVERDECK_AGENT_ID`, so its hooks would say that for the agent. The identity of the hook program
+  (`sync-sources/hooks/lib/identity.ts`) tells the two apart. Each launcher exports a new
   `OVERDECK_LAUNCH_ID`, and the first session of a launch writes `<launch id> <CLAUDE_PID>` to
   `agents/<id>/harness-owner`. Another live process of the same launch is a child: its hooks send
   no event, write no session and finish no plan. They still record its cost, and its tool calls
@@ -4673,7 +4672,7 @@ User docs: `features/usage.mdx`.
   `pan usage` and the `get_plan_usage` MCP tool read the GET route.
 - **Live drops.** Other processes write small JSON files to
   `~/.overdeck/cache/plan-usage/live/` (`src/lib/plan-usage/live-drop.ts`):
-  `statusline.sh` writes Claude Code's stdin `rate_limits` to
+  `statusline.cjs` writes Claude Code's stdin `rate_limits` to
   `claude-statusline.json` (direct logins only, at most every 15 s) and the Codex
   app-server host writes each `account/rateLimits/updated` to
   `codex-<agentId>.json`. The service ingests fresh drops (under 15 min old) on
@@ -4688,7 +4687,7 @@ User docs: `features/usage.mdx`.
   each successful Claude OAuth read
   only — a failed read never overwrites it — the service writes the raw body
   to `~/.overdeck/cache/plan-usage/claude-native.json`, and to
-  `claude-native.ttl` its refresh interval plus 60 s. `statusline.sh` (PAN-6606)
+  `claude-native.ttl` its refresh interval plus 60 s. `statusline.cjs` (PAN-6606)
   reads only `claude-native.json`, at any age, labeling it `(stale)` past 15
   minutes; `claude-native.ttl` is compatibility data the server still writes
   for an older installed script and the current one no longer consumes. The
@@ -4736,7 +4735,7 @@ User docs: `features/usage.mdx`.
   neither reads anything. For Claude and Codex, `denied` skips the token read,
   poll, live drops, rollouts and the pool duplicate check, and the service
   writes `~/.overdeck/cache/plan-usage/claude-access-off`, which
-  `statusline.sh` honours.
+  `statusline.cjs` honours.
 - **Credential store (PAN-6055 D-1).** `src/lib/plan-usage/credentials.ts`
   keeps each key or source secret in its own 0600 file under
   `~/.overdeck/secrets/plan-usage/` (folder 0700), written to a `.partial`
@@ -5140,7 +5139,7 @@ projects, while the document is visible. It does not need focus: a page on a sec
 | --- | --- |
 | The deck (`CommandDeck/index.tsx`) and a tab in its own window (`StandalonePaneRoute.tsx`) | The deck's project |
 | The workspace view (`WorkspaceView.tsx`), only for a folder without an issue (PAN-8030) | Its project |
-| An issue (`IssueDrawer.tsx`, `SimpleIssuePage.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
+| An issue (`IssueDrawer.tsx`, `MobileIssueSheet.tsx`) | The issue's project |
 | A conversation panel on screen (`conversationReadReports.ts`), in the deck, a pop-out or on the phone | The conversation's project |
 
 All projects, No project, Home, Settings, a project filter on a Work page, a hover and the project name in
@@ -6743,7 +6742,7 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar and both Home modes render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
 | `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
 | `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |

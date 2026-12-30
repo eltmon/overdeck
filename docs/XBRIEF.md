@@ -581,7 +581,7 @@ The list is not part of the plan digest, so a link or an exclusion does not make
 
 ### files_scope entries
 
-A `files_scope` entry naming an existing file is accepted whether or not it has an extension: write `Makefile`, `services/mcp-relay/Dockerfile` or `sync-sources/hooks/stop-hook` directly, never `./Makefile*`. The lint judges each entry in this order:
+A `files_scope` entry naming an existing file is accepted whether or not it has an extension: write `Makefile`, `services/mcp-relay/Dockerfile` or `sync-sources/hooks/codex-notify-hook` directly, never `./Makefile*`. The lint judges each entry in this order:
 
 1. Empty, containing `**`, ending in `/`, or a bare wildcard with no `/` (e.g. `*.ts`) — rejected as too broad.
 2. Any other entry containing `*` — accepted (a narrow glob).

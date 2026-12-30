@@ -14,12 +14,10 @@ import { join } from 'path';
 import { execFileSync } from 'child_process';
 import { arch as osArch, homedir, platform as osPlatform, tmpdir } from 'os';
 import { createHash } from 'crypto';
-import { readSettingsOrAbort, backupSettings, pruneBackups, atomicWriteJson, diffJson } from './safe-settings.js';
-import { copyFileAtomicSync } from '../../../lib/atomic-copy.js';
-import { BUILT_HOOKS_DIR, SYNC_SOURCES } from '../../../lib/paths.js';
-import { retireTldrHooks } from '../../../lib/retired-hooks.js';
-import { listCandidateCheckouts } from '../../../lib/legacy-tldr-cleanup.js';
-import { ensureJqInstalled, jqUsable } from '../../../lib/prereqs/jq.js';
+import { readSettingsOrAbort, diffJson } from './safe-settings.js';
+import { provisionClaudeHooks } from '../../../lib/claude-hooks-provision.js';
+import { applyOverdeckHookRegistrations, type ClaudeSettings } from '../../../lib/claude-hooks-registration.js';
+import { BUILT_HOOKS_DIR, getOverdeckHome } from '../../../lib/paths.js';
 
 const RTK_VERSION = '0.41.0';
 const RTK_RELEASE_TAG = `v${RTK_VERSION}`;
@@ -48,33 +46,6 @@ const RTK_ASSETS: Record<string, RtkReleaseAsset> = {
     sha256: 'b2729d9983b38af77824a5c7a3c23de415533be9fb022a5e473904ecc9620db9',
   },
 };
-
-// Hook registration types + delta-install machinery moved to
-// src/lib/claude-hooks-registration.ts (PAN-2595) so the desktop boot
-// provisioner and this CLI installer share one source of truth. Re-exported
-// here for existing importers/tests.
-import {
-  applyOverdeckHookRegistrations,
-  HOOK_SCRIPT_NAMES,
-  hookScriptSourcePath,
-  isHookBundle,
-  type ClaudeSettings,
-} from '../../../lib/claude-hooks-registration.js';
-export {
-  addOverdeckHookIfMissing,
-  applyOverdeckHookRegistrations,
-  pruneLegacyHookTwin,
-  HOOK_SCRIPT_NAMES,
-  OVERDECK_HOOK_REGISTRATIONS,
-  type ClaudeSettings,
-  type HookConfig,
-} from '../../../lib/claude-hooks-registration.js';
-
-interface McpServer {
-  command: string;
-  args?: string[];
-  env?: Record<string, string>;
-}
 
 function getRtkReleaseAsset(): RtkReleaseAsset | null {
   const key = `${osPlatform()}-${osArch()}`;
@@ -234,97 +205,41 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
     console.log(chalk.cyan('— dry run: no settings.json write will be performed —\n'));
   }
 
-  // 1. jq (PAN-6656): the shared installer (pinned binary into the shim dir; never sudo).
-  const jq = await ensureJqInstalled();
-  if (!jqUsable(jq)) {
-    console.log(chalk.red(`\n✗ Setup failed: ${jq.message}`));
-    if (jq.fix) console.log(chalk.dim(`  ${jq.fix}`));
+  // 1. Ensure the runtime folders exist
+  const overdeckHome = getOverdeckHome();
+  const binDir = join(overdeckHome, 'bin');
+  mkdirSync(join(overdeckHome, 'heartbeats'), { recursive: true });
+
+  // 2. Copy the hook files and register them; src/lib/claude-hooks-provision.ts keeps the order that
+  // is safe for running sessions. PAN-1137: an unreadable settings.json ends this here, unwritten.
+  const settingsPath = join(homedir(), '.claude', 'settings.json');
+  const before: ClaudeSettings = await readSettingsOrAbort(settingsPath);
+  const provisioned = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir: BUILT_HOOKS_DIR, dryRun });
+  for (const name of provisioned.missingBundles) {
+    console.log(chalk.yellow(`⚠ ${name} is not built (${BUILT_HOOKS_DIR}); run npm run build. Left ${join(binDir, name)} as it is.`));
+  }
+  if (!provisioned.ok) {
+    console.log(chalk.red(`✗ Setup failed: ${provisioned.reason}`));
     return exitCli(1);
   }
-  console.log(chalk.green(`✓ ${jq.message}`));
+  console.log(chalk.green(`✓ Installed the hook files in ${binDir}`));
 
-  // 2. Ensure ~/.overdeck/bin directory exists
-  const overdeckHome = join(homedir(), '.overdeck');
-  const binDir = join(overdeckHome, 'bin');
-  const heartbeatsDir = join(overdeckHome, 'heartbeats');
-
-  if (!existsSync(binDir)) {
-    mkdirSync(binDir, { recursive: true });
-    console.log(chalk.green('✓ Created ~/.overdeck/bin/'));
-  }
-
-  if (!existsSync(heartbeatsDir)) {
-    mkdirSync(heartbeatsDir, { recursive: true });
-    console.log(chalk.green('✓ Created ~/.overdeck/heartbeats/'));
-  }
-
-  // 3. Copy hook scripts to ~/.overdeck/bin/ (canonical list shared with the
-  // desktop boot provisioner — src/lib/claude-hooks-registration.ts, PAN-2595)
-  for (const scriptName of HOOK_SCRIPT_NAMES) {
-    // Shell hooks ship under sync-sources/hooks/ (PAN-1201); the tsdown hook
-    // bundles are build output in <packageRoot>/dist/hooks/ (PAN-6079). A bundle
-    // that is not built is skipped and its deployed copy left in place.
-    const sourcePath = hookScriptSourcePath(scriptName, { sources: SYNC_SOURCES.hooks, bundles: BUILT_HOOKS_DIR });
-    const scriptDest = join(binDir, scriptName);
-
-    if (!existsSync(sourcePath) && isHookBundle(scriptName)) {
-      console.log(chalk.yellow(`⚠ ${scriptName} is not built (${BUILT_HOOKS_DIR}); run npm run build. Left ~/.overdeck/bin/${scriptName} as it is.`));
-      continue;
-    }
-
-    if (!existsSync(sourcePath)) {
-      console.log(chalk.red(`✗ Could not find ${scriptName} script`));
-      console.log(chalk.dim(`  Checked: ${sourcePath}`));
-      return exitCli(1);
-    }
-
-    copyFileAtomicSync(sourcePath, scriptDest, 0o755);
-  }
-
-  console.log(chalk.green('✓ Installed hook scripts (pre-tool, post-tool, stop)'));
-
-  // 4. Read or create Claude Code settings.json
-  const claudeDir = join(homedir(), '.claude');
-  const settingsPath = join(claudeDir, 'settings.json');
-
-  // PAN-1137: refuse to proceed on parse failure. Previous behavior reset
-  // settings to `{}` on JSON.parse error and wrote it back, erasing every
-  // user customization (statusLine, theme, mcpServers, etc.).
-  const settingsBefore: ClaudeSettings = await readSettingsOrAbort(settingsPath);
-  // Deep clone the pre-mutation snapshot for the dry-run diff. Cheap —
-  // settings.json is small.
-  const beforeSnapshot: ClaudeSettings = JSON.parse(JSON.stringify(settingsBefore));
-  let settings: ClaudeSettings = settingsBefore;
-
-  if (existsSync(settingsPath)) {
-    console.log(chalk.green('✓ Read existing Claude Code settings'));
+  if (dryRun) {
+    const after = structuredClone(before);
+    applyOverdeckHookRegistrations(after, binDir);
+    console.log(chalk.cyan('\nProposed settings.json diff:'));
+    console.log(diffJson(before, after));
+    console.log(chalk.cyan('\nDry run: settings.json was not written.'));
+  } else if (provisioned.changed) {
+    if (provisioned.pruned.length > 0) console.log(chalk.yellow(`✓ Removed ${provisioned.pruned.length} old hook entries`));
+    console.log(chalk.green(`✓ Registered ${provisioned.registered.length} hook(s): ${provisioned.registered.join(', ')}`));
   } else {
-    console.log(chalk.dim('No existing settings.json found, creating new file'));
-    if (!existsSync(claudeDir)) {
-      mkdirSync(claudeDir, { recursive: true });
-    }
+    console.log(chalk.cyan('✓ All Overdeck hooks already registered'));
   }
+  if (provisioned.retired.length > 0) console.log(chalk.green(`✓ Removed ${provisioned.retired.length} old hook files`));
+  if (provisioned.warning) console.log(chalk.yellow(`⚠ ${provisioned.warning}`));
 
-  // 5. Delta-register missing hooks. Existing registrations are left alone so
-  // users can hand-customize matchers without the installer clobbering them.
-  // The registration table lives in src/lib/claude-hooks-registration.ts,
-  // shared with the desktop boot provisioner (PAN-2595). Per-entry rationale
-  // (PAN-1402/PAN-2087 global registration, PAN-1024 auto-approve, PAN-1084
-  // send-keys guard, PAN-1520 AskUserQuestion block) is documented there.
-  const { added, removed } = applyOverdeckHookRegistrations(settings, binDir);
-
-  if (removed.length > 0) {
-    console.log(chalk.yellow(`\n✓ Removed ${removed.length} stale or retired hook(s):`));
-    for (const entry of removed) console.log(chalk.dim(`  • ${entry}`));
-  }
-  if (added.length === 0) {
-    console.log(chalk.cyan('\n✓ All Overdeck hooks already registered'));
-  } else {
-    console.log(chalk.green(`\n✓ Registered ${added.length} hook(s):`));
-    for (const entry of added) console.log(chalk.dim(`  • ${entry}`));
-  }
-
-  // 6. Install caveman hook files and compress scripts to ~/.overdeck/hooks/caveman/
+  // 3. Install caveman hook files and compress scripts to ~/.overdeck/hooks/caveman/
   try {
     const { setupCavemanHooks, setupCavemanCompressScripts } = await import('../../../lib/caveman/setup.js');
     const { Effect } = await import('effect');
@@ -346,30 +261,7 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
 
   await installRtk(binDir);
 
-  // 7. Write updated settings — PAN-1137: backup + atomic write + dry-run
-  if (dryRun) {
-    console.log(chalk.cyan('\nProposed settings.json diff:'));
-    console.log(diffJson(beforeSnapshot, settings));
-    console.log(chalk.cyan('\nDry run complete — no file changes written.'));
-  } else {
-    const backupPath = backupSettings(settingsPath);
-    if (backupPath) {
-      console.log(chalk.dim(`✓ Backed up settings.json → ${backupPath}`));
-    }
-    atomicWriteJson(settingsPath, settings);
-    pruneBackups(settingsPath);
-    console.log(chalk.green('✓ Updated Claude Code settings.json'));
-
-    // The retired TLDR hook scripts and MCP entry go only after settings.json
-    // no longer references them (PAN-4429).
-    const retired = await retireTldrHooks({ binDir, listCheckouts: listCandidateCheckouts });
-    if (retired.deletedBins.length > 0 || retired.mcpRemoved) {
-      console.log(chalk.green('✓ Removed retired TLDR hook scripts and MCP entry'));
-    }
-    if (retired.warning) console.log(chalk.yellow(`⚠ ${retired.warning}`));
-  }
-
-  // 8. Success message
+  // 4. Success message
   console.log(chalk.green.bold('\n✓ Setup complete!\n'));
   console.log(chalk.dim('Claude Code hooks are now configured:'));
   console.log(chalk.dim('  • PreToolUse        - Records tool usage before tools run'));
@@ -381,7 +273,6 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
   console.log(chalk.dim('  • Notification      - Emits agent.waiting_started events'));
   console.log(chalk.dim('  • PermissionRequest - Surfaces permission prompts to dashboard'));
   console.log(chalk.dim('  • Caveman           - Compressed output hooks (activate with agents.caveman.enabled: true)'));
-  console.log(chalk.dim('  • RTK Bash filter   - Token-efficient Bash output hooks (activate with agents.rtk.enabled: true)'));
   console.log('');
   console.log(chalk.dim('When you run agents via `pan start`, they will report'));
   console.log(chalk.dim('their status in real-time to the Overdeck dashboard.\n'));

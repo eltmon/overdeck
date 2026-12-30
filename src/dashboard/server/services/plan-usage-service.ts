@@ -188,7 +188,7 @@ export interface PlanUsageServiceDeps {
   readLiveRollouts: () => Promise<{ reading: CodexUsageReading; observedAt: string } | null>;
   /** The files in the live-drop directory. */
   listLiveDrops: () => Promise<LiveDrop[]>;
-  /** Write the raw Claude OAuth usage body to claude-native.json for statusline.sh. */
+  /** Write the raw Claude OAuth usage body to claude-native.json for statusline.cjs. */
   writeClaudeCache: (body: unknown, ttlSeconds: number) => Promise<void>;
   /** Absolute path of the fixture snapshot, when fixture mode is on (D-9). */
   fixturePath: () => string | undefined;
@@ -198,7 +198,7 @@ export interface PlanUsageServiceDeps {
   collectorIo: CollectorIo;
   sourcePollers: SourcePollers;
   routedProviders: () => readonly UsageProviderId[];
-  /** Write (true) or remove the claude-access-off marker statusline.sh honours (D-4). */
+  /** Write (true) or remove the claude-access-off marker statusline.cjs honours (D-4). */
   setClaudeAccessMarker: (off: boolean) => Promise<void>;
 }
 

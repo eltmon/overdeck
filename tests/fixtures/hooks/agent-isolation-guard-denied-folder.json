@@ -1,0 +1,39 @@
+{
+  "program": "agent-isolation-guard",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1",
+    "OVERDECK_ISOLATION_POLICY": "{{overdeckHome}}/policy.json"
+  },
+  "files": {
+    "policy.json": {
+      "version": 1,
+      "allowWrite": [
+        "{{overdeckHome}}/work space"
+      ],
+      "denyWrite": [
+        "{{overdeckHome}}/work space/secret"
+      ]
+    }
+  },
+  "stdin": {
+    "session_id": "s1",
+    "hook_event_name": "PreToolUse",
+    "cwd": "{{overdeckHome}}",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "{{overdeckHome}}/work space/secret/key"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "agent isolation: {{any}} is outside this agent's writable paths"
+      }
+    },
+    "requests": [],
+    "files": {}
+  }
+}

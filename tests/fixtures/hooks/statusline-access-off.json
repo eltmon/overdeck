@@ -1,0 +1,31 @@
+{
+  "program": "statusline.cjs",
+  "files": {
+    "cache/plan-usage/claude-access-off": "",
+    "cache/plan-usage/claude-native.json": {
+      "five_hour": {
+        "utilization": 40
+      }
+    }
+  },
+  "stdin": {
+    "rate_limits": {
+      "five_hour": {
+        "used_percentage": 80.5,
+        "resets_at": 1000
+      },
+      "seven_day": {
+        "used_percentage": 0,
+        "resets_at": null
+      }
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "\n\u001b[2mctx\u001b[0m \u001b[32m0%\u001b[0m  \u001b[37m0\u001b[0m/\u001b[2m0\u001b[0m  \u001b[2mout\u001b[0m 0  \u001b[2mcost\u001b[0m \u001b[33m$0.0000\u001b[0m\n",
+    "requests": [],
+    "files": {
+      "cache/plan-usage/live/claude-statusline.json": null
+    }
+  }
+}
