@@ -66,41 +66,6 @@
 .pulse::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--info) 60%, transparent); animation: agentsLanePulse 1.6s ease-out infinite; }
 @keyframes agentsLanePulse { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.7); opacity: 0; } }
 
-/* resources summary (compact; full actions live in the sidebar + arrive in the Stack drawer, item #8) */
-.resources { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
-.resToggle {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px;
-  border-radius: 9px; border: none; background: none; cursor: pointer;
-  font: inherit; color: var(--muted-foreground); font-size: 11px;
-}
-.resToggle:hover { background: var(--accent); }
-.resToggle .sum { margin-left: auto; font-size: 10px; }
-.resCompact {
-  display: none; width: 28px; height: 28px; place-items: center; padding: 0;
-  border: 1px solid var(--border); border-radius: 9px; background: var(--card);
-  cursor: pointer;
-}
-.resCompact:hover { background: var(--accent); }
-.resList { padding: 2px 6px 6px; }
-.resRow { display: flex; align-items: center; gap: 8px; padding: 4px 6px; font-size: 11px; color: var(--foreground); }
-.resRow .ri { width: 13px; height: 13px; flex: none; color: var(--muted-foreground); }
-.resRow .rmeta { margin-left: auto; font-size: 10px; color: var(--muted-foreground); font-family: var(--mono); }
-.resRow .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
-.resRow .dot.ok { background: var(--success); }
-.resRow .dot.off { background: var(--muted-foreground); }
-/* standalone dot (summary line, item #8) */
-.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; }
-.resLink { color: var(--info-foreground); font-size: 11px; }
-.resLink:hover { text-decoration: underline; }
-.resActions { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px 6px 2px; }
-.resBtn {
-  border: 1px solid var(--border); background: var(--card); border-radius: 7px;
-  padding: 4px 8px; font-size: 11px; cursor: pointer; color: var(--foreground);
-}
-.resBtn:hover { background: var(--accent); }
-.resBtn:disabled { opacity: 0.5; cursor: default; }
-.resSub { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted-foreground); padding: 7px 6px 2px; }
-
 /* PAN-2487: active-node spinner — restores the pre-PAN-1991 affordance that an
    info-tone (running/reviewing/testing/verifying) row is visibly alive. */
 .spin { animation: laneSpin 1s linear infinite; vertical-align: -1px; margin-right: 3px; }
@@ -111,19 +76,8 @@
 @container (min-width: 840px) {
   :global([data-spine-collapsed="true"]) .header,
   :global([data-spine-collapsed="true"]) .body,
-  :global([data-spine-collapsed="true"]) .caret,
-  :global([data-spine-collapsed="true"]) .resToggle,
-  :global([data-spine-collapsed="true"]) .resList {
+  :global([data-spine-collapsed="true"]) .caret {
     display: none;
-  }
-
-  :global([data-spine-collapsed="true"]) .resources {
-    display: grid;
-    place-items: center;
-  }
-
-  :global([data-spine-collapsed="true"]) .resCompact {
-    display: grid;
   }
 
   :global([data-spine-collapsed="true"]) .row {

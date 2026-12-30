@@ -46,7 +46,7 @@ import { emitActivityEntry } from '../activity-logger.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { removeAgent } from '../agents/removal.js';
 import { listAgentIdsByPrefix } from '../overdeck/agents.js';
-import { loadConfigSync as loadYamlConfig, type ReviewMode } from '../config-yaml.js';
+import type { ReviewMode } from '../config-yaml.js';
 import { buildReviewContext, formatTier1Summary, type ReviewContextManifest } from './review-context.js';
 import { createPromiseCoalescer } from './in-flight-guard.js';
 import { REVIEW_SUB_ROLES, type ReviewSubRole } from './review-monitor.js';
@@ -67,6 +67,7 @@ import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { resolveReviewMode, reviewConfigError, reviewerSettings } from './review-settings.js';
 import { recordReviewDispatch } from './reviewed-heads-record.js';
 import { recordReviewRouteDecision } from './review-route-records.js';
 import { recheckExternalReviewWorktree } from '../workspace-manager/external-review-worktree.js';
@@ -590,27 +591,18 @@ async function spawnReviewRoleForIssueBody(
       try { await wipeAgentStateDirs(opts.issueId, { rolePrefix: 'review' }); }
       catch (wipeErr) { console.warn(`[review-agent] review state wipe before fresh spawn failed (non-fatal): ${wipeErr instanceof Error ? wipeErr.message : String(wipeErr)}`); }
     }
-    const { resolveEffort } = await import('../agents/resolve-effort.js');
-    const reviewEffort = resolveEffort({
-      role: 'review',
-      issueId: opts.issueId,
-      model: opts.model,
-      harness: opts.harness,
-    });
-    if (reviewEffort.warning) {
-      console.warn(`[review-agent] ${reviewEffort.warning}`);
-    }
+    // PAN-8154: only here, never in opts.model, which would move every lane and end the saved session.
+    const { warning, ...settings } = reviewerSettings(opts);
+    if (warning) console.warn(`[review-agent] ${warning}`);
     const dispatchedAt = new Date().toISOString();
     await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
     const run = await spawnRun(opts.issueId, 'review', {
       workspace: opts.workspace,
       prompt,
-      ...(opts.model ? { model: opts.model } : {}),
+      ...settings,
       ...(opts.harness ? { harness: opts.harness } : {}),
       ...(allowHost ? { allowHost: true } : {}),
       startedBy: 'review-agent',
-      effort: reviewEffort.effort,
-      effortSource: reviewEffort.source,
     });
     // Persist the runId on the synthesis agent's own state so the idempotency
     // guard above can tell a genuinely-running review (runId matches current
@@ -931,6 +923,8 @@ export const spawnReviewRoleForIssue = (
     return reviewDispatchCoalescer.run(
       key,
       () => withReviewLifecycleGuard(key, async () => {
+        const configError = reviewConfigError(opts.issueId);
+        if (configError) return { success: false, message: `Review not dispatched for ${key}: ${configError}`, error: configError };
         const target = await externalReviewTarget(key, opts.reviewKind);
         return target && 'refused' in target ? target.refused : withReviewBudget(
           { issueId: opts.issueId, workspace: target?.workspace ?? opts.workspace, mode: opts.reviewMode ?? resolveReviewMode(opts.issueId), model: opts.model, harness: opts.harness },
@@ -951,25 +945,7 @@ export {
   recoverMissingConvoyReviewers,
 } from './review-convoy.js';
 
-/**
- * PAN-3917: the per-issue record override is gone with the record. Review mode
- * is project/global configuration; a one-off run passes its own `reviewMode`
- * to `spawnReviewRoleForIssue`, which applies to that run only.
- */
-export function resolveReviewMode(_issueId?: string): ReviewMode {
-  const configMode = loadYamlConfig().config.roles?.review?.mode;
-  return configMode === 'full' || configMode === 'none' ? configMode : 'quick';
-}
-
-/**
- * Is EXTENDED (convoy) review enabled for this issue?
- *
- * `resolveReviewMode` is the single source of truth: merged project/global
- * config, with quick as the default.
- */
-export function isExtendedReviewEnabled(issueId?: string): boolean {
-  return resolveReviewMode(issueId) === 'full';
-}
+export { isExtendedReviewEnabled, resolveReviewMode } from './review-settings.js';
 
 /**
  * Tear down an issue's entire review fleet — the `agent-<id>-review` parent plus any

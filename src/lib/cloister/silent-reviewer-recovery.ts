@@ -28,10 +28,11 @@ import { decideResumeGate, getAgentResumeGateBlockReason, getIssuePause } from '
 import { getAgentState, type AgentState } from '../agents/agent-state-read.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { listAgentStates } from '../agents.js';
-import { loadConfigSync, reviewStallMs } from '../config-yaml.js';
+import { reviewStallMs } from '../config-yaml.js';
 import { AGENTS_DIR } from '../paths.js';
 import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { reserveReviewRestart } from './review-budget.js';
+import { issueReviewConfig } from './review-settings.js';
 import { appendPipelineEntry, readPipelineJournal, type PipelineJournalEntry } from './pipeline-journal.js';
 import { classifyReviewer, reviewerReportPaths, stallHistory } from './silent-reviewer-detect.js';
 import { heldAtStart } from '../network/start-hold.js';
@@ -47,7 +48,8 @@ export interface SilentReviewerDeps {
   reportMtimeMs: (path: string) => number | null;
   /** The run id of the workspace's current head; null when the head is unknown. */
   currentRunId: (issueId: string, workspace: string) => Promise<string | null>;
-  stallMs: () => number;
+  /** The stall time of the issue's project (PAN-8154); throws when its config is invalid. */
+  stallMs: (issueId: string) => number;
   getIssuePause: typeof getIssuePause;
   resumeGateAllows: (state: AgentState) => boolean;
   /** Reserves what the re-dispatch starts; false when a budget refuses it. */
@@ -105,7 +107,7 @@ const defaultDeps: SilentReviewerDeps = {
     const head8 = await deriveReviewRunHead8(issueId, workspace);
     return head8 === 'unknown' ? null : `agent-${issueId.toLowerCase()}-review-${head8}`;
   },
-  stallMs: () => reviewStallMs(loadConfigSync().config),
+  stallMs: (issueId) => reviewStallMs(issueReviewConfig(issueId)),
   getIssuePause,
   resumeGateAllows: (state) => decideResumeGate(getAgentResumeGateBlockReason(state), 'autonomous').decision === 'proceed',
   reserveBudget: async (issueId, state) => await reserveReviewRestart({ issueId, workspace: state.workspace, runId: state.reviewRunId, subRole: state.reviewSubRole }, async () => {
@@ -202,7 +204,6 @@ async function recoverOne(
   d: SilentReviewerDeps,
   state: AgentState,
   now: number,
-  stallMs: number,
   actedThisTick: Set<string>,
 ): Promise<string | null> {
   const { issueId: rawIssueId, workspace, reviewRunId, reviewDispatchedAt } = state;
@@ -231,7 +232,7 @@ async function recoverOne(
     dispatchedAtMs,
     lastTranscriptActivityMs: await d.transcriptActivityMs(s.id),
     reportSinceDispatch,
-  }, stallMs, now);
+  }, d.stallMs(issueId), now);
   if (verdict.silent === false && verdict.reason !== 'active') return null;
   // An active reviewer is fine unless it was already re-dispatched once and
   // has since died without a report: nothing else recovers that one (D7).
@@ -320,10 +321,8 @@ export async function recoverSilentReviewers(now = Date.now(), deps: Partial<Sil
   const d: SilentReviewerDeps = { ...defaultDeps, ...deps };
   const actions: string[] = [];
   let states: AgentState[];
-  let stallMs: number;
   try {
     states = d.listReviewStates();
-    stallMs = d.stallMs();
   } catch (err) {
     console.error('[deacon-lite] Could not list review agents for silent-reviewer recovery:', err);
     return actions;
@@ -332,7 +331,7 @@ export async function recoverSilentReviewers(now = Date.now(), deps: Partial<Sil
   const actedThisTick = new Set<string>();
   for (const state of states) {
     try {
-      const action = await recoverOne(d, state, now, stallMs, actedThisTick);
+      const action = await recoverOne(d, state, now, actedThisTick);
       if (action) actions.push(action);
     } catch (err) {
       console.error(`[deacon-lite] Silent-reviewer recovery failed for ${state.id}:`, err);
