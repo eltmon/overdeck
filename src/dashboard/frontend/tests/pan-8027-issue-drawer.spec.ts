@@ -83,7 +83,10 @@ const PLACES: Place[] = [
     before: async (page) => { await page.getByTestId('flywheel-needs-you-indicator').click(); },
     target: (page) => page.getByTestId('needs-you-panel').getByTestId('needs-you-row').filter({ hasText: titleOf('PAN-105') }),
   },
-  { name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true, target: (page) => page.getByTestId('loop-col-0').getByRole('button', { name: titleOf('PAN-120') }) },
+  {
+    name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true,
+    target: (page) => page.getByTestId('loop-col-0').locator('[data-group="todo"][data-issue="PAN-120"]').getByRole('button', { name: titleOf('PAN-120'), exact: true }),
+  },
   { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').getByRole('button', { name: titleOf('PAN-105') }) },
   { name: 'loop-pull-requests', path: '/work/loop', issue: 'PAN-102', wide: true, short: true, target: (page) => page.getByTestId('loop-col-2').getByRole('button', { name: titleOf('PAN-102') }) },
   { name: 'resources-held', path: '/resources', issue: 'PAN-112', before: filter('Filter resources', 'pan-1'), target: (page) => main(page).getByRole('button', { name: 'PAN-112', exact: true }) },
@@ -192,7 +195,13 @@ for (const width of [1440, 390] as const) {
       await open(page, place, width);
       for (const leave of ['Escape', 'Back'] as const) {
         const target = place.target(page);
-        if (leave === 'Escape' || place.short) await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
+        if (leave === 'Escape' || place.short) {
+          if (place.name === 'loop-issues' || place.name === 'god-view-feed') {
+            await expect(target).toBeVisible({ timeout: 25_000 });
+          } else {
+            await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
+          }
+        }
         if (leave === 'Escape') await settled(page);
         await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
         const address = pathOf(page);
