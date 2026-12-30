@@ -214,7 +214,7 @@ describe('the places that know models (PAN-8044)', () => {
     ['model-capability-class.ts', (p) => { p.classes = without(p.classes, 'glm-5.4'); }],
     ['cost.ts', (p) => { p.prices = p.prices.filter((row) => row.model !== 'glm-5.4'); }],
     ['modelCatalog.ts', (p) => { p.page['zai'] = without(p.page['zai']!, 'glm-5.4'); }],
-    ['providers.ts models', (p) => { p.models['zai'] = without(p.models['zai']!, 'glm-5.4'); }],
+    ['providers.ts models', (p) => { p.models['zai'] = without(p.models['zai']!, 'glm-5.4'); p.tiers['zai'] = without(p.tiers['zai']!, 'glm-5.4'); }],
   ])('names a model that is missing in %s', (place, remove) => {
     const places = realPlaces();
     remove(places);
