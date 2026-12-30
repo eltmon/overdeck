@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8103",
   "created": "2026-12-30T15:50:31.946Z",
-  "updated": "2026-12-30T16:07:49.063Z",
+  "updated": "2026-12-30T16:07:49.774Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "managed-tools.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T16:07:49.062Z"
+    },
+    "direct-downloads": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8103",
+      "claimedAt": "2026-12-30T16:07:49.774Z"
     }
   }
 }
