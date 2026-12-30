@@ -18,7 +18,7 @@ const problem = (site: string | null, repair: JiraSiteStatus['repair'] = 'token'
 let answer: { status: number; body: unknown };
 let rows: JiraSiteStatus[];
 /** Holds the tracker status back until it is called. */
-let releaseStatus: () => void;
+let letStatusAnswer: () => void;
 let sent: unknown[];
 const onSaved = vi.fn();
 
@@ -26,7 +26,7 @@ beforeEach(() => {
   onSaved.mockReset();
   sent = [];
   rows = [];
-  releaseStatus = () => undefined;
+  letStatusAnswer = () => undefined;
   answer = { status: 200, body: { site: A, name: 'Ada', keys: { jira: SAVED, jira_email: 'ada@example.com' } } };
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     if (input === '/api/trackers/jira/token') {
@@ -123,12 +123,12 @@ describe('JiraTokenForm (PAN-8217)', () => {
     rows = [problem('https://broken.atlassian.net')];
     const status = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementationOnce(async (...args) => {
-      await new Promise<void>((resolve) => { releaseStatus = resolve; });
+      await new Promise<void>((resolve) => { letStatusAnswer = resolve; });
       return status(...args);
     });
     renderForm();
     await userEvent.type(site(), 'mine.example.com');
-    await act(async () => releaseStatus());
+    await act(async () => letStatusAnswer());
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(site()).toHaveValue('mine.example.com');
   });
