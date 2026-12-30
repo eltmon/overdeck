@@ -1074,6 +1074,7 @@ export async function handleConversationStop(name: string, deps: { resolveSessio
     markConversationEnded(conv.name);
     void (async () => {
       await new Promise((r) => setTimeout(r, 500));
+      if (getConversationByName(conv.name)?.awaitingStart) return; // PAN-8169: its kept messages still name these files
       await cleanupUnreferencedConversationAttachments({ name: conv.name, sessionFile: deps.resolveSessionFileForCleanup?.(conv) ?? null });
     })();
     return jsonResponse({ success: true, ...(conv !== requested ? { stoppedConversation: conv.name } : {}) });

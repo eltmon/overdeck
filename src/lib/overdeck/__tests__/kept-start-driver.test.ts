@@ -288,6 +288,19 @@ describe('a launch that fails', () => {
     expect(delivered(world)).toEqual([text]);
   });
 
+  it('waits out the pause also when a message is added', async () => {
+    world.launchError = 'the pane is gone';
+    const { deps } = await drive();
+    create();
+    await pass(1_000);
+    kept.keepMessageForStart(NAME, 'second');
+    await pass(3_999);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(1);
+    world.launchError = null;
+    await pass(1);
+    expect(delivered(world)).toEqual(['first\n\nsecond']);
+  });
+
   it('gives Claude Code a new session id for every new launch', async () => {
     const base = await fakeDeps(world);
     let refused = 2;
