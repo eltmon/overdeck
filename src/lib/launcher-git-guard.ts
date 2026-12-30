@@ -76,6 +76,7 @@ import { ghLedgerFieldsShimLines, ghRepeatLimitShimLines, ghSubcommandShimLines,
 import { memberGuardDispatchLines, memberGuardReadOnlyScopeLines, type GuardedRoot } from './launcher-git-guard-members.js';
 import { issuesRepoLauncherLines, issuesRepoShimLines, resolveSplitCheckouts } from './launcher-git-guard-issues-repo.js';
 import { operatorPrShimLines, operatorPushLauncherLines, operatorPushShimLines } from './launcher-git-guard-operator-push.js';
+import { privateTicketShimLines } from './launcher-git-guard-private-tickets.js';
 import { resolveOperatorPushRepos } from './projects/push-policy.js';
 
 function shellQuote(value: string): string {
@@ -694,6 +695,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // commit carries the Overdeck-Agent trailer.
     ...trailerShimLines('Overdeck-Agent', agentId),
     ...operatorPushShimLines(),
+    ...privateTicketShimLines(),
     ...(readOnly ? readOnlyShimLines(guardedRoots) : [
       ...pushGuardShimLines(),
       'case "\\$_overdeck_git_command" in',

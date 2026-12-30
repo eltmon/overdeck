@@ -55,6 +55,8 @@ import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
 import { separateTicketsHold } from '../../lib/projects/separate-tickets-hold.js';
+import { ticketTextRefusal } from '../../lib/work/ticket-text-check.js';
+import { isAdoptedMember } from '../../lib/workspace-manager/issue-members.js';
 import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
@@ -418,6 +420,20 @@ async function installForContractChecks(
   }
 }
 
+/**
+ * PAN-8090: why commits of a private ticket may not be published, one text per repository. Asked before the target branch
+ * is merged in, because with a merge on top the agent could not write a refused commit again. --force does not skip it.
+ */
+export async function checkBeforeUpdate(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<string[]> {
+  const refusals: string[] = [];
+  for (const { repoKey, dir, layout, gitEnv } of roots) {
+    if (layout === 'members' && isAdoptedMember(issueId, repoKey)) continue; // Overdeck never pushes it.
+    const refusal = await ticketTextRefusal(issueId, dir, gitEnv);
+    if (refusal) refusals.push(roots.length > 1 ? `[${repoKey}] ${refusal}` : refusal);
+  }
+  return refusals;
+}
+
 // ─── The verb ────────────────────────────────────────────────────────────────
 
 export async function doneCommand(id: string, options: DoneOptions = {}): Promise<void> {
@@ -546,6 +562,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     const [root] = gitRoots;
     if (staysLocal && root) return exitCli(await finishForStaysLocal(issueId, workspacePath, root, options.comment, { startReview: startReviewPipeline }));
     return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
+  }
+
+  const ticketText = await checkBeforeUpdate(issueId, gitRoots);
+  if (ticketText.length > 0) {
+    for (const refusal of ticketText) console.error(chalk.red(`\n✖ ${refusal}\n`));
+    return exitCli(1);
   }
 
   const spinner = ora('Marking work as done...').start();
