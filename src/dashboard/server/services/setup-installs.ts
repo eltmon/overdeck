@@ -5,8 +5,8 @@
  */
 import { resetFirstRunCheckMemo } from '../../../lib/first-run-checks.js';
 import { refreshHostTools } from '../../../lib/host-tools.js';
-import { findExecutableOnPath } from '../../../lib/pan-cli-shim.js';
-import { createSetupInstaller, defaultSetupInstallRunners, type SetupInstaller } from '../../../lib/setup-installer.js';
+import { isLowData } from '../../../lib/network/data-mode.js';
+import { createSetupInstaller, defaultSetupInstallRunners, setupInstallMissing, type SetupInstaller } from '../../../lib/setup-installer.js';
 import { invalidatePrerequisiteCatalog } from '../routes/misc/prerequisites-report.js';
 
 /** Three caches keep "not installed" for up to five minutes; an install that ended makes them stale. */
@@ -22,9 +22,9 @@ let shared: SetupInstaller | null = null;
 export function sharedSetupInstaller(): SetupInstaller {
   shared ??= createSetupInstaller({
     platform: process.platform,
-    uid: process.getuid?.(),
-    brewPath: () => findExecutableOnPath('brew', process.env.PATH),
     run: defaultSetupInstallRunners(),
+    missing: (target) => setupInstallMissing(target),
+    isLowData,
     onSettled: clearCheckCaches,
     now: Date.now,
     warn: (message, error) => console.warn(message, error ?? ''),
