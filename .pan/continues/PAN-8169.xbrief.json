@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8169",
   "created": "2026-12-30T19:30:18.637Z",
-  "updated": "2026-12-30T20:13:06.953Z",
+  "updated": "2026-12-30T20:13:13.744Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,6 +90,11 @@
     "start-driver.ac6": {
       "status": "completed",
       "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "waiting-conversation-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T20:13:13.744Z"
     }
   }
 }
