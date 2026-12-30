@@ -5,6 +5,7 @@
  * the same state badge the project tree row shows and the same spend total
  * the cockpit header shows.
  */
+import { ISSUE_WORDS } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
 import { isEndedAgent, type SessionAgent } from '../../lib/agentConversation';
 import { badgeTextParts, resolveFeatureStateBadge, type FeatureStateTone } from '../CommandDeck/ProjectTree/featureStateBadge';
@@ -17,6 +18,7 @@ import { useDerivedIssueState } from '../../lib/store';
 import { Money } from '../shared/Money';
 import { issueStateNote } from '../../lib/issueStateWords';
 import { ticketStatusText } from '../../lib/ticketStatus';
+import { useSentAnswerOf } from '../../lib/sentAnswerStore';
 
 const TONE_CLASS: Record<FeatureStateTone, string> = {
   rest: 'badge-bg-muted badge-border-muted text-muted-foreground',
@@ -26,11 +28,14 @@ const TONE_CLASS: Record<FeatureStateTone, string> = {
   outcome: 'badge-bg-success badge-border-success text-success-foreground',
 };
 
+const BADGE_CLASS = 'inline-flex h-[20px] min-w-0 max-w-full items-center gap-[6px] whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium';
+
 const TRACKER_CLOSED = /closed|done|canceled/i;
 
 /** The issue's state as a badge: the word of the rows, the time in the state, and a note for what the word does not say. */
 export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: string; agents: readonly SessionAgent[]; trackerStatus?: string | null }) {
   const known = useIssueStanding(issueId);
+  const sentAnswer = useSentAnswerOf(issueId);
   // The drawer's agents can show a planner before the session trees do.
   const planned = useDerivedIssueState(issueId)?.state;
   const planning = (planned === undefined || planned === 'planned' || planned === 'backlog') && agents.some((agent) => agent.role === 'plan' && !isEndedAgent(agent));
@@ -52,15 +57,20 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
   if (!badge) return local || null;
   // PAN-7130: a running work agent counts, the same as the Status section's workRunning check.
   const agentLive = derived?.agentLive === true || agents.some((agent) => agent.role === 'work' && !isEndedAgent(agent));
-  const note = standing || closed ? null : issueStateNote({ derived, agentLive });
+  const note = standing || closed || sentAnswer ? null : issueStateNote({ derived, agentLive });
   const [text, name] = badgeTextParts(words.text, standing?.link);
   return (
     <>
-      <span
+      {sentAnswer ? (
+        // The state still says "Needs you"; the person has done their part.
+        <span data-testid="drawer-state-badge" data-state="answer-sent" className={cn(BADGE_CLASS, TONE_CLASS.rest)}>
+          <span className="min-w-0 truncate">{sentAnswer === 'sending' ? ISSUE_WORDS.sendingAnswer : ISSUE_WORDS.answerSent}</span>
+        </span>
+      ) : <span
         data-testid="drawer-state-badge"
         data-state={badge.key}
         title={words.title ?? words.sentence}
-        className={cn('inline-flex h-[20px] min-w-0 max-w-full items-center gap-[6px] whitespace-nowrap rounded-[4px] border px-[7px] text-[11.5px] font-medium', TONE_CLASS[badge.tone])}
+        className={cn(BADGE_CLASS, TONE_CLASS[badge.tone])}
       >
         {name && standing?.link ? (
           <span>
@@ -70,7 +80,7 @@ export function IssueStateBadge({ issueId, agents, trackerStatus }: { issueId: s
         ) : <span className="min-w-0 truncate">{words.text}</span>}
         {time && ' '}
         {time && <span className="shrink-0 tabular-nums"><StateTimeText time={time} /></span>}
-      </span>
+      </span>}
       {note && <span data-testid="issue-state-note" title={note.title} className="text-[11.5px] text-muted-foreground">{note.text}</span>}
       {derived?.ticket && (
         <span

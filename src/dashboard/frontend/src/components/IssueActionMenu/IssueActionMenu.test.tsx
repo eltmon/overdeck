@@ -640,6 +640,22 @@ describe('IssueActionMenu', () => {
     });
   });
 
+  it('opens only the menu of the drawer, also while the card of the same issue is behind it (PAN-8027)', async () => {
+    const card = <div data-testid="card"><IssueActionMenu issueId="PAN-1" mode="overflow-only" /></div>;
+    const drawer = <div data-testid="drawer"><IssueActionMenu issueId="PAN-1" mode="next-step" menuScope="drawer" /></div>;
+    const { unmount } = renderMenu(<>{card}{drawer}</>);
+    const actions = () => within(screen.getByTestId('drawer')).getByTestId('issue-action-overflow-button');
+    fireEvent.click(actions());
+    await waitFor(() => expect(actions()).toHaveAttribute('aria-expanded', 'true'));
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(within(screen.getByTestId('card')).getByTestId('issue-action-overflow-button')).toHaveAttribute('aria-expanded', 'false');
+
+    // A new mount keeps it open (PAN-2937).
+    unmount();
+    renderMenu(<>{card}{drawer}</>);
+    expect(actions()).toHaveAttribute('aria-expanded', 'true');
+  });
+
   describe('next-step mode (PAN-6327)', () => {
     // A planned issue with a stopped agent: Start work and Show plan and tasks are enabled.
     function mockPlannedIssue() {

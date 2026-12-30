@@ -27,6 +27,9 @@ export const ISSUE_WORDS = {
   plannedNotStarted: 'Planned, not started',
   parked: 'Parked',
   notStarted: 'Not started',
+  // Until the state of the issue knows the answer that the person gave (PAN-8027).
+  sendingAnswer: 'Sending your answer',
+  answerSent: 'Answer sent',
 } as const;
 
 export type IssueWord = (typeof ISSUE_WORDS)[keyof typeof ISSUE_WORDS];

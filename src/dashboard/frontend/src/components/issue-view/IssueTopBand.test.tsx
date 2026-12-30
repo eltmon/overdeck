@@ -1,12 +1,13 @@
 /** PAN-8026 (WI-3) — the band at the top of an issue, through the real action registry. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { terminalHandle, type AgentQuestion } from '@overdeck/contracts';
 
 import { AGENT_QUESTIONS_QUERY_KEY } from '../../lib/agentQuestions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../lib/connectionState';
+import { useSentAnswerOf } from '../../lib/sentAnswerStore';
 import { useDashboardStore } from '../../lib/store';
 import type { Agent, BackendPane, Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
@@ -157,10 +158,13 @@ describe('IssueTopBand: a question', () => {
     fireEvent.click(within(card).getByRole('button', { name: /Right/ }));
     fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
     expect(await band.findByRole('heading', { name: 'Sending your answer…' })).toBeInTheDocument();
+    const forBadge = renderHook(() => useSentAnswerOf('pan-1')).result; // the badge reads it (PAN-8027)
+    expect(forBadge.current).toBe('sending');
     await waitFor(() => expect(posted('/api/agents/agent-pan-1/answer-question')).toHaveLength(1));
     arrive(Response.json({ success: true }));
     expect(await band.findByRole('heading', { name: 'Your answer was sent' })).toBeInTheDocument();
     expect(band.queryByText('Work waits until you answer.')).toBeNull();
+    expect(forBadge.current).toBe('sent');
     expect(names()).toEqual([]);
 
     // The agent drops its question first; the state of the issue follows later.
@@ -168,6 +172,7 @@ describe('IssueTopBand: a question', () => {
     expect(band.getByRole('heading', { name: 'Your answer was sent' })).toBeInTheDocument();
     act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } } } as never));
     expect(band.getByRole('heading', { name: 'An agent writes the code' })).toBeInTheDocument();
+    expect(forBadge.current).toBeNull();
 
     // The next question is a new one.
     act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true, attention: 'needs-you' } } } as never));
