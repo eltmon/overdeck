@@ -6,9 +6,12 @@
  * not a member 403 not_a_member, a role refusal 403 forbidden, and a bad body 400 invalid_request with a
  * `field`. No handler reads a header, query or body field about session roles (PAN-658): a session role can
  * never raise a durable privilege. The role rules (D-6) live in factory-teams.ts.
+ *
+ * PAN-8155: a change that adds rows or gives access answers 429 once the account made TEAM_CHANGES_PER_DAY
+ * changes in 24 hours. Taking access away (revoke, remove, `role: null`) always works.
  */
 import { authenticateRequest } from './devices.ts';
-import type { Handler } from './env.ts';
+import type { Handler, RequestContext } from './env.ts';
 import {
   ACCESS_ROLES,
   ACCESS_SCOPES,
@@ -42,6 +45,7 @@ import {
   resolveMembership,
   revokeInvitation as revokeInvitationRow,
   setAccess as setAccessRow,
+  teamChangesLeft,
   type AccessRole,
   type AccessScope,
   type InvitationInput,
@@ -83,6 +87,12 @@ function forbidden(): Response {
   return json({ error: 'forbidden' }, 403);
 }
 
+/** The 429 of an account with no team changes left today, or null. */
+async function tooManyChanges(rc: RequestContext, userId: string): Promise<Response | null> {
+  if ((await teamChangesLeft(rc, userId)) > 0) return null;
+  return json({ error: 'rate_limited' }, 429, { 'Retry-After': '3600' });
+}
+
 type AccessInput = { ok: true; access: { scope: AccessScope; role: AccessRole } | null } | { ok: false; field: string };
 
 /** `{ scope, role }` or null. */
@@ -99,6 +109,8 @@ function parseAccessInput(value: unknown): AccessInput {
 export const createOrg: Handler = async (req, rc) => {
   const auth = await authenticateRequest(req, rc);
   if (!auth.ok) return auth.response;
+  const limited = await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const body = await readObject(req);
   if (!body) return invalid('body');
   const name = normalizeName(body.name);
@@ -136,6 +148,8 @@ export const getOrg: Handler = async (req, rc) => {
 export const registerProject: Handler = async (req, rc) => {
   const auth = await authenticateRequest(req, rc);
   if (!auth.ok) return auth.response;
+  const limited = await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
   if (!found.ok) return refusal(found.reason);
   if (!canAdminister(found.orgRole)) return json({ error: 'forbidden' }, 403);
@@ -178,6 +192,8 @@ const ACCEPT_STATUS = {
 export const createInvitation: Handler = async (req, rc) => {
   const auth = await authenticateRequest(req, rc);
   if (!auth.ok) return auth.response;
+  const limited = await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
   if (!found.ok) return refusal(found.reason);
   if (!canAdminister(found.orgRole)) return forbidden();
@@ -220,6 +236,8 @@ export const revokeInvitation: Handler = async (req, rc) => {
 export const acceptInvitation: Handler = async (req, rc) => {
   const auth = await authenticateRequest(req, rc);
   if (!auth.ok) return auth.response;
+  const limited = await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const body = await readObject(req);
   if (!body || typeof body.code !== 'string') return invalid('code');
   const code = body.code.trim();
@@ -245,6 +263,8 @@ function memberNotFound(): Response {
 export const changeOrgRole: Handler = async (req, rc) => {
   const auth = await authenticateRequest(req, rc);
   if (!auth.ok) return auth.response;
+  const limited = await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const found = await actorInOrg(rc, rc.params.orgId ?? '', auth.auth.userId);
   if (!found.ok) return refusal(found.reason);
   if (found.orgRole !== 'owner') return forbidden();
@@ -278,6 +298,8 @@ export const setAccess: Handler = async (req, rc) => {
   if (!ACCESS_SCOPES.includes(scope)) return invalid('scope');
   if (!('role' in body) || (body.role !== null && !ACCESS_ROLES.includes(body.role as AccessRole))) return invalid('role');
   const role = body.role as AccessRole | null;
+  const limited = role === null ? null : await tooManyChanges(rc, auth.auth.userId);
+  if (limited) return limited;
   const orgId = found.org.org_id;
   let projectId = '';
   if (scope === 'project') {

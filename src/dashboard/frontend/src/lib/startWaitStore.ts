@@ -1,14 +1,16 @@
-/** PAN-8032: the question before the start of an issue that waits for another one. `StartWaitDialogHost` in main.tsx asks it. */
+/** PAN-8032, PAN-8078: the one question before the start of an issue that is held back, waits, or could not be checked. `StartWaitDialogHost` in main.tsx asks it. */
 import { create } from 'zustand';
 import type { PickupConstraint } from '../components/backlog/pickupStatus';
 
-export type StartWaitAnswer = 'start' | 'later' | 'cancel';
+export type StartWaitAnswer = 'start' | 'later' | 'again' | 'cancel';
 
 export interface StartWaitQuestion {
   issueId: string;
-  constraint: PickupConstraint;
-  /** False when a release does not start it later: it is parked, ruled out, objected to, or an epic. */
-  canWait: boolean;
+  /** Why nothing starts it by itself, one sentence each: parked, ruled out, objected to. */
+  reasons: readonly string[];
+  constraint: PickupConstraint | null;
+  /** Overdeck could not check what it waits for. */
+  unread: boolean;
 }
 
 export const useStartWait = create<{

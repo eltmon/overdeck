@@ -40,7 +40,7 @@ export const RELAY_TICKET_KEY_BYTES = 32
 export const TUNNEL_REPLACED_CLOSE_CODE = 4011
 export const STREAM_ID_RE = /^[0-9a-f]{32}$/
 export const RELAY_ADDON_REQUIRED_MESSAGE =
-  "Public MCP through overdeck.ai needs the relay add-on. Add it on your account page, or publish Public MCP with Tailscale Funnel."
+  "Public MCP through overdeck.ai needs the relay add-on, which is not available yet. Publish Public MCP with Tailscale Funnel instead."
 export const RELAY_HOSTNAME_LIMIT_MESSAGE =
   "This account already has 5 relay hostnames. Remove a machine you no longer use on your account page, then try again."
 

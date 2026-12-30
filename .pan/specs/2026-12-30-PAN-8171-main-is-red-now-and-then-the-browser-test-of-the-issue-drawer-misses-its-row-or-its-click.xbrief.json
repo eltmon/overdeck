@@ -1,0 +1,309 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T19:48:43.244Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8171: Main is red now and then: the browser test of the issue drawer misses its row or its click",
+    "updated": "2026-12-30T19:49:57.353Z"
+  },
+  "plan": {
+    "id": "pan-8171",
+    "title": "Main is red now and then: the browser test of the issue drawer misses its row or its click",
+    "status": "running",
+    "uid": "b8b5c65c-9487-4d0d-8669-e904037a31f7",
+    "author": "agent:gpt-6.3-astra",
+    "sequence": 5,
+    "created": "2026-12-30T19:48:43.244Z",
+    "updated": "2026-12-30T19:49:57.353Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8171",
+        "label": "PAN-8171",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "playwright",
+      "issue-drawer"
+    ],
+    "narratives": {
+      "Problem": "The drawer walk intermittently misses a Loop title or a God View click, and new feed events can move a pressed row out from under the pointer.",
+      "Proposal": "Stabilize the fixture timestamps, hold the feed during a press and verify both original walks separately from a controlled refresh.",
+      "NonGoals": "- Do not increase timeouts, sleep, retry clicks, force or synthesize a successful click, skip tests, reduce parallelism to hide failures or change CI selection.\n- Do not substitute a different issue, loosen the title or drawer checks, drop a viewport or bypass hover, scroll, Escape or Back coverage.\n- Do not change production Loop sorting, filters, group limits, the general snapshot helper, shared navigation, drawer history or the redesign.\n- Do not stop live data collection, disable production animation, open on pointerdown or convert a canceled press into a selection.\n- Do not add production test hooks, flags, broad fixture changes or unrelated test repairs. Omit a changelog entry for test-only changes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Stabilize the default update time in the drawer fixture only.",
+        "rationale": "PRD D-1 and WI-1"
+      },
+      {
+        "summary": "Measure the static feed separately from the moving-row reproduction.",
+        "rationale": "PRD D-2 and D-5"
+      },
+      {
+        "summary": "Run the isolated headless checks with two workers and split long repeat runs.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Hold the visible list for one press and open on the native click.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Limit any WebGL adjustment to the tested background and require a controlled comparison.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "loop-row",
+          "expected": "Loop shows the requested title.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remember the last open project (120)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "loop-order",
+            "criterion": "loop-order.ac2",
+            "added": true
+          }
+        },
+        {
+          "id": "feed-open",
+          "expected": "One feed click opens the issue drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "after the click, `getByTestId('issue-drawer')`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "feed-press",
+            "criterion": "feed-press.ac1",
+            "added": true
+          }
+        },
+        {
+          "id": "held-row",
+          "expected": "New arrivals preserve the pressed row.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a row keeps its element while the pointer is down on it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "feed-press",
+            "criterion": "feed-press.ac2",
+            "added": true
+          }
+        },
+        {
+          "id": "repeat-proof",
+          "expected": "CI passes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "30 repeats of both places green on CI-like load, and the whole file once."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "feed-press",
+            "criterion": "feed-press.ac5",
+            "added": true
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8171-main-is-red-now-and-then-the-browser-test-of-the-issue-drawer-misses-its-row-or-its-click.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "loop-order",
+        "title": "Keep the Loop title visible across clock ticks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:48:43.244Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8171",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list -g '(loop-issues|god-view-feed) at 1440 px:' --repeat-each=3 --trace=on",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list -g 'loop-issues at 1440 px:|Loop, (Issues|Queue|PRs):|loop-(queue|pull-requests) at'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Before edits, retain traces and outcomes of three runs per original case and record the separate throttled and refresh probes. After the repairs both cases pass all three repeats.",
+            "The Loop walks and number and title checks all pass with no retries.",
+            "The documentation check exits 0."
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8171.md: Record the unchanged baseline for both failures first, then stabilize the seeded order and keep the original title, hover and return checks."
+        },
+        "items": [
+          {
+            "id": "loop-order.ac1",
+            "title": "Before any test change, the evidence records the original repeat results, the clock split that moves PAN-120 past the ten-row limit, and separate pointer, URL and drawer observations for static and changing feeds at 4× CPU slowdown in isolated Chromium.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-order.ac2",
+            "title": "When the seed crosses a millisecond boundary, the first ten planned rows still contain PAN-120 in seventh place with the original fixture and loop-col-0 renders its exact title button. Explicit fixture timestamps including PAN-107 survive.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-order.ac3",
+            "title": "At 1440 px the Loop walk shows the complete hover card over a scrolled page, opens Issue PAN-120 once per click and restores the same URL, marked elements, scroll and fields after Escape and Back. The number and title checks still pass.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-order.ac4",
+            "title": "The evidence records which other PLACES and ROWS depend on ordering, truncation or movement, including the virtual List, Loop Queue and PRs, Activity and God View orb. The diff covers only confirmed matches and preserves their assertions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-order.ac5",
+            "title": "The example in docs/TESTING.md shows how one per-snapshot timestamp preserves equal-priority seed order and leaves explicit dates intact. The fixture comment identifies the ten-row limit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "feed-press",
+        "title": "Keep the pressed God View issue under the pointer through refresh",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T19:48:43.244Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8171",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/god-view.ts",
+            "src/dashboard/frontend/src/components/GodView/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/GodView/__tests__/ActivityFeed.test.tsx",
+            "docs/GOD-VIEW.md",
+            "changelog.d/pan-8171.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend/ && npx vitest run --configLoader runner src/components/GodView/__tests__/ActivityFeed.test.tsx src/components/GodView/confluence/__tests__/feed-link.test.tsx",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list -g 'a feed update during a press opens the original issue'",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8031-small-panels.spec.ts -g 'God View:' --retries=0 --reporter=list",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list -g '(loop-issues|god-view-feed) at 1440 px:' --repeat-each=30",
+            "cd src/dashboard/frontend/ && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named suites pass, including cancellation, release, multiple updates and existing identity and selection checks.",
+            "The real press with a newer event fails on the original build and opens the right drawer on the rebuilt branch.",
+            "The existing orb, news, tooltip and fullscreen walk passes.",
+            "Both original 1440 px cases pass 30 times each, 60 passes total. If necessary use three separately admitted batches of --repeat-each=10 and retain all results.",
+            "The entire drawer spec passes once with all existing cases and the new press regression.",
+            "The documentation check exits 0."
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8171.md: Prove the lost click on the original build, hold the displayed rows through release, and use the initial traces to address any separate static failure before the combined run."
+        },
+        "items": [
+          {
+            "id": "feed-press.ac1",
+            "title": "On the original static feed, one real title click per pass opens the visible Issue PAN-120 drawer within the existing 5 s assertion, sets issue=PAN-120 and preserves the path. Escape and Back restore the marked page. Evidence records the observed cause or negative result and justifies any rendering adjustment with a controlled comparison.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-press.ac2",
+            "title": "When a new REST event arrives between mouse down and up at fixed coordinates, the same connected PAN-120 row remains under the pointer and one native click opens only its drawer with issue=PAN-120. The browser regression fails before the fix and shows the new row after release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-press.ac3",
+            "title": "The component test shows that multiple updates during a press appear newest first without duplicates after release. An unrelated pointer cannot end the hold. Cancellation, release off the row or blur restores live updates without opening a drawer. Unmount removes listeners and issue-less rows remain inert.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-press.ac4",
+            "title": "The existing hover, orb and fullscreen checks pass. docs/GOD-VIEW.md and the Fixed entry in changelog.d/pan-8171.md describe which issue opens when news arrives during a click. A test-only change creates no release note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "feed-press.ac5",
+            "title": "After syncing main and checking the PAN-8033 overlap, the rebuilt isolated dashboard produces 30 consecutive passes per named 1440 px case with two headless workers and zero retries, then passes the entire drawer file once. Each test uses a fresh context with its own seed. Evidence includes the tested revision, commands, counts and zero skipped cases.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "loop-order",
+        "to": "feed-press",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
