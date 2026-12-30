@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-30T11:49:40.440Z",
+  "updated": "2026-12-30T11:49:40.944Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "rpc-versions.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "effect-acp-port": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:40.944Z"
     }
   }
 }
