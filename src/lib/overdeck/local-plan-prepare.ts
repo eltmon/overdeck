@@ -21,7 +21,6 @@ import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promis
 import { dirname, join } from 'node:path';
 import { Effect } from 'effect';
 import { resolvePlanHome } from '../pan-dir/paths.js';
-import { findSpecByIssue } from '../pan-dir/specs.js';
 import { computeWorkspaceRepoRoots, resolveProjectReposForIssue } from '../project-repos.js';
 import { planStaysOutOfGit } from '../projects/plan-place.js';
 import { ensureOwnedExcludeBlock } from '../workspace-manager/sync-exclude.js';
@@ -60,9 +59,11 @@ async function approvedSpecJson(issueId: string, planHome: string, targetBranch:
     return `${JSON.stringify(await readApprovedPlan({ issueId, planHome, targetBranch }), null, 2)}\n`;
   } catch (error) {
     // PAN-8090: `pan start --auto` writes a plan without finalize, and nothing commits it when plans stay out of git.
-    const notInGit = error instanceof ApprovedPlanUnavailableError && error.notInGit;
-    const written = notInGit ? await Effect.runPromise(findSpecByIssue(planHome, issueId)).catch(() => null) : null;
-    if (written) return readFile(written.path, 'utf-8');
+    if (error instanceof ApprovedPlanUnavailableError && error.notInGit) {
+      const { findSpecByIssue } = await import('../pan-dir/specs.js');
+      const written = await Effect.runPromise(findSpecByIssue(planHome, issueId)).catch(() => null);
+      if (written) return readFile(written.path, 'utf-8');
+    }
     throw new Error(`The approved plan for ${issueId} could not be read from git; run pan plan finalize again.`);
   }
 }
