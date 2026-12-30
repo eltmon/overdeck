@@ -48,9 +48,9 @@ curl -fsSL https://overdeck.ai/install | sh
 overdeck up
 ```
 
-The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. Run `overdeck install` once to install Herdr and the other tools agents need.
+The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. The dashboard installs Herdr and the other tools agents need at its first start.
 
-**Requires Node.js 22.16+** (or 24+), git, and a coding agent that is signed in (Claude Code is the default). If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
+**`npx` requires Node.js 22.16+** (or 24+). To run agents you need one coding agent that is signed in (Claude Code is the default); Home has a button to install one and a button to sign in. If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
 
 The dashboard runs at https://overdeck.localhost, or http://localhost:3011 if you skip HTTPS setup. The [quickstart](https://docs.overdeck.ai/quickstart) covers every install path, adding a project and starting your first agent.
 
@@ -292,19 +292,21 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 ## Requirements
 
-### Required
-- Node.js 22.16+ (or 24+)
-- Git
-- GitHub CLI (`gh`) or GitLab CLI (`glab`)
+### Before you start
+- **Desktop app:** nothing on macOS or on a normal Linux with glibc.
+- **`npx` or npm:** Node.js 22.16+ (or 24+).
+- **Windows:** Git. Overdeck does not install tools there.
 
-### Installed by `overdeck install`
-- Herdr (the default terminal backend), jq (a checksum-verified binary in `~/.overdeck/cli-bin` when none is installed), ttyd and ast-grep
-- On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
+### Installed by Overdeck
+The dashboard uses what your computer already has and gets the rest by itself, without sudo or Homebrew. Every download is checked against a pinned checksum ([the list](docs/MANAGED-TOOLS.md)).
+- At the first start: Git, jq, tmux, Herdr (the default terminal backend) and, for the desktop app, Node.js
+- With a button on Home: Claude Code, Codex, Pi, OpenCode and the GitHub CLI
+- On Linux, for agent isolation: socat and, when agent isolation is on, bubblewrap (through your package manager, which asks for your password)
 
 ### Optional
 - Docker (workspace containers and Traefik)
 - mkcert (HTTPS certificates)
-- tmux (only with `terminal.backend: tmux`)
+- GitLab CLI (`glab`) for GitLab projects
 - A Linear, Jira or Rally API key for those trackers
 
 ---

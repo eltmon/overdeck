@@ -28,7 +28,7 @@ This skill guides you through installing all prerequisites for Overdeck, includi
 Overdeck requires:
 - **Node.js** v18+ (for CLI and dashboard)
 - **Docker** and Docker Compose (for workspaces)
-- **Herdr** (default terminal backend for agent panes; auto-installed by `pan install` from https://herdr.dev/install.sh into `~/.local/bin`)
+- **Herdr** (default terminal backend for agent panes; installed by the dashboard at its first start, or by `pan install`, into `~/.local/bin`)
 - **tmux** (legacy agent sessions and the opt-in `terminal.backend: tmux`)
 - **Git** (for version control and workspace management)
 - **Linear API key** (optional, for Linear integration)
