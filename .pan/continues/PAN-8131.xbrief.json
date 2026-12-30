@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8131",
   "created": "2026-12-30T19:12:03.665Z",
-  "updated": "2026-12-30T19:26:45.611Z",
+  "updated": "2026-12-30T19:26:46.249Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "cliproxy-on-demand.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "setup-exe-proof": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:26:46.249Z"
     }
   }
 }
