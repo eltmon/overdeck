@@ -85,20 +85,22 @@ async function secondEdge(page: Page, grid: Locator, axis: 'column' | 'row'): Pr
   const column = axis === 'column';
   const start = column ? box.x + HEADER.width : box.y + HEADER.height;
   const end = column ? box.x + box.width : box.y + box.height;
-  let handles = 0;
-  let from: number | undefined;
-  for (let at = start; at < end; at++) {
+  const isHandle = async (at: number) => {
     await (column
       ? page.mouse.move(at, box.y + HEADER.height / 2)
       : page.mouse.move(box.x + HEADER.width / 2, at));
-    const handle = await grid.evaluate((element) => element.style.cursor);
-    if (handle === (column ? 'col-resize' : 'row-resize')) {
-      if (from === undefined) handles++;
-      from ??= at;
-    } else if (from !== undefined) {
-      if (handles === 2) return (from + at - 1) / 2;
-      from = undefined;
-    }
+    return (await grid.evaluate((element) => element.style.cursor)) === (column ? 'col-resize' : 'row-resize');
+  };
+  let handles = 0;
+  // A handle is 9 pixels wide, so steps of 4 miss none; its ends are then found pixel by pixel.
+  for (let at = start; at < end; at += 4) {
+    if (!(await isHandle(at))) continue;
+    let first = at;
+    let last = at;
+    while (await isHandle(first - 1)) first--;
+    while (await isHandle(last + 1)) last++;
+    if (++handles === 2) return (first + last) / 2;
+    at = last;
   }
   return undefined;
 }
