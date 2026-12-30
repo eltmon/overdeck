@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8186",
   "created": "2026-12-30T22:35:50.914Z",
-  "updated": "2026-12-30T22:50:29.080Z",
+  "updated": "2026-12-30T22:50:29.845Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "profiles.ac2": {
       "status": "completed",
       "doneAt": "2026-12-30T22:50:29.079Z"
+    },
+    "directory": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T22:50:29.845Z"
     }
   }
 }
