@@ -4,17 +4,17 @@
     "created": "2026-12-30T17:32:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8154: Dashboard reviews ignore the target project’s review model and effort",
-    "updated": "2026-12-30T17:32:58.330Z"
+    "updated": "2026-12-30T17:33:30.189Z"
   },
   "plan": {
     "id": "pan-8154",
     "title": "Dashboard reviews ignore the target project’s review model and effort",
-    "status": "proposed",
+    "status": "running",
     "uid": "ff2b58e6-0d53-41fe-8690-747c10daf49a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T17:32:57Z",
-    "updated": "2026-12-30T17:32:58.330Z",
+    "updated": "2026-12-30T17:33:30.189Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8154",
@@ -460,5 +460,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
