@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8039",
   "created": "2026-12-30T18:47:07.898Z",
-  "updated": "2026-12-30T20:12:39.250Z",
+  "updated": "2026-12-30T20:27:29.531Z",
   "gitState": {
     "branch": "feature/pan-8039",
     "sha": "34ea02e87be",
@@ -91,9 +91,22 @@
       "doneAt": "2026-12-30T20:12:38.297Z"
     },
     "conversations": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261230-6881",
-      "claimedAt": "2026-12-30T20:12:39.250Z"
+      "claimedAt": "2026-12-30T20:12:39.250Z",
+      "doneAt": "2026-12-30T20:27:29.531Z"
+    },
+    "conversations.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:27:29.531Z"
+    },
+    "conversations.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:27:29.531Z"
+    },
+    "conversations.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:27:29.531Z"
     }
   }
 }
