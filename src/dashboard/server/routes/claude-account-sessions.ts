@@ -2,7 +2,7 @@
  * PAN-6352 WI-7: the account-switch banner's two routes.
  *
  * - `GET /api/plan-usage/accounts/stranded` — the live Claude Code sessions
- *   still on an old sign-in, plus failed-move rows.
+ *   whose newest turn was refused for the old sign-in, plus failed-move rows.
  * - `POST /api/plan-usage/accounts/move-stranded` — move one of them, by its
  *   key. One request never moves more (PAN-8182).
  * - `POST /api/plan-usage/accounts/move-for-use` — PAN-6360: move one session
@@ -19,11 +19,11 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import type { StrandedUseTrigger } from '../../../lib/claude-account-use.js';
-import { listStrandedSessions, moveStrandedSessionForUse, moveStrandedSessions, MoveAlreadyRunningError } from '../services/claude-account-sessions.js';
+import { listStrandedSessions, moveStrandedSession, moveStrandedSessionForUse, MoveAlreadyRunningError } from '../services/claude-account-sessions.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
 
-const USE_TRIGGERS: ReadonlySet<string> = new Set<StrandedUseTrigger>(['composer', 'message', 'resume', 'refusal']);
+const USE_TRIGGERS: ReadonlySet<string> = new Set<StrandedUseTrigger>(['composer', 'message', 'resume']);
 
 /** `invalid`: unparseable JSON, no body included. */
 type JsonBodyResult = { kind: 'parsed'; value: unknown } | { kind: 'invalid' };
@@ -71,7 +71,7 @@ const moveStrandedRoute = HttpRouter.add(
 
     return yield* Effect.promise(async () => {
       try {
-        return jsonResponse(await moveStrandedSessions([key]));
+        return jsonResponse(await moveStrandedSession(key));
       } catch (error) {
         if (error instanceof MoveAlreadyRunningError) return jsonResponse({ error: 'A move is already running' }, { status: 409 });
         throw error;
@@ -93,7 +93,7 @@ const moveForUseRoute = HttpRouter.add(
     const key = body?.key;
     const trigger = body?.trigger;
     if (typeof key !== 'string' || key === '' || typeof trigger !== 'string' || !USE_TRIGGERS.has(trigger)) {
-      return jsonResponse({ error: 'Expected { key: string, trigger: "composer" | "message" | "resume" | "refusal" }' }, { status: 400 });
+      return jsonResponse({ error: 'Expected { key: string, trigger: "composer" | "message" | "resume" }' }, { status: 400 });
     }
     return jsonResponse(yield* Effect.promise(() => moveStrandedSessionForUse(key, trigger as StrandedUseTrigger)));
   })),

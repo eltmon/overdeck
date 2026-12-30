@@ -8,10 +8,12 @@ import { openPath } from './home/advanced/homeLinks';
 import { TAB_PATHS } from '../App/routes';
 
 /**
- * ClaudeAccountBanner (PAN-6352) — shown while any live Claude Code pane is
- * still on the sign-in Overdeck launched it under, after a later `/login`
- * switched to another account. GET /api/plan-usage/accounts/stranded is the
- * same detection the Move action re-reads before acting; this just surfaces
+ * ClaudeAccountBanner (PAN-6352) — shown while Claude Code has refused the
+ * newest turn of any live pane because it belongs to another account than the
+ * current sign-in. A session that was only started on the old account is not
+ * listed: it takes the new sign-in by itself (PAN-8182).
+ * GET /api/plan-usage/accounts/stranded is the same detection the Move action
+ * re-reads before acting; this just surfaces
  * it so the operator does not have to grep transcripts to find it. PAN-6359:
  * each listed row links to its conversation, its issue, or the agent's own
  * conversation. PAN-6362: renders as the app bar's `Old account · N`
@@ -20,7 +22,7 @@ import { TAB_PATHS } from '../App/routes';
  */
 
 export type StrandedKind = 'conversation' | 'work' | 'plan' | 'review' | 'test' | 'uat' | 'runner' | 'agent';
-export type StrandedReason = 'launched-on-old-account' | 'refused' | 'move-failed';
+export type StrandedReason = 'refused' | 'move-failed';
 
 export interface StrandedSession {
   key: string;
@@ -30,10 +32,8 @@ export interface StrandedSession {
   conversationId: number | null;
   agentId: string | null;
   reason: StrandedReason;
-  busy: boolean;
   lastError: string | null;
   live: boolean;
-  queued: boolean;
 }
 
 export interface StrandedSessionsStatus {
@@ -44,7 +44,6 @@ export interface StrandedSessionsStatus {
 
 export interface MoveStrandedResult {
   moved: string[];
-  busy: string[];
   gone: string[];
   failed: { key: string; error: string }[];
 }
@@ -58,10 +57,7 @@ function sessionRowLabel(session: StrandedSession): string {
 }
 
 function sessionRowStatus(session: StrandedSession): string | null {
-  if (session.lastError) return `failed: ${session.lastError}`;
-  if (session.queued) return 'busy — moves when idle';
-  if (session.busy) return 'busy';
-  return null;
+  return session.lastError ? `failed: ${session.lastError}` : null;
 }
 
 /** Where a row opens (PAN-6359): its conversation, its agent's issue, or the agent's own conversation pane. Null: the Agents page. */
@@ -92,7 +88,6 @@ function openStrandedSession(event: MouseEvent<HTMLAnchorElement>, session: Stra
 function moveResultMessage(result: MoveStrandedResult): string {
   const parts: string[] = [];
   if (result.moved.length > 0) parts.push(`moved ${result.moved.length}`);
-  if (result.busy.length > 0) parts.push(`${result.busy.length} busy`);
   if (result.failed.length > 0) parts.push(`${result.failed.length} failed`);
   if (result.gone.length > 0) parts.push(`${result.gone.length} already gone`);
   return parts.length > 0 ? `Account move: ${parts.join(', ')}.` : 'No sessions needed to move.';
@@ -100,13 +95,13 @@ function moveResultMessage(result: MoveStrandedResult): string {
 
 /**
  * PAN-6360: the banner is passive. Each session moves the next time it is
- * used (a composer send, a `pan tell`, a resume, or a refusal). "Move now"
+ * used (a composer send, a `pan tell` or a resume). "Move now"
  * moves one row; nothing here moves several sessions at once (PAN-8182).
  */
 function bannerText(count: number): string {
   return count === 1
-    ? '1 session is on the old account. It moves the next time it is used.'
-    : `${count} sessions are on the old account. Each moves the next time it is used.`;
+    ? '1 session is blocked on the old account. It moves the next time it is used.'
+    : `${count} sessions are blocked on the old account. Each moves the next time it is used.`;
 }
 
 function useStrandedSessions() {
@@ -247,7 +242,7 @@ export function ClaudeAccountBanner({ variant }: { variant: 'pill' | 'section' }
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="claude-account-popover"
-        title={`${count} session${count === 1 ? ' is' : 's are'} still on the old Claude account. Click to see them.`}
+        title={`${count} session${count === 1 ? ' is' : 's are'} blocked on the old Claude account. Click to see them.`}
         className="chrome-control inline-flex items-center gap-1.5 rounded-md border badge-bg-warning badge-border-warning px-2.5 py-1 text-xs font-medium text-warning-foreground transition-colors hover:border-warning"
         data-testid="claude-account-chip"
       >

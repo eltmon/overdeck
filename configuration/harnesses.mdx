@@ -382,37 +382,41 @@ could confuse a shell running `claude` directly.
 
 #### Switching Claude accounts
 
-A `/login` to another account stops every running Claude Code session at its
-next turn with "This session belongs to another account". Overdeck moves each
-of those sessions to the new account the next time it is used, not all at
-once. A move restarts the session on the new account with its history (the
-same transcript). A session is used when:
+After a `/login` to another account, a running Claude Code session uses the
+new account at its next request. It keeps its work and is not restarted. The
+account change itself restarts, stops or moves no session.
+
+Three kinds of session do not take the new account by themselves:
+
+- **A session with its own token** (`CLAUDE_CODE_OAUTH_TOKEN`) keeps the
+  account of that token.
+- **A session with its own `CLAUDE_CONFIG_DIR` folder** keeps the account of
+  that folder.
+- **A session that was started without `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`**
+  can be refused: Claude Code answers "This session belongs to another
+  account" and sends nothing. Overdeck sets this variable for every Claude Code
+  session it starts, so you should not see this. An idle session can show
+  Claude Code's own menu instead; Overdeck never answers that menu.
+
+If Claude Code refuses a turn for the old account, the top bar shows an
+**Old account · N** chip. Click it to see the blocked sessions. Overdeck moves
+a blocked session to the new account the next time it is used, and only then:
 
 - you send it a message from the dashboard composer;
 - an agent message reaches it, through `pan tell` or pipeline feedback;
-- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`;
-- Claude Code refuses its turn. Overdeck moves it within 15 seconds and
-  continues the refused turn.
+- the pipeline resumes it with `pan resume`, `pan unpause` or `pan recover`.
 
-Overdeck never interrupts a busy session to move it. Its next turn is refused,
-and then it moves. The backlog sequencer runner is stopped and starts fresh on
-its next run. The top bar shows an **Old account · N** chip; click it to see
-the sessions and "Each moves the next time it is used". Each row has a
-**Move now** button that moves that session.
+You can also click **Move now** in its row. A move restarts that one session
+on the new account with its history (the same transcript). Claude Code then
+rereads the earlier history, so the next replies may use more tokens. The
+backlog sequencer runner is only stopped, and starts fresh on its next run.
+
 Each session in the list is a link: click it to open that conversation, or
 the issue the agent works on. A failed move stays listed with its error, and
 the message that triggered it is not lost: the composer offers Resend, and
 `pan tell` keeps the text in the agent's mail. On a phone the chips are
 hidden, so open the health dot: the same list is its **Old Claude account**
 section.
-
-Overdeck launches Claude Code with `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1`, so
-a resumed session never stops on Claude Code's "belongs to another account"
-menu. Claude Code then rereads the earlier history on the new account (it
-notes that thinking from another organization cannot be reused, so the next
-replies may use more tokens).
-
-Overdeck never answers that menu itself.
 
 ### Muse Code
 

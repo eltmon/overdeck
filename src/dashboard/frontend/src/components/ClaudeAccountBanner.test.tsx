@@ -16,11 +16,9 @@ function session(over: Partial<StrandedSession> = {}): StrandedSession {
     issueId: 'PAN-1',
     conversationId: null,
     agentId: 'agent-pan-1',
-    reason: 'launched-on-old-account',
-    busy: false,
+    reason: 'refused',
     lastError: null,
     live: true,
-    queued: false,
     ...over,
   };
 }
@@ -29,7 +27,7 @@ function status(sessions: StrandedSession[]): StrandedSessionsStatus {
   return { signedIn: true, sessions, checkedAt: '2026-12-09T20:00:00.000Z' };
 }
 
-const EMPTY_RESULT: MoveStrandedResult = { moved: [], busy: [], gone: [], failed: [] };
+const EMPTY_RESULT: MoveStrandedResult = { moved: [], gone: [], failed: [] };
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -68,7 +66,7 @@ describe('ClaudeAccountBanner (ac2)', () => {
     renderBanner();
     await openChip();
 
-    expect(await screen.findByText('2 sessions are on the old account. Each moves the next time it is used.')).toBeInTheDocument();
+    expect(await screen.findByText('2 sessions are blocked on the old account. Each moves the next time it is used.')).toBeInTheDocument();
   });
 
   it.each(['pill', 'section'] as const)('shows no Move all button, only one Move now per row (%s)', async (variant) => {
@@ -90,7 +88,7 @@ describe('ClaudeAccountBanner (ac2)', () => {
     renderBanner();
     await openChip();
 
-    expect(await screen.findByText('1 session is on the old account. It moves the next time it is used.')).toBeInTheDocument();
+    expect(await screen.findByText('1 session is blocked on the old account. It moves the next time it is used.')).toBeInTheDocument();
   });
 });
 
@@ -129,15 +127,6 @@ describe('ClaudeAccountBanner (ac4)', () => {
 
     expect(await screen.findByText(/failed: boom/)).toBeInTheDocument();
   });
-
-  it("renders a queued busy row as 'busy — moves when idle'", async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true, queued: true })]) }));
-
-    renderBanner();
-    await openChip();
-
-    expect(await screen.findByText(/busy — moves when idle/)).toBeInTheDocument();
-  });
 });
 
 describe('ClaudeAccountBanner (PAN-6360 per-row Move now)', () => {
@@ -165,15 +154,6 @@ describe('ClaudeAccountBanner (PAN-6360 per-row Move now)', () => {
       body: JSON.stringify({ keys: ['b'] }),
     }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
-  });
-
-  it("renders a busy row that is not queued as plain 'busy'", async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([session({ busy: true })]) }));
-
-    renderBanner();
-    await openChip();
-
-    expect(await screen.findByText(/— busy$/)).toBeInTheDocument();
   });
 
   it('Move now sits beside the row link and never navigates (PAN-6359 + PAN-6360)', async () => {
@@ -275,6 +255,7 @@ describe('ClaudeAccountBanner pill (PAN-6362)', () => {
     expect(chip.tagName).toBe('BUTTON');
     expect(chip).toHaveTextContent('Old account · 2');
     expect(chip).toHaveAttribute('aria-expanded', 'false');
+    expect(chip).toHaveAttribute('title', '2 sessions are blocked on the old Claude account. Click to see them.');
 
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => status([]) }));
     render(
