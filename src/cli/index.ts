@@ -17,6 +17,9 @@ maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json'));
 // PAN-7850: only the tokens this home may use, from its own .overdeck.env, before anything reads one.
 const { applyUserAccess } = await import('../lib/env-loader.js');
 applyUserAccess();
+// PAN-8103: a command finds the tools Overdeck installed, as the dashboard and the agents do.
+const { prependManagedToolsPath } = await import('../lib/managed-tools/path.js');
+prependManagedToolsPath(process.env);
 // PAN-8021: Git refuses the remote of a project with push_policy: never.
 const { installStaysLocalBlock } = await import('../lib/git/stays-local-block.js');
 installStaysLocalBlock();

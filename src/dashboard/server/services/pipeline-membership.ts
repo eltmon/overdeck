@@ -13,6 +13,7 @@ import { isRepositoryResting } from '../../../lib/projects/resting.js';
 import { isDeliberate } from '../../../lib/network/network-call.js';
 import { membershipIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import type { ProjectConfig } from '../../../lib/projects.js';
+import { repositoryNamesOf } from '../../../lib/projects/issues-repo.js';
 import { resolvePipelineMembership, type IssueLensSignals, type PipelineMembership } from '../../../lib/pipeline-membership.js';
 import { detailsPlan } from './current-details-plan.js';
 import { bestFirst } from './room-for-rest.js';
@@ -155,7 +156,7 @@ function refreshMembershipSnapshot(
       : 'gather_failed';
     snapshot.lastErrorAt = now();
     const again = askOnceMore('the pipeline lists', error, refreshRefused, { untilThere: !snapshot.refreshedAt });
-    if (again !== null) refused.set(project.path, { repository: project.github_repo, refresh: () => refreshMembershipSnapshot(project, snapshot, getMembership, now) });
+    if (again !== null) refused.set(project.path, { repository: repositoryNamesOf(project)[0], refresh: () => refreshMembershipSnapshot(project, snapshot, getMembership, now) });
     snapshot.notBefore = again ?? limitRefusedUntil(error);
     console.warn(
       `[pipeline-membership] refresh failed for ${project.name ?? project.path}; keeping last-good snapshot:`,

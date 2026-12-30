@@ -9,6 +9,7 @@ import { Effect } from 'effect';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { issueReferenceLine } from '../../../../lib/issue-pr-reference.js';
 import { ownRepositoryRows } from '../../../../lib/pr-head-repository.js';
+import { assertTicketNotHeld } from '../../../../lib/projects/separate-tickets-hold.js';
 import { resolveGitHubPullRequestRepo } from '../../../../lib/tracker-utils.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
 import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../../../lib/review-artifact-title.js';
@@ -58,6 +59,7 @@ export async function ensurePRExists(
   options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string; env?: NodeJS.ProcessEnv }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
+    assertTicketNotHeld(issueId); // PAN-8020
     const issueLower = issueId.toLowerCase();
     const branchName = options?.branchName ?? `feature/${issueLower}`;
     const targetBranch = options?.targetBranch ?? 'main';

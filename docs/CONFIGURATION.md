@@ -216,7 +216,7 @@ Neither mode is a sandbox. The guardrails that stop specific mistakes (the agent
 ### Prereq for `auto` mode
 
 `pan sync` registers Overdeck's auto-approve hook in `~/.claude/settings.json` (it needs
-`jq`). `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
+`jq`, and installs it when it is missing). `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
 mode is `auto` and the hook is not registered. Every local Claude Code launch site runs a
 launch guard (`ensureAutoApproveHookReady`, `src/lib/agents/hook-readiness.ts`) that
 registers the hook on demand or refuses the launch — rather than spawning an agent that

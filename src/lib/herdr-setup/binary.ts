@@ -1,27 +1,31 @@
 /**
  * The `herdr` binary: install, version, update, channel (PAN-3956 W5, D4, D5).
  *
- * Install path is the vendor installer (`https://herdr.dev/install.sh`) with
- * `HERDR_INSTALL_DIR=~/.local/bin` — the installer's own default. A binary that
- * lives anywhere else (brew, mise, nix) is someone else's to manage: Overdeck
- * verifies it but never changes its channel.
+ * Overdeck downloads the pinned release asset (`managed-tools/pins.ts`) to
+ * `~/.local/bin/herdr`, where the vendor's own installer puts it, so
+ * `herdr update` works on it as before (PAN-8103). A binary that lives anywhere
+ * else (brew, mise, nix) is someone else's to manage: Overdeck verifies it but
+ * never changes its channel.
  *
  * Nothing here restarts the session server: `herdr update` replaces the binary
  * only; a running server keeps serving until an operator restarts it.
  */
 
+import { randomBytes } from 'node:crypto';
+import { rename, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 
+import { fetchPinned } from '../managed-tools/download.js';
+import { MANAGED_TOOLS, managedToolAsset, type ManagedToolAsset } from '../managed-tools/pins.js';
 import { defaultHerdrExec, type HerdrExec, type HerdrStatus } from './status.js';
 
-export const HERDR_INSTALL_URL = 'https://herdr.dev/install.sh';
 export const HERDR_MANIFEST_URL = 'https://herdr.dev/latest.json';
-/** Installer and `herdr update` download a release; give them room. */
-const HERDR_INSTALL_TIMEOUT_MS = 120_000;
+/** `herdr update` downloads a release; give it room. */
+const HERDR_UPDATE_TIMEOUT_MS = 120_000;
 const HERDR_MANIFEST_TIMEOUT_MS = 10_000;
 
-/** `~/.local/bin` — where the vendor installer puts `herdr`. */
+/** `~/.local/bin` — where the vendor's installer and Overdeck put `herdr`. */
 export function herdrInstallDir(home: string = homedir()): string {
   return join(home, '.local', 'bin');
 }
@@ -86,26 +90,27 @@ export async function fetchLatestStableVersion(
   }
 }
 
-/** Run the vendor installer into `~/.local/bin`. Throws when it fails. */
+/** Download the pinned Herdr, check it and put it at `~/.local/bin/herdr` in one step. Throws when it fails. */
 export async function installHerdrBinary(
-  exec: HerdrExec = defaultHerdrExec,
   home: string = homedir(),
+  deps: { asset?: ManagedToolAsset | null; fetchImpl?: typeof fetch } = {},
 ): Promise<{ binary: string }> {
-  const installDir = herdrInstallDir(home);
-  const result = await exec('sh', ['-c', `curl -fsSL ${HERDR_INSTALL_URL} | sh`], {
-    env: { ...process.env, HERDR_INSTALL_DIR: installDir },
-    timeoutMs: HERDR_INSTALL_TIMEOUT_MS,
-  });
-  if (result.exitCode !== 0) {
-    const detail = (result.stderr || result.stdout).trim().split('\n').pop() ?? '';
-    throw new Error(`Herdr installer exited ${result.exitCode}${detail ? `: ${detail}` : ''}`);
+  const asset = deps.asset ?? managedToolAsset(MANAGED_TOOLS.herdr);
+  if (!asset) throw new Error(`Overdeck has no Herdr build for ${process.platform}-${process.arch}.`);
+  const binary = join(herdrInstallDir(home), 'herdr');
+  const staging = `${join(herdrInstallDir(home), '.herdr')}-${randomBytes(6).toString('hex')}`;
+  try {
+    await fetchPinned(asset, { file: `${staging}.download`, dir: staging }, deps.fetchImpl);
+    await rename(join(staging, asset.links.herdr!), binary);
+  } finally {
+    await rm(staging, { recursive: true, force: true });
   }
-  return { binary: join(installDir, 'herdr') };
+  return { binary };
 }
 
 /** `herdr update` (never `--handoff`). Replaces the binary; restarts nothing. */
 export async function updateHerdrBinary(binary: string, exec: HerdrExec = defaultHerdrExec): Promise<void> {
-  const result = await exec(binary, ['update'], { timeoutMs: HERDR_INSTALL_TIMEOUT_MS });
+  const result = await exec(binary, ['update'], { timeoutMs: HERDR_UPDATE_TIMEOUT_MS });
   if (result.exitCode !== 0) {
     const detail = (result.stderr || result.stdout).trim().split('\n').pop() ?? '';
     throw new Error(`herdr update exited ${result.exitCode}${detail ? `: ${detail}` : ''}`);

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * PAN-3956 W2 (FR-3): an unavailable Herdr is a spawn-time error naming
- * `pan install`, never a tmux adapter resolved from a `herdr` policy.
+ * PAN-3956 W2 (FR-3): an unavailable Herdr is a spawn-time error, never a tmux
+ * adapter resolved from a `herdr` policy. PAN-8103: a page shows it under the
+ * first conversation, so it names no command; the CLI adds the `pan` hint.
  */
 
 const { hostNameMock, probeMock, sessionExistsMock } = vi.hoisted(() => ({
@@ -27,6 +28,7 @@ vi.mock('../../../../src/lib/tmux.js', async (importOriginal) => {
 
 import { Effect } from 'effect';
 
+import { withHerdrCliHint } from '../../../../src/cli/herdr-hint.js';
 import {
   agentPaneExists,
   closeAgentPane,
@@ -61,16 +63,18 @@ beforeEach(() => {
 });
 
 describe('resolveLaunchBackend — strict Herdr (PAN-3956 FR-3)', () => {
-  it('rejects with TerminalBackendUnavailableError naming pan install when herdr is unavailable', async () => {
+  it('rejects with TerminalBackendUnavailableError without a command when herdr is unavailable', async () => {
     hostNameMock.mockResolvedValue('herdr');
     probeMock.mockResolvedValue(UNAVAILABLE);
 
     const error = await resolveLaunchBackend().then(() => null, (cause: unknown) => cause);
     expect(error).toBeInstanceOf(TerminalBackendUnavailableError);
     const message = (error as Error).message;
-    expect(message).toContain('pan install');
-    expect(message).toContain('terminal.backend: tmux');
     expect(message).toContain(UNAVAILABLE.socket);
+    expect(message).toContain('Overdeck gets it ready by itself. Try again when Home shows that setup is done.');
+    expect(message).not.toMatch(/\b(pan|brew|sudo)\b|config\.yaml/);
+    expect(withHerdrCliHint(message)).toContain('pan install');
+    expect(withHerdrCliHint(message)).toContain('terminal.backend: tmux');
     expect((error as TerminalBackendUnavailableError).backend).toBe('herdr');
   });
 
@@ -178,6 +182,6 @@ describe('closeAgentPaneDetailed', () => {
     probeMock.mockResolvedValue(UNAVAILABLE);
     const result = await closeAgentPaneDetailed('planning-pan-3960');
     expect(result).toMatchObject({ outcome: 'failed' });
-    expect((result as { reason: string }).reason).toContain('pan install');
+    expect((result as { reason: string }).reason).toContain('is not ready yet');
   });
 });

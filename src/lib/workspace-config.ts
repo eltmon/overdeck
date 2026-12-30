@@ -299,6 +299,7 @@ export interface ProjectConfig {
   /** Issue prefix for identifier construction (e.g., "PAN" → PAN-123) */
   issue_prefix?: string;
   github_repo?: string;
+  issues_repo?: string;
   gitlab_repo?: string;
 
   /** Workspace configuration */

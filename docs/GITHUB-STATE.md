@@ -393,6 +393,10 @@ With sleeping projects the line ends "12 projects are asleep and were not checke
 - **CI of main:** how many projects' reads of the CI runs wait now for the next gather of their project.
 - **Now:** the repositories of each kind at the last look. "Only because no events arrive" counts the reason `no-events`.
 
+### Tickets and code in two repositories (PAN-8020)
+
+A project with `issues_repo` counts as two repositories here, each with its own pulse and its own row in the check plan (`repository-facts.ts`, `project-repositories.ts`). The issues of the tickets repository are the project's tickets, and the pull requests, checks and default branch of the code repository are its code. The same number or the same branch name in the other one says nothing about a ticket. Readers that have an issue ID ask `resolveGitHubIssue` or `resolveGitHubPullRequestRepo` for the repository, and never take one from the other.
+
 ## Sleeping projects (PAN-7684)
 
 A person can put a project to sleep. It **rests** while it is asleep and nothing keeps it awake, and only a resting project is left out of periodic checks. `src/lib/projects/resting.ts` is the one rule that every loop asks: `isProjectResting(key)`, `isRepositoryResting('owner/name')`, `isLinearResting()` and `withoutResting(projects)`. For a ticket or a path, `src/lib/projects/resting-issue.ts` has `isIssueResting` and `isPathResting`.
