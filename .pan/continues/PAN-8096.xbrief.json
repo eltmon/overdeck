@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8096",
+  "created": "2026-12-30T14:20:54.199Z",
+  "updated": "2026-12-30T14:20:54.200Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "orb-place": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8096",
+      "claimedAt": "2026-12-30T14:20:54.199Z"
+    }
+  }
+}
