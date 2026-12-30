@@ -12,7 +12,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { currentReplay, KEY, replayTrace, type Defect, type Subject, type Trace } from './fake-tmux.js';
 import { EVIDENCE_SHA256, healthOf, judge, minimalCases } from './findings.mjs';
-import { showsRule } from './mutations.mjs';
 import { sha256 } from './run.mjs';
 import { SCENARIOS } from './scenarios.mjs';
 import { dedupPoisonOptionName, dedupTerminalOptionName, completeKeyedSubmit, KeyedMarkerVerificationError, sendKeysDedup } from '../../../src/lib/tmux-dedup.js';
@@ -50,10 +49,9 @@ describe('minimal cases', () => {
   for (const { rule, trace } of cases) {
     it(`${trace.id} keeps ${rule}`, async () => {
       const row = await replayTrace(current, trace, advance);
-      expect(row.divergence, 'the schedule no longer fits the code').toBeNull();
-      expect(row.unmetRequirements).toEqual([]);
-      expect(row.steps).toBe(trace.actions.length);
-      expect(showsRule(rule, row), `${rule} is broken: ${JSON.stringify(row.events)}`).toBe(false);
+      // The verdict rule asks for the whole schedule first. The `cases` mode checks the harness itself.
+      const { verdict, reason } = judge(rule, trace, { row }, { ok: true });
+      expect(verdict, `${reason}: ${JSON.stringify(row.events)}`).toBe('no-longer-reproduced');
     });
   }
 });
@@ -75,7 +73,7 @@ describe('a repair retires its case and leaves the archive alone', () => {
       sendKeysDedup: (session, text, key) => sendKeysDedup(session, text, key, undefined, { readMarker: readVerifiedMarker }),
       completeKeyedSubmit,
     };
-    const replay = async (trace: Trace, defect: Defect = 'none') => ({ row: await replayTrace(repaired, trace, advance, defect) });
+    const replay = async (trace: Trace, defect: Defect = 'none', subject = repaired) => ({ row: await replayTrace(subject, trace, advance, defect) });
     const scenarios = [];
     for (const scenario of SCENARIOS as Trace[]) scenarios.push((await replay(scenario)).row);
     const controls = [];
@@ -85,15 +83,18 @@ describe('a repair retires its case and leaves the archive alone', () => {
     const health = healthOf(scenarios, controls);
     expect(health.details).toEqual([]);
 
+    const before: Record<string, string> = {};
     const verdicts: Record<string, string> = {};
     for (const { rule, trace } of cases) {
+      before[trace.id] = judge(rule, trace, await replay(trace, 'none', current), health).verdict;
       const outcome = await replay(trace);
       verdicts[trace.id] = judge(rule, trace, outcome, health).verdict;
       if (trace.id !== 'provisional-success-11') continue;
       expect(outcome.row.steps).toBe(trace.actions.length);
       expect(outcome.row.events.at(-1)).toEqual({ type: 'result', actor: 'B', result: 'error:marker-unverified' });
     }
-    expect(verdicts).toEqual(Object.fromEntries(cases.map(({ trace }) => [trace.id, trace.id === 'provisional-success-11' ? 'no-longer-reproduced' : 'still-present'])));
+    expect(verdicts).toEqual({ ...before, 'provisional-success-11': 'no-longer-reproduced' });
+    expect(Object.values(verdicts)).toContain('still-present');
     expect(Object.fromEntries(Object.keys(EVIDENCE_SHA256).map((name) => [name, sha256(read(name))]))).toEqual(EVIDENCE_SHA256);
   });
 });
