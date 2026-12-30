@@ -28,6 +28,7 @@ const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => inst
   if (request.method === 'GET' && request.url.startsWith('/api/fleet/search')) return Response.json({ machines: [] });
   const answer = handler(request);
   if (answer || request.method !== 'GET') return answer;
+  if (request.url.startsWith('/api/session-trees?')) return Response.json({});
   if (request.url.startsWith('/api/issues?') || request.url.startsWith('/api/issues/resource-allocated?')) return Response.json([]);
   return request.url === '/api/registered-projects' || request.url.startsWith('/api/conversations') ? Response.json([]) : undefined;
 });
@@ -397,7 +398,7 @@ describe('CommandPalette conversation results', () => {
   });
 });
 
-describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
+describe('CommandPalette conversation controls (PAN-3704)', () => {
   const conversation = (
     id: string,
     rank: number,
@@ -451,18 +452,19 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     vi.useRealTimers();
   });
 
-  it('renders conversation hits newest-first by default', async () => {
+  it('renders conversation hits newest-first with the saved preference', async () => {
     installConversationResults([
       conversation('oldest', 1, '2026-01-01T00:00:00Z'),
       conversation('newest', 3, '2026-03-01T00:00:00Z'),
       conversation('middle', 2, '2026-02-01T00:00:00Z'),
     ]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-newest-3', 'conv-middle-2', 'conv-oldest-1']);
   });
 
-  it('ranks a title match above a newer text match in newest-first order (PAN-4358 D14)', async () => {
+  it('ranks a title match above a newer text match in best-match order (PAN-4358 D14)', async () => {
     installConversationResults([
       conversation('newer-text', 2, '2026-03-01T00:00:00Z', 'text'),
       conversation('older-title', 1, '2026-01-01T00:00:00Z', 'title'),
@@ -477,9 +479,12 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
       conversation('older', 1, '2026-01-01T00:00:00Z'),
       conversation('newer', 2, '2026-02-01T00:00:00Z'),
     ]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
-    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'match' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     expect(optionLabels()).toEqual(['conv-older-1', 'conv-newer-2']);
     expect(localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY)).toBe('false');
   });
@@ -501,31 +506,77 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
       conversation('missing', 1, null),
       conversation('equal-low-rank', 2, '2026-02-01T00:00:00Z'),
     ]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-equal-low-rank-2', 'conv-equal-high-rank-3', 'conv-missing-1']);
   });
 
-  it('exposes and updates its pressed state accessibly', () => {
-    renderCommandPalette();
-    const toggle = screen.getByRole('button', { name: 'Newest first' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  it('sorts by name, remembers the choice and does not run the selection on Enter in a control', async () => {
+    installConversationResults([conversation('Zulu', 1, null), conversation('Alpha', 2, null)]);
+    const { onClose } = renderPalette();
+    await search();
+    expect(screen.queryByLabelText('Sort by')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    const sort = screen.getByLabelText('Sort by');
+    expect(sort).toHaveValue('match');
+    fireEvent.keyDown(sort, { key: 'Enter' });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.change(sort, { target: { value: 'name' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toEqual(['conv-Alpha-2', 'conv-Zulu-1']);
+    expect(localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY)).toBe('name');
   });
 
-  it('preserves non-conversation action ordering in both states', () => {
-    renderCommandPalette();
-    const actionValues = () => Array.from(document.querySelectorAll('[role="option"]'))
-      .map((option) => option.getAttribute('data-value'))
-      .filter((value) => value === 'start-cloister');
-    expect(actionValues()).toEqual(['start-cloister']);
-    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
-    expect(actionValues()).toEqual(['start-cloister']);
+  it('opens with creation actions and recent conversations in last activity order', async () => {
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (url === '/api/conversations') return Response.json([
+        { name: 'one', title: 'Yesterday', createdAt: '2026-01-01' },
+        { name: 'two', title: 'Today', lastActivityAt: '2026-01-02', projectKey: 'Atlas' },
+      ]);
+      return undefined;
+    });
+    const open = vi.fn();
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onNewWorkspace={vi.fn()} onOpenConversationHit={open} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+    expect(Array.from(document.querySelectorAll('[cmdk-item]'), el => el.getAttribute('data-value'))).toEqual([
+      'new-conversation-with-options', 'new-issue', 'new-workspace', 'recent-two', 'recent-one',
+    ]);
+    selectPaletteResult(screen.getByText('Today'));
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'two', projectKey: 'Atlas', byteOffset: null }));
   });
 
-  it('sends sort=recent by default (PAN-5677)', async () => {
+  it.each([40, 60])('expands 15 of %i matches in place, caps the list and resets on edit', async total => {
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      const limit = Number(new URL(url, location.href).searchParams.get('limit'));
+      return Response.json({
+        conversations: Array.from({ length: Math.min(limit, total) }, (_, i) => conversation('hit-' + i, i, null)),
+        conversationsTotal: total, conversationsHasMore: total > limit,
+      });
+    });
+    const { onClose } = renderPalette();
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    await search();
+    expect(optionLabels()).toHaveLength(15);
+    fireEvent.click(screen.getByText(total === 40 ? 'Show 25 more conversations' : 'Show 35 more conversations'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(lastSearchUrl()).toContain('limit=50');
+    expect(optionLabels()).toHaveLength(Math.min(total, 50));
+    expect(!!screen.queryByText(/Narrow your search/)).toBe(total > 50);
+    fireEvent.change(screen.getByLabelText('Search Overdeck'), { target: { value: 'edited' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(lastSearchUrl()).toContain('limit=15');
+  });
+
+  it('sends sort=recent for saved newest first (PAN-5677)', async () => {
     installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
     const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
@@ -533,11 +584,14 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     expect(String(searchCalls.at(-1)?.[0])).toContain('sort=recent');
   });
 
-  it('clicking Newest first sends a new request with sort=relevance (PAN-5677)', async () => {
+  it('choosing Best match sends a new request with sort=relevance (PAN-5677)', async () => {
     installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
-    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'match' } });
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
     expect(String(searchCalls.at(-1)?.[0])).toContain('sort=relevance');
@@ -548,6 +602,7 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
       conversation('stale-ts-but-recent-match', 1, '2026-01-01T00:00:00Z', 'text', '2026-11-24T00:00:00Z'),
       conversation('fresh-ts-but-old-match', 2, '2026-10-01T00:00:00Z', 'text', '2026-02-01T00:00:00Z'),
     ]);
+    localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, 'true');
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-stale-ts-but-recent-match-1', 'conv-fresh-ts-but-old-match-2']);
@@ -564,14 +619,15 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     expect(lastSearchUrl()).toContain('origin=all');
   });
 
-  it('clicking Mine sends origin=mine, presses the button and stores the choice (PAN-5849)', async () => {
+  it('choosing Me sends origin=mine and stores the choice (PAN-5849)', async () => {
     installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
     renderCommandPalette();
     await search();
-    fireEvent.click(screen.getByRole('button', { name: 'Show mine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    fireEvent.change(screen.getByLabelText('Started by'), { target: { value: 'mine' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     expect(lastSearchUrl()).toContain('origin=mine');
-    expect(screen.getByRole('button', { name: 'Show mine' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Started by')).toHaveValue('mine');
     expect(localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY)).toBe('mine');
   });
 
@@ -684,7 +740,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
     });
   });
 
-  function renderPaletteWithWorkspace() {
+  function renderPaletteWithWorkspace(place = 'actions') {
     const onSelectWorkspace = vi.fn();
     const openInDeck = vi.fn();
     render(
@@ -692,11 +748,13 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
         <CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onSelectWorkspace={onSelectWorkspace} />
       </DeckNavigationProvider>,
     );
+    if (place === 'workspaces') fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: place } });
+    else fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     return { onSelectWorkspace, openInDeck };
   }
 
   it('ac1: lists workspaces favorites-first then most-recent-first on open', async () => {
-    renderPaletteWithWorkspace();
+    renderPaletteWithWorkspace('workspaces');
 
     await waitFor(() => expect(getOptionByValue('workspace-ws-fav')).toBeInTheDocument());
     const options = [
@@ -711,7 +769,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
 
   it('ac2: typed input shows only matching workspaces', async () => {
     const user = userEvent.setup();
-    renderPaletteWithWorkspace();
+    renderPaletteWithWorkspace('workspaces');
     await waitFor(() => expect(getOptionByValue('workspace-ws-fav')).toBeInTheDocument());
 
     await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'feature-pan-9001');
@@ -722,7 +780,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
   });
 
   it('ac3: selecting a workspace activates it and opens its view', async () => {
-    const { onSelectWorkspace } = renderPaletteWithWorkspace();
+    const { onSelectWorkspace } = renderPaletteWithWorkspace('workspaces');
     await waitFor(() => expect(getOptionByValue('workspace-ws-issue')).toBeInTheDocument());
 
     fireEvent.click(getOptionByValue('workspace-ws-issue'));
@@ -738,7 +796,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
 
   // PAN-3331 D-10 / FR-8. Review cycle 3: it used to emit BOTH group rows
   // unconditionally, so the default `all` view listed the action twice.
-  it('offers exactly one run-workspace-command row in the default scope', async () => {
+  it('offers exactly one run-workspace-command row in the Actions scope', async () => {
     renderPaletteWithWorkspace();
 
     await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
@@ -751,8 +809,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
     renderPaletteWithWorkspace();
     await waitFor(() => expect(getOptionByValue('run-workspace-command-actions')).toBeInTheDocument());
 
-    // The scope chips are buttons labelled with the scope name.
-    fireEvent.click(screen.getByRole('button', { name: 'Workspaces' }));
+    fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: 'workspaces' } });
 
     await waitFor(() => expect(getOptionByValue('run-workspace-command-workspaces')).toBeInTheDocument());
     expect(document.querySelectorAll('[role="option"][data-value^="run-workspace-command"]')).toHaveLength(1);
@@ -880,7 +937,8 @@ describe('CommandPalette new-workspace action (PAN-3330 FR-6b)', () => {
     render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} onNewWorkspace={vi.fn()} />);
 
     for (const scope of ['Actions', 'Workspaces']) {
-      fireEvent.click(screen.getByRole('button', { name: scope }));
+      if (scope === 'Actions') fireEvent.click(screen.getByRole('button', { name: scope }));
+      else fireEvent.change(screen.getByLabelText('More places to search'), { target: { value: 'workspaces' } });
       expect(getOptionByValue('new-workspace')).toBeDefined();
     }
   });
@@ -888,6 +946,7 @@ describe('CommandPalette new-workspace action (PAN-3330 FR-6b)', () => {
   it('omits the action entirely when no handler is supplied', () => {
     render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} />);
 
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     expect(getOptionByValue('start-cloister')).toBeDefined();
     expect(document.querySelector('[role="option"][data-value="new-workspace"]')).toBeNull();
   });
@@ -913,6 +972,7 @@ describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => 
     const opened = vi.fn();
     window.addEventListener('pan:shutdown-open', opened);
     renderCommandPalette();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     selectPaletteResult(getOptionByValue('shutdown'));
     expect(opened).toHaveBeenCalledTimes(1);
     window.removeEventListener('pan:shutdown-open', opened);
@@ -922,6 +982,7 @@ describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => 
     const opened = vi.fn();
     window.addEventListener('pan:emergency-stop-open', opened);
     renderCommandPalette();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     selectPaletteResult(getOptionByValue('emergency-stop'));
     expect(opened).toHaveBeenCalledTimes(1);
     window.removeEventListener('pan:emergency-stop-open', opened);
@@ -929,8 +990,9 @@ describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => 
 });
 
 describe('CommandPalette restart-recovery action (PAN-6011)', () => {
-  it('shows Review restart recovery… in the default list', () => {
+  it('shows Review restart recovery… in Actions', () => {
     renderCommandPalette();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
     expect(getOptionByValue('review-restart-recovery')).toHaveTextContent('Review restart recovery…');
   });
 });
@@ -1096,7 +1158,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
 
     const chip = screen.getByRole('button', { name: 'Conversations' });
-    expect(chip.className).toMatch(/text-primary/);
+    expect(chip).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('[role="option"][data-value="issue-PAN-42"]')).toBeNull();
   });
 
@@ -1115,7 +1177,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     rerender(palette('conversations'));
 
     expect(input).toHaveValue('needle');
-    expect(screen.getByRole('button', { name: 'Conversations' }).className).toMatch(/text-primary/);
+    expect(screen.getByRole('button', { name: 'Conversations' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('renders conversation hits in ascending rank order under the Conversations scope (AC5)', async () => {
@@ -1235,7 +1297,7 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
     // A failed search request must not read as "zero results" (PAN-3975).
     expect(screen.getByText('Search unavailable (HTTP 500): sign in again / try again')).toBeInTheDocument();
     expect(screen.queryByText('No results for "zzzz-no-local-match"')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Conversations' }).className).toMatch(/text-primary/);
+    expect(screen.getByRole('button', { name: 'Conversations' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('shows the search-unavailable error copy on a 401 (expired session), not No results (PAN-3975)', async () => {
@@ -1287,7 +1349,7 @@ describe('CommandPalette Files scope (PAN-5289)', () => {
     });
     const row = getOptionByValue('file-src/fuzzy-zap.ts');
     expect(row).toHaveTextContent('changed here');
-    expect(screen.getByRole('button', { name: 'Files' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Files' })).toBeInTheDocument();
     selectPaletteResult(row);
     expect(openFile).toHaveBeenCalledWith('src/fuzzy-zap.ts');
   });
@@ -1454,7 +1516,7 @@ describe('CommandPalette Appearance row (PAN-7928)', () => {
 
   it.each(['appearance', 'theme', 'dark', 'light', 'contrast', 'font', 'text size', 'colors'])('finds Appearance by %s', (word) => {
     const { onNavigate } = renderPalette();
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: word } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Search Overdeck' }), { target: { value: word } });
     selectPaletteResult(getOptionByValue('open-appearance'));
     expect(onNavigate).toHaveBeenCalledWith('settings');
     expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('appearance');

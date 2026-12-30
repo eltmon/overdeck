@@ -14,6 +14,8 @@
  */
 
 export interface PaletteConversationHit {
+  harness?: string | null;
+  model?: string | null;
   /** Best chunk's session id; title-only rows: the conversation's Claude session locator, else conversationId. */
   sessionId: string;
   conversationId: string;

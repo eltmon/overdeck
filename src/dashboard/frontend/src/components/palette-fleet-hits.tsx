@@ -56,7 +56,7 @@ export function fleetHitActions(
       icon: MessageCircle,
       group: `On ${machine.label}`,
       rank: hit.rank,
-      sortTs: hit.ts,
+      sortTs: hit.lastMatchAt ?? hit.ts,
       tier: described.tier,
       excerptSegments: (hit.excerptSegments ?? []).map((seg) => ({ kind: seg.match ? 'match' as const : 'text' as const, value: seg.text })),
       keywords: ['conversation', machine.label, hit.conversationId, hit.title ?? ''],
@@ -80,6 +80,7 @@ export function useFleetSearchActions(isOpen: boolean, query: string, filter: Co
       return;
     }
     const controller = new AbortController();
+    setMachines([]);
     void fetchFleetSearch(trimmed, controller.signal).then((next) => { if (!controller.signal.aborted) setMachines(next); });
     return () => controller.abort();
   }, [isOpen, query]);

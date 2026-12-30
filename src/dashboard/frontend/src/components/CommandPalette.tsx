@@ -1,18 +1,11 @@
+import { currentPlatform } from '../lib/shortcuts/keys';
 /**
- * Cmd+K command palette for Overdeck: the results, chips and footer. The window,
- * input and query live in the eager `CommandPaletteHost.tsx` (PAN-7374).
- *
- * Opens on Cmd+K (macOS) / Ctrl+K (Linux/Windows).
- * Also opened from the desktop app via overdeckBridge.onMenuAction.
- *
- * Sections (in display order):
- *   - Actions / Orchestration / Navigation  — built-in dashboard actions
- *   - Commands                              — curated `pan <verb>` catalog (click to copy)
- *   - Active Workspaces / Issues / Running Agents
- *   - Conversations                         — semantic search with a server-side newest-first sort (`sort=recent`), toggle persisted at `overdeck.ui.paletteConversationsNewestFirst` (PAN-5677); a Mine / Agents / All filter (`origin=`), persisted at `overdeck.ui.paletteConversationsOrigin` (PAN-5849)
- *   - Memory / Observations                 — FTS over ~/.overdeck/memory
+ * One list for Ctrl+K and /. Ctrl+J opens Conversations. The eager frame
+ * owns the input while these providers load. Search across providers in All
+ * or narrow to a scope for filters, sorting and the full list.
  */
-
+import styles from './CommandPalette.module.css';
+import { useRecentConversations } from './palette/recentConversations';
 import { useEffect, useMemo, useState, useCallback } from 'react';
 import { Command } from 'cmdk';
 import { useWordsOf } from './issue-times/useWordsOf';
@@ -33,7 +26,9 @@ import {
   Brain,
   Sparkles,
   Eye,
-  Loader2,
+  CornerDownLeft,
+  CircleCheck,
+  CircleDot,
   MessageCircle,
   MessagesSquare,
   MessageSquarePlus,
@@ -52,7 +47,7 @@ import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
 import { useOpenIssueFolder } from './issue-link/useOpenIssueFolder';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
-import { isAgentRunningStatus } from '../lib/pipeline-state';
+import { isAgentRunningStatus, isClosedIssue } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
 import {
   isUserFacingWorkspace,
@@ -61,10 +56,8 @@ import {
 } from './frame/workspaceRows';
 import type { Issue, Agent } from '../types';
 import {
-  CONVERSATION_ORIGIN_FILTER_LABELS,
-  CONVERSATION_ORIGIN_FILTERS,
   describeConversationHit,
-  type ConversationHitChip,
+  formatHitDate,
   type ConversationOriginFilter,
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
@@ -88,13 +81,10 @@ export interface PaletteAction {
   branch?: string;
   // Optional rich excerpt rendering (memory/observation results).
   excerptSegments?: ExcerptSegment[];
-  // Optional structured metadata chips (rendered instead of `description`).
-  meta?: Array<{ icon?: React.ElementType; text: string; pill?: boolean }>;
+  meta?: string[];
   // Sort hint within group: lower = earlier.
   rank?: number;
   sortTs?: string | null;
-  /** Conversation match-tier band (title < text < path); newest-first sorts by this first (PAN-4358). */
-  tier?: number;
   /**
    * Run the action without closing the palette. For in-palette affordances that
    * change what is listed rather than navigating away — e.g. expanding the
@@ -157,6 +147,9 @@ interface PaletteSearchResponse {
   observations: PaletteSearchHit[];
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
+  conversationsTotal?: number;
+  conversationsHasMore?: boolean;
+  conversationsTotalCapped?: boolean;
   /** PAN-5850: whether meaning-based conversation search ran for this query. */
   conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
 }
@@ -167,35 +160,10 @@ const EMPTY_SEARCH: PaletteSearchResponse = { memory: [], observations: [], summ
 export const PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY = 'overdeck.ui.paletteConversationsNewestFirst';
 export const PALETTE_CONVERSATIONS_ORIGIN_KEY = 'overdeck.ui.paletteConversationsOrigin';
 
-/** Footer toggle styling shared by the origin filter and Newest first. */
-function footerToggleClass(active: boolean): string {
-  return `text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-    active
-      ? 'bg-primary/15 border-primary/40 text-primary font-medium'
-      : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
-  }`;
-}
+type ConversationSort = 'match' | 'recent' | 'name';
+const START_ACTIONS = ['new-conversation-with-options', 'new-issue', 'new-workspace'];
 
-// ─── Display helpers ────────────────────────────────────────────────────────────
-
-/** Maps a conversation-hit chip kind (PAN-4358) to today's icon/pill styling. */
-function conversationChipMeta(chip: ConversationHitChip): NonNullable<PaletteAction['meta']>[number] {
-  if (chip.kind === 'project') return { icon: FolderOpen, text: chip.text, pill: true };
-  if (chip.kind === 'issue') return { text: chip.text, pill: true };
-  if (chip.kind === 'date') return { icon: Clock, text: chip.text };
-  return { text: chip.text };
-}
-
-/**
- * Order conversation actions newest first while preserving search rank for
- * timestamp ties (PAN-3704). Tier (title < text < path) sorts first so title
- * matches and prose stay above path/tool-output noise even in newest-first
- * order (PAN-4358 D14).
- */
 export function compareConversationActionsNewestFirst(a: PaletteAction, b: PaletteAction): number {
-  const tierDiff = (a.tier ?? 0) - (b.tier ?? 0);
-  if (tierDiff !== 0) return tierDiff;
-
   const aTs = a.sortTs ? Date.parse(a.sortTs) : Number.NaN;
   const bTs = b.sortTs ? Date.parse(b.sortTs) : Number.NaN;
   const aValid = !Number.isNaN(aTs);
@@ -221,11 +189,8 @@ const SCOPE_LABEL: Record<PaletteScope, string> = {
   memory: 'Memory',
 };
 
-/** Scopes whose chip is always offered, even with zero results of that type.
- *  Conversation hits only exist after a typed server search, so without this
- *  the chip would be invisible on open (and Ctrl-J's initialScope='conversations'
- *  would have nothing to pin to). */
-const PINNED_SCOPES: Exclude<PaletteScope, 'all'>[] = ['conversations', 'issues'];
+const MAIN_SCOPES: PaletteScope[] = ['all', 'conversations', 'issues', 'actions'];
+const MORE_SCOPES: PaletteScope[] = ['workspaces', 'files', 'commands', 'memory'];
 
 /** Map a result group heading to the scope chip it belongs under. */
 function groupScope(group: string): Exclude<PaletteScope, 'all'> {
@@ -238,12 +203,6 @@ function groupScope(group: string): Exclude<PaletteScope, 'all'> {
   if (group === 'Issues' || group === 'Active Workspaces' || group === 'Running Agents') return 'issues';
   if (group === 'Memory' || group === 'Memory · Summaries' || group === 'Observations') return 'memory';
   return 'actions';
-}
-
-/** Result-type icons are taxonomy, so they stay neutral instead of competing
- * with operational signal colors. */
-function accentForGroup(_group: string): { box: string; icon: string } {
-  return { box: 'bg-muted', icon: 'text-muted-foreground' };
 }
 
 // ─── Server API ───────────────────────────────────────────────────────────────
@@ -293,7 +252,7 @@ function semanticNoticeText(status: PaletteSearchResponse['conversationSemantic'
     : 'Keyword and title matches only. Meaning-based search failed for this query.';
 }
 
-async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter): Promise<PaletteSearchResponse> {
+async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter, limit: number): Promise<PaletteSearchResponse> {
   // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
   const request = new AbortController();
   const onSupersede = () => request.abort();
@@ -302,12 +261,13 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirs
   const timer = setTimeout(() => { timedOut = true; request.abort(); }, PALETTE_SEARCH_TIMEOUT_MS);
   try {
     const sort = newestFirst ? 'recent' : 'relevance';
-    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=15&sort=${sort}&origin=${origin}`, { signal: request.signal });
+    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=${limit}&sort=${sort}&origin=${origin}`, { signal: request.signal });
     // PAN-3975: non-OK statuses (401 expired session, 500, …) must surface as
     // an error, not collapse into "zero results".
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json() as PaletteSearchResponse;
     return {
+      ...data,
       memory: data.memory ?? [],
       observations: data.observations ?? [],
       summaries: data.summaries ?? [],
@@ -362,12 +322,7 @@ interface HighlightedProps {
   terms: string[];
 }
 
-// Spans (not <mark>) avoid the browser's bright-yellow default style.
-// Background-only highlight: the parent's text color carries through, and
-// only the backdrop signals "this matched". GitHub-search style — quieter
-// than swapping the text color, and the same single rule reads well in
-// both light and dark themes.
-const HIGHLIGHT_CLASS = 'rounded-sm bg-primary/12 px-px text-inherit';
+const HIGHLIGHT_CLASS = 'match-mark';
 
 function Highlighted({ text, terms }: HighlightedProps) {
   if (!text) return null;
@@ -412,16 +367,16 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   const [searchError, setSearchError] = useState<string | null>(null);
   const [isSearchLoading, setIsSearchLoading] = useState(false);
   const [scope, setScope] = useState<PaletteScope>(initialScope);
-  const [conversationsNewestFirst, setConversationsNewestFirst] = useState(
-    () => localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY) !== 'false',
-  );
-  const toggleConversationsNewestFirst = useCallback(() => {
-    setConversationsNewestFirst((prev) => {
-      const next = !prev;
-      try { localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, String(next)); } catch { /* ignore */ }
-      return next;
-    });
-  }, []);
+  const [sort, setSort] = useState<ConversationSort>(() => {
+    const saved = localStorage.getItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY);
+    return saved === 'true' ? 'recent' : saved === 'name' ? 'name' : 'match';
+  });
+  const [expanded, setExpanded] = useState(false);
+  const [pageSize, setPageSize] = useState(50);
+  const chooseSort = (next: ConversationSort) => {
+    setSort(next);
+    try { localStorage.setItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, next === 'name' ? next : String(next === 'recent')); } catch { /* ignore */ }
+  };
   const [conversationsOrigin, setConversationsOrigin] = useState<ConversationOriginFilter>(() => {
     const stored = localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY);
     return stored === 'mine' || stored === 'agents' ? stored : 'all';
@@ -446,11 +401,18 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
 
   useEffect(() => onSearchingChange(isSearchLoading), [isSearchLoading, onSearchingChange]);
 
+  const empty = !query.trim();
+  const recent = useRecentConversations(empty && (scope === 'all' || scope === 'conversations'), conversationsOrigin, onOpenConversationHit);
+  const searchScope = scope === 'all' || scope === 'conversations' || scope === 'memory';
+  const ready = searchScope && query === debouncedQuery && query.trim().length >= 2;
+  useEffect(() => { setExpanded(false); }, [query, conversationsOrigin, sort]);
+  useEffect(() => { setPageSize(50); }, [scope, query]);
+
   // Fan out to the unified search endpoint as the user types.
   useEffect(() => {
     if (!isOpen) return;
     const trimmed = debouncedQuery.trim();
-    if (trimmed.length < 2) {
+    if (!ready) {
       setSearchResults(EMPTY_SEARCH);
       setSearchError(null);
       setIsSearchLoading(false);
@@ -458,10 +420,12 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     }
     const controller = new AbortController();
     setIsSearchLoading(true);
+    setSearchError(null);
+    if (!expanded) setSearchResults(EMPTY_SEARCH);
     // A superseded request settles after the next effect has started its own
     // request; letting it write state cleared the loading flag and showed
     // "No results" while the live request was still in flight.
-    void fetchPaletteSearch(trimmed, controller.signal, conversationsNewestFirst, conversationsOrigin)
+    void fetchPaletteSearch(trimmed, controller.signal, sort === 'recent', conversationsOrigin, expanded ? 50 : 15)
       .then((data) => {
         if (controller.signal.aborted) return;
         setSearchResults(data);
@@ -478,7 +442,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         if (!controller.signal.aborted) setIsSearchLoading(false);
       });
     return () => controller.abort();
-  }, [isOpen, debouncedQuery, conversationsNewestFirst, conversationsOrigin]);
+  }, [isOpen, ready, debouncedQuery, sort, conversationsOrigin, expanded]);
 
   const handleSelect = useCallback((action: PaletteAction) => {
     // keepOpen actions re-list the palette instead of navigating, so closing
@@ -507,11 +471,11 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     }] : []),
     { // PAN-4486: one conversation's model, effort, context, skills and linked issue
       id: 'new-conversation-with-options',
-      label: 'New conversation with options…',
+      label: 'New conversation…',
       description: 'Pick model, effort, context, skills and a linked issue for one conversation',
       icon: MessageSquarePlus,
       group: 'Actions',
-      keywords: ['new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
+      keywords: ['new conversation with options', 'new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
     { // PAN-6143: the Loop page
@@ -651,7 +615,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     issue,
     branch: branches.get(issue.identifier.toLowerCase()),
     description: matchType === 'description' ? 'Matched in description' : undefined,
-    icon: FolderOpen,
+    icon: isClosedIssue(issue) ? CircleCheck : CircleDot,
     rank: -score,
     group: activeIssueIds.has(issue.identifier.toLowerCase()) ? 'Active Workspaces' : 'Issues',
     onSelect: () => openIssue(issue.identifier),
@@ -738,7 +702,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     // only while that scope is the filter. Emitting both unconditionally put two
     // identical rows in the default `all` view.
     if (runTargetWorkspace) {
-      const runLabel = runTargetWorkspace.title ?? runTargetWorkspace.name;
+      const runLabel = runTargetWorkspace.name;
       const group = scope === 'workspaces' ? 'Workspaces' : 'Actions';
       actions.push({
         id: `run-workspace-command-${group.toLowerCase()}`,
@@ -804,16 +768,19 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     push(searchResults.observations, 'Observations', Eye);
     for (const hit of searchResults.conversations) {
       const described = describeConversationHit(hit);
-      const metaChips: PaletteAction['meta'] = described.chips.map((chip) => conversationChipMeta(chip));
+      const meta = described.chips
+        .filter(chip => chip.kind !== 'date' && chip.kind !== 'role' && (chip.kind !== 'source' || !chip.text.startsWith('Conversation ')))
+        .map(chip => chip.text);
+      if (hit.harness) meta.push(hit.harness);
+      if (hit.model) meta.push(hit.model);
       out.push({
         id: `conv-${hit.sessionId}-${hit.byteOffset ?? 'title'}`,
         label: described.label,
-        meta: metaChips,
+        meta,
         icon: described.subagentId ? MessagesSquare : MessageCircle,
         group: 'Conversations',
         rank: hit.rank,
         sortTs: hit.lastMatchAt ?? hit.ts,
-        tier: described.tier,
         excerptSegments: hit.excerptSegments.map((seg) => ({
           kind: seg.match ? 'match' : 'text',
           value: seg.text,
@@ -835,7 +802,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
 
   // ─── Filter + group ───────────────────────────────────────────────────────
 
-  const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
+  const fleetActions = useFleetSearchActions(isOpen && ready, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
   const browserActions = useBrowserPaletteActions(onNavigate);
   const moduleActions = useModulePaletteActions(onNavigate); // PAN-6264 D-14
@@ -851,239 +818,174 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     ...fileActions,
   ], [browserActions, moduleActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions, query, onQueryChange, issues]);
 
-  const filtered = useMemo(() => {
-    const trimmed = query.trim();
-    if (trimmed.length === 0) {
-      // Default view: only show built-in actions + issues + agents. Don't
-      // dump the entire pan command catalog or empty memory section.
-      return allActions.filter((a) => !a.group.startsWith('Commands · '));
-    }
-    const q = trimmed.toLowerCase();
-    return allActions.filter((action) => {
-      // Server-side search results are pre-matched against the query, so
-      // include them unconditionally (sort handles ranking).
-      if (action.issue || action.group === 'Files' || action.group === 'Conversations' || action.group === 'Memory' || action.group === 'Observations' || action.group === 'Memory · Summaries') {
-        return true;
-      }
-      return (
-        action.label.toLowerCase().includes(q) ||
-        (action.description?.toLowerCase().includes(q) ?? false) ||
-        (action.keywords?.some((k) => k.toLowerCase().includes(q)) ?? false)
-      );
-    });
-  }, [query, allActions]);
-
-  // Terms used to highlight every matched substring in label + description.
-  const highlightTerms = useMemo(() => extractHighlightTerms(query), [query]);
-
-  // Display group ordering: Actions/Orchestration/Navigation first, then
-  // Active Workspaces, Issues, Running Agents, Commands, Memory/Observations.
-  const groupOrder = useMemo(() => {
-    const seen = new Set(filtered.map((a) => a.group));
-    const ordered: string[] = [];
-    const preferred = ['Files', 'Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP, 'Workspaces', 'Active Workspaces', 'Issues', 'Running Agents'];
-    for (const g of preferred) if (seen.has(g)) { ordered.push(g); seen.delete(g); }
-    const commandGroups = [...seen].filter((g) => g.startsWith('Commands · ')).sort();
-    for (const g of commandGroups) { ordered.push(g); seen.delete(g); }
-    for (const g of ['Observations', 'Conversations', 'Memory', 'Memory · Summaries']) if (seen.has(g)) { ordered.push(g); seen.delete(g); }
-    ordered.push(...seen);
-    return ordered;
-  }, [filtered]);
-
-  // Scope chips reflect the result types actually present (plus All). Only shown
-  // when there's more than one type to choose between.
-  const availableScopes = useMemo<PaletteScope[]>(() => {
-    const present = new Set<PaletteScope>();
-    for (const g of groupOrder) present.add(groupScope(g));
-    // An action may answer to a chip its group does not imply, so the chip has
-    // to be offered even when nothing else of that type is listed.
-    for (const action of filtered) for (const s of action.alsoScopes ?? []) present.add(s);
-    for (const s of PINNED_SCOPES) present.add(s);
-    const ordered = (['actions', 'files', 'commands', 'workspaces', 'issues', 'conversations', 'memory'] as const).filter((s) => present.has(s));
-    return ordered.length > 1 || PINNED_SCOPES.some((s) => present.has(s)) ? ['all', ...ordered] : [];
-  }, [groupOrder, filtered]);
-
-  // If the active scope drops out of the results (e.g. the query changed), reset.
-  useEffect(() => {
-    if (scope !== 'all' && !availableScopes.includes(scope)) setScope('all');
-  }, [scope, availableScopes]);
-
-  /** True when this action belongs under the active chip. */
-  const inScope = useCallback(
-    (action: PaletteAction) =>
-      scope === 'all' || groupScope(action.group) === scope || (action.alsoScopes?.includes(scope) ?? false),
-    [scope],
-  );
-
-  const visibleGroups = useMemo(
-    () => (scope === 'all'
-      ? groupOrder
-      : groupOrder.filter((g) => filtered.some((a) => a.group === g && inScope(a)))),
-    [groupOrder, filtered, scope, inScope],
-  );
-  const searchTimedOut = searchError === SEARCH_TIMED_OUT && query.trim().length >= 2;
+  const text = query.trim().toLowerCase();
+  const highlightTerms = extractHighlightTerms(query);
+  const start = empty && scope === 'all';
+  const groups = new Map<string, PaletteAction[]>();
+  const matches = allActions.filter(action => {
+    const place = groupScope(action.group);
+    if (scope !== 'all' && place !== scope && !action.alsoScopes?.includes(scope)) return false;
+    if (place === 'memory' || place === 'conversations') return ready;
+    if (place === 'files') return !empty && query === debouncedQuery;
+    if (action.issue) return true;
+    return !text || [action.label, action.description, ...(action.keywords ?? [])]
+      .some(value => value?.toLowerCase().includes(text));
+  });
+  const rows = start
+    ? START_ACTIONS.flatMap(id => matches.filter(action => action.id === id))
+    : matches;
+  for (const action of [...rows, ...recent]) {
+    const group = groups.get(action.group) ?? [];
+    group.push(action);
+    groups.set(action.group, group);
+  }
+  const exactIssue = rows.find(row => row.issue?.identifier.toLowerCase() === text);
+  const preferred = [
+    exactIssue?.group, 'Files', start ? 'Actions' : 'Conversations', 'Active Workspaces', 'Issues',
+    'Running Agents', 'Actions', 'Orchestration', 'Navigation', ANYWHERE_PALETTE_GROUP, 'Workspaces',
+    ...[...groups.keys()].filter(group => group.startsWith('Commands · ')).sort(),
+    'Observations', 'Memory', 'Memory · Summaries', ...groups.keys(),
+  ];
+  const order = [...new Set(preferred)].filter((group): group is string => !!group && groups.has(group));
+  const busy = searchScope && text.length >= 2 && (!ready || isSearchLoading);
+  const notice = ready && !isSearchLoading ? semanticNoticeText(searchResults.conversationSemantic) : null;
+  const changeScope = (next: PaletteScope, from: HTMLElement) => {
+    setScope(next);
+    const palette = from.closest('[cmdk-root]');
+    palette?.querySelector<HTMLInputElement>('[cmdk-input]')?.focus();
+    const list = palette?.querySelector('[cmdk-list]');
+    if (list) list.scrollTop = 0;
+  };
+  // cmdk handles Enter and arrows on the entire root. Native controls must
+  // receive their own keys while Tab and Escape still reach the dialog.
+  const controlKeys = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Tab' && event.key !== 'Escape') event.stopPropagation();
+  };
 
   if (!isOpen) return null;
-
   return (
     <>
-      {/* Scope filter chips — only when there's more than one result type */}
-      {availableScopes.length > 0 && (
-        <div className="flex items-center gap-1.5 px-3 py-2 border-b border-border overflow-x-auto">
-          {availableScopes.map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setScope(s)}
-              // cmdk's Command root swallows Enter (to select the highlighted
-              // result row) before the browser's default button-activation
-              // fires, so a focused chip needs its own stop to be keyboard-activatable.
-              onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
-              className={`text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-                scope === s
-                  ? 'bg-primary/15 border-primary/40 text-primary font-medium'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
-              }`}
-            >
-              {SCOPE_LABEL[s]}
-            </button>
-          ))}
+      <div className={styles.scopes} role="group" aria-label="Search in" onKeyDown={controlKeys}>
+        {MAIN_SCOPES.map(place => (
+          <button key={place} type="button" aria-pressed={scope === place}
+            onClick={event => changeScope(place, event.currentTarget)}>{SCOPE_LABEL[place]}</button>
+        ))}
+        <select aria-label="More places to search" data-active={MORE_SCOPES.includes(scope)}
+          value={MORE_SCOPES.includes(scope) ? scope : ''}
+          onChange={event => changeScope(event.target.value as PaletteScope, event.currentTarget)}>
+          <option value="" disabled>More</option>
+          {MORE_SCOPES.map(place => <option key={place} value={place}>{SCOPE_LABEL[place]}</option>)}
+        </select>
+      </div>
+      {scope === 'issues' && <div className={styles.filters} onKeyDown={controlKeys}>{issueSearch.controls}</div>}
+      {scope === 'conversations' && (
+        <div className={styles.filters} onKeyDown={controlKeys}>
+          <label>Started by
+            <select value={conversationsOrigin} onChange={event => chooseConversationsOrigin(event.target.value as ConversationOriginFilter)}>
+              <option value="all">Anyone</option><option value="mine">Me</option><option value="agents">Agents</option>
+            </select>
+          </label>
+          <label>Sort by
+            <select value={sort} onChange={event => chooseSort(event.target.value as ConversationSort)}>
+              <option value="match">Best match</option><option value="recent">Newest first</option><option value="name">Name</option>
+            </select>
+          </label>
         </div>
       )}
-
-      {scope === 'issues' && <div onKeyDown={event => event.stopPropagation()}>{issueSearch.controls}</div>}
-      {issueSearch.failed && <p role="status">Could not load all issues. Showing available results.</p>}
-      {issueSearch.loading && <p role="status">Reading issues…</p>}
-      {/* Results */}
-      <Command.List className="max-h-[480px] overflow-y-auto py-2">
-        {isSearchLoading && query.trim().length >= 2 && (
-          <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
-            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
-          </div>
+      <Command.List className={styles.list}>
+        {issueSearch.failed && <p role="status" className={styles.status}>Could not load all issues. Showing available results.</p>}
+        {issueSearch.loading && <p role="status" className={styles.status}>Reading issues…</p>}
+        {showIssues && <TicketsBeingRead className={styles.status} />}
+        {busy && <p role="status" className={styles.status}>
+          {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
+        </p>}
+        {ready && searchError && <p role="status" className={styles.status}>
+          {searchError === SEARCH_TIMED_OUT ? 'Search timed out after 10 s. Try again.' : `Search unavailable (${searchError}): sign in again / try again`}
+        </p>}
+        {scope !== 'memory' && notice && <p role="status" data-testid="palette-semantic-notice" className={styles.status}>{notice}</p>}
+        {!order.length && !busy && !issueSearch.loading && !issueSearch.failed && !(ready && searchError) && (
+          <Command.Empty className={styles.status}>
+            {empty ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
+              : searchScope && text.length < 2 ? 'Type at least two characters to search conversations and memory.'
+                : `No results for "${query}"`}
+          </Command.Empty>
         )}
-        {!isSearchLoading && searchTimedOut && (
-          <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
-            Search timed out after 10 s. Try again.
-          </div>
-        )}
-        {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
-          && semanticNoticeText(searchResults.conversationSemantic) && (
-          <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
-            {semanticNoticeText(searchResults.conversationSemantic)}
-          </div>
-        )}
-        {scope !== 'conversations' && query.trim().length >= 2 && <TicketsBeingRead className="block px-4 py-2" />}
-        {visibleGroups.length === 0 ? (
-          (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
-            <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
-              {query.trim().length === 0
-                ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
-                : searchError && query.trim().length >= 2
-                  ? `Search unavailable (${searchError}): sign in again / try again`
-                  : `No results for "${query}"`}
-            </Command.Empty>
-          )
-        ) : (
-          visibleGroups.map((group) => (
-            <Command.Group
-              key={group}
-              heading={group}
-              className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-[10px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-wider [&_[cmdk-group-heading]]:text-muted-foreground"
-            >
-              {filtered
-                .filter((a) => a.group === group && inScope(a))
-                .sort(group === 'Conversations' && conversationsNewestFirst
-                  ? compareConversationActionsNewestFirst
-                  : (a, b) => (a.rank ?? 0) - (b.rank ?? 0))
-                .map((action) => {
-                  const accent = accentForGroup(action.group);
-                  return (
-                  <div key={action.id}>
-                  <Command.Item
-                    value={action.id}
-                    onSelect={() => handleSelect(action)}
-                    className="flex items-start gap-3 px-3 py-2.5 mx-1 rounded-lg cursor-pointer data-[selected=true]:bg-popover transition-colors group"
-                  >
-                    <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                      action.destructive ? 'bg-destructive/10 text-destructive' : `${accent.box} ${accent.icon}`
-                    }`}>
-                      <action.icon className="w-4 h-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium truncate ${
-                        action.destructive ? 'text-destructive' : 'text-foreground'
-                      }`}>
-                        <Highlighted text={action.label} terms={highlightTerms} />
-                      </p>
-                      {action.issue && <div><SearchIssueMeta issue={action.issue} wordsOf={wordsOf} branch={action.branch} /></div>}
-                      {action.meta && action.meta.length > 0 ? (
-                        <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                          {action.meta.map((m, i) => (
-                            <span
-                              key={i}
-                              className={`inline-flex items-center gap-1 text-[11px] ${
-                                m.pill
-                                  ? 'px-1.5 py-0.5 rounded-md bg-muted text-foreground/75 font-medium'
-                                  : 'text-muted-foreground'
-                              }`}
-                            >
-                              {m.icon && <m.icon className="w-3 h-3 opacity-60" />}
-                              {m.text}
-                            </span>
-                          ))}
-                        </div>
-                      ) : action.description ? (
-                        <p className="text-xs text-muted-foreground truncate">
-                          <Highlighted text={action.description} terms={highlightTerms} />
-                        </p>
-                      ) : null}
-                      {action.excerptSegments && action.excerptSegments.length > 0 && (
-                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2 leading-snug">
-                          {action.excerptSegments.map((seg, i) =>
-                            seg.kind === 'match' ? (
-                              <span key={i} className={HIGHLIGHT_CLASS}>{seg.value}</span>
-                            ) : (
-                              <span key={i}>{seg.value}</span>
-                            ),
-                          )}
-                        </p>
-                      )}
-                    </div>
-                  </Command.Item>
-                  {action.issue?.url && <SearchTrackerLink issue={action.issue} />}
+        {order.map(group => {
+          const actions = groups.get(group)!;
+          const place = groupScope(group);
+          const conversations = group === 'Conversations';
+          const localHits = conversations && !empty;
+          const title = conversations && empty ? 'Recent conversations' : group;
+          const total = localHits ? searchResults.conversationsTotal : undefined;
+          const capped = localHits && searchResults.conversationsTotalCapped;
+          const more = localHits && (searchResults.conversationsHasMore ?? (total !== undefined ? total > actions.length : actions.length >= 15));
+          const count = total ?? actions.length;
+          const limit = scope === 'all' ? 3 : pageSize;
+          const seeAll = scope === 'all' && (start || actions.length > limit || conversations);
+          const visible = actions.sort((a, b) => {
+            if (place === 'conversations') {
+              if (sort === 'name' && !start) return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: 'base' });
+              if (sort === 'recent' || empty) return compareConversationActionsNewestFirst(a, b);
+            }
+            return (a.rank ?? 0) - (b.rank ?? 0);
+          }).slice(0, limit);
+          return (
+            <Command.Group key={group} heading={<>
+              {title}
+              {conversations && scope === 'all' && conversationsOrigin !== 'all' && <span>{conversationsOrigin === 'mine' ? 'Me' : 'Agents'}</span>}
+              {seeAll ? (
+                <button type="button" onKeyDown={controlKeys} onClick={event => changeScope(place, event.currentTarget)}>
+                  {start || total === undefined && more ? 'See all' : `View ${count}${capped ? '+' : ''} matches`}
+                  <ChevronRight size={14} />
+                </button>
+              ) : <span>{count}{capped || (total === undefined && more) ? '+' : ''}</span>}
+            </>}>
+              {visible.map(action => {
+                const date = formatHitDate(action.sortTs ?? null);
+                return (
+                  <div className={styles.row} key={action.id}>
+                    <Command.Item className={styles.item} value={action.id} onSelect={() => handleSelect(action)}>
+                      <action.icon size={16} className={action.destructive ? 'text-destructive' : undefined} />
+                      <div className="min-w-0 flex-1">
+                        <p className={styles.title}><Highlighted text={action.label} terms={highlightTerms} /></p>
+                        {!start && action.description && <p className={styles.detail}><Highlighted text={action.description} terms={highlightTerms} /></p>}
+                        {!!action.excerptSegments?.length && (
+                          <p className={styles.detail}>{action.excerptSegments.map((segment, i) => (
+                            <span key={i} className={segment.kind === 'match' ? HIGHLIGHT_CLASS : undefined}>{segment.value}</span>
+                          ))}</p>
+                        )}
+                        {(action.issue || action.meta || date) && <div className={styles.meta}>
+                          {action.issue && <SearchIssueMeta issue={action.issue} wordsOf={wordsOf} branch={action.branch} />}
+                          {action.meta?.map((label, i) => <span key={i}>{label}</span>)}
+                          {date && <time>{date}</time>}
+                        </div>}
+                      </div>
+                      {date && <time className={styles.date}>{date}</time>}
+                      <CornerDownLeft size={14} className={styles.enter} />
+                    </Command.Item>
+                    {action.issue?.url && <SearchTrackerLink issue={action.issue} />}
                   </div>
-                  );
-                })}
+                );
+              })}
+              {scope !== 'all' && actions.length > limit && (
+                <Command.Item className={styles.item} value={'more-' + group} onSelect={() => setPageSize(limit + 50)}>
+                  Show more {title.toLowerCase()}
+                </Command.Item>
+              )}
+              {scope === 'conversations' && more && !busy && (
+                expanded ? <p className={styles.status}>Narrow your search to see other conversations.</p> :
+                  <Command.Item className={styles.item} value="more-conversations" onSelect={() => setExpanded(true)}>
+                    {total !== undefined && !capped && total > actions.length
+                      ? `Show ${Math.min(50, total) - actions.length} more conversations` : 'Show more conversations'}
+                  </Command.Item>
+              )}
             </Command.Group>
-          ))
-        )}
+          );
+        })}
       </Command.List>
-
-      {/* Footer */}
-      <div className="flex items-center gap-4 px-4 py-2 border-t border-border bg-card">
-        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-          <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↑↓</kbd>
-          navigate
-        </span>
-        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-          <kbd className="px-1 py-0.5 bg-card border border-border rounded text-[9px]">↵</kbd>
-          select
-        </span>
-        <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-          <kbd className="px-1.5 py-0.5 bg-card border border-border rounded text-[9px]">Esc</kbd>
-          close
-        </span>
-        <div role="group" aria-label="Who started the conversation" className="ml-auto flex items-center gap-1">
-          {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
-            <button key={filter} type="button" aria-label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`} aria-pressed={conversationsOrigin === filter} onClick={() => chooseConversationsOrigin(filter)} className={footerToggleClass(conversationsOrigin === filter)}>
-              {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
-            </button>
-          ))}
-        </div>
-        <button type="button" aria-pressed={conversationsNewestFirst} onClick={toggleConversationsNewestFirst} className={footerToggleClass(conversationsNewestFirst)}>
-          Newest first
-        </button>
+      <div className={styles.footer}>
+        <kbd>↑ ↓</kbd> Move <kbd>Enter</kbd> Open <kbd>Esc</kbd> Close
+        <span>Find a conversation <kbd>{currentPlatform() === 'mac' ? '⌘' : 'Ctrl'} J</kbd></span>
       </div>
     </>
   );

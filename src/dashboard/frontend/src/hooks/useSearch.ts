@@ -58,9 +58,9 @@ export function useSearch(query: string, filters: SearchFilters, options: UseSea
   // PAN-6485: a full-description row (Deep search fetch) replaces the
   // truncated list row for the same identifier.
   const cachedIssues = (() => {
-    const byId = new Map(liveIssues?.map(issue => [issue.identifier, issue]));
+    const byId = new Map<string, Issue>();
     const cache = queryClient.getQueriesData<Issue[]>({ queryKey: ['issues'] });
-    for (const [, issues] of cache) {
+    for (const issues of [liveIssues, ...cache.map(([, rows]) => rows)]) {
       if (!issues) continue;
       for (const issue of issues) {
         const existing = byId.get(issue.identifier);

@@ -34,7 +34,7 @@ export function usePaletteIssues(
   const loading = enabled && list.isFetching;
   const failed = enabled && list.isError;
   const { results, cachedIssues } = useSearch(query, active, {
-    liveIssues, branches, debounceMs: 0, minQueryLength: scoped ? 0 : 1, maxResults: Infinity,
+    liveIssues: [...liveIssues, ...(list.data ?? [])], branches, debounceMs: 0, minQueryLength: scoped ? 0 : 1, maxResults: Infinity,
   });
   const prefixes = new Set(cachedIssues.map(issue => issue.identifier.match(/^([^-]+)-/)?.[1]?.toUpperCase()).filter(Boolean));
   if (currentPrefix) prefixes.add(currentPrefix);
