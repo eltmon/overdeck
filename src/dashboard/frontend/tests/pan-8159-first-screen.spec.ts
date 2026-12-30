@@ -21,7 +21,7 @@ test.setTimeout(180_000);
 const SHOTS = process.env.FIRST_SCREEN_SCREENSHOT_DIR;
 /** What the strips ask the server. The other strips read the event stream. */
 const ROUTES = [
-  'network/status', 'prerequisites', 'claude-code/status', 'sync-status', 'settings/codex-auth', 'settings/conversation-search/status',
+  'network/status', 'prerequisites', 'prereqs/installs', 'claude-code/status', 'sync-status', 'settings/codex-auth', 'settings/conversation-search/status',
   'system/health', 'linear-mcp-auth', 'tracker-status', 'cliproxy/status', 'health',
 ];
 

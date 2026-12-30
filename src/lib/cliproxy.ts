@@ -42,13 +42,16 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
-import { chmod, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'fs/promises';
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
 import { spawn, execSync, exec, type ChildProcess } from 'child_process';
 import { promisify } from 'util';
+import { randomBytes } from 'crypto';
 import net from 'net';
 import { Data } from 'effect';
+import { fetchPinned } from './managed-tools/download.js';
+import { MANAGED_TOOLS, managedToolAsset, type ManagedToolAsset } from './managed-tools/pins.js';
 import { OVERDECK_HOME, BIN_DIR } from './paths.js';
 import { planCliproxyStart } from './cliproxy-config.js';
 import {
@@ -103,7 +106,7 @@ export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 // PAN-5522: probed 2026-11-18 on 8.0.71 under ChatGPT sign-in; GET /v1/models
 // lists gpt-6.2-astra and gpt-6.2-sol and POST /v1/messages returned a
 // completion for each.
-const CLIPROXY_RELEASE_VERSION = 'v8.0.71';
+const CLIPROXY_RELEASE_VERSION = `v${MANAGED_TOOLS.cliproxy.version}`;
 
 function getCliproxyDir(): string {
   return join(OVERDECK_HOME, 'cliproxy');
@@ -450,43 +453,49 @@ export async function isCliproxyUpToDate(): Promise<boolean> {
 
 /**
  * Download + extract the cliproxy binary into ~/.overdeck/bin/cliproxy from
- * GitHub releases (curl + tar, already hard deps of pan install). Skips the
- * download when the installed binary already matches the pinned version unless
- * `force`. Rejects with a clear message on an unsupported platform, and on a
- * network or extraction failure. Uses execAsync so it never blocks the event loop.
+ * GitHub releases. The archive is checked against `managed-tools/pins.ts` first, so
+ * a bad download leaves the installed binary alone (PAN-8103). Windows has no pin yet
+ * (#8131) and still uses curl and tar. Skips the download when the installed binary
+ * already matches the pinned version unless `force`. Rejects with a clear message on
+ * an unsupported platform, and on a network or extraction failure.
  */
-export async function installCliproxy(force = false): Promise<void> {
+export async function installCliproxy(
+  force = false,
+  deps: { asset?: ManagedToolAsset; fetchImpl?: typeof fetch } = {},
+): Promise<void> {
   ensureDirs();
   if (!force && await isCliproxyUpToDate()) return;
 
-  const asset = detectPlatformAsset();
-  if (!asset) {
+  const windowsAsset = process.platform === 'win32' ? detectPlatformAsset() : null;
+  const pinned = deps.asset ?? managedToolAsset(MANAGED_TOOLS.cliproxy);
+  if (!pinned && !windowsAsset) {
     throw new Error(
       `CLIProxyAPI does not publish a prebuilt binary for ${process.platform}/${process.arch}. `
       + `GPT subscription routing requires linux, darwin, or windows on amd64/arm64.`,
     );
   }
 
-  const url = `https://github.com/router-for-me/CLIProxyAPI/releases/download/${CLIPROXY_RELEASE_VERSION}/${asset.archive}`;
-  const tmpDir = join(getCliproxyDir(), 'tmp');
-  if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
-  const archivePath = join(tmpDir, asset.archive);
-
-  await execAsync(`curl -fsSL -o "${archivePath}" "${url}"`, { timeout: 60_000 });
-  await execAsync(`tar -xf "${archivePath}" -C "${tmpDir}"`, { timeout: 10_000 });
-
-  const extracted = join(tmpDir, extractedBinaryName());
-  if (!existsSync(extracted)) {
-    throw new Error(`cliproxy archive did not contain expected ${extractedBinaryName()} binary`);
-  }
-
-  const target = getCliproxyBinary();
-  await rm(target, { force: true });
-  await copyFile(extracted, target);
-  await chmod(target, 0o755);
+  const tmpDir = join(getCliproxyDir(), `tmp-${randomBytes(6).toString('hex')}`);
   try {
+    if (pinned) await fetchPinned(pinned, { file: `${tmpDir}.download`, dir: tmpDir }, deps.fetchImpl);
+    else await downloadWindowsArchive(windowsAsset!.archive, tmpDir);
+
+    const extracted = join(tmpDir, extractedBinaryName());
+    if (!existsSync(extracted)) {
+      throw new Error(`cliproxy archive did not contain expected ${extractedBinaryName()} binary`);
+    }
+    await chmod(extracted, 0o755);
+    await rename(extracted, getCliproxyBinary());
+  } finally {
     await rm(tmpDir, { recursive: true, force: true });
-  } catch { /* non-fatal */ }
+  }
+}
+
+async function downloadWindowsArchive(archive: string, dir: string): Promise<void> {
+  const url = `https://github.com/router-for-me/CLIProxyAPI/releases/download/${CLIPROXY_RELEASE_VERSION}/${archive}`;
+  await mkdir(dir, { recursive: true });
+  await execAsync(`curl -fsSL -o "${join(dir, archive)}" "${url}"`, { timeout: 60_000 });
+  await execAsync(`tar -xf "${join(dir, archive)}" -C "${dir}"`, { timeout: 10_000 });
 }
 
 export function readPidFile(): number | null {
@@ -537,7 +546,7 @@ async function writeConfigForClientKey(deps: CliproxyClientKeyDeps): Promise<voi
   if (!(await deps.binaryCurrent())) {
     throw new CliproxyError({
       operation: 'ensureCliproxyClientKey',
-      message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
+      message: 'CLIProxy, which connects this model to your ChatGPT sign-in, is not ready yet. Overdeck gets it by itself. Try again in a few minutes.',
     });
   }
   try {

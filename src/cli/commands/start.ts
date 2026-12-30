@@ -1,5 +1,6 @@
 import { hostGitEnv } from '../../lib/git/folder-git.js';
 import { exitCli } from '../exit.js';
+import { withHerdrCliHint } from '../herdr-hint.js';
 import chalk from 'chalk';
 import ora, { type Ora } from 'ora';
 import { existsSync, readFileSync } from 'fs';
@@ -579,7 +580,7 @@ import { bookStartRefusal } from '../../lib/orders/release-prereqs.js';
 import { ensureOrderIssueStore } from '../../lib/orders/resolver.js';
 import { startConstraintWarning } from './start-constraint-warning.js';
 import { adoptedBranchWorkRefusal } from '../../lib/workspace-manager/issue-members.js';
-import { requireIssueHome } from '../../lib/issue-home.js';
+import { requireStartableIssue } from '../../lib/projects/separate-tickets-hold.js';
 
 /** The validated `--model` value; a retired id becomes its successor and one stderr line says so (PAN-8044). */
 function replaceRetiredModel(value: string | undefined): string | undefined {
@@ -618,7 +619,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   }
   // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
   try {
-    requireIssueHome(id); // PAN-7807: before the current folder can be taken for the project
+    requireStartableIssue(id); // PAN-7807: before the current folder can be taken for the project
     const adopted = adoptedBranchWorkRefusal(id);
     if (adopted) {
       process.stderr.write(`${adopted}\n`);
@@ -1200,7 +1201,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
 
   } catch (error: any) {
     if (await reportLostStartRace(error, id, agentId, spinner)) return;
-    spinner.fail(error.message);
+    spinner.fail(withHerdrCliHint(error.message));
     return exitCli(1);
   }
 }

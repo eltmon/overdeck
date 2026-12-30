@@ -4352,7 +4352,9 @@ comes and goes by itself goes into the health dot instead (PAN-7212).
 
 A strip is never for something that nobody asked for (PAN-8159). An optional feature
 that is not set up is an offer in Settings or at its own place, so the first screen of
-a new user has no warning. Two strips follow from that rule:
+a new user has no warning. Only `FirstStartLine` may stand there: it says what the
+dashboard is installing by itself, asks for nothing and goes when that is done
+(PAN-8103). Two strips follow from the rule:
 
 - `ConversationSearchBanner` shows only for an OpenAI key that worked before and is now
   expired, rejected or without credit (`stoppedKey` in `lib/conversationSearchTrouble.ts`).

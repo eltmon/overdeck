@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  HERDR_INSTALL_URL,
   HERDR_MANIFEST_URL,
   compareSemver,
   ensureStableChannel,
@@ -85,20 +88,24 @@ describe('fetchLatestStableVersion (D5)', () => {
 });
 
 describe('installHerdrBinary / updateHerdrBinary (D4)', () => {
-  it('runs the vendor installer with HERDR_INSTALL_DIR=<home>/.local/bin', async () => {
-    const exec = vi.fn<HerdrExec>(async () => ok());
-    await expect(installHerdrBinary(exec, HOME)).resolves.toEqual({ binary: LOCAL_HERDR });
-    expect(exec).toHaveBeenCalledTimes(1);
-    const [file, args, options] = exec.mock.calls[0]!;
-    expect(file).toBe('sh');
-    expect(args).toEqual(['-c', `curl -fsSL ${HERDR_INSTALL_URL} | sh`]);
-    expect(options?.env?.HERDR_INSTALL_DIR).toBe('/home/op/.local/bin');
-    expect(options?.timeoutMs).toBe(120_000);
-  });
+  const bytes = Buffer.from('#!/bin/sh\necho herdr 0.9.5\n');
+  const asset = { url: 'https://herdr.invalid/herdr', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), archive: 'none' as const, links: { herdr: 'herdr' } };
+  const fetchImpl: typeof fetch = async () => new Response(new Uint8Array(bytes));
 
-  it('throws with the installer output when it fails', async () => {
-    const exec: HerdrExec = async () => ({ stdout: '', stderr: 'curl: (6) Could not resolve host', exitCode: 6 });
-    await expect(installHerdrBinary(exec, HOME)).rejects.toThrow(/exited 6: curl: \(6\)/);
+  it('puts the pinned binary at ~/.local/bin/herdr and starts no program for it', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-8103-herdr-'));
+    try {
+      const { binary } = await installHerdrBinary(home, { asset, fetchImpl });
+      expect(binary).toBe(join(home, '.local', 'bin', 'herdr'));
+      expect(createHash('sha256').update(readFileSync(binary)).digest('hex')).toBe(asset.sha256);
+      expect(statSync(binary).mode & 0o111).toBe(0o111);
+      // Not the pinned bytes: the installed binary stays, and nothing else is left behind.
+      await expect(installHerdrBinary(home, { asset, fetchImpl: async () => new Response('#!/bin/sh\necho something else') })).rejects.toThrow(/nothing was installed/);
+      expect(readFileSync(binary)).toEqual(bytes);
+      expect(readdirSync(join(home, '.local', 'bin'))).toEqual(['herdr']);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 
   it('updates with `herdr update` and never --handoff', async () => {

@@ -45,12 +45,15 @@ const NO_SEARCH_KEY = {
   dbPath: '', chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null,
   health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: null, watcher: null },
 };
+const IDLE = { block: null, job: { state: 'idle' } };
+const INSTALLS = { tools: IDLE, herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, claude: IDLE, codex: IDLE, pi: IDLE, opencode: IDLE };
 const NETWORK = { dataMode: { setting: 'auto', low: false, reason: null }, outages: [], gitHub: null, held: null };
 
 /** What the strips' routes answer on a new machine without agents, accounts, projects and keys. */
 const FRESH_HOME: Record<string, unknown> = {
   '/api/network/status': NETWORK,
   '/api/prerequisites': { platform: 'linux', allRequiredFound: false, checks: [{ id: 'tmux', name: 'tmux', required: true, purpose: 'Runs agents', found: false, version: null, install: { linux: '', mac: '', win: '' } }] },
+  '/api/prereqs/installs': { starting: false, targets: INSTALLS },
   '/api/claude-code/status': { found: false, outdated: false, binaryPath: null, version: null, requirements: [], upgrade: null, checkedAt: AT },
   '/api/sync-status': { needed: true, reason: 'never synced', banner: false, summary: null, details: [], autoSync: { enabled: true, state: 'pending', lastError: null, lastRunAt: null } },
   '/api/settings/codex-auth': { status: 'missing' },
@@ -86,6 +89,13 @@ const STRIPS: Record<string, Strip> = {
   },
   // The tool is missing in FRESH_HOME already: Home has a card for it, every other page the strip.
   SetupChecklistBanner: { says: 'Finish setting up Overdeck', tab: 'settings' },
+  // What the dashboard gets by itself after its first start. It stands on every page, Home included (PAN-8103).
+  FirstStartLine: {
+    says: 'Overdeck is getting tmux (1 MB)',
+    answers: { '/api/prereqs/installs': { starting: false, targets: {
+      ...INSTALLS, tmux: { block: null, job: { state: 'running', trigger: 'boot', startedAt: AT, detail: null, missing: { names: ['tmux'], bytes: 1_000_000 } } },
+    } } },
+  },
   ClaudeCodeUpgradeBanner: {
     says: 'Claude Code 2.1.0 is older than',
     answers: { '/api/claude-code/status': {
@@ -178,8 +188,8 @@ describe('the strips above the top bar (PAN-8159)', () => {
     expect((await open()).map((strip) => strip.textContent)).toEqual([]);
   });
 
-  it('knows the 14 strips', () => {
-    expect(Object.keys(STRIPS)).toHaveLength(14);
+  it('knows the 15 strips', () => {
+    expect(Object.keys(STRIPS)).toHaveLength(15);
   });
 
   it.each(Object.entries(STRIPS))('shows %s, and only it, when there is a reason', async (_, strip) => {
