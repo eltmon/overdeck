@@ -8,16 +8,13 @@
 name: hooks-windows
 
 on:
-  # Until the pull request is open.
-  push:
-    paths: &paths
+  pull_request:
+    paths:
       - sync-sources/hooks/**
       - src/lib/**hook*
       - tests/fixtures/hooks/**
       - scripts/run-hook-fixtures.mjs
       - .github/workflows/hooks-windows.yml
-  pull_request:
-    paths: *paths
 
 permissions:
   contents: read
