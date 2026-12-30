@@ -872,9 +872,14 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
   // In controlled mode cmdk scrolls the previous item before React commits
   // aria-selected. Follow the actual selection once the row has rendered.
   const selected = useCommandState(state => state.value);
+  const pointerRow = useRef<Element | null>(null);
   useLayoutEffect(() => {
-    listRef.current?.querySelector('[cmdk-item][aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
-  }, [selected, searchError]);
+    const row = listRef.current?.querySelector('[cmdk-item][aria-selected=true]');
+    // Hover selects without moving the list. Late results and notices can
+    // push the selected row out of view even when its value hasn't changed.
+    if (row && row !== pointerRow.current) row.scrollIntoView({ block: 'nearest' });
+    pointerRow.current = null;
+  }, [selected, searchError, searchResults, isSearchLoading]);
 
   const nextPage = useRef<{ group: string; index: number } | null>(null);
   // Only deliberate view changes restart selection. A late provider must
@@ -927,7 +932,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     if (event.key !== 'Tab' && event.key !== 'Escape') event.stopPropagation();
   };
 
-  const moreInList = scope === 'conversations' && fetchMore > 0;
+  const moreInList = scope === 'conversations' && fetchMore > 0 && groups.has('Conversations');
   const errorMessage = ready && searchError && <p role="status" className={styles.status}>
     {searchError === SEARCH_TIMED_OUT ? 'Search timed out after 10 s. Try again.' : `Search unavailable (${searchError}): sign in again / try again`}
   </p>;
@@ -961,7 +966,10 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
           </label>
         </div>
       )}
-      <Command.List ref={listRef} className={styles.list}>
+      <Command.List ref={listRef} className={styles.list}
+        onPointerMoveCapture={event => {
+          pointerRow.current = (event.target as Element).closest('[cmdk-item][aria-selected=false]');
+        }}>
         {issueSearch.failed && <p role="status" className={styles.status}>Could not load all issues. Showing available results.</p>}
         {issueSearch.loading && <p role="status" className={styles.status}>Reading issues…</p>}
         {showIssues && <TicketsBeingRead prefix={issueSearch.prefix ?? undefined} className={styles.status} />}

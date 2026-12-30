@@ -743,6 +743,33 @@ describe('CommandPalette conversation controls (PAN-3704)', () => {
     expect(!!screen.queryByText(/Narrow your search/)).toBe(total === 50);
   });
 
+  it('shows the error when returning from Issues after expanding the conversation list', async () => {
+    let searches = 0;
+    fetchControl = installPaletteFetchMock(({ url }) => {
+      if (url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (!url.startsWith('/api/palette/search')) return undefined;
+      if (++searches === 3) return new Response(null, { status: 503 });
+      const length = url.includes('limit=50') ? 40 : 15;
+      return Response.json({
+        conversations: Array.from({ length }, (_, i) => conversation('hit-' + i, i, null)),
+        conversationsTotal: 40, conversationsHasMore: length < 40,
+      });
+    });
+    render(<CommandPalette isOpen initialScope="conversations" onClose={vi.fn()} onNavigate={vi.fn()} />);
+    await search();
+    fireEvent.click(screen.getByText('Show 25 more conversations'));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toHaveLength(40);
+    fireEvent.click(screen.getByRole('button', { name: 'Issues' }));
+    expect(optionLabels()).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Conversations' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(searches).toBe(3);
+    expect(optionLabels()).toHaveLength(0);
+    expect(screen.getByText('Search unavailable (HTTP 503): sign in again / try again')).toBeVisible();
+  });
+
   it('keeps the first 15 hits and their message offsets when an older server fails on expansion', async () => {
     const requests: string[] = [];
     fetchControl = installPaletteFetchMock(({ url }) => {

@@ -25,14 +25,26 @@ test('search selection, title clicks, tracker links and failure in every look', 
     await withLookPage(browser, server.baseUrl, THEME_PAGES[0]!, 'light', async page => {
       let failures = 0;
       let expansions = 0;
+      let failOnReturn = false;
+      let releaseResults!: () => void;
+      const delayedResults = new Promise<void>(resolve => { releaseResults = resolve; });
       await page.route('**/api/issues?cycle=all&includeCompleted=true*', route => route.fulfill({ json: [closed, open] }));
-      await page.route('**/api/palette/search?*', route => {
+      await page.route('**/api/palette/search?*', async route => {
         const params = new URL(route.request().url()).searchParams;
         if (params.get('q') === 'offline') {
           failures++;
           return route.abort();
         }
+        if (params.get('q') === 'checkout') {
+          await delayedResults;
+          return route.fulfill({ json: {
+            conversations: conversations.slice(0, 3),
+            conversationCoverage: { text: 'Some Codex conversations are still being indexed.' },
+            conversationSemantic: { state: 'dropped', reason: 'timed-out' },
+          } });
+        }
         const rows = params.get('q') === 'mockup' ? conversations : [];
+        if (failOnReturn && rows.length) return route.fulfill({ status: 503 });
         const limit = Number(params.get('limit'));
         if (limit === 50 && rows.length && ++expansions === 1) return route.fulfill({ status: 503 });
         return route.fulfill({ json: {
@@ -54,6 +66,18 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await input.press('ArrowDown');
         await expect(selected).toContainText('New issue');
         await expect(selected.locator('svg').last()).toBeVisible();
+        if (width === 1440) {
+          await page.setViewportSize({ width, height: 640 });
+          await input.fill('checkout');
+          await expect(selected).toHaveAttribute('data-value', 'issue-PAN-8039');
+          releaseResults();
+          await expect(dialog.getByTestId('palette-semantic-notice')).toBeVisible();
+          await expect(dialog.getByTestId('palette-coverage-notice')).toBeVisible();
+          await expect(selected).toHaveAttribute('data-value', 'issue-PAN-8039');
+          await expect(selected).toBeInViewport({ ratio: 0.99 });
+          await dialog.screenshot({ path: info.outputPath('late-results.png') });
+          await page.setViewportSize({ width, height: 900 });
+        }
         await input.fill('mockup');
         const conversationsButton = dialog.getByRole('button', { name: 'Conversations', exact: true });
         await conversationsButton.press('Enter');
@@ -87,6 +111,20 @@ test('search selection, title clicks, tracker links and failure in every look', 
           await expect(selected).toBeInViewport({ ratio: 0.99 });
           await expect(list).toHaveJSProperty('scrollTop', 0);
         };
+        // Leave just the bottom half of an item in view. Hover should select it
+        // without shifting the list under the pointer.
+        const edge = dialog.locator('[data-value="conv-session-5-title"]');
+        const point = await edge.evaluate(row => {
+          const parent = row.closest('[cmdk-list]')!;
+          const bounds = parent.getBoundingClientRect();
+          const item = row.getBoundingClientRect();
+          parent.scrollTop += item.top - bounds.top + item.height / 2;
+          return { x: item.left + 30, y: bounds.top + 10, scrollTop: parent.scrollTop };
+        });
+        await page.mouse.move(point.x, point.y);
+        await expect(edge).toHaveAttribute('aria-selected', 'true');
+        await expect(list).toHaveJSProperty('scrollTop', point.scrollTop);
+        await page.mouse.move(0, 0);
         await input.press('Home');
         for (let index = 1; index <= 14; index++) {
           await input.press('ArrowDown');
@@ -107,6 +145,17 @@ test('search selection, title clicks, tracker links and failure in every look', 
         expect(expansions).toBe(2);
         await expect(error).toHaveCount(0);
         await expect(selected).toBeInViewport({ ratio: 0.99 });
+        await expect(dialog.locator('[data-value^="conv-"]')).toHaveCount(20);
+        await dialog.getByRole('button', { name: 'Issues', exact: true }).click();
+        await expect(selected).toHaveAttribute('data-value', /^issue-PAN-/);
+        failOnReturn = true;
+        await conversationsButton.click();
+        await expect(error).toContainText('HTTP 503');
+        await expect(error).toBeInViewport({ ratio: 0.99 });
+        await expect(list.locator('[cmdk-item]')).toHaveCount(0);
+        await expect(list).toHaveJSProperty('scrollTop', 0);
+        await dialog.screenshot({ path: info.outputPath('return-error-' + width + '.png') });
+        failOnReturn = false;
         await dialog.getByLabel('Sort by').selectOption('name');
         await expectFirst('conv-session-19-title');
         await expect(dialog.locator('[data-value^="conv-"]')).toHaveCount(15);
