@@ -86,6 +86,10 @@ jobs:
           bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
           subject/claude.exe --version
 
+      # The probe loads src/lib with tsx, and src/lib loads these packages from their dist.
+      - name: Build the packages that src/lib loads
+        run: npm run build:contracts && npm run build:timelapse
+
       # From PowerShell, so that no answer rests on what a Git Bash step would hand on.
       - name: Ask Herdr
         shell: pwsh
