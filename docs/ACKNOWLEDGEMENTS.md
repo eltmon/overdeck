@@ -32,8 +32,8 @@ The file viewers bundle these third-party packages, each loaded only when its vi
 - [`sql.js`](https://github.com/sql-js/sql.js) (MIT), SQLite compiled to WebAssembly.
 - [`tiff`](https://github.com/image-js/tiff) (MIT), the TIFF decoder.
 - [`jszip`](https://github.com/Stuk/jszip), dual-licensed `MIT OR GPL-3.0-or-later`; Overdeck uses it under the MIT option.
-- `@betteroffice/docx`, `@betteroffice/xlsx` and `@betteroffice/pptx` (Apache-2.0), the Word, spreadsheet and presentation engines.
-- `@betteroffice/fonts` and `@betteroffice/fonts-cjk` (Apache-2.0 code, OFL-1.1 bundled font files; the font texts ship at `licenses/betteroffice-fonts-OFL.txt`).
+- `@betteroffice/docx`, `@betteroffice/xlsx` and `@betteroffice/pptx` (Apache-2.0), the Word, spreadsheet and presentation engines; the texts of the MIT and BSD code built into them ship at `licenses/betteroffice-engines.txt`.
+- `@betteroffice/fonts`, `@betteroffice/fonts-latin` and `@betteroffice/fonts-cjk` (Apache-2.0 code, OFL-1.1 bundled font files; the font texts ship at `licenses/betteroffice-fonts-OFL.txt`).
 - [`mermaid`](https://github.com/mermaid-js/mermaid) (MIT), the Mermaid diagram renderer.
 - [`dompurify`](https://github.com/cure53/DOMPurify), used under its `Apache-2.0` option of `(MPL-2.0 OR Apache-2.0)`, the HTML sanitizer for notebook and ODF document pages.
 - [`fast-xml-parser`](https://github.com/NaturalIntelligence/fast-xml-parser) (MIT), the ODF content XML parser.
