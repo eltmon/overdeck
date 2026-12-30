@@ -2,14 +2,11 @@
  * PAN-1990 dashboard-workspace-view: /workspace/:id — terminal, workspace-
  * filtered conversations, and the memory surface for a single workspace.
  *
- * Terminal discovery: `agents.workspace_id` does not exist yet (see
- * src/lib/overdeck/infra.ts's PAN-1990 sentinel comment) — deferred
- * intentionally until agent-to-workspace linkage is built. Issue-kind
- * workspaces resolve their terminal via the existing agent.issueId match
- * (same join Sidebar.tsx already uses for the pipeline-phase badge);
- * main/scratch workspaces have no single canonical agent terminal — their
- * sessions live on individual conversations, reachable through the
- * conversations panel below.
+ * It shows main and scratch workspaces; the folder of an issue is the tab
+ * Folder of that issue (`WorkspaceRoute`, PAN-8030). A main or scratch
+ * workspace has no single agent terminal: its sessions live on individual
+ * conversations, reachable through the conversations panel below, and the
+ * terminal panel shows the run session (PAN-3331).
  *
  * Conversation filtering: conversations are scoped to this workspace by
  * `conversation.workspaceId` (FR-15/AC-11) when set. A conversation that
@@ -27,16 +24,11 @@ import { ConversationList, type Conversation } from '../CommandDeck/Conversation
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { usePageStatusPolling } from '../../lib/pageStatusPush';
 import { ConversationPanel } from '../chat/ConversationPanel';
-import { XTerminal } from '../XTerminal';
 import { WorkspaceActionBand, rememberRunSession, useRunSession } from './WorkspaceActionBand';
-import { IssuePlanSummary } from '../xbrief/IssuePlanSummary';
-import { VerificationGates } from '../issue-view/VerificationGates';
-import { useDashboardStore, selectAgents } from '../../lib/store';
 import { useConfirm } from '../DialogProvider';
 import { FolderPicker } from '../CommandDeck/FolderPicker';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import type { Agent } from '../../types';
 import { useOpenClaim, workspaceClaim } from '../../lib/openProjects';
 import { useWorkspaceDetail } from './workspaceDetail';
 import { useOpenTimelapse } from './useOpenTimelapse';
@@ -88,13 +80,6 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
 
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   const selectedConversationObj = conversations.find((c) => c.name === selectedConversation) ?? null;
-
-  const agents = useDashboardStore(selectAgents) as unknown as Agent[];
-  const workspaceAgent = useMemo(() => {
-    if (!workspace?.issueId) return null;
-    const key = workspace.issueId.toLowerCase();
-    return agents.find((a) => a.issueId?.toLowerCase() === key) ?? null;
-  }, [agents, workspace]);
 
   const workspaceLoaded = workspace !== null;
   const layoutStorage = useMemo<LayoutStorage>(() => {
@@ -289,13 +274,6 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         onRunSessionChange={setRunSessionName}
       />
 
-      {workspace.kind === 'issue' && workspace.issueId && (
-        <div className="border-b border-border p-3 space-y-3 shrink-0 max-h-64 overflow-y-auto" data-testid="workspace-view-issue-panels">
-          <VerificationGates issueId={workspace.issueId} />
-          <IssuePlanSummary issueId={workspace.issueId} />
-        </div>
-      )}
-
       <Group
         orientation="horizontal"
         defaultLayout={defaultLayout}
@@ -304,14 +282,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
         id={`workspace-${workspaceId}`}
       >
         <Panel id="terminal" defaultSize={34} minSize={15} className="min-w-0 h-full overflow-hidden flex flex-col">
-          {/* The run session (PAN-3331) shares this panel with the agent
-              terminal rather than displacing it: main/scratch workspaces have
-              no agent terminal, so the run session simply fills the panel. */}
-          {workspaceAgent ? (
-            <div className="flex-1 min-h-0">
-              <XTerminal sessionName={workspaceAgent.id} embedded />
-            </div>
-          ) : !runSessionName ? (
+          {!runSessionName ? (
             <div className="p-4 text-xs text-muted-foreground" data-testid="workspace-view-no-terminal">
               No active agent terminal for this workspace.
             </div>

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspacesSection } from '../WorkspacesSection';
+import { DeckNavigationProvider } from '../deck/deckNavigation';
 import type { WorkspaceRegistryRow } from '../workspaceRows';
 import { reloadLeftLists, useLeftLists } from '../../../lib/leftLists';
 import { registerDrawerHost } from '../../../lib/openIssue';
@@ -31,17 +32,20 @@ function ws(overrides: Partial<WorkspaceRegistryRow> & { id: string }): Workspac
 
 let onSelectWorkspace: ReturnType<typeof vi.fn>;
 let onNewWorkspace: ReturnType<typeof vi.fn>;
+let openInDeck: ReturnType<typeof vi.fn>;
 
-function renderSection(workspaces: WorkspaceRegistryRow[], selectedProject: string | null = 'Overdeck', page: { selectedWorkspaceId?: string; selectedEpicKey?: string } = {}) {
+function renderSection(workspaces: WorkspaceRegistryRow[], selectedProject: string | null = 'Overdeck', page: { selectedWorkspaceId?: string; selectedIssueId?: string; selectedEpicKey?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], [
-    { key: 'overdeck', name: 'Overdeck', path: '/repo' },
+    { key: 'overdeck', name: 'Overdeck', path: '/repo', issuePrefixes: ['PAN'] },
     { key: 'krux', name: 'Krux', path: '/krux' },
   ]);
   client.setQueryData(['workspace-registry'], workspaces);
   return render(
     <QueryClientProvider client={client}>
-      <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} {...page} />
+      <DeckNavigationProvider value={{ openInDeck, selectProject: vi.fn() }}>
+        <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} {...page} />
+      </DeckNavigationProvider>
     </QueryClientProvider>,
   );
 }
@@ -52,6 +56,7 @@ beforeEach(() => {
   useLeftLists.setState({ workspacesOpen: true });
   onSelectWorkspace = vi.fn();
   onNewWorkspace = vi.fn();
+  openInDeck = vi.fn();
   useDashboardStore.setState({ issuesRaw: [], derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
 });
@@ -68,6 +73,15 @@ describe('Workspaces as one line of the Issues pane (PAN-7480 D-11)', () => {
   const close = () => useLeftLists.setState({ workspacesOpen: false });
   const ticket = (id: string, attention?: string) => ws({
     id, kind: 'issue', name: id, issueId: 'PAN-9', memberProjects: ['overdeck', 'krux'], pipeline: { state: 'working', agentLive: true, ...(attention ? { attention } : {}) } as WorkspaceRegistryRow['pipeline'],
+  });
+
+  it('is open, with the current row, while the full page of one of its tickets is on screen (PAN-8030)', () => {
+    close();
+    renderSection([ticket('ws-t')], 'Overdeck', { selectedIssueId: 'pan-9' });
+    expect(screen.getByTestId('sidebar-ticket-workspace-ws-t')).toHaveAttribute('aria-current', 'page');
+    cleanup();
+    renderSection([ticket('ws-t')], 'Overdeck', { selectedIssueId: 'PAN-90' });
+    expect(screen.queryByTestId('sidebar-ticket-workspace-ws-t')).toBeNull();
   });
 
   it('is closed at first, with its count, and opens and closes from its line, remembered', () => {
@@ -198,8 +212,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     act(() => useDashboardStore.getState().closeIssue());
     unregister();
     expect(onSelectWorkspace).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Open terminal and plan of PAN-5' }));
-    expect(window.location.pathname + window.location.search).toBe('/workspace/ws-archived-2?view=tools');
+    fireEvent.click(screen.getByRole('button', { name: 'Open the folder of PAN-5' }));
+    expect(openInDeck).toHaveBeenCalledExactlyOnceWith({ projectKey: 'Overdeck', issueId: 'PAN-5', tab: 'folder' });
     expect(onSelectWorkspace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-1'));
     expect(onSelectWorkspace).toHaveBeenLastCalledWith('ws-archived-1');

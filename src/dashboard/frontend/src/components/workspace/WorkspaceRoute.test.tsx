@@ -1,4 +1,4 @@
-/** PAN-8029: the address of an issue's workspace opens the issue; `?view=tools` and every other workspace open the workspace view. */
+/** PAN-8029, PAN-8030: the address of an issue's workspace opens the issue; every other workspace opens the workspace view. */
 import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -67,15 +67,13 @@ describe('WorkspaceRoute (PAN-8029)', () => {
     expect(onPop).not.toHaveBeenCalled();
   });
 
-  it('keeps terminal and plan at ?view=tools, and its Back opens the issue', async () => {
-    renderRoute('/workspace/ws-1?view=tools', 'ws-1');
-    const view = await screen.findByTestId('stub-workspace-view');
-    expect(address()).toBe('/workspace/ws-1?view=tools');
+  it('sends the old address ?view=tools to the tab Folder, and adds no history entry (PAN-8030)', async () => {
     const entries = window.history.length;
-    fireEvent.click(view);
-    expect(address()).toBe('/issues/ABC-123?tab=repositories');
-    expect(window.history.length).toBe(entries + 1);
-    expect(onBack).not.toHaveBeenCalled();
+    renderRoute('/workspace/ws-1?view=tools', 'ws-1');
+    await waitFor(() => expect(address()).toBe('/issues/ABC-123?tab=folder'));
+    expect(window.history.length).toBe(entries);
+    expect(onPop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('stub-workspace-view')).toBeNull();
   });
 
   it('opens a workspace without an issue in the workspace view, whose Back leaves it', async () => {

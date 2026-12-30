@@ -64,6 +64,7 @@ describe('legacy redirects', () => {
     expect(window.history.length).toBe(entries);
   });
 
+  // PAN-8030: only its registry row says whether it is an issue's folder, so `WorkspaceRoute` sends it on.
   it('leaves the address of a workspace alone', () => {
     window.history.replaceState(null, '', '/workspace/ws-1?view=tools');
     normalizeCurrentRoute();

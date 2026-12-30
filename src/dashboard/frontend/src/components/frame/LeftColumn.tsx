@@ -253,6 +253,7 @@ export function LeftColumn({
                 <IssuesSection
                   selectedProject={selectedProject}
                   selectedWorkspaceId={selectedWorkspaceId}
+                  selectedIssueId={activeTab === 'command-deck' ? selectedFeature : null}
                   selectedEpicKey={selectedEpicKey}
                   onSelectWorkspace={onSelectWorkspace}
                   onNewWorkspace={onNewWorkspace}
