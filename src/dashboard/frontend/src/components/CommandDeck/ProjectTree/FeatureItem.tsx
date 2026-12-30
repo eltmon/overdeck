@@ -21,10 +21,11 @@ import {
   useIssueActions,
 } from '../../IssueActionMenu';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { useUatTrainMembership } from '../../issue-detail/useUatTrainMembership';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
-import { usePageStatusPolling, usePageStatusPush } from '../../../lib/pageStatusPush';
+import { usePageStatusPush } from '../../../lib/pageStatusPush';
 import { Money } from '../../shared/Money';
 import { issueStateNote } from '../../../lib/issueStateWords';
 import { StatusDot } from '../StatusDot';
@@ -34,7 +35,7 @@ import { PullRequestBadge } from '../../primitives/PullRequestBadge';
 import { issuePullRequestBadgeLink } from '../../primitives/issuePullRequest';
 import { PROJECT_TREE_CONTEXT_ACTIONS, type NonIssueActionContext } from '../../../lib/issueActions';
 import { parseContainerServiceName } from '../../../lib/resource-utils';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { MergeButton } from '../../MergeButton'; import { OrderBookIssueChip } from '../../orders/OrderBookIssueChip';
 import { IssueView, RailShipProgress } from '../../issue-view/IssueView';
 import { StartAgentCta } from '../../issue-view/StartAgentCta';
@@ -527,35 +528,6 @@ function ReviewGroup({
       )}
     </div>
   );
-}
-
-interface UatTrainBadgeInfo { name: string; status: string; order: number; total: number }
-
-/** Merge-train membership for the train chip (PAN-1779). One shared query —
- *  react-query dedupes across all FeatureItem instances. */
-function useUatTrainMembership(): Map<string, UatTrainBadgeInfo> {
-  const { data } = useQuery({
-    queryKey: ['uat-generations'],
-    queryFn: async () => {
-      const res = await fetch('/api/merge-train/generations?view=members'); // PAN-1696: one entry per project; members are project-scoped and the badge keys by issue id, so flattening every chain is correct
-      if (!res.ok) return [];
-      return ((await res.json()) as Array<{ generations?: Array<{ name: string; status: string; members?: Array<{ issueId: string; mergeOrder: number }> }> }>).flatMap((entry) => entry.generations ?? []);
-    },
-    staleTime: 30_000,
-    ...usePageStatusPolling('mergeTrain', 60_000),
-  });
-  return useMemo(() => {
-    const map = new Map<string, UatTrainBadgeInfo>();
-    const generations = Array.isArray(data) ? data : [];
-    for (const gen of generations) {
-      const members = gen.members ?? [];
-      for (const member of members) {
-        const key = member.issueId.toUpperCase();
-        if (!map.has(key)) map.set(key, { name: gen.name, status: gen.status, order: member.mergeOrder, total: members.length });
-      }
-    }
-    return map;
-  }, [data]);
 }
 
 export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, selectedSessionId, onSelectSession, title, cost, filter = 'all', onStopSession, onViewTerminal, onPauseSession, onResumeSession, onUnpauseSession, onRestartSession, onDeepWipe, onOpenStateDir, onViewJsonl, onCleanupOrphanedResources, onOpenPlanDialog, containerStats, agentsPending = false }: FeatureItemProps) {
