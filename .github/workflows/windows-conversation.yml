@@ -161,6 +161,7 @@ jobs:
       - name: Put the installer and the scripts together
         shell: pwsh
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           New-Item -ItemType Directory subject | Out-Null
           Copy-Item apps/desktop/dist/Overdeck*Setup*.exe, scripts/windows/installed-app.ps1, scripts/windows/visible-windows.ps1 subject
           bun build --target=node --outfile subject/first-conversation.mjs scripts/windows/first-conversation.mjs
@@ -198,8 +199,10 @@ jobs:
         run: |
           $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection'
           if (Test-Path $policy) { Remove-ItemProperty $policy ForceDefenderPassiveMode -ErrorAction SilentlyContinue }
+          # Its service may still be starting, and then refuses every question.
+          for ($i = 0; $i -lt 60 -and -not (Get-MpPreference -ErrorAction SilentlyContinue); $i++) { Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 2 }
           try {
-            $preference = Get-MpPreference
+            $preference = Get-MpPreference -ErrorAction Stop
             foreach ($kind in 'ExclusionPath', 'ExclusionExtension', 'ExclusionProcess') {
               if ($preference.$kind) { $exclusions = @{ $kind = $preference.$kind }; Remove-MpPreference @exclusions }
             }

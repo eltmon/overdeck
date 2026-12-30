@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../tests/helpers/eventually.js';
+
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   ensureSocatInstalled: vi.fn(),
@@ -327,7 +329,7 @@ describe('the first start on Windows (PAN-8131)', () => {
     let gitFound!: (path: string) => void;
     const findOwn = vi.fn(() => new Promise<string>((resolve) => { gitFound = resolve; }));
     const done = defaultSetupInstallRunners(windows({ findOwn, run: async () => 'git version 2.56.1.windows.2' })).herdr(() => undefined);
-    await vi.waitFor(() => expect(findOwn).toHaveBeenCalledWith('git', ''));
+    await eventually(() => expect(findOwn).toHaveBeenCalledWith('git', ''));
     expect(mocks.ensureHerdr).not.toHaveBeenCalled();
     gitFound(join(home, 'Git', 'cmd', 'git.exe'));
     await done;

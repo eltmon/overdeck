@@ -23,6 +23,7 @@ import { fetchPinned } from '../managed-tools/download.js';
 import { ensureManagedTool, managedToolUsable, type ManagedToolDeps } from '../managed-tools/install.js';
 import { managedToolsDir } from '../managed-tools/path.js';
 import { MANAGED_TOOLS, managedToolAsset, type ManagedToolAsset } from '../managed-tools/pins.js';
+import { extractSemver } from '../semver-text.js';
 import { defaultHerdrExec, type HerdrExec, type HerdrStatus } from './status.js';
 
 export const HERDR_MANIFEST_URL = 'https://herdr.dev/latest.json';
@@ -33,24 +34,6 @@ const HERDR_MANIFEST_TIMEOUT_MS = 10_000;
 /** `~/.local/bin` — where the vendor's installer and Overdeck put `herdr`. */
 export function herdrInstallDir(home: string = homedir()): string {
   return join(home, '.local', 'bin');
-}
-
-/** Numeric `a - b` over the first three dot-separated fields. */
-export function compareSemver(a: string, b: string): number {
-  const pa = a.split('.').map((n) => parseInt(n, 10));
-  const pb = b.split('.').map((n) => parseInt(n, 10));
-  for (let i = 0; i < 3; i++) {
-    const da = Number.isFinite(pa[i]) ? (pa[i] as number) : 0;
-    const db = Number.isFinite(pb[i]) ? (pb[i] as number) : 0;
-    if (da !== db) return da - db;
-  }
-  return 0;
-}
-
-/** The first `X.Y.Z` in a version banner (`herdr 0.9.1` → `0.9.1`), or null. */
-export function extractSemver(text: string | null | undefined): string | null {
-  const match = text?.match(/(\d+\.\d+\.\d+)/);
-  return match?.[1] ?? null;
 }
 
 /** `herdr --version` → `"0.9.1"`; null when the binary cannot answer. */

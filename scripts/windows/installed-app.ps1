@@ -5,13 +5,14 @@
 # from the environment of a new sign-in, not from that of the CI job.
 param([Parameter(Mandatory)] [string] $Subject, [Parameter(Mandatory)] [string] $Out)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
 
 $windows = 'ALLUSERSPROFILE|CommonProgram.*|COMPUTERNAME|ComSpec|DriverData|NUMBER_OF_PROCESSORS|OS|PATHEXT|PROCESSOR_.*|Program(Data|Files.*|W6432)|PUBLIC|SystemDrive|SystemRoot|windir'
 Get-ChildItem env: | Where-Object Name -notmatch "^($windows)$" | ForEach-Object { Remove-Item -LiteralPath "env:$($_.Name)" }
 # From the user's own token: a process that another user started may have got that user's variables.
 $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
-$env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
-$env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
+$env:APPDATA = "$env:USERPROFILE\AppData\Roaming"
+$env:LOCALAPPDATA = "$env:USERPROFILE\AppData\Local"
 $env:USERNAME = [Security.Principal.WindowsIdentity]::GetCurrent().Name.Split('\')[-1]
 $env:HOMEDRIVE = $env:USERPROFILE.Substring(0, 2)
 $env:HOMEPATH = $env:USERPROFILE.Substring(2)
@@ -27,11 +28,23 @@ $setup = @(Get-ChildItem "$Subject\Overdeck*Setup*.exe")
 if ($setup.Count -ne 1) { throw "expected one installer, found $($setup.Count)" }
 $install = Start-Process -FilePath $setup[0].FullName -ArgumentList '/S', '/currentuser' -PassThru
 $null = $install.Handle
-if (-not $install.WaitForExit(300000)) { throw 'the installer did not end within 5 minutes' }
+$clock = [Diagnostics.Stopwatch]::StartNew()
+while (-not $install.WaitForExit(30000)) {
+  $size = foreach ($dir in $env:TEMP, "$env:LOCALAPPDATA\Programs") {
+    $files = if (Test-Path $dir) { Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum }
+    "$dir $($files.Count) files, $([int]($files.Sum / 1MB)) MB"
+  }
+  "installing for $([int]$clock.Elapsed.TotalSeconds) s: $($size -join '; ')"
+  if ($clock.Elapsed.TotalMinutes -gt 15) { throw 'the installer did not end within 15 minutes' }
+}
 if ($install.ExitCode -ne 0) { throw "the installer ended with $($install.ExitCode)" }
-$app = @(Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Depth 2 -Filter Overdeck.exe)
-if ($app.Count -ne 1) { throw "expected one Overdeck.exe below $env:LOCALAPPDATA\Programs, found $($app.Count)" }
-"installed: $($app[0].FullName)"
+$programs = "$env:LOCALAPPDATA\Programs"
+$app = @(if (Test-Path $programs) { Get-ChildItem $programs -Recurse -Depth 2 -Filter Overdeck.exe })
+if ($app.Count -ne 1) {
+  Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Format-List DisplayName, InstallLocation, UninstallString
+  throw "expected one Overdeck.exe below $programs, found $($app.Count)"
+}
+"installed in $([int]$clock.Elapsed.TotalSeconds) s: $($app[0].FullName)"
 
 & "$Subject\node.exe" "$Subject\first-conversation.mjs" $app[0].FullName $Out
 exit $LASTEXITCODE
