@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8155",
   "created": "2026-12-30T17:44:12.363Z",
-  "updated": "2026-12-30T17:44:12.363Z",
+  "updated": "2026-12-30T18:00:19.829Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "share-free-host": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8155",
-      "claimedAt": "2026-12-30T17:44:12.363Z"
+      "claimedAt": "2026-12-30T17:44:12.363Z",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
     }
   }
 }
