@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4297",
   "created": "2026-12-30T17:52:57.455Z",
-  "updated": "2026-12-30T18:35:41.547Z",
+  "updated": "2026-12-30T18:35:42.343Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -138,6 +138,11 @@
     "hosted-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:35:41.546Z"
+    },
+    "hosted-setup-cli": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:35:42.343Z"
     }
   }
 }
