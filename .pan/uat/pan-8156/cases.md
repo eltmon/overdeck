@@ -10,3 +10,10 @@ address or name of a person stands in this file.
   question that listed: one D1 database (`overdeck-account-test`), two Workers (`overdeck-account-test`,
   `overdeck-connect-test`), two addresses with DNS record and certificate (`account-test.overdeck.ai`,
   `connect-test.overdeck.ai`), one hourly job, and no expected new cost.
+
+## The test deployment
+
+Created 2026-12-30, 20:37 to 20:40 UTC, from commit `84d883b8620`. The first upload of the account Worker had no
+`DIRECTORY` binding, because Cloudflare refuses a binding to a Worker that does not exist (code 10061); then the connect
+Worker, then the account Worker again with the binding. Afterwards the live Workers still had the version of 2026-12-29
+and answered `/healthz` as before.
