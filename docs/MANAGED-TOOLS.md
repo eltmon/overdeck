@@ -44,6 +44,13 @@ Install jobs run in the dashboard server (`src/lib/setup-installer.ts`):
 Without a network the job waits and tries again after 15 s, 30 s, 60 s and then every 5 minutes. On a
 metered connection an automatic install waits, and a button starts it at once.
 
+## Not covered yet
+
+Some Claude Code hooks send their events with `curl`, which not every Linux has. macOS has it. Without it a
+conversation starts and gets its messages, but the dashboard does not hear from the hooks whether the agent
+works or waits. [PAN-8130](https://github.com/eltmon/overdeck/issues/8130) turns the hooks into Node.js
+programs, which need neither `curl` nor `jq`.
+
 ## The table
 
 `src/lib/managed-tools/pins.ts` is the source. This table repeats it.
