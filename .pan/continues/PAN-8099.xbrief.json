@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8099",
   "created": "2026-12-30T16:47:12.294Z",
-  "updated": "2026-12-30T16:54:35.436Z",
+  "updated": "2026-12-30T16:54:36.466Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,6 +64,11 @@
     "quiet-news.ac6": {
       "status": "completed",
       "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "read-less": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8099",
+      "claimedAt": "2026-12-30T16:54:36.466Z"
     }
   }
 }
