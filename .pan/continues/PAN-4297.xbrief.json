@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4297",
   "created": "2026-12-30T17:52:57.455Z",
-  "updated": "2026-12-30T18:13:33.251Z",
+  "updated": "2026-12-30T18:13:34.081Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "vault-objects-limits.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:13:33.251Z"
+    },
+    "vault-deletion-lapse": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:13:34.081Z"
     }
   }
 }
