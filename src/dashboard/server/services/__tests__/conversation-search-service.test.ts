@@ -225,11 +225,11 @@ describe('searchConversationChunks (PAN-5447)', () => {
     expect(capped).toBe(false);
   });
 
-  it('says that more may match when a keyword scan is full or a leg is missing (PAN-2649)', async () => {
+  it('says that more may match when the newest-match query is full or a leg is missing (PAN-2649)', async () => {
     const full = Array.from({ length: 50 }, (_, index) => row(index + 1, `session-${index}`));
-    const search = async (bm25: RankedChunkRow[], vector: unknown) => {
+    const search = async (passages: RankedChunkRow[], newest: RankedChunkRow[], vector: unknown) => {
       answerJobs({
-        searchConversationBm25: async () => ({ available: true, value: bm25 }),
+        searchConversationBm25: async (payload) => ({ available: true, value: payload['order'] === 'recent' ? newest : passages }),
         searchConversationVector: async () => ({ available: true, value: vector }),
         filterLiveConversationSessions: liveAll,
       });
@@ -237,9 +237,9 @@ describe('searchConversationChunks (PAN-5447)', () => {
     };
     const ready = { state: 'ready', rows: [], promptRows: [] };
 
-    expect(await search(full.slice(1), ready)).toBe(false);
-    expect(await search(full, ready)).toBe(true);
-    expect(await search([], { state: 'building', progressPercent: 40 })).toBe(true);
+    expect(await search(full, full.slice(1), ready)).toBe(false);
+    expect(await search([], full, ready)).toBe(true);
+    expect(await search([], [], { state: 'building', progressPercent: 40 })).toBe(true);
   });
 
   it('a live-filter deadline returns the Claude hits unfiltered and drops the others, which open only by path', async () => {
@@ -283,23 +283,8 @@ describe('searchConversationChunks (PAN-5447)', () => {
     expect(calls()).toBe(baseline + 2);
   });
 
-  describe('sort: recent (PAN-5677)', () => {
-    it('relevance mode (no sort) sends exactly one searchConversationBm25 call with no order key', async () => {
-      answerJobs({
-        searchConversationBm25: async () => ({ available: true, value: [row(1, 'session-a')] }),
-        searchConversationVector: async () => ({ available: true, value: { state: 'ready', rows: [], promptRows: [] } }),
-        filterLiveConversationSessions: liveAll,
-      });
-
-      const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
-
-      expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
-      const bm25Calls = vi.mocked(runDashboardDbJob).mock.calls.filter((call) => call[0] === 'searchConversationBm25');
-      expect(bm25Calls).toHaveLength(1);
-      expect(bm25Calls[0]?.[1]).not.toHaveProperty('order');
-    });
-
-    it('recent mode sends a second searchConversationBm25 call carrying order "recent" and returns the union', async () => {
+  describe('the newest match of each session (PAN-5677)', () => {
+    it('every search sends a second searchConversationBm25 call carrying order "recent" and returns the union', async () => {
       answerJobs({
         searchConversationBm25: async (payload) => payload['order'] === 'recent'
           ? { available: true, value: [row(2, 'session-recent')] }
@@ -312,9 +297,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
         rawQuery: 'needle',
         matchQuery: 'needle',
         limit: 5,
-        candidateLimit: 50,
-        sort: 'recent',
-      });
+        candidateLimit: 50      });
 
       expect(hits.map((hit) => hit.sessionId).sort()).toEqual(['session-a', 'session-recent']);
       const bm25Calls = vi.mocked(runDashboardDbJob).mock.calls.filter((call) => call[0] === 'searchConversationBm25');
@@ -337,7 +320,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
         filterLiveConversationSessions: liveAll,
       });
 
-      const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
+      const search = searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
       await vi.advanceTimersByTimeAsync(CHUNK_SCAN_DEADLINE_MS);
       const { hits } = await search;
 
@@ -358,7 +341,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
         filterLiveConversationSessions: liveAll,
       });
 
-      await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
+      await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
 
       expect(callOrder).toEqual(['relevance', 'recent']);
     });
@@ -374,7 +357,7 @@ describe('searchConversationChunks (PAN-5447)', () => {
         filterLiveConversationSessions: liveAll,
       });
 
-      const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5, sort: 'recent' });
+      const { hits } = await searchConversationChunks({ rawQuery: 'needle', matchQuery: 'needle', limit: 5 });
 
       expect(hits.map((hit) => hit.sessionId)).toEqual(['session-a']);
       expect(recordConversationSearchFailure).not.toHaveBeenCalled();

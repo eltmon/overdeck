@@ -102,12 +102,8 @@ export interface ConversationHitDescription {
   sourceLabel: string;
   subagentId: string | null;
   chips: ConversationHitChip[];
-  tier: number;
   openRequest: ConversationPaletteOpenRequest;
 }
-
-/** Ranking band order: title matches first, then transcript prose, then path/tool-output noise. */
-export const MATCH_TIER_ORDER = { title: 0, text: 1, path: 2 } as const;
 
 /**
  * Turn a Claude project-dir id (the cwd with '/' encoded as '-', e.g.
@@ -202,7 +198,6 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
     sourceLabel,
     subagentId,
     chips,
-    tier: MATCH_TIER_ORDER[hit.matchTier],
     openRequest: {
       sessionId: hit.sessionId,
       conversationId: hit.conversationId,

@@ -693,14 +693,23 @@ export function openEmbeddingsDb(
     },
 
     searchBm25(query: string, limit: number, order: ChunkSearchOrder = 'relevance'): ChunkSearchRow[] {
-      const orderBy = order === 'recent' ? 'c.ts DESC, c.rowid DESC' : 'bm25(chunks_fts) ASC';
-      const rows = db.prepare(`
+      // SQLite takes the other columns from the row that holds the max(), so each session gives its newest match (PAN-2649).
+      const rows = db.prepare(order === 'recent' ? `
+        SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, max(c.ts) AS ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
+               0 AS score
+        FROM chunks_fts
+        JOIN chunks c ON c.rowid = chunks_fts.rowid
+        WHERE chunks_fts MATCH ? AND c.origin IS NOT 'injected'
+        GROUP BY c.session_id
+        ORDER BY max(c.ts) DESC, c.rowid DESC
+        LIMIT ?
+      ` : `
         SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, c.ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
                bm25(chunks_fts) AS score
         FROM chunks_fts
         JOIN chunks c ON c.rowid = chunks_fts.rowid
         WHERE chunks_fts MATCH ?
-        ORDER BY ${orderBy}
+        ORDER BY bm25(chunks_fts) ASC
         LIMIT ?
       `).all(query, limit) as DbChunkSearchRow[];
       return rows.map(mapSearchRow);

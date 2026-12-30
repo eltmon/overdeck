@@ -12,7 +12,6 @@ const DEFAULT_LIMIT = 50;
 export interface TitleSearchMatch extends TitleMatchedConversation {
   harness: RuntimeName | null;
   model: string | null;
-  startedBy: ConversationStartedBy;
   /** The starter's title (else name), for agent rows only. */
   startedFrom: string | null;
 }
@@ -69,10 +68,11 @@ export function searchConversationTitles(query: string, limit = DEFAULT_LIMIT): 
        WHERE c.title IS NOT NULL AND c.title <> ''
          AND c.name NOT LIKE 'agent-%' AND c.name NOT LIKE 'planning-%' AND c.name NOT LIKE 'specialist-%'
          AND ${likeClauses}
-       ORDER BY COALESCE(c.last_attached_at, c.created_at) DESC
+       ORDER BY lower(c.title) = ? DESC, COALESCE(c.last_attached_at, c.created_at) DESC
        LIMIT ${SQL_CANDIDATE_LIMIT}`,
     )
-    .all(...params) as TitleSearchRow[];
+    // A title that is the whole query stays in, however old it is (PAN-2649).
+    .all(...params, query.trim().toLowerCase()) as TitleSearchRow[];
 
   const matches: TitleSearchMatch[] = [];
   for (const row of rows) {

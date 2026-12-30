@@ -272,12 +272,14 @@ function unregisteredSession(sessionId: string): ConversationBatchLookupRow {
   return { name: sessionId, projectKey: null, title: null, archived: false, cwd: '', harness: null, model: null, ...AGENT_ORIGIN };
 }
 
-function toIdentity(conversation: ConversationBatchLookupRow): ConversationIdentity {
+function toIdentity(conversation: ConversationBatchLookupRow, registered: boolean): ConversationIdentity {
   return {
     conversationId: conversation.name,
     projectKey: conversation.projectKey,
     title: conversation.title,
     archived: conversation.archived,
+    startedBy: conversation.startedBy,
+    registered,
   };
 }
 
@@ -448,7 +450,7 @@ async function searchConversations(
   origin: PaletteConversationOrigin = 'all',
 ): Promise<ConversationSearchAnswer> {
   const [{ hits, semantic, capped }, foundTitles] = await Promise.all([
-    searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal, sort }),
+    searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal }),
     Promise.resolve().then(() => searchConversationTitles(rawQuery, TITLE_MATCH_LIMIT)).catch((error: unknown) => {
       console.error('[palette] conversation title search failed:', error);
       return null;
@@ -469,7 +471,7 @@ async function searchConversations(
     hits: kept.hits,
     titleMatches: kept.titleMatches,
     query: rawQuery,
-    resolve: (root) => toIdentity(routeable(root)),
+    resolve: (root) => toIdentity(routeable(root), resolved.has(root)),
     limit,
     sort,
   });

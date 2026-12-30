@@ -450,28 +450,22 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     vi.useRealTimers();
   });
 
-  it('renders conversation hits newest-first by default', async () => {
+  it('renders conversation hits in the order of rank, whatever the toggle, their dates or tiers say (PAN-2649)', async () => {
     installConversationResults([
-      conversation('oldest', 1, '2026-01-01T00:00:00Z'),
-      conversation('newest', 3, '2026-03-01T00:00:00Z'),
-      conversation('middle', 2, '2026-02-01T00:00:00Z'),
+      conversation('newest-path', 3, '2026-03-01T00:00:00Z', 'path', '2026-11-24T00:00:00Z'),
+      conversation('undated-text', 1, null),
+      conversation('older-title', 2, '2026-01-01T00:00:00Z', 'title'),
     ]);
     renderCommandPalette();
     await search();
-    expect(optionLabels()).toEqual(['conv-newest-3', 'conv-middle-2', 'conv-oldest-1']);
+    const byRank = ['conv-undated-text-1', 'conv-older-title-2', 'conv-newest-path-3'];
+    expect(optionLabels()).toEqual(byRank);
+    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(optionLabels()).toEqual(byRank);
   });
 
-  it('ranks a title match above a newer text match in newest-first order (PAN-4358 D14)', async () => {
-    installConversationResults([
-      conversation('newer-text', 2, '2026-03-01T00:00:00Z', 'text'),
-      conversation('older-title', 1, '2026-01-01T00:00:00Z', 'title'),
-    ]);
-    renderCommandPalette();
-    await search();
-    expect(optionLabels()).toEqual(['conv-older-title-1', 'conv-newer-text-2']);
-  });
-
-  it('restores rank order and persists false when toggled off', async () => {
+  it('persists false when toggled off', async () => {
     installConversationResults([
       conversation('older', 1, '2026-01-01T00:00:00Z'),
       conversation('newer', 2, '2026-02-01T00:00:00Z'),
@@ -492,17 +486,6 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     renderCommandPalette();
     await search();
     expect(optionLabels()).toEqual(['conv-older-1', 'conv-newer-2']);
-  });
-
-  it('uses rank for equal timestamps and places missing timestamps last', async () => {
-    installConversationResults([
-      conversation('equal-high-rank', 3, '2026-02-01T00:00:00Z'),
-      conversation('missing', 1, null),
-      conversation('equal-low-rank', 2, '2026-02-01T00:00:00Z'),
-    ]);
-    renderCommandPalette();
-    await search();
-    expect(optionLabels()).toEqual(['conv-equal-low-rank-2', 'conv-equal-high-rank-3', 'conv-missing-1']);
   });
 
   it('exposes and updates its pressed state accessibly', () => {
@@ -540,16 +523,6 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(120); });
     const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
     expect(String(searchCalls.at(-1)?.[0])).toContain('sort=relevance');
-  });
-
-  it('renders rows in lastMatchAt order when it disagrees with ts (PAN-5677)', async () => {
-    installConversationResults([
-      conversation('stale-ts-but-recent-match', 1, '2026-01-01T00:00:00Z', 'text', '2026-11-24T00:00:00Z'),
-      conversation('fresh-ts-but-old-match', 2, '2026-10-01T00:00:00Z', 'text', '2026-02-01T00:00:00Z'),
-    ]);
-    renderCommandPalette();
-    await search();
-    expect(optionLabels()).toEqual(['conv-stale-ts-but-recent-match-1', 'conv-fresh-ts-but-old-match-2']);
   });
 
   const lastSearchUrl = () => String(fetchControl.fetchMock.mock.calls

@@ -12,7 +12,6 @@
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
 import { closeChunkSearchHandles, type ChunkSearchJobResult, type LiveConversationSession } from '../../../lib/conversation-search/chunk-search-jobs.js';
 import { conversationEmbeddingKeyFingerprint, createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
-import type { ConversationSearchSort } from '../../../lib/conversation-search/group-hits.js';
 import { recordConversationSearchFailure, recordConversationSearchSuccess } from '../../../lib/conversation-search/health.js';
 import {
   appendRecentRows,
@@ -36,7 +35,7 @@ export const PROMPT_VECTOR_LIMIT = 50;
 export interface ConversationChunkSearchResult {
   hits: ConversationSearchHit[];
   semantic: ConversationSemanticStatus;
-  /** More conversations may match: a keyword leg was full, or a leg did not answer (PAN-2649 D-10). */
+  /** More conversations may match: the newest-match query was full, or a leg did not answer (PAN-2649 D-10). */
   capped: boolean;
 }
 
@@ -181,7 +180,6 @@ export async function searchConversationChunks(input: {
   candidateLimit?: number;
   config?: NormalizedConversationSearchConfig;
   signal?: AbortSignal;
-  sort?: ConversationSearchSort;
 }): Promise<ConversationChunkSearchResult> {
   const { signal } = input;
   signal?.throwIfAborted();
@@ -190,10 +188,7 @@ export async function searchConversationChunks(input: {
   if (!handle) return { hits: [], semantic: SEMANTIC_OFF, capped: false };
   const dbRef = { dbPath: config.dbPath, model: config.model };
   let capped = false;
-  const noteCap = (rows: RankedChunkRow[] | null, requested: number): RankedChunkRow[] => {
-    if (!rows || rows.length >= requested) capped = true;
-    return rows ?? [];
-  };
+  const recentLimit = input.candidateLimit ?? input.limit;
 
   try {
     // The relevance scan's own `store.searchBm25` call is itself deferred by
@@ -210,11 +205,11 @@ export async function searchConversationChunks(input: {
       limit: input.limit,
       candidateLimit: input.candidateLimit,
       store: {
-        searchBm25: async (_query, candidateLimit) => noteCap(await runScanLeg(
-          'searchConversationBm25',
-          { ...dbRef, matchQuery: input.matchQuery, limit: candidateLimit },
-          signal,
-        ), candidateLimit),
+        searchBm25: async (_query, candidateLimit) => {
+          const rows = await runScanLeg('searchConversationBm25', { ...dbRef, matchQuery: input.matchQuery, limit: candidateLimit }, signal);
+          if (!rows) capped = true;
+          return rows ?? [];
+        },
         searchVector: (embedding, candidateLimit) => runVectorLeg(
           { ...dbRef, embedding, limit: candidateLimit, promptLimit: PROMPT_VECTOR_LIMIT },
           signal,
@@ -228,22 +223,20 @@ export async function searchConversationChunks(input: {
       onEmbedSuccess: recordConversationSearchSuccess,
     });
 
-    const recentLeg: Promise<RankedChunkRow[]> = input.sort === 'recent'
-      ? Promise.resolve().then(async () => noteCap(await runScanLeg(
-          'searchConversationBm25',
-          { ...dbRef, matchQuery: input.matchQuery, limit: input.candidateLimit ?? input.limit, order: 'recent' },
-          signal,
-        ), input.candidateLimit ?? input.limit)).catch((error: unknown) => {
-          capped = true;
-          if (!signal?.aborted) console.warn('[conversation-search] recent leg failed; using relevance results only:', error);
-          return [];
-        })
-      : Promise.resolve([]);
+    // The newest match of each session, for both sorts (PAN-2649 D-7): the relevance scan returns passages, and a few
+    // long conversations can fill it.
+    const recentLeg: Promise<RankedChunkRow[]> = Promise.resolve().then(async () => {
+      const rows = await runScanLeg('searchConversationBm25', { ...dbRef, matchQuery: input.matchQuery, limit: recentLimit, order: 'recent' }, signal);
+      if (!rows || rows.length >= recentLimit) capped = true;
+      return rows ?? [];
+    }).catch((error: unknown) => {
+      capped = true;
+      if (!signal?.aborted) console.warn('[conversation-search] recent leg failed; using relevance results only:', error);
+      return [];
+    });
 
     const { hits, semantic } = await searchPromise;
-    const pool = input.sort === 'recent'
-      ? appendRecentRows({ hits, recentRows: await recentLeg, query: input.rawQuery })
-      : hits;
+    const pool = appendRecentRows({ hits, recentRows: await recentLeg, query: input.rawQuery });
     const live = await filterLiveHits(config, pool, signal);
     return { hits: live.hits, semantic, capped: capped || live.timedOut || semantic.state === 'dropped' || semantic.state === 'building' };
   } catch (error) {

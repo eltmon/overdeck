@@ -213,7 +213,7 @@ export function fuseRankedRows(input: {
 }
 
 /**
- * Newest-first palette search (PAN-5677): append recency-leg rows that the
+ * Append the rows of the newest-match query (PAN-5677) that the
  * relevance hits do not already contain. Relevance hits keep their order,
  * ranks and RRF scores; appended rows score 0 and rank after them.
  */
