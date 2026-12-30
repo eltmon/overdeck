@@ -93,7 +93,8 @@ export type StartRequestReviewOutcome =
   | { started: false; reason: 'already-covered' }
   /**
    * `external-worktree` (PAN-7003): the recorded worktree is gone or on another branch.
-   * `other-home` (PAN-7850): the dashboard of another home is responsible for the project.
+   * `other-home` (PAN-7850): the dashboard of another home is responsible for the project, or nobody is yet,
+   * because its tickets are kept apart from its code (PAN-8020).
    */
   | { started: false; reason: 'dirty-workspace' | 'external-worktree' | 'other-home'; error: string }
   /** PAN-7128: an operator-push issue whose push has not landed yet; `error` says what Overdeck waits for. */

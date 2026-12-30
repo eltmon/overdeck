@@ -21,6 +21,8 @@ export interface TrackerIssueProject {
   readonly linearTeam?: string | null;
   readonly issuePrefixes?: readonly string[] | null;
   readonly githubRepo?: string | null;
+  /** The tickets, when they are not in `githubRepo` (PAN-8020). `''` matches nothing: the setting is wrong. */
+  readonly issuesRepo?: string | null;
   readonly tracker?: string | null;
   /** Where Overdeck reads the issues; an older server does not send it, then `tracker` counts. */
   readonly issueTracker?: string | null;
@@ -101,7 +103,7 @@ export function resolveTrackerIssueId(
       .map((prefix) => (typeof prefix === 'string' ? prefix.trim().toUpperCase() : ''))
       .filter(Boolean);
     if (ref.tracker === 'github') {
-      if (!prefixes[0] || project.githubRepo?.toLowerCase() !== ref.repository) continue;
+      if (!prefixes[0] || (project.issuesRepo ?? project.githubRepo)?.toLowerCase() !== ref.repository) continue;
       const issueId = `${prefixes[0]}-${ref.number}`;
       if (!homeOf || homeOf(issueId) === project.key) return issueId;
       continue;

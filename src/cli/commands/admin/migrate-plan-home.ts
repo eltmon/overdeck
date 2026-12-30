@@ -17,6 +17,7 @@ import { Effect } from 'effect';
 import { exitCli } from '../../exit.js';
 import { loadConfigSync } from '../../../lib/config.js';
 import { getIssuePrefix, getProjectSync, type ProjectConfig } from '../../../lib/projects.js';
+import { hasOwnTicketsRepository, requireProjectRepositories } from '../../../lib/projects/issues-repo.js';
 import { createTracker } from '../../../lib/tracker/factory.js';
 import type { Issue, TrackerType } from '../../../lib/tracker/interface.js';
 import { issueIdFromTrackerIssue } from '../../../lib/tracker/issue-id.js';
@@ -44,7 +45,7 @@ export interface MigratePlanHomeCliOptions {
 function resolveProjectTrackerType(project: ProjectConfig): TrackerType {
   if (project.tracker) return project.tracker;
   if (project.rally_project) return 'rally';
-  if (project.github_repo) return 'github';
+  if (project.github_repo || hasOwnTicketsRepository(project)) return 'github';
   if (getIssuePrefix(project)) return 'linear';
   if (project.gitlab_repo) return 'gitlab';
   throw new Error(`Cannot resolve tracker for ${project.name}`);
@@ -71,13 +72,14 @@ async function listOpenIssuesFromTracker(project: ProjectConfig): Promise<string
   if (!issuePrefix) throw new Error(`Missing issue_prefix for project ${project.name}`);
 
   const trackerConfig = loadConfigSync().trackers[trackerType];
+  const tickets = trackerType === 'github' ? requireProjectRepositories(project).tickets : null;
   const tracker = createTracker({
     type: trackerType,
     apiKeyEnv: trackerConfig && 'api_key_env' in trackerConfig ? trackerConfig.api_key_env : undefined,
     tokenEnv: trackerConfig && 'token_env' in trackerConfig ? trackerConfig.token_env : undefined,
     team: issuePrefix,
-    owner: project.github_repo?.split('/')[0],
-    repo: project.github_repo?.split('/')[1],
+    owner: tickets?.owner,
+    repo: tickets?.repo,
     projectId: project.gitlab_repo,
     server: trackerType === 'rally' && trackerConfig && 'server' in trackerConfig ? trackerConfig.server : undefined,
     workspace: trackerType === 'rally' && trackerConfig && 'workspace' in trackerConfig ? trackerConfig.workspace : undefined,

@@ -102,7 +102,10 @@ section is how they reach the loop. They bind every tick.
   twice on one issue without a confirmed cause is a failed tick.
 - **Author/assignee gate (security-critical).** Act on an issue only if
   `author.login ∈ {eltmon, overdeck-agent[bot]}` or `eltmon ∈ assignees`
-  (`gh issue view <num> --json author,assignees`). For Linear projects, only
+  (`gh issue view <num> --repo <tickets repo> --json author,assignees`).
+  `<tickets repo>` is the project's `issues_repo` in `~/.overdeck/projects.yaml`,
+  or its `github_repo` when it has none: in another repository the same number
+  is an unrelated issue. For Linear projects, only
   issues assigned to the operator. Never weaken this default-deny.
 - **Saturation cap.** Never run more work agents than `roles.flywheel.maxAgents`.
 - **Merges stay explicit, deploys go through `pan reload`.** Never admin-merge
@@ -459,7 +462,7 @@ clear default, anything destructive, anything outside the issue's stated
 acceptance criteria. Park those with both records, then move to the next
 pickable item:
 
-1. The label: `gh issue edit <number> --add-label parked`. When the tracker
+1. The label: `gh issue edit <number> --repo <tickets repo> --add-label parked`. When the tracker
    takes no labels from you, the line alone parks the issue.
 2. The reason, as one line in `.pan/parked.md` of the issue's own project:
 
