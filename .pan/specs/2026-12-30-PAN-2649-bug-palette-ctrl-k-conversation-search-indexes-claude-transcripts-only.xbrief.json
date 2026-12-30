@@ -1,0 +1,953 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:06:21Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-2649: bug(palette): Ctrl+K conversation search indexes Claude transcripts only",
+    "updated": "2026-12-30T17:06:23.162Z"
+  },
+  "plan": {
+    "id": "pan-2649",
+    "title": "bug(palette): Ctrl+K conversation search indexes Claude transcripts only",
+    "status": "proposed",
+    "uid": "8342ebc0-c9b7-414a-aeee-11b3a9e1e31e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-30T17:06:21Z",
+    "updated": "2026-12-30T17:06:23.162Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/2649",
+        "label": "PAN-2649",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8039",
+        "label": "PAN-8039 reads the new response fields",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "palette",
+      "conversation-search",
+      "harnesses",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Ctrl+K searches only Claude Code transcripts and puts archived title matches above the active conversation a person wrote in yesterday.",
+      "Proposal": "Index the messages of all eleven harnesses through one source table, resolve each hit through its agent folder, sort by one comparator on the server, and name any harness that is not fully searched.",
+      "NonGoals": "- Do not change the Sessions scan, discovered_sessions or isSubagentRollout.\n- Do not change how Claude transcripts are chunked, classified or located, and do not re-embed existing chunks.\n- Do not index Codex guardian or subagent rollouts, Kimi subagents, tool calls, tool output or thinking.\n- Do not add a setting, flag or environment variable to turn a harness on or off.\n- Do not record what a person looks at.\n- Do not merge the search windows (PAN-8039), do not add the \"Show N more conversations\" row (PAN-5867) and do not add paging beyond the limit of 50.\n- An ad-hoc Claude session resumed from a terminal in a project folder without a write for 24 hours may still take up to 5 minutes (PAN-7176).\n- Do not change title search beyond the exact-title rule."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Kimi and Prime Agent are found by the search only, not by the Sessions scan.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The session id stays derived from the path; no schema change.",
+        "rationale": "PRD D-2 and NFR-1"
+      },
+      {
+        "summary": "Codex guardian and subagent rollouts are not indexed.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "\"Read lately\" means the newest answer in the conversation, because nothing records what a person looked at.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Conversations a person started stand above those of agents, after active before archived.",
+        "rationale": "PRD D-6: the operator asked for what a person wrote or read"
+      },
+      {
+        "summary": "A hit without a conversation row opens read-only.",
+        "rationale": "PRD D-9: the same as unregistered Claude sessions today"
+      },
+      {
+        "summary": "harness, model, conversationsTotal, conversationsHasMore and conversationsTotalCapped are added to the response.",
+        "rationale": "PRD D-10: the operator asked for them for PAN-8039"
+      },
+      {
+        "summary": "The catch-up starts without a confirmation.",
+        "rationale": "PRD D-11: the operator asked for a background catch-up; it costs about $0.65"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "every-harness-searchable",
+          "expected": "A word from the middle of a conversation is found for every harness, in messages of the person and answers of the agent.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The content of every harness is searchable, the messages of the person and the answers of the agent"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-loss-and-docs",
+            "criterion": "no-loss-and-docs.ac1"
+          }
+        },
+        {
+          "id": "new-within-a-minute",
+          "expected": "A message is found at most one minute after it was written.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "new ones within a minute"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "find-and-watch",
+            "criterion": "find-and-watch.ac2"
+          }
+        },
+        {
+          "id": "old-by-catch-up",
+          "expected": "Older conversations become searchable by themselves.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "old ones by one catch-up in the background"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "find-and-watch",
+            "criterion": "find-and-watch.ac1"
+          }
+        },
+        {
+          "id": "order",
+          "expected": "Exact title first, then what a person wrote or read lately, active before archived, injected texts last.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "exact title first, then what a person wrote or read lately; active before archived; texts that Overdeck or a skill put into a conversation last"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "order",
+            "criterion": "order.ac3"
+          }
+        },
+        {
+          "id": "operator-case-first",
+          "expected": "The active Codex conversation is first for \"mockup\" and \"mockups\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The case above, rebuilt with made-up conversations, puts the active Codex conversation first."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "order",
+            "criterion": "order.ac1"
+          }
+        },
+        {
+          "id": "missing-harness-named",
+          "expected": "The search names a harness that cannot be indexed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a harness cannot be indexed, the search says which one is missing."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "missing-harness",
+            "criterion": "missing-harness.ac1"
+          }
+        },
+        {
+          "id": "opens-at-message",
+          "expected": "Choosing a non-Claude result opens its conversation at the matching message.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Selecting each non-Claude result opens the correct conversation at the matching message."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-at-message",
+            "criterion": "open-at-message.ac1"
+          }
+        },
+        {
+          "id": "incremental",
+          "expected": "Text added to a transcript is indexed without a full reindex.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Appended transcript content is indexed incrementally without a full reindex."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "harness-text",
+            "criterion": "harness-text.ac3"
+          }
+        },
+        {
+          "id": "claude-unchanged",
+          "expected": "Claude Code indexing and result loading stay as they are.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Existing Claude Code indexing and result loading remain unchanged."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "harness-text",
+            "criterion": "harness-text.ac5"
+          }
+        },
+        {
+          "id": "no-loss-test",
+          "expected": "A test fails when a harness loses discovery, indexing, watching or result routing.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "fails if any harness loses discovery, indexing, watching, or result routing coverage"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-loss-and-docs",
+            "criterion": "no-loss-and-docs.ac2"
+          }
+        },
+        {
+          "id": "settings-docs-say-it",
+          "expected": "The settings and the docs state which harnesses and transcript folders are indexed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "User-facing Conversation Search settings/docs state which harnesses and transcript roots are indexed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "missing-harness",
+            "criterion": "missing-harness.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "One hit passes through discovery, index, search route, browser and settings, and an item alone gives a worse search: indexing without routing shows hits that cannot be opened, and indexing without the new order buries them. The items land as separate commits in one pull request; about half of the files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "transcript session id",
+          "owner": "no-loss-and-docs",
+          "check": "For each harness, a transcript indexed by the sweep and appended through the watcher keeps one session id, and the search hit and the message locator resolve with that id."
+        },
+        {
+          "interface": "hit transcript path",
+          "owner": "no-loss-and-docs",
+          "check": "For each non-Claude harness, the filePath on the hit leads to the conversation row of its agent folder, and opening it returns the matching message."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-2649-bug-palette-ctrl-k-conversation-search-indexes-claude-transcripts-only.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "harness-text",
+        "title": "Any harness's transcript can be indexed",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2649",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/conversation-search/transcript-paths.ts",
+            "src/lib/conversation-search/transcript-messages.ts",
+            "src/lib/conversation-search/chunker.ts",
+            "src/lib/conversation-search/indexer.ts",
+            "src/lib/conversation-search/__tests__/transcript-paths.test.ts",
+            "src/lib/conversation-search/__tests__/transcript-messages.test.ts",
+            "src/lib/conversation-search/__tests__/indexer.test.ts",
+            "src/lib/conversation-search/__tests__/chunker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/transcript-paths.test.ts src/lib/conversation-search/__tests__/transcript-messages.test.ts src/lib/conversation-search/__tests__/indexer.test.ts src/lib/conversation-search/__tests__/chunker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "transcript-paths, transcript-messages, indexer and chunker test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "find-and-watch",
+            "route-hits",
+            "open-at-message",
+            "no-loss-and-docs"
+          ],
+          "owns": [
+            "give each transcript its session id",
+            "read messages out of a transcript"
+          ],
+          "interfaces": [
+            {
+              "name": "transcript session id",
+              "expects": "sessionIdFromPath(path) alone gives the session id of a transcript, for every harness"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-2649.md: give every transcript its own id and read the messages of each harness into the existing chunk shape."
+        },
+        "items": [
+          {
+            "id": "harness-text.ac1",
+            "title": "Given one made-up transcript for each of the seven transcript kinds, when indexConversationFile runs, then a keyword search returns a chunk with a word from the middle of the conversation, once from a user message and once from an answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-text.ac2",
+            "title": "Given two ACP agents, two Kimi sessions and two Muse sessions, when all six files are indexed, then the index stores six different session ids and removing one file keeps the chunks of the other five.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-text.ac3",
+            "title": "Given an indexed transcript of each kind, when a line is appended and the file is indexed again, then only the new text is sent to the embedder; for a growing ACP answer the index replaces the earlier rows and contains one copy of it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-text.ac4",
+            "title": "Given a Codex rollout whose session_meta has thread_source guardian_review or subagent, when it is indexed twice, then the index stores no chunk of it and the second run does not read past the cursor.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harness-text.ac5",
+            "title": "Given the existing Claude fixtures, when they are indexed, then session ids, project ids, origins, byte offsets and texts are the same as before, and opening an existing index triggers no schema change and no new embedding.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "find-and-watch",
+        "title": "All transcripts are found, caught up and followed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/harness-discovery.ts",
+            "src/lib/conversations/__tests__/harness-discovery.test.ts",
+            "src/lib/conversation-search/transcript-sources.ts",
+            "src/lib/conversation-search/indexer.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/conversation-directory-watcher.ts",
+            "src/dashboard/server/services/__tests__/conversation-directory-watcher.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-directory-watcher.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts src/lib/conversations/__tests__/harness-discovery.test.ts src/lib/conversation-search/__tests__/indexer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-directory-watcher, conversation-search-watcher, harness-discovery and indexer test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2"
+          ],
+          "excludes": [
+            "give each transcript its session id"
+          ],
+          "interfaces": [
+            {
+              "name": "transcript session id",
+              "expects": "sessionIdFromPath(path) alone gives the session id of a transcript, for every harness"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-2649.md: replace both root defaults with one source table and make the watcher see every harness within a minute."
+        },
+        "items": [
+          {
+            "id": "find-and-watch.ac1",
+            "title": "Given a temp home with a transcript in every managed and ad-hoc folder, when the startup sweep runs, then it records each of them once, newest first, and a second sweep sends nothing to the embedder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-and-watch.ac2",
+            "title": "Given an agent folder without a write for 48 hours, when a message is appended to its existing transcript and neither sessions.json nor the folder changes, then with fake timers the watcher emits the change within 60 seconds; the same holds for a new transcript after a resume, with and without sessions.json.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-and-watch.ac3",
+            "title": "Given a catch-up sweep that is still running, when a new message is written to another transcript, then that transcript is indexed before the sweep ends; with low-data mode on, both wait.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-and-watch.ac4",
+            "title": "Given 9,000 agent folders of which none changed, when the watcher scans, then it stats them only on every third scan and walks no quiet folder until the twentieth.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "find-and-watch.ac5",
+            "title": "Given Kimi and Prime Agent transcripts, when the Sessions scan calls discoverJsonlFiles, then it returns neither of them, and discoverSearchTranscripts returns both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-hits",
+        "title": "A search hit knows its conversation, project, harness and model",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/lib/conversation-search/ranker.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "src/dashboard/server/services/conversation-search-service.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-service.test.ts",
+            "src/lib/overdeck/conversation-transcript-lookup.ts",
+            "src/lib/overdeck/__tests__/conversation-transcript-lookup.test.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/lib/conversation-search/group-hits.ts",
+            "src/lib/conversation-search/__tests__/group-hits.test.ts",
+            "src/dashboard/server/routes/palette.ts",
+            "src/dashboard/server/routes/__tests__/palette.test.ts",
+            "src/dashboard/frontend/src/components/palette-conversation-hits.ts",
+            "src/dashboard/frontend/src/components/palette-conversation-hits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts src/dashboard/server/services/__tests__/conversation-search-service.test.ts src/lib/overdeck/__tests__/conversation-transcript-lookup.test.ts src/dashboard/server/routes/__tests__/palette.test.ts src/dashboard/frontend/src/components/palette-conversation-hits.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-5"
+          ],
+          "owns": [
+            "resolve a hit to its conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "transcript session id",
+              "expects": "sessionIdFromPath(path) alone gives the session id of a transcript, for every harness"
+            },
+            {
+              "name": "hit transcript path",
+              "expects": "each non-Claude ConversationSearchHit carries filePath, the absolute path of its transcript"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-2649.md: resolve hits through the agent folder and add harness, model and the conversation totals to the response."
+        },
+        "items": [
+          {
+            "id": "route-hits.ac1",
+            "title": "Given an indexed transcript of each non-Claude harness whose agent folder belongs to a conversation, when the search matches it, then the hit returns that conversation's name, title, projectKey, archived, startedBy, harness and model, although conversation_files.locator differs from the session id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-hits.ac2",
+            "title": "Given a Codex worker transcript without a conversation row, when its hit is opened, then the messages read returns the transcript read-only; an unknown session id returns 404 and never reads a path taken from the URL.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-hits.ac3",
+            "title": "Given more matching conversations than limit, when the search answers, then the response returns limit rows, conversationsHasMore true and in conversationsTotal the number of matching conversations after the origin filter; when 300 or more conversations match a keyword, conversationsTotalCapped returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-hits.ac4",
+            "title": "Given a hit from a linked machine that sends no harness, model or conversationsTotal, when the palette shows it, then the row renders as today.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-at-message",
+        "title": "Choosing a hit opens the conversation at the message",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/harness-message-locator.ts",
+            "src/dashboard/server/services/__tests__/harness-message-locator.test.ts",
+            "src/lib/overdeck/conversation-reads.ts",
+            "src/dashboard/server/routes/conversations.ts",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/api.ts",
+            "src/dashboard/frontend/src/App/api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/harness-message-locator.test.ts src/dashboard/server/services/__tests__/conversation-message-resolver.test.ts src/dashboard/frontend/src/App/api.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "harness-message-locator, conversation-message-resolver and App/api test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-6"
+          ],
+          "excludes": [
+            "resolve a hit to its conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "transcript session id",
+              "expects": "sessionIdFromPath(path) alone gives the session id of a transcript, for every harness"
+            },
+            {
+              "name": "hit transcript path",
+              "expects": "each non-Claude ConversationSearchHit carries filePath, the absolute path of its transcript"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-2649.md: map a byte offset to the rendered message for every harness and open without a target when it is not shown."
+        },
+        "items": [
+          {
+            "id": "open-at-message.ac1",
+            "title": "Given a hit in a Codex, Pi, Oh My Pi, Prime Agent, Muse, Kimi or ACP-family transcript, when the message-locator route is called with its session, then it returns the id of the message that contains the matched text, as the parser of that harness renders it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-at-message.ac2",
+            "title": "Given a hit near the start of a Codex rollout that is larger than the window the parser keeps, when the route is called, then it returns the id that the same row has in the older page read from disk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-at-message.ac3",
+            "title": "Given a hit in an earlier Codex rollout of a conversation that now shows a later one, when it is chosen, then the conversation opens without a target and the notice shows that the message is not in the part shown.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-at-message.ac4",
+            "title": "Given a Claude hit, a Claude subagent hit or a call without the session parameter, when the route is called, then the answer and its 400 and 404 cases are the same as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-at-message.ac5",
+            "title": "Given an isolated Playwright browser profile and a made-up Codex conversation, when its Ctrl+K hit is chosen, then the page opens that conversation and the matching message is scrolled into view.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order",
+        "title": "Results come in the order the operator asked for",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "src/dashboard/server/services/conversation-search-service.ts",
+            "src/lib/conversation-search/group-hits.ts",
+            "src/lib/conversation-search/__tests__/group-hits.test.ts",
+            "src/dashboard/server/routes/palette.ts",
+            "src/dashboard/server/routes/__tests__/palette-order.test.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts src/lib/conversation-search/__tests__/group-hits.test.ts src/dashboard/server/routes/__tests__/palette-order.test.ts src/dashboard/server/services/__tests__/conversation-search-service.test.ts src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-2649.md: apply the one comparator of D-6 on the server, widen the recent pool and remove the second sort in the browser."
+        },
+        "items": [
+          {
+            "id": "order.ac1",
+            "title": "Given 12 archived conversations with \"mockup\" in the title, 400 newer injected passages and one active Codex conversation a person wrote in yesterday, when \"mockup\" or \"mockups\" is searched with sort=recent or sort=relevance, then the response returns the Codex conversation first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order.ac2",
+            "title": "Given a conversation whose whole title equals the query, when the search runs, then it wins over every other row, also when it is archived.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order.ac3",
+            "title": "Given rows that differ in one step only, when they are sorted, then text of a person or agent wins over path-only and injected-only matches, active over archived over no row, and person-started over agent-started.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order.ac4",
+            "title": "Given a newer injected passage in an old conversation, when sort=recent runs, then lastMatchAt returns the date of its newest non-injected match.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order.ac5",
+            "title": "Given a server answer in any order, when the palette shows it with Newest first on or off, then the conversation rows render in the order of rank.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "missing-harness",
+        "title": "The search names every harness it could not fully search",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/harness-coverage.ts",
+            "src/lib/conversation-search/__tests__/harness-coverage.test.ts",
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/services/conversation-search-status.ts",
+            "src/dashboard/server/routes/palette.ts",
+            "src/dashboard/server/routes/__tests__/palette-index-state.test.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/ConversationSearchSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/ConversationSearchSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/hooks/useConversationSearch.ts",
+            "src/cli/commands/conversations/transcript-search.ts",
+            "src/cli/commands/conversations/search.ts",
+            "src/cli/commands/conversations/__tests__/transcript-search.test.ts",
+            "src/lib/mcp/tools-read.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/harness-coverage.test.ts src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts src/dashboard/server/routes/__tests__/palette-index-state.test.ts src/dashboard/frontend/src/components/CommandPalette.test.tsx src/dashboard/frontend/src/components/Settings/sections/__tests__/ConversationSearchSection.test.tsx src/cli/commands/conversations/__tests__/transcript-search.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-2649.md: track coverage per harness and show it in the response, the palette, the CLI, MCP and the settings card."
+        },
+        "items": [
+          {
+            "id": "missing-harness.ac1",
+            "title": "Given Codex files without a cursor, an unreadable Pi folder and a Muse file that fails, when a search returns hits, then conversationCoverage.text contains Codex with its counts, Pi and Muse Code, each with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-harness.ac2",
+            "title": "Given such a response, when the palette, pan conv search and the MCP tool search_conversations show it, then each of them shows that text, also beside hits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-harness.ac3",
+            "title": "Given a restart with every transcript already indexed, or a harness without any transcript, when a search runs, then the response contains no conversationCoverage.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "missing-harness.ac4",
+            "title": "Given the settings card, when it renders, then it shows each harness with its transcript folders and \"N of M indexed\" or the reason, and says that messages and answers of every harness are sent to the embedding provider.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-loss-and-docs",
+        "title": "A guard for every harness, and the documentation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:06:21Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-2649",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts",
+            "features/conversations.mdx",
+            "docs/USAGE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/MODEL-CALLS.md",
+            "reference/settings.mdx",
+            "changelog.d/pan-2649.md",
+            ".overdeck/context/codebase/conventions.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/palette-harness-matrix.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "palette-harness-matrix.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "readinessReason": "Files shared with another item are ordered by a blocks edge.",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "reviews": [
+            "give each transcript its session id",
+            "read messages out of a transcript",
+            "resolve a hit to its conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "transcript session id",
+              "expects": "sessionIdFromPath(path) alone gives the session id of a transcript, for every harness"
+            },
+            {
+              "name": "hit transcript path",
+              "expects": "each non-Claude ConversationSearchHit carries filePath, the absolute path of its transcript"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-2649.md: add the end-to-end matrix over KNOWN_HARNESSES and update the pages that describe conversation search."
+        },
+        "items": [
+          {
+            "id": "no-loss-and-docs.ac1",
+            "title": "Given a made-up transcript for each name in KNOWN_HARNESSES in its real folder layout, when the matrix runs, then for each harness discovery, indexing, an appended line seen by the watcher, the search for a word from the middle, and the routing to conversation and message each return the expected result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-loss-and-docs.ac2",
+            "title": "Given a harness without a fixture, a source, a reader or a locator, when the matrix runs, then it fails and prints the name of that harness and the step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-loss-and-docs.ac3",
+            "title": "Given features/conversations.mdx, when a user reads the search section, then it shows a table of each harness and its transcript folders, the result order, the one-minute limit, the missing-harness notice and what is sent to the embedding provider.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-loss-and-docs.ac4",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a developer reads it, then it contains the source table, the session id rule, the comparator and the watch intervals of PRD D-1, D-2, D-6 and D-8.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "harness-text",
+        "to": "find-and-watch",
+        "type": "blocks"
+      },
+      {
+        "from": "harness-text",
+        "to": "route-hits",
+        "type": "blocks"
+      },
+      {
+        "from": "route-hits",
+        "to": "open-at-message",
+        "type": "blocks"
+      },
+      {
+        "from": "route-hits",
+        "to": "order",
+        "type": "blocks"
+      },
+      {
+        "from": "find-and-watch",
+        "to": "missing-harness",
+        "type": "blocks"
+      },
+      {
+        "from": "order",
+        "to": "missing-harness",
+        "type": "blocks"
+      },
+      {
+        "from": "route-hits",
+        "to": "missing-harness",
+        "type": "blocks"
+      },
+      {
+        "from": "open-at-message",
+        "to": "no-loss-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "missing-harness",
+        "to": "no-loss-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
