@@ -10,8 +10,14 @@ import { runGh } from '../github-quota/run-gh.js';
 
 export const REPOSITORY = 'eltmon/overdeck';
 const WORKFLOW = 'desktop-build.yml';
-/** Not in the installer, and often changed on the day of a release. */
-const NOT_BUILT = [':!.pan', ':!changelog.d', ':!changelog.mdx'];
+/**
+ * What a release check ignores: a change of only these needs no new CI run and no new desktop build. Neither reads them
+ * from the installer or the tests, and they often change on the day of a release (`ci.yml` does not even run for a push
+ * of only `.pan` or memory notes). Both checks use this list through `changedSince`.
+ */
+export const NEEDS_NO_NEW_RUN = [':!.pan', ':!.overdeck/memory', ':!changelog.d', ':!changelog.mdx'];
+/** How many changed files are named before a new build starts. */
+const NAMED_FILES = 20;
 
 export interface DesktopBuild {
   ok: boolean;
@@ -25,8 +31,10 @@ export interface DesktopBuildDeps {
   read: (path: string) => Promise<unknown>;
   startOnMain: () => Promise<void>;
   head: () => string;
-  /** Whether HEAD has the same files as this commit, as far as they are built. False for a commit that is not here. */
-  hasFilesOf: (sha: string) => boolean;
+  /** As `changedSince`, in the checkout that is released. */
+  changedSince: (sha: string) => string[] | null;
+  /** Prints for the person who runs the command. */
+  say: (text: string) => void;
 }
 
 export interface Run { head_sha: string; status: string; conclusion: string | null; html_url: string }
@@ -34,14 +42,34 @@ export interface Run { head_sha: string; status: string; conclusion: string | nu
 /** The JSON of a read of GitHub. */
 export const readGitHub = async (path: string): Promise<unknown> => JSON.parse((await runGh(['api', path], { caller: 'cli' })).stdout) as unknown;
 
-/** Whether HEAD has the same files as this commit, apart from these pathspecs. False for a commit that is not here. */
-export function headHasFilesOf(repoRoot: string, sha: string, except: string[]): boolean {
+/** What differs between this commit and HEAD, apart from NEEDS_NO_NEW_RUN. null for a commit that is not here. */
+export function changedSince(repoRoot: string, sha: string): string[] | null {
   try {
-    execFileSync('git', ['diff', '--quiet', sha, 'HEAD', '--', '.', ...except], { cwd: repoRoot, stdio: 'ignore' });
-    return true;
+    const names = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', sha, 'HEAD', '--', '.', ...NEEDS_NO_NEW_RUN], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      // At the default of 1 MB, a long list would look like a commit that is not here.
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    return names.split('\n').filter(Boolean);
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Why a new build starts: what changed since the newest green one that this checkout knows. */
+function reasonForNewBuild(runs: Run[], deps: DesktopBuildDeps): string {
+  for (const { head_sha, conclusion, html_url } of runs) {
+    if (conclusion !== 'success') continue;
+    const files = deps.changedSince(head_sha);
+    if (!files) continue;
+    const lines = files.slice(0, NAMED_FILES).map((file) => `  ${file}`);
+    if (files.length > NAMED_FILES) lines.push(`  and ${files.length - NAMED_FILES} more: git diff --name-only ${head_sha} HEAD`);
+    const count = files.length === 1 ? '1 file' : `${files.length} files`;
+    return [`Desktop builds: ${count} changed since the last green build (${html_url}), so a new one starts:`, ...lines].join('\n');
+  }
+  return 'Desktop builds: no green build of a commit in this checkout, so a new one starts.';
 }
 
 function depsFor(repoRoot: string): DesktopBuildDeps {
@@ -50,7 +78,8 @@ function depsFor(repoRoot: string): DesktopBuildDeps {
     read: readGitHub,
     startOnMain: async () => { await runGh(['workflow', 'run', WORKFLOW, '--repo', REPOSITORY, '--ref', 'main'], { caller: 'cli' }); },
     head: () => git('rev-parse', 'HEAD'),
-    hasFilesOf: (sha) => headHasFilesOf(repoRoot, sha, NOT_BUILT),
+    changedSince: (sha) => changedSince(repoRoot, sha),
+    say: (text) => console.log(text),
   };
 }
 
@@ -59,7 +88,7 @@ export async function checkDesktopBuild(repoRoot: string, deps: DesktopBuildDeps
   try {
     // Only runs that were started by hand: the one of a pull request builds a merge commit, not the commit that it names.
     const { workflow_runs: runs = [] } = await deps.read(`repos/${REPOSITORY}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`) as { workflow_runs?: Run[] };
-    const run = runs.find(({ head_sha }) => deps.hasFilesOf(head_sha));
+    const run = runs.find(({ head_sha }) => deps.changedSince(head_sha)?.length === 0);
     if (run) {
       if (run.status !== 'completed') return { ok: false, isRunning: true, detail: `still running, check again when it is done: ${run.html_url}` };
       if (run.conclusion === 'success') return { ok: true, isRunning: false, detail: `macOS, Windows and Linux built: ${run.html_url}` };
@@ -67,6 +96,7 @@ export async function checkDesktopBuild(repoRoot: string, deps: DesktopBuildDeps
     }
     const { sha } = await deps.read(`repos/${REPOSITORY}/commits/main`) as { sha: string };
     if (sha !== deps.head()) return { ok: false, isRunning: false, detail: 'not built yet, and HEAD is not the main of GitHub: push or pull main first' };
+    deps.say(reasonForNewBuild(runs, deps));
     await deps.startOnMain();
     return { ok: false, isRunning: true, detail: `started on main, takes about 30 minutes: https://github.com/${REPOSITORY}/actions/workflows/${WORKFLOW}` };
   } catch (error) {
