@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8156",
   "created": "2026-12-30T18:43:19.048Z",
-  "updated": "2026-12-30T21:49:03.230Z",
+  "updated": "2026-12-30T21:49:26.678Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -190,6 +190,11 @@
     "test-run.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "docs-handover": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T21:49:26.678Z"
     }
   }
 }
