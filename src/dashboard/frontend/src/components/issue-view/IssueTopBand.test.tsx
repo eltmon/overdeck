@@ -563,6 +563,43 @@ describe('IssueTopBand: the pickup state of a planned issue', () => {
     expect(band.queryByTestId('issue-band-button-place')).toBeNull();
   });
 
+  describe('while the server is silent (PAN-8078)', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('shows Start work when the server never answers, and follows the next read, not a late answer', async () => {
+      const answers: Array<(response: Response) => void> = [];
+      const band = show({ ...PLANNED, pickupRead: () => new Promise((resolve) => { answers.push(resolve); }) });
+      await wait(4_900);
+      expect(band.getByTestId('issue-band-button-place')).toBeInTheDocument();
+      expect(names()).toEqual([]);
+      await wait(200);
+      expect(band.getByTestId('issue-action-startAgent')).toHaveAttribute('data-emphasis', 'fill');
+      expect(names()).toEqual(['Start work']);
+
+      const asked = answers.length;
+      answers.forEach((answer) => answer(unreleased()));
+      await wait(1_000);
+      expect(names()).toEqual(['Start work']);
+      await wait(30_000);
+      expect(answers.length).toBeGreaterThan(asked);
+      answers.at(-1)!(unreleased());
+      await wait(100);
+      expect(names()).toEqual(['Release for pickup']);
+    });
+
+    it('follows an answer after 4 seconds, without Start work before it', async () => {
+      const band = show({ ...PLANNED, pickupRead: () => new Promise((resolve) => { setTimeout(() => resolve(unreleased()), 4_000); }) });
+      await wait(3_900);
+      expect(names()).toEqual([]);
+      await wait(200);
+      expect(names()).toEqual(['Release for pickup']);
+      await wait(2_000);
+      expect(band.queryByTestId('issue-action-startAgent')).toBeNull();
+    });
+  });
+
   it('shows "Start work" after a failed read', async () => {
     const band = show({ ...PLANNED, pickupRead: async () => Response.json({ error: 'boom' }, { status: 500 }) });
     expect(await band.findByTestId('issue-action-startAgent')).toHaveAttribute('data-emphasis', 'fill');

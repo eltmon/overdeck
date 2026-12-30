@@ -94,16 +94,32 @@ export interface PickupStateHook {
   write(body: PickupLabelBody): Promise<void>;
 }
 
+/** How long a read may take, with its body. Then it has failed, and the top of the issue shows its button (PAN-8078). */
+const READ_LIMIT_MS = 5_000;
+
+/** Its own abort, not the signal of React Query: a drawer that closes would then end a read that others share. */
+async function readIssueState(issueId: string, signal: AbortSignal): Promise<IssueStateResponse> {
+  const r = await fetch(`/api/backlog/issue-state?issueId=${encodeURIComponent(issueId)}`, { signal });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const parsed = parseIssueStateResponse(await r.json());
+  if (!parsed) throw new Error('Invalid pickup state response');
+  return parsed;
+}
+
 /** The read of one issue's pickup state. A failed one waits before it asks again (PAN-8032). */
 export function pickupStateQuery(issueId: string) {
   return {
     queryKey: ['backlog-issue-state', issueId],
-    queryFn: async (): Promise<IssueStateResponse> => {
-      const r = await fetch(`/api/backlog/issue-state?issueId=${encodeURIComponent(issueId)}`);
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const parsed = parseIssueStateResponse(await r.json());
-      if (!parsed) throw new Error('Invalid pickup state response');
-      return parsed;
+    queryFn: (): Promise<IssueStateResponse> => {
+      const abort = new AbortController();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('The server did not answer in time'));
+          abort.abort();
+        }, READ_LIMIT_MS);
+      });
+      return Promise.race([readIssueState(issueId, abort.signal), late]).finally(() => clearTimeout(timer));
     },
     staleTime: 10_000,
     ...pauseAfterFailure(false),

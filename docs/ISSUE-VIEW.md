@@ -262,7 +262,7 @@ The button, first match wins. While an agent waits for an answer and its card sh
 | `PLANNED_IDLE`, not released | **Release for pickup** filled; **Start work** outlined |
 | `PLANNED_IDLE`, pickable | **Start work** outlined |
 | `PLANNED_IDLE`, parked, ruled out or objection | none |
-| `PLANNED_IDLE`, not read yet | none; the place of the button stays empty, so that **Start work** never turns into **Release for pickup** (PAN-8089) |
+| `PLANNED_IDLE`, not read yet | none; the place of the button stays empty, so that **Start work** never turns into **Release for pickup** (PAN-8089). It lasts at most 5 seconds: then the read counts as failed, and is made again after 30 seconds (PAN-8078) |
 | `PLANNED_IDLE`, anything else, also after a failed read | **Start work** filled |
 | `WORK_RUNNING`, `INPUT` | none |
 | `REVIEW_RUNNING` | **Open pull request** outlined |
