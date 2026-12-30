@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8026",
   "created": "2026-12-30T01:31:00.454Z",
-  "updated": "2026-12-30T02:47:35.816Z",
+  "updated": "2026-12-30T02:47:36.230Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "top-band.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T02:47:35.816Z"
+    },
+    "message-dock": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8026",
+      "claimedAt": "2026-12-30T02:47:36.230Z"
     }
   }
 }
