@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2649",
   "created": "2026-12-30T17:07:24.979Z",
-  "updated": "2026-12-30T17:54:46.578Z",
+  "updated": "2026-12-30T17:54:47.282Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -135,6 +135,11 @@
     "missing-harness.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T17:54:46.578Z"
+    },
+    "no-loss-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:54:47.282Z"
     }
   }
 }
