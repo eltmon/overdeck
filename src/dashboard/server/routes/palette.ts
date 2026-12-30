@@ -370,8 +370,8 @@ function toPaletteConversationHit(
       rank,
       startedBy: origin.startedBy,
       startedFrom: origin.startedFrom,
-      // A hit without a path is a Claude one.
-      harness: facts?.harness ?? (bestHit.filePath ? harnessOfTranscriptPath(bestHit.filePath) : 'claude-code'),
+      // Only a search that ran out of time gives hits without a path; just Claude indexes subagents.
+      harness: facts?.harness ?? (bestHit.filePath ? harnessOfTranscriptPath(bestHit.filePath) : parentSessionId ? 'claude-code' : null),
       model: facts?.model ?? null,
     };
   }

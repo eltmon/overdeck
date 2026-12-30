@@ -145,8 +145,8 @@ async function runVectorLeg(payload: unknown, signal: AbortSignal | undefined): 
 }
 
 /**
- * Keep hits whose transcript still exists, each with its path. On a deadline keep
- * the Claude hits: they open by id alone, the others only by their path.
+ * Keep hits whose transcript still exists, each with its path. On a deadline keep the hits of
+ * Claude Code, Muse and Prime Agent, whose ids are UUIDs and open without a path.
  */
 async function filterLiveHits(
   config: NormalizedConversationSearchConfig,

@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { rmSync, utimesSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -70,5 +70,22 @@ describe('resolveConversationsForTranscripts (PAN-2649)', () => {
     });
     const elsewhere = kimiWirePath(join(home, '.kimi-code'), '/home/someone/other', 'session_x');
     expect(await namesOf(ref(paths[0]!), ref(paths[1]!), ref(elsewhere))).toEqual(['kimi-first', 'kimi-second', null]);
+
+    // Without its own transcript a conversation shows the newest one of the folder, but does not own it.
+    rmSync(paths[1]!);
+    setRow('kimi-second', 'created_at', Date.now() + 60_000);
+    expect(await namesOf(ref(paths[0]!))).toEqual(['kimi-first']);
+
+    // A conversation that recorded no session owns the newest transcript only when nobody else does.
+    createConversation({ name: 'kimi-old', tmuxSession: 'conv-kimi-old', cwd, harness: 'kimi-code' });
+    setRow('kimi-old', 'created_at', Date.now() + 120_000);
+    expect(await namesOf(ref(paths[0]!))).toEqual(['kimi-first']);
+    const unrecorded = writeTranscript('kimi-wire-jsonl', home, 'third', '');
+    utimesSync(unrecorded, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+    expect(await namesOf(ref(paths[0]!), ref(unrecorded))).toEqual(['kimi-first', 'kimi-old']);
+
+    // A replaced conversation keeps its row but has no terminal session.
+    getOverdeckDatabase().prepare('UPDATE conversations SET tmux_session = NULL WHERE name = ?').run('kimi-second');
+    expect(await namesOf(ref(paths[0]!))).toEqual(['kimi-first']);
   });
 });

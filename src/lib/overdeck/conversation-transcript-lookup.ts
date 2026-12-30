@@ -11,10 +11,10 @@ import { access } from 'node:fs/promises';
 import { basename, dirname, join, sep } from 'node:path';
 
 import { runDashboardDbJob } from '../../dashboard/server/services/dashboard-db-task.js';
-import { resolveKimiWirePath } from '../agents/transcript-resolver.js';
+import { readKimiSessionId, resolveKimiWirePath } from '../agents/transcript-resolver.js';
 import { getConversationSearchConfig } from '../config-yaml.js';
 import type { ChunkSearchJobResult, LiveConversationSession } from '../conversation-search/chunk-search-jobs.js';
-import { isClaudeSessionId, transcriptKindOfPath } from '../conversation-search/transcript-paths.js';
+import { isClaudeSessionId, sessionIdFromPath, transcriptKindOfPath } from '../conversation-search/transcript-paths.js';
 import { getOverdeckHome } from '../paths.js';
 import { kimiWorkDirKey } from '../runtimes/storage/kimi-code.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
@@ -36,18 +36,26 @@ function agentFolderOf(filePath: string): string | null {
   return filePath.startsWith(root) ? filePath.slice(root.length).split(sep)[0]! : null;
 }
 
-/** The conversations that own these Kimi transcripts, by path. */
+/**
+ * The conversations that own these Kimi transcripts, by path. A conversation with a recorded session
+ * owns only that one. One without shows the newest session of its folder, so it gets that one unless
+ * another conversation recorded it.
+ */
 async function resolveKimiConversations(paths: ReadonlySet<string>): Promise<Map<string, ConversationBatchLookupRow>> {
   const results = new Map<string, ConversationBatchLookupRow>();
   if (paths.size === 0) return results;
   // <bucket of the working directory>/<session id>/agents/main/<file>
   const buckets = new Set([...paths].map((path) => basename(dirname(dirname(dirname(dirname(path)))))));
   const candidates = listConversationsOfHarness('kimi-code').filter(({ row }) => buckets.has(kimiWorkDirKey(row.cwd)));
-  const current = await Promise.all(candidates.map(({ tmuxSession, row }) => resolveKimiWirePath(tmuxSession, { workspaceOverride: row.cwd })));
-  candidates.forEach(({ row }, index) => {
-    const path = current[index];
+  const recorded = await Promise.all(candidates.map(({ tmuxSession }) => readKimiSessionId(tmuxSession)));
+  const claim = (path: string | null | undefined, row: ConversationBatchLookupRow) => {
     if (path && paths.has(path) && !results.has(path)) results.set(path, row);
-  });
+  };
+  const pathOf = new Map([...paths].map((path) => [sessionIdFromPath(path), path]));
+  candidates.forEach(({ row }, index) => { if (recorded[index]) claim(pathOf.get(recorded[index]), row); });
+  const withoutRecord = candidates.filter((_, index) => !recorded[index]);
+  const shown = await Promise.all(withoutRecord.map(({ tmuxSession, row }) => resolveKimiWirePath(tmuxSession, { workspaceOverride: row.cwd })));
+  withoutRecord.forEach(({ row }, index) => claim(shown[index], row));
   return results;
 }
 

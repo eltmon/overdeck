@@ -112,10 +112,10 @@ export function resolveConversationsByAgentFolders(folders: string[]): Map<strin
   return results;
 }
 
-/** Every conversation of one harness with its terminal session, the rows in use first, then the newest. */
+/** Every conversation of one harness that has a terminal session (a replaced one has none), the rows in use first, then the newest. */
 export function listConversationsOfHarness(harness: RuntimeName): Array<{ tmuxSession: string; row: ConversationBatchLookupRow }> {
   const rows = getOverdeckDatabase()
-    .prepare(`SELECT ${ROW_COLUMNS} FROM conversations c ${STARTER_JOIN} WHERE c.harness = ? ${OWNER_FIRST}`)
+    .prepare(`SELECT ${ROW_COLUMNS} FROM conversations c ${STARTER_JOIN} WHERE c.harness = ? AND c.tmux_session IS NOT NULL ${OWNER_FIRST}`)
     .all(harness) as DbLookupRow[];
   return rows.map((row) => ({ tmuxSession: row.tmux_session, row: toLookupRow(row) }));
 }
