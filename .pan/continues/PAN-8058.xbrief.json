@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8058",
   "created": "2026-12-30T01:12:56.572Z",
-  "updated": "2026-12-30T01:15:36.930Z",
+  "updated": "2026-12-30T01:17:09.539Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,22 @@
       "doneAt": "2026-12-30T01:15:35.957Z"
     },
     "plain-install-gate": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8058",
-      "claimedAt": "2026-12-30T01:15:36.929Z"
+      "claimedAt": "2026-12-30T01:15:36.929Z",
+      "doneAt": "2026-12-30T01:17:09.538Z"
+    },
+    "plain-install-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:17:09.538Z"
+    },
+    "plain-install-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:17:09.538Z"
+    },
+    "plain-install-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T01:17:09.538Z"
     }
   }
 }
