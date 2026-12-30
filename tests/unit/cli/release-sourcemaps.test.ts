@@ -42,7 +42,7 @@ describe('release sourcemap upload', () => {
     });
 
     expect(warn).toHaveBeenCalledWith(
-      'Warning: POSTHOG_CLI_API_KEY is not set; skipping PostHog sourcemap upload.',
+      'Warning: HOG_PERSONAL_API_KEY is not set; skipping PostHog sourcemap upload.',
     );
     expect(run).not.toHaveBeenCalled();
     await expect(access(mapPath)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -53,30 +53,35 @@ describe('release sourcemap upload', () => {
     const { repoRoot, mapPath } = await createBuiltDashboard();
     const run = vi.fn(async () => undefined);
     const env = {
-      POSTHOG_CLI_API_KEY: 'phx_test',
-      POSTHOG_CLI_PROJECT_ID: '1234',
+      HOG_PERSONAL_API_KEY: 'phx_test',
+      HOG_PROJECT_ID: '1234',
     };
 
     await uploadReleaseSourcemaps(repoRoot, '1.2.3', { env, run });
 
+    const directory = join(repoRoot, 'dist', 'dashboard', 'public');
     const releaseArgs = [
-      '--directory',
-      join(repoRoot, 'dist', 'dashboard', 'public'),
       '--release-name',
       'overdeck-dashboard',
       '--release-version',
       '1.2.3',
+      '--release-mode',
+      'symbol-set',
     ];
+    expect(run).toHaveBeenCalledTimes(2);
     expect(run).toHaveBeenNthCalledWith(
       1,
       'npx',
-      ['--no-install', 'posthog-cli', 'sourcemap', 'inject', ...releaseArgs],
+      ['--no-install', 'hog', 'error-tracking', 'inject', directory, ...releaseArgs],
       { cwd: repoRoot, env },
     );
     expect(run).toHaveBeenNthCalledWith(
       2,
       'npx',
-      ['--no-install', 'posthog-cli', 'sourcemap', 'upload', ...releaseArgs, '--delete-after'],
+      [
+        '--no-install', 'hog', 'error-tracking', 'upload', directory,
+        '--kind', 'js', ...releaseArgs, '--delete-after',
+      ],
       { cwd: repoRoot, env },
     );
     await expect(access(mapPath)).rejects.toMatchObject({ code: 'ENOENT' });
@@ -90,7 +95,7 @@ describe('release sourcemap upload', () => {
       .mockRejectedValueOnce(uploadError);
 
     await expect(uploadReleaseSourcemaps(repoRoot, '1.2.3', {
-      env: { POSTHOG_CLI_API_KEY: 'phx_test' },
+      env: { HOG_PERSONAL_API_KEY: 'phx_test' },
       run,
     })).rejects.toBe(uploadError);
 
