@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { WS_METHODS } from '@overdeck/contracts';
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -53,7 +53,7 @@ async function bootServer(): Promise<number> {
   const app = HttpRouter.serve(websocketRpcRouteLayer, { disableLogger: true }).pipe(Layer.provide(services), Layer.provideMerge(serverLayer));
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 
@@ -86,7 +86,7 @@ async function openPage(): Promise<Page> {
   };
 }
 
-const request = (id: string, tag: string, payload: unknown = {}): Frame => ({ _tag: 'Request', id, tag, payload, headers: [] });
+const request = (id: string | number, tag: string, payload: unknown = {}): Frame => ({ _tag: 'Request', id, tag, payload, headers: [] });
 const openPlan = (path: string) => publishUiCommand({ id: path, type: 'open-xbrief', path });
 const subscribers = (count: number) => vi.waitFor(() => expect(uiCommandSubscriberCount()).toBe(count));
 
@@ -149,5 +149,23 @@ describe('/ws/rpc with a page on Effect 4.0.0-beta.73', () => {
     const page = await openPage();
     page.send({ _tag: 'Ping' });
     expect(await page.next()).toEqual({ _tag: 'Pong' });
+  });
+});
+
+describe('/ws/rpc with a page on Effect 4.2.2', () => {
+  it('answers a call with a number id with the same number', async () => {
+    const page = await openPage();
+    page.send(request(7, WS_METHODS.sendConversationMessage, { name: 'c', body: {} }));
+    expect(await page.next()).toMatchObject({ _tag: 'Exit', requestId: 7, exit: { _tag: 'Success' } });
+  });
+
+  it('fails only the request that names an unknown method, and the other stream goes on', async () => {
+    const page = await openPage();
+    page.send(request('1', WS_METHODS.subscribeUiCommands));
+    await subscribers(1);
+    page.send(request('2', 'aMethodOfANewerPage'));
+    expect(await page.next()).toMatchObject({ _tag: 'Exit', requestId: '2', exit: { _tag: 'Failure' } });
+    openPlan('/after.json');
+    expect(await page.next()).toMatchObject({ _tag: 'Chunk', requestId: '1', values: [{ path: '/after.json' }] });
   });
 });
