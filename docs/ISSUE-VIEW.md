@@ -305,7 +305,7 @@ The stage comes from the derived state, never from the server's `inPipeline` fie
 
 All writes go through `components/backlog/pickupWrites.ts` (`writePickupLabels`, `writePickupGate`): one request, one message, and then the readers of the issue ask again. A press closes the menu, so a write must not depend on a component of the menu.
 
-`POST /api/backlog/sequence/labels` answers 409 with the reason when the tracker did not take a label, and it patches the server's cached row with the labels that it wrote. So the next read is right without a tracker poll, and the state of the issue follows as an event. Until then the top offers **Unpark** from the settings alone.
+`POST /api/backlog/sequence/labels` answers 409 with the reason when the tracker did not take a label, and it patches the server's cached row with the labels that it wrote. So the next read is right without a tracker poll, and the state of the issue follows as an event. Until then the top offers **Unpark** from the settings alone. **Park** does not need a label: where Overdeck sets none (a tracker other than GitHub, or a ticket it never labels), it writes the issue's line into `.pan/parked.md`, and the toast shows the note of the answer. **Release** and the other switches answer 409 there ([Parked](BACKLOG-SEQUENCING.md#parked)).
 
 ### The message box (PAN-8026)
 
