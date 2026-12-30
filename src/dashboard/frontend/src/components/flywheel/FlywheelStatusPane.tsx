@@ -180,7 +180,7 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
         {status.inFlight.length === 0 && !status.shipped?.merges.length && (
           <p className="mb-2 text-xs text-muted-foreground">No feature workspaces in this project.</p>
         )}
-        <AppLink href={workLink('board', { show: 'flywheel' })} data-testid="flywheel-work-link" className="text-xs font-medium text-foreground underline-offset-2 hover:underline">
+        <AppLink href={workLink('board', { show: 'flywheel' })} data-testid="flywheel-work-link" className="text-xs font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-2 hover:decoration-foreground">
           Show the steps in Work
         </AppLink>
       </section>

@@ -3818,11 +3818,10 @@ phone and the issue header come from `issueStateWords`
 (`lib/issueStateWords.ts`, PAN-7616), which takes those of a merged issue from
 `mergedWords` (`lib/mergedWords.ts`, PAN-7452, reads
 `DerivedIssueState.closeOut`), and `issueNextSteps` leaves its Close out button away while
-`closesByItself` is true. The Pipeline page's Blocked/No PR
-chips separately force an unmerged open-PR row into the ship group for
-display (`isBlockedFromMerge` / `isOpenMergeRequest` in `PipelineView.tsx`).
-Its words still come from the state of the issue, so a still-open PR is never
-shown as merged.
+`closesByItself` is true. Work's **Blocked** and **Not ready to merge** filters
+(`isBlockedFromMerge` / `isOpenMergeRequest` in `lib/work/workIssues.ts`) never
+move an issue to another group (PAN-8035), so a still-open PR is never shown as
+merged.
 
 **Pipeline Spend tile (PAN-6098).** The tile reads `useRollingSpend`
 (`hooks/useRollingSpend.ts`), which fetches `GET /api/costs/rolling?window=day`
@@ -6130,8 +6129,6 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   `agentsByIssueId` index maps once per slice reference and exports
   `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,
   then `agent-<issue>`, then the first). `useIssueActions` uses them.
-  `selectIssuesByCycle` returns module-level selectors, so its filtered array
-  survives re-renders.
 - **Action menus mount on demand.** An `overflow-only` `IssueActionMenu` with
   no pins (each Pipeline row) renders a button-only shell, named "Issue
   actions", until it is first opened; only then does it mount
@@ -6657,10 +6654,12 @@ Board, List, Loop and Analytics are the four tabs of one **Work** page. They kee
 | File (under `src/dashboard/frontend/src/`) | Role |
 | --- | --- |
 | `lib/work/workRoute.ts` | The route model: view ↔ tab maps, legacy path mapping, the shared parameters, the last-Work URL, `setWorkFilter`, `useWorkRoute` and `matchesWorkQuery`. It must not import `App/routes.ts`, which imports it. |
-| `App/factory-work.tsx` | `WorkView`: the header (tab list, **Project** select, **Find work**), the filter indicator and the four lazy panels. |
+| `App/factory-work.tsx` | `WorkView`: the header (tab list, **Project** select, **Find work**), the filter indicator and the lazy panels. |
+| `components/work/WorkIssues.tsx` | Board and List (PAN-8035): the filter bar and one selection of issues, drawn by the layout. It stays mounted while the layout changes. See [ISSUE-VIEW.md](ISSUE-VIEW.md) "Work: one selection, two layouts". |
+| `lib/work/workFilters.ts` | The filters of Board and List in the address: `readWorkFilters`, `writeWorkFilters` and `WORK_FILTER_PARAMS`. |
 | `App/routes.ts` | `TAB_PATHS` sends the four tabs to `/work/board`, `/work/list`, `/work/loop` and `/work/analytics`; `getTabFromPath()` still resolves the legacy paths, and `normalizeCurrentRoute()` rewrites them in place. |
 
-**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`. Every other query key belongs to one view, for example List's `phase`, `blocked` and `noPr`. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project` or `q` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
+**Shared parameters.** `project` (one registered project key), `q` (search text) and the issue drawer's `issue`, `tab` and `agent` (`lib/store.ts` `replaceDrawerUrl`) are `SHARED_WORK_PARAMS`, and so are the filters of Board and List (`WORK_FILTER_PARAMS`: `show`, `phase`, `blocked`, `noPr`, `ready`, `closedOut`, `done`, `sort`, `group`), so every change of the tab carries them (PAN-8035). Loop, Analytics and Feedback read none of the filters. Every other query key belongs to one view, for example `spend` of Analytics. The URL is the only store: `useWorkRoute()` is a `useSyncExternalStore` over `pathname + search`, re-read on `popstate` and on `WORK_ROUTE_EVENT` (`overdeck:work-route`). `setWorkFilter()` changes `project`, `q` or `filters` with `history.replaceState` (no history entry per keystroke), remembers the URL and dispatches `WORK_ROUTE_EVENT`. Each view filters with `useProjectResolver().issue(identifier) === project` (Needs-you items by `projectKey`) and `matchesWorkQuery([identifier, title], q)`, a trimmed, case-insensitive substring match that never parses or renders the text.
 
 **Analytics (PAN-7871).** `spend` (`CONVERSATIONS`, `FLYWHEEL` or `UNATTRIBUTED`) belongs to Analytics and shows the list behind one row of spend without an issue. Links on the page come from `workHrefWith(useWorkSearch(), patch)`, which keeps `project`, `q` and `spend`, so closing the drawer returns to the same view; `AppLink` (`components/analytics/AppLink.tsx`) follows a plain click without a page load. `GET /api/metrics/costs` (`?bucket=` for one list) and the costs of `GET /api/metrics/summary` come from `src/dashboard/server/services/today-spend.ts`: usage-ledger rows since local midnight, so the total is the summary route's today. Issue titles come from the store (`issueTitlesByIdentifier()`), never from a request per issue. A link that names an ended agent of the issue opens its session in the drawer although no list has it (`IssueDetail.tsx`).
 
@@ -6683,9 +6682,10 @@ read off each view's own width, never a `ResizeObserver` in React state:
 | Breakpoint | Element it is measured on | What changes below it |
 | --- | --- | --- |
 | **220px** per column | `DroppableColumn` (`min-w-[min(220px,100%)]`) | A column never shrinks below 220px; once five of them (plus the 16px gaps) stop fitting, the board (`[data-testid="board-columns"]`, `overflow-x-auto`) scrolls sideways instead. |
-| **1164px** board width | `KanbanBoard.tsx`'s `board-columns` element (5 × 220px + 4 × 16px gaps) | Below it, `BoardColumnNav` (its own `@container` wrapper) shows a row of buttons, one per column with its title and count, that scroll the board to a column scrolled out of view; from 1164px the row is hidden (`@[1164px]:hidden`) and takes no height. |
+| **1164px** board width, **1636px** with the seven steps of the Flywheel | the `board-columns` element of `KanbanBoard.tsx` (5 × 220px + 4 × 16px gaps) or the columns of `FlywheelLaneBoard.tsx` (7 × 220px + 6 × 16px gaps) | Below it, `BoardColumnNav` (its own `@container` wrapper) shows a row of buttons, one per column with its title and count, that scroll the board to a column scrolled out of view; from 1164px the row is hidden (`@[1164px]:hidden`, `@[1636px]:hidden`) and takes no height. A Board with one group (the filter `phase`) has no buttons, and its column is at most 480px wide. |
 | **1100px** list width | `IssueRow`'s `@container` ancestor, the `pipeline-view` section in `PipelineView.tsx` | Below it, `IssueRow` (List) stacks into a wrapping flex row with the title on its own clamped line, and `MetricStrip`/`MetricTile` shrink into a compact, self-scrolling row with their sub-lines hidden; `IssueRow`'s grid layout and `GRID_TEMPLATES` need this `@container` ancestor or it stays stacked at every width. |
-| **700px** list width | `ListIssueRow`'s `@container` ancestor, the `virtualized-issue-list` element in `VirtualizedIssueList.tsx` | Below it, Board's list views (Cycle: All, Backlog, Canceled) stack `ListIssueRow`'s title onto its own clamped line the same way. |
+
+The filter bar above both layouts (`components/work/WorkFilterBar.tsx`) wraps at every width and never scrolls sideways. Below **700px** of its own width the groups, the switches and the selects are behind its **Filters** button, because they would leave no room for the issues on a phone; the line under the header still names what is set.
 
 Card badge rows and action rows wrap (`flex-wrap`) at every width, not only narrow ones: even a
 1600px-wide card clipped "Review changes" by 10px before this change, because the action row's
@@ -6700,9 +6700,9 @@ swaps the drag-over highlight from a `scale-[1.02]` transform to an outline, so 
 last column on a wide board never grows `board-columns`'s `scrollWidth` past its `clientWidth`.
 
 Tests: `KanbanBoard.test.tsx`, `BoardColumnNav.test.tsx`, `IssueRow.test.tsx`, `MetricTile.test.tsx`,
-`PipelineView.test.tsx`, `VirtualizedIssueList.test.tsx` (all run in CI) and the
-browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board, List
-and the Board list views across their narrow-to-wide breakpoints in a real browser — Vitest applies
+`PipelineView.test.tsx`, `FlywheelLaneBoard.test.tsx` (all run in CI) and the
+browser check `src/dashboard/frontend/tests/pan-7061-work-width.spec.ts`, which sweeps Board and List
+across their narrow-to-wide breakpoints in a real browser — Vitest applies
 no layout, so only a browser can prove a card or row stays inside its own edges.
 
 ## Board decisions (PAN-6511)

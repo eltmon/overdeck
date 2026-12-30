@@ -113,8 +113,8 @@ const PLACES: Place[] = [
     before: async (page) => { if (!await page.getByTestId('to-approve-card').isVisible()) await page.getByTestId('to-approve-indicator').click(); },
     target: (page) => page.getByTestId('to-approve-card').getByRole('button', { name: /PAN-106/ }).first(),
   },
-  { name: 'flywheel-lane', path: '/flywheel', issue: FLYWHEEL_CARD, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
-  { name: 'flywheel-shipped-card', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }) },
+  { name: 'flywheel-lane', path: '/work/list?show=flywheel', issue: FLYWHEEL_CARD, short: true, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
+  { name: 'flywheel-shipped-card', path: '/work/list?show=flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }) },
   { name: 'flywheel-shipped-today', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-shipped-today').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }).first() },
   { name: 'activity', path: '/activity', issue: 'PAN-120', target: (page) => page.getByTestId('activity-feed-tab').getByText(titleOf('PAN-120')).first() },
   {
@@ -124,6 +124,7 @@ const PLACES: Place[] = [
     target: (page) => main(page).getByText('PAN-128', { exact: true }).first(),
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
+  { name: 'board-strip-title', path: '/work/board', issue: 'PAN-106', short: true, target: (page) => page.getByTestId('needs-you-strip-ready-to-start').getByTestId('board-strip-title').filter({ hasText: titleOf('PAN-106') }) },
   { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
   { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },

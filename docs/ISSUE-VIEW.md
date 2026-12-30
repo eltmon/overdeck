@@ -130,6 +130,46 @@ The bar has three tones: work (planned, built, reviewed), wait, and the present 
 
 **The time belongs to the words (PAN-7647).** `issueStateWords` also returns `since` when its words do not hold from the begin of the present step: a waiting conversation's last turn (`IssueBuilder.sinceMs`), a stalled issue's last activity, or `null` when nobody knows (`standingSince`). Home's rows carry the same as `RowStatus.since`, there also for a parent that is ready to close (`epic.lastChildClosedAt`). `stateTime` and `issueMoments` both take `since`, so "Longest in this state" follows the times that the rows show. The left list decides its standing with `listRowStanding` for the row and for its order.
 
+### Work: one selection, two layouts (PAN-8035)
+
+Board (`/work/board`) and List (`/work/list`) are two layouts of one page. `WorkIssues` (`components/work/WorkIssues.tsx`) stays mounted while the layout changes. It calls `selectWorkIssues` (`lib/work/workIssues.ts`) once and hands the groups to `KanbanBoard` or `PipelineView`, which pick no issue themselves. So a filter shows the same issues in both, and a new filter goes into `selectWorkIssues`, never into a layout.
+
+**The group of an issue.** The derived state decides, like the word on each row. The tracker decides only where Overdeck knows nothing of the issue. The first line that fits wins:
+
+| Fact | Group |
+| --- | --- |
+| canceled in the tracker | none; only **Canceled** shows it |
+| membership `post_merge_limbo`; derived `merged` or `closed` | Done |
+| derived `ready`, `in-review`, `changes-requested` | Review and merge |
+| derived `working`, and the only live agents of the issue have the role `plan` | Planned |
+| derived `working` | Building |
+| derived `planned` | Planned |
+| derived `parked` | Not started |
+| derived `backlog` or none, and tracker done or the label `merged` | Done |
+| derived `backlog` or none, tracker in review / in progress | Review and merge / Building |
+| derived `backlog` or none, `hasPlan` | Planned |
+| everything else | Not started |
+
+An issue with the label `closed-out` shows only with **Include closed-out**. Done shows 12 issues and **Show all**; merged issues that still wait for their close-out come first and are never cut off. The Board has the groups in the order of the work; the List starts with Building and Review and merge (`listOrder`). The phone keeps `groupPipelineIssues`.
+
+**The address has every filter** (`lib/work/workFilters.ts`), so a change of the layout, a reload and Back keep them. An unknown value counts as absent, so it never hides work.
+
+| Parameter | Values | Control |
+| --- | --- | --- |
+| `show` | none, `flywheel`, `canceled` | **Show**: Current, Flywheel, Canceled |
+| `phase` | `not-started`, `planned`, `building`, `review`, `done` | the group buttons with their counts |
+| `blocked`, `noPr`, `ready` | `1` | **Blocked**, **Not ready to merge**, **Ready to start** |
+| `closedOut` | `1` | **Include closed-out** |
+| `done` | `all` | **Show all** under Done |
+| `sort` | `state`, `open`, `newest` | **Sort** |
+| `group` | `project`, `label` | **Group**, in the List only: it changes the order of the rows, never which issues show |
+
+Old values of `phase` still work: `ship` gives `review`, `work` gives `building`, `plan` gives `planned`, `ready` gives `not-started` with `ready`. The next change of a filter writes the new form.
+
+**Canceled** asks the server (`GET /api/issues?cycle=canceled&includeCompleted=true`), because the store has no canceled issues. **Flywheel** shows the seven steps of `GET /api/flywheel/status` (`components/work/FlywheelSteps.tsx`), not issues of the store: a card can name an issue that the store does not have, and Deploy and Done today are merges. Only project and search apply to it; the other controls are hidden and keep their values. The status covers one project, so a filter for another project says so and shows no card. Every read of the page that failed is asked again after 30 seconds (`lib/readAgain.ts`), never because a layout mounts.
+
+Tests: `lib/work/workIssues.test.ts` (a case for each line of the table), `components/work/WorkIssues.test.tsx` (the same issues in both layouts for each filter) and the browser check `tests/pan-8035-work-layouts.spec.ts`.
+
 ### What a session row says
 
 An agent's row under an issue has two lines: the name, marks and cost, then what the session does now, when it was last heard and its model. The words come from one function, `sessionActivityWords` (`lib/sessionActivityWords.ts`, PAN-7454). `AgentStepRow` (left column and cockpit) and `IssueSessionList` (the Conversation tab) both call it, so they always agree. The first match wins:

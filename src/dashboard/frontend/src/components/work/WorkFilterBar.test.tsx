@@ -52,6 +52,21 @@ describe('the filter bar of Work (PAN-8035)', () => {
     expect(search()).toBe('?project=a&q=fix');
   });
 
+  it('has the filters behind "Filters" on a narrow page, and always on a wide one', () => {
+    show('/work/list');
+    const toggle = screen.getByRole('button', { name: 'Filters' });
+    const more = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(toggle).toHaveClass('@[700px]:hidden');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveClass('hidden', '@[700px]:contents');
+    expect(more).toContainElement(screen.getByTestId('work-phase-review'));
+    expect(more).toContainElement(screen.getByRole('combobox', { name: 'Group issues' }));
+    expect(more).not.toContainElement(screen.getByTestId('work-show-flywheel'));
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(more).not.toHaveClass('hidden');
+  });
+
   it('shows an old address of the List as its new filters', () => {
     show('/work/list?phase=ready');
     expect(pressed()).toEqual(['Current', 'Not started 5', 'Ready to start']);
