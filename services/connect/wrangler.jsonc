@@ -17,7 +17,9 @@
   "ratelimits": [
     { "name": "INBOX_LIMIT", "namespace_id": "1101", "simple": { "limit": 120, "period": 60 } },
     { "name": "CONNECT_LIMIT", "namespace_id": "1102", "simple": { "limit": 30, "period": 60 } },
-    { "name": "INTEGRATION_LIMIT", "namespace_id": "1103", "simple": { "limit": 120, "period": 60 } }
+    { "name": "INTEGRATION_LIMIT", "namespace_id": "1103", "simple": { "limit": 120, "period": 60 } },
+    // PAN-8155: directory messages per device.
+    { "name": "FRAME_LIMIT", "namespace_id": "1104", "simple": { "limit": 1500, "period": 60 } }
   ],
   // ACCOUNT_BASE_URL (PAN-6957): where install links pass the owner check (GET /auth/connect-install).
   "vars": { "PUBLIC_BASE_URL": "https://connect.overdeck.ai", "STUN_URLS": "stun:stun.cloudflare.com:3478", "ACCOUNT_BASE_URL": "https://account.overdeck.ai" }
