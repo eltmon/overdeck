@@ -65,7 +65,7 @@ const execFileAsync = promisify(execFile);
  */
 export type ProjectRegistrationExtras = Pick<
   ProjectConfig,
-  'tracker' | 'github_repo' | 'gitlab_repo' | 'issue_prefix' | 'workspace' | 'pan_records' | 'jira' | 'push_policy'
+  'tracker' | 'github_repo' | 'issues_repo' | 'gitlab_repo' | 'issue_prefix' | 'workspace' | 'pan_records' | 'jira' | 'push_policy'
 >;
 
 /** A Jira project keeps its detected code repo and adds its tracker and site (PAN-5152, D-18). */

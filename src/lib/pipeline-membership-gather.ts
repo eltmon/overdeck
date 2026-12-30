@@ -38,6 +38,7 @@ import { overdeckClosedOut } from './lifecycle/ticket-close-out.js';
 import { issueHasPrefix } from './issue-id-pattern.js';
 import { listRallyIssues, readRallyIssue, readUnlistedIssues, type ProjectTrackerIssueRow } from './pipeline-membership-rally.js';
 import { getProjectSync, type ProjectConfig } from './projects.js';
+import { requireProjectRepositories, ticketsRepositoryOf } from './projects/issues-repo.js';
 import { projectStaysLocal } from './projects/stays-local.js';
 import { homeOfSharedTicket, membershipIssuePrefixes, tryResolveProjectTrackerType } from './project-tracker-type.js';
 import { getRepoForge, inferProjectForge } from './project-repos.js';
@@ -364,8 +365,7 @@ function listTeamIssues(project: ProjectConfig, trackerType: TrackerType, team: 
       ? trackerConfig.token_env
       : undefined,
     team,
-    owner: project.github_repo?.split('/')[0],
-    repo: project.github_repo?.split('/')[1],
+    ...ticketsRepositoryOf(project),
     projectId: project.gitlab_repo,
   });
   return Effect.runPromise(tracker.listIssues({ team, includeClosed: true }));
@@ -720,12 +720,8 @@ async function gatherProjectLensSignalsMetered(
 
   const issuePrefixes = requireIssuePrefixes(project);
 
-  const githubRepository = project.github_repo?.split('/');
-  const owner = githubRepository?.[0];
-  const repo = githubRepository?.[1];
-  if (project.github_repo && (!owner || !repo)) {
-    throw new Error(`Invalid github_repo for ${project.name}: ${project.github_repo}`);
-  }
+  // PAN-8020: both can have an issue 12 or a branch feature/<id>. Issues come from `tickets` only, the rest from `code`.
+  const { code, tickets } = requireProjectRepositories(project);
 
   const repositories = projectRepositories(project);
   // PAN-8021: a project that stays on this computer has tickets, and no pull requests to ask for.
@@ -743,16 +739,16 @@ async function gatherProjectLensSignalsMetered(
     usesGitHubIssueTracker
       ? Promise.resolve([])
       : withUnavailableReason('forge_unavailable', () => deps.listTrackerIssues(project), trackerContext),
-    usesGitHubIssueTracker && owner && repo
-      ? withUnavailableReason('forge_unavailable', () => deps.listOpenIssues(owner, repo), trackerContext)
+    usesGitHubIssueTracker && tickets
+      ? withUnavailableReason('forge_unavailable', () => deps.listOpenIssues(tickets.owner, tickets.repo), trackerContext)
       : Promise.resolve([]),
-    usesGitHubIssueTracker && owner && repo
-      ? withUnavailableReason('forge_unavailable', () => deps.listPhaseLabeledIssues(owner, repo), trackerContext)
+    usesGitHubIssueTracker && tickets
+      ? withUnavailableReason('forge_unavailable', () => deps.listPhaseLabeledIssues(tickets.owner, tickets.repo), trackerContext)
       : Promise.resolve([]),
-    owner && repo && hasPullRequests
-      ? withUnavailableReason('forge_unavailable', () => deps.listOpenPullRequests(owner, repo))
+    code && hasPullRequests
+      ? withUnavailableReason('forge_unavailable', () => deps.listOpenPullRequests(code.owner, code.repo))
       : Promise.resolve([]),
-    !(owner && repo) && gitlabRepos.length > 0
+    !code && gitlabRepos.length > 0
       ? withUnavailableReason('forge_unavailable', () =>
           Promise.all(gitlabRepos.map((r) => deps.listOpenMergeRequests(r.path))))
       : Promise.resolve([]),
@@ -840,7 +836,7 @@ async function gatherProjectLensSignalsMetered(
     if (home !== undefined && (home === null || getProjectSync(home.projectKey)?.path !== project.path)) candidates.delete(id);
   }
 
-  if (usesGitHubIssueTracker && owner && repo) {
+  if (usesGitHubIssueTracker && tickets) {
     const unknownIssueIds = [...candidates].filter((id) => !knownStateByIssue.has(id));
     const issueStateCandidates = unknownIssueIds.filter((id) =>
       openPrIssues.has(id) || branchIssues.has(id));
@@ -854,7 +850,7 @@ async function gatherProjectLensSignalsMetered(
     const issueStates = issueStateCandidates.length > 0
       ? await withUnavailableReason(
           'forge_unavailable',
-          () => listIssueStatesCached(owner, repo, issueStateCandidates.map(issueNumber), deps.listIssueStates, undefined,
+          () => listIssueStatesCached(tickets.owner, tickets.repo, issueStateCandidates.map(issueNumber), deps.listIssueStates, undefined,
             { numbers: openIssues.map((issue) => issue.number), restsOnProven: deps.isOpenListComplete?.(openIssues) ?? false }),
           trackerContext,
         )
@@ -896,12 +892,12 @@ async function gatherProjectLensSignalsMetered(
     `strike/${id.toLowerCase()}`,
   ])];
 
-  if (owner && repo && hasPullRequests) {
+  if (code && hasPullRequests) {
     // PAN-5263: GitHub is asked per head, and most open issues are backlog that
     // was never started. Ask only about an issue with evidence of work: a branch
     // or open PR (a workspace always has its branch), a spec, or a label the
     // pipeline reads. A head already seen merged is not asked about again.
-    const mergedHeads = mergedHeadsSeenIn(owner, repo);
+    const mergedHeads = mergedHeadsSeenIn(code.owner, code.repo);
     const isMerged = (id: string) => possibleHeads(id).some((head) => mergedHeads.has(head));
     const hasWorkEvidence = (id: string) => {
       const labels = labelsByIssue.get(id) ?? [];
@@ -911,7 +907,7 @@ async function gatherProjectLensSignalsMetered(
     const headsToAsk = openCandidates.filter((id) => hasWorkEvidence(id) && !isMerged(id)).flatMap(possibleHeads);
     const newlyMerged = await withUnavailableReason(
       'forge_unavailable',
-      () => deps.listMergedPullRequestHeads(owner, repo, headsToAsk),
+      () => deps.listMergedPullRequestHeads(code.owner, code.repo, headsToAsk),
     );
     for (const head of newlyMerged) mergedHeads.add(head);
     for (const id of openCandidates) if (isMerged(id)) mergedPrIssues.add(id);

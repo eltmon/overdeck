@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   envContent: '' as string,
   unreadable: false,
-  projects: {} as Record<string, { github_repo?: string; issue_prefix?: string; linear_team?: string }>,
+  projects: {} as Record<string, { github_repo?: string; issues_repo?: string; issue_prefix?: string; linear_team?: string }>,
 }));
 
 vi.mock('fs', async (importOriginal) => {
@@ -54,6 +54,15 @@ describe('parseGitHubRepos (PAN-2449)', () => {
     const repos = parseGitHubRepos().filter(r => r.prefix === 'LEX');
     expect(repos).toHaveLength(1);
     expect(repos[0]!.owner).toBe('someone');
+  });
+
+  it('issues_repo wins over the env entry of its prefix, and leaves the others (PAN-8020)', () => {
+    mocks.envContent = 'GITHUB_REPOS=o/code:LEX,eltmon/overdeck:PAN';
+    mocks.projects = { lexerra: { github_repo: 'o/code', issues_repo: 'o/tickets', issue_prefix: 'LEX' } };
+    expect(parseGitHubRepos()).toEqual([
+      { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' },
+      { owner: 'o', repo: 'tickets', prefix: 'LEX' },
+    ]);
   });
 
   it('takes GITHUB_REPOS from the environment when the file exists but cannot be read (PAN-7023)', () => {
