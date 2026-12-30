@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8130",
   "created": "2026-12-30T16:46:17.264Z",
-  "updated": "2026-12-30T17:06:55.000Z",
+  "updated": "2026-12-30T17:12:44.330Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,30 @@
       "doneAt": "2026-12-30T17:06:53.854Z"
     },
     "session-hooks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8130",
-      "claimedAt": "2026-12-30T17:06:55.000Z"
+      "claimedAt": "2026-12-30T17:06:55.000Z",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
     }
   }
 }
