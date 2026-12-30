@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8221",
   "created": "2026-12-30T23:55:16.432Z",
-  "updated": "2026-12-30T23:55:16.432Z",
+  "updated": "2026-12-30T23:58:59.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "keep-line-breaks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8221",
-      "claimedAt": "2026-12-30T23:55:16.432Z"
+      "claimedAt": "2026-12-30T23:55:16.432Z",
+      "doneAt": "2026-12-30T23:58:59.799Z"
+    },
+    "keep-line-breaks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:58:59.799Z"
+    },
+    "keep-line-breaks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:58:59.799Z"
+    },
+    "keep-line-breaks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:58:59.799Z"
+    },
+    "keep-line-breaks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:58:59.799Z"
+    },
+    "keep-line-breaks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:58:59.799Z"
     }
   }
 }
