@@ -46,7 +46,6 @@ import {
   getEpicRouteFromPath,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
-  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -314,7 +313,7 @@ function DesktopApp() {
     }
   }, [activeTab]);
 
-  // PAN-8027: the address of an issue opens the full page (`issueRouteSurface`), once its project is known.
+  // PAN-8027, PAN-8033: the address of an issue opens the full page in every mode, once its project is known.
   const [issueAddress, setIssueAddress] = useState<string | null>(null);
   const forgetIssueAddress = useCallback(() => setIssueAddress(null), []);
   // PAN-1234: the last surface under the drawer of an issue without a project. The URL stays as it is.
@@ -332,13 +331,9 @@ function DesktopApp() {
     if (!issueId) return;
     // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
     const drawerIsOpen = new URLSearchParams(window.location.search).has('issue');
-    const simple = useUiMode.getState().mode === 'simple';
-    if (drawerIsOpen ? simple : issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
-      if (activeTab !== 'home') setActiveTabState('home');
-      useUiMode.getState().openSimpleIssue(issueId);
-    } else if (drawerIsOpen) showLastSurface();
+    if (drawerIsOpen) showLastSurface();
     else setIssueAddress(issueId);
-  }, [activeTab, showLastSurface]);
+  }, [showLastSurface]);
 
   // PAN-1234: handle direct navigation to /issues/:id on initial load and on
   // browser back/forward.
@@ -449,7 +444,6 @@ function DesktopApp() {
       useDashboardStore.getState().syncDrawerFromUrl();
       // This runs after syncDrawerFromUrl, so the address of an issue wins over it.
       applyIssueRoute();
-      if (!getIssueIdFromPath()) useUiMode.getState().closeSimpleIssue(); // PAN-7978: Back from the simple issue page
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
