@@ -28,7 +28,7 @@ This skill guides you through installing all prerequisites for Overdeck, includi
 Overdeck requires:
 - **Node.js** v18+ (for CLI and dashboard)
 - **Docker** and Docker Compose (for workspaces)
-- **Herdr** (default terminal backend for agent panes; auto-installed by `pan install` from https://herdr.dev/install.sh into `~/.local/bin`)
+- **Herdr** (default terminal backend for agent panes; installed by the dashboard at its first start, or by `pan install`, into `~/.local/bin`)
 - **tmux** (legacy agent sessions and the opt-in `terminal.backend: tmux`)
 - **Git** (for version control and workspace management)
 - **Linear API key** (optional, for Linear integration)
@@ -88,7 +88,7 @@ Options:
 Herdr setup is also skipped under `CI`, under Vitest, and when the terminal
 backend is explicitly tmux (`terminal.backend: tmux` in
 `~/.overdeck/config.yaml` or `OVERDECK_TERMINAL_BACKEND=tmux`). Without Herdr
-on a Herdr host, agent launches fail with an error naming `pan install` —
+on a Herdr host, agent launches fail and the CLI names `pan install` —
 there is no silent tmux fallback.
 
 #### Manual Installation

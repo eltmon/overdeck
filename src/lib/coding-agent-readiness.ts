@@ -106,7 +106,7 @@ async function piSignIn(ctx: SignInContext): Promise<SignInResult | null> {
   const provider = ctx.defaultProvider;
   if (provider === 'openai') {
     const ok = (await ctx.deps.piCodexAuth()).status === 'ok';
-    return { ok, detail: ok ? 'Signed in to OpenAI' : 'Not signed in to OpenAI', commands: ['pan pi-auth login'], hint: null };
+    return { ok, detail: ok ? 'Signed in to OpenAI' : 'Not signed in to OpenAI', commands: ['pi auth login openai-codex'], hint: null };
   }
   if (provider === 'ollama') {
     return { ok: true, detail: 'Local Ollama model, no sign-in needed', commands: [], hint: null };

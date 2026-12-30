@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { CopyableCommand } from './SetupChecklistBanner';
 
 /**
  * ClaudeCodeUpgradeBanner (PAN-4359) — shown when the launch binary is older
@@ -69,6 +68,30 @@ export function claudeCodeBannerMessage(status: ClaudeCodeStatus): string | null
   const message = `Claude Code ${status.version} is older than ${top.displayName} needs (${top.minVersion}).`;
   const extra = unmet.length - 1;
   return extra > 0 ? `${message} and ${extra} more model(s)` : message;
+}
+
+function CopyableCommand({ command }: { command: string }) {
+  const copy = () => {
+    void navigator.clipboard.writeText(command).then(
+      () => toast.success('Copied'),
+      () => toast.error('Copy failed'),
+    );
+  };
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0">
+      <code className="font-mono text-xs bg-card-2 border border-border rounded-sm px-1.5 py-0.5 truncate">
+        {command}
+      </code>
+      <button
+        onClick={copy}
+        className="p-1 rounded-sm text-muted-foreground hover:text-foreground hover:bg-card-2 shrink-0"
+        aria-label={`Copy install command for ${command}`}
+        title="Copy"
+      >
+        <Copy className="w-3.5 h-3.5" />
+      </button>
+    </span>
+  );
 }
 
 export function ClaudeCodeUpgradeBanner() {

@@ -2,7 +2,7 @@
  * PAN-6202 fixtures: `codingAgents` reports for the PRD §4 truth-table cases
  * A–F, plus the catalog checks for the four suggested coding agents.
  */
-import type { CodingAgentStatus, CodingAgentsReport } from '../GetSetUpCard';
+import type { CodingAgentStatus, CodingAgentsReport } from '../setUpReport';
 
 export const CODING_AGENT_INSTALL = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
