@@ -76,6 +76,11 @@ function normalizeGate(gate: unknown): PickupFacts['gate'] {
 
 export interface PickupStateHook {
   loaded: boolean; error: unknown;
+  /**
+   * The first read is over, with an answer or a failure (PAN-8089). It stays true while a failed read is tried
+   * again, when the query is pending once more and has no error.
+   */
+  answered: boolean;
   facts: PickupFacts;
   inSequence: boolean; autoPickupBacklog: boolean; activeBookMember: boolean;
   /** PAN-6395: why pickup holds the issue back, or null. */
@@ -104,7 +109,7 @@ export function pickupStateQuery(issueId: string) {
 
 export function usePickupState(issueId: string, enabled = true): PickupStateHook {
   const queryClient = useQueryClient();
-  const { data, error } = useQuery<IssueStateResponse>({ ...pickupStateQuery(issueId), enabled });
+  const { data, error, isFetched } = useQuery<IssueStateResponse>({ ...pickupStateQuery(issueId), enabled });
   const [busy, setBusy] = useState(false);
 
   async function write(body: PickupLabelBody) {
@@ -115,7 +120,7 @@ export function usePickupState(issueId: string, enabled = true): PickupStateHook
 
   const server = data?.state;
   return {
-    loaded: !!data, error,
+    loaded: !!data, error, answered: isFetched,
     facts: {
       ready: server?.ready === true,
       planned: server?.planned === true,

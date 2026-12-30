@@ -101,3 +101,35 @@ describe('usePickupState constraint (PAN-6395)', () => {
     expect(result.current.constraint).toBeNull();
   });
 });
+
+describe('usePickupState: answered (PAN-8089)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('is false until the server has answered', async () => {
+    stubFetch(issueState());
+    const { result } = renderHook(() => usePickupState('PAN-1'), { wrapper });
+    expect(result.current.answered).toBe(false);
+    await waitFor(() => expect(result.current.answered).toBe(true));
+  });
+
+  it('stays true after a failed read, also while it is tried again', async () => {
+    vi.useFakeTimers();
+    let settle: (response: Response) => void = () => {};
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      reads += 1;
+      return reads === 1 ? jsonResponse({}, 500) : new Promise<Response>((resolve) => { settle = resolve; });
+    }));
+    const { result } = renderHook(() => usePickupState('PAN-1'), { wrapper });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.answered).toBe(true);
+    expect(result.current.loaded).toBe(false);
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(reads).toBe(2);
+    // The query is pending again, without data and without an error.
+    expect(result.current.answered).toBe(true);
+    await act(async () => { settle(jsonResponse(issueState())); await vi.advanceTimersByTimeAsync(0); });
+    expect(result.current.loaded).toBe(true);
+  });
+});
