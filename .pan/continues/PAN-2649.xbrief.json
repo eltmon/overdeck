@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-2649",
   "created": "2026-12-30T17:07:24.979Z",
-  "updated": "2026-12-30T17:20:04.258Z",
+  "updated": "2026-12-30T17:20:04.950Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "find-and-watch.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T17:20:04.257Z"
+    },
+    "route-hits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-2649",
+      "claimedAt": "2026-12-30T17:20:04.949Z"
     }
   }
 }
