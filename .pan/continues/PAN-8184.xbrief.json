@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8184",
+  "created": "2026-12-30T20:59:15.960Z",
+  "updated": "2026-12-30T20:59:15.960Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wake": {
+      "status": "in_progress",
+      "claimedBy": "conv-20261228-8924",
+      "claimedAt": "2026-12-30T20:59:15.959Z"
+    }
+  }
+}
