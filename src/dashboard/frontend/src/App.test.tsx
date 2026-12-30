@@ -607,7 +607,88 @@ describe('App primary routing', () => {
     expect(await screen.findByTestId('context-page')).toBeInTheDocument();
   });
 
-  it('opens the issue drawer on /issues/:id without rewriting the URL', async () => {
+  describe('the address of an issue (PAN-8027)', () => {
+    const PROJECTS = [{ key: 'od', name: 'overdeck', path: '/p', issuePrefixes: ['PAN'] }];
+    /** Answers the project list only when the returned function is called. */
+    function holdProjects() {
+      let answer = () => {};
+      const held = new Promise<void>((resolve) => { answer = resolve; });
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/registered-projects') { await held; return new Response(JSON.stringify(PROJECTS), { status: 200 }); }
+        if (url === '/api/tracker-status') return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
+        return new Response(JSON.stringify([]), { status: 200 });
+      }));
+      return () => act(async () => { answer(); await held; });
+    }
+    const address = () => window.location.pathname + window.location.search;
+    beforeEach(() => usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} }));
+
+    it('opens the project tab when the project list arrives after the first render, and adds no history entry', async () => {
+      const answer = holdProjects();
+      window.history.replaceState(null, '', '/issues/PAN-1234');
+      const push = vi.spyOn(window.history, 'pushState');
+      renderApp();
+      await act(async () => {});
+      expect(address()).toBe('/issues/PAN-1234');
+      expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
+
+      await answer();
+      await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234'));
+      expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
+      expect(readDeckHistoryEntry()).toMatchObject({ deckKey: 'overdeck' });
+      expect(push).not.toHaveBeenCalled();
+      expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
+      push.mockRestore();
+    });
+
+    it.each(['advanced', 'simple'] as const)('keeps the terminal of an agent in %s mode', async (mode) => {
+      const answer = holdProjects();
+      useUiMode.setState({ mode, simpleIssueId: null });
+      try {
+        window.history.replaceState(null, '', '/issues/PAN-1234?tab=terminal&agent=agent-pan-1234');
+        renderApp();
+        await answer();
+        await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234?tab=terminal&agent=agent-pan-1234'));
+      } finally {
+        act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
+      }
+    });
+
+    it('leaves a page alone that the person opened while the list was read', async () => {
+      const answer = holdProjects();
+      window.history.replaceState(null, '', '/issues/PAN-1234');
+      renderApp();
+      act(() => {
+        window.history.pushState(null, '', '/context');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await answer();
+      expect(await screen.findByTestId('context-page')).toBeInTheDocument();
+      expect(address()).toBe('/context');
+    });
+
+    it('with ?issue= too is a page under an open drawer: the simple page in Simple mode, else the last surface', async () => {
+      await holdProjects()();
+      window.history.replaceState(null, '', '/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
+      const first = renderApp();
+      expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
+      first.unmount();
+
+      useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+      try {
+        renderApp();
+        expect(await screen.findByTestId('simple-issue')).toHaveTextContent('PAN-999');
+      } finally {
+        act(() => { useUiMode.setState({ mode: 'advanced', simpleIssueId: null }); });
+      }
+      expect(address()).toBe('/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
+      expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
+      expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
+    });
+  });
+
+  it('opens the drawer over the last surface for an issue without a project, without rewriting the URL', async () => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 

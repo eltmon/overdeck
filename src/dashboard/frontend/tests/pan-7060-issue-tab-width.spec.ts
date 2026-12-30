@@ -117,11 +117,10 @@ test('the tabs and the pipeline steps take one line at 1656px', async ({ page })
 
 test('the issue drawer: one line at 1600px, clean sweep of the drawer at 375px', async ({ page }) => {
   await openSeededHome(page, dashboard.baseUrl, { theme: 'light', needsYou: false });
-  // A fresh isolated profile has no overdeck:last-tab footprint, so it defaults to simple mode,
-  // where /issues/:id opens the simple issue page instead of the drawer (lib/simple/uiMode.ts).
+  // A fresh isolated profile defaults to simple mode; the Board under the drawer is an Advanced page.
   await page.addInitScript(() => localStorage.setItem('overdeck:ui-mode', 'advanced'));
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.goto(`${dashboard.baseUrl}/issues/PAN-101`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${dashboard.baseUrl}/work/board?issue=PAN-101`, { waitUntil: 'domcontentloaded' });
   const drawer = page.getByTestId('issue-drawer');
   await expect(drawer).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('drawer-tabs')).toBeVisible({ timeout: 30_000 });

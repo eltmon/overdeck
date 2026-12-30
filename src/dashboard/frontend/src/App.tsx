@@ -71,6 +71,7 @@ import {
   XBriefViewerHost,
 } from './App/LazyHosts';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { IssueAddressRoute } from './App/IssueAddressRoute';
 import { CommandPaletteHost } from './components/CommandPaletteHost';
 import { discardUnclaimedEarlySearch } from './lib/earlySearch';
 import { useAppShortcuts } from './App/hooks/useAppShortcuts';
@@ -314,34 +315,34 @@ function DesktopApp() {
     }
   }, [activeTab]);
 
-  // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
-  // PAN-2908: in simple mode the same URL opens the simple issue page instead.
-  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
-  // permission row opens): that is the agent's conversation view, the drawer's
-  // Conversation | Terminal session, in either mode — the simple page has no
-  // terminal and could not answer the prompt.
+  // PAN-8027: the address of an issue opens the full page (`issueRouteSurface`), once its project is known.
+  const [issueAddress, setIssueAddress] = useState<string | null>(null);
+  const forgetIssueAddress = useCallback(() => setIssueAddress(null), []);
+  // PAN-1234: the last surface under the drawer of an issue without a project. The URL stays as it is.
+  const showLastSurface = useCallback((): Tab => {
+    // Initial load may resolve it from getTabFromPath, but popstate can arrive with any tab.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
+    if (activeTab !== targetTab) setActiveTabState(targetTab);
+    return targetTab;
+  }, [activeTab]);
+  const openIssueWithoutProject = useCallback((issueId: string) => {
+    openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
+  }, [openIssueFromRoute, showLastSurface]);
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
-      if (activeTab !== 'home') {
-        setActiveTabState('home');
-      }
+    // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
+    const drawerIsOpen = new URLSearchParams(window.location.search).has('issue');
+    const simple = useUiMode.getState().mode === 'simple';
+    if (drawerIsOpen ? simple : issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
+      if (activeTab !== 'home') setActiveTabState('home');
       useUiMode.getState().openSimpleIssue(issueId);
-      return;
-    }
-    // Ensure the parent surface is active (initial load may resolve it from
-    // getTabFromPath, but popstate can arrive with any tab).
-    // In simple mode the agent session opens over the simple home it came from.
-    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
-    if (activeTab !== targetTab) {
-      setActiveTabState(targetTab);
-    }
-    openIssueFromRoute(issueId, TAB_PATHS[targetTab], window.location.pathname);
-  }, [activeTab, openIssueFromRoute]);
+    } else if (drawerIsOpen) showLastSurface();
+    else setIssueAddress(issueId);
+  }, [activeTab, showLastSurface]);
 
   // PAN-1234: handle direct navigation to /issues/:id on initial load and on
-  // browser back/forward. Keep the URL unchanged (no ?issue= rewrite).
+  // browser back/forward.
   useEffect(() => {
     applyIssueRoute();
   }, [applyIssueRoute]);
@@ -447,8 +448,7 @@ function DesktopApp() {
       setWorkspaceRouteId(getWorkspaceRouteFromPath());
       setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
-      // PAN-1234: /issues/:id must open the drawer even though the URL carries no
-      // ?issue= query param. This runs after syncDrawerFromUrl so it wins.
+      // This runs after syncDrawerFromUrl, so the address of an issue wins over it.
       applyIssueRoute();
       if (!getIssueIdFromPath()) useUiMode.getState().closeSimpleIssue(); // PAN-7978: Back from the simple issue page
     };
@@ -587,6 +587,7 @@ function DesktopApp() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
+        {issueAddress && <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress} />}
         <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}

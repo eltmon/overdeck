@@ -1,3 +1,4 @@
+import { phoneIssueSheetPath } from '@overdeck/contracts';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
 import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
@@ -59,8 +60,8 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: /issues/:id opens the drawer on the user's last surface,
-  // defaulting to Pipeline when there is no prior tab.
+  // PAN-1234: until /issues/:id has found its project, and for an issue without one, the user's last
+  // surface shows, defaulting to Pipeline when there is no prior tab.
   if (path.startsWith('/issues/')) {
     return getLastTab() ?? 'pipeline';
   }
@@ -78,16 +79,29 @@ export function getTabFromPath(): Tab {
   return 'home';
 }
 
-/** Extract issue id from /issues/:id direct-link routes. */
 /**
- * PAN-6014 — what /issues/:id opens. Simple mode opens the simple issue page,
- * except a link to one agent's session (`?agent=`, what a Needs-you permission
- * row opens): that is the agent's conversation view, the drawer's Conversation
- * | Terminal session, in either mode — the simple page has no terminal.
+ * What a page load of /issues/:id opens (PAN-8027): the full page. A click inside the dashboard opens the drawer and
+ * never comes here. Simple mode keeps the simple issue page until PAN-8033, except for a link to one agent's session
+ * (`?agent=`, PAN-6014): the simple page has no terminal.
  */
-export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'drawer' {
-  return mode === 'simple' && !new URLSearchParams(search).has('agent') ? 'simple-page' : 'drawer';
+export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'full-page' {
+  return mode === 'simple' && !new URLSearchParams(search).has('agent') ? 'simple-page' : 'full-page';
 }
+
+/**
+ * Where a phone goes for /issues/:id, or null (PAN-8027). A phone is a coarse pointer and a short screen side under
+ * 600 px, so a tablet and a narrow window on a desktop are none.
+ */
+export function phoneIssueAddress(
+  location: { pathname: string },
+  device: { coarsePointer: boolean; screenWidth: number; screenHeight: number },
+): string | null {
+  const issueId = getIssueIdFromPath(location.pathname);
+  const phone = device.coarsePointer && Math.min(device.screenWidth, device.screenHeight) < 600;
+  return issueId && phone ? phoneIssueSheetPath(issueId) : null;
+}
+
+/** Extract issue id from /issues/:id direct-link routes. */
 
 export function getIssueIdFromPath(path = window.location.pathname): string | null {
   const match = path.match(/^\/issues\/([^/]+)$/);

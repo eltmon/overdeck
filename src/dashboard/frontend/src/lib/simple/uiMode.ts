@@ -9,7 +9,7 @@
  * load (PAN-4280).
  *
  * Simple mode reuses the SAME issue URL (/issues/:id): when mode is simple,
- * App's issue-route handler opens the simple issue page instead of the drawer.
+ * App's issue-route handler opens the simple issue page instead of the full page.
  */
 import { create } from 'zustand';
 

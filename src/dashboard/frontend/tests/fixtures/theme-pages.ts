@@ -290,7 +290,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await expect(page.locator('[data-status-bucket="working"]')).toBeVisible();
     await page.mouse.move(700, 700);
   } },
-  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/issues/${ISSUE.id}?tab=overview`, 'collapsed') },
+  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/work/board?issue=${ISSUE.id}&tab=overview`, 'collapsed') },
   { id: 'work-board', viewport: DESKTOP, open: openWorkBoard },
   // Appearance and Model Routing, the first two sections, are looked at; every section below them
   // reports logins, tools or devices of the machine. The theme specimens show other themes.
