@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8088",
   "created": "2026-12-30T13:33:50.332Z",
-  "updated": "2026-12-30T13:36:35.488Z",
+  "updated": "2026-12-30T13:36:40.014Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "own-issue-address.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T13:36:35.488Z"
+    },
+    "tracker-issue-link": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8088",
+      "claimedAt": "2026-12-30T13:36:40.014Z"
     }
   }
 }
