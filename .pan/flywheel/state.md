@@ -1531,3 +1531,12 @@ main was red ~2 h (PAN-6600 divider spec, sub-pixel flake). PAN-6150, PAN-6507, 
 - **Two approved pull requests that touch the same files:** check with `git merge-tree` before both run their tests, send the older one first and hold the other as a draft. #8052 lost an hour to two conflicts before I did that.
 - **Subtract the plan files before you question the size of a pull request.** Of 1317 added lines in #8057, 625 were `.pan/`.
 - **Planners of dependency tickets leave 5 to 11 GB of trial installs each.** Tell them to delete the copies as soon as a result is in.
+
+## 2026-12-30, night
+
+- **A comparison with the mockup in a real browser before each merge paid for itself seven times** (PAN-8025 to 8030, 8032). It found what review and tests had passed: a question that was put aside and gone, a second press that sent a message twice, about 100 requests a second while the server was away, titles that did not open although the card said "click open", and an app terminal below the screen.
+- **Why the branch's own tests missed them:** they pressed the button that works instead of the title, scrolled before they looked, and never counted requests. These sentences go into the ticket of every following part.
+- **A pull request that repairs a red main must say "Repairs main" in its text**, or the hold on merges holds the repair too (PAN-8067, PAN-8076).
+- **A new advisory turns main red without a change of ours.** The way is an exception with a proof for each advisory and an end date, not a version younger than 7 days.
+- **Large foundations wait for a release that is about to go:** Electron 45 (#8075) and Effect 4.2.2 (PAN-4551) stay drafts until 0.103.0 is out.
+- **The clean-up of settings copies visits only registered projects.** I looked for the setting names, never the values, to find the four files that were left.
