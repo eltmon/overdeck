@@ -3,7 +3,9 @@ import { useEffect } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
 import { useOpenClaim } from '../../lib/openProjects';
+import { cn } from '../../lib/utils';
 import DrawerActionBar from './DrawerActionBar';
+import { DRAWER_PANEL_CLASS, DRAWER_SCRIM_CLASS } from './drawerFrame';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
@@ -99,7 +101,7 @@ export function IssueDrawer() {
     <div
       data-component="issue-drawer"
       data-testid="issue-drawer-scrim"
-      className="fixed inset-0 z-[100] flex justify-end bg-black/20 backdrop-blur-[2px]"
+      className={DRAWER_SCRIM_CLASS}
       onClick={closeIssue}
     >
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
@@ -110,7 +112,7 @@ export function IssueDrawer() {
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
-        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
+        className={cn(DRAWER_PANEL_CLASS, 'origin-right animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
         onClick={(event) => event.stopPropagation()}
       >
         {/* PAN-7978: the key drops pending and failed actions of the issue before. */}

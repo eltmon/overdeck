@@ -20,6 +20,7 @@ import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
 import { setIssueRepositories } from './lib/issueLinks';
 import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
+import { IssueDrawerOpening } from './components/drawer/IssueDrawerOpening';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
 import { takeAddProjectReturnTo, useAddProjectDialog } from './components/project/new/addProjectDialogStore';
@@ -46,6 +47,7 @@ import {
   getConversationRouteState,
   getEpicRouteFromPath,
   getProjectCreatedNavigation,
+  getIssueAddress,
   getIssueIdFromPath,
   getLastTab,
   getSessionKeyFromSearch,
@@ -315,32 +317,28 @@ function DesktopApp() {
   }, [activeTab]);
 
   // PAN-8027, PAN-8033: the address of an issue opens the full page in every mode, once its project is known.
-  const [issueAddress, setIssueAddress] = useState<string | null>(null);
+  // PAN-8168: it is there from the first render, so that the last surface does not show meanwhile.
+  const [issueAddress, setIssueAddress] = useState(getIssueAddress);
   const forgetIssueAddress = useCallback(() => setIssueAddress(null), []);
-  // PAN-1234: the last surface under the drawer of an issue without a project. The URL stays as it is.
+  // PAN-1234: the last surface under the drawer of an issue without a project, or of one whose project list does not
+  // come. The URL stays as it is.
   const showLastSurface = useCallback((): Tab => {
     // Initial load may resolve it from getTabFromPath, but popstate can arrive with any tab.
     const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
-    if (activeTab !== targetTab) setActiveTabState(targetTab);
+    setActiveTabState(targetTab);
     return targetTab;
-  }, [activeTab]);
+  }, []);
   const openIssueWithoutProject = useCallback((issueId: string) => {
     openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
   }, [openIssueFromRoute, showLastSurface]);
-  const applyIssueRoute = useCallback(() => {
-    const issueId = getIssueIdFromPath();
-    if (!issueId) return;
-    // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
-    const drawerIsOpen = new URLSearchParams(window.location.search).has('issue');
-    if (drawerIsOpen) showLastSurface();
-    else setIssueAddress(issueId);
+  // PAN-1234: handle direct navigation to /issues/:id on initial load and on browser back/forward.
+  // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
+  const showPageUnderDrawer = useCallback(() => {
+    if (getIssueIdFromPath() && !getIssueAddress()) showLastSurface();
   }, [showLastSurface]);
-
-  // PAN-1234: handle direct navigation to /issues/:id on initial load and on
-  // browser back/forward.
   useEffect(() => {
-    applyIssueRoute();
-  }, [applyIssueRoute]);
+    showPageUnderDrawer();
+  }, [showPageUnderDrawer]);
 
   // PAN-1990: open the Workspace view for a workspace-registry row, from the
   // Sidebar's Workspaces rail or the Cmd-K switcher.
@@ -446,11 +444,12 @@ function DesktopApp() {
       setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
       // This runs after syncDrawerFromUrl, so the address of an issue wins over it.
-      applyIssueRoute();
+      setIssueAddress(getIssueAddress());
+      showPageUnderDrawer();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [applyIssueRoute, restoreDeckRoute]);
+  }, [showPageUnderDrawer, restoreDeckRoute]);
 
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
@@ -542,7 +541,6 @@ function DesktopApp() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
-        {issueAddress && <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress} />}
         <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
@@ -561,6 +559,7 @@ function DesktopApp() {
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
+          <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress}>
           <ConversationLinkOpenerProvider>
           <AppRoutes
             activeTab={activeTab}
@@ -590,6 +589,7 @@ function DesktopApp() {
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
           />
           </ConversationLinkOpenerProvider>
+          </IssueAddressRoute>
         </main>
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         </div>
@@ -601,7 +601,7 @@ function DesktopApp() {
 
       {drawerOpen && (
         <DeckNavigationProvider value={deckNavigation}>
-          <Suspense fallback={null}><IssueDrawer /></Suspense>
+          <Suspense fallback={<IssueDrawerOpening />}><IssueDrawer /></Suspense>
         </DeckNavigationProvider>
       )}
       <XBriefViewerHost />

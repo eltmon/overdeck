@@ -62,8 +62,8 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: until /issues/:id has found its project, and for an issue without one, the user's last
-  // surface shows, defaulting to Pipeline when there is no prior tab.
+  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Pipeline when there
+  // is no prior tab. While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
   if (path.startsWith('/issues/')) {
     return getLastTab() ?? 'pipeline';
   }
@@ -103,6 +103,14 @@ export function getIssueIdFromPath(path = window.location.pathname): string | nu
   } catch {
     return match[1] ?? null;
   }
+}
+
+/**
+ * The issue that the address opens (PAN-8168); null for another path, and for an address with `?issue=`, which is a page
+ * under an open drawer.
+ */
+export function getIssueAddress(): string | null {
+  return new URLSearchParams(window.location.search).has('issue') ? null : getIssueIdFromPath();
 }
 
 /**
