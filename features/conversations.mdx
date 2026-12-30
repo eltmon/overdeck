@@ -1673,18 +1673,24 @@ by hand, linked by an agent, or on the same branch). Click one to open it.
 
 ### Issue links
 
-Clicking an issue link in a conversation transcript (a GitHub issue of a
-registered project, or a Linear issue whose prefix belongs to a registered
-project) opens that issue's drawer in the dashboard instead of leaving the
-page. The drawer still opens old closed issues the dashboard no longer lists,
+An issue number of a registered project in a conversation, such as `PAN-123`,
+is a link, also when it stands alone in inline code. A click opens that issue's
+drawer over the conversation. `#123`, a number with an unknown prefix, and
+anything in a code block stay plain text.
+
+A link to an issue on its tracker (a GitHub issue of a registered project, or a
+Linear issue whose prefix belongs to a registered project) opens the drawer
+too, instead of leaving the page. The line with the issue at the top of the
+side panel's **Live** tab does the same. The drawer still opens old closed issues the dashboard no longer lists,
 loading them on open. If the dashboard cannot load an issue, the drawer still
 shows the Issue button that opens the link's tracker page. Ctrl/Cmd-click,
 middle-click or the browser's right-click menu still open
-the tracker in a new tab. Links to issues Overdeck doesn't track stay plain
+the tracker, or for a number the issue's address, in a new tab. Links to issues Overdeck doesn't track stay plain
 links. This only applies to the main dashboard layout, which is the only place
 that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
-opens the tracker in a new tab.
+opens the tracker in a new tab, and an issue number opens the issue's address
+in a new tab.
 
 ### Linking a conversation to a ticket
 
