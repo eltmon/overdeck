@@ -195,7 +195,7 @@ describe('ShellApp machine view', () => {
     act(() => { useConnectionState.setState({ hasSnapshot: true }); });
     render(<ShellApp navigate={() => undefined} />);
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it or use the relay plan.Messages you sent may still arrive. They update when the connection is back.');
+    expect(alert.textContent).toBe('No direct path to desk. Install Tailscale on it and on this phone.Messages you sent may still arrive. They update when the connection is back.');
     expect(alert.className).not.toContain('fixed');
     expect(screen.getByText('machine view')).toBeTruthy();
   });

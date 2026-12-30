@@ -134,7 +134,10 @@ export function AccountCard() {
               {account.tokenRejected && (
                 <p className="text-xs text-muted-foreground">overdeck.ai rejected this machine&apos;s sign-in.</p>
               )}
-              <p className="text-xs text-muted-foreground">Paid plans are invite-only for now.</p>
+              {account.plan === 'free' && (
+                <p className="text-xs text-muted-foreground">The free account includes 3 machines. It has no relay and no webhook inbox.</p>
+              )}
+              <p className="text-xs text-muted-foreground">Paid plans are not available yet.</p>
               {account.manageUrl && (
                 <a
                   data-testid="account-manage"
