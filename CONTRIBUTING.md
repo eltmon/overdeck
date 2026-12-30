@@ -27,7 +27,7 @@ Overdeck is a multi-agent orchestration platform for AI coding assistants. This 
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Node.js | 22 LTS | via nvm — `nvm use 22` |
+| Node.js | 22.18 or newer | via nvm — `nvm use 22`; the build needs 22.18 |
 | Bun | latest | build tooling only |
 | Git | 2.x+ | worktree support required |
 | tmux | 3.x+ | agent sessions |

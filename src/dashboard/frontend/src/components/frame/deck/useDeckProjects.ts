@@ -168,7 +168,7 @@ export function useDeckProjects({ poll = true }: { poll?: boolean } = {}): DeckP
     });
     previousMergeRef.current = next;
     return result;
-  }, [projects, sessionTreeMap]);
+  }, [previousMergeRef, projects, sessionTreeMap]);
 
   return { projects, projectsWithSessions, sessionTreeMap, isLoading, isFetched, sessionTreesLoaded };
 }

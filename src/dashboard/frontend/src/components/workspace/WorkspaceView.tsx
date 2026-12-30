@@ -169,6 +169,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
     return agents.find((a) => a.issueId?.toLowerCase() === key) ?? null;
   }, [agents, workspace]);
 
+  const workspaceLoaded = workspace !== undefined;
   const layoutStorage = useMemo<LayoutStorage>(() => {
     let cached: string | null = workspace?.layoutConfig ?? null;
     return {
@@ -189,7 +190,7 @@ export function WorkspaceView({ workspaceId, onBack }: WorkspaceViewProps) {
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- layoutConfig read only once on first successful workspace fetch, not on every change
-  }, [workspaceId, workspace !== undefined]);
+  }, [workspaceId, workspaceLoaded]);
 
   const { defaultLayout, onLayoutChanged } = useDefaultLayout({ id: `workspace-${workspaceId}`, storage: layoutStorage });
 

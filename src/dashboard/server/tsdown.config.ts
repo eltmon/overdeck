@@ -155,6 +155,8 @@ export default defineConfig(async () => {
     },
     clean: false,
     sourcemap: true,
+    // A new name for new content, never for the same module list: a running process must not load half of a newer build.
+    hash: 'content',
     outExtensions: () => ({ js: '.js' }),
     alias: {
       '@overdeck/contracts': resolve(import.meta.dirname, '../../../packages/contracts/src/index.ts'),
