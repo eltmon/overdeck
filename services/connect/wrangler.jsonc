@@ -43,7 +43,8 @@
       "ratelimits": [
         { "name": "INBOX_LIMIT", "namespace_id": "2101", "simple": { "limit": 120, "period": 60 } },
         { "name": "CONNECT_LIMIT", "namespace_id": "2102", "simple": { "limit": 30, "period": 60 } },
-        { "name": "INTEGRATION_LIMIT", "namespace_id": "2103", "simple": { "limit": 120, "period": 60 } }
+        { "name": "INTEGRATION_LIMIT", "namespace_id": "2103", "simple": { "limit": 120, "period": 60 } },
+        { "name": "FRAME_LIMIT", "namespace_id": "2104", "simple": { "limit": 1500, "period": 60 } }
       ],
       "vars": {
         "PUBLIC_BASE_URL": "https://connect-test.overdeck.ai",
