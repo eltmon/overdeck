@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8090",
   "created": "2026-12-30T19:07:16.307Z",
-  "updated": "2026-12-30T19:57:23.637Z",
+  "updated": "2026-12-30T19:57:24.206Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "short-reviews.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T19:57:23.636Z"
+    },
+    "private-tickets-open": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8090",
+      "claimedAt": "2026-12-30T19:57:24.205Z"
     }
   }
 }
