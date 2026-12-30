@@ -150,7 +150,7 @@ describe('hook sync reports what it actually changed (PAN-3327)', () => {
 
 describe('hook bundles come from the build, never from sync sources (PAN-6079)', () => {
   const builtDir = () => join(dirs.base, 'built-hooks');
-  const BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+  const BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js', 'statusline.cjs'];
 
   beforeAll(() => {
     dirs.base = dirs.base || mkdtempSync(join(tmpdir(), 'pan-hook-bundles-'));
@@ -181,7 +181,7 @@ describe('hook bundles come from the build, never from sync sources (PAN-6079)',
     expect(result.synced).toContain('record-cost-event.js');
     expect(result.bundlesDir).toBe(builtDir());
     expect(readFileSync(join(dirs.overdeck, 'bin', 'record-cost-event.js'), 'utf-8')).toBe('// built\n');
-    expect(result.missingBundles.sort()).toEqual(['gh-issue-trailer-hook.js', 'semgrep-edit-hook.js']);
+    expect(result.missingBundles.sort()).toEqual(['gh-issue-trailer-hook.js', 'semgrep-edit-hook.js', 'statusline.cjs']);
   });
 
   it('ignores a .js file placed only in sync sources', async () => {

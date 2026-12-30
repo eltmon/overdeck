@@ -75,6 +75,8 @@ export function renderIsolationClaudeSettings(
   policy: IsolationPolicy,
   guardHookPath: string,
   policyFile: string,
+  /** The Node that runs the guard; the agent must not be able to write it. */
+  guardNode: string,
   /** What Overdeck itself keeps in project settings, which an isolated launch does not load. */
   overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
 ): Record<string, unknown> {
@@ -107,7 +109,13 @@ export function renderIsolationClaudeSettings(
         ...(overdeck.hooks.PreToolUse ?? []),
         {
           matcher: 'Edit|Write|MultiEdit|NotebookEdit',
-          hooks: [{ type: 'command', command: `${ISOLATION_POLICY_ENV}=${shellQuote(policyFile)} ${shellQuote(guardHookPath)}` }],
+          // The guard fails closed (PAN-8130): only exit code 2 blocks an edit in every version of Claude
+          // Code, and `onFailure` says the same since 2.1.295.
+          hooks: [{
+            type: 'command',
+            command: `${ISOLATION_POLICY_ENV}=${shellQuote(policyFile)} ${shellQuote(guardNode)} ${shellQuote(guardHookPath)} || exit 2`,
+            onFailure: 'block',
+          }],
         },
       ],
     },
@@ -169,6 +177,7 @@ function renderSandboxGitConfig(): string {
 export async function writeIsolationFiles(
   owner: { kind: AgentIsolationOwnerKind; id: string },
   policy: IsolationPolicy,
+  guardNode: string,
   bashEnv: Record<string, string> = {},
   overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
   /** Set in sandboxed Bash only where the variable is not set already (`overdeckEnvSettings`). */
@@ -182,7 +191,7 @@ export async function writeIsolationFiles(
   const policyFile = join(dir, 'policy.json');
   const settingsFile = join(dir, 'claude-settings.json');
   await writeAtomic(policyFile, serializePolicy(policy));
-  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, overdeck);
+  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, guardNode, overdeck);
   await writeAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
   const bashEnvFile = join(dir, 'bash-env.sh');
   await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv, bashEnvDefaults));

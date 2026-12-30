@@ -38,7 +38,7 @@ process.env.OVERDECK_TEST_ASSUME_HOST_TOOLS = '1';
 // socat). Tests that launch an agent see both present and nothing prepended to PATH; tests of the
 // lookup itself clear this with `setSandboxFinderForTests(null)`. A global, so no child inherits it.
 (globalThis as Record<symbol, unknown>)[Symbol.for('overdeck.agentIsolation.sandboxFinderForTests')] =
-  async () => ({ managedSocatDir: null, linked: {}, missing: [], notes: [] });
+  async () => ({ managedSocatDir: null, linked: {}, missing: [], notes: [], guardNode: { path: process.execPath } });
 
 // PAN-5697: the dashboard's managed-Traefik identity reads the Docker daemon.
 // Test workers never do; suites that need an identity pin one with

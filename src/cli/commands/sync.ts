@@ -599,7 +599,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   } else if (statuslineResult.synced.length > 0) {
     statuslineSpinner.succeed(`Synced statusline to ${statuslineResult.synced.join(', ')}`);
   } else {
-    statuslineSpinner.info('No statusline script found (scripts/statusline.sh)');
+    statuslineSpinner.info('Status line is not built (dist/hooks/statusline.cjs); left as it is');
   }
 
   // Check and install mkcert if missing

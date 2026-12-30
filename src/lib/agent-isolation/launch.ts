@@ -31,7 +31,7 @@ import { overdeckClaudeSettings } from './overdeck-settings.js';
 import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
 import { writeProjectInstructions } from './project-instructions.js';
-import { claudeSandboxUnavailableMessage, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
+import { claudeSandboxUnavailableMessage, ISOLATION_ESCAPE_HATCH, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
 
 /**
  * The launch an isolation is prepared for: the fields of `OverdeckMcpLaunchOwner` it reads.
@@ -57,6 +57,8 @@ export interface CheckedIsolatedLaunch {
   id: string;
   isClaudeCode: boolean;
   policy: IsolationPolicy;
+  /** The Node that runs the write guard; empty for a harness without it. */
+  guardNode: string;
   pathPrepend: string[];
   pathFilterRoots: string[];
   /** PAN-6162: carried through to `ensureSandboxMountPointExclude`, so an injected test platform governs it too. */
@@ -81,26 +83,29 @@ export async function checkIsolatedLaunch(
   await assertSharedGitDirsSafe(owner.cwd);
   const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
   const policy = buildIsolationPolicy(input);
-  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, pathPrepend: [], pathFilterRoots: [], platform };
+  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, guardNode: '', pathPrepend: [], pathFilterRoots: [], platform };
 
   // The sandbox binaries, and the directories that put them first on PATH, come only from where
   // the agent cannot write; any failure here refuses the launch before a token exists.
   const binaries = await sandboxFinder()({ install: true, writableRoots: policy.allowWrite }, deps);
   if (binaries.missing.length > 0) throw new Error(claudeSandboxUnavailableMessage(binaries));
   const pathPrepend = await sandboxPathEntries(binaries, join(isolationOwnerDir(owner.agentKind, id), 'sandbox-bin'), policy.allowWrite);
-  return { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform };
+  if ('refused' in binaries.guardNode) {
+    throw new Error(`agent isolation: no usable Node.js for the write guard (${binaries.guardNode.refused}); launch refused, ${ISOLATION_ESCAPE_HATCH}`);
+  }
+  return { owner, id, isClaudeCode, policy, guardNode: binaries.guardNode.path, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform };
 }
 
 /** Mint the isolation token and write the settings for a launch `checkIsolatedLaunch` accepted. */
 export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Promise<{ isolation: LaunchIsolation }> {
-  const { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots, platform } = checked;
+  const { owner, id, isClaudeCode, policy, guardNode, pathPrepend, pathFilterRoots, platform } = checked;
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
   // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
   // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
   const written = isClaudeCode
-    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
+    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, guardNode, {
       ...workspaceEnvForLaunch(owner.cwd),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())

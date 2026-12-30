@@ -28,11 +28,12 @@ export default defineConfig([
     format: 'esm',
     outExtensions: () => ({ js: '.js' }),
   },
-  {
-    // PAN-8130: the hook program starts twice for every tool call, and an ES module starts 3 to 6 ms later.
+  // PAN-8130: the hook program starts twice for every tool call and the status line with every update,
+  // and an ES module starts 3 to 6 ms later. One build each: entries of one build share code in a third file.
+  ...['overdeck-hook.ts', 'statusline.ts'].map((entry): UserConfig => ({
     ...shared,
-    entry: ['overdeck-hook.ts'],
+    entry: [entry],
     format: 'cjs',
     outExtensions: () => ({ js: '.cjs' }),
-  },
+  })),
 ]);

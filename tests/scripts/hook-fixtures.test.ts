@@ -1,6 +1,6 @@
 /**
- * PAN-8130: the built hook program answers each recorded input of tests/fixtures/hooks as the bash
- * hooks did. The Windows job runs the same fixtures with scripts/run-hook-fixtures.mjs.
+ * PAN-8130: the hook programs answer each recorded input of tests/fixtures/hooks as the bash hooks
+ * did. The Windows job runs the same fixtures with scripts/run-hook-fixtures.mjs.
  */
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
@@ -23,17 +23,17 @@ afterAll(() => {
   rmSync(build, { recursive: true, force: true })
 })
 
-describe('the built hook program', () => {
+describe('the hook programs', () => {
   it('keeps the limits of its size and its imports', () => {
     expect(checkBuiltBundles(build)).toEqual([])
   })
 
   it('has a recorded input for each event', () => {
-    expect([...new Set(readHookFixtures().map(({ fixture }) => fixture.event))].sort()).toEqual([...HOOK_EVENTS].sort())
+    expect([...new Set(readHookFixtures().flatMap(({ fixture }) => fixture.event ?? []))].sort()).toEqual([...HOOK_EVENTS].sort())
   })
 
   it.each(readHookFixtures().map(({ name, fixture }) => [name, fixture] as const))('%s', async (_name, fixture) => {
-    expect(await runHookFixture(fixture, join(build, 'overdeck-hook.cjs'))).toEqual([])
+    expect(await runHookFixture(fixture, build)).toEqual([])
   }, 30_000)
 
   it('ends while the cost run after it still waits, because that run holds none of its outputs', async () => {
@@ -57,7 +57,7 @@ describe('the built hook program', () => {
 
   it('names what differs', async () => {
     const fixture = { event: 'PreToolUse', stdin: {}, expect: { exit: 1, stdout: 'x', requests: [{ path: '/', auth: '', body: {} }], files: { a: '1' } } }
-    expect(await runHookFixture(fixture, join(build, 'overdeck-hook.cjs'))).toEqual([
+    expect(await runHookFixture(fixture, build)).toEqual([
       'exit code: expected 1, got 0',
       'stdout: expected "x", got ""',
       expect.stringContaining('requests: expected'),

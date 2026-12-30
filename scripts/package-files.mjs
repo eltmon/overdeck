@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const HOOK_BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'].map((name) => `dist/hooks/${name}`);
+export const HOOK_BUNDLES = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js', 'statusline.cjs'].map((name) => `dist/hooks/${name}`);
 
 export const REQUIRED = [
   ...HOOK_BUNDLES,

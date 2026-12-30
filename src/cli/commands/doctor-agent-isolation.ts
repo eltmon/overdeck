@@ -10,7 +10,7 @@ import { getHarnessBehavior, type HarnessAgentIsolation } from '@overdeck/contra
 
 import type { AgentIsolationDeps } from '../../lib/agent-isolation/launch.js';
 import { COMMONDIR_FIX, commondirProblem, mainGitDirOf } from '../../lib/agent-isolation/commondir-check.js';
-import { findClaudeSandboxBinaries, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
+import { findClaudeSandboxBinaries, ISOLATION_ESCAPE_HATCH, SANDBOX_PREREQUISITE_FIX } from '../../lib/agent-isolation/prerequisites.js';
 import { defaultPushCredentialPaths, judgePushCredential, readPushCredential, type PushCredentialPaths } from '../../lib/agent-isolation/push-credential.js';
 import { readAgentIsolationConfig } from '../../lib/agent-isolation/config.js';
 import { sharedWritableRoots } from '../../lib/agent-isolation/policy.js';
@@ -152,6 +152,14 @@ export async function checkAgentIsolation(deps: AgentIsolationDoctorDeps = {}): 
           message: `missing ${binaries.missing.join(' and ')}${binaries.notes.length > 0 ? ` (${binaries.notes.join('; ')})` : ''}: every isolated Claude Code agent is refused at launch`,
           fix: SANDBOX_PREREQUISITE_FIX,
         });
+    if ('refused' in binaries.guardNode) {
+      checks.push({
+        name: 'Write guard of isolated agents',
+        status: 'error',
+        message: `no usable Node.js (${binaries.guardNode.refused}): every isolated Claude Code agent is refused at launch`,
+        fix: `Install Node.js where agents cannot write it, ${ISOLATION_ESCAPE_HATCH}`,
+      });
+    }
     // An isolated agent pushes its own branch; warn where the only credential is one the sandbox denies.
     const paths = deps.pushCredentialPaths ?? defaultPushCredentialPaths();
     for (const entry of await (deps.pushCredentials ?? registeredProjectPushCredentials)()) {

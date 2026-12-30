@@ -79,12 +79,12 @@ export const HOOK_SCRIPT_NAMES: readonly string[] = [
   'rtk-bash-filter',
   'permission-event-hook',   // PermissionRequest — emits conversation.permission_changed(waiting)
   'tmux-send-keys-guard',    // PAN-1084: blocks work agents from driving other agents' tmux sessions
-  'semgrep-edit-hook',      // PAN-4591: injected per launch by `pan skills launch-settings`; never in OVERDECK_HOOK_REGISTRATIONS
-  'semgrep-edit-hook.js',
+  'semgrep-edit-hook.js',   // PAN-4591: injected per launch by `pan skills launch-settings`; never in OVERDECK_HOOK_REGISTRATIONS
+  'statusline.cjs',         // PAN-8130: registered as `statusLine` by statusline-sync.ts
 ];
 
 /** The tsdown bundles in HOOK_SCRIPT_NAMES; built into dist/hooks/, never committed (PAN-6079). */
-export const HOOK_BUNDLE_NAMES: readonly string[] = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js'];
+export const HOOK_BUNDLE_NAMES: readonly string[] = ['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js', 'statusline.cjs'];
 
 export function isHookBundle(name: string): boolean {
   return HOOK_BUNDLE_NAMES.includes(name);

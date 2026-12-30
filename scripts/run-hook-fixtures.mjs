@@ -1,21 +1,22 @@
 #!/usr/bin/env node
 //
-// run-hook-fixtures.mjs — the built hook program answers recorded inputs as it must (PAN-8130).
+// run-hook-fixtures.mjs — the hook programs answer recorded inputs as they must (PAN-8130).
 //
-// Usage: npm run build:scripts && node scripts/run-hook-fixtures.mjs [<Event>[-<case>] …]
+// Usage: npm run build:scripts && node scripts/run-hook-fixtures.mjs [<Event or program>[-<case>] …]
 //
 // Each fixture runs in its own temp home, whose path has a space, against a local server that stands
 // for the dashboard. The program starts with process.execPath and arguments, without a shell, so the
 // same run works on Linux, macOS and Windows.
 //
-// tests/fixtures/hooks/<Event>-<case>.json:
-//   event      the event, which is the first argument of the program
+// tests/fixtures/hooks/<Event>-<case>.json, or <program>-<case>.json for a program beside overdeck-hook.cjs:
+//   event      the event, which is the first argument of overdeck-hook.cjs
+//   program    instead of an event: a file of dist/hooks, or one without extension of sync-sources/hooks
 //   env        variables beside HOME, PATH, OVERDECK_HOME and OVERDECK_DASHBOARD_URL
 //   files      files to write first, by their path under OVERDECK_HOME
 //   stdin      the payload: an object, or a text as it is
 //   responses  { "<path>": { status, body } }; other requests get 200 and {}. null: no dashboard runs
 //   expect     exit      the exit code
-//              stdout    the JSON object printed, or "" for nothing
+//              stdout    the JSON object printed, or the text
 //              requests  { path, auth, body } of each request; the order counts for each path
 //              files     files afterwards; null for one that must not exist. Others are not looked at
 //
@@ -32,7 +33,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const FIXTURES_DIR = join(ROOT, 'tests', 'fixtures', 'hooks');
-const BUILT_PROGRAM = join(ROOT, 'dist', 'hooks', 'overdeck-hook.cjs');
+const BUILT_DIR = join(ROOT, 'dist', 'hooks');
+const HOOK_PROGRAM = 'overdeck-hook.cjs';
 const TIMEOUT_MS = 30_000;
 
 /** A stand-in for the dashboard. `requests` holds { path, auth, body } in the order they came. */
@@ -136,8 +138,10 @@ const byPath = (requests) => requests.map((request, index) => ({ request, index 
   .sort((a, b) => (a.request.path < b.request.path ? -1 : a.request.path > b.request.path ? 1 : a.index - b.index))
   .map(({ request }) => request);
 
-/** Runs one fixture against `program` and returns what differs; empty means it passed. */
-export async function runHookFixture(fixture, program = BUILT_PROGRAM) {
+/** Runs one fixture with the programs built into `buildDir` and returns what differs; empty means it passed. */
+export async function runHookFixture(fixture, buildDir = BUILT_DIR) {
+  const name = fixture.program ?? HOOK_PROGRAM;
+  const program = join(name.includes('.') ? buildDir : join(ROOT, 'sync-sources', 'hooks'), name);
   const root = mkdtempSync(join(tmpdir(), 'hook fixture '));
   const overdeckHome = join(root, '.overdeck');
   mkdirSync(overdeckHome);
@@ -150,7 +154,7 @@ export async function runHookFixture(fixture, program = BUILT_PROGRAM) {
       overdeckHome,
     );
     for (const [name, content] of Object.entries(files)) writeFixtureFile(join(overdeckHome, name), content);
-    const result = await start(process.execPath, [program, fixture.event], {
+    const result = await start(process.execPath, fixture.event ? [program, fixture.event] : [program], {
       // Not the temp home: the cost run after a tool call would keep Windows from deleting it.
       cwd: tmpdir(),
       stdin: typeof stdin === 'string' ? stdin : JSON.stringify(stdin),
@@ -195,8 +199,8 @@ export function readHookFixtures(dir = FIXTURES_DIR) {
 }
 
 async function main(filters) {
-  if (!existsSync(BUILT_PROGRAM)) {
-    console.error(`✖ ${BUILT_PROGRAM} is missing — run npm run build:scripts first.`);
+  if (!existsSync(join(BUILT_DIR, HOOK_PROGRAM))) {
+    console.error(`✖ ${join(BUILT_DIR, HOOK_PROGRAM)} is missing — run npm run build:scripts first.`);
     process.exit(1);
   }
   const chosen = readHookFixtures().filter(({ name }) => filters.length === 0 || filters.some((filter) => name === filter || name.startsWith(`${filter}-`)));

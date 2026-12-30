@@ -263,7 +263,7 @@ describe('provisionClaudeHooks', () => {
     const result = await provisionClaudeHooks({ settingsPath, binDir, bundlesDir: emptyBundles });
 
     expect(result.ok).toBe(true);
-    expect(result.missingBundles).toEqual(['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js']);
+    expect(result.missingBundles).toEqual(['record-cost-event.js', 'gh-issue-trailer-hook.js', 'semgrep-edit-hook.js', 'statusline.cjs']);
     expect(result.binariesSynced).toBe(HOOK_SCRIPT_NAMES.length - HOOK_BUNDLE_NAMES.length);
     expect(readFileSync(join(binDir, 'record-cost-event.js'), 'utf-8')).toBe('deployed-bytes');
     expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(true);
