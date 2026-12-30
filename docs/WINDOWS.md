@@ -68,6 +68,43 @@ The same run also showed:
   too. `bashPathEntry` writes a folder as `/c/Users/...` in the three lines that
   extend `PATH`. Every other path in the launcher stays a Windows path.
 
+## A conversation in the packed app
+
+The job `packed-app` in the same workflow builds the Windows app and starts
+`Overdeck.exe` in the home of a new user, with Git, Node and Herdr on the
+computer and the stand-in in `%USERPROFILE%\.local\bin`. It then uses only the
+routes of the dashboard, in this order:
+
+1. The app starts, its health route answers, and Herdr runs.
+2. A new conversation in a project folder answers its first and its second
+   message.
+3. Stop ends the agent. Resume continues the same transcript, and a third
+   message is answered.
+4. The app closes. Herdr and the agent live on.
+
+It uses `claude.permissionMode: bypass`. In the default mode `auto` a launch
+needs the bash hooks and `jq` (#8130).
+
+Create and resume accept a folder only inside the home folder or a registered
+project. On Windows that check ignores case and refuses another drive and a
+network folder (`isInsideFolder` in `src/lib/overdeck/cwd-containment.ts`).
+
+## What is missing
+
+None of this is proved with the real Claude Code. The parts that are left:
+
+| Issue | What is missing on Windows |
+| --- | --- |
+| [#8129](https://github.com/eltmon/overdeck/issues/8129) | The app, the README and the site do not yet say what works |
+| [#8130](https://github.com/eltmon/overdeck/issues/8130) | The hooks are bash scripts that need `jq`, so the mode `auto` does not work |
+| [#8131](https://github.com/eltmon/overdeck/issues/8131) | The app does not bring Herdr, Git and Node: the user must install them |
+| [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code, one that npm installed, and the live terminal |
+| [#8133](https://github.com/eltmon/overdeck/issues/8133) | A project with a Windows toolchain, from plan to merge |
+| [#8134](https://github.com/eltmon/overdeck/issues/8134) | The Windows computer as a linked machine |
+| [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
+
+The sandbox for agents, Docker stacks and tmux are not planned for the start.
+
 ## The stand-in for Claude Code
 
 `scripts/windows/stand-in-claude.ts` is compiled to one `claude.exe` with
@@ -82,11 +119,18 @@ The same run also showed:
 
 It proves the way to an agent. It does not prove Claude Code itself.
 
-## Run the check on a branch
+## Run the checks on a branch
 
 A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
-starts it. A pull request also starts it for the sources that it proves. The job
-prints one line for each question, writes the table to the job summary, and
+starts both jobs. A pull request also starts them for the sources that they
+prove.
+
+`packed-app` prints one line for each step, with the seconds since its start. At
+the first step that fails it prints `FAILED` with the reason, then the text of
+every pane, the Herdr log and the log of the app and its dashboard. The artifact
+`packed-app` holds the same files and the launcher.
+
+`terminal` prints one line for each question, writes the table to the job summary, and
 uploads the server log as `terminal-probe`. It is red when a question fails and
 its fallback fails too. The first five questions have no fallback any more: the
 probe starts the server with `ensureHerdr`, as `pan up` does, and the stand-in
