@@ -2,7 +2,7 @@ import type { IssueState, PipelineBucket, SessionNode } from '@overdeck/contract
 
 /**
  * The ProjectFeature/resource type family, split out of ProjectNode.tsx so
- * leaf components (ResourceCluster, pipelineStrip) can depend on the shapes
+ * leaf modules can depend on the shapes
  * without importing ProjectNode — which imports FeatureItem, which would
  * otherwise import back into ProjectNode and cycle.
  */
@@ -36,20 +36,6 @@ export interface ProjectFeatureResourceDetails {
   remoteAgent?: { vmName: string; status: string; model: string; startedAt: string } | null;
   /** Non-archived conversations explicitly linked to this issue (PAN-2602); a linked machine's rows carry origin 'linked' (PAN-4734). */
   conversations: Array<{ id: number; name: string; title: string | null; status: string; origin?: 'linked' }>;
-}
-
-export interface ProjectFeatureResourceIdentifiers {
-  workspacePaths: string[];
-  localBranchNames: string[];
-  remoteBranchNames: string[];
-  tmuxSessionNames: string[];
-  prs: Array<{
-    number: number;
-    title: string;
-    state: string;
-    isDraft: boolean;
-  }>;
-  dockerContainerNames: string[];
 }
 
 export interface ProjectFeature {

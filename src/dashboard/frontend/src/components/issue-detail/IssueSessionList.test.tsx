@@ -78,6 +78,32 @@ describe('IssueSessionList', () => {
     expect(tone(reviewer.id)).toBe('quiet');
   });
 
+  it('PAN-8031: names the harness and model of each agent, when a live one was last active, and when an ended one started', () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+    const live = { id: 'agent-pan-1', role: 'work', status: 'running', harness: 'claude-code', model: 'claude-opus-5-6', startedAt: minutesAgo(180), lastActivity: minutesAgo(2) };
+    const ended = { ...reviewer, harness: 'codex', model: 'gpt-5.6', startedAt: minutesAgo(60), lastActivity: minutesAgo(30) };
+    const strange = { ...reviewer, id: 'agent-pan-1-test', role: 'test', harness: 'from-the-future', model: 'gpt-5.6' };
+    const section: ActivitySection = { type: 'work', sessionId: live.id, model: live.model, startedAt: live.startedAt, duration: null, status: 'running', presence: 'active' };
+    const list = (presence: 'active' | 'ended') => (
+      <IssueSessionList issueId="PAN-1" sections={[{ ...section, presence }]} agents={[live, ended, strange]} conversations={[]} selectedId={null} onSelect={vi.fn()} />
+    );
+    const row = (id: string) => screen.getByTestId(`issue-session-${id}`);
+
+    const { rerender } = render(list('active'));
+    expect(row(live.id)).toHaveTextContent('Claude Code · opus-5-6');
+    expect(row(live.id)).toHaveTextContent(/working · active 2m ago$/);
+    expect(within(row(live.id)).getByTitle('started 3h ago')).toHaveTextContent('active 2m ago');
+    expect(row(ended.id)).toHaveTextContent('Codex · gpt-5.6');
+    expect(row(ended.id)).toHaveTextContent(/started 1h ago$/);
+    expect(row(ended.id)).not.toHaveTextContent('active');
+    expect(row(strange.id)).toHaveTextContent('· gpt-5.6');
+    expect(row(strange.id)).not.toHaveTextContent('from-the-future');
+
+    // The server saw the session end before the agent's own row says so.
+    rerender(list('ended'));
+    expect(row(live.id)).toHaveTextContent(/started 3h ago$/);
+  });
+
   it('says why each conversation is there, and shows its harness and model (PAN-8029)', () => {
     const { issueWork: _work, ...plain } = author;
     const rows: IssueConversation[] = [

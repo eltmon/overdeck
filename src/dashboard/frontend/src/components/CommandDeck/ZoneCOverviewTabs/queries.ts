@@ -239,9 +239,6 @@ export function useActivityQuery(issueId: string): UseQueryResult<ActivityRespon
   });
 }
 
-/** PAN-7177: how often a list row reads a workspace without containers, which does not change by itself. */
-export const RESTING_ROW_REFETCH_MS = 300_000;
-
 export function useIssueCostsQuery(issueId: string): UseQueryResult<IssueCostData> {
   return useQuery({
     queryKey: ['issueCosts', issueId],

@@ -1,8 +1,7 @@
 import { Check, Circle, ExternalLink, Loader2, X } from 'lucide-react';
 import type { WorkspaceContainerStatus, WorkspaceStackHealth } from './ZoneCOverviewTabs/queries';
-import styles from './styles/command-deck.module.css';
 
-type Density = 'compact' | 'full' | 'tree';
+type Density = 'compact' | 'full';
 export type UatContainerState = 'healthy' | 'starting' | 'unhealthy' | 'stopped' | 'unknown';
 export type UatStackState = 'healthy' | 'starting' | 'unhealthy' | 'stopped' | 'stale' | 'absent';
 export type UatStackLifecycle = 'active' | 'merged' | 'idle';
@@ -50,26 +49,13 @@ function statusLabel(status: WorkspaceContainerStatus): string {
 function statusTone(status: WorkspaceContainerStatus): string {
   switch (normalizeStatus(status)) {
     case 'healthy':
-      return 'text-success';
+      return 'text-success-foreground';
     case 'starting':
-      return 'text-warning';
+      return 'text-warning-foreground';
     case 'unhealthy':
-      return 'text-destructive';
+      return 'text-destructive-foreground';
     default:
       return 'text-muted-foreground';
-  }
-}
-
-function statusDotClass(status: WorkspaceContainerStatus): string {
-  switch (normalizeStatus(status)) {
-    case 'healthy':
-      return styles.uatStackContainerDotHealthy;
-    case 'starting':
-      return styles.uatStackContainerDotStarting;
-    case 'unhealthy':
-      return styles.uatStackContainerDotUnhealthy;
-    default:
-      return styles.uatStackContainerDotStopped;
   }
 }
 
@@ -119,15 +105,6 @@ function formatStoppedAge(entries: Array<[string, WorkspaceContainerStatus]>): s
     .at(-1);
   const formatted = formatLastProbe(newestProbe);
   return formatted ? formatted.replace(/\s+ago$/, '') : null;
-}
-
-function containerStatusText(status: WorkspaceContainerStatus): string {
-  if (status.uptime) return `Up ${status.uptime}`;
-  if (status.status) {
-    const lastProbe = formatLastProbe(status.lastProbeAt);
-    return lastProbe ? `${status.status} ${lastProbe}` : status.status;
-  }
-  return status.running ? statusLabel(status) : 'not running';
 }
 
 export function resolveUatStackState({
@@ -203,11 +180,11 @@ function SummaryIcon({ summary }: { summary: UatStackSummary }) {
 function summaryTone(summary: UatStackSummary): string {
   switch (summary.state) {
     case 'healthy':
-      return 'text-success';
+      return 'text-success-foreground';
     case 'starting':
-      return 'text-warning';
+      return 'text-warning-foreground';
     case 'unhealthy':
-      return 'text-destructive';
+      return 'text-destructive-foreground';
     default:
       return 'text-muted-foreground';
   }
@@ -233,23 +210,8 @@ export function UatStackStatus({
     .map(([, status]) => formatLastProbe(status.lastProbeAt))
     .find(Boolean);
 
-  if (density === 'tree') {
-    return (
-      <div className={`${styles.uatStackTreeBody} ${className}`} data-testid="uat-stack-status">
-        {reason && <p className={styles.uatStackTreeReason}>{reason}</p>}
-        {entries.map(([name, status]) => (
-          <div key={name} className={styles.uatStackContainerRow}>
-            <span className={`${styles.uatStackContainerDot} ${statusDotClass(status)}`} aria-hidden="true" />
-            <span className={styles.uatStackContainerName} title={name}>{friendlyContainerName(name)}</span>
-            <span className={`${styles.uatStackContainerState} ${statusTone(status)}`}>{containerStatusText(status)}</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div className={`rounded-md border border-border bg-muted/20 p-2.5 text-xs ${className}`} data-testid="uat-stack-status">
+    <div className={`rounded-md border border-border p-2.5 text-xs ${className}`} data-testid="uat-stack-status">
       <div className="flex flex-wrap items-center gap-2">
         <SummaryIcon summary={summary} />
         <span className={`font-semibold ${summaryTone(summary)}`}>{summary.label}</span>
@@ -264,7 +226,7 @@ export function UatStackStatus({
       {showDetails && entries.length > 0 && (
         <div className="mt-2 grid gap-1.5">
           {entries.map(([name, status]) => (
-            <div key={name} className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded border border-border/70 bg-background/70 px-2 py-1.5">
+            <div key={name} className="grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 rounded border border-border px-2 py-1.5">
               <StatusIcon status={status} pending={pending && normalizeStatus(status) !== 'healthy'} />
               <span className="min-w-0 truncate font-medium text-foreground" title={name}>{friendlyContainerName(name)}</span>
               <span className={`text-[11px] ${statusTone(status)}`}>{statusLabel(status)}</span>

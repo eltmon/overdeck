@@ -107,6 +107,7 @@ function mockFetch(workspaceOverride?: Record<string, unknown>) {
     });
     if (url.includes('/api/workspaces/')) return Response.json({
       exists: true,
+      frontendUrl: 'https://feature-pan-1.localhost',
       issueId: 'PAN-1',
       hasDocker: true,
       path: currentIssue?.workspacePath ?? '/tmp/pan-1',
