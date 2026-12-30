@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 
 import { decodeTimelineCursor, type ChatMessage, type WorkLogEntry } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-4558-messages-window-'));

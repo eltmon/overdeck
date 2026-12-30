@@ -22,7 +22,7 @@
  *   lane on another machine. 200 `{ stopped: true }`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { listFlyMachines } from '../../../lib/anywhere/fly/machine-store.js';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';

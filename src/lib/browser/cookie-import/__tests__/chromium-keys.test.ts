@@ -11,7 +11,7 @@ import { assert, describe, it } from '@effect/vitest';
 import { Effect, Fiber, FileSystem, Sink, Stream } from 'effect';
 import { TestClock } from 'effect/testing';
 import { systemError } from 'effect/PlatformError';
-import * as ChildProcessSpawner from 'effect/unstable/process/ChildProcessSpawner';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
 import { expect } from 'vitest';
 
 import { resolveChromiumKeys, type ChromiumKeyRequest } from '../chromium-keys.js';

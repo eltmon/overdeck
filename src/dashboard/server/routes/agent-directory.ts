@@ -9,7 +9,7 @@
  * is a 400. See services/agent-directory.ts.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import type { DirectoryScope } from '@overdeck/contracts';
 

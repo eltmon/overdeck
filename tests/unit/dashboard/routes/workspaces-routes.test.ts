@@ -6,7 +6,7 @@
  * same convention as pipeline-membership-route.test.ts.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceRow } from '../../../../src/lib/workspaces/types.js';
 
@@ -218,7 +218,7 @@ describe('POST activate/archive/favorite (ac2)', () => {
 
   it('rejects a mutation the dashboard-auth guard blocks', async () => {
     routeMocks.getWorkspaceById.mockReturnValue(baseWorkspace());
-    const { HttpServerResponse } = await import('effect/unstable/http');
+    const { HttpServerResponse } = await import('effect/http');
     routeMocks.rejectUnsafeDashboardMutationRequest.mockReturnValue(
       HttpServerResponse.text('Invalid origin', { status: 403 }),
     );

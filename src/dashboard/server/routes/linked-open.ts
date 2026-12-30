@@ -7,7 +7,7 @@
 import { spawn } from 'node:child_process';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { parseLinkedConversationName } from '@overdeck/contracts';
 
 import { getLink, type MachineLink } from '../../../lib/anywhere/link-store.js';

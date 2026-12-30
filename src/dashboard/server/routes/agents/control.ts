@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { Data, Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getAgentHealth } from '../../../../lib/cloister/health.js';
 import { HandoffError, performHandoff } from '../../../../lib/cloister/handoff.js';

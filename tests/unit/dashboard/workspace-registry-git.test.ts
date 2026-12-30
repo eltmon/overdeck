@@ -8,7 +8,7 @@
  * the repo's delay-test rule — no real waiting.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetDataModeForTests, setDataModeState } from '../../../src/lib/network/data-mode.js';
 import type { WorkspaceGitState, WorkspaceRow } from '../../../src/lib/workspaces/types.js';

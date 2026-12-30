@@ -10,7 +10,7 @@ The package source tree was copied from the pinned commit without changing file 
 
 ## Local integration edits
 
-- `package.json` keeps `effect` on `catalog:`, which resolves to Overdeck's Effect `4.0.0-beta.73`.
+- `package.json` keeps `effect` on `catalog:`, which resolves to Overdeck's Effect `4.2.2`.
 - The upstream `tsgo` and Vite Plus scripts were replaced with plain `tsc` and Vitest commands available in the Overdeck workspace.
 - `@effect/openapi-generator` and `vite-plus` were omitted. `scripts/generate.ts` is retained for provenance, but generation is not part of the vendored package's normal typecheck or test path.
 - `@types/node` uses Overdeck's existing Node type version because the root catalog does not define it.
@@ -19,6 +19,9 @@ The package source tree was copied from the pinned commit without changing file 
 - The root TypeScript configuration enables `allowImportingTsExtensions` because the preserved package exports point directly at upstream source files whose imports retain their `.ts` suffixes.
 - `LICENSE` records the upstream MIT attribution locally.
 
-## Effect 4.0.0-beta.73 compatibility edits
+## Effect 4.2.2 compatibility edits (PAN-4551)
 
-- `src/errors.ts`: replaced the five upstream `Schema.Defect()` calls with `Schema.Defect`. Effect 4.0.0-beta.73 exports `Defect` as a schema value, while beta.78 changed it to a zero-argument factory. The schema fields and runtime behavior are otherwise unchanged.
+- Imports: `effect/unstable/x` is `effect/x`, and `Schema.TaggedErrorClass` is `Schema.TaggedError`. `src/errors.ts` calls `Schema.Defect()` again, as upstream does.
+- `src/protocol.ts`: Effect 4.2.2 keeps the type of a JSON-RPC id. Our own request ids are numbers, the ids of the peer go back as they came, and the maps use `String(id)` as key. The protocol objects have the new fields `codecFor` and, on the server side, `supportsNotifications`.
+- `src/_internal/shared.ts`: `headers` is optional, because Effect no longer writes an empty list.
+- The tests expect the new wire form. One new test proves that a string id of the peer comes back as a string.

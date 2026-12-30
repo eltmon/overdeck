@@ -1,7 +1,7 @@
 /** PAN-7108: per-project status_owner endpoints (GET/POST) — who writes the ticket's status. */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { httpHandler } from './http-handler.js';
 import { jsonResponse } from '../http-helpers.js';
 import { trackerConflict } from '../../../lib/project-tracker-type.js';

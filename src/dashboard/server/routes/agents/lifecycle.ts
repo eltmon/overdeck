@@ -28,7 +28,7 @@
 import { timingSafeEqual } from 'node:crypto';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { PTY_TOKEN_HEADER, readPtyToken } from '../../../../lib/pty-token.js';
 import { jsonResponse } from '../../http-helpers.js';

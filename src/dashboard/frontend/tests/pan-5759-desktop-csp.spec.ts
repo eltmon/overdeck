@@ -176,8 +176,8 @@ test('/ boots under the policy, and the served ETag is the built file\'s', async
     // PRD D-9: the desktop applies the policy only when the response's ETag
     // equals servedFileEtag of the file it hashed. A change in the server's
     // ETag format would silently drop the policy, so it fails here first.
-    const built = statSync(BUILT_INDEX_HTML);
-    expect(record.documents[0]!.etag?.replace(/^W\//, '')).toBe(servedFileEtag(built.size, built.mtime.getTime()));
+    const built = statSync(BUILT_INDEX_HTML, { bigint: true });
+    expect(record.documents[0]!.etag?.replace(/^W\//, '')).toBe(servedFileEtag(Number(built.size), built.mtime.getTime()));
 
     await expectNoViolations(page, record);
   } finally {

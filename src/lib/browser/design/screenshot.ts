@@ -40,7 +40,7 @@ export interface DesignScreenshot {
 }
 
 /** No capture succeeded, or none fitted the byte budget; the note keeps `screenshotFailed`. */
-export class DesignScreenshotError extends Schema.TaggedErrorClass<DesignScreenshotError>()('DesignScreenshotError', {
+export class DesignScreenshotError extends Schema.TaggedError<DesignScreenshotError>()('DesignScreenshotError', {
   detail: Schema.String,
 }) {
   override get message() {

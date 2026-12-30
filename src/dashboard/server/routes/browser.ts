@@ -26,7 +26,7 @@
  */
 import { LOCAL_BROWSER_EXECUTION_HOST, type BrowserExecutionHost, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import {
   BrowserCertificateTrustUnavailableError,

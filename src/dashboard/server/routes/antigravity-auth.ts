@@ -25,7 +25,7 @@
  * `admin`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { assertSafeAgentId } from '../../../lib/agents/agent-state-read.js';
 import {

@@ -9,7 +9,7 @@
 import { exec, execFile, execFileSync, type ExecFileException } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
+import { ChildProcess } from 'effect/process';
 import * as NodeServices from '@effect/platform-node/NodeServices';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectSpawnBudget, spawnsPerTick } from '../../helpers/spawn-budget.js';

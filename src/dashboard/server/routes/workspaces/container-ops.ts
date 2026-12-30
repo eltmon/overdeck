@@ -17,7 +17,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
 import { reserveDiskFloor } from '../../../../lib/disk-floor.js';

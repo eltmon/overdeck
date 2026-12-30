@@ -12,7 +12,8 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/unstable/process";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
 
 import { makeKimiAcpRuntime } from "../kimi.js";
@@ -111,7 +112,7 @@ describe.skipIf(!probeEnabled)("Kimi ACP CLI probe", () => {
     { timeout: 120_000 },
     async () => {
       const result = await Effect.runPromise(
-        runProbe.pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        runProbe.pipe(Effect.scoped, Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
       );
 
       expect(result.started.initializeResult).toBeDefined();

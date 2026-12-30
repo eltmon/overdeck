@@ -28,7 +28,7 @@
  * the route replies (D-27), so every member request of that org answers 503 until A3 is read again.
  */
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { listAccessTokens, revokeAccessToken } from '../../../lib/access-tokens.js';
 import { listAgentStatesSync } from '../../../lib/agents/agent-state-read.js';

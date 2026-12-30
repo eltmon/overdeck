@@ -3,7 +3,7 @@
  * the client disconnects) must abort the signal the palette search receives.
  */
 import { Effect, Fiber } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 const captured = vi.hoisted(() => ({ signal: undefined as AbortSignal | undefined }));

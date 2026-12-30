@@ -16,7 +16,7 @@
  */
 import { tailnetDashboardUrl } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { linkFetch } from '../../../lib/anywhere/link-client.js';
 import { getLink, type MachineLink } from '../../../lib/anywhere/link-store.js';

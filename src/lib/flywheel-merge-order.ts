@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/unstable/process';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import type { FlywheelPipelineItem } from '@overdeck/contracts';
 import { resolveGitHubPullRequestRepo } from './tracker-utils.js';
 import { compileGlob, type CompiledGlob } from './xbrief/dag.js';

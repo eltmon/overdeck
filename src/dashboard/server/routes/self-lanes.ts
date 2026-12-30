@@ -29,7 +29,7 @@
  * `agent-gone`. The parent comes from the token only.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isLaneVerdict, isWorkerReportStatus, MAX_WORKER_REPORT_BYTES } from '../../../lib/agents/worker/report.js';
 import { waitForLaneSet } from '../../../lib/lanes/wait.js';
