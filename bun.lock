@@ -308,6 +308,15 @@
         "wrangler": "4.176.2",
       },
     },
+    "services/vault": {
+      "name": "@overdeck/vault-service",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@cloudflare/workers-types": "5.20261217.1",
+        "miniflare": "5.20261217.1",
+        "wrangler": "4.176.2",
+      },
+    },
     "src/dashboard/frontend": {
       "name": "@overdeck/frontend",
       "version": "0.1.0",
@@ -1131,6 +1140,8 @@
     "@overdeck/share-service": ["@overdeck/share-service@workspace:services/share"],
 
     "@overdeck/timelapse": ["@overdeck/timelapse@workspace:packages/timelapse"],
+
+    "@overdeck/vault-service": ["@overdeck/vault-service@workspace:services/vault"],
 
     "@overdeck/xbrief": ["@overdeck/xbrief@workspace:packages/xbrief"],
 
