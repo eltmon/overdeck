@@ -68,8 +68,8 @@ afterEach(async () => {
 });
 
 describe('GET /api/tracker-status with a Jira project (PAN-5152)', () => {
-  it('lists Jira with hasKey true when a token and a site are configured', async () => {
-    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken } } });
+  it('lists Jira with hasKey true when a token, its e-mail and a site are configured', async () => {
+    mocks.loadYamlConfig.mockReturnValue({ config: { trackerKeys: { jira: fakeToken, jiraEmail: 'ada@example.com' } } });
 
     const { status, body } = await request('GET', '/api/tracker-status');
     expect(status).toBe(200);
