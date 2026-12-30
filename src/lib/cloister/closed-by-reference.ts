@@ -24,15 +24,16 @@ import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isRepositoryDeferred } from '../github-state/deferred.js';
-import { splitProjectOf } from '../projects/issues-repo.js';
+import { codeRepositoryOfPrefix } from '../projects/issues-repo.js';
 import { isRepositoryResting } from '../projects/resting.js';
+import { staysLocalRepository } from '../projects/stays-local.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
 import type { ClosingPullRequestRef } from '../lifecycle/dod-closing-pr.js';
 import { KeptAnswers } from '../kept-answers.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
-import { parseGitHubRepos, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import { parseGitHubRepos } from '../tracker-utils.js';
 import { KnowableSince, searchMark, type RepositoryMark } from './repository-mark.js';
 
 /** PAN-7611: when GitHub closed the ticket, and the number of the merged pull request that did it. */
@@ -119,8 +120,8 @@ const defaultDeps: ClosedByReferenceDeps = {
     return path !== null && existsSync(path);
   },
   codeRepository: (prefix) => {
-    const code = splitProjectOf(`${prefix}-1`) && resolveGitHubPullRequestRepo(`${prefix}-1`);
-    return code && `${code.owner}/${code.repo}`;
+    const code = codeRepositoryOfPrefix(prefix);
+    return code && !staysLocalRepository(code) ? code : null;
   },
   kept: new KeptAnswers<Search>('close-out-searches'),
   changeMark: searchMark,

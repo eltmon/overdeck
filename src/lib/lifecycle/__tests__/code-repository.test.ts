@@ -17,6 +17,7 @@ import { isPlanPullRequestBody, issueReferenceLine, saysPartOfIssue } from '../.
 import { OVERDECK_HOME } from '../../paths.js';
 import { PROJECTS_CONFIG_FILE, saveProjectsConfig, type ProjectConfig } from '../../projects.js';
 import { closeIssue } from '../close-issue.js';
+import { codeRepositoryOfPrefix } from '../../projects/issues-repo.js';
 import { codeRepositoryFor } from '../code-repository.js';
 import { readClosingPullRequest } from '../dod-closing-pr.js';
 import { defaultMainVerifyRowDeps } from '../dod-gate.js';
@@ -48,6 +49,25 @@ describe('codeRepositoryFor', () => {
     expect(codeRepositoryFor({ issueId: 'ABC-12' })).toBeNull();
     register({ push_policy: 'never' });
     expect(codeRepositoryFor(ctx)).toBeNull();
+  });
+});
+
+describe('codeRepositoryOfPrefix', () => {
+  const app = { name: 'App', path: '/nowhere/app', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' };
+  const of = (...projects: Partial<ProjectConfig>[]) => {
+    saveProjectsConfig({ projects: Object.fromEntries(projects.map((extra, index) => [`app${index}`, { ...app, path: `/nowhere/app${index}`, ...extra }])) });
+    return codeRepositoryOfPrefix('ABC');
+  };
+
+  it('is the one code repository of a split prefix', () => {
+    expect(of({})).toBe('o/code');
+    expect(of({}, { github_repo: 'O/Code' })).toBe('o/code');
+  });
+
+  it('is nothing when the projects do not have the same, and without a split', () => {
+    expect(of({}, { github_repo: 'o/api' })).toBeNull();
+    expect(of({ issues_repo: undefined })).toBeNull();
+    expect(codeRepositoryOfPrefix('XYZ')).toBeNull();
   });
 });
 
@@ -116,8 +136,13 @@ describe('the lists of the automatic close-out', () => {
     const search = async () => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [{
       number: 12, state: 'OPEN', labels: { nodes: [] }, closedByPullRequestsReferences: { nodes: [{ number: 44, state: 'MERGED', mergedAt: '2026-12-26T10:00:00Z', headRefName: 'feature/abc-9', repository: { nameWithOwner } }] },
     }] } } });
-    const listed = await listClosedByReferenceIssues(0, { repos, gh: search, hasWorkspace: () => false, changeMark: () => undefined, kept: { get: () => null, set: () => {} } });
+    const look = () => listClosedByReferenceIssues(0, { repos, gh: search, hasWorkspace: () => false, changeMark: () => undefined, kept: { get: () => null, set: () => {} } });
+    const listed = await look();
     expect(listed.map(({ issueId }) => issueId)).toEqual(found);
+    // A project that stays on this computer has no pull requests in its code repository.
+    register({ push_policy: 'never' });
+    resetClosedByReferenceForTests();
+    if (nameWithOwner === 'o/code') expect(await look()).toEqual([]);
   });
 
   it('look again after a merge that changed only the code repository, and read its pull requests there', async () => {

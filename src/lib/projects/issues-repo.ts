@@ -84,6 +84,21 @@ export function splitProjectOf(issueId: string): { key: string; project: Project
   return (home ? split.find(({ key }) => key === home) : split[0]) ?? null;
 }
 
+/**
+ * `owner/repo` of the code of a prefix whose tickets are apart from it, for a reader that has no ticket. Null when they
+ * are not, and when several projects share the prefix but not the code.
+ */
+export function codeRepositoryOfPrefix(prefix: string): string | null {
+  let claimants: PrefixFacts['claimants'];
+  try {
+    claimants = prefixFacts(loadProjectsConfigSync().projects, prefix)?.claimants ?? [];
+  } catch {
+    return null; // A registry that cannot be read names no split project.
+  }
+  const first = claimants[0] && slugOf(codeRepositoryOf(claimants[0].project));
+  return first && claimants.every(({ project }) => isSplitProject(project) && same(slugOf(codeRepositoryOf(project)), first)) ? first : null;
+}
+
 /** Why the tickets of a prefix are in no repository, or null. Only `issues_repo` can cause it. */
 function claimProblem(claimants: PrefixFacts['claimants']): string | null {
   const own = claimants.filter(({ project }) => hasOwnTicketsRepository(project));
