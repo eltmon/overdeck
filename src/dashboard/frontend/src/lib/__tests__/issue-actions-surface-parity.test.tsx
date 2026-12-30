@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BacklogRowContextMenu } from '../../components/backlog/BacklogRowContextMenu';
 import { ZoneBActionStrip } from '../../components/CommandDeck/ZoneBActionStrip';
@@ -10,9 +10,9 @@ import DrawerActionBar from '../../components/drawer/DrawerActionBar';
 import { IssueActionContextMenu as GroupedIssueActionMenu } from '../../components/IssueActionMenu';
 import type { IssueActionView, UseIssueActionsResult } from '../../components/IssueActionMenu/useIssueActions';
 import { IssueCard } from '../../components/KanbanBoard/cards/KanbanCards';
-import { PipelineView } from '../../components/Pipeline/PipelineView';
 import { ContextMenuRoot, ContextMenuTrigger } from '../../components/shared/ContextMenu';
 import { IssueMissionControl } from '../../components/Stage/cockpit/IssueMissionControl';
+import { WorkIssues } from '../../components/work/WorkIssues';
 import { useDashboardStore } from '../store';
 import type { Agent, Issue } from '../../types';
 import {
@@ -564,7 +564,7 @@ function renderSurface(surface: Surface, fixture: StateFixture, context: Surface
     renderWithProviders(<DrawerActionBar />);
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
   } else {
-    const { container } = renderWithProviders(<PipelineView />);
+    const { container } = renderWithProviders(<WorkIssues layout="list" />);
     const row = container.querySelector(
       '[data-component="issue-row"][data-issue-id="PAN-1610"]',
     );
@@ -690,6 +690,15 @@ afterEach(async () => {
   for (const client of queryClients.splice(0)) client.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+// Work loads its List lazily. After the first time it renders at once.
+beforeAll(async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+  const { container, unmount } = renderWithProviders(<WorkIssues layout="list" />);
+  await waitFor(() => expect(container.querySelector('[data-component="pipeline-view"]')).not.toBeNull(), { timeout: 10_000 });
+  unmount();
+  vi.unstubAllGlobals();
 });
 
 describe('issue action cross-surface parity', () => {

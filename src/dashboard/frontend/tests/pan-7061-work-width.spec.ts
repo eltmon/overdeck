@@ -317,9 +317,8 @@ test.describe('PAN-7061 column buttons and drag', () => {
 function listWidthProblems(): string[] {
   const found: string[] = [];
   // The outer pipeline-view section never shows the rows' own sideways overflow: the row
-  // list sits in its own scrolling div (scrollContainerRef, the sibling right after
-  // pipeline-filter-row), which absorbs it before it reaches the section.
-  const scrollContainer = document.querySelector<HTMLElement>('[data-component="pipeline-filter-row"]')?.nextElementSibling as HTMLElement | null;
+  // list sits in its own scrolling div, which absorbs it before it reaches the section.
+  const scrollContainer = document.querySelector<HTMLElement>('[data-component="pipeline-view"] .overflow-auto');
   if (!scrollContainer) return ['no pipeline list scroll container'];
   if (scrollContainer.scrollWidth > scrollContainer.clientWidth + 1) {
     found.push(`FR-8: the List scrolls sideways by ${scrollContainer.scrollWidth - scrollContainer.clientWidth}px`);
@@ -337,11 +336,9 @@ function listWidthProblems(): string[] {
     const eyebrow = tile.querySelector<HTMLElement>('.eyebrow');
     if (eyebrow && eyebrow.scrollWidth > eyebrow.clientWidth + 1) found.push(`FR-8: the "${eyebrow.textContent}" tile label is cut`);
   }
-  const search = document.querySelector<HTMLElement>('[data-component="pipeline-search-trigger"]');
-  const startAgent = document.querySelector<HTMLElement>('[data-component="pipeline-start-agent"]');
-  if (search && startAgent && search.getBoundingClientRect().right > startAgent.getBoundingClientRect().left + 0.5) {
-    found.push('FR-8: the search control overlaps Start agent');
-  }
+  const bar = document.querySelector<HTMLElement>('[data-testid="work-filter-bar"]');
+  if (!bar) return ['no filter bar'];
+  if (bar.scrollWidth > bar.clientWidth + 1) found.push('PAN-8035: the filter bar scrolls sideways');
   return found;
 }
 
@@ -351,46 +348,17 @@ test.describe('PAN-7061 List sweep', () => {
     await installFixtures(page);
     await page.goto(`${dashboard.baseUrl}/work/list?project=overdeck`);
     await expect(page.locator('[data-component="issue-row"]').first()).toBeVisible({ timeout: 30_000 });
-    // Guard against the sweep trivially passing because its selectors matched nothing. The
-    // List shows only active work: PAN-7001/7002 (Backlog phase) and PAN-7081 (done) are
-    // excluded by the default phase filter, and TOGETHER-12345 by ?project=overdeck.
+    // Guard against the sweep trivially passing because its selectors matched nothing. The List
+    // shows the 9 issues of the Board (PAN-8035); the ones below the window are drawn on scroll.
+    await expect(page.getByTestId('work-issue-count')).toHaveText('9 issues');
     const rowCount = await page.locator('[data-component="issue-row"]').count();
-    expect(rowCount).toBe(6);
+    expect(rowCount).toBeGreaterThan(5);
     expect(await page.locator('[data-component="issue-row"] .line-clamp-2').count()).toBe(rowCount);
     await expect(page.locator('[data-component="metric-tile"]').first()).toBeVisible();
 
     for (const width of [375, 480, 736, 976, 1099, 1100, 1300, 1656]) {
       await setWorkPanelWidth(page, width);
       await expect.poll(() => page.evaluate(listWidthProblems), { message: `width ${width}` }).toEqual([]);
-    }
-    await closeContextQuietly(context);
-  });
-});
-
-test.describe('PAN-7061 Board list view (Cycle: All)', () => {
-  test('rows stack below 700px of list width', async ({ browser }) => {
-    const { context, page } = await newPage(browser);
-    await installFixtures(page);
-    await page.goto(`${dashboard.baseUrl}/work/board?project=overdeck`);
-    await expect(page.locator('[data-testid="board-columns"]')).toBeVisible({ timeout: 30_000 });
-    await page.getByRole('button', { name: 'All', exact: true }).click();
-    await expect(page.locator('[data-component="virtualized-issue-list"]')).toBeVisible({ timeout: 30_000 });
-    // Guard against the sweep trivially passing because its title selector matched nothing.
-    await expect(page.locator('[data-component="virtualized-issue-list"] .line-clamp-2').first()).toBeVisible();
-
-    for (const width of [375, 480, 736]) {
-      await setWorkPanelWidth(page, width);
-      await expect.poll(() => page.evaluate(() => {
-        const found: string[] = [];
-        const list = document.querySelector<HTMLElement>('[data-component="virtualized-issue-list"]')!;
-        if (list.scrollWidth > list.clientWidth + 1) found.push(`the Board list view scrolls sideways by ${list.scrollWidth - list.clientWidth}px`);
-        for (const title of list.querySelectorAll<HTMLElement>('.line-clamp-2')) {
-          if (title.getBoundingClientRect().width < list.clientWidth - 40) {
-            found.push(`a title box is ${title.getBoundingClientRect().width}px in a ${list.clientWidth}px list`);
-          }
-        }
-        return found;
-      }), { message: `width ${width}` }).toEqual([]);
     }
     await closeContextQuietly(context);
   });
