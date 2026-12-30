@@ -25,6 +25,7 @@ import { ContinueOnDeviceDialogHost } from './components/chat/continueOnDevice/C
 import { NewConversationDialogHost } from './components/newConversation/NewConversationDialog';
 import { StartIssueDialogHost } from './components/Stage/HomePane/StartIssueDialog';
 import { PlanDialogHost } from './components/PlanDialogHost';
+import { StartWaitDialogHost } from './components/StartWaitDialogHost';
 import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { ProjectTeamDialogHost } from './components/project/team/projectTeamDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
@@ -136,6 +137,7 @@ if (!phoneAddress) ReactDOM.createRoot(document.getElementById('root')!).render(
           <NewConversationDialogHost />
           <StartIssueDialogHost />
           <PlanDialogHost />
+          <StartWaitDialogHost />
           <ShareDialogHost />
           <ProjectTeamDialogHost />
           <AnywhereDialogHost />

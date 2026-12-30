@@ -53,9 +53,9 @@ function labelText(issueId: string, body: PickupLabelBody): string {
   return `${issueId} is no longer parked`;
 }
 
-/** Write the pickup labels of one issue, in one request. */
-export async function writePickupLabels(queryClient: QueryClient, issueId: string, body: PickupLabelBody): Promise<boolean> {
-  return finish(queryClient, issueId, await post('labels', issueId, body), labelText(issueId, body));
+/** Write the pickup labels of one issue, in one request. `success`: what to say in place of the usual words. */
+export async function writePickupLabels(queryClient: QueryClient, issueId: string, body: PickupLabelBody, success = labelText(issueId, body)): Promise<boolean> {
+  return finish(queryClient, issueId, await post('labels', issueId, body), success);
 }
 
 const TURN_TEXT: Record<PickupFacts['gate'], (issueId: string) => string> = {

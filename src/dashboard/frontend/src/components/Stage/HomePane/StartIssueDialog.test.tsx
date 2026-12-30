@@ -73,6 +73,8 @@ beforeEach(() => {
   agentResponses = []
   fetchControl = installStrictFetchMock(({ method, url }) => {
     if (method === 'POST' && url === '/api/agents') return agentResponses.shift()?.()
+    // Nothing it waits for is known, so a start does not ask (PAN-8032).
+    if (url.startsWith('/api/backlog/issue-state')) return Response.json({}, { status: 500 })
     if (method === 'GET' && url === '/api/projects/workflow/issue-tracker') return Response.json({ status: 'ready', tracker: 'github', issuesUrl: null })
     // The lists behind the word of each option (`useWordsOf`).
     if (method === 'GET' && ['/api/issues/resource-allocated?scan=1&kept=1', '/api/registered-projects', '/api/conversations'].includes(url)) return Response.json([])

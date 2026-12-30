@@ -28,17 +28,23 @@ export function pickupStageFor(state: string | null | undefined): PickupStage {
   return 'open';
 }
 
-function listIssues(ids: readonly string[]): string {
+export function listIssues(ids: readonly string[]): string {
   if (ids.length <= 1) return ids[0] ?? '';
   return `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
 }
 
 /**
  * PAN-8032: what an open issue waits for, for the top of the issue and the
- * question before a start. `wordFor` gives the word of another issue, or null.
+ * question before a start. `wordFor` gives the word of another issue, or null;
+ * `titleOf`, when given, its title.
  */
-export function waitSentence(constraint: PickupConstraint, wordFor: (issueId: string) => string | null): string {
-  const named = (issueId: string, word: string | null) => (word ? `${issueId} (${word})` : issueId);
+export function waitSentence(
+  constraint: PickupConstraint, wordFor: (issueId: string) => string | null, titleOf: (issueId: string) => string | null = () => null,
+): string {
+  const named = (issueId: string, word: string | null) => {
+    const title = titleOf(issueId);
+    return `${issueId}${title ? `, ${title}` : ''}${word ? ` (${word})` : ''}`;
+  };
   if (constraint.kind === 'zone-busy') {
     return `It waits for ${named(constraint.holder, wordFor(constraint.holder))}, which comes first in ${constraint.zoneTitle}.`;
   }

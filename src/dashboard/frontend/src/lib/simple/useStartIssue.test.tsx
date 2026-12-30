@@ -39,7 +39,9 @@ function hooks() {
 
 beforeEach(() => {
   fetchMock.mockReset();
-  vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (
+    // No answer to the question what it waits for: it starts.
+    url.startsWith('/api/backlog/issue-state') ? Promise.resolve(Response.json({}, { status: 500 })) : fetchMock(url, init)));
   useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE } as never);
   usePlanDialog.setState({ planDialogIssue: null });
   row({ hasPlan: true });

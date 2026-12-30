@@ -12,12 +12,15 @@ export function useLoopStart(): { start(issueId: string): void; pendingIssueId: 
   const confirm = useConfirm();
   const [pressed, setPressed] = useState<string | null>(null);
   const sending = useIsMutating({ mutationKey: startIssueKey(pressed ?? ''), exact: true }) > 0;
-  const pendingIssueId = sending ? pressed : null;
+  // Before it sends, a start reads whether the issue waits for another one (PAN-8032).
+  const [asking, setAsking] = useState(false);
+  const pendingIssueId = asking || sending ? pressed : null;
 
   const start = (issueId: string) => {
     if (pendingIssueId) return;
     setPressed(issueId);
-    void requestIssueStart({ queryClient, confirm }, issueId);
+    setAsking(true);
+    void requestIssueStart({ queryClient, confirm }, issueId).then(() => setAsking(false));
   };
 
   return { start, pendingIssueId };
