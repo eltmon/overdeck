@@ -1075,10 +1075,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop app's embedded dashboard is not the `pan up` dashboard** (verified 2026-11-18) —
   `apps/desktop/src/server.ts` serves on `127.0.0.1:7825` (`BASE_PORT + restartAttempt % 10`, so up
   to 7834 after crash restarts), never 3011, so `pan open` and other 3011 clients do not reach it.
-  When `pan up` finds an installed app (`src/cli/index.ts`, search `Check for installed Electron app`)
+  When `pan up` finds an installed app (`src/cli/desktop-app-path.ts`, `findInstalledDesktopApp`)
   it launches the app, starts sidecars and returns without starting its own server; `--no-open` skips
-  the app. Its Linux candidates include `~/.local/bin/overdeck`, where `scripts/install.sh` puts the
-  CLI itself (#5557). Several desktop controls do nothing (#5556): tray colours and badge
+  the app. On Linux a candidate counts only when it is an ELF file, so the `overdeck` CLI that
+  `scripts/install.sh` puts in `~/.local/bin` is skipped. Several desktop controls do nothing (#5556): tray colours and badge
   (`/api/health` has no `agentCount`), the six notification switches (no caller of
   `overdeckBridge.notify`; real notifications are the frontend's web `Notification` calls), the
   Open Workspace submenu, and Launch at login on Linux (`setLoginItemSettings` is darwin/win32 only).
