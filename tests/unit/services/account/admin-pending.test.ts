@@ -45,7 +45,7 @@ describe('admin screen: pending attempts and deletions (PAN-4293 account-admin-p
     expect(page).toContain('<td>2</td>');
     expect(page).toContain('<td>device</td>');
     expect(page).toContain('action="/admin/pending/4242/allow"');
-    expect(page).toContain('No accounts allowlisted yet.');
+    expect(page).toContain('No accounts yet.');
   });
 
   it('Allow creates a tester grant via admin-allow-pending with the default cap, removes the pending row, and the next PKCE sign-in succeeds', async () => {

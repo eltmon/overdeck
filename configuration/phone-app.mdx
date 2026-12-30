@@ -16,7 +16,8 @@ over Tailscale instead.
 ## What you need
 
 - An iPhone on iOS 15.0 or later, or an Android phone on Android 7.0 or later.
-- An invited overdeck.ai account. Sign-up is invite-only; see [Plans and pricing](/anywhere).
+- An overdeck.ai account. It is free; sign in with any GitHub account. See
+  [Plans and pricing](/anywhere).
 - A machine running Overdeck 0.74.0 or later, signed in to overdeck.ai with
   `pan account login` (see [pan account](/cli/account)).
 
@@ -131,9 +132,9 @@ answer from.
 
 The app first tries a direct connection (WebRTC through NAT). If none works and the
 account has the relay (relay add-on, or the Tester plan), the TURN relay carries the
-still-encrypted bytes. Otherwise the app shows "No direct path to &lt;machine&gt;. Install
-Tailscale on it or use the relay plan." A machine older than 0.74.0 shows "Update Overdeck
-on &lt;machine&gt; to use the app (pan 0.74.0 or later)."
+still-encrypted bytes. A free account has no relay, so the app shows "No direct path to
+&lt;machine&gt;. Install Tailscale on it and on this phone." A machine older than 0.74.0 shows
+"Update Overdeck on &lt;machine&gt; to use the app (pan 0.74.0 or later)."
 
 iOS pauses the app in the background, so it reconnects when you open it; notifications
 cover the time in between. See [Linked machines](/configuration/linked-machines) and
@@ -235,7 +236,7 @@ steps.
 | | Overdeck app | Browser phone view |
 | --- | --- | --- |
 | How you get it | TestFlight / Google Play internal testing | Installed from the phone's browser |
-| Account | Invited overdeck.ai account | None |
+| Account | Free overdeck.ai account | None |
 | Network | overdeck.ai directory, direct or relay | Tailscale Serve HTTPS |
 | Machines | Each paired machine, one at a time, switched in the app; no view of linked machines through it | One machine per install, plus the machines linked to it |
 | Notifications | Sealed, through connect.overdeck.ai | Web Push from your machine |

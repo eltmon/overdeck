@@ -111,6 +111,16 @@ describe('ShareDialog (PAN-4473 WI-8)', () => {
     expect(api.endShare).toHaveBeenCalledWith('BCDFGHJK');
   });
 
+  it('says under the link that a share without the relay may not reach a strict network (PAN-8155)', () => {
+    const note = 'Your free account connects viewers directly, without a relay. A viewer on a strict network may not get through.';
+    for (const relay of [false, true, undefined]) {
+      api.shares = { data: [{ ...SHARE, snapshot: { ...SHARE.snapshot!, relay } }], isLoading: false, error: null };
+      const { unmount } = wrap(<ShareDialog target={{ name: 'conv-a' }} onClose={vi.fn()} />);
+      expect(screen.queryByText(note) !== null).toBe(relay === false);
+      unmount();
+    }
+  });
+
   it('marks a disconnected share with the amber notice', () => {
     api.shares = { data: [{ ...SHARE, connection: 'disconnected', snapshot: null }], isLoading: false, error: null };
     wrap(<ShareDialog target={{ name: 'conv-a' }} onClose={vi.fn()} />);
