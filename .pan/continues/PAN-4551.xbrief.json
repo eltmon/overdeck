@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-30T11:49:38.022Z",
+  "updated": "2026-12-30T11:49:38.533Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "effect-422.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "browser-sockets": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:38.533Z"
     }
   }
 }
