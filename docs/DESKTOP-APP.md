@@ -19,7 +19,7 @@ chmod +x Overdeck-*.AppImage
 
 Or place it in `~/Applications/` so `pan up` detects and launches it automatically.
 
-`pan up` also treats `~/.local/bin/overdeck` as the app, but that path is where `scripts/install.sh` puts the `overdeck` CLI itself, so detection there is wrong; see [#5557](https://github.com/eltmon/overdeck/issues/5557).
+On Linux, `pan up` also accepts the AppImage, or a symlink to it, at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` or `/usr/local/bin/overdeck`. It ignores the `overdeck` command at those paths: a candidate counts only when it is an ELF file (`src/cli/desktop-app-path.ts`).
 
 ### macOS (DMG)
 
