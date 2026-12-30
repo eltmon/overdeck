@@ -92,7 +92,8 @@ export async function resolveUnregisteredSessionFile(name: string): Promise<stri
   return claudeFile ?? indexedTranscript(name);
 }
 
-async function indexedTranscript(sessionId: string): Promise<string | null> {
+/** The transcript of an indexed session of any harness but Claude Code, or null. */
+export async function indexedTranscript(sessionId: string): Promise<string | null> {
   const { enabled, dbPath, model } = getConversationSearchConfig();
   // The job would create a missing database.
   if (!enabled || !await access(dbPath).then(() => true, () => false)) return null;

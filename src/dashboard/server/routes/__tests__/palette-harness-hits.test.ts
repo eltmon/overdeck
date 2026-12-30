@@ -2,7 +2,8 @@
  * PAN-2649: a transcript of any harness, from the index to the hit and to the read
  * messages, with a real conversation table and a real index in a temp home.
  */
-import { rmSync } from 'node:fs';
+import { rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { HarnessTranscriptKind, RuntimeName } from '@overdeck/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -38,13 +39,14 @@ vi.mock('../../../../lib/conversation-search/embedding-provider.js', async (impo
   createConversationEmbeddingProvider: () => provider,
 }));
 
-import { FIXTURE_CWD, TRANSCRIPT_FIXTURES, writeTranscript } from '../../../../lib/conversation-search/__tests__/transcript-fixtures.js';
+import { FIXTURE_CWD, fixtureUuid, TRANSCRIPT_FIXTURES, writeTranscript } from '../../../../lib/conversation-search/__tests__/transcript-fixtures.js';
 import { getConversationSearchConfig } from '../../../../lib/config-yaml.js';
 import { indexConversationFile } from '../../../../lib/conversation-search/indexer.js';
 import { sessionIdFromPath } from '../../../../lib/conversation-search/transcript-paths.js';
-import { getConversationMessagesRead } from '../../../../lib/overdeck/conversation-reads.js';
+import { getConversationMessageLocator, getConversationMessagesRead, resolveSessionFile } from '../../../../lib/overdeck/conversation-reads.js';
 import { createConversation } from '../../../../lib/overdeck/conversations.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { PRIME_AGENT_SESSION_FILE_POINTER } from '../../../../lib/runtimes/storage/prime-agent.js';
 import { closeConversationSearchService } from '../../services/conversation-search-service.js';
 import { runPaletteSearch } from '../palette.js';
 
@@ -69,7 +71,10 @@ beforeAll(async () => {
       name: `talk-${harness}`, tmuxSession: folder, cwd: FIXTURE_CWD, harness, model: `model-of-${harness}`, title: `Talk with ${harness}`,
       projectKey: 'example-key', claudeSessionId: `native-id-${harness}`, startOrigin: { startedBy: 'operator' },
     });
-    await index(writeTranscript(kind, home, folder, TRANSCRIPT_FIXTURES[kind].user(`Please find ${wordOf(harness)} commonword`)));
+    const { user, answer } = TRANSCRIPT_FIXTURES[kind];
+    const path = writeTranscript(kind, home, folder, user('An earlier question') + answer('An earlier answer') + user(`Please find ${wordOf(harness)} commonword`));
+    await index(path);
+    if (harness === 'prime-agent') writeFileSync(join(home, '.overdeck', 'agents', folder, PRIME_AGENT_SESSION_FILE_POINTER), path);
   }
   getOverdeckDatabase().prepare('UPDATE conversations SET archived_at = 1 WHERE name = ?').run('talk-muse');
   workerTranscript = writeTranscript('codex-rollout-jsonl', home, WORKER_FOLDER, TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].answer('The needleworker commonword is here'));
@@ -138,5 +143,45 @@ describe('opening a session without a conversation (PAN-2649 D-9)', () => {
   ])('answers 404 for %s', async (_what, name) => {
     const { status } = await getConversationMessagesRead(typeof name === 'string' ? name : name(), deps);
     expect(status).toBe(404);
+  });
+});
+
+describe('opening a hit at its message (PAN-2649 FR-6)', () => {
+  const deps = { resolveSessionFile, shouldReportUnresolvedLiveSession: () => false };
+  const locatorOf = async (query: string) => {
+    const [hit] = await textHits(query);
+    return (await getConversationMessageLocator(hit!.conversationId, hit!.byteOffset!, deps, undefined, hit!.sessionId));
+  };
+
+  it.each(HARNESSES)('%s: the locator names the shown message that has the text', async (harness) => {
+    const { body } = await locatorOf(wordOf(harness));
+    const shown = await getConversationMessagesRead(`talk-${harness}`, deps);
+    const { messages } = shown.body as { messages: Array<{ id: string; text: string }> };
+    expect(messages.find(({ id }) => id === (body as { messageId: string }).messageId)?.text).toBe(`Please find ${wordOf(harness)} commonword`);
+  });
+
+  it('a session without a conversation', async () => {
+    expect((await locatorOf('needleworker')).body).toMatchObject({ messageId: expect.stringMatching(/^codex-agent-@\d+$/) });
+  });
+
+  it('says so when the conversation now shows a later transcript', async () => {
+    const [hit] = await textHits(wordOf('codex'));
+    const later = join(dirname(TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].path(home, 'conv-codex')), `rollout-2026-12-29T23-00-00-${fixtureUuid('later')}.jsonl`);
+    writeFileSync(later, TRANSCRIPT_FIXTURES['codex-rollout-jsonl'].head);
+    utimesSync(later, new Date(Date.now() + 60_000), new Date(Date.now() + 60_000));
+    const { body, status } = await getConversationMessageLocator('talk-codex', hit!.byteOffset!, deps, undefined, hit!.sessionId);
+    expect(status).toBeUndefined();
+    expect(body).toEqual({ messageId: null, reason: 'other-transcript' });
+  });
+
+  it('answers as before without a session, for a Claude session and for an unknown conversation', async () => {
+    const path = writeTranscript('claude-jsonl', home, 'claude', TRANSCRIPT_FIXTURES['claude-jsonl'].user('A question for Claude'));
+    const id = sessionIdFromPath(path);
+    createConversation({ name: 'talk-claude', tmuxSession: 'conv-claude', cwd: FIXTURE_CWD, harness: 'claude-code', claudeSessionId: id });
+    const before = await getConversationMessageLocator('talk-claude', 0, deps);
+    expect(before.body).toMatchObject({ messageId: expect.any(String), sequence: 0, byteOffset: 0 });
+    expect(await getConversationMessageLocator('talk-claude', 0, deps, undefined, id)).toEqual(before);
+    expect(await getConversationMessageLocator('talk-claude', 1_000_000, deps, undefined, id)).toEqual({ body: { error: 'Message not found for byteOffset' }, status: 404 });
+    expect(await getConversationMessageLocator('nobody', 0, deps, undefined, 'x')).toMatchObject({ status: 404 });
   });
 });

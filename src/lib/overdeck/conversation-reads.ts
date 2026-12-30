@@ -11,7 +11,7 @@ import { parseMuseConversationMessages } from '../../dashboard/server/services/m
 import { readPrimeAgentSessionFile } from '../runtimes/storage/prime-agent.js';
 import { parsePrimeAgentConversationMessages } from '../../dashboard/server/services/prime-agent-conversation-parser.js';
 import { existsSync } from 'node:fs';
-import { access, stat } from 'node:fs/promises';
+import { access, realpath, stat } from 'node:fs/promises';
 
 import { Effect } from 'effect';
 
@@ -58,6 +58,7 @@ import {
 } from '../../dashboard/server/services/conversation-service.js';
 import { resolveConversationGitInfo } from '../../dashboard/server/services/git-info.js';
 import { resolveConversationMessageLocator } from '../../dashboard/server/services/conversation-message-resolver.js';
+import { resolveHarnessMessageLocator } from '../../dashboard/server/services/harness-message-locator.js';
 import { parseOhmypiConversationMessages } from '../../dashboard/server/services/ohmypi-conversation-parser.js';
 import { parseCodexConversationMessages } from '../../dashboard/server/services/codex-conversation-parser.js';
 import { parseAcpConversationMessages } from '../../dashboard/server/services/acp-conversation-parser.js';
@@ -85,8 +86,8 @@ import { resolveConversationClaudeSessionId } from './conversation-claude-sessio
 import { claudeConversationPaneChoice, type PendingPaneChoice } from './conversation-pane-choice.js';
 import { readConversationPermission, type PendingPermission } from './conversation-permission.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
-import { resolveUnregisteredSessionFile } from './conversation-transcript-lookup.js';
-import { transcriptKindOfPath } from '../conversation-search/transcript-paths.js';
+import { indexedTranscript, resolveUnregisteredSessionFile } from './conversation-transcript-lookup.js';
+import { isClaudeSessionId, transcriptKindOfPath } from '../conversation-search/transcript-paths.js';
 import { isBrowsableVaultId, vaultBrowseFilePath } from '../vault/browse.js';
 import { vaultIdFromBrowseName } from './conversation-vault-rows.js';
 import { resolveToolBodyEntry, selectHistoryPageBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
@@ -687,11 +688,17 @@ export async function getConversationToolBodyRead(
   }
 }
 
+/**
+ * The message of a search hit. `sessionId` is the hit's own session: a conversation can have several
+ * transcripts, and the hit may lie in one it no longer shows (PAN-2649). Without it, or for a Claude
+ * transcript, `byteOffset` is read in the shown transcript.
+ */
 export async function getConversationMessageLocator(
   name: string,
   byteOffset: number,
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile'>,
   agentId?: string,
+  sessionId?: string,
 ): Promise<ConversationReadResult> {
   try {
     const conv = getConversationByName(name) ?? getConversationByClaudeSessionId(name);
@@ -711,6 +718,10 @@ export async function getConversationMessageLocator(
       targetFile = subagentFile;
     }
 
+    const claudeHit = agentId !== undefined || !sessionId || (isClaudeSessionId(sessionId) && isClaudeSessionFile(targetFile));
+    const hitFile = claudeHit ? null : await indexedTranscript(sessionId);
+    if (hitFile) return result(await locateHarnessMessage(hitFile, targetFile, byteOffset));
+
     const locator = await resolveConversationMessageLocator(targetFile, byteOffset);
     if (!locator) return result({ error: 'Message not found for byteOffset' }, 404);
     return result(locator);
@@ -719,6 +730,17 @@ export async function getConversationMessageLocator(
     console.error('[conversations] resolve message locator failed:', msg);
     return result({ error: 'Internal server error' }, 500);
   }
+}
+
+async function locateHarnessMessage(hitFile: string, shownFile: string, byteOffset: number) {
+  // Codex folders can be links, so one transcript has several paths.
+  const [hit, shown] = await Promise.all([hitFile, shownFile].map((path) => realpath(path).catch(() => path)));
+  if (hit !== shown) return { messageId: null, reason: 'other-transcript' as const };
+  const kind = transcriptKindOf(hitFile);
+  const locator = kind === 'claude-jsonl' ? null : await resolveHarnessMessageLocator({
+    kind, filePath: hitFile, byteOffset, readShownMessages: async () => (await getCachedMessages(shownFile, false)).messages,
+  });
+  return locator ?? { messageId: null, reason: 'not-shown' as const };
 }
 
 // ─── Title generation / retitle / about summary ──────────────────────────────
