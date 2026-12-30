@@ -9,6 +9,7 @@ import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
 import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
 import { DialogProvider } from '../../DialogProvider';
 import { renderWithQuery as renderBare, stubFetch } from './fixtures';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../../issue-link/__tests__/drawerWindow';
 
 const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}</DialogProvider>);
 
@@ -61,6 +62,43 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(screen.queryByTestId('flywheel-needs-you-start')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-open')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-waiver')).toBeNull();
+  });
+
+  it('PAN-8088: the title of a card about an own issue opens the drawer, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: `Approve the plan <${OWN_ISSUE_URL}>`, firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    const link = screen.getByTestId('flywheel-needs-you-link');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
+  });
+
+  it('PAN-8088: a pull request target stays a link, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: 'Look at the PR <https://github.com/eltmon/overdeck/pull/1>', firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    expect(fireEvent.click(screen.getByTestId('flywheel-needs-you-link'))).toBe(true);
+    expect(openIssue).not.toHaveBeenCalled();
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
   });
 
   it('card shows why and since', () => {

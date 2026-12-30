@@ -25,6 +25,7 @@ import { buildNeedsYouCards, type NeedsYouCard } from '../../lib/flywheelNeedsYo
 import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
 import { requestIssueStart, useStartPending } from '../../lib/issueStart';
 import { useConfirm } from '../DialogProvider';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequestAnswer, FlywheelRequestText } from '../needsYou/FlywheelRequest';
@@ -110,9 +111,9 @@ function Question({ card, inFlight, onNavigateIssue }: {
 }): ReactNode {
   if (card.target) {
     return (
-      <a href={card.target} target="_blank" rel="noreferrer noopener" className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
+      <TrackerIssueLink href={card.target} className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
         {card.label}
-      </a>
+      </TrackerIssueLink>
     );
   }
   return needsYouSegments(card.label, inFlight).map((segment, i) => {
