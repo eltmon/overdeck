@@ -14,6 +14,7 @@ const ready = (): SetupBlockerDeps => ({
   backend: async () => 'herdr',
   herdrAvailable: async () => true,
   gitBash: async () => null,
+  hookNode: () => '/usr/bin/node',
   installsByItself: () => true,
   installs: () => targets(),
   program: async () => '/home/u/.local/bin/agent',
@@ -39,6 +40,11 @@ describe('findSetupBlocker', () => {
   it('needs Git Bash on Windows only', async () => {
     expect(await find({ platform: 'win32' })).toEqual({ blocker: 'tools', agent: null });
     expect(await find({ platform: 'win32', gitBash: async () => 'C:\\Git\\bin\\bash.exe' })).toBeNull();
+  });
+
+  it('needs a Node.js for the hooks of Claude Code only', async () => {
+    expect(await find({ hookNode: () => null })).toEqual({ blocker: 'tools', agent: null });
+    expect(await find({ hookNode: () => null }, { harness: 'codex', model: 'gpt-5.5' })).toBeNull();
   });
 
   it('does not wait for tools that will not come', async () => {

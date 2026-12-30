@@ -2,7 +2,8 @@
  * PAN-8132 D-7: what stands between a conversation and its start, and will go away by itself or with
  * one click. Everything else that stops a start is a failure and stays a spawn error.
  *
- * 1. `tools`: Herdr cannot serve, or on Windows there is no Git Bash, while Overdeck still gets them.
+ * 1. `tools`: Herdr cannot serve, on Windows there is no Git Bash, or the hooks of Claude Code have no
+ *    Node.js, while Overdeck still gets them.
  *    Where it installs nothing by itself (a second home, a workspace container, CI) a wait would
  *    never end, so there this is no blocker.
  * 2. `coding-agent`: the program is missing, and Overdeck has an install button for it here.
@@ -16,8 +17,8 @@ import { CODING_AGENT_PACKAGES, type InstallableCodingAgent } from '../coding-ag
 import { CODING_AGENT_SETUP } from '../coding-agent-readiness.js';
 import { checkClaudeLogin } from '../first-run-checks.js';
 import { resolveHarnessBinary } from '../harness-binary.js';
+import { resolveHookNode } from '../hook-node.js';
 import { getProviderForModel } from '../providers.js';
-import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { automaticInstallAllowed, type SetupInstallsReport } from '../setup-installer.js';
 import { herdrSessionName, hostTerminalBackendName, probeHerdrAvailability } from '../terminal-backends/select.js';
@@ -31,6 +32,7 @@ export interface SetupBlockerDeps {
   backend: () => Promise<string>;
   herdrAvailable: () => Promise<boolean>;
   gitBash: () => Promise<string | null>;
+  hookNode: () => string | null;
   installsByItself: () => boolean;
   installs: () => Pick<SetupInstallsReport, 'targets'>;
   program: (harness: RuntimeName) => Promise<string | null>;
@@ -55,6 +57,7 @@ const defaultDeps: SetupBlockerDeps = {
   backend: hostTerminalBackendName,
   herdrAvailable: async () => (await probeHerdrAvailability()).available,
   gitBash: () => findGitBash(),
+  hookNode: () => resolveHookNode(),
   installsByItself: () => automaticInstallAllowed({ session: herdrSessionName(), uid: process.getuid?.(), env: process.env }),
   installs: () => sharedSetupInstaller().report(),
   program: (harness) => resolveHarnessBinary(harness),
@@ -62,9 +65,12 @@ const defaultDeps: SetupBlockerDeps = {
   claudeStatus: readClaudeStatus,
 };
 
-async function toolsMissing(deps: SetupBlockerDeps): Promise<boolean> {
+const runsClaudeCode = (harness: RuntimeName): boolean => installableAgent(harness) === 'claude';
+
+async function toolsMissing(harness: RuntimeName, deps: SetupBlockerDeps): Promise<boolean> {
   if (await deps.backend() === 'herdr' && !await deps.herdrAvailable()) return true;
-  return deps.platform === 'win32' && await deps.gitBash() === null;
+  if (deps.platform === 'win32' && await deps.gitBash() === null) return true;
+  return runsClaudeCode(harness) && deps.hookNode() === null;
 }
 
 function installableAgent(harness: RuntimeName): InstallableCodingAgent | null {
@@ -92,7 +98,7 @@ export async function findSetupBlocker(
 ): Promise<SetupBlocker | null> {
   const deps = { ...defaultDeps, ...overrides };
   const { targets } = deps.installs();
-  if (!targets.tools.block && !targets.herdr.block && deps.installsByItself() && await toolsMissing(deps)) {
+  if (!targets.tools.block && !targets.herdr.block && deps.installsByItself() && await toolsMissing(harness, deps)) {
     return { blocker: 'tools', agent: null };
   }
 
@@ -100,8 +106,7 @@ export async function findSetupBlocker(
   const program = await deps.program(harness);
   if (!program) return agent && !targets[agent].block ? { blocker: 'coding-agent', agent } : null;
 
-  const spendsClaudeSignIn = getHarnessBehavior(harness).capabilities.planAccountRoute === 'by-model'
-    && (!model || getProviderForModel(model).name === 'anthropic');
+  const spendsClaudeSignIn = runsClaudeCode(harness) && (!model || getProviderForModel(model).name === 'anthropic');
   if (!signIn || !spendsClaudeSignIn || (await deps.claudeLogin()).ok) return null;
   return await claudeSaysNo(program, deps) ? { blocker: 'sign-in', agent } : null;
 }

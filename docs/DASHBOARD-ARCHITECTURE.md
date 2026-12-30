@@ -2821,8 +2821,8 @@ installed, or before they signed in. The conversation is created all the same (2
 **Waiting for setup**, and the message goes out by itself when the way is clear.
 
 **What it waits for.** `findSetupBlocker` (`src/lib/overdeck/conversation-setup-blocker.ts`) knows
-three blockers, asked in this order: `tools` (Herdr cannot serve, or Windows has no Git Bash, and
-this dashboard installs tools by itself), `coding-agent` (the program is missing and Get set up has a
+three blockers, asked in this order: `tools` (Herdr cannot serve, Windows has no Git Bash, or the
+hooks of Claude Code have no Node.js, and this dashboard installs tools by itself), `coding-agent` (the program is missing and Get set up has a
 button for it here) and `sign-in` (Claude Code with an Anthropic model, no stored sign-in, and
 `claude auth status` prints `"loggedIn": false`). Every other failure is a spawn error, as before.
 A check that breaks or takes more than 10 seconds is no blocker: the start then names the fault.
