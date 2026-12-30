@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-531",
   "created": "2026-12-30T16:12:37.717Z",
-  "updated": "2026-12-30T17:13:11.807Z",
+  "updated": "2026-12-30T17:13:12.542Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "programs-and-path.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "packed-app-conversation": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T17:13:12.542Z"
     }
   }
 }
