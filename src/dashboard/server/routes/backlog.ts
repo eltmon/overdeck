@@ -1,5 +1,5 @@
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 
 import { httpHandler } from './http-handler.js';

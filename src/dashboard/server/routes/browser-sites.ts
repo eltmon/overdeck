@@ -20,7 +20,7 @@
  */
 import type { BrowserAppearance } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { BrowserProfiles, BrowserSiteInputError, type BrowserProfilesError } from '../../../lib/browser/profiles.js';
 import { ServerBrowser } from '../../../lib/browser/server-browser.js';

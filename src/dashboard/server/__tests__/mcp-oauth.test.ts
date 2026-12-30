@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const LOOPBACK = '127.0.0.1';

@@ -3,7 +3,7 @@
  * when one agent's restart rejects, and goes on with the next agents (PAN-7972).
  */
 import { Effect, Fiber } from 'effect'
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http'
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { eventually } from '../../../../../tests/helpers/eventually.js'

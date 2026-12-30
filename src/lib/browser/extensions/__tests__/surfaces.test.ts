@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -178,7 +178,7 @@ describe('GET /ws/browser-extension', () => {
     const app = HttpRouter.serve(browserExtensionSurfaceRouteLayer, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer));
     const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
     const address = Context.get(context, HttpServer.HttpServer).address;
-    if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+    if (!('port' in address)) throw new Error('expected a TCP address');
     port = address.port;
   });
 

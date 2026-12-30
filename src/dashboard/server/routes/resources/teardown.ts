@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../../../../lib/activity-logger.js';
 import { readVolumeUse, settleStackVolumes, type DockerRun } from '../../../../lib/workspace-manager/kept-volumes.js';

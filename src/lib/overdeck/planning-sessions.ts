@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Cause, Duration, Effect, Stream } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { hostGitEnv } from '../git/folder-git.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';

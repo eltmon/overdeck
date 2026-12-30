@@ -131,6 +131,7 @@ vi.mock('../pr-facts.js', () => ({
 
 vi.mock('../../config-yaml.js', () => ({
   loadConfigSync: vi.fn(() => ({ config: {} })),
+  loadProjectConfigSync: vi.fn(() => ({ config: {} })),
   configuredReviewMode: vi.fn(async () => null),
   resolveModel: vi.fn(() => 'sonnet'),
 }));

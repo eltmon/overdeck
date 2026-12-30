@@ -23,7 +23,7 @@
  */
 
 import { Effect, Layer, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { getEventStore, type EventStore, type StoredEvent } from '../event-store.js';
 import { retainAllAgentOutputInterest } from '../services/agent-output-service.js';

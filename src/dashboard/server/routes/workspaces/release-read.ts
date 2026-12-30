@@ -1,6 +1,6 @@
 /** `GET /api/workspaces/:issueId/release`: the stored release set. Moved out of `review-pipeline.ts`. */
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { parseIssueId, resolveIssueId } from '../../../../lib/issue-id.js';
 import { getReleaseSet } from '../../../../lib/release-set.js';

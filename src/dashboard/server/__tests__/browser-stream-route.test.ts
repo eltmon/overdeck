@@ -1,16 +1,17 @@
 /**
  * PAN-6038 (WI-12): `GET /ws/browser` against a real Effect HTTP server and a real `ws` client,
- * with the browser host faked. Proves CP-A on Effect beta.73: binary writes arrive as binary,
+ * with the browser host faked. Proves CP-A (docs/BROWSER-ARCHITECTURE.md): binary writes arrive as binary,
  * a `Socket.CloseEvent` closes with its code, and the frame window paces frames by client acks.
  */
 import { createServer } from 'node:http';
+import type { Socket as NetSocket } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Context, Effect, Exit, Layer, Queue, Scope, Stream } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -88,10 +89,14 @@ let scope: Scope.Closeable;
 let port: number;
 let unregisterClosers: () => void;
 const sockets: WsClient[] = [];
+/** The server's end of each connection, newest last. */
+let connections: NetSocket[] = [];
 
 async function bootServer(): Promise<number> {
   scope = await Effect.runPromise(Scope.make());
-  const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '127.0.0.1', port: 0 });
+  connections = [];
+  const server = createServer().on('connection', (connection) => connections.push(connection));
+  const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => server, { host: '127.0.0.1', port: 0 });
   // Route handlers read services from the request context, as the dashboard provides them.
   const app = HttpRouter.serve(browserStreamRouteLayer, { disableLogger: true }).pipe(
     Layer.provide(Layer.succeed(ServerBrowser, fakeBrowser)),
@@ -99,7 +104,7 @@ async function bootServer(): Promise<number> {
   );
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 
@@ -337,6 +342,32 @@ describe('GET /ws/browser streaming', () => {
     const replaced = await connect(await adminToken());
     offer({ type: 'reconnect' });
     expect(await replaced.closed).toMatchObject({ code: 1012 });
+  });
+
+  /** A `tab` output of about 1 MiB; text outputs do not wait for acks. */
+  const bigOutput = (): ViewerOutput => ({
+    type: 'tab',
+    snapshot: { ...CRASHED, navStatus: { _tag: 'LoadFailed', url: 'https://a.test/', title: 'x'.repeat(1024 * 1024), code: -1, description: '' } },
+  });
+
+  it('disconnects a viewer that stops reading', async () => {
+    const client = await connect(await adminToken());
+    const connection = connections.at(-1)!;
+    const closed = new Promise<void>((resolve) => connection.once('close', () => resolve()));
+    client.ws.pause();
+    // More than the 8 MiB limit and what the two kernel buffers can hold.
+    for (let sent = 0; sent < 32; sent += 1) offer(bigOutput());
+    await closed;
+    expect(connection.destroyed).toBe(true);
+  });
+
+  it('keeps a viewer that reads, however much it gets', async () => {
+    const client = await connect(await adminToken());
+    for (let sent = 0; sent < 12; sent += 1) {
+      offer(bigOutput());
+      expect(text(await client.next())).toHaveLength(JSON.stringify(bigOutput()).length);
+    }
+    expect(client.ws.readyState).toBe(WsClient.OPEN);
   });
 
   it('reports the probe round trip as stats', async () => {

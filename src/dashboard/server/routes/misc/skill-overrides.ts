@@ -19,7 +19,7 @@
  * never reports `overriddenBelow`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { listConversationSkillStates } from '../../../../lib/skill-overrides/conversation-scope.js';
 import { parsePackGroupOverrideUpdate, setPackGroupOverride } from '../../../../lib/skill-overrides/pack-group-override.js';

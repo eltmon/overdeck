@@ -9,8 +9,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for an explicit pick or a non-claude-code provider default (PAN-1871); only an
   Anthropic-native model collapses to `claude-code`. Never bypass, never reorder around it.
 - **Harness resolution is unified in `resolveHarness()`** (PAN-1787, landed
-  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit → roles[role].harness
-  → providerHarnesses[provider] → built-in provider default → claude-code. Any value
+  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit
+  → providerHarnesses[provider] → built-in provider default → claude-code; the role is ignored. Any value
   passed as `explicit` wins the whole chain, so spawn entry points must pass
   `undefined` (not a coalesced `'claude-code'`) when the user made no choice.
   PAN-1826 found `src/cli/commands/start.ts:709` doing `options.harness ?? 'claude-code'`
@@ -80,8 +80,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   writes to two systems. Promote must ask git (`findLandedMerge`) whether a
   nominally pending repo is already contained in its target before classifying
   it, or a crash between the two wedges the batch as stale-base forever.
-- **Stale `node_modules/.experimental-vitest-cache`** (vitest `fsModuleCache:
-  true`) serves PRE-FIX transforms: a fix appears not to work, and an inert
+- **Stale `node_modules/.vitest-cache`** (vitest `fsModuleCache:
+  true`, root config only) serves PRE-FIX transforms: a fix appears not to work, and an inert
   comment "fixes" it. If a change seems to have no effect, purge that directory
   before debugging the code. It also masks unrelated failures.
 - **Polyrepo assembly is feature-atomic** — a feature applies to all its repos
@@ -543,7 +543,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `parseDocument` + `setIn` edit instead (PAN-4400 model presets).
 
 - **`Effect.forkChild` inside a request handler never runs** (PAN-4432) — in Effect
-  4 (`4.0.0-beta.73`) a `forkChild` child is scheduled, not started, and is
+  4 (still in `4.2.2`) a `forkChild` child is scheduled, not started, and is
   interrupted when its parent fiber exits. A route handler that forks work and then
   returns its response kills that work before it starts, silently: no exit, no log.
   `routes/webhooks.ts` did this from the Effect 4 upgrade until PAN-4432, so no
@@ -1075,10 +1075,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop app's embedded dashboard is not the `pan up` dashboard** (verified 2026-11-18) —
   `apps/desktop/src/server.ts` serves on `127.0.0.1:7825` (`BASE_PORT + restartAttempt % 10`, so up
   to 7834 after crash restarts), never 3011, so `pan open` and other 3011 clients do not reach it.
-  When `pan up` finds an installed app (`src/cli/index.ts`, search `Check for installed Electron app`)
+  When `pan up` finds an installed app (`src/cli/desktop-app-path.ts`, `findInstalledDesktopApp`)
   it launches the app, starts sidecars and returns without starting its own server; `--no-open` skips
-  the app. Its Linux candidates include `~/.local/bin/overdeck`, where `scripts/install.sh` puts the
-  CLI itself (#5557). Several desktop controls do nothing (#5556): tray colours and badge
+  the app. On Linux a candidate counts only when it is an ELF file, so the `overdeck` CLI that
+  `scripts/install.sh` puts in `~/.local/bin` is skipped. Several desktop controls do nothing (#5556): tray colours and badge
   (`/api/health` has no `agentCount`), the six notification switches (no caller of
   `overdeckBridge.notify`; real notifications are the frontend's web `Notification` calls), the
   Open Workspace submenu, and Launch at login on Linux (`setLoginItemSettings` is darwin/win32 only).
@@ -1283,7 +1283,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The supervisor moves before the dashboard** (PAN-7119) — `pan restart` from a copy calls
   `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
   the dashboard first lets an old supervisor treat the new one as foreign and stop it.
-- **An RPC tag the server does not know ends every stream on that socket** (PAN-7208) — Effect's
+- **An RPC tag the server does not know ends every stream on that socket, when the server runs Effect
+  4.0.0-beta.73** (PAN-7208; Overdeck up to 0.102; a server on 4.2.2 fails only that request, PAN-4551) — its
   `RpcServer` answers with a Defect and `RpcClient` clears all entries, so `WsTransport.subscribe` retries
   forever. The phone app bundles its screens and can be newer than its server: gate a new method there on
   a capability in `GET /api/environment`, and give it a scope no narrower than its callers hold.
