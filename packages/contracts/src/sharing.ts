@@ -34,6 +34,8 @@ export interface RoomSnapshot {
   readonly hostConnected: boolean;
   readonly participants: readonly RoomParticipant[]; // lobby + admitted, oldest first
   readonly blocked: readonly ShareIdentity[];
+  /** PAN-8155: false when the host's plan has no relay, so peers connect directly or not at all. Absent from older services. */
+  readonly relay?: boolean;
 }
 export interface CreateRoomRequest { readonly scope: ShareScope }
 export interface CreateRoomResponse { readonly shortCode: string; readonly hostToken: string; readonly joinUrl: string; readonly snapshot: RoomSnapshot }

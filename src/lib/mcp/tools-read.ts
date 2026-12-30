@@ -19,7 +19,7 @@ import {
   routeResult,
   type OverdeckTool,
 } from './tool.js';
-import { describeEmptyConversationSearch, isConversationIndexState } from '../conversation-search/index-state.js';
+import { describeEmptyConversationSearch, isConversationIndexState, missingHarnessText } from '../conversation-search/index-state.js';
 
 /** The conversation-row keys `list_conversations` returns. */
 const CONVERSATION_KEYS = [
@@ -119,7 +119,11 @@ const searchConversations: OverdeckTool = {
         hits.push({ ...(hit as Record<string, unknown>), machineLabel: machine.label });
       }
     }
-    if (hits.length > 0) return jsonResult(hits.map(projectSearchHit));
+    const coverage = missingHarnessText(localBody['conversationCoverage']);
+    if (hits.length > 0) {
+      const found = jsonResult(hits.map(projectSearchHit));
+      return coverage ? { ...found, content: [...found.content, { type: 'text', text: coverage }] } : found;
+    }
     // PAN-3771: block 1 stays the (empty) array; block 2 says why nothing matched.
     // PAN-6774: the index state is this machine's; linked machines are counted, not described.
     const index = isConversationIndexState(localBody['conversationIndex']) ? localBody['conversationIndex'] : null;
@@ -133,6 +137,7 @@ const searchConversations: OverdeckTool = {
         ? '1 linked machine also searched its conversations and found no match.'
         : `${answered} linked machines also searched their conversations and found no match.`);
     }
+    if (coverage) parts.push(coverage);
     if (failed > 0) {
       parts.push(failed === 1 ? '1 linked machine could not be searched.' : `${failed} linked machines could not be searched.`);
     }

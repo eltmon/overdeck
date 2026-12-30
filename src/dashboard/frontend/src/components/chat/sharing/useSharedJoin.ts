@@ -88,6 +88,8 @@ export interface SharedJoin {
   view: JoinView | null;
   apiError: JoinApiError | null;
   peerPhase: ViewerPeerPhase;
+  /** The peer was connected at least once since the last join; Reconnect keeps it (PAN-8155). */
+  connectedOnce: boolean;
   messages: readonly SharedMessage[];
   /** True once a `history` (or later content) arrived from the host on the current peer. */
   hasHistory: boolean;
@@ -188,6 +190,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const [view, setView] = useState<JoinView | null>(null);
   const [apiError, setApiError] = useState<JoinApiError | null>(null);
   const [peerPhase, setPeerPhase] = useState<ViewerPeerPhase>('waiting');
+  const [connectedOnce, setConnectedOnce] = useState(false);
   const [messages, setMessages] = useState<readonly SharedMessage[]>([]);
   const [hasHistory, setHasHistory] = useState(false);
   const [scope, setScope] = useState<ShareScope | null>(null);
@@ -286,7 +289,10 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
         },
         onPhase: (next) => {
           if (viewerRef.current !== created || !aliveRef.current) return;
-          if (next === 'connected') autoTries.current = 0;
+          if (next === 'connected') {
+            autoTries.current = 0;
+            setConnectedOnce(true);
+          }
           setPeerPhase(next);
         },
         onNotice: (notice) => {
@@ -427,6 +433,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
   const join = useCallback(() => {
     closeLive();
     resetContent();
+    setConnectedOnce(false);
     autoTries.current = 0;
     setApiError(null);
     setPhase('joining');
@@ -527,6 +534,7 @@ export function useSharedJoin(code: string, deps: { api?: JoinApi; viewer?: View
     view,
     apiError,
     peerPhase,
+    connectedOnce,
     messages,
     hasHistory,
     scope,

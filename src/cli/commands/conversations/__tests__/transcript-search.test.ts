@@ -1,7 +1,8 @@
 /** PAN-3771: runTranscriptSearch, driven through an injected call(). */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DashboardUnreachableError } from '../../dashboard-call.js';
+import { searchAction } from '../search.js';
 import { runTranscriptSearch, type TranscriptSearchHit } from '../transcript-search.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -124,5 +125,30 @@ describe('runTranscriptSearch (PAN-3771)', () => {
     const result = await runTranscriptSearch('flywheel', { limit: 20, offset: 0 }, { call, now });
     if (result.kind !== 'ok') throw new Error('expected ok');
     expect(result.durationMs).toBe(42);
+  });
+});
+
+describe('pan conversations search names what it could not search (PAN-2649)', () => {
+  const text = "Not fully searched: Pi (folder can't be read).";
+  const run = async (conversations: TranscriptSearchHit[], format: string) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    vi.spyOn(console, 'log').mockImplementation((line) => { out.push(String(line)); });
+    vi.spyOn(console, 'error').mockImplementation((line) => { err.push(String(line)); });
+    const call = async () => json({ conversations, conversationCoverage: { text, missing: [] } });
+    await searchAction('needle', { format }, { transcriptSearch: (query, opts) => runTranscriptSearch(query, opts, { call }) });
+    return { out: out.join('\n'), err: err.join('\n') };
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it.each(['table', 'brief', 'ids', 'json'])('beside hits, on stderr (%s)', async (format) => {
+    const { out, err } = await run([hit('conv-1')], format);
+    expect(err).toContain(text);
+    expect(out).not.toContain(text);
+    if (format === 'json') expect(JSON.parse(out)).toHaveLength(1);
+  });
+
+  it('beside the reason for an empty result', async () => {
+    expect((await run([], 'table')).out).toContain(text);
   });
 });

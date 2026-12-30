@@ -41,7 +41,7 @@ const PUBLIC_OFF: PublicMcpStatus = { enabled: false, funnelCommands: [], funnel
 const FUNNEL_ON: PublicMcpStatus = { ...PUBLIC_OFF, enabled: true, mcpUrl: FUNNEL_URL };
 
 function facts(overrides: Partial<MachineFacts> = {}): MachineFacts {
-  return { signedIn: true, canSignIn: true, manageUrl: 'https://overdeck.ai/account', relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, shared: false, ...overrides };
+  return { signedIn: true, canSignIn: true, relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, shared: false, ...overrides };
 }
 
 const SIGNED_OUT = facts({ signedIn: false, relayAddon: 'unknown' });
@@ -120,11 +120,10 @@ describe('machineFacts relay add-on (D-5)', () => {
   });
 
   it('reads the sign-in facts from the account and defaults them when it is not loaded', () => {
-    expect(machineFacts({ ...base, status: null })).toMatchObject({ signedIn: true, canSignIn: true, manageUrl: 'https://overdeck.ai/account' });
+    expect(machineFacts({ ...base, status: null })).toMatchObject({ signedIn: true, canSignIn: true });
     expect(machineFacts({ ...base, account: undefined, status: null, publicMcp: undefined, relay: undefined })).toEqual({
       signedIn: false,
       canSignIn: false,
-      manageUrl: null,
       relayAddon: 'unknown',
       publicMcp: null,
       relay: null,

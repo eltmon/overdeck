@@ -58,6 +58,7 @@ interface Machine {
   account?: AccountView | Promise<AccountView>;
   publicMcp?: PublicMcpStatus;
   relay?: McpRelayStatus;
+  status?: AnywhereStatus;
   connectorsStatus?: number;
 }
 
@@ -74,7 +75,7 @@ function stubFetch(machine: Machine = {}) {
       case '/api/account':
         return json(await (machine.account ?? ACCOUNT));
       case '/api/anywhere/status':
-        return json(STATUS);
+        return json(machine.status ?? STATUS);
       case '/api/mcp/public':
         return json(machine.publicMcp ?? PUBLIC_OFF);
       case '/api/mcp/relay':
@@ -204,6 +205,14 @@ describe('BotsPage', () => {
     const coloured = screen.getAllByTestId('bots-status-dot').filter((dot) => dot.getAttribute('data-tone') !== 'neutral');
     expect(coloured.map((dot) => dot.getAttribute('data-tone'))).toEqual(['need']);
     expect(within(screen.getByTestId('bots-status-signin')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+  });
+
+  it('names the missing relay add-on without a link to buy it (PAN-8155)', async () => {
+    stubFetch({ status: { ...STATUS, directory: { state: 'online', plan: 'free', url: null, refusal: null }, relay: null } });
+    renderPage();
+    const item = await screen.findByTestId('bots-status-addon');
+    expect(item).toHaveTextContent('No relay add-on');
+    expect(within(item).queryByRole('link')).toBeNull();
   });
 
   it('a link starts nothing for a viewer the page calls forbidden', async () => {

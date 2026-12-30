@@ -922,6 +922,19 @@ describe('IssueCard', () => {
     `);
   });
 
+  it.each([
+    ['an epic', ['epic'], false], ['any other issue', [], true],
+  ] as const)('offers a start of a planned issue on its card, but none of an epic (PAN-8078): %s', (_name, labels, starts) => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'TEST-123': { issueId: 'TEST-123', state: 'planned' } }, backendPanesById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderIssueCard({ issue: createMockIssue({ status: 'Todo', state: 'todo', labels: [...labels], hasPlan: true, hasTasks: true }) });
+    const actions = inlineBoardActionIds();
+    const buttons = within(screen.getByTestId('issue-card-TEST-123')).queryAllByRole('button').filter((button) => /start|plan/i.test(button.textContent ?? ''));
+    expect(buttons.length > 0).toBe(starts);
+    expect(actions.includes('issue-action-startAgent')).toBe(starts);
+  });
+
   it('does not render Board card launch controls after planning completes', () => {
     renderIssueCard({
       issue: createMockIssue({ status: 'Todo', hasPlan: true, hasTasks: true }),
