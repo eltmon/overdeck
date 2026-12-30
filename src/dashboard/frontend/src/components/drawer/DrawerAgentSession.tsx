@@ -52,6 +52,7 @@ import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
 import { ViewToggle } from '../shared/ViewToggle';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { LinkedMachineNotice } from '../issue-detail/LinkedMachineNotice';
 import { issueConversationName, wroteIssue, type IssueConversation, type IssueConversationsState } from '../issue-detail/useIssueConversations';
 import { NoAgentPrNotice } from './NoAgentPrNotice';
 import { noAgentPrNotice } from './deriveNoAgentPrNotice';
@@ -320,6 +321,7 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
     return (
       <div data-testid={`drawer-tab-panel-${view}`} className="flex min-h-0 flex-1 flex-col gap-[10px]">
         <div className="flex shrink-0 items-center gap-[8px]">{viewToggle}{picker}{toolsButton}</div>
+        <LinkedMachineNotice conversation={conversation} />
         {notice}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[var(--radius)] border border-border">{panel}</div>
       </div>
@@ -350,6 +352,7 @@ function LinkedConversationSession({ conversation, section, issueId, view, layou
         {toolsButton}
       </div>
       <AgentMetaRow items={metaItems} />
+      <LinkedMachineNotice conversation={conversation} />
       {notice && <div className="shrink-0 border-b border-border px-[20px] py-[10px] empty:hidden">{notice}</div>}
       <div data-section="SessionPanel" className="contents">
         <div className="min-h-0 flex-1 overflow-hidden">{panel}</div>

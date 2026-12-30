@@ -66,7 +66,7 @@ describe('linkedIssueConversations (PAN-6824)', () => {
 describe('conversations that ran in a checkout of the issue (PAN-8029)', () => {
   const home = '/w/feature-abc-123';
   const web = `${home}/.members/web/feature-abc-123`;
-  const checkouts = { workspaceIds: ['ws-1'], members: [{ key: 'api', isHome: true, path: home }, { key: 'web', isHome: false, path: `${web}/` }, { key: 'unread', isHome: false }] };
+  const checkouts = { workspaces: [{ id: 'ws-1' }], members: [{ key: 'api', isHome: true, path: home }, { key: 'web', isHome: false, path: `${web}/` }, { key: 'unread', isHome: false }] };
   const found = (rows: Conversation[], work: IssueConversation[] = []) =>
     linkedIssueConversations(rows, 'ABC-123', work, checkouts).map((entry) => [entry.name, entry.checkout]);
 
@@ -78,6 +78,12 @@ describe('conversations that ran in a checkout of the issue (PAN-8029)', () => {
       row({ name: 'by-workspace', issueId: null, cwd: '/elsewhere', workspaceId: 'ws-1' }),
       row({ name: 'other-workspace', issueId: null, cwd: '/elsewhere', workspaceId: 'ws-2' }),
     ])).toEqual([['inside', 'web'], ['exact', 'web'], ['in-home', ''], ['by-workspace', '']]);
+  });
+
+  it('finds an older one without a workspace id by the folder of the registered workspace', () => {
+    const older = row({ name: 'older', issueId: null, cwd: `${home}/src`, workspaceId: null });
+    expect(linkedIssueConversations([older], 'ABC-123', [], { workspaces: [{ id: 'ws-1', path: home }], members: [] })).toMatchObject([{ name: 'older', checkout: '' }]);
+    expect(linkedIssueConversations([older], 'ABC-123', [], { workspaces: [{ id: 'ws-1' }], members: [] })).toEqual([]);
   });
 
   it('does not match a sibling path that only shares the prefix', () => {

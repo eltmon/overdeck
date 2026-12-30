@@ -44,12 +44,12 @@ export type IssueConversation = Conversation & {
 
 /** Where the issue's work happens on this machine. */
 export interface IssueCheckouts {
-  /** The registry ids of the issue's workspaces. */
-  workspaceIds: readonly string[];
+  /** The registry rows of the issue's workspaces. An older conversation has no workspace id, only its folder. */
+  workspaces: readonly Pick<WorkspaceRegistryRow, 'id' | 'path'>[];
   members: readonly Pick<IssueMemberRow, 'key' | 'isHome' | 'path'>[];
 }
 
-const NO_CHECKOUTS: IssueCheckouts = { workspaceIds: [], members: [] };
+const NO_CHECKOUTS: IssueCheckouts = { workspaces: [], members: [] };
 
 function insidePath(cwd: string, path: string): boolean {
   const folder = path.replace(/\/+$/, '');
@@ -57,14 +57,14 @@ function insidePath(cwd: string, path: string): boolean {
 }
 
 /** The checkout a conversation of this machine ran in; undefined when it ran in none of the issue's. */
-function checkoutOf(conversation: Conversation, { workspaceIds, members }: IssueCheckouts): string | undefined {
+function checkoutOf(conversation: Conversation, { workspaces, members }: IssueCheckouts): string | undefined {
   if (conversation.origin === 'linked' || conversation.laneRole) return undefined;
   // A member's checkout is inside the home's, so the longest path is the one it ran in.
   const [member] = members
     .filter((entry) => entry.path && insidePath(conversation.cwd, entry.path))
     .sort((left, right) => right.path!.length - left.path!.length);
   if (member) return member.isHome ? '' : member.key;
-  return conversation.workspaceId && workspaceIds.includes(conversation.workspaceId) ? '' : undefined;
+  return workspaces.some(({ id, path }) => id === conversation.workspaceId || (path && insidePath(conversation.cwd, path))) ? '' : undefined;
 }
 
 /** The list's rows with what the server knows about their work, then the rows only the server has. */
@@ -137,9 +137,9 @@ export function useIssueConversations(issueId: string): { conversations: IssueCo
   const rows = useConversationRows();
   const worked = useWorkedConversations(issueId);
   const { members } = useIssueRepositories(issueId);
-  const workspaceIds = issueWorkspaceRows(useWorkspaceRegistry(), issueId).map((row) => row.id);
+  const workspaces = issueWorkspaceRows(useWorkspaceRegistry(), issueId);
   return {
-    conversations: linkedIssueConversations(rows, issueId, worked.data, { workspaceIds, members }),
+    conversations: linkedIssueConversations(rows, issueId, worked.data, { workspaces, members }),
     state: worked.data ? 'ready' : worked.isError ? 'failed' : 'loading',
   };
 }

@@ -14,6 +14,8 @@ export interface WorkspaceRegistryRow {
   origin: 'operator' | 'pipeline' | 'vault' | 'agent';
   name: string;
   issueId: string | null;
+  /** The folder on this machine. */
+  path?: string;
   isFavorite: boolean;
   isArchived: boolean;
   title: string | null;

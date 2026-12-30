@@ -199,6 +199,22 @@ describe('DrawerAgentSession with a linked conversation (PAN-6824)', () => {
     expect(screen.queryByTestId('drawer-start-surface')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['ended', { sessionAlive: false, machineState: 'online' }, 'You can read it here. To reply or link it to another ticket, open it on studio.'],
+    ['live', { sessionAlive: true, machineState: 'online' }, 'a linked machine. To link it to another ticket, open it on studio.'],
+  ] as const)("says that a linked machine's %s conversation runs there, and opens it (PAN-8029)", (_name, over, words) => {
+    const remote = linkedConversation({ name: '@env-1/20261220-0001', origin: 'linked', machineLabel: 'studio.local', ...over });
+    const props = { view: 'conversation', agents: [], onSelectAgent: vi.fn(), onChangeView: vi.fn(), issueId: 'PAN-1', layout: 'conversation-header' } as const;
+    const { rerender } = render(<DrawerAgentSession {...props} conversations={[remote]} agentId={remote.name} />);
+    expect(screen.getByTestId('linked-machine-notice')).toHaveTextContent(`This conversation runs on studio, a linked machine.`);
+    expect(screen.getByTestId('linked-machine-notice')).toHaveTextContent(words);
+    fireEvent.click(screen.getByRole('button', { name: 'Open on studio' }));
+    expect(window.location.pathname).toBe('/conv/@env-1/20261220-0001');
+    window.history.replaceState(null, '', '/');
+    rerender(<DrawerAgentSession {...props} conversations={[working]} agentId={working.name} />);
+    expect(screen.queryByTestId('linked-machine-notice')).not.toBeInTheDocument();
+  });
+
   it('shows the pick-up fix above an idle conversation, and not while one is working (PAN-6829)', () => {
     const pr = { url: 'https://github.com/o/r/pull/7', number: 7, reviewState: 'review-requested', checks: 'green', mergeable: true } as const;
     const seed = (prOutsidePipeline: NonNullable<DerivedIssueState['prOutsidePipeline']>) => useDashboardStore.setState({
