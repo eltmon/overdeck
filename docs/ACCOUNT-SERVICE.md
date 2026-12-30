@@ -300,7 +300,7 @@ What to do when a buyer writes or an alert opens. Two pages are needed: the [adm
 3. Answers with 401 mean a wrong secret: `CREEM_API_KEY="$(cat <key file>)" npx tsx scripts/anywhere/creem-setup.ts --mode live --install-secret` puts the right one into the Worker. Answers with 503 `unknown_subscription` mean that no account belongs to the event: someone bought through a link that is not ours, or the account is deleted. Refund such a payment.
 4. Send the failed events again from Creem. Creem itself stops after five tries, about 6.6 hours.
 5. A renewal without news: if Creem shows a newer payment, send its event again. If Creem no longer has the subscription, press **End plan**.
-6. The issue closes by itself when the sections are empty. An event no account matched stops counting one day after its last try.
+6. When the sections are empty, close the GitHub issue by hand. Nothing closes it for you, and no new alert opens while it is open, so a later failure would stay silent. An event no account matched stops counting one day after its last try. If Creem can no longer send the event of a paid checkout, its row goes away 7 days after the checkout expired; before that, make sure that the buyer has the plan or their money back.
 
 An account that was just deleted can leave one payment record for up to an hour, because Creem's own message about the cancel arrives after the deletion; the hourly job removes it.
 

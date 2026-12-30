@@ -470,10 +470,11 @@ Tailscale. A machine that is not signed in opens no connection and nothing else 
   account.
 - **The Account card** (**Settings → Anywhere → Account**) shows the GitHub account this machine
   is signed in as, the plan (**Free account**, **Tester**, **Anywhere** or **Anywhere with the
-  relay**), the relay line ("Not included in the free account" on the free plan, otherwise this
-  month's relay use against the 50 GB allowance with its reset date in UTC), and
-  **Manage account**, which opens your account page at overdeck.ai. On a paid plan that link is
-  **Manage billing**, and a free account also has **See plans**. **Sign in** appears only in a browser on this machine, and only while the machine
+  relay**), the relay line ("Not included in your plan" on a free account and on **Anywhere** without the
+  relay, otherwise this month's relay use against the 50 GB allowance with its reset date in UTC),
+  and **Manage account**, which opens your account page at overdeck.ai. A free account also has
+  **See plans**. After a paid plan ended, the card says when, and **Manage billing** appears beside
+  **Manage account**. **Sign in** appears only in a browser on this machine, and only while the machine
   is not signed in. Click it, then click **Open overdeck.ai sign-in**, which opens overdeck.ai in
   a new tab and returns to `http://127.0.0.1:<port>/oauth/account/callback`. Other devices see the
   `pan account login` hint.
