@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8159",
   "created": "2026-12-30T18:15:24.907Z",
-  "updated": "2026-12-30T18:19:37.802Z",
+  "updated": "2026-12-30T18:20:27.495Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,22 @@
       "doneAt": "2026-12-30T18:19:36.803Z"
     },
     "cliproxy-strip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8159",
-      "claimedAt": "2026-12-30T18:19:37.802Z"
+      "claimedAt": "2026-12-30T18:19:37.802Z",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
+    },
+    "cliproxy-strip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:20:27.495Z"
     }
   }
 }
