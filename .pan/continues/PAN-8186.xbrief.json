@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8186",
+  "created": "2026-12-30T22:35:50.914Z",
+  "updated": "2026-12-30T22:35:50.914Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "profiles": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T22:35:50.914Z"
+    }
+  }
+}
