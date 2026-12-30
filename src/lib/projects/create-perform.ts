@@ -52,6 +52,7 @@ import {
 import { inferProjectGithubRepo } from './infer-tracker.js';
 import { collectProjectCiWarnings } from './ci-warning.js';
 import { sharePrefix } from './share-prefix.js';
+import { findProjectSetupGaps, writeFittingGates } from './setup-gaps.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -288,6 +289,8 @@ async function runClone(
 export async function finishProjectSetup(args: {
   key: string;
   expectedPath: string;
+  /** The person accepted the gates that fit; a project's own `quality_gates` never change. */
+  scriptGates?: boolean;
 }): Promise<ProjectCreateResult> {
   const config = getProjectSync(args.key);
   if (!config) {
@@ -309,6 +312,8 @@ export async function finishProjectSetup(args: {
       retrySafe: false,
     });
   }
+
+  const scriptGates = args.scriptGates ? await writeFittingGates(args.key) : undefined;
 
   // Context layer: seeds only when absent, so operator edits survive repair.
   const seededContextLayer = ensureProjectLayer(canonicalRegistered);
@@ -345,6 +350,14 @@ export async function finishProjectSetup(args: {
   // PAN-6689: say once, at registration, when the forge shows no CI.
   const ciWarnings = await collectProjectCiWarnings(args.key, getProjectSync(args.key) ?? config);
 
+  // PAN-8059: read the entry again, because the steps above may have completed it.
+  const setupGaps = await findProjectSetupGaps({ ...(getProjectSync(args.key) ?? config), path: canonicalRegistered }).catch(() => null);
+  const findings = {
+    ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
+    ...(setupGaps?.tracker || setupGaps?.gates ? { setupGaps } : {}),
+    ...(scriptGates ? { scriptGates } : {}),
+  };
+
   const existingMain = getMainWorkspace(args.key);
   if (existingMain) {
     const canonicalMain = await canonicalizePath(existingMain.path);
@@ -363,7 +376,7 @@ export async function finishProjectSetup(args: {
       seededContextLayer,
       hooksInstalled,
       sharedHooksDir: rootHooks.sharedHooksDir,
-      ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
+      ...findings,
     };
   }
 
@@ -387,7 +400,7 @@ export async function finishProjectSetup(args: {
     seededContextLayer,
     hooksInstalled,
     sharedHooksDir: rootHooks.sharedHooksDir,
-    ...(ciWarnings.length > 0 ? { ciWarnings } : {}),
+    ...findings,
   };
 }
 

@@ -69,7 +69,8 @@ Without `--plan`, `auto` becomes `inline` when the issue's backlog size is `XS` 
 planning is `auto`; `pan start` prints which way it took and why. Pass `--plan auto` to force a
 planner. `inline` is refused for critic labels (`architecture`, `substrate-improvement`,
 `security`), remote starts, active swarms, Deft issues, issues that span projects, and
-`push_policy: operator`. `planning.default_mode` does not accept `inline`.
+`push_policy: operator`. A project with `push_policy: never` can use it.
+`planning.default_mode` does not accept `inline`.
 
 `--plan skip` writes the synthesized spec into the issue workspace's `.pan/specs/`, on
 the feature branch, never into the primary checkout.
