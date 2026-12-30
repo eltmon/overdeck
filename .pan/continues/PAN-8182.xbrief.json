@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8182",
   "created": "2026-12-30T20:59:06.239Z",
-  "updated": "2026-12-30T20:59:57.146Z",
+  "updated": "2026-12-30T20:59:58.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "remove-move-all.ac4": {
       "status": "completed",
       "doneAt": "2026-12-30T20:59:57.145Z"
+    },
+    "refused-only": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8182",
+      "claimedAt": "2026-12-30T20:59:58.115Z"
     }
   }
 }
