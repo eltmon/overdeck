@@ -11,6 +11,8 @@ import type { PlanUsageWindow } from '@overdeck/contracts';
 
 /** The statusline live drop; `codex-<agentId>.json` drops come from the Codex app-server host. */
 export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
+/** PAN-6058: the account read's rate limits, written as a `codex-*` live drop. */
+export const CODEX_RESET_CREDIT_DROP = 'codex-reset-credit.json';
 /** The cache file statusline.sh reads instead of polling Anthropic itself (FR-9). */
 export const CLAUDE_NATIVE_CACHE_FILE = 'claude-native.json';
 /** How many seconds statusline.sh may treat claude-native.json as fresh (refresh interval + margin). */
@@ -89,6 +91,22 @@ function resetMs(window: PlanUsageWindow): number | null {
   if (window.resetsAt === null) return null;
   const at = Date.parse(window.resetsAt);
   return Number.isNaN(at) ? null : at;
+}
+
+/** Reset times this close name the same window: sources round them differently. */
+export const SAME_RESET_MS = 60_000;
+
+/**
+ * PAN-8081: is the live reading older than the stored window? It is when its
+ * reset is earlier, or the same with less use: use only rises until a reset.
+ * A missing or unreadable reset time answers false.
+ */
+export function isOlderWindow(stored: PlanUsageWindow, live: PlanUsageWindow): boolean {
+  const storedReset = resetMs(stored);
+  const liveReset = resetMs(live);
+  if (storedReset === null || liveReset === null) return false;
+  if (Math.abs(liveReset - storedReset) <= SAME_RESET_MS) return live.usedPercent < stored.usedPercent;
+  return liveReset < storedReset;
 }
 
 /** D-19: does `next` change any window in `prev`? Reset times compare as instants, not strings. */
