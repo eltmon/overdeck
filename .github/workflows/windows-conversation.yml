@@ -9,8 +9,9 @@
 # installer  builds the Windows installer.
 # packed-app  installs it on a computer without Git, Node.js and Herdr, once as the
 #           runner's user and once as a new standard user with a space and an `ö`
-#           in the name. The app gets the tools, and runs a conversation with the
-#           same stand-in: start, answer, stop, resume.
+#           in the name. The app gets the tools and then Claude Code, and runs a
+#           conversation with it: a message sent at once, sign-in, answer, command,
+#           question, stop, resume. Only the API is a stand-in (PAN-8132).
 #
 # Path-triggered; not part of ci.yml and not a required check. The push trigger
 # lets a branch without a pull request run it.
@@ -34,12 +35,20 @@ on:
       - src/lib/terminal-backends/**
       - src/lib/herdr-setup/**
       - src/lib/harness-binary.ts
+      - src/lib/coding-agent-install.ts
+      - src/lib/skill-overrides/launch*.ts
+      - src/lib/workspace-manager/worktree-ops.ts
+      - src/lib/hook-node.ts
+      - sync-sources/hooks/**
       - src/lib/managed-tools/**
       - src/lib/setup-installer.ts
       - src/lib/cliproxy.ts
       - src/lib/pan-cli-shim.ts
       - src/lib/launcher-*.ts
       - src/lib/overdeck/c*.ts
+      - src/dashboard/server/services/setup-*.ts
+      - src/dashboard/server/services/cliproxy-need.ts
+      - src/dashboard/server/routes/codex-auth.ts
       - apps/desktop/**
       - .bun-version
 
@@ -149,14 +158,12 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       # Everything the test user needs in one folder, so that packed-app has no repository.
-      - name: Put the installer, the stand-in for Claude Code and the scripts together
+      - name: Put the installer and the scripts together
         shell: pwsh
         run: |
           New-Item -ItemType Directory subject | Out-Null
           Copy-Item apps/desktop/dist/Overdeck*Setup*.exe, scripts/windows/installed-app.ps1, scripts/windows/visible-windows.ps1 subject
-          bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
           bun build --target=node --outfile subject/first-conversation.mjs scripts/windows/first-conversation.mjs
-          subject/claude.exe --version
 
       - uses: actions/upload-artifact@v4
         with:
