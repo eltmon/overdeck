@@ -4,17 +4,17 @@
     "created": "2026-12-30T19:48:43.244Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8171: Main is red now and then: the browser test of the issue drawer misses its row or its click",
-    "updated": "2026-12-30T19:49:27.172Z"
+    "updated": "2026-12-30T19:49:57.353Z"
   },
   "plan": {
     "id": "pan-8171",
     "title": "Main is red now and then: the browser test of the issue drawer misses its row or its click",
-    "status": "proposed",
+    "status": "running",
     "uid": "b8b5c65c-9487-4d0d-8669-e904037a31f7",
     "author": "agent:gpt-6.3-astra",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T19:48:43.244Z",
-    "updated": "2026-12-30T19:49:27.172Z",
+    "updated": "2026-12-30T19:49:57.353Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8171",
@@ -305,5 +305,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
