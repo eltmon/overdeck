@@ -130,12 +130,13 @@ export function RecentChanges(props: RecentChangesProps) {
       </p>
     )
   } else {
-    body = listed.map((commit) => {
+    body = listed.map((commit, index) => {
       const bookkeeping = isBookkeepingCommit(commit)
       const who = whoFor(commit, props)
       const Icon = who.icon === 'conversation' ? MessageSquare : who.icon === 'agent' ? Bot : null
       const row = (
         <div
+          key={commit.sha}
           data-testid="recent-change-row"
           data-by={commit.by.kind}
           data-bookkeeping={bookkeeping || undefined}
@@ -151,7 +152,8 @@ export function RecentChanges(props: RecentChangesProps) {
           } : undefined}
           className={cn(
             styles.row,
-            'px-3.5 py-[7px]',
+            'border-border px-3.5 py-[7px]',
+            index < listed.length - 1 && 'border-b',
             who.open && 'cursor-pointer hover:bg-accent',
           )}
         >
@@ -175,11 +177,7 @@ export function RecentChanges(props: RecentChangesProps) {
           <span className="text-right font-mono text-[11.5px] text-muted-foreground">{commitTime(commit.authoredAt, now)}</span>
         </div>
       )
-      return (
-        <div key={commit.sha} className="border-b border-border last:border-b-0">
-          {who.issueId ? <IssuePeek issueId={who.issueId} className="block">{row}</IssuePeek> : row}
-        </div>
-      )
+      return who.issueId ? <IssuePeek key={commit.sha} issueId={who.issueId} className="block">{row}</IssuePeek> : row
     })
   }
 

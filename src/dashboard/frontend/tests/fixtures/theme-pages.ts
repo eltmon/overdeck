@@ -283,14 +283,14 @@ export const THEME_PAGES: readonly ThemePage[] = [
     await openIssuePage(page, baseUrl, mode, `/command-deck/${PROJECT_KEY}/${ISSUE.id}?tab=overview`, 'open');
     const tree = page.getByTestId('left-issues');
     await tree.locator('[data-section="ReviewGroup"] [class*="sessionToggleButton"]').click();
-    // A click on the issue also selects its working agent.
-    await tree.getByText(ISSUE.title).click();
+    // "Full page" in the unfolded row also selects the working agent of the issue.
+    await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByRole('button', { name: 'Full page', exact: true }).click();
     await expect(tree.locator('[class*="sessionNodeSelected"]')).toBeVisible();
     await page.getByTestId('drawer-tab-tasks').click();
     await expect(page.locator('[data-status-bucket="working"]')).toBeVisible();
     await page.mouse.move(700, 700);
   } },
-  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/work/board?issue=${ISSUE.id}&tab=overview`, 'collapsed') },
+  { id: 'issue-drawer', viewport: DESKTOP, open: (page, baseUrl, mode) => openIssuePage(page, baseUrl, mode, `/command-deck/overdeck?issue=${ISSUE.id}&tab=overview`, 'collapsed') },
   { id: 'work-board', viewport: DESKTOP, open: openWorkBoard },
   // Appearance and Model Routing, the first two sections, are looked at; every section below them
   // reports logins, tools or devices of the machine. The theme specimens show other themes.
