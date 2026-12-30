@@ -11,7 +11,7 @@ import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
-import { hasActualPendingQuestion } from '../../../lib/pipeline-state';
+import { hasActualPendingQuestion, isClosedIssue } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
 import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
 import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
@@ -561,6 +561,8 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
   const derived = useDashboardStore(selectDerivedIssueState(issue.identifier || ''));
   const panes = useDashboardStore(selectBackendPanes(issue.identifier || ''));
   const isMerged = derived?.state === 'merged' || issue.labels?.some(l => l.toLowerCase() === 'merged');
+  // The word of the card says it already.
+  const labels = derived?.state === 'merged' && !isClosedIssue(issue) ? issue.labels.filter((label) => label.toLowerCase() !== 'merged') : issue.labels;
   const isReadyToMerge = derived?.state === 'ready';
   // PAN-6511 (WI-7, D-7) — a ready card offers a direct look at the changes
   // before Merge to main, alongside the existing merge/viewPr actions.
@@ -755,9 +757,9 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
         <DeftScopeSummary issueId={issue.identifier} />
 
         {/* Labels */}
-        {issue.labels.length > 0 && (
+        {labels.length > 0 && (
           <div className="flex flex-wrap gap-1 mb-2.5">
-            {issue.labels.map((label) => (
+            {labels.map((label) => (
               <span
                 key={label}
                 className="text-[10px] font-medium px-[6px] py-px rounded-sm"

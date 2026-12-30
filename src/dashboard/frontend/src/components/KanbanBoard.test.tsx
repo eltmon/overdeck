@@ -1171,6 +1171,20 @@ describe('IssueCard', () => {
     expect(card).not.toHaveTextContent('WORK RUNNING');
   });
 
+  it('a merged card says it once: the word stays, the label of that name does not show (PAN-8028)', () => {
+    const show = (state: DerivedIssueState) => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: { 'TEST-123': state }, backendPanesById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+      renderIssueCard({ issue: createMockIssue({ status: 'In Progress', state: 'in_progress', labels: ['merged', 'enhancement'] }) });
+      return within(screen.getByTestId('issue-card-TEST-123'));
+    };
+    const merged = show({ issueId: 'TEST-123', state: 'merged' });
+    expect(merged.getAllByText(/^merged/i)).toHaveLength(1);
+    expect(merged.getByText('enhancement')).toBeInTheDocument();
+    cleanup();
+    // Opened again: the word is another one, so the label is news.
+    expect(show(WORKING_DERIVED).getByText('merged')).toBeInTheDocument();
+  });
+
   it('opens the primary-strip Board action overflow menu on right-click', async () => {
     renderIssueCard({
       issue: createMockIssue({ status: 'Todo' }),
