@@ -65,7 +65,6 @@ describe('useSimpleActions exact-agent mutations', () => {
 describe('useSimpleActions CSRF (PAN-4670)', () => {
   it.each([
     ['tell', { agentId: 'agent-pan-1', message: 'hi' }, '/api/agents/agent-pan-1/tell'],
-    ['answer', { agentId: 'agent-pan-1', text: 'yes' }, '/api/agents/agent-pan-1/answer-question'],
     ['recover', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/recover'],
     ['unpause', { agentId: 'agent-pan-1' }, '/api/agents/agent-pan-1/unpause'],
   ] as const)('sends CSRF header and credentials for %s', async (actionKey, input, url) => {

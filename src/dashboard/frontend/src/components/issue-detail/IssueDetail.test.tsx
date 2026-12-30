@@ -56,10 +56,9 @@ vi.mock('./IssueDetailShell', () => ({
   ),
 }));
 vi.mock('../issue-view/IssuePipelineStrip', () => ({
-  IssuePipelineStrip: (props: { agents: readonly { id: string }[]; activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; narrative?: React.ReactNode; children?: React.ReactNode }) => (
+  IssuePipelineStrip: (props: { agents: readonly { id: string }[]; activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; children?: React.ReactNode }) => (
     <div data-testid="mock-pipeline-strip" data-agents={props.agents.map((a) => a.id).join(' ')} data-active-agent={props.activeAgentId ?? ''}>
       <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
-      <div data-testid="pipeline-narrative">{props.narrative}</div>
       {props.children}
     </div>
   ),
@@ -72,10 +71,6 @@ vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
       {props.onReadPlan ? <button type="button" data-testid={`mock-pickup-${props.variant ?? 'full'}-read-plan`} onClick={props.onReadPlan} /> : null}
     </div>
   ),
-}));
-vi.mock('../Stage/cockpit/StatusNarrative', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../Stage/cockpit/StatusNarrative')>()),
-  StatusNarrative: (props: { part?: string }) => <span data-testid="status-narrative" data-part={props.part ?? 'headline'}>An agent writes the code</span>,
 }));
 vi.mock('./IssueDrawerDetails', () => ({
   IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
@@ -98,8 +93,7 @@ vi.mock('../deft/queries', async (importOriginal) => ({
   useDeftIssueSummary: (...args: unknown[]) => useDeftIssueSummaryMock(...args),
 }));
 vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
-vi.mock('../issue-view/IssueBannerSlot', () => ({ IssueBannerSlot: () => <div data-testid="mock-banner-slot" /> }));
-vi.mock('../issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => <div data-testid="mock-flywheel-asks" /> }));
+vi.mock('../issue-view/IssueTopBand', () => ({ IssueTopBand: () => <div data-testid="mock-top-band" /> }));
 
 beforeEach(() => {
   useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
@@ -191,18 +185,9 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_320px\\]')).toBeNull();
   });
 
-  it('drawer density renders the Flywheel asks before the pipeline strip, in document order (PAN-5684)', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    const asks = screen.getByTestId('mock-flywheel-asks');
-    const pipelineStrip = screen.getByTestId('mock-pipeline-strip');
-    expect(asks.compareDocumentPosition(pipelineStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('rail density renders no Flywheel asks element (PAN-5684)', () => {
+  it('rail density renders no band (PAN-8026)', () => {
     renderDetail(<IssueDetail issueId="PAN-1" density="rail" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />);
-    expect(screen.queryByTestId('mock-flywheel-asks')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-top-band')).not.toBeInTheDocument();
   });
 
   it('the Session tab is host-controlled and preserves terminal mode', () => {
@@ -329,7 +314,7 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     );
     expect(container.querySelector('[data-component="issue-detail"]')).toHaveAttribute('data-density', 'page');
     expect(screen.getByTestId('mock-pipeline-strip')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-top-band')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-detail-shell')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-activity-rail')).not.toBeInTheDocument();
     expect(screen.getByTestId('drawer-tabs')).toBeInTheDocument();
@@ -337,15 +322,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getByTestId('drawer-tab-discussion')).toBeInTheDocument();
     expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-layout', 'conversation-header');
     expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_360px\\]')).toBeNull();
-  });
-
-  it('page density renders the banner slot, not the legacy paused banner', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
-    // The banner slot is mocked, so the only such element would be the deleted legacy wrapper.
-    expect(document.querySelector('[data-section="DrawerPausedBanner"]')).toBeNull();
   });
 
   it('page density renders the Details body', () => {
@@ -541,13 +517,13 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(ids.indexOf('drawer-tab-decisions')).toBe(ids.indexOf('drawer-tab-discussion') - 1);
   });
 
-  it.each(['conversation', 'overview', 'plan', 'tasks'])('shows the status headline beside the pipeline on the %s tab', (tab) => {
+  it.each((['drawer', 'page'] as const).flatMap((density) => ['conversation', 'overview', 'plan', 'tasks'].map((tab) => [density, tab] as const)))('%s: shows the band between the pipeline strip and the tabs on the %s tab', (density, tab) => {
     renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
+      <IssueDetail issueId="PAN-1" density={density} agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
     );
-    const narrative = within(screen.getByTestId('pipeline-narrative')).getByTestId('status-narrative');
-    expect(narrative).toHaveAttribute('data-part', 'headline');
-    expect(narrative).toHaveTextContent('An agent writes the code');
+    const band = screen.getByTestId('mock-top-band');
+    expect(screen.getByTestId('mock-pipeline-strip').compareDocumentPosition(band) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(band.compareDocumentPosition(screen.getByTestId('drawer-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('opens the Plan tab from the header pickup chip', () => {
@@ -587,17 +563,6 @@ describe('IssueDetail (C-DETAIL one component)', () => {
       <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="decisions" onSelectTab={() => {}} />,
     );
     expect(screen.getByTestId('deft-decisions')).toBeInTheDocument();
-  });
-
-  it('renders the banner slot between the strip and the tabs', () => {
-    renderDetail(
-      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
-    );
-    const strip = screen.getByTestId('mock-pipeline-strip');
-    const banner = screen.getByTestId('mock-banner-slot');
-    const tabs = screen.getByTestId('drawer-tabs');
-    expect(strip.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(banner.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('an unknown tab value renders the placeholder', () => {

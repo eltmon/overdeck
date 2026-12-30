@@ -47,7 +47,16 @@ describe('handlePostAgentAnswerQuestion delivery result (PAN-6149 D-20)', () => 
     mocks.deliverAgentMessage.mockResolvedValue({ ok: false, failure: 'pane gone' });
     const result = await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
     expect(result.status).toBeUndefined();
-    expect(result.body).toEqual({ success: true, agentId, delivered: 1, deliveryOk: false });
+    expect(result.body).toEqual({ success: true, agentId, delivered: 1, deliveryOk: false, failure: 'pane gone' });
+  });
+
+  it('names a reason only when there is one (PAN-8026 D-5)', async () => {
+    mocks.deliverAgentMessage.mockResolvedValueOnce({ ok: false });
+    const failed = await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
+    expect(failed.body).toEqual({ success: true, agentId, delivered: 1, deliveryOk: false });
+    mocks.deliverAgentMessage.mockResolvedValueOnce({ ok: true, path: 'tmux' });
+    const sent = await handlePostAgentAnswerQuestion(agentId, { answers: ['Postgres'], toolUseId: 'tu-1' });
+    expect(sent.body).toEqual({ success: true, agentId, delivered: 1, deliveryOk: true });
   });
 
   it('answers deliveryOk true when the delivery succeeded', async () => {

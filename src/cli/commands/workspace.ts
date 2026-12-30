@@ -229,7 +229,7 @@ export function registerWorkspaceCommands(program: Command): void {
 
   workspace
     .command('use-config <issueId>')
-    .description('Copy installed Overdeck config into workspace (makes it user settings)')
+    .description('Copy the Overdeck config without keys into a workspace of Overdeck itself, and remove old copies')
     .option('--project <path>', 'Explicit project path (overrides registry)')
     .action(useConfigCommand);
 

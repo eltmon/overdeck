@@ -1,27 +1,37 @@
 /**
- * PAN-5292 WI-E2 — the top bar's "Needs you · N" button and menu. N is
+ * PAN-5292 WI-E2 — the top bar's "Needs you · N" button and panel. N is
  * useNeedsYouItems().length (PAN-5287 D-8); the cases before the last mock the
  * selector, and the last runs the real one against a malformed Flywheel body.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { buildNeedsYouItems, type NeedsYouItem } from '../../../lib/selectors/needsYou';
 import type { PendingInputSubject } from '../../../lib/store';
 import { flywheelStatus, renderWithQuery, stubFetch } from './fixtures';
 
-const mocks = vi.hoisted(() => ({ items: null as NeedsYouItem[] | null }));
+const mocks = vi.hoisted(() => ({ items: null as NeedsYouItem[] | null, live: null as NeedsYouItem[] | null }));
 
 vi.mock('../../../lib/selectors/needsYou', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/selectors/needsYou')>();
+  const { useAskUserQuestionUiStore: answers } = await import('../../../lib/askUserQuestionUiStore');
+  /** `mocks.live` without the questions that were answered here. */
+  const useLive = (items: NeedsYouItem[]) => {
+    const answered = answers((s) => s.answeredToolUseIds);
+    return items.filter(({ subject }) => !answered.has(subject?.pendingAskUserQuestion?.toolUseId ?? ''));
+  };
   return {
     ...actual,
     // Each test fixes `mocks.items` before rendering, so the hook call order is stable.
-    useNeedsYouItems: (opts?: { projectKey?: string }) => mocks.items ?? actual.useNeedsYouItems(opts),
+    useNeedsYouItems: (opts?: { projectKey?: string }) => (mocks.live ? useLive(mocks.live) : mocks.items ?? actual.useNeedsYouItems(opts)),
   };
 });
 
 import { beginFirstAnswers, keepNeedsYouCount, lastNeedsYouCount, NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
+import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { useConnectionState } from '../../../lib/connectionState';
+import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
+import { useAnswerErrors } from '../../../lib/needsYou/answerErrors';
 import { NeedsYouIndicator } from '../NeedsYouIndicator';
 
 const PROJECTS = [
@@ -65,19 +75,14 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(trigger).toHaveAttribute('aria-label', '1 thing need you. 1 project not checked lately; B could not be checked.');
   });
 
-  it('opens the Home of an unreadable project from the menu, by keyboard too (PAN-7746)', () => {
+  it('opens the Home of an unreadable project from the panel (PAN-7746)', () => {
     useNeedsYouPush.setState({ gaps: { ...NO_ISSUE_STATE_GAPS, unreadable: [{ key: 'dfai', name: 'DFAI' }] } });
     renderIndicator([item('issue:PAN-1')]);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    const name = screen.getByRole('menuitem', { name: 'DFAI' });
-    expect(name).toHaveFocus();
-    fireEvent.keyDown(name, { key: 'ArrowDown' });
-    expect(name).not.toHaveFocus();
-    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
-    expect(name).toHaveFocus();
+    const name = screen.getByRole('button', { name: 'DFAI' });
     fireEvent.click(name);
     expect(window.location.pathname).toBe('/command-deck/dfai');
-    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    expect(screen.queryByTestId('needs-you-panel')).toBeNull();
     window.history.pushState({}, '', '/');
   });
 
@@ -174,17 +179,17 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(screen.getByTestId('needs-you-dot')).toHaveClass('bg-state-needs-you');
   });
 
-  it('opens a row through its own open() once and closes the menu', () => {
+  it('opens a row through its own open() once and closes the panel', () => {
     const first = item('issue:PAN-1', { title: 'PAN-1 — First' });
     const second = item('issue:PAN-2', { title: 'PAN-2 — Second' });
     renderIndicator([first, second]);
 
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    fireEvent.click(screen.getByRole('menuitem', { name: /PAN-2 — Second/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^PAN-2 — Second/ }));
 
     expect(second.open).toHaveBeenCalledTimes(1);
     expect(first.open).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    expect(screen.queryByTestId('needs-you-panel')).toBeNull();
   });
 
   it('groups items under their project display name and puts project-less ones under Other', async () => {
@@ -212,11 +217,11 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     window.history.replaceState(null, '', '/');
     renderIndicator([]);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    expect(screen.getByTestId('needs-you-menu')).toHaveTextContent('Nothing needs you right now.');
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open Activity' }));
+    expect(screen.getByTestId('needs-you-panel')).toHaveTextContent('Nothing needs you right now.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open Activity' }));
     expect(window.location.pathname).toBe('/activity');
     expect(window.location.search).toBe('?view=feed');
-    expect(screen.queryByTestId('needs-you-menu')).toBeNull();
+    expect(screen.queryByTestId('needs-you-panel')).toBeNull();
   });
 
   it('renders "Needs you · 0" with the real selector when the Flywheel answers 200 {}', async () => {
@@ -308,8 +313,112 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     } as unknown as Parameters<typeof buildNeedsYouItems>[0]);
     renderIndicator(items);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    fireEvent.click(screen.getByRole('menuitem', { name: /Alpha/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Alpha/ }));
     expect(window.location.pathname).toBe('/conv/conv-alpha');
     expect(window.location.search).toContain('view=terminal');
+  });
+
+  describe('answering in the panel (PAN-8026)', () => {
+    const asking = (n: number, over: Partial<NeedsYouItem> = {}): NeedsYouItem => {
+      const subject = {
+        agentId: `agent-pan-${n}`, source: 'agent', issueId: `PAN-${n}`, kinds: ['askUserQuestion'], permissionRequestIds: [], since: '',
+        pendingAskUserQuestion: { toolUseId: `tu-${n}`, askedAt: '', questions: [{ question: `Question of ${n}?`, options: [{ label: `Left ${n}` }, { label: `Right ${n}` }] }] },
+      } as unknown as PendingInputSubject;
+      return item(`issue:PAN-${n}`, { kind: 'pending-input', title: `PAN-${n} — Title`, issueId: `PAN-${n}`, subject, subjects: [subject], ...over });
+    };
+    const trigger = () => screen.getByTestId('flywheel-needs-you-indicator');
+    const panel = () => screen.queryByRole('dialog', { name: 'Needs you' });
+
+    /** The real list drops an answered question at once and shows it again after a failure. */
+    function renderAnswerable(items: NeedsYouItem[], answer: () => Response) {
+      mocks.live = items;
+      mocks.items = items;
+      const fetchMock = stubFetch((url) => (url === '/api/registered-projects' ? Response.json(PROJECTS) : url.endsWith('/answer-question') ? answer() : undefined));
+      renderWithQuery(<NeedsYouIndicator />);
+      trigger().focus();
+      fireEvent.click(trigger());
+      return fetchMock;
+    }
+
+    beforeEach(() => {
+      window.history.replaceState(null, '', '/home');
+      useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
+      useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
+      useAnswerDrafts.setState({ questions: {}, plans: {} });
+      useAnswerErrors.setState({ errors: {} });
+    });
+    afterEach(() => { mocks.live = null; });
+
+    it('shows the choices of the first question, sends the answer and stays open on the same page', async () => {
+      const fetchMock = renderAnswerable([item('issue:PAN-9'), asking(1), asking(2)], () => Response.json({ success: true, deliveryOk: true }));
+      expect(trigger()).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(panel()).toHaveFocus();
+      expect(screen.getByText('Question of 1?')).toBeInTheDocument();
+      expect(screen.getAllByTestId('question-card')).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: /Right 1/ }));
+      const send = screen.getByRole('button', { name: 'Send' });
+      send.focus();
+      fireEvent.click(send);
+      await waitFor(() => expect(fetchMock.mock.calls.find(([url]) => url === '/api/agents/agent-pan-1/answer-question')?.[1]?.body).toBe(JSON.stringify({ answers: ['Right 1'], toolUseId: 'tu-1' })));
+      expect(screen.queryByText('PAN-1 — Title')).toBeNull();
+      expect(screen.getByText('PAN-2 — Title')).toBeInTheDocument();
+      expect(panel()).toHaveFocus();
+      expect(window.location.pathname).toBe('/home');
+    });
+
+    it('comes back with the reason, on the open card, when the answer did not arrive', async () => {
+      renderAnswerable([asking(1), asking(2)], () => Response.json({ success: true, deliveryOk: false, failure: 'pane gone' }));
+      fireEvent.click(screen.getByRole('button', { name: /Left 1/ }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(await within(panel()!).findByRole('alert')).toHaveTextContent('Your answer did not arrive: pane gone');
+      expect(screen.getByRole('button', { name: /Left 1/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('opens one card at a time, and Answer closes it again', () => {
+      renderAnswerable([asking(1), asking(2)], () => Response.json({}));
+      const second = screen.getByRole('button', { name: 'Answer PAN-2 — Title' });
+      expect(second).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(second);
+      expect(screen.getByText('Question of 2?')).toBeInTheDocument();
+      expect(screen.queryByText('Question of 1?')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Answer PAN-1 — Title' })).toHaveAttribute('aria-expanded', 'false');
+      fireEvent.click(second);
+      expect(screen.queryByTestId('question-card')).toBeNull();
+    });
+
+    it('Escape in the text box keeps the panel; the next one closes it and returns the focus', () => {
+      const behind = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+      window.addEventListener('keydown', behind);
+      renderAnswerable([asking(1)], () => Response.json({}));
+      const box = screen.getByLabelText('Your answer');
+      box.focus();
+      fireEvent.keyDown(box, { key: 'Escape' });
+      expect(panel()).toHaveFocus();
+      fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+      expect(panel()).toBeNull();
+      expect(trigger()).toHaveFocus();
+      // The issue drawer behind the panel skips a prevented Escape, so neither key closes it.
+      expect(behind.mock.results.map(({ value }) => value)).toEqual([true, true]);
+      window.removeEventListener('keydown', behind);
+    });
+
+    it('an Escape for a window over the panel, and a click outside', () => {
+      renderAnswerable([asking(1)], () => Response.json({}));
+      const prevented = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      prevented.preventDefault();
+      act(() => { document.body.dispatchEvent(prevented); });
+      expect(panel()).not.toBeNull();
+      fireEvent.mouseDown(document.body);
+      expect(panel()).toBeNull();
+    });
+
+    it('a click on the title opens the subject and closes the panel', () => {
+      const first = asking(1);
+      renderAnswerable([first], () => Response.json({}));
+      fireEvent.click(screen.getByRole('button', { name: /^PAN-1 — Title/ }));
+      expect(first.open).toHaveBeenCalledTimes(1);
+      expect(panel()).toBeNull();
+    });
   });
 });

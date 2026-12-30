@@ -4038,7 +4038,9 @@ requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
 in-memory flag that keeps the AskUserQuestion, plan approval and channel
 permission popups closed while the Loop page is in view: `LoopPage` sets it
 while mounted with no issue drawer open (`drawer.issueId` null), so an issue
-opened over the page releases it and closing the drawer re-arms it. A reopen
+opened over the page releases it and closing the drawer re-arms it. The card in
+that drawer then holds the popups of what it answers itself (see "Board
+decisions"). A reopen
 request from a toast or notification while the hold is active first opens
 its subject (`usePendingInputDialogs`).
 
@@ -6689,7 +6691,9 @@ the Board instead of opening the app-wide modal.
 | `components/needsYou/DecisionAnswer.tsx` | The per-kind answer body (`queueItemKind`, `PlanAnswer`, `PermissionAnswer`, the `DecisionAnswer` component) moved out of `components/loop/LoopQueueColumn.tsx` so both the Loop's Queue and the Board can render the same controls; `keyHints` (default `true`) drops the Loop's keyboard hints for a caller with no shortcuts. |
 | `components/KanbanBoard/factory-answers.tsx` | `BoardDecision`: a standalone 340 px card wrapping `DecisionAnswer` with `keyHints={false}`, the kind word, the issue id as a button to `onOpenIssue`, and the title without its `<ID> — ` prefix. Returns `null` for an 'open' item — nothing to answer there. |
 | `lib/needsYou/answerDrafts.ts` | `useAnswerDrafts`: an in-memory, never-persisted store of a question's chosen options and typed text, and a plan's feedback text, keyed by `toolUseId`. A refused send un-marks the subject, which remounts its answer form; without this store the remount would lose what the operator had typed. Cleared only once the send resolves. |
-| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page) and `board` (the Board strip) — both booleans, both UI state only. |
+| `components/needsYou/QuestionCard.tsx` | The one card that answers a Needs-you item in place (PAN-8026). The issue view, the top bar, both Home modes and the Simple page render it. Its body is `DecisionAnswer`, once for each agent or conversation that asks. |
+| `lib/needsYou/answerErrors.ts` | `useAnswerErrors`: why an answer did not arrive, keyed by `toolUseId`. A send takes the question out of the list at once, so its form is gone when the error comes; the form that comes back reads the reason here. |
+| `lib/loop/loopPopupHold.ts` | `useLoopPopupHold`: `active` (the Loop page), `board` (the Board strip) and `held` (how many mounted cards answer a subject). UI state only. |
 | `components/KanbanBoard/NeedsYouStrip.tsx` | Routes a card to `BoardDecision` when `queueItemKind(item) !== 'open'`; otherwise the existing `NeedsYouRow`/`NeedsYouItemRow` path. Owns the board hold (see below) and the Work project/search filter. |
 | `components/loop/LoopQueueColumn.tsx` | Re-exports `queueItemKind` and `LoopQueueItemKind` from `DecisionAnswer.tsx`, so `LoopPage.tsx` and existing tests need no import change. |
 
@@ -6704,6 +6708,17 @@ every AskUserQuestion drops. The Loop's own hold, `.active`, is not read in thes
 `isOpen` at the dialog render site instead (`App/AppLiveStoreHost.tsx`). A reopen request (a toast or
 notification click) still routes to the subject first when either hold is on — the issue drawer for an
 agent, the conversation for a conversation — which closes the hold so the dialog can open there instead.
+
+**The subject hold (PAN-8026).** A mounted `QuestionCard` calls `useHoldPopups(ids)` with the agents and
+conversations that it answers itself. Their question, plan and permission popups stay closed, and
+`usePendingInputAnnouncements` takes their toast away (the desktop notification stays). Every other subject
+still opens its popup. A reopen request for a held question scrolls its card into view and focuses the first
+choice; a plan opens its window, because a card cannot hold a whole plan.
+
+**An answer that did not arrive is an error.** `POST /api/agents/:id/answer-question` answers 200 with
+`deliveryOk: false` and `failure` when the answer did not reach the agent. `postPendingAnswer`
+(`lib/pendingInputAnswer.ts`), the one door for answers, turns that into an error, so every card and the
+popup keep the choice and the text and show the reason.
 
 **Review changes, and why it needs no client head pin.** A ready-to-merge card's `IssueActionMenu` pins a
 `review-changes` button next to the registry's existing `merge` and `viewPr` actions

@@ -19,6 +19,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
 import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
 import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { pauseOutcomeNotice, toastPauseOutcome, unpauseOutcomeNotice } from '../../lib/pauseOutcome';
@@ -161,6 +162,8 @@ function disabledReasonForAction(action: IssueActionEntry) {
       return 'Re-run review is available while review, test, or merge work is active or failed.';
     case 'viewPr':
       return 'No pull request URL is available yet.';
+    case 'getHelp':
+      return 'No help page is known for this issue’s tracker.';
     case 'openEpicPage':
       return 'Only an epic has an epic page.';
     case 'addToOrderBook':
@@ -286,7 +289,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
     // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace. An epic is not started, its children are.
-    const planned = derived?.state === 'planned' && !isEpic;
+    const planned = (derived?.state === 'planned' || derived?.planWritten === true) && !isEpic;
     return {
       derived: derived ?? null,
       panes,
@@ -307,6 +310,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       isInActiveOrderBook,
       isDeftPipeline: isDeft,
       isEpic,
+      helpUrl: issue ? getHelpUrl(issue) : null,
     };
   }, [agent, derived, isDeft, isEpic, isInActiveOrderBook, issue, issueId, lifecycle, orderBooksQuery.isSuccess, panes, workspace]);
 
@@ -477,6 +481,10 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
     if (action.key === 'merge') {
       await requestIssueMerge({ queryClient, confirm }, issueId);
+      return;
+    }
+    if (action.key === 'getHelp') {
+      if (state.helpUrl) window.open(state.helpUrl, '_blank', 'noopener,noreferrer');
       return;
     }
     if (action.key === 'openEpicPage') {

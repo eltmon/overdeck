@@ -37,7 +37,7 @@ function focusableMenuItems(menu: HTMLElement): HTMLElement[] {
     .filter((item) => !item.hasAttribute('disabled') && item.closest('[role="menu"]') === menu);
 }
 
-function useReturnFocus(
+export function useReturnFocus(
   surfaceRef: RefObject<HTMLElement | null>,
   returnFocusRef?: RefObject<HTMLElement | null>,
 ) {
@@ -66,7 +66,7 @@ function useReturnFocus(
 /** Where a surface's anchored edge sits relative to its `anchorRef` element. */
 export type AnchorSide = 'bottom-start' | 'bottom-end' | 'right';
 
-function useViewportConstraint(
+export function useViewportConstraint(
   surfaceRef: RefObject<HTMLElement | null>,
   anchorRef?: RefObject<HTMLElement | null>,
   anchorSide: AnchorSide = 'bottom-start',

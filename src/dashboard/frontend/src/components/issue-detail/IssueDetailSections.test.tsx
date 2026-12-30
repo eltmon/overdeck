@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PausedBanner, ResourcesFacet, WorkspaceSection } from './IssueDetailSections';
+import { ResourcesFacet, WorkspaceSection } from './IssueDetailSections';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../PanOpenInPicker', () => ({ PanOpenInPicker: () => <span data-testid="open-in-picker" /> }));
@@ -18,33 +18,6 @@ function renderWithQueryClient(ui: React.ReactElement) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe('PausedBanner', () => {
-  const paused = [{ id: 'agent-pan-1', paused: true, pausedReason: 'Operator pause' }];
-
-  it('PausedBanner shows lucide icons and no glyph characters', () => {
-    render(<PausedBanner agents={paused} />);
-    expect(screen.getByRole('button', { name: 'Unpause' })).toBeTruthy();
-    const banner = screen.getByTestId('drawer-paused-banner');
-    expect(banner.textContent).not.toContain('⏸');
-    expect(banner.textContent).not.toContain('▶');
-    expect(banner.querySelectorAll('svg')).toHaveLength(2);
-  });
-
-  it('PausedBanner unpauses through the agent route', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({}));
-    vi.stubGlobal('fetch', fetchMock);
-    render(<PausedBanner agents={paused} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Unpause' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/unpause', expect.objectContaining({ method: 'POST' }));
-  });
-
-  it('PausedBanner renders nothing when no agent is paused', () => {
-    const { container } = render(<PausedBanner agents={[{ id: 'agent-pan-1', paused: false }]} />);
-    expect(container.innerHTML).toBe('');
-  });
 });
 
 describe('ResourcesFacet', () => {

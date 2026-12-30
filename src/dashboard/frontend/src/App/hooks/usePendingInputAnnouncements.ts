@@ -8,9 +8,11 @@
  * dismissed (FR-5).
  */
 import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { issueRefWithTitle, type AgentSnapshot } from '@overdeck/contracts';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import type { TerminalPendingPermission } from '../../lib/permissionPromptView';
 import { dismissPendingInputNotification, showPendingInputNotification } from './usePermissionNotifications';
 
@@ -35,7 +37,9 @@ export function usePendingInputAnnouncements(args: {
   onOpen: (subjectId: string) => void;
 }): void {
   const { agentsWithAskUserQuestion, agentsWithProposedPlan, convRows, issueTitleById, onOpen } = args;
-  const notifiedPendingInputRef = useRef<Set<string>>(new Set());
+  const held = useLoopPopupHold((state) => state.held);
+  /** Key → the subject that it announced. */
+  const notifiedPendingInputRef = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
     // #1102 — clicking the toast or desktop notification re-opens the dialog
@@ -43,7 +47,7 @@ export function usePendingInputAnnouncements(args: {
     const announce = (id: string, subjectId: string, title: string, body: string): void => {
       const key = id;
       if (notifiedPendingInputRef.current.has(key)) return;
-      notifiedPendingInputRef.current.add(key);
+      notifiedPendingInputRef.current.set(key, subjectId);
       showPendingInputNotification(key, title, body, () => onOpen(subjectId));
     };
 
@@ -93,10 +97,16 @@ export function usePendingInputAnnouncements(args: {
       const id = p.pendingProposedPlan?.toolUseId;
       if (id) liveKeys.add(`agent-plan::${p.id}::${id}`);
     }
-    for (const k of notifiedPendingInputRef.current) {
+    for (const k of notifiedPendingInputRef.current.keys()) {
       if (liveKeys.has(k)) continue;
       notifiedPendingInputRef.current.delete(k);
       dismissPendingInputNotification(k);
     }
   }, [agentsWithAskUserQuestion, agentsWithProposedPlan, convRows, issueTitleById, onOpen]);
+
+  // PAN-8026 (FR-5): a card on the screen asks the same, and the toast would lie over the message box of the
+  // issue. The desktop notification stays, for a person who looks at another window.
+  useEffect(() => {
+    for (const [key, subjectId] of notifiedPendingInputRef.current) if (held[subjectId]) toast.dismiss(key);
+  }, [held, agentsWithAskUserQuestion, agentsWithProposedPlan, convRows]);
 }

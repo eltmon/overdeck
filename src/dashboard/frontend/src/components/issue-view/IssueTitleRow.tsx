@@ -2,14 +2,13 @@
  * PAN-5246 / PAN-6327 · the one issue header, shared by both shells.
  *
  * Two blocks (D-1). The meta row: the Stage breadcrumb (`leading`), the issue
- * id, the derived state badge, spend, the next step and the Actions menu
- * (`actions`), then the tracker link and the drawer's close button
- * (`trailing`). No label in it wraps. Under it the title, on its own row, at
- * most two lines, with the full title in its `title` attribute. Row C (the
- * pipeline steps, the status sentence and the chips) is the pipeline strip in
- * `IssueDetail`. The drawer renders the title as an h2; the Stage tab renders
- * it as the page's subject (h1). The root is a container-query context, so the
- * action buttons can drop their outlined alternatives in a narrow pane.
+ * id, the derived state badge, spend, the Actions menu (`actions`), then the
+ * tracker link and the drawer's close button (`trailing`). No label in it
+ * wraps. Under it the title, on its own row, at most two lines, with the full
+ * title in its `title` attribute. The pipeline steps and the chips are the
+ * strip in `IssueDetail`; the status sentence and the one next step are
+ * `IssueTopBand` under it (PAN-8026). The drawer renders the title as an h2;
+ * the Stage tab renders it as the page's subject (h1).
  */
 import type { ReactNode } from 'react';
 
@@ -29,7 +28,7 @@ export interface IssueTitleRowProps {
   heading?: 'h1' | 'h2';
   /** Before the id: the Stage breadcrumb. */
   leading?: ReactNode;
-  /** The next step and the Actions menu. */
+  /** The Actions menu. */
   actions: ReactNode;
   /** After the actions: the tracker link, and the drawer's close button. */
   trailing?: ReactNode;

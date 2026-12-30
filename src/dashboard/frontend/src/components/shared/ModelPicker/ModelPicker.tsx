@@ -1,4 +1,4 @@
-import { useState, useEffect, useId, useRef } from 'react';
+import { useState, useEffect, useId, useRef, type KeyboardEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import {
   getDefaultConversationModel,
@@ -274,6 +274,14 @@ export function useAvailableModels(): AvailableModelsState & { defaultModel: str
   return { ...state, defaultModel };
 }
 
+/** PAN-8026: Escape closes the open list only. A window around it skips a prevented key, so it stays open. */
+function closeListOnEscape(event: KeyboardEvent<HTMLDivElement>, close: () => void): void {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  close();
+  event.currentTarget.querySelector('button')?.focus();
+}
+
 export function ModelSelect({
   value,
   onChange,
@@ -311,7 +319,7 @@ export function ModelSelect({
   }, [open]);
 
   const picker = (
-    <div ref={ref} className={styles.pickerWrap}>
+    <div ref={ref} className={styles.pickerWrap} onKeyDown={open ? (event) => closeListOnEscape(event, () => setOpen(false)) : undefined}>
       <button
         type="button"
         id={labelId ? buttonId : undefined}
@@ -433,7 +441,7 @@ export function HarnessSelect({
   }
 
   const picker = (
-    <div ref={ref} className={styles.pickerWrap}>
+    <div ref={ref} className={styles.pickerWrap} onKeyDown={open ? (event) => closeListOnEscape(event, () => setOpen(false)) : undefined}>
       <button
         type="button"
         id={labelId ? buttonId : undefined}

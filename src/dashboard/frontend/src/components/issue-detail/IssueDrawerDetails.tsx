@@ -1,7 +1,8 @@
 /**
  * PAN-5244 · the issue drawer's Details tab body (tab id `overview`).
  *
- * Left column: the pipeline as a table (one row per phase, with its agent and
+ * Left column: the issue's text, the latest of its work story (PAN-8026), its
+ * time, the pipeline as a table (one row per phase, with its agent and
  * outcome), the reviewers, and live activity. Right column: pickup controls,
  * verification gates, the workspace with its containers, the UAT environment,
  * the active agent card, and a link to the Skills tab.
@@ -30,7 +31,6 @@ import { usePipelineRail } from '../issue-view/IssuePipelineStrip';
 import { UatEnvironmentPanel } from '../CommandDeck/UatEnvironmentPanel';
 import { useIssueCostsQuery, usePrQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
 import { CostsTab } from '../CommandDeck/ZoneCOverviewTabs/CostsTab';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
 import { LinkedConversations } from '../Stage/cockpit/LinkedConversations';
 import { DeftSubagentRows } from '../deft/DeftSubagentRows';
 import { DeftGatesPanel } from '../deft/DeftGatesPanel';
@@ -39,7 +39,10 @@ import { DeftDeliveryChip } from '../deft/DeftBadges';
 import { deriveShip } from '../issue-view/derivations';
 import { IssueTimes } from '../issue-times/IssueTimes';
 import { useIssueTimes } from '../issue-times/useIssueTimes';
+import { IssueText } from '../issue-view/IssueText';
+import { LatestWork } from '../issue-view/LatestWork';
 import { ShipProgress } from '../issue-view/ShipProgress';
+import type { ShownSession } from '../issue-view/shownSession';
 import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
@@ -54,7 +57,11 @@ export interface IssueDrawerDetailsProps {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
-  onOpenTab: (tab: 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance') => void;
+  /** The session that the Conversation tab shows; "Latest" tells its story. */
+  session: ShownSession | null;
+  /** False until the issue's sessions are known. */
+  listsLoaded: boolean;
+  onOpenTab: (tab: 'short' | 'activity' | 'skills' | 'plan' | 'checks' | 'acceptance') => void;
   /** False once the Skills panel reported the issue has no project. */
   skillsAvailable: boolean;
   skillsCount: number | null;
@@ -194,6 +201,8 @@ export function IssueDrawerDetails({
   issueId,
   agents,
   onOpenAgentConversation,
+  session,
+  listsLoaded,
   onOpenTab,
   skillsAvailable,
   skillsCount,
@@ -214,12 +223,6 @@ export function IssueDrawerDetails({
   const prReviewVerdict = derived?.pr?.reviewState === 'approved'
     ? 'Review approved.'
     : derived?.pr?.reviewState === 'changes-requested' ? 'Review requested changes.' : null;
-  // `StatusNarrative` is Stage-owned and used unedited (D-14/D-15), so a
-  // pane-only work phase (D-13: a live backend pane with no agent record)
-  // is folded in here rather than inside its own workRunning check — the
-  // derived issue state already reflects that liveness.
-  const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
-    || (derived?.state === 'working' && derived.agentLive === true);
   const [costsOpen, setCostsOpen] = useState(false);
   const costsData = useIssueCostsQuery(issueId).data;
   const sessions = costsData?.sessions ?? [];
@@ -242,10 +245,14 @@ export function IssueDrawerDetails({
         className="grid grid-cols-1 gap-x-[36px] gap-y-[22px] @[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
       >
       <div className="min-w-0 space-y-[22px]">
-        <section data-section="NowPanel" data-testid="drawer-details-status">
-          <h3 className={HEADING_CLASS}>Status</h3>
-          {/* PAN-6327: the headline is in the header on every tab; Status says what comes next. */}
-          <StatusNarrative issueId={issueId} workRunning={workRunning} part="next" />
+        <section data-testid="drawer-details-issue-text">
+          <h3 className={HEADING_CLASS}>The issue</h3>
+          <IssueText key={issueId} issueId={issueId} fold />
+        </section>
+
+        <section data-testid="drawer-details-latest">
+          <h3 className={HEADING_CLASS}>Latest</h3>
+          <LatestWork issueId={issueId} issue={issue} session={session} listsLoaded={listsLoaded} onOpenStory={() => onOpenTab('short')} />
         </section>
 
         <TimeSection issueId={issueId} issue={issue} />

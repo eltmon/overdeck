@@ -1,8 +1,10 @@
 export type IssueTabEntryId = 'session' | 'tasks' | 'plan' | 'changes' | 'activity' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
-export type IssueTabView = 'conversation' | 'terminal' | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
+/** How the Conversation tab shows a session. */
+export type SessionView = 'conversation' | 'short' | 'terminal';
+export type IssueTabView = SessionView | 'map' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance' | 'feed' | 'history';
 /** Canonical tab values: what onSelectTab emits and what a new link carries. */
 export type IssueTabValue =
-  | 'conversation' | 'terminal' | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
+  | SessionView | 'tasks' | 'plan' | 'prd' | 'files' | 'checks' | 'artifacts' | 'acceptance'
   | 'activity' | 'history' | 'decisions' | 'discussion' | 'team' | 'skills' | 'overview';
 
 // PAN-5253: one tab set. Ids are stable; labels and order are not.
@@ -29,6 +31,8 @@ const at = (entry: IssueTabEntryId, view: IssueTabView | null, value: IssueTabVa
 const TAB_TABLE: Record<string, ResolvedIssueTab> = {
   conversation: at('session', 'conversation', 'conversation'),
   session: at('session', 'conversation', 'conversation'),
+  // PAN-8026: what the session did, in sentences.
+  short: at('session', 'short', 'short'),
   terminal: at('session', 'terminal', 'terminal'),
   tasks: at('tasks', null, 'tasks'),
   plan: at('plan', 'map', 'plan'),
@@ -61,7 +65,7 @@ export function resolveIssueTab(raw: string | null | undefined): ResolvedIssueTa
 
 /** The views of an entry, in order. The first is the entry's default. */
 export const ISSUE_TAB_VIEWS: Partial<Record<IssueTabEntryId, ReadonlyArray<{ value: IssueTabValue; label: string }>>> = {
-  session: [{ value: 'conversation', label: 'Conversation' }, { value: 'terminal', label: 'Terminal' }],
+  session: [{ value: 'conversation', label: 'Conversation' }, { value: 'short', label: 'Short' }, { value: 'terminal', label: 'Terminal' }],
   plan: [{ value: 'plan', label: 'Map' }, { value: 'prd', label: 'PRD' }],
   changes: [{ value: 'files', label: 'Files' }, { value: 'checks', label: 'Checks' }, { value: 'artifacts', label: 'Artifacts' }, { value: 'acceptance', label: 'Acceptance' }],
   activity: [{ value: 'activity', label: 'Feed' }, { value: 'history', label: 'Status history' }],

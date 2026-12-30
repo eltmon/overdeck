@@ -228,7 +228,9 @@ export async function handlePostAgentAnswerQuestion(
     noteGivenAnswer(id, questionSet.toolId, { answers });
   } else if (opts.exactToolUseId) return { body: { error: delivery.failure ?? 'delivery failed', code: 'delivery-failed' }, status: 502 };
   // PAN-6149 D-20: additive; the Linear reply module reports a failed delivery instead of "Sent".
-  return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok } };
+  // PAN-8026 D-5: the dashboard shows the reason on the question's card.
+  const failure = !delivery.ok && delivery.failure ? { failure: delivery.failure } : {};
+  return { body: { success: true, agentId: id, delivered: answers.length, deliveryOk: delivery.ok, ...failure } };
 }
 
 export const postAgentAnswerQuestionRoute = HttpRouter.add(

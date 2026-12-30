@@ -6,6 +6,7 @@ import { ISSUE_WORDS, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
 import { useIssueBuilders } from '../../lib/issueBuilders';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useHomeDerivations } from '../../lib/simple/useHomeDerivations';
 import { useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
@@ -36,7 +37,7 @@ import { PipelineView } from '../Pipeline/PipelineView';
 import { StacksSection } from '../resources/StacksSection';
 import { SearchResults } from '../search/SearchResults';
 import { SimpleIssuePage } from '../simple/SimpleIssuePage';
-import { StatusNarrative } from '../Stage/cockpit/StatusNarrative';
+import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { StartIssueSearch } from '../Stage/HomePane/StartIssueSearch';
 import { IssueStateLine } from './IssueStateLine';
 import { useStandingOf, useWordsOf } from './useWordsOf';
@@ -293,16 +294,18 @@ describe('every surface says the word of the table', () => {
   });
 
   it('a row of the Needs you strip', () => {
+    const ASKS = { key: 'issue:PAN-1', kind: 'pending-input', title: 'Fix the login', ask: 'Which path?', issueId: 'PAN-1', open: () => undefined } as NeedsYouItem;
     function StripRow() {
-      return <NeedsYouRow item={useHomeDerivations().byIdentifier.get('pan-1')!} kind="question" question="Which path?" onOpen={() => undefined} />;
+      return <NeedsYouRow item={useHomeDerivations().byIdentifier.get('pan-1')!} kind="question" asks={ASKS} onOpen={() => undefined} />;
     }
     expect(shown(['', () => <StripRow />, '[data-needs-you="PAN-1"]'])).toEqual(expected());
   });
 
   it('the top of an issue has the headline of the table, which names no other state', () => {
+    const Headline = ({ workRunning }: { workRunning: boolean }) => <h3>{useIssueNarrative('PAN-1', workRunning).headline}</h3>;
     for (const entry of STATES) {
-      const view = show(() => <StatusNarrative issueId="PAN-1" workRunning={entry.panes?.[0] === pane} />, entry);
-      const text = screen.getByTestId('status-narrative').textContent!;
+      const view = show(() => <Headline workRunning={entry.panes?.[0] === pane} />, entry);
+      const text = screen.getByRole('heading', { level: 3 }).textContent!;
       expect([entry.name, ...wordsIn(text).filter((word) => word !== entry.word && word !== 'Ready to merge')]).toEqual([entry.name]);
       view.unmount();
     }

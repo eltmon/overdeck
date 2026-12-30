@@ -21,4 +21,15 @@ describe('useLoopPopupHold', () => {
     useLoopPopupHold.getState().setBoard(false);
     expect(useLoopPopupHold.getState().board).toBe(false);
   });
+
+  it('counts the cards that hold a subject, and a release counts once (PAN-8026)', () => {
+    const { hold } = useLoopPopupHold.getState();
+    const first = hold(['agent-a', 'agent-b']);
+    const second = hold(['agent-a']);
+    first();
+    first();
+    expect(useLoopPopupHold.getState().held).toEqual({ 'agent-a': 1 });
+    second();
+    expect(useLoopPopupHold.getState().held).toEqual({});
+  });
 });

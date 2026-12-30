@@ -19,7 +19,7 @@ export default {
   // chip/chip-dashed/chip-selected/soft-card/soft-card-bordered/large-cta/
   // keycap/dot-metadata (PAN-3706 F-11) and shadow-floating/shadow-overlay
   // (PAN-3706 F-4) are the same situation: authored, not yet consumed.
-  // shadow-card is already referenced (SimpleQuestionCard.tsx) so it would
+  // shadow-card is already referenced (HomeSection.tsx) so it would
   // survive the scan on its own, but it's listed too for clarity/parity with
   // its shadow-floating/shadow-overlay siblings.
   safelist: [

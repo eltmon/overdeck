@@ -1,0 +1,342 @@
+/** PAN-8026 (WI-3) — the band at the top of an issue, through the real action registry. */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { terminalHandle, type AgentQuestion } from '@overdeck/contracts';
+
+import { AGENT_QUESTIONS_QUERY_KEY } from '../../lib/agentQuestions';
+import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
+import { useConnectionState } from '../../lib/connectionState';
+import { useDashboardStore } from '../../lib/store';
+import type { Agent, BackendPane, Issue } from '../../types';
+import { DialogProvider } from '../DialogProvider';
+import { useFixFindingsPresses } from './fixFindingsPress';
+import { IssueTopBand } from './IssueTopBand';
+
+const AT = '2026-12-29T10:00:00.000Z';
+
+function issue(over: Partial<Issue> = {}): Issue {
+  return {
+    id: 'issue-pan-1', identifier: 'PAN-1', title: 'Test issue', status: 'In Progress', state: 'in_progress', priority: 2, labels: [],
+    url: 'https://example.test/PAN-1', createdAt: AT, updatedAt: AT, project: { id: 'pan', name: 'Overdeck', color: '#fff' }, hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1', ...over,
+  };
+}
+function agent(over: Partial<Agent> = {}): Agent {
+  return { id: 'agent-pan-1', issueId: 'PAN-1', runtime: 'claude-code', model: 'claude-opus-5', status: 'running', startedAt: AT, consecutiveFailures: 0, killCount: 0, role: 'work', ...over };
+}
+const asking = (over: Partial<Agent> = {}) => agent({
+  hasPendingQuestion: true, pendingInputKinds: ['askUserQuestion'],
+  pendingAskUserQuestion: { toolUseId: 'tool-1', askedAt: AT, questions: [{ question: 'Which storage path?', options: [{ label: 'Left' }, { label: 'Right' }] }] },
+  ...over,
+} as Partial<Agent>);
+
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; questions?: Partial<AgentQuestion>[]; sections?: unknown[] }
+
+let calls: Array<{ url: string; body: unknown }> = [];
+/** What the server answers to a POST; a promise holds the answer back. */
+let answerPost: (url: string) => Response | Promise<Response> = () => Response.json({ success: true });
+const openConversation = vi.fn();
+
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, questions = [], sections }: Scene) {
+  const planned = over?.hasPlan ?? true;
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
+    if (init?.method === 'POST') {
+      calls.push({ url, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      return answerPost(url);
+    }
+    if (url.includes('/api/command-deck/activity/')) {
+      return Response.json({ sections: sections ?? agents.map(({ id, role, status }) => ({ type: role, sessionId: id, model: 'opus', status, startedAt: AT, ...(status === 'stopped' ? { presence: 'ended' } : {}) })) });
+    }
+    if (url.startsWith('/api/backlog/issue-state')) {
+      return Response.json({
+        issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true,
+        state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
+      });
+    }
+    if (url.endsWith('/costs')) return Response.json({ sessions: [] });
+    if (url === '/api/questions') return Response.json({ questions, endedIds: [] });
+    if (url.includes('/planning-state')) return Response.json({ hasPlan: planned, hasTasks: planned, tasksCount: planned ? 2 : 0, planningComplete: planned });
+    if (url.includes('/api/workspaces/')) return Response.json({ exists: true, issueId: 'PAN-1', path: '/tmp/pan-1' });
+    if (url.includes('/has-session')) return Response.json({ lifecycle: { canResumeSession: false } });
+    return Response.json({});
+  }));
+  useDashboardStore.setState({
+    issuesRaw: [issue(over)],
+    agentsById: Object.fromEntries(agents.map((entry) => [entry.id, entry])),
+    derivedIssueStateByIssueId: derived ? { 'PAN-1': { issueId: 'PAN-1', state: 'working', ...derived } } : {},
+    backendPanesById: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
+    drawer: { issueId: null, tab: 'overview' },
+  } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  if (questions.length > 0) client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
+  render(
+    <QueryClientProvider client={client}>
+      <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} /></DialogProvider>
+    </QueryClientProvider>,
+  );
+  return within(screen.getByTestId('issue-top-band'));
+}
+
+const PR = { url: 'https://example.test/pull/7', number: 7, reviewState: 'approved', checks: 'green', mergeable: true };
+const names = () => within(screen.getByTestId('issue-top-band')).queryAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent);
+const posted = (path: string) => calls.filter(({ url }) => url === path);
+
+beforeEach(() => {
+  calls = [];
+  answerPost = () => Response.json({ success: true });
+  useFixFindingsPresses.setState({ byAgent: {} });
+  openConversation.mockReset();
+  useConnectionState.setState({ serverReachable: true, streamLive: true, liveSnapshot: true, hasSnapshot: true, restarting: false, sessionAuthFailed: false });
+  useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set(), dismissedSubjectIds: new Set(), dismissedPlanSubjectIds: new Set(), answersOnTheWay: new Set(), reopenId: null });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('IssueTopBand: the sentence', () => {
+  it('shows the headline as a heading, what follows, and no button while an agent works', async () => {
+    const band = show({ agents: [agent()], derived: { agentLive: true } });
+    expect(band.getByRole('heading', { level: 3, name: 'An agent writes the code' })).toBeInTheDocument();
+    expect(band.getByTestId('status-narrative-next')).toHaveTextContent('Nothing needs you.');
+    await waitFor(() => expect(names()).toEqual([]));
+  });
+
+  it.each([['no state yet', null], ['a pull request nobody knows of yet', { state: 'backlog', prUnknown: true }]])('says that it is checking with %s, and offers nothing (PAN-7425)', async (_name, derived) => {
+    const band = show({ issue: { hasPlan: false, status: 'Todo', state: 'todo' }, derived });
+    expect(band.getByText('Checking where this issue stands.')).toBeInTheDocument();
+    expect(band.queryByRole('heading')).toBeNull();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(names()).toEqual([]);
+  });
+});
+
+describe('IssueTopBand: a question', () => {
+  it('shows the card and no other button', async () => {
+    const band = show({ agents: [asking()] });
+    const card = await band.findByTestId('question-card');
+    expect(within(card).getByText('Which storage path?')).toBeInTheDocument();
+    expect(band.queryByRole('button', { name: /Open conversation|Recover agent|Let agent continue/ })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: /Right/ }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/answer-question')).toEqual([expect.objectContaining({ body: { answers: ['Right'], toolUseId: 'tool-1' } })]));
+  });
+
+  it('shows a question that only names the issue, with its title, and says so in the sentence (#5661)', async () => {
+    const band = show({
+      agents: [agent()], derived: { agentLive: true },
+      questions: [{ id: 'q-1', issueId: null, title: 'Which tier for PAN-1?', context: 'Two tiers fit.', status: 'open', askerLabel: 'Pricing', askerKind: 'conversation', askerId: 'conv-1', choices: [{ label: 'Small' }, { label: 'Large' }], createdAt: AT } as unknown as AgentQuestion],
+    });
+    expect(await band.findByText('Which tier for PAN-1?')).toBeInTheDocument();
+    expect(band.getByTestId('status-narrative-next')).toHaveTextContent('A question is waiting for you.');
+  });
+
+  it('still shows a question whose window was closed without an answer', async () => {
+    useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set(['agent-pan-1']) });
+    const band = show({ agents: [asking()], derived: { agentLive: true, attention: 'needs-you' } });
+    const card = await band.findByTestId('question-card');
+    fireEvent.click(within(card).getByRole('button', { name: /Left/ }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/answer-question')).toHaveLength(1));
+    await waitFor(() => expect(band.queryByTestId('question-card')).toBeNull());
+  });
+
+  it('shows one card for two agents of which one was put aside', async () => {
+    useAskUserQuestionUiStore.setState({ dismissedSubjectIds: new Set(['agent-pan-1']) });
+    const second = asking({ id: 'agent-pan-1-review', role: 'review', pendingAskUserQuestion: { toolUseId: 'tool-2', askedAt: AT, questions: [{ question: 'Which tests?', options: [{ label: 'All' }, { label: 'Some' }] }] } } as Partial<Agent>);
+    const band = show({ agents: [asking(), second] });
+    expect(await band.findAllByTestId('question-card')).toHaveLength(1);
+    expect(band.getAllByTestId('question-card-subject').map((entry) => entry.getAttribute('data-subject-id')).sort()).toEqual(['agent-pan-1', 'agent-pan-1-review']);
+  });
+
+  it('says that the answer was sent until the new state arrives, and not before it has arrived', async () => {
+    let arrive = (_: Response) => {};
+    answerPost = () => new Promise((resolve) => { arrive = resolve; });
+    const band = show({ agents: [asking()], derived: { agentLive: true, attention: 'needs-you' } });
+    const card = await band.findByTestId('question-card');
+    expect(band.getByText('Work waits until you answer.')).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: /Right/ }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    expect(await band.findByRole('heading', { name: 'Sending your answer…' })).toBeInTheDocument();
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/answer-question')).toHaveLength(1));
+    arrive(Response.json({ success: true }));
+    expect(await band.findByRole('heading', { name: 'Your answer was sent' })).toBeInTheDocument();
+    expect(band.queryByText('Work waits until you answer.')).toBeNull();
+    expect(names()).toEqual([]);
+
+    // The agent drops its question first; the state of the issue follows later.
+    act(() => useDashboardStore.setState({ agentsById: { 'agent-pan-1': agent() } } as never));
+    expect(band.getByRole('heading', { name: 'Your answer was sent' })).toBeInTheDocument();
+    act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true } } } as never));
+    expect(band.getByRole('heading', { name: 'An agent writes the code' })).toBeInTheDocument();
+
+    // The next question is a new one.
+    act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true, attention: 'needs-you' } } } as never));
+    expect(band.getByRole('heading', { name: 'The agent has a question' })).toBeInTheDocument();
+  });
+
+  it('brings the question back when the answer did not arrive', async () => {
+    answerPost = () => Response.json({ error: 'The agent is gone.' }, { status: 502 });
+    const band = show({ agents: [asking()], derived: { agentLive: true, attention: 'needs-you' } });
+    const card = await band.findByTestId('question-card');
+    fireEvent.click(within(card).getByRole('button', { name: /Right/ }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    expect(await band.findByRole('alert')).toHaveTextContent('The agent is gone.');
+    expect(band.getByRole('heading', { name: 'The agent has a question' })).toBeInTheDocument();
+  });
+
+  it('PAN-7454: a live Herdr pane answers for an agent that is not recorded yet', async () => {
+    const id = 'agent-pan-1-review';
+    const band = show({
+      derived: { state: 'in-review' },
+      sections: [{ type: 'review', sessionId: id, model: 'opus', status: 'running', startedAt: AT, awaitingInput: true, awaitingInputPrompt: 'Which storage path?' }],
+      panes: [{ id: 'w1:p2', agentId: id, issue: 'PAN-1', role: 'review', harness: 'claude-code', model: 'claude-opus-5', state: 'blocked', terminalId: terminalHandle('term_66390d8e1e6bbb2') }],
+    });
+    fireEvent.click(await band.findByRole('button', { name: 'Open conversation' }));
+    expect(openConversation).toHaveBeenCalledWith(id);
+  });
+});
+
+describe('IssueTopBand: what holds the issue', () => {
+  it('names a paused agent with its reason, and lets it continue', async () => {
+    const band = show({ agents: [agent({ paused: true, pausedReason: 'Operator pause' })] });
+    expect(band.getByText('agent-pan-1 is paused: Operator pause')).toBeInTheDocument();
+    fireEvent.click(await band.findByRole('button', { name: 'Let agent continue' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/unpause')).toHaveLength(1));
+  });
+
+  it('gives a second paused agent its own button, for exactly that agent', async () => {
+    const band = show({ agents: [agent({ paused: true }), agent({ id: 'agent-pan-1-review', role: 'review', paused: true })] });
+    await waitFor(() => expect(names()).toEqual(['Let agent continue', 'Let agent-pan-1-review continue']));
+    fireEvent.click(band.getByRole('button', { name: 'Let agent-pan-1-review continue' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1-review/unpause')).toHaveLength(1));
+    expect(posted('/api/agents/agent-pan-1/unpause')).toEqual([]);
+  });
+
+  it('says why an agent is stuck, and recovers it', async () => {
+    const band = show({ agents: [agent({ status: 'stuck' })], derived: { attention: 'api-error' } });
+    expect(band.getByText('Provider API errors')).toBeInTheDocument();
+    fireEvent.click(await band.findByRole('button', { name: 'Recover agent' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/recover')).toHaveLength(1));
+  });
+
+  it('recovers a stopped agent', async () => {
+    const band = show({ agents: [agent({ status: 'stopped' })] });
+    fireEvent.click(await band.findByRole('button', { name: 'Recover agent' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/recover')).toHaveLength(1));
+  });
+
+  it('opens the restart dialog for a stuck issue whose agent cannot be recovered', async () => {
+    const band = show({ agents: [agent()], derived: { attention: 'stuck' } });
+    fireEvent.click(await band.findByRole('button', { name: /Restart agent/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Restart agent/ });
+    expect(within(dialog).getByText('Keep its memory')).toBeInTheDocument();
+    expect(calls.filter(({ url }) => url.includes('restart'))).toEqual([]);
+  });
+
+  it('gives the reason of a merge blocker and opens its pull request', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const band = show({ agents: [agent()], derived: { state: 'in-review', pr: { ...PR, mergeable: false } } });
+    expect(screen.getByTestId('issue-top-band')).toHaveTextContent(/conflict/i);
+    const button = await band.findByTestId('issue-action-viewPr');
+    fireEvent.click(button);
+    await waitFor(() => expect(open).toHaveBeenCalledWith(PR.url, expect.anything(), expect.anything()));
+    open.mockRestore();
+  });
+
+  it('tells a live agent to fix what the review found', async () => {
+    const band = show({ agents: [agent()], derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' } } });
+    fireEvent.click(await band.findByRole('button', { name: 'Tell the agent to fix them' }));
+    await waitFor(() => expect(posted('/api/agents/agent-pan-1/tell')).toEqual([expect.objectContaining({ body: { message: 'Please address the review findings and get this back to green.' } })]));
+  });
+
+  const FINDINGS = { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' }, times: { spans: [{ step: 'review', from: 1, to: 2 }, { step: 'build', from: 2 }] } };
+  const TELL = '/api/agents/agent-pan-1/tell';
+  const setDerived = (derived: Record<string, unknown>) => act(() => useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', ...derived } } } as never));
+
+  it('sends the findings once for each review, and says that they were sent', async () => {
+    const band = show({ agents: [agent()], derived: FINDINGS });
+    const button = await band.findByRole('button', { name: 'Tell the agent to fix them' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(await band.findByText('Sent to the agent')).toBeInTheDocument();
+    expect(names()).toEqual([]);
+    expect(posted(TELL)).toHaveLength(1);
+
+    // The next review also finds problems: that is a new press.
+    setDerived({ ...FINDINGS, times: { spans: [...FINDINGS.times.spans, { step: 'review', from: 3, to: 4 }, { step: 'build', from: 4 }] } });
+    fireEvent.click(await band.findByRole('button', { name: 'Tell the agent to fix them' }));
+    await waitFor(() => expect(posted(TELL)).toHaveLength(2));
+  });
+
+  it('forgets the press when the state has moved on', async () => {
+    const band = show({ agents: [agent()], derived: FINDINGS });
+    fireEvent.click(await band.findByRole('button', { name: 'Tell the agent to fix them' }));
+    await band.findByText('Sent to the agent');
+    setDerived({ state: 'in-review', pr: PR });
+    expect(band.queryByText('Sent to the agent')).toBeNull();
+    setDerived(FINDINGS);
+    expect(await band.findByRole('button', { name: 'Tell the agent to fix them' })).toBeEnabled();
+  });
+
+  it('offers the button again when the message failed', async () => {
+    answerPost = () => Response.json({ error: 'The agent is gone.' }, { status: 502 });
+    const band = show({ agents: [agent()], derived: FINDINGS });
+    fireEvent.click(await band.findByRole('button', { name: 'Tell the agent to fix them' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('The agent is gone.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(band.getByTestId('issue-band-fixFindings')).toBeEnabled());
+    expect(band.queryByText('Sent to the agent')).toBeNull();
+  });
+
+  it('does not say that it was sent to an agent that has to be resumed first', async () => {
+    answerPost = () => Response.json({ error: 'The agent has stopped.', lifecycle: { canResumeSession: true, agentId: 'agent-pan-1' } }, { status: 409 });
+    const band = show({ agents: [agent()], derived: FINDINGS });
+    fireEvent.click(await band.findByRole('button', { name: 'Tell the agent to fix them' }));
+    await waitFor(() => expect(posted(TELL)).toHaveLength(1));
+    await waitFor(() => expect(band.getByTestId('issue-band-fixFindings')).toBeEnabled());
+    expect(band.queryByText('Sent to the agent')).toBeNull();
+  });
+});
+
+describe('IssueTopBand: the next step', () => {
+  it('asks before it merges, and merges nothing before the answer', async () => {
+    const band = show({ derived: { state: 'ready', pr: PR } });
+    await waitFor(() => expect(names()).toHaveLength(1));
+    fireEvent.click(band.getByTestId('issue-action-merge'));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(calls.filter(({ url }) => url.includes('merge'))).toEqual([]);
+  });
+
+  it('plans an issue without a plan', async () => {
+    const band = show({ issue: { hasPlan: false, hasTasks: false, status: 'Todo', state: 'todo', workspacePath: undefined }, derived: { state: 'backlog' }, pickup: { planned: false, released: false } });
+    expect(await band.findByTestId('issue-action-plan')).toHaveTextContent('Plan and start…');
+    expect(names()).toHaveLength(1);
+  });
+
+  it('releases a planned issue, and shows that one button only', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' }, pickup: { released: false } });
+    const release = await band.findByTestId('issue-next-release');
+    expect(names()).toEqual(['Release for pickup']);
+    fireEvent.click(release);
+    await waitFor(() => expect(posted('/api/backlog/sequence/labels')).toEqual([expect.objectContaining({ body: { issueId: 'PAN-1', released: true } })]));
+  });
+
+  it('leaves the reason of a failed start to the line under the title (PAN-8025)', async () => {
+    const band = show({ issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned', start: { phase: 'failed', step: 'work', reason: 'No space left on device', at: AT } } });
+    await waitFor(() => expect(names()).toHaveLength(1));
+    expect(band.queryByText(/No space left on device/)).toBeNull();
+  });
+
+  it('reopens a closed issue', async () => {
+    const band = show({ issue: { status: 'Done', state: 'done' }, derived: { state: 'closed' } });
+    expect(await band.findByTestId('issue-action-reopen')).toHaveAttribute('data-emphasis', 'outline');
+    expect(names()).toHaveLength(1);
+  });
+
+  it('has no Actions menu of its own', async () => {
+    show({ derived: { state: 'ready', pr: PR } });
+    await waitFor(() => expect(names()).toHaveLength(1));
+    expect(screen.queryByTestId('issue-action-overflow-button')).toBeNull();
+  });
+});

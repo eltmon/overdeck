@@ -28,13 +28,11 @@ function titleWithoutIssuePrefix(item: NeedsYouItem): string {
 export interface BoardDecisionProps {
   item: NeedsYouItem;
   decisions: readonly Decision[];
-  error: string | undefined;
-  onError(toolUseId: string, message: string | undefined): void;
   onOpenIssue(issueId: string): void;
 }
 
 /** A standalone card rendering a Needs-you item's answer body on the Board; null for an item with nothing to answer here. */
-export function BoardDecision({ item, decisions, error, onError, onOpenIssue }: BoardDecisionProps) {
+export function BoardDecision({ item, decisions, onOpenIssue }: BoardDecisionProps) {
   const kind = queueItemKind(item);
   if (kind === 'open') return null;
   const issueId = item.issueId;
@@ -73,7 +71,7 @@ export function BoardDecision({ item, decisions, error, onError, onOpenIssue }: 
       </div>
       <p className="mt-px break-words text-[13px] font-medium leading-snug text-foreground">{titleWithoutIssuePrefix(item)}</p>
       <div className="max-h-60 overflow-y-auto">
-        <DecisionAnswer item={item} decisions={decisions} error={error} onError={onError} keyHints={false} />
+        <DecisionAnswer item={item} decisions={decisions} keyHints={false} />
       </div>
     </div>
   );

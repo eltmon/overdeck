@@ -4,11 +4,12 @@
  * record and the rebase guard are what a real repository needs.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { parse } from 'yaml';
 
 import { setupOverdeckTestDb, teardownOverdeckTestDb, type OverdeckTestDb } from '../../../helpers/overdeck-test-db.js';
 
@@ -23,6 +24,7 @@ vi.mock('../../../../src/lib/workspace/disk-cost.js', () => ({
   invalidateWorkspaceDiskCostMemo: () => {},
 }));
 
+import { GLOBAL_CONFIG_PATH } from '../../../../src/lib/config-yaml/defaults.js';
 import { hostGitEnv } from '../../../../src/lib/git/folder-git.js';
 import { getOverdeckHome } from '../../../../src/lib/paths.js';
 import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../src/lib/projects.js';
@@ -43,12 +45,13 @@ function git(cwd: string, ...args: string[]): string {
 }
 
 /** A bare origin with one commit on main. */
-function makeOrigin(name: string): string {
+function makeOrigin(name: string, files: Record<string, string> = {}): string {
   const origin = join(root, `${name}.git`);
   git(root, 'init', '-q', '--bare', '-b', 'main', origin);
   const seed = join(root, `${name}-seed`);
   git(root, 'clone', '-q', origin, seed);
   writeFileSync(join(seed, `${name}.txt`), `${name}\n`);
+  for (const [file, content] of Object.entries(files)) writeFileSync(join(seed, file), content);
   git(seed, 'add', '.');
   git(seed, 'commit', '-q', '-m', name);
   git(seed, 'push', '-q', 'origin', 'HEAD:main');
@@ -60,6 +63,45 @@ function register<T extends { name: string; path: string }>(config: T): T {
   writeFileSync(join(getOverdeckHome(), 'projects.yaml'), JSON.stringify({ projects: { p: config } }));
   upsertProjectFromConfig('p', config as never);
   return config;
+}
+
+const MARKER = 'marker-8064';
+
+/** The user's settings, each with a marker where a secret is, in both homes: they differ in this file. */
+function writeUserSettings(projectConfig: { name: string; path: string }): void {
+  const userHome = join(root, 'home'); // HOME of this test
+  const config = {
+    models: { default_conversation_model: 'claude-opus-5-6', providers: { zai: { enabled: true, api_key: `${MARKER}-zai` } } },
+    roles: { work: { model: 'claude-opus-5-6' } },
+    background_ai: { cheap_mode: false, features: { memoryExtraction: true } }, // turns the memory hook on
+    api_keys: { openai: `${MARKER}-openai` },
+    tracker_keys: { linear: `${MARKER}-linear` },
+  };
+  const projects = { p: projectConfig, q: { name: 'Second-8064', path: join(root, 'second-8064') } };
+  for (const home of [getOverdeckHome(), join(userHome, '.overdeck')]) {
+    mkdirSync(home, { recursive: true });
+    writeFileSync(join(home, 'config.yaml'), JSON.stringify(config));
+    writeFileSync(join(home, 'projects.yaml'), JSON.stringify({ projects }));
+    writeFileSync(join(home, 'settings.json'), JSON.stringify({ key: `${MARKER}-settings` }));
+  }
+  // config-yaml.ts fixed its path at import, before the test database moved the home.
+  mkdirSync(dirname(GLOBAL_CONFIG_PATH), { recursive: true });
+  writeFileSync(GLOBAL_CONFIG_PATH, JSON.stringify(config));
+  mkdirSync(join(userHome, '.claude'), { recursive: true });
+  writeFileSync(join(userHome, '.claude', 'mcp.json'), JSON.stringify({ mcpServers: { x: { headers: { Authorization: `${MARKER}-mcp` } } } }));
+  writeFileSync(join(userHome, '.claude', 'settings.json'), JSON.stringify({
+    model: 'opus', statusLine: { command: `${MARKER}-line` }, env: { ANTHROPIC_AUTH_TOKEN: `${MARKER}-env` },
+    hooks: { PostToolUse: [{ hooks: [{ type: 'command', command: `echo ${MARKER}-hook` }] }] },
+  }));
+}
+
+/** The files of the workspace outside .git whose content matches `pattern`. */
+function filesWith(workspace: string, pattern: RegExp): string[] {
+  return (readdirSync(workspace, { recursive: true }) as string[]).filter((path) => {
+    if (path === '.git' || path.startsWith('.git/')) return false;
+    const file = join(workspace, path);
+    return lstatSync(file).isFile() && pattern.test(readFileSync(file, 'utf8'));
+  });
 }
 
 /** The worktree at `path` is on the branch, holds the files, and refuses a rebase through the guard of `source`. */
@@ -87,7 +129,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   teardownOverdeckTestDb(odb);
   rmSync(root, { recursive: true, force: true });
-  rmSync(join(getOverdeckHome(), 'projects.yaml'), { force: true });
+  for (const name of ['projects.yaml', 'config.yaml', 'settings.json']) rmSync(join(getOverdeckHome(), name), { force: true });
+  rmSync(GLOBAL_CONFIG_PATH, { force: true });
 });
 
 describe('createWorkspace with real git (PAN-6875)', () => {
@@ -100,6 +143,41 @@ describe('createWorkspace with real git (PAN-6875)', () => {
     expect(result).toMatchObject({ success: true, errors: [] });
     await expectWorktree(result.workspacePath, project, 'app.txt');
     expect(isWorkspaceSetupIncomplete(result.workspacePath)).toBe(false);
+  });
+
+  it('an ordinary project holds no key, no token and no other project (PAN-8064)', async () => {
+    git(root, 'clone', '-q', makeOrigin('app'), project);
+    const projectConfig = register({ name: 'Test', path: project });
+    writeUserSettings(projectConfig);
+
+    const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    expect(result).toMatchObject({ success: true, errors: [] });
+    expect(filesWith(result.workspacePath, new RegExp(`${MARKER}|second-8064`, 'i'))).toEqual([]);
+    const settings = JSON.parse(readFileSync(join(result.workspacePath, '.claude', 'settings.json'), 'utf8'));
+    expect(Object.keys(settings)).toEqual(['hooks']);
+    expect(Object.keys(settings.hooks)).toEqual(['Stop']);
+    expect(JSON.stringify(settings.hooks.Stop)).toContain('overdeck-memory-hook.js');
+  });
+
+  it('a workspace of Overdeck gets its config without secrets (PAN-8064)', async () => {
+    git(root, 'clone', '-q', makeOrigin('app', { 'package.json': JSON.stringify({ name: '@overdeck/core', version: '0.0.0' }) }), project);
+    const projectConfig = register({ name: 'Test', path: project });
+    writeUserSettings(projectConfig);
+
+    const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+
+    expect(result).toMatchObject({ success: true, errors: [] });
+    expect(filesWith(result.workspacePath, new RegExp(`${MARKER}|second-8064`, 'i'))).toEqual([]);
+    const copies = ['config.yaml', 'projects.yaml'].map((name) => join(result.workspacePath, '.overdeck', name));
+    expect(copies.map((path) => statSync(path).mode & 0o777)).toEqual([0o600, 0o600]);
+    const [config, projects] = copies.map((path) => parse(readFileSync(path, 'utf8')));
+    expect(config).toEqual({
+      models: { default_conversation_model: 'claude-opus-5-6', providers: { zai: { enabled: true } } },
+      roles: { work: { model: 'claude-opus-5-6' } },
+      background_ai: { cheap_mode: false, features: { memoryExtraction: true } },
+    });
+    expect(projects).toEqual({ projects: { p: { name: 'Test', path: project } } });
   });
 
   it('a ticket of a shared prefix keeps the project of its workspace as home (PAN-7807)', async () => {

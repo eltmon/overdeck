@@ -739,7 +739,7 @@ describe('IssueDrawer', () => {
     expect(session?.querySelector('[data-section="DrawerActiveAgent"]')).not.toBeNull();
   });
 
-  it('renders the next step in the header: Merge filled, Open pull request outlined, then Actions', async () => {
+  it('shows only the Actions menu in the header, and Merge alone on the band (PAN-8026)', async () => {
     useDashboardStore.setState({
       issuesRaw: [{ ...issue, status: 'In Review', state: 'in_review', hasPlan: true, workspacePath: '/tmp/pan-1' }],
       derivedIssueStateByIssueId: {
@@ -757,17 +757,14 @@ describe('IssueDrawer', () => {
     // PAN-5244: the action strip sits in the one-row header; there is no footer.
     expect(screen.getByTestId('issue-drawer').querySelector('header')).toContainElement(screen.getByTestId('drawer-action-bar'));
     expect(screen.getByTestId('issue-drawer').querySelector('footer')).toBeNull();
-    expect(screen.getByTestId('issue-action-menu')).toHaveAttribute('data-mode', 'next-step');
-    expect(screen.getByTestId('issue-action-overflow-button')).toHaveTextContent('Actions');
-    // PAN-6327 D-3: ready to merge shows Merge filled and Open pull request outlined.
-    const viewPr = screen.getByTestId('issue-action-viewPr');
-    expect(viewPr).toHaveTextContent('Open pull request');
-    expect(viewPr).toHaveAttribute('data-emphasis', 'outline');
+    const header = within(screen.getByTestId('drawer-action-bar'));
+    expect(header.getAllByRole('button')).toEqual([screen.getByTestId('issue-action-overflow-button')]);
+    expect(header.getByRole('button')).toHaveTextContent('Actions');
     await waitFor(() => {
       const mergeButton = screen.getByTestId('issue-action-merge');
       expect(mergeButton).toBeEnabled();
       expect(mergeButton).toHaveAttribute('data-emphasis', 'fill');
-      expect(screen.getByTestId('issue-action-menu')).toContainElement(mergeButton);
+      expect(within(screen.getByTestId('issue-top-band')).getAllByRole('button')).toEqual([mergeButton]);
       expect(screen.queryByTestId('merge-btn')).toBeNull();
     });
     expect(screen.queryByTestId('drawer-action-reset')).toBeNull();

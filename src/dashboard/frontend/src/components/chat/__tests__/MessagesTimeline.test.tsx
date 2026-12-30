@@ -134,7 +134,7 @@ describe('MessagesTimeline — search', () => {
     expect(screen.getByText('Command request failed')).toBeInTheDocument();
     expect(screen.getByText('Receipt expired')).toBeInTheDocument();
     expect(screen.getByText('Unknown prompt')).toBeInTheDocument();
-    const retries = screen.getAllByRole('button', { name: 'Retry' });
+    const retries = screen.getAllByRole('button', { name: 'Resend' });
     expect(retries).toHaveLength(2);
     fireEvent.click(retries[0]);
     expect(retry).toHaveBeenCalledWith('failed', 'Rejected prompt');
@@ -165,7 +165,6 @@ describe('MessagesTimeline — search', () => {
         { id: 'cancelled', text: 'never mind', kind: 'prompt', createdAt: '', code: 'cancelled', deliveryUnknown: false, retryable: true },
       ]} onRetryFailed={retry} />);
     expect(screen.getByText('Cancelled')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resend' }));
     expect(retry).toHaveBeenCalledWith('cancelled', 'never mind');
   });
@@ -184,21 +183,21 @@ describe('MessagesTimeline — search', () => {
     }
   });
 
-  it('labels a held message and offers Retry only once the server is live (PAN-4279)', () => {
+  it('labels a held message and offers Resend only once the server is live (PAN-4279)', () => {
     const held = [{ id: 'held', text: 'held ping', kind: 'prompt' as const, createdAt: '', retryable: true, heldOffline: true }];
     useConnectionState.setState({ serverReachable: false, streamLive: false, restarting: false });
     try {
       const { unmount } = render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={held} />);
       expect(screen.getByText('Waiting to send — will send when the server reconnects')).toBeInTheDocument();
       expect(screen.queryByText('Failed to send')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Resend' })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
       unmount();
 
       useConnectionState.setState({ serverReachable: true, streamLive: true });
       render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} failedMessages={held} />);
-      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Resend' })).toBeInTheDocument();
     } finally {
       useConnectionState.setState({ serverReachable: true, streamLive: false });
     }

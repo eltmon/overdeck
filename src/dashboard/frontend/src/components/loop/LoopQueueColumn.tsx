@@ -15,7 +15,6 @@
  * there so this module's own consumers need no import change.
  */
 import { countNeedsYou } from '@overdeck/contracts';
-import { useState } from 'react';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { Decision } from '../../lib/useDecisions';
@@ -79,15 +78,13 @@ interface QueueRowProps {
   selected: boolean;
   onSelect(key: string): void;
   now: Date;
-  error: string | undefined;
-  onError(toolUseId: string, message: string | undefined): void;
   pick: { optionIndex: number; nonce: number } | null;
   replyNonce: number | undefined;
   approveNonce: number | undefined;
   sendNonce: number | undefined;
 }
 
-function QueueRow({ item, decisions, selected, onSelect, now, error, onError, pick, replyNonce, approveNonce, sendNonce }: QueueRowProps) {
+function QueueRow({ item, decisions, selected, onSelect, now, pick, replyNonce, approveNonce, sendNonce }: QueueRowProps) {
   const kind = queueItemKind(item);
   const age = formatRelativeTime(item.since, now);
   return (
@@ -110,8 +107,6 @@ function QueueRow({ item, decisions, selected, onSelect, now, error, onError, pi
         <DecisionAnswer
           item={item}
           decisions={decisions}
-          error={error}
-          onError={onError}
           pick={pick}
           replyNonce={replyNonce}
           approveNonce={approveNonce}
@@ -138,16 +133,6 @@ export interface LoopQueueColumnProps {
 
 export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, focused, selectedKey, onSelect, pick, focusReplyNonce, approveNonce, sendNonce }: LoopQueueColumnProps) {
   const now = useSharedTick();
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const setError = (toolUseId: string, message: string | undefined) => {
-    setErrors((prev) => {
-      if (prev[toolUseId] === message) return prev;
-      const next = { ...prev };
-      if (message === undefined) delete next[toolUseId];
-      else next[toolUseId] = message;
-      return next;
-    });
-  };
   const sorted = sortQueueItems(items);
   const gapLine = needsYouGapLine(gaps);
 
@@ -163,25 +148,20 @@ export function LoopQueueColumn({ items, gaps = NO_ISSUE_STATE_GAPS, decisions, 
       {sorted.length === 0 ? (
         <LoopEmpty title={gapLine ? 'Nothing known is waiting on you' : 'Nothing is waiting on you'} detail="New questions, plans and permissions land here." />
       ) : (
-        sorted.map((item) => {
-          const toolUseId = item.subject?.pendingAskUserQuestion?.toolUseId;
-          return (
-            <QueueRow
-              key={item.key}
-              item={item}
-              decisions={decisions}
-              selected={selectedKey === item.key}
-              onSelect={onSelect}
-              now={now}
-              error={toolUseId ? errors[toolUseId] : undefined}
-              onError={setError}
-              pick={pick && pick.key === item.key ? { optionIndex: pick.optionIndex, nonce: pick.nonce } : null}
-              replyNonce={nonceFor(focusReplyNonce, item.key)}
-              approveNonce={nonceFor(approveNonce, item.key)}
-              sendNonce={nonceFor(sendNonce, item.key)}
-            />
-          );
-        })
+        sorted.map((item) => (
+          <QueueRow
+            key={item.key}
+            item={item}
+            decisions={decisions}
+            selected={selectedKey === item.key}
+            onSelect={onSelect}
+            now={now}
+            pick={pick && pick.key === item.key ? { optionIndex: pick.optionIndex, nonce: pick.nonce } : null}
+            replyNonce={nonceFor(focusReplyNonce, item.key)}
+            approveNonce={nonceFor(approveNonce, item.key)}
+            sendNonce={nonceFor(sendNonce, item.key)}
+          />
+        ))
       )}
     </LoopColumn>
   );

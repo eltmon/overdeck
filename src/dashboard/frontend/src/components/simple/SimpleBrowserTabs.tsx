@@ -35,7 +35,11 @@ function TabLink({ tab, onOpen }: { tab: BrowserTabSnapshot; onOpen: () => void 
   );
 }
 
-export function SimpleBrowserTabs({ issueId }: { issueId: string }) {
+export function SimpleBrowserTabs({ issueId, signIns = true }: {
+  issueId: string;
+  /** False where the sign-ins already show above, such as the issue's top band. */
+  signIns?: boolean;
+}) {
   const id = issueId.toUpperCase();
   const { decisions } = usePendingAgentRequestDecisions();
   const tabs = useQuery({
@@ -53,7 +57,7 @@ export function SimpleBrowserTabs({ issueId }: { issueId: string }) {
   const open = tabs.isError ? [] : tabs.data ?? [];
   return (
     <>
-      {decisions.map(({ id: key, label, agentRequest }) =>
+      {signIns && decisions.map(({ id: key, label, agentRequest }) =>
         agentRequest?.kind === 'sign-in' && agentRequest.issueId?.toUpperCase() === id ? (
           <section key={key} aria-label={label} className="mt-4 rounded-[var(--radius-sm)] border badge-border-warning badge-bg-warning px-3.5 py-3">
             <h2 className="mb-1 text-[13px] font-medium text-foreground">{label}</h2>
