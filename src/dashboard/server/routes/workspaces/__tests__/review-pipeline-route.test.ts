@@ -139,7 +139,7 @@ vi.mock('../../../../../lib/cloister/pipeline-journal.js', async (importOriginal
 });
 
 vi.mock('../../../../../lib/issue-project-path.js', () => ({ issueProjectPath: () => '/repo', issueProjectConfig: () => null }));
-vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/repo' }));
+vi.mock('../../../../../lib/issue-home.js', () => ({ requireIssueHome: () => null, requireStartableIssue: () => null, requireIssueProjectPath: () => '/repo' }));
 vi.mock('../../workspaces.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../workspaces.js')>();
   return {
