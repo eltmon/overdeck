@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8220",
   "created": "2026-12-30T22:03:10.672Z",
-  "updated": "2026-12-30T22:07:26.834Z",
+  "updated": "2026-12-30T22:12:25.099Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-30T22:07:21.455Z"
     },
     "chat-place-dialog": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8220",
-      "claimedAt": "2026-12-30T22:07:26.834Z"
+      "claimedAt": "2026-12-30T22:07:26.834Z",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
+    },
+    "chat-place-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:12:25.099Z"
     }
   }
 }
