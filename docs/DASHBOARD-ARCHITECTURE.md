@@ -1189,7 +1189,9 @@ door that does not exist; a real record read door would be a separate change.
   and for Jira `jiraSite`. For GitHub the matched project must be the home of
   the ticket (`homeOfIssue`, `lib/issueHomes.ts`). A plain click reads the query
   cache, sends no request and calls `openIssueFromClick(id, { trackerUrl })`;
-  [docs/ISSUE-VIEW.md](ISSUE-VIEW.md) lists what opens the tracker instead. A
+  [docs/ISSUE-VIEW.md](ISSUE-VIEW.md) lists what opens the tracker instead,
+  such as a link to the issue that is on the screen (`isIssueOnScreen`,
+  `lib/issueOnScreen.ts`, PAN-8072). A
   chat message names its issue with `parseTrackerIssueMention`, which also
   reads the address of a comment. An issue number of a known project in a
   conversation is a link too: `components/chat/remarkIssueReferences.ts`

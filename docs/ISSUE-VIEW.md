@@ -191,20 +191,32 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 
 | Use | For |
 | --- | --- |
-| `IssueOpener` (`components/issue-link/`) | an ID or a title as a button, with the hover card |
-| `IssueButton` (same file) | the same button in a row that has the hover card itself |
-| `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
+| `IssueOpener` (`components/issue-link/`) | an ID or a title as a link, with the hover card |
+| `IssueNameLink` (same file) | the same link in a row that has the hover card itself |
+| `IssueAnchor` (same folder) | the link below both, without a class: a whole row as one link, or a text with its own style |
+| `navigateToIssue` (`AgentPillPopoverRow.tsx`) | the click of a row beside its links; wrap the row in `IssuePeek` |
 | `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
 | `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
 | `TrackerIssueLink` (same folder) | a link whose address is the page of an issue on GitHub, Linear or Jira: every Markdown text, the Needs you cards, the Plan tab, bot reports and WebFetch rows (PAN-8088) |
 | `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
+
+**The number and the title are links (PAN-8072).** `IssueAnchor` renders `<a href="/issues/<ID>">`. A plain click opens the drawer or runs `onOpen`. Command, Ctrl, Shift, Alt and middle click belong to the browser, which opens the address in a new tab. No click reaches the row around the link, and Space works as it does on a button.
+
+- **What is a link:** the number or the title of an issue whose plain click opens the issue, and the chip of a merge batch. Where a click goes to a conversation, a dialog or an epic page, the element is no link to the issue, because the address would say something else than the click does. Action buttons, the orbs of God View and options to choose from are no links either.
+- **Two shapes of row:** a row without other controls is one whole-row link. A row with buttons inside keeps its own click, and its number and its title are two links. Never put a link in a button, or a button or a second link in a link.
+- **Right click:** the number gives the menu of the browser (`keepBrowserMenu`), and the title gives the menu of the row where there is one. In a whole-row link the number is a `<span>` that stops the event.
+- **Tab stops:** in a row that takes the focus itself, both links have `tabIndex={-1}`.
+- **Two traps:** `cn()` joins classes and does not merge them, so `IssueAnchor` sets none, and a `block` link fills its line unless it has `w-fit`. And dnd-kit stops the click after a drag before React sees it, so a dragged card has `pointer-events-none`; else the browser would load the address of the link under the pointer.
+- **Pane windows:** `paneWindows/pathForwarder.ts` forwards the clicks on links to the main window, and leaves out a link with `data-issue-link`, which forwards its own.
+
+**The issue that is on the screen (PAN-8072).** A link in a text (`IssueNumberLink`, `TrackerIssueLink`) to the issue that already shows opens its tracker page, because the drawer has nothing new to show. `isIssueOnScreen` (`lib/issueOnScreen.ts`) decides: with an open drawer the issue in it counts and not the page behind it, else the full page or the Simple page. A link that names a tab or an agent still goes there, and a number whose tracker address is unknown opens the drawer. The rows of a list always open the drawer.
 
 **A link to the tracker page of an issue (PAN-8088).** `TrackerIssueLink` opens the drawer when the address is an issue of an own project: `issueOfTrackerUrl` (`lib/issueHomes.ts`) decides from the cached registry and the issue homes, so the click waits for no request. Command, Ctrl or middle click opens the address, and so does a link to a foreign repository, another Jira site or a pull request. These also open the tracker, on purpose:
 
 - **The address of a comment** (`#issuecomment-…` on GitHub, any `#…` on Linear and Jira, `?focusedCommentId=` on Jira), because the drawer cannot show the comment.
 - **A link in a dialog** (`Modal`) or in the plan that covers the window, because both cover the drawer. They provide `IssueDrawerAvailableContext` as `false`.
 - **A button or link that names the tracker** (`TrackerButton`, the arrow beside a comment, "Open github.com"): it is the one step to the tracker.
-- **A link to the issue the drawer already shows**, because opening it again would change the tab.
+- **A link to the issue that is on the screen**, see above.
 
 **The host.** Only the main layout mounts `<IssueDrawer />`, and it says so with `registerDrawerHost()`. There the door calls the store's `openIssue` and sends no `popstate`, so the page behind does not mount again. A window without a host (the phone pages, a pop-out, a pane window) goes to `/issues/<ID>`; a pane window forwards that path to the main window. A unit test of a click registers a host first, or it sees the address.
 
@@ -216,7 +228,7 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 
 **In a row,** a click opens and only the arrow unfolds, as two buttons side by side. **The hover card** (`IssuePeek`) shows only where the device can hover. It stands in `document.body`, because a list that moves its rows with a `transform` would misplace it, and wholly below or above the pointer, so that it never takes the click. Its wrapper is a `div`: in a table put it inside the cell.
 
-`tests/pan-8027-issue-drawer.spec.ts` clicks an issue in each place at 1440 and 390 px. A new list of issues gets a row in its table `PLACES`.
+`tests/pan-8027-issue-drawer.spec.ts` clicks an issue in each place at 1440 and 390 px, and at 1440 px also with Ctrl and with the middle button. A new list of issues gets a row in its table `PLACES`; a place without a link to `/issues/<ID>` says why in `noLink`.
 
 ### The top band (PAN-8026)
 
