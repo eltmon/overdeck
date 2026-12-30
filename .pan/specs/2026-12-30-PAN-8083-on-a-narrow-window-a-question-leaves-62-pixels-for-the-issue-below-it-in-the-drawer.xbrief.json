@@ -4,17 +4,17 @@
     "created": "2026-12-30T16:45:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8083: On a narrow window, a question leaves 62 pixels for the issue below it in the drawer",
-    "updated": "2026-12-30T16:45:34.911Z"
+    "updated": "2026-12-30T16:46:39.093Z"
   },
   "plan": {
     "id": "pan-8083",
     "title": "On a narrow window, a question leaves 62 pixels for the issue below it in the drawer",
-    "status": "proposed",
+    "status": "running",
     "uid": "d13d4a8e-109a-44fd-9ed1-050610e1b810",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T16:45:00Z",
-    "updated": "2026-12-30T16:45:34.911Z",
+    "updated": "2026-12-30T16:46:39.093Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8083",
@@ -330,5 +330,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
