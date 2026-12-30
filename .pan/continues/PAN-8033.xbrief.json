@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8033",
   "created": "2026-12-30T16:48:47.580Z",
-  "updated": "2026-12-30T17:00:41.945Z",
+  "updated": "2026-12-30T17:02:07.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,9 +80,26 @@
       "doneAt": "2026-12-30T17:00:40.051Z"
     },
     "prune-shared": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8033",
-      "claimedAt": "2026-12-30T17:00:41.944Z"
+      "claimedAt": "2026-12-30T17:00:41.944Z",
+      "doneAt": "2026-12-30T17:02:07.988Z"
+    },
+    "prune-shared.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:02:07.988Z"
+    },
+    "prune-shared.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:02:07.988Z"
+    },
+    "prune-shared.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:02:07.988Z"
+    },
+    "prune-shared.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:02:07.988Z"
     }
   }
 }
