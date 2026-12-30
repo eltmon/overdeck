@@ -1924,10 +1924,17 @@ and the activity feed names the workspace that was kept, and why.
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
 | Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
-| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes, before any agent ends and once more after |
 | Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
+
+**"Remove workspace" looks, ends the agents, looks once more, and then removes** (PAN-8085). The route first asks
+`whyRemovalIsRefused` (`src/lib/lifecycle/teardown-gate.ts`). A reason to keep the folder is answered with 409 and the
+whole text for the person: the reason, and what to do next. Nothing is ended and nothing is deleted. Without one,
+`teardownWorkspace` ends the agents and asks the same checks again (`checkTeardown`), so a file that an agent wrote
+while it ended keeps the folder; the removal then counts as failed and Activity has the reason. Approve, close and
+close-out have no first look: they end the agents of a finished issue also when its folder stays.
 
 **The folder of a finished ticket goes 3 days after the close (PAN-7991).** Most
 folders go right after the close. `removeFinishedFolders`
