@@ -3,13 +3,13 @@
  */
 import { createElement, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { toast } from 'sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render as rtlRender, renderHook, screen, waitFor } from '@testing-library/react';
 import { isSubjectUnresolved, type NeedsYouItem } from '../../../lib/selectors/needsYou';
 import type { PendingInputSubject } from '../../../lib/store';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { useAnswerDrafts } from '../../../lib/needsYou/answerDrafts';
+import { useAnswerErrors } from '../../../lib/needsYou/answerErrors';
 import { useLoopPopupHold } from '../../../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from '../../../App/hooks/usePendingInputDialogs';
 import { postPlanAction } from '../../../lib/planAction';
@@ -19,7 +19,6 @@ import { BoardDecision } from '../factory-answers';
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
 vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
   return { agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
@@ -59,13 +58,14 @@ function render(ui: React.ReactElement) {
 }
 
 function renderDecision(target: NeedsYouItem, onOpenIssue = vi.fn()) {
-  const utils = render(<BoardDecision item={target} decisions={[]} error={undefined} onError={vi.fn()} onOpenIssue={onOpenIssue} />);
+  const utils = render(<BoardDecision item={target} decisions={[]} onOpenIssue={onOpenIssue} />);
   return { ...utils, onOpenIssue };
 }
 
 beforeEach(() => {
   useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
   useAnswerDrafts.setState({ questions: {}, plans: {} });
+  useAnswerErrors.setState({ errors: {} });
   useLoopPopupHold.getState().setBoard(false);
 });
 
@@ -95,7 +95,7 @@ describe('BoardDecision (PAN-6511)', () => {
   });
 
   it('board-decision.ac1d: renders nothing for an open item', () => {
-    const { container } = render(<BoardDecision item={openItem()} decisions={[]} error={undefined} onError={vi.fn()} onOpenIssue={vi.fn()} />);
+    const { container } = render(<BoardDecision item={openItem()} decisions={[]} onOpenIssue={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -129,7 +129,7 @@ describe('BoardDecision (PAN-6511)', () => {
 
   it('board-decision.ac4: scrolls its body and drops every keycap hint, for every kind', () => {
     for (const target of [questionItem(), planItem(), permissionItem()]) {
-      const { container, unmount } = render(<BoardDecision item={target} decisions={[]} error={undefined} onError={vi.fn()} onOpenIssue={vi.fn()} />);
+      const { container, unmount } = render(<BoardDecision item={target} decisions={[]} onOpenIssue={vi.fn()} />);
       const scrollBody = container.querySelector('.max-h-60.overflow-y-auto');
       expect(scrollBody).not.toBeNull();
       expect(container.querySelector('.keycap')).toBeNull();
@@ -204,7 +204,7 @@ describe('strip-routing (PAN-6511)', () => {
     const { unmount: unmountPermission } = renderDecision(permission);
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('409')));
+    expect(await screen.findByText('Your answer did not arrive: Plan is stale (409)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Allow once' }));
     expect(await screen.findByText('Request is stale (409)')).toBeInTheDocument();
@@ -223,17 +223,15 @@ describe('strip-routing (PAN-6511)', () => {
     vi.stubGlobal('fetch', fetchMock);
     try {
       const question = questionItem();
-      let error: string | undefined;
-      const onError = (_toolUseId: string, message: string | undefined) => { error = message; };
-      const { unmount } = render(<BoardDecision item={question} decisions={[]} error={error} onError={onError} onOpenIssue={vi.fn()} />);
+      const { unmount } = render(<BoardDecision item={question} decisions={[]} onOpenIssue={vi.fn()} />);
 
       fireEvent.change(screen.getByLabelText('Your answer'), { target: { value: 'Use Postgres' } });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-      await waitFor(() => expect(error).toContain('offline'));
+      await waitFor(() => expect(useAnswerErrors.getState().errors['tool-1']).toContain('offline'));
       unmount();
 
-      render(<BoardDecision item={question} decisions={[]} error={error} onError={onError} onOpenIssue={vi.fn()} />);
+      render(<BoardDecision item={question} decisions={[]} onOpenIssue={vi.fn()} />);
       expect(screen.getByLabelText('Your answer')).toHaveValue('Use Postgres');
       expect(screen.getByRole('alert').textContent).toContain('offline');
 

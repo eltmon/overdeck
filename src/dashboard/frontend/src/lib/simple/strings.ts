@@ -103,7 +103,6 @@ export const SIMPLE_STRINGS = {
     composerPlaceholder: 'Say something to the agent… (steer it, correct it, ask why)',
     composerWakes: 'It is not running right now. A message wakes it up.',
     messageLabel: 'Message to the agent',
-    answerLabel: 'Your answer',
     readReport: 'Read the report',
     notFoundTitle: "Can't find that task",
     notFoundSub: 'It may have moved, or it was removed.',
@@ -113,13 +112,11 @@ export const SIMPLE_STRINGS = {
     noAnswerSub: 'This page fills in by itself when it answers again.',
     backButton: 'Back to My work',
     composerHint: 'Talking to it never interrupts the work — it reads you between tasks.',
-    answerPlaceholder: 'Type your answer…',
-    answerHint: 'One sentence is enough. It continues immediately after you answer.',
     whatHappened: 'What happened',
     advancedDisclosure: 'Advanced — the machinery behind this task',
     getHelp: 'Get help',
     steps: ['Started', 'Writing code', 'Checking', 'Ready'] as const,
-    // PAN-3090 — narrative feed + rich question card.
+    // PAN-3090 — narrative feed.
     feedTitle: "What it's doing",
     waitingOnYou: 'waiting on you',
     taskStartedPrefix: 'Task started · told to ',
@@ -129,22 +126,10 @@ export const SIMPLE_STRINGS = {
     pausedWaiting: 'Paused — waiting for your answer',
     pausedToStart: 'Paused — waiting for you to start the work',
     sentToAgent: 'Sent to the agent',
-    questionTitle: 'It has a question for you',
     // PAN-3090 follow-up — a question with no written-out choices (detected
     // from the agent's screen rather than asked through a form) shows the
     // terminal tail so the operator can see what the decision actually is.
     screenExcerptLabel: "Here's what it's showing on its screen:",
-    // PAN-6014 — a permission prompt is answered in the agent's terminal.
-    permissionTitle: 'It needs your permission to continue',
-    permissionSub: 'It is waiting on a permission prompt. Read it and answer it in its terminal.',
-    permissionOpen: 'Answer in the terminal',
-    questionAskedPrefix: 'Asked ',
-    questionPauseSuffix: 'work pauses until you answer — everything else keeps going',
-    questionAnswerPlaceholder: 'Or type your own answer…',
-    answerSend: 'Send answer',
-    questionOptionsHint: 'Pick an option or write one sentence — it continues as soon as you answer.',
-    answerSentTitle: 'Answer sent',
-    answerSentSub: "It's reading your answer and getting back to work.",
     liveLabel: 'live',
     readyLiveRow: 'All checks passed — ready when you are',
     // PAN-7797 — the issue's tabs in Overdeck's browser.

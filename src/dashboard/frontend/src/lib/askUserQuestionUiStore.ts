@@ -32,6 +32,8 @@ interface AskUserQuestionUiState {
   reopenId: string | null
   /** Bumped on every requestReopen so App's effect fires even for the same id. */
   reopenNonce: number
+  /** When it was asked for (epoch ms), so a card that mounts later knows whether the request is still meant for it. */
+  reopenAt: number
   requestReopen: (subjectId: string) => void
 
   /** toolUseIds the operator optimistically answered — hide until server clears. */
@@ -90,8 +92,9 @@ function withIntersection(prev: Set<string>, live: Set<string>): Set<string> {
 export const useAskUserQuestionUiStore = create<AskUserQuestionUiState>((set) => ({
   reopenId: null,
   reopenNonce: 0,
+  reopenAt: 0,
   requestReopen: (subjectId) =>
-    set((s) => ({ reopenId: subjectId, reopenNonce: s.reopenNonce + 1 })),
+    set((s) => ({ reopenId: subjectId, reopenNonce: s.reopenNonce + 1, reopenAt: Date.now() })),
 
   answeredToolUseIds: new Set<string>(),
   dismissedSubjectIds: new Set<string>(),

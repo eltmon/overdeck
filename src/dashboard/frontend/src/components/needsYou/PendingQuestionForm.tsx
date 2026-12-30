@@ -6,7 +6,8 @@
  * The answer goes through `pendingInputAnswer.ts`, the same transports the
  * desktop dialog uses, so an agent, a pi conversation, any other conversation
  * and a Codex approval each reach their own endpoint. Typed text replaces the
- * selected options; a Codex approval has no typed answer.
+ * selected options; a Codex approval has no typed answer. In `desk` density a
+ * `multiSelect` question takes several choices (PAN-8026).
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Decision } from '../../lib/useDecisions';
@@ -54,10 +55,10 @@ export function PendingQuestionForm({
   const draft = useAnswerDrafts((s) => s.questions[toolUseId]);
   const setQuestionDraft = useAnswerDrafts((s) => s.setQuestion);
   const clearDraft = useAnswerDrafts((s) => s.clear);
-  const [chosen, setChosen] = useState<string[]>(() => draft?.chosen ?? questions.map(() => ''));
-  // The pick nonce a click on question 0 has overridden. A pick that was
-  // already there at mount was meant for another row, so it starts overridden.
-  const [overriddenPick, setOverriddenPick] = useState<number | null>(() => pick?.nonce ?? null);
+  const [chosen, setChosen] = useState<string[][]>(() => draft?.chosen ?? questions.map(() => []));
+  // The last pick applied to question 0. A pick that was already there at
+  // mount was meant for another row, so it counts as applied.
+  const [appliedPick, setAppliedPick] = useState<number | null>(() => pick?.nonce ?? null);
   // PAN-6511 (CodeRabbit): a restored draft with typed text must show it —
   // on the phone, `typing` controls whether that text or the picker shows.
   const [typing, setTyping] = useState(() => (draft?.customText ?? '').length > 0);
@@ -67,24 +68,30 @@ export function PendingQuestionForm({
   const handledFocus = useRef(focusReplyNonce);
   const handledSend = useRef(sendNonce);
 
-  const pickedLabel = pick && pick.nonce !== overriddenPick ? questions[0]?.options[pick.optionIndex]?.label : undefined;
-  const selections = pickedLabel === undefined ? chosen : chosen.map((s, i) => (i === 0 ? pickedLabel : s));
+  const several = (qIdx: number): boolean => density === 'desk' && questions[qIdx]?.multiSelect === true;
+  const withChoice = (qIdx: number, label: string): string[][] => chosen.map((labels, i) => {
+    if (i !== qIdx) return labels;
+    if (!several(qIdx)) return [label];
+    return labels.includes(label) ? labels.filter((l) => l !== label) : [...labels, label];
+  });
+  if (pick && pick.nonce !== appliedPick) {
+    setAppliedPick(pick.nonce);
+    const label = questions[0]?.options[pick.optionIndex]?.label;
+    if (label !== undefined) setChosen(withChoice(0, label));
+  }
+  // Several labels go in the order of the options, as in the question window.
+  const answers = questions.map((q, i) => q.options.map((o) => o.label).filter((label) => chosen[i]?.includes(label)).join(', '));
 
   const custom = customText.trim();
-  const allSelected = selections.every((s) => s.length > 0);
+  const allSelected = answers.every((s) => s.length > 0);
   const canSend = !sending && (custom.length > 0 || allSelected);
 
   useEffect(() => {
-    // PAN-6511 (CodeRabbit): persist `selections`, not the raw `chosen` —
-    // a Loop digit key changes `selections` (via `pick`) without touching
-    // `chosen` until the option is clicked, so saving `chosen` alone drops
-    // a keyboard pick if the send is refused and the form remounts.
-    setQuestionDraft(toolUseId, { chosen: selections, customText });
-  }, [selections, customText, toolUseId, setQuestionDraft]);
+    setQuestionDraft(toolUseId, { chosen, customText });
+  }, [chosen, customText, toolUseId, setQuestionDraft]);
 
   const choose = (qIdx: number, label: string) => {
-    setChosen(selections.map((s, i) => (i === qIdx ? label : s)));
-    if (qIdx === 0) setOverriddenPick(pick?.nonce ?? null);
+    setChosen(withChoice(qIdx, label));
     setCustomText('');
   };
 
@@ -94,7 +101,7 @@ export function PendingQuestionForm({
       kind: target.kind,
       id: target.id,
       // Typed text replaces the selection, as in the desktop dialog.
-      answers: custom.length > 0 ? [custom] : selections,
+      answers: custom.length > 0 ? [custom] : answers,
       questions,
       harness: target.harness,
       toolUseId,
@@ -141,8 +148,9 @@ export function PendingQuestionForm({
             {q.header ? <legend className="text-xs text-muted-foreground">{q.header}</legend> : null}
             {qIdx > 0 ? <p className="font-medium text-foreground">{q.question}</p> : null}
             {q.context ? <p className="whitespace-pre-line text-muted-foreground">{q.context}</p> : null}
+            {several(qIdx) ? <p className="text-xs text-muted-foreground">You can choose more than one.</p> : null}
             {q.options.map((opt, oIdx) => {
-              const selected = custom.length === 0 && selections[qIdx] === opt.label;
+              const selected = custom.length === 0 && chosen[qIdx]?.includes(opt.label) === true;
               return (
                 <button
                   key={`q-${qIdx}-opt-${oIdx}`}
@@ -174,8 +182,11 @@ export function PendingQuestionForm({
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Escape') e.currentTarget.blur();
-                else if (e.key === 'Enter') {
+                if (e.key === 'Escape') {
+                  // Leaves the text box only: the drawer or panel around it skips a prevented Escape.
+                  e.preventDefault();
+                  e.currentTarget.blur();
+                } else if (e.key === 'Enter') {
                   e.preventDefault();
                   void send();
                 }
@@ -204,7 +215,7 @@ export function PendingQuestionForm({
             <p className="whitespace-pre-line text-sm text-muted-foreground">{q.context}</p>
           ) : null}
           {q.options.map((opt, oIdx) => {
-            const selected = custom.length === 0 && selections[qIdx] === opt.label;
+            const selected = custom.length === 0 && chosen[qIdx]?.includes(opt.label) === true;
             return (
               <button
                 key={`q-${qIdx}-opt-${oIdx}`}

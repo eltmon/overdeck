@@ -30,6 +30,8 @@ export function usePendingInputDialogs() {
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
   const agentsById = useDashboardStore((s) => s.agentsById);
   const boardHold = useLoopPopupHold((s) => s.board);
+  // PAN-8026 (D-6): subjects that a mounted QuestionCard answers itself.
+  const heldByCard = useLoopPopupHold((s) => s.held);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds);
@@ -151,6 +153,10 @@ export function usePendingInputDialogs() {
       const agentRequestCount = channelPermissionRequests.filter((r) => r.agentId === request.agentId).length;
       if (agentRequestCount === 1) return false;
     }
+    // A card shows a pending question or plan before the permission, so only then does it answer the request.
+    const agent = agentsById[request.agentId];
+    if (heldByCard[request.agentId] && agent && !agent.pendingAskUserQuestion && !agent.pendingProposedPlan
+      && channelPermissionRequests.filter((r) => r.agentId === request.agentId).length === 1) return false;
     return true;
   });
   const currentChannelPermissionRequest = visibleChannelPermissionRequests[0] ?? null;
@@ -227,6 +233,8 @@ export function usePendingInputDialogs() {
     if (!toolUseId) return false;
     // PAN-6511 — the Board strip answers plan approvals inline on its card.
     if (boardHold) return false;
+    // "Read the plan" on a card opens this window: a card cannot hold a whole plan.
+    if (heldByCard[s.id] && focusedPlanSubjectId !== s.id) return false;
     if (permissionBlocked(s)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
@@ -268,6 +276,7 @@ export function usePendingInputDialogs() {
     if (!toolUseId) return false;
     // PAN-6511 — the Board strip answers AskUserQuestion inline on its card.
     if (boardHold && (s.pendingAskUserQuestion?.questions?.length ?? 0) > 0) return false;
+    if (heldByCard[s.id] && (s.pendingAskUserQuestion?.questions?.length ?? 0) > 0) return false;
     if (permissionBlocked(s)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;
@@ -467,7 +476,8 @@ export function usePendingInputDialogs() {
 
   const handleDismissPlanApproval = useCallback(() => {
     if (!currentPlanApprovalSubject) return;
-    markPlanDismissed(currentPlanApprovalSubject.id);
+    // Back to the card that opened it; a dismissal would take the plan off the page.
+    if (!useLoopPopupHold.getState().held[currentPlanApprovalSubject.id]) markPlanDismissed(currentPlanApprovalSubject.id);
     setFocusedPlanSubjectId((prev) => (prev === currentPlanApprovalSubject.id ? null : prev));
   }, [currentPlanApprovalSubject, markPlanDismissed]);
 
