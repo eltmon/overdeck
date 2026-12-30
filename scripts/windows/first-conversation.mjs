@@ -22,7 +22,7 @@ if (!app || !out || !existsSync(app)) {
   process.exit(1);
 }
 const home = join(homedir(), '.overdeck');
-if (['config.yaml', 'projects.yaml', 'overdeck.db'].some((name) => existsSync(join(home, name)))) {
+if (['config.yaml', 'projects.yaml', 'internal-token'].some((name) => existsSync(join(home, name)))) {
   console.error(`Overdeck is already set up in ${home}: this script is for a computer without it.`);
   process.exit(1);
 }
@@ -161,6 +161,9 @@ try {
   await step('resume continues the same session', async () => {
     // Resume waits up to 30 s for the signal of a hook, which the stand-in never gives.
     await request('POST', conversation('resume'), {}, 90_000);
+    // The route leaves the row `ended`. The list, or the pass every 10 s, sees the agent and sets it `active`.
+    await until('the active conversation in the list', 30_000, async () =>
+      JSON.parse(await request('GET', '/api/conversations')).some((row) => row.name === name && row.status === 'active'));
     await request('POST', conversation('message'), { message: 'third message' });
     await answerTo('third message');
     const all = await messages();

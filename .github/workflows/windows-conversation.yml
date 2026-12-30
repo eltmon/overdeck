@@ -154,11 +154,19 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      # The folder of the installer. Below apps/desktop/dist the app would take that
+      # `dist` for its own, and would not find its CLI and its database worker.
+      - name: Put the app where the installer puts it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs" | Out-Null
+          Move-Item apps/desktop/dist/win-unpacked "$env:LOCALAPPDATA\Programs\Overdeck"
+
       - name: Run a conversation in the app
         shell: pwsh
         run: |
           $env:PATH = "$PWD\subject\herdr;$env:PATH"
-          node --import tsx scripts/windows/first-conversation.mjs apps/desktop/dist/win-unpacked/Overdeck.exe app-out
+          node --import tsx scripts/windows/first-conversation.mjs "$env:LOCALAPPDATA\Programs\Overdeck\Overdeck.exe" app-out
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
