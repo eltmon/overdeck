@@ -1,5 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { registerDrawerHost } from '../../lib/openIssue';
+import { useDashboardStore } from '../../lib/store';
 import { pipelineChipFor } from '../CommandDeck/pipeline-helpers';
 import { StacksSection } from './StacksSection';
 import type { DerivedIssueState, ResourceStack } from '../../types';
@@ -20,9 +22,32 @@ describe('StacksSection', () => {
     render(<StacksSection stacks={[stack('PAN-1'), stack('PAN-2'), stack('PAN-3')]} filter="" groupBy="workspace" />);
 
     expect(screen.getAllByTestId('stack-card')).toHaveLength(3);
-    fireEvent.click(screen.getByText('PAN-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the services of PAN-1' }));
     expect(screen.getByTestId('stack-services')).toBeTruthy();
     expect(screen.getByText('pan-1-api')).toBeTruthy();
+  });
+
+  it('opens the drawer from the ID and the title, and unfolds only from the arrow (PAN-8027)', () => {
+    const unregister = registerDrawerHost();
+    render(<StacksSection stacks={[stack('PAN-1'), stack('gone', { issueId: undefined, issueTitle: 'No issue', composeProject: 'feature-gone', state: null })]} filter="" groupBy="workspace" />);
+    for (const name of ['PAN-1', 'PAN-1 stack']) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
+      act(() => useDashboardStore.getState().closeIssue());
+    }
+    expect(screen.queryByTestId('stack-services')).toBeNull();
+
+    const arrow = screen.getByRole('button', { name: 'Show the services of PAN-1' });
+    expect(arrow).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(arrow);
+    expect(arrow).toHaveAttribute('aria-expanded', 'true');
+    expect(useDashboardStore.getState().drawer.issueId).toBeNull();
+
+    // A stack without an issue has nothing to open: its name stays text.
+    expect(screen.getByText('unassigned').closest('button')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the services of feature-gone' }));
+    expect(screen.getByText('gone-api')).toBeTruthy();
+    unregister();
   });
 
   it('shows the word of the issue in the colours of pipelineChipFor, or "no issue" (PAN-8028)', () => {
@@ -43,7 +68,7 @@ describe('StacksSection', () => {
       ],
     })]} filter="" groupBy="workspace" />);
 
-    fireEvent.click(screen.getByText('PAN-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the services of PAN-1' }));
     expect(screen.getByText('95% limit · 2 OOM')).toHaveAttribute('data-limit-level', 'red');
     expect(screen.getByText('87% limit')).toHaveAttribute('data-limit-level', 'amber');
     expect(screen.getByText('Raise limit')).toBeTruthy();

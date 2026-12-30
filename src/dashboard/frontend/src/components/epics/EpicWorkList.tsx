@@ -10,7 +10,9 @@ import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react';
 
 import type { TicketSignalTone } from '../frame/ticketWorkspaces';
 import { openConversationRoute } from '../chat/ConversationMachineBanner';
+import { IssuePeek } from '../issue-detail/IssuePeek';
 import type { EpicConversation } from '../issue-detail/useIssueConversations';
+import { TrackerButton } from '../issue-link/TrackerButton';
 import { cn } from '../../lib/utils';
 import { EpicFound, EpicRelated } from './EpicFound';
 import { epicGroups, shortPr, type EpicEntry, type EpicWorkEntry } from './epicModel';
@@ -18,7 +20,7 @@ import { BUTTON, PrLink, StateDot, Tag } from './EpicParts';
 import { EpicRowMenu } from './EpicRowMenu';
 import { epicStateTone, prForge, prStateText, TONE_TEXT_CLASSES } from './epicText';
 import { EpicWaits } from './EpicWaits';
-import { useOpenEpicTicket } from './useEpic';
+import { openEpicTicket } from './useEpic';
 import { useEpicWordOf } from './useEpicWordOf';
 
 const ROW = 'grid grid-cols-[minmax(0,1fr)_auto_32px] items-start gap-x-2 gap-y-1 border-t border-border py-2.5 pl-3.5 pr-2 text-[13px] @[560px]/work:grid-cols-[minmax(0,1fr)_156px_100px_26px] @[560px]/work:gap-x-2.5';
@@ -48,7 +50,7 @@ function PullRequestLine({ epic, pr }: { epic: EpicReadResponse; pr: EpicListedP
   );
 }
 
-function WorkRow({ epic, entry, onOpenTicket }: { epic: EpicReadResponse; entry: EpicWorkEntry; onOpenTicket: ReturnType<typeof useOpenEpicTicket> }) {
+function WorkRow({ epic, entry }: { epic: EpicReadResponse; entry: EpicWorkEntry }) {
   const ticket = entry.type === 'ticket' ? entry.ticket : null;
   const ready = entry.pullRequests.find((pr) => pr.ready);
   const { tone, hollow } = epicStateTone({ ...entry, agentLive: ticket?.agentLive === true });
@@ -56,11 +58,16 @@ function WorkRow({ epic, entry, onOpenTicket }: { epic: EpicReadResponse; entry:
     <li data-testid={`epic-row-${entry.id}`} className={ROW}>
       <div className={TITLE_CELL}>
         {ticket ? (
-          <button type="button" onClick={() => onOpenTicket(ticket)} className={cn(TITLE, 'group')}>
-            <span className="shrink-0 font-mono-ui text-[12px] font-normal text-muted-foreground">{ticket.key}</span>
-            <span className={cn(TITLE_TEXT, 'group-hover:underline')}>{ticket.title}</span>
-            {ticket.optional ? <Tag>Optional</Tag> : null}
-          </button>
+          <div className="flex min-w-0 items-start gap-1.5">
+            <IssuePeek issueId={ticket.key}>
+              <button type="button" onClick={() => openEpicTicket(ticket)} className={cn(TITLE, 'group')}>
+                <span className="shrink-0 font-mono-ui text-[12px] font-normal text-muted-foreground">{ticket.key}</span>
+                <span className={cn(TITLE_TEXT, 'group-hover:underline')}>{ticket.title}</span>
+                {ticket.optional ? <Tag>Optional</Tag> : null}
+              </button>
+            </IssuePeek>
+            <TrackerButton issueId={ticket.key} url={ticket.url} className="-my-[3px]" />
+          </div>
         ) : (
           <div className={TITLE}>
             <span className={TITLE_TEXT}>{entry.pullRequests[0]?.title ?? entry.id}</span>
@@ -112,7 +119,6 @@ const HEADER = 'list-group-bar flex w-full items-center gap-2 px-3.5 py-2 text-l
 
 export function EpicWorkList({ epic, conversations }: { epic: EpicReadResponse; conversations: readonly EpicConversation[] }) {
   const [finishedOpen, setFinishedOpen] = useState(false);
-  const openTicket = useOpenEpicTicket();
   const groups = epicGroups(epic, conversations, useEpicWordOf());
   if (groups.length === 0) return null;
   return (
@@ -135,7 +141,7 @@ export function EpicWorkList({ epic, conversations }: { epic: EpicReadResponse; 
               <ul>
                 {entries.map((entry) => (entry.type === 'conversation'
                   ? <ConversationRow key={`conversation ${entry.id}`} conversation={entry.conversation} />
-                  : <WorkRow key={entry.type === 'ticket' ? entry.id : `loose ${entry.attached.id}`} epic={epic} entry={entry} onOpenTicket={openTicket} />))}
+                  : <WorkRow key={entry.type === 'ticket' ? entry.id : `loose ${entry.attached.id}`} epic={epic} entry={entry} />))}
               </ul>
             ) : null}
           </section>

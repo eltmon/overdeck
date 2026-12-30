@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { ResourceActionRequestItem } from '@overdeck/contracts';
 import type { HeldIssue, HeldResources } from '../../types';
-import { navigateToIssue } from '../AgentPillPopoverRow';
+import { IssueOpener } from '../issue-link/IssueOpener';
 import { REVEAL_ROW_EVENT, type RevealRowDetail } from './history/historyTargets';
 import { agentStateText, formatDecimalBytes } from './resourceFormat';
 import { Money } from '../shared/Money';
@@ -122,9 +122,7 @@ function IssueRows({ row, open, onToggle, onOpenTerminal, onAction }: {
     <>
       <tr className="list-row" data-row-id={`issue:${row.issueId}`}>
         <td className="px-3 py-2">
-          <button type="button" className="block font-mono-ui text-xs text-foreground underline-offset-2 hover:underline" onClick={() => navigateToIssue(row.issueId)}>
-            {row.issueId}
-          </button>
+          <IssueOpener issueId={row.issueId} className="block font-mono-ui text-xs text-foreground underline-offset-2" />
           {row.title && <span className="block max-w-[28ch] truncate text-xs text-muted-foreground">{row.title}</span>}
         </td>
         <td className="px-3 py-2">

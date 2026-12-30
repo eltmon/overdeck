@@ -1,7 +1,10 @@
 /** PAN-7881 WI-4: what the owner reads on an entry, and what each decision sends. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../../lib/openIssue';
+import { useDashboardStore } from '../../../lib/store';
+import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
 import { PhoneCapabilitiesContext } from '../../mobile/phoneCapabilities';
 import { useToApprove, useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
 import { ToApproveList } from '../ToApproveList';
@@ -29,6 +32,18 @@ afterEach(() => {
 });
 
 describe('a card of To approve', () => {
+  it('opens the issue in the drawer where there is one, beside a button for the tracker (PAN-8027)', async () => {
+    const unregister = registerDrawerHost();
+    machine(feedOf(entry({ target: { ...target, projectKey: null, issueId: 'OPS-7', issueTitle: 'Login fails', issueUrl: 'https://tracker.test/OPS-7' } })));
+    renderWithClient(<IssueDrawerAvailableContext.Provider value><List /></IssueDrawerAvailableContext.Provider>);
+    const card = await screen.findByTestId('to-approve-card');
+    fireEvent.click(within(card).getByRole('button', { name: 'OPS-7 Login fails' }));
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'OPS-7', trackerUrl: 'https://tracker.test/OPS-7' });
+    expect(within(card).getByRole('link', { name: 'Open OPS-7 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/OPS-7');
+    act(() => useDashboardStore.getState().closeIssue());
+    unregister();
+  });
+
   it('shows who wrote where, the whole text, the quote, the thread, the target, the model and the plan', async () => {
     const long = 'a long line\n'.repeat(400);
     await show(feedOf(entry({

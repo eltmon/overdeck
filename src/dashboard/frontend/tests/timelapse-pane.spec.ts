@@ -108,7 +108,7 @@ test('renders the player, colors by model, follows the theme and opens a PR issu
     const box = await strip.boundingBox();
     if (!box) throw new Error('no track strip');
     await page.mouse.click(box.x + 6 + (box.width - 12) * 0.5 + 2, box.y + box.height / 2);
-    await expect.poll(() => new URL(page.url()).pathname, { timeout: 10_000 }).toBe('/issues/PAN-12');
+    await expect.poll(() => new URL(page.url()).searchParams.get('issue'), { timeout: 10_000 }).toBe('PAN-12');
   } finally {
     await closeContextQuietly(context);
   }

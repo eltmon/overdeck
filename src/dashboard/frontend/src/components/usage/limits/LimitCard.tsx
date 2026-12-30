@@ -8,7 +8,7 @@ import type { PlanUsageProvider } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { navigateToIssue } from '../../AgentPillPopoverRow';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 import { PACE_ICON } from '../../plan-usage/planUsageShared';
 import { formatClock, formatDuration, health, minutesToReset, pace, shownPercent, unitWord, type UsageUnit } from '../../plan-usage/usageFormat';
 import { fetchWindowIssues } from '../useUsageSpend';
@@ -44,9 +44,7 @@ function UsedBy({ providerId, pool }: { providerId: string; pool: PoolWindow }) 
       {issues.data.map((issue) => (
         <div key={issue.issueId} className="flex items-center justify-between gap-2 py-0.5">
           {issue.kind === 'issue' ? (
-            <button type="button" className="font-mono-ui text-foreground hover:underline" onClick={() => navigateToIssue(issue.issueId)}>
-              {issue.issueId}
-            </button>
+            <IssueOpener issueId={issue.issueId} className="font-mono-ui text-foreground" />
           ) : (
             <span className="text-muted-foreground">{issue.issueId.charAt(0) + issue.issueId.slice(1).toLowerCase()}</span>
           )}
