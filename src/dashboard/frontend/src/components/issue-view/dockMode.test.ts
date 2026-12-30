@@ -22,7 +22,7 @@ describe('dockMode', () => {
     expect(modeOn('terminal', null)).toBe('first');
   });
 
-  it.each(ISSUE_DETAIL_TABS.filter(({ id }) => id !== 'session').map(({ id }) => id))('%s writes to a live session, and starts a new one after an ended one', (tab) => {
+  it.each(ISSUE_DETAIL_TABS.filter(({ id }) => id !== 'session' && id !== 'folder').map(({ id }) => id))('%s writes to a live session, and starts a new one after an ended one', (tab) => {
     expect(modeOn(tab, LIVE)).toBe('session');
     expect(modeOn(tab, ENDED)).toBe('first');
   });
@@ -30,6 +30,12 @@ describe('dockMode', () => {
   it('a session of another machine has a line, live or not', () => {
     expect(modeOn('overview', ELSEWHERE)).toBe('elsewhere');
     expect(modeOn('overview', { live: false, elsewhere: true })).toBe('elsewhere');
+  });
+
+  it('Folder has the live terminal as its input, and the message box without one (PAN-8030)', () => {
+    expect(modeOn('folder', LIVE)).toBe('none');
+    expect(modeOn('folder', ENDED)).toBe('first');
+    expect(modeOn('folder', ELSEWHERE)).toBe('elsewhere');
   });
 
   it('Short has the message box, because it is only read', () => {

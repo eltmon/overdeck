@@ -48,6 +48,7 @@ import { gatherPrsAction } from './palette/gatherPrsAction';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { useModulePaletteActions } from './palette-module-actions';
 import { useBrowserPaletteActions } from './palette-browser-actions';
+import { useOpenIssueFolder } from './issue-link/useOpenIssueFolder';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -694,7 +695,8 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     return newest;
   }, [workspaceRows]);
 
-  const runWorkspaceCommand = useCallback(async (workspaceId: string) => {
+  const openRunFolder = useOpenIssueFolder(runTargetWorkspace?.issueId ?? null);
+  const runWorkspaceCommand = useCallback(async ({ id: workspaceId, issueId }: WorkspaceRegistryRow) => {
     try {
       const res = await fetch(`/api/workspace-registry/${workspaceId}/run`, {
         method: 'POST',
@@ -708,8 +710,10 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       // A transport failure must surface, not become an unhandled rejection.
       toast.error(error instanceof Error ? error.message : 'Could not reach the dashboard API');
     }
-    onSelectWorkspace?.(workspaceId);
-  }, [onSelectWorkspace]);
+    // The tab Folder shows the terminal of the run (PAN-8030).
+    if (issueId) openRunFolder();
+    else onSelectWorkspace?.(workspaceId);
+  }, [onSelectWorkspace, openRunFolder]);
 
   const workspaceActions = useMemo<PaletteAction[]>(() => {
     const actions: PaletteAction[] = visibleWorkspaceRows.map((ws) => {
@@ -744,7 +748,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
         icon: Play,
         group,
         keywords: ['run', 'start', 'dev server', 'command', runTargetWorkspace.name],
-        onSelect: () => void runWorkspaceCommand(runTargetWorkspace.id),
+        onSelect: () => void runWorkspaceCommand(runTargetWorkspace),
       });
     }
 

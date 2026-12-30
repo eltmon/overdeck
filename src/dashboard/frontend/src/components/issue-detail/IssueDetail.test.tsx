@@ -804,3 +804,101 @@ describe('the tab Repositories (PAN-8029)', () => {
     expect(screen.queryByTestId('drawer-tab-repositories')).not.toBeInTheDocument();
   });
 });
+
+describe('the tab Folder (PAN-8030)', () => {
+  const ROW = { id: 'ws-1', projectId: 'api', kind: 'issue', origin: 'pipeline', name: 'feature-pan-1', issueId: 'PAN-1', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 1 };
+  let list: () => Response;
+  let prefix: string;
+
+  beforeEach(() => {
+    prefix = 'PAN';
+    list = () => Response.json({ workspaces: [ROW] });
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/workspace-registry') return list();
+      if (url === '/api/workspace-registry/ws-1') return Response.json({ ...ROW, path: '/w', layoutConfig: null });
+      if (url === '/api/registered-projects') return Response.json([{ key: 'api', path: '/p/api', issuePrefixes: [prefix] }]);
+      if (url.endsWith('/conversations')) return Response.json(url === '/api/conversations' ? [] : { conversations: [] });
+      return Response.json({});
+    }));
+  });
+
+  const open = (tab: string, density: 'drawer' | 'page', agents: Agent[] = AGENTS) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const onSelectTab = vi.fn();
+    const view = renderDetail(<IssueDetail issueId="PAN-1" density={density} agents={agents} tab={tab} onSelectTab={onSelectTab} />, client);
+    return { client, onSelectTab, ...view };
+  };
+  const projectsRead = (client: QueryClient) => waitFor(() => {
+    for (const key of ['registered-projects', 'workspace-registry']) expect(client.getQueryState([key])?.status).toBe('success');
+  });
+
+  it('stands last on the full page of an issue with a folder', async () => {
+    const { onSelectTab } = open('overview', 'page');
+    const tab = await screen.findByTestId('drawer-tab-folder');
+    expect(tab).toHaveTextContent('Folder');
+    expect(tab.nextElementSibling).toBeNull();
+    fireEvent.click(tab);
+    expect(onSelectTab).toHaveBeenCalledExactlyOnceWith('folder');
+  });
+
+  it('shows the folder with the terminal of the shown session', async () => {
+    const { container } = open('folder', 'page');
+    expect(await screen.findByTestId('folder-tab')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-folder')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-work-1');
+    expect(container.querySelector('[data-section="Folder tab"]')).not.toBeNull();
+    // The live terminal is the input of the session.
+    expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+  });
+
+  it('without a session it says so, and a message starts a conversation', async () => {
+    useConnectionState.setState({ liveSnapshot: true });
+    try {
+      open('folder', 'page', []);
+      expect(await screen.findByTestId('folder-no-agent')).toBeInTheDocument();
+      expect(await screen.findByTestId('issue-message-dock')).toBeInTheDocument();
+    } finally {
+      useConnectionState.setState({ liveSnapshot: false });
+    }
+  });
+
+  it('is absent in the drawer of an issue with a project, where its value shows Overview', async () => {
+    const { client } = open('folder', 'drawer');
+    await projectsRead(client);
+    expect(screen.getByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-folder')).not.toBeInTheDocument();
+  });
+
+  it('is in the drawer of an issue without a registered project, which has no full page', async () => {
+    prefix = 'OTHER';
+    open('folder', 'drawer');
+    expect(await screen.findByTestId('folder-tab')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-folder')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('is absent for an issue without a folder, where its value shows Overview', async () => {
+    list = () => Response.json({ workspaces: [{ ...ROW, issueId: 'PAN-2' }] });
+    open('folder', 'page');
+    expect(await screen.findByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('drawer-tab-folder')).not.toBeInTheDocument();
+  });
+
+  it.each([['folder', 1], ['overview', 0]])('a list that fails is asked once in each interval, and only tab=folder says so (%s)', async (tab, messages) => {
+    let reads = 0;
+    // A page that asks without a pause never lets the test go on, so the server stops answering after 20 reads.
+    list = () => { reads += 1; return reads > 20 ? new Promise<Response>(() => {}) as never : Response.json({}, { status: 500 }); };
+    vi.useFakeTimers();
+    try {
+      open(tab, 'page');
+      await act(() => vi.advanceTimersByTimeAsync(9_000));
+      expect(reads).toBe(1);
+      expect(screen.queryAllByTestId('folder-list-failed')).toHaveLength(messages);
+      expect(screen.queryAllByTestId('drawer-tab-folder')).toHaveLength(messages);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      expect(reads).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

@@ -49,7 +49,9 @@ import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
 import { IssueMessageDock } from '../issue-view/IssueMessageDock';
 import { shownSession } from '../issue-view/shownSession';
-import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, shownIssueTab, type IssueTabValue, type SessionView } from './issueTabs';
+import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, shownIssueTab, type FolderState, type IssueTabValue, type SessionView } from './issueTabs';
+import { issueWorkspaceRows, useWorkspaceRegistryRead } from '../frame/workspaceRegistry';
+import { FolderTab } from './FolderTab';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { TaskNotesPanel } from '../team-social/TaskNotesPanel';
 import { useSharedProjects } from '../team-social/teamSocialApi';
@@ -225,12 +227,19 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const reviewSessions = useReviewSessions(issueId);
   const activity = useActivityQuery(issueId);
   // PAN-6521: the issue's project, and whether it is shared with a team (from GET /api/team/me).
-  const teamProject = useProjectResolver().issue(issueId) ?? null;
+  const projects = useProjectResolver();
+  const teamProject = projects.issue(issueId) ?? null;
   const sharedProjects = useSharedProjects();
   const teamShared = sharedProjects.keys.has(teamProject ?? '');
   // PAN-8029: every view of the tab below reads `shownTab`; only the gather panel reads the address's own value.
   const repositories = useIssueRepositories(issueId);
-  const shownTab = shownIssueTab(tab, repositories.state);
+  // PAN-8030: only the full page has the tab Folder. An issue without a registered project has no full page, so there the drawer has it.
+  const folders = useWorkspaceRegistryRead();
+  const hasFolderTab = density === 'page' || (projects.settled && teamProject === null);
+  const folderRow = hasFolderTab ? issueWorkspaceRows(folders.rows, issueId)[0] ?? null : null;
+  const folderState: FolderState = folderRow ? 'here' : !hasFolderTab || folders.state === 'ready' ? 'none' : folders.state;
+  const shownTab = shownIssueTab(tab, repositories.state, folderState);
+  const showFolder = folderRow !== null || shownTab === 'folder';
   const showRepositories = repositories.state === 'several'
     || (repositories.state === 'unreadable' && teamProject !== null)
     || shownTab === 'repositories';
@@ -241,8 +250,9 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // PAN-6521: the Team tab exists only for a project shared with a team.
     if (!teamShared) hidden.add('team');
     if (!showRepositories) hidden.add('repositories');
+    if (!showFolder) hidden.add('folder');
     return hidden;
-  }, [skillsUnavailable, isDeft, teamShared, showRepositories]);
+  }, [skillsUnavailable, isDeft, teamShared, showRepositories, showFolder]);
 
   // Drawer and page density: the reviewers row under the conversation
   // header, only while a review agent is selected (D-8). Rail density never
@@ -348,7 +358,15 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
         </div>
       )}
       {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
-      <div className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]')}>
+      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
+          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
+      <div
+        className={cn(
+          'flex min-h-0 min-w-0 flex-1 flex-col',
+          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
+          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
+        )}
+      >
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
@@ -379,6 +397,15 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           : entry === 'repositories' ? (
             <div data-section="Repositories tab" className="contents">
               <RepositoriesTab issueId={issueId} onOpenTab={onSelectTab} />
+            </div>
+          )
+          : entry === 'folder' ? (
+            <div data-section="Folder tab" className="contents">
+              <FolderTab
+                folder={folderRow ?? (folderState === 'failed' ? 'failed' : 'loading')}
+                onRetry={folders.refetch}
+                terminal={session ? sessionPane('terminal') : listsLoaded ? null : <p className="text-[13px] text-muted-foreground">Loading the sessions…</p>}
+              />
             </div>
           )
           : entry === 'activity' ? (

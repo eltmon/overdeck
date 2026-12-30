@@ -14,14 +14,32 @@ export async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> 
   return Array.isArray(data?.workspaces) ? data.workspaces : [];
 }
 
-/** Every row of the registry; empty until the first read. */
-export function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
-  const { data } = useQuery({
+export interface WorkspaceRegistryRead {
+  rows: WorkspaceRegistryRow[];
+  /** `failed`: no read has answered yet and the last one failed; it stays so while the page asks again. */
+  state: 'ready' | 'loading' | 'failed';
+  /** Asks the server now. */
+  refetch: () => void;
+}
+
+/** Every row of the registry, and whether the list is known. */
+export function useWorkspaceRegistryRead(): WorkspaceRegistryRead {
+  const { data, errorUpdateCount, refetch } = useQuery({
     queryKey: ['workspace-registry'],
     queryFn: fetchWorkspaceRegistry,
     ...usePageStatusPolling('workspaceRegistry', 10_000),
   });
-  return Array.isArray(data) ? data : [];
+  return {
+    rows: Array.isArray(data) ? data : [],
+    // Not `isPending`: React Query sets it again for every new try.
+    state: data === undefined ? (errorUpdateCount > 0 ? 'failed' : 'loading') : 'ready',
+    refetch: () => void refetch(),
+  };
+}
+
+/** Every row of the registry; empty until the first read. */
+export function useWorkspaceRegistry(): WorkspaceRegistryRow[] {
+  return useWorkspaceRegistryRead().rows;
 }
 
 /** The workspace rows of an issue. */

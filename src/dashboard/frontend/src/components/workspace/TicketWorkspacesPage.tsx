@@ -7,7 +7,7 @@
  * (PAN-7144). The page lists them in two tabs, Active and Finished, with a filter over the key, title and project keys. From 720px of
  * page width it is a table (Ticket, Title, Projects, PRs merged, Needs, Updated); narrower
  * it is a list of cards. A click on a row opens the drawer of the ticket; the small
- * button in it opens its terminal and plan (PAN-8027, PAN-8029). Rows and
+ * button in it opens its folder, the tab Folder (PAN-8027, PAN-8030). Rows and
  * their rules are the left column's (`frame/ticketWorkspaces.ts`).
  *
  * Above the tickets stand all the epics that the operator keeps (PAN-7139),
@@ -250,7 +250,7 @@ export function TicketWorkspacesPage({ onSelectWorkspace, onNewWorkspace }: Tick
                     <th scope="col" className="w-[100px] px-3 py-2 font-normal">PRs merged</th>
                     <th scope="col" className="w-[170px] px-3 py-2 font-normal">State</th>
                     <th scope="col" className="w-[90px] px-3 py-2 font-normal">Updated</th>
-                    <th scope="col" className="w-[40px]"><span className="sr-only">Terminal and plan</span></th>
+                    <th scope="col" className="w-[40px]"><span className="sr-only">Folder</span></th>
                   </tr>
                 </thead>
                 <tbody>

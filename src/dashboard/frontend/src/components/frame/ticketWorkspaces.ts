@@ -186,7 +186,7 @@ export function nestEpics({ groups, epics, openedAt, rows, project }: NestEpicsI
   };
 }
 
-/** Whether the workspace on screen is this ticket's (its terminal and plan). */
+/** Whether the workspace on screen is this ticket's: its full page is open (PAN-8030). */
 export function isTicketOnScreen(row: WorkspaceRegistryRow, onScreen: string | null): boolean {
   return row.id === onScreen;
 }

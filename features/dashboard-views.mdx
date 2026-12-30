@@ -969,8 +969,10 @@ When an agent, the Flywheel or a conversation asks you something about the issue
 there instead of the button. Pick an option or type your answer, and press **Send**. If the answer does
 not reach the agent, the card keeps it and says why, so you can send it again.
 
-Eleven tabs follow: Overview, Conversation, Tasks,
-Plan, Changes, Repositories, Activity, Decisions, Discussion, Team, Skills. **Repositories** shows only
+Twelve tabs follow: Overview, Conversation, Tasks,
+Plan, Changes, Repositories, Activity, Decisions, Discussion, Team, Skills, Folder. **Folder** shows only on the
+full page, when the issue has a workspace: it has the git state, the app, the terminals, the notes and the
+timelapse (see [Finding a workspace](/features/workspaces#finding-a-workspace)). **Repositories** shows only
 when the issue spans several repositories: it lists each repository's branch, pull request, checks and
 review, and what can merge now (see
 [Gather a ticket's work across repositories](/features/workspaces#gather-a-tickets-work-across-repositories)).
@@ -989,9 +991,9 @@ one.
 **Overview** starts with the text of the issue, whatever its state, and with **Latest**: the five newest
 things that happened. **The whole story** opens Short.
 
-The **message box** is at the bottom of every tab. The line above it says who gets your message: the agent
+The **message box** is at the bottom of the tabs. The line above it says who gets your message: the agent
 or conversation that the Conversation tab shows. When none works on the issue, your message starts a
-conversation about it. The conversation itself and the terminal have their own input.
+conversation about it. The conversation itself and the terminal have their own input, also in **Folder** while an agent runs.
 
 **Full page** opens the same content at `/command-deck/<project>/<issue>`, as a Command Deck tab
 with a breadcrumb and a **Tracker** link. See [Command Deck](/features/mission-control).

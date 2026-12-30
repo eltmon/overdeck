@@ -84,6 +84,12 @@ export interface WorkspaceGitState {
    * them as freshly confirmed.
    */
   fetchFailed: boolean;
+  /**
+   * For an issue's folder: the branch it merges into, and how many commits of it
+   * HEAD lacks (PAN-8030). `behind` is null when git cannot count, never 0. Null
+   * for a folder without an issue.
+   */
+  target: { branch: string; behind: number | null } | null;
 }
 
 /** Why a fast-forward pull was refused. Returned, never thrown. */

@@ -484,6 +484,27 @@ describe('IssueMissionControl (Stage frame, PAN-5246)', () => {
       expect(screen.getByTestId('issue-detail-page-mock')).not.toHaveAttribute('data-focus-agent', 'agent-pan-2')
     })
 
+    it.each(['overdeck:issue-address', 'popstate'])('an open page takes its new tab and agent from its address on %s (PAN-8030)', (event) => {
+      const shown = () => screen.getByTestId('issue-detail-page-mock')
+      const visit = (address: string) => act(() => {
+        window.history.replaceState(null, '', address)
+        window.dispatchEvent(new Event(event))
+      })
+      window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?tab=overview')
+      renderMissionControl()
+      expect(shown()).toHaveAttribute('data-tab', 'overview')
+
+      visit('/command-deck/overdeck/pan-1661?tab=folder&agent=agent-pan-1661')
+      expect(shown()).toHaveAttribute('data-tab', 'folder')
+      expect(shown()).toHaveAttribute('data-focus-agent', 'agent-pan-1661')
+
+      // Another issue's page, another issue's plain address, the drawer's issue, and an address without a known tab.
+      for (const other of ['/command-deck/overdeck/PAN-2?tab=files', '/issues/PAN-2?tab=files', '/command-deck/overdeck/PAN-1661?issue=PAN-2&tab=files', '/command-deck/overdeck/PAN-1661', '/command-deck/overdeck/PAN-1661?tab=nonsense']) {
+        visit(other)
+        expect(shown()).toHaveAttribute('data-tab', 'folder')
+      }
+    })
+
     it('writes a tab click to the URL and keeps the other query parameters', () => {
       window.history.replaceState(null, '', '/command-deck/overdeck/PAN-1661?foo=1')
       const historyLength = window.history.length
