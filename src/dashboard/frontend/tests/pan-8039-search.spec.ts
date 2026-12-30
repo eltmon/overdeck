@@ -44,9 +44,11 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
         await page.keyboard.press('Control+k');
         await expect(input).toBeFocused();
+        if (width === 390) await expect(input).toHaveAttribute('placeholder', 'Search Overdeck');
         await expect(selected).toContainText('New conversation');
         await input.press('ArrowDown');
         await expect(selected).toContainText('New issue');
+        await expect(selected.locator('svg').last()).toBeVisible();
         await input.fill('mockup');
         const conversationsButton = dialog.getByRole('button', { name: 'Conversations', exact: true });
         await conversationsButton.press('Enter');
@@ -82,6 +84,7 @@ test('search selection, title clicks, tracker links and failure in every look', 
         await input.fill(closed.identifier);
         const title = dialog.getByText(closed.title, { exact: true });
         await expect(title).toBeInViewport();
+        await expect(dialog.getByRole('link', { name: 'Open PAN-8039 in tracker' })).toBeInViewport();
         const popup = page.waitForEvent('popup');
         await dialog.getByRole('link', { name: 'Open PAN-8039 in tracker' }).click();
         const tracker = await popup;
