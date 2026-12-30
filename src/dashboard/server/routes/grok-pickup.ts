@@ -7,7 +7,7 @@ import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationReques
 import { httpHandler } from './http-handler.js';
 
 function route(method: 'GET' | 'PUT' | 'DELETE' | 'POST') {
-  return HttpRouter.add(method, '/api/grok-pickup/:id', httpHandler(Effect.gen(function* () {
+  return httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const denied = method === 'GET' ? rejectUnauthorizedDashboardRequest(request) : rejectUnsafeDashboardMutationRequest(request);
     if (denied) return denied;
@@ -25,11 +25,14 @@ function route(method: 'GET' | 'PUT' | 'DELETE' | 'POST') {
       status: 500, body: { error: 'Could not access the local routine settings.' },
     })));
     return HttpServerResponse.setHeader(jsonResponse(result.body, { status: result.status }), 'Cache-Control', 'no-store');
-  })));
+  }));
 }
 
 export const grokPickupRouteLayer = Layer.mergeAll(
-  route('GET'), route('PUT'), route('POST'), route('DELETE'),
+  HttpRouter.add('GET', '/api/bot-tasks/grok-pickup/:id', route('GET')),
+  HttpRouter.add('PUT', '/api/bot-tasks/grok-pickup/:id', route('PUT')),
+  HttpRouter.add('POST', '/api/bot-tasks/grok-pickup/:id', route('POST')),
+  HttpRouter.add('DELETE', '/api/bot-tasks/grok-pickup/:id', route('DELETE')),
   Layer.effectDiscard(Effect.gen(function* () {
     void grokPickup.resume().catch(() => console.warn('[bot-tasks] Could not resume Grok pickup.'));
     yield* Effect.addFinalizer(() => Effect.sync(() => grokPickup.stop()));

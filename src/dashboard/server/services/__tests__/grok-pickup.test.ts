@@ -143,7 +143,7 @@ describe('Grok task pickup', () => {
     const web = HttpRouter.toWebHandler(grokPickupRouteLayer, { disableLogger: true });
     try {
       for (const method of ['GET', 'PUT', 'POST', 'DELETE']) {
-        const res = await web.handler(new Request('http://localhost/api/grok-pickup/' + id, { method }));
+        const res = await web.handler(new Request('http://localhost/api/bot-tasks/grok-pickup/' + id, { method }));
         expect(res.status).toBe(403);
       }
       expect(settings).not.toHaveBeenCalled();

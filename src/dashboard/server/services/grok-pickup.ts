@@ -41,7 +41,7 @@ function routine(input: unknown): Link | undefined {
   if (!/^[\x21-\x7e]{1,4096}$/.test(secret) || !URL.canParse(url)) return;
   const u = new URL(url);
   if (u.protocol !== 'https:' || u.port || u.username || u.password || u.search || u.hash || u.pathname === '/') return;
-  if (!/(^|\.)(grok\.com|cursor\.com|x\.ai)$/.test(u.hostname)) return;
+  if (!/(^|\.)(grok\.com|cursor\.com|x\.ai)$/.test(u.hostname) && !/^api[23]\.cursor\.sh$/.test(u.hostname)) return;
   return { url: u.href, key: secret, accepted: [], failed: [], attempts: 0, nextAt: 0 };
 }
 
