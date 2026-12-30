@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8029",
+  "created": "2026-12-30T07:27:12.165Z",
+  "updated": "2026-12-30T07:27:12.165Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "repositories-tab": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8029",
+      "claimedAt": "2026-12-30T07:27:12.165Z"
+    }
+  }
+}
