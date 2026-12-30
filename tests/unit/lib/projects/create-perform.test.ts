@@ -328,6 +328,39 @@ describe('finishProjectSetup — repeatable setup (D-9)', () => {
     expect(workspaceMocks.performWorkspaceCreate).toHaveBeenCalledTimes(1);
   });
 
+  it('writes the accepted gates, and reports what is still missing (PAN-8059)', async () => {
+    const dir = join(TEST_HOME, 'gates');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
+    registerAt('gates', dir);
+
+    const before = await finishProjectSetup({ key: 'gates', expectedPath: dir });
+    expect(before.setupGaps?.gates?.fitting).toEqual([{ name: 'test', command: 'npm run test' }]);
+    expect(before.scriptGates).toBeUndefined();
+    expect(getProjectSync('gates')?.quality_gates).toBeUndefined();
+
+    const after = await finishProjectSetup({ key: 'gates', expectedPath: dir, scriptGates: true });
+    expect(after.scriptGates).toBe('written');
+    expect(after.setupGaps).toEqual({ tracker: expect.stringContaining('names no issue tracker'), gates: null });
+    expect(getProjectSync('gates')?.quality_gates).toEqual({ test: { command: 'npm run test' } });
+
+    expect((await finishProjectSetup({ key: 'gates', expectedPath: dir, scriptGates: true })).scriptGates).toBe('already-set');
+  });
+
+  it('writes no gates for the path of another project', async () => {
+    const dir = join(TEST_HOME, 'mine');
+    const other = join(TEST_HOME, 'other');
+    mkdirSync(join(dir, '.git'), { recursive: true });
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
+    registerAt('mine', dir);
+    const registry = readFileSync(PROJECTS_CONFIG_FILE, 'utf8');
+
+    await expect(finishProjectSetup({ key: 'mine', expectedPath: other, scriptGates: true }))
+      .rejects.toMatchObject({ failure: { code: 'destination-conflict' } });
+    expect(readFileSync(PROJECTS_CONFIG_FILE, 'utf8')).toBe(registry);
+  });
+
   it('refuses to repair when the registered path is not the expected one', async () => {
     const registered = join(TEST_HOME, 'somewhere');
     const expectedPath = join(TEST_HOME, 'elsewhere');
@@ -584,6 +617,24 @@ describe('performProjectCreate — partial registration is repairable, not stran
     expect(config?.tracker).toBe('github');
     expect(config?.workspace?.default_branch).toBe('main');
     expect(config?.issue_prefix).toBe('WIDGET');
+  });
+
+  it('reports the gates that a cloned repository needs, and no missing tracker (PAN-8059)', async () => {
+    const parent = join(TEST_HOME, 'clone-gaps');
+    mkdirSync(parent, { recursive: true });
+    const intent = await cloneIntentInto(parent);
+    const child = armCloneChild();
+
+    const running = performProjectCreate(intent);
+    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
+    mkdirSync(join(intent.path!, '.git'), { recursive: true });
+    writeFileSync(join(intent.path!, 'package.json'), JSON.stringify({ scripts: { lint: 'eslint .' } }));
+    child.emit('close', 0);
+
+    expect((await running).setupGaps).toEqual({
+      tracker: null,
+      gates: { message: expect.stringContaining('no typecheck script'), fitting: [{ name: 'lint', command: 'npm run lint' }] },
+    });
   });
 
   it('writes tracker: jira and jira.site next to the detected github_repo (PAN-5152)', async () => {

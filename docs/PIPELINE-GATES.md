@@ -308,6 +308,23 @@ and `npm run typecheck` already runs `typecheck:frontend` — though
 the strict zero-error check `build:dashboard:frontend`'s `tsc` runs, so the two
 are not the same check. CI's `build` and `lint` jobs run both.
 
+**A project without `quality_gates` (PAN-8059).** Verification then runs
+`DEFAULT_GATES`, which cannot pass in every project:
+
+- `typecheck` and `lint` run `npm run typecheck` and `npm run lint`, so they fail
+  when `package.json` has no such script or does not exist.
+- `test` also runs Overdeck's own dashboard tests, so it passes only in Overdeck.
+  In `ci` tests mode verification drops this gate, and it does no harm.
+
+Registration checks this once (`findProjectSetupGaps` in
+`src/lib/projects/setup-gaps.ts`) and offers the gates that fit: one
+`npm run <name>` gate for each of the scripts `typecheck`, `lint` and `test` that
+`package.json` has. The test script that `npm init` writes does not count. A person
+accepts the offer with `pan project finish-setup <key> --script-gates` or in the
+last step of the Add-project dialog. Existing `quality_gates` never change. When no
+script fits, set `quality_gates` in `projects.yaml` by hand. A multi-repo project
+gets no offer.
+
 An `install` gate such as `bun install --frozen-lockfile` is worth keeping
 even though the runner always installs dependencies on its own: that built-in
 install is warn-only (see
