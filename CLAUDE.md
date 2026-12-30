@@ -91,6 +91,7 @@
 | overdeck.ai account service (Cloudflare Worker, D1, sign-up, plans, admin) | [docs/ACCOUNT-SERVICE.md](docs/ACCOUNT-SERVICE.md) |
 | overdeck.ai directory, relay and webhook inbox (Cloudflare Worker, Durable Objects) | [docs/CONNECT-SERVICE.md](docs/CONNECT-SERVICE.md) |
 | overdeck.ai links entry point for portable code links (Cloudflare Worker, static pages) | [docs/LINKS-SERVICE.md](docs/LINKS-SERVICE.md) |
+| overdeck.ai vault service: the hosted Session Vault (Cloudflare Worker, Durable Objects, R2) | [docs/VAULT-SERVICE.md](docs/VAULT-SERVICE.md) |
 | Privacy policy and terms of overdeck.ai: the source texts, their proof table, how to change them | [docs/legal/EVIDENCE.md](docs/legal/EVIDENCE.md) |
 
 ## Small But Sharp

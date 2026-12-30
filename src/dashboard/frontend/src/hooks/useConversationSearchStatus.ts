@@ -15,6 +15,8 @@ export interface ConversationSearchHealthState {
   lastErrorAt: string | null;
   lastErrorReason: string | null;
   lastSuccessAt: string | null;
+  /** The last call that did embed text; `lastSuccessAt` also moves when there was nothing to embed (PAN-8159). */
+  lastEmbedSuccessAt: string | null;
   /** Transcript watcher state (PAN-3915); null while no watcher runs. */
   watcher?: ConversationSearchWatcherHealthState | null;
 }
@@ -23,6 +25,8 @@ export interface ConversationSearchStatus {
   enabled: boolean;
   available: boolean;
   unavailableReason?: string | null;
+  /** Search is on and only the OpenAI key is missing (PAN-8159). */
+  unavailableKind?: 'no-key';
   dbPath: string;
   chunkCount: number;
   indexedFileCount: number;
@@ -32,6 +36,8 @@ export interface ConversationSearchStatus {
   /** Where the key came from; never the key itself (PAN-6733). */
   apiKeySource?: EmbeddingKeySource;
   health?: ConversationSearchHealthState;
+  /** PAN-2649: every harness, with its transcript folders and how much of it is indexed. */
+  harnesses?: Array<{ harness: string; name: string; folders: string[]; state: string; missing: boolean }>;
 }
 
 export async function fetchConversationSearchStatus(): Promise<ConversationSearchStatus> {

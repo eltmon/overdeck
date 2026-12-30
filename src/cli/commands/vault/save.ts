@@ -13,6 +13,7 @@ import { stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { discoverTranscripts, isFile, type DiscoveredTranscript } from '../../../lib/vault/discover.js';
 import { settle, type SettleResult } from '../../../lib/vault/settle.js';
+import { VaultRefusedError } from '../../../lib/vault/store/types.js';
 import type { WipCaptureResult } from '../../../lib/vault/wip-capture.js';
 import { defaultIo, formatBytes, openVault, type CliIo, type OpenVault } from './shared.js';
 
@@ -198,6 +199,11 @@ export async function saveCommand(
         wip: 'force',
       });
     } catch (error) {
+      if (error instanceof VaultRefusedError && error.code !== 'object-too-large') {
+        // The rest would be refused too.
+        io.err(error.message);
+        return io.exit(1);
+      }
       // One broken transcript must not stop the rest of --all.
       io.out(`${basename(entry.nativePath)}: error: ${(error as Error).message}`);
       failed++;
