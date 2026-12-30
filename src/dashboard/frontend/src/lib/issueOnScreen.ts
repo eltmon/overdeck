@@ -1,5 +1,5 @@
 /** Whether this window shows the issue already, so that a link to it in a text would lead nowhere (PAN-8072). */
-import { getCockpitRouteFromPath } from '../App/routes';
+import { getCockpitRouteFromPath } from './cockpitRoute';
 import { issueOfAddress } from './openIssue';
 import { useDashboardStore } from './store';
 
