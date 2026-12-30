@@ -535,7 +535,7 @@ describe('IssueDrawerDetails', () => {
 
   it('carries the cockpit markers', () => {
     renderDetails();
-    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'Awareness rail', 'UatEnvironmentPanel']) {
+    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'Awareness rail']) {
       const el = document.querySelector(`[data-section="${name}"]`);
       expect(el, name).toBeInTheDocument();
       expect(el?.closest('[hidden]'), `${name} is hidden`).toBeNull();
@@ -579,9 +579,7 @@ describe('IssueDrawerDetails', () => {
     renderDetails();
     const workspace = screen.getByTestId('drawer-details-workspace');
     expect(await within(workspace).findByTestId('drawer-workspace-section')).toBeInTheDocument();
-    const testStack = document.querySelector('[data-section="UatEnvironmentPanel"]') as HTMLElement;
-    expect(within(testStack).getByTestId('mock-uat')).toBeInTheDocument();
-    expect(workspace.nextElementSibling).toBe(testStack);
+    expect(workspace.nextElementSibling).toBe(screen.getByTestId('mock-uat'));
     expect(within(screen.getByTestId('drawer-details-ship')).getByTestId('mock-drift')).toBeInTheDocument();
     expect(within(workspace).getByTestId('drawer-workspace-section')).not.toHaveClass('bg-card');
     expect(within(workspace).queryByText('Workspace', { selector: 'div' })).toBeNull();

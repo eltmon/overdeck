@@ -475,7 +475,7 @@ export function IssueDrawerDetails({
           </div>
           <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
-        <div data-section="UatEnvironmentPanel" className="empty:hidden"><UatEnvironmentPanel issueId={issueId} /></div>
+        <UatEnvironmentPanel issueId={issueId} />
         {skillsAvailable ? (
           <button
             type="button"

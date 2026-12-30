@@ -110,6 +110,7 @@ describe('UatEnvironmentPanel', () => {
   it('shows the app and the API as links while the stack is up, each once', async () => {
     renderPanel(STACKS.healthy);
     const panel = await screen.findByTestId('drawer-details-test-stack');
+    expect(panel).toHaveAttribute('data-section', 'UatEnvironmentPanel');
     expect(within(panel).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([APP, API]);
     expect(screen.queryByTestId('uat-panel-start-app')).toBeNull();
   });

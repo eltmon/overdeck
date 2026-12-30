@@ -54,7 +54,7 @@ export function UatEnvironmentPanel({ issueId, className = '' }: { issueId: stri
 
   return (
     <section
-      data-section="uat-environment"
+      data-section="UatEnvironmentPanel"
       data-testid="drawer-details-test-stack"
       aria-busy={busy}
       className={className}
