@@ -1,0 +1,176 @@
+# PAN-531: does Overdeck reach Herdr on Windows, and does an agent start there?
+#
+# terminal  starts a real Herdr server on windows-latest and asks it seven
+#           questions through Overdeck's own Herdr modules, with a stand-in for
+#           Claude Code (scripts/windows/). A question whose first way and
+#           fallback both fail makes the job red. The answers stand in the job
+#           summary; docs/WINDOWS.md records them.
+# packed-app  builds the Windows app, starts it, and runs a conversation in it
+#           with the same stand-in: start, answer, stop, resume.
+#
+# Path-triggered; not part of ci.yml and not a required check. The push trigger
+# lets a branch without a pull request run it.
+name: windows-conversation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/**']
+    paths:
+      - .github/workflows/windows-conversation.yml
+      - scripts/windows/**
+  pull_request:
+    paths:
+      - .github/workflows/windows-conversation.yml
+      - scripts/windows/**
+      - src/lib/windows/**
+      - src/lib/terminal-backends/**
+      - src/lib/herdr-setup/**
+      - src/lib/harness-binary.ts
+      - src/lib/pan-cli-shim.ts
+      - src/lib/launcher-*.ts
+      - src/lib/overdeck/c*.ts
+      - apps/desktop/**
+      - .bun-version
+
+permissions:
+  contents: read
+
+# PAN-5084: this check is not a real install; never mint an install id for it.
+env:
+  OVERDECK_TELEMETRY: '0'
+  HERDR_URL: https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-windows-x86_64.zip
+  HERDR_SHA256: d2c6c9c971c43a0bfdde8c692a9a1a7a45c3e4807cd01ae45662b4734fac1cbf
+
+concurrency:
+  group: windows-conversation-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  terminal:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      # herdr.exe needs the files beside it, so the folder stays together.
+      - name: Download Herdr
+        shell: bash
+        run: |
+          mkdir -p subject/herdr
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors -o subject/herdr.zip "$HERDR_URL"
+          echo "$HERDR_SHA256 *subject/herdr.zip" | sha256sum -c -
+          "$SYSTEMROOT/System32/tar.exe" -xf subject/herdr.zip -C subject/herdr
+          subject/herdr/herdr.exe --version
+
+      - name: Compile the stand-in for Claude Code
+        shell: bash
+        run: |
+          bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
+          subject/claude.exe --version
+
+      # The probe loads src/lib with tsx, and src/lib loads these packages from their dist.
+      - name: Build the packages that src/lib loads
+        run: npm run build:contracts && npm run build:timelapse
+
+      # From PowerShell, so that no answer rests on what a Git Bash step would hand on.
+      - name: Ask Herdr
+        shell: pwsh
+        run: node --import tsx scripts/windows/terminal-probe.mjs subject/herdr/herdr.exe subject/claude.exe probe-out
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: terminal-probe
+          path: probe-out
+          if-no-files-found: warn
+
+  packed-app:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      - name: Download Herdr
+        shell: bash
+        run: |
+          mkdir -p subject/herdr
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors -o subject/herdr.zip "$HERDR_URL"
+          echo "$HERDR_SHA256 *subject/herdr.zip" | sha256sum -c -
+          "$SYSTEMROOT/System32/tar.exe" -xf subject/herdr.zip -C subject/herdr
+          subject/herdr/herdr.exe --version
+
+      # The folder where Claude Code's own installer puts it. It is not on PATH.
+      - name: Compile the stand-in for Claude Code
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          bun build --compile --outfile "$HOME/.local/bin/claude.exe" scripts/windows/stand-in-claude.ts
+          "$HOME/.local/bin/claude.exe" --version
+
+      - name: Build
+        run: bun run build
+
+      - name: Build the desktop app
+        run: npm run build:desktop:win
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # The folder of the installer. Below apps/desktop/dist the app would take that
+      # `dist` for its own, and would not find its CLI and its database worker.
+      - name: Put the app where the installer puts it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs" | Out-Null
+          Move-Item apps/desktop/dist/win-unpacked "$env:LOCALAPPDATA\Programs\Overdeck"
+
+      - name: Run a conversation in the app
+        shell: pwsh
+        run: |
+          $env:PATH = "$PWD\subject\herdr;$env:PATH"
+          node --import tsx scripts/windows/first-conversation.mjs "$env:LOCALAPPDATA\Programs\Overdeck\Overdeck.exe" app-out
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: packed-app
+          path: app-out
+          if-no-files-found: warn

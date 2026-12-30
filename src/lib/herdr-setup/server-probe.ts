@@ -14,11 +14,19 @@
  * kernel queues it), so it reads `listening`. On macOS a full queue refuses the
  * connection instead; the process check covers that case.
  *
+ * On Windows the socket is a named pipe, which lives only as long as its
+ * server, and the file is a marker that a crash leaves behind. A pipe that does
+ * not exist is proof enough there: Herdr itself refuses a second server on the
+ * same pipe. The process list is not asked, because the `ps` of Git for Windows
+ * lists only its own processes (PAN-531).
+ *
  * Read-only: it opens one connection, sends nothing, and runs one `ps`.
  */
 import { execFile } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { promisify } from 'node:util';
+
+import { herdrEndpoint } from '../terminal-backends/select.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -48,12 +56,13 @@ export interface HerdrServerProbeDeps {
   readonly connect?: (socketPath: string) => Promise<HerdrSocketAnswer>;
   /** `ps` lines, `<pid> <args>`; rejects when the process table cannot be read. */
   readonly listProcesses?: () => Promise<string>;
+  readonly platform?: NodeJS.Platform;
 }
 
 /** Open one connection to the socket and close it again. Never rejects. */
 export function connectHerdrSocket(socketPath: string): Promise<HerdrSocketAnswer> {
   return new Promise((resolve) => {
-    const socket = createConnection(socketPath);
+    const socket = createConnection(herdrEndpoint(socketPath));
     const finish = (answer: HerdrSocketAnswer): void => {
       clearTimeout(timer);
       socket.destroy();
@@ -103,6 +112,8 @@ export async function probeHerdrServer(
   const answer = await (deps.connect ?? connectHerdrSocket)(target.socket);
   if (answer === 'accepts') return { state: 'listening', detail: `${target.socket} accepts connections` };
   if (answer === 'unknown') return { state: 'unknown', detail: `connecting to ${target.socket} gave no clear answer` };
+  const platform = deps.platform ?? process.platform;
+  if (platform === 'win32') return { state: 'dead', detail: `no server listens on ${herdrEndpoint(target.socket, platform)}` };
   const socketDetail = answer === 'refused'
     ? `${target.socket} refuses connections`
     : `${target.socket} does not exist`;

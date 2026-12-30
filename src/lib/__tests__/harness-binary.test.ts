@@ -239,6 +239,31 @@ describe('resolveExecutable', () => {
   });
 });
 
+describe('on Windows (PAN-531)', () => {
+  const HOME = 'C:\\Users\\me';
+  const on = (platform: NodeJS.Platform, files: string[]) => ({
+    platform, home: HOME, cwd: HOME, pathValue: 'C:\\Program Files\\nodejs;D:\\tools', allowLoginShell: false,
+    accessExecutable: executableAccess(files), resolveRealPath: async (path: string) => path,
+    runCommand: vi.fn(async () => { throw new Error('npm is a .cmd'); }),
+  });
+
+  it.each(['D:\\tools\\claude.exe', `${HOME}\\.local\\bin\\claude.exe`])('finds %s', async (file) => {
+    await expect(resolveExecutable('claude', on('win32', [file]))).resolves.toBe(file);
+    await expect(listHarnessInstalls('claude-code', on('win32', [file]))).resolves.toEqual([file]);
+  });
+
+  it('does not take claude.cmd, nor the shell script of npm beside it', async () => {
+    const files = ['D:\\tools\\claude.cmd', 'D:\\tools\\claude'];
+    await expect(resolveExecutable('claude', on('win32', files))).resolves.toBeNull();
+    await expect(listHarnessInstalls('claude-code', on('win32', files))).resolves.toEqual([]);
+  });
+
+  it('writes the folder as one entry of the PATH of bash', async () => {
+    const launch = await prepareHarnessLaunch('claude-code', on('win32', [`${HOME}\\.local\\bin\\claude.exe`]));
+    expect(launch.pathExport).toBe(`export PATH='/c/Users/me/.local/bin':"$PATH"`);
+  });
+});
+
 describe('listHarnessInstalls (PAN-6891)', () => {
   const options = {
     pathValue: '/opt/a/bin:/opt/b/bin',

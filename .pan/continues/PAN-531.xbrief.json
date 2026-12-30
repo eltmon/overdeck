@@ -1,0 +1,109 @@
+{
+  "version": "1",
+  "issueId": "PAN-531",
+  "created": "2026-12-30T16:12:37.717Z",
+  "updated": "2026-12-30T18:13:57.944Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "windows-terminal-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T16:12:37.717Z",
+      "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "windows-terminal-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "windows-terminal-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "windows-terminal-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "windows-terminal-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:55:03.749Z"
+    },
+    "herdr-on-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T16:55:05.529Z",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "herdr-on-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "herdr-on-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "herdr-on-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "herdr-on-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "herdr-on-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:08:59.888Z"
+    },
+    "programs-and-path": {
+      "status": "completed",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T17:09:01.071Z",
+      "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "programs-and-path.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "programs-and-path.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "programs-and-path.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "programs-and-path.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:13:11.807Z"
+    },
+    "packed-app-conversation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-531",
+      "claimedAt": "2026-12-30T17:13:12.542Z",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    },
+    "packed-app-conversation.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:57.944Z"
+    }
+  }
+}

@@ -22,6 +22,9 @@
  * and the integration installs: those run minutes-long subprocesses that
  * would outlive a killed parent.
  *
+ * On Windows the panes run Git Bash, so without Git for Windows no server is
+ * started, and the config is Overdeck's own file (`ensureOwnHerdrConfig`).
+ *
  * Nothing here stops or restarts a running session server: that closes every
  * agent pane, so it is always the operator's call.
  */
@@ -36,6 +39,7 @@ import {
   type TerminalBackendConfig,
   type TerminalBackendSelection,
 } from '../terminal-backends/select.js';
+import { findGitBash, GIT_BASH_MISSING } from '../windows/git-bash.js';
 import {
   compareSemver,
   ensureStableChannel,
@@ -46,6 +50,7 @@ import {
 } from './binary.js';
 import {
   ensureHerdrConfig,
+  ensureOwnHerdrConfig,
   herdrConfigDisablesResume,
   herdrConfigPath,
   HerdrConfigEditError,
@@ -68,6 +73,8 @@ export type EnsureHerdrMode = 'install' | 'sync' | 'up';
 export interface EnsureHerdrDeps {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly home?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly findGitBash?: () => Promise<string | null>;
   readonly exec?: HerdrExec;
   readonly selection?: () => Promise<TerminalBackendSelection>;
   readonly probe?: () => Promise<HerdrAvailability>;
@@ -180,7 +187,8 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   const exec = deps.exec ?? defaultHerdrExec;
   const readVersion = deps.readVersion ?? ((binary: string) => readHerdrVersion(binary, exec));
   const readStatus = deps.readStatus ?? ((binary: string, session: string) => readHerdrStatus(binary, session, exec));
-  const configPath = herdrConfigPath({ homeDir: home, env });
+  const windows = (deps.platform ?? process.platform) === 'win32';
+  const configPath = herdrConfigPath({ homeDir: home, env, platform: deps.platform });
   const warnings: string[] = [];
 
   const probe = await (deps.probe ?? (() => probeHerdrAvailability({ homeDir: home })))();
@@ -273,10 +281,16 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   const serverRunningBefore = status?.server.running === true;
   // Unreadable status: a live socket file means a reload is worth trying.
   const reloadTarget = status === null ? probe.socketExists : serverRunningBefore;
+  const gitBash = windows ? await (deps.findGitBash ?? findGitBash)() : null;
+  const writeConfig = (input: { binary: string; session: string; serverRunning: boolean }): Promise<EnsureHerdrConfigResult> => {
+    if (!windows) return ensureHerdrConfig({ ...input, exec, path: configPath });
+    if (!gitBash) throw new Error(GIT_BASH_MISSING);
+    return ensureOwnHerdrConfig({ ...input, exec, path: configPath, gitBash });
+  };
   let config: EnsureHerdrRunReport['config'];
   let configProblem = '';
   try {
-    const result = await (deps.ensureConfig ?? ((input) => ensureHerdrConfig({ ...input, exec, path: configPath })))({
+    const result = await (deps.ensureConfig ?? writeConfig)({
       binary,
       session,
       serverRunning: reloadTarget,
@@ -316,7 +330,9 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
     + 'false), then re-run `pan up`; or set terminal.backend to tmux.';
   const pageReason = `because ${config.path} must set resume_agents_on_restore = false under [session]. `
     + `${configProblem}. Then press Try again.`;
-  if (unsafeToStart && stateUnknown) {
+  if (windows && !gitBash && !serverRunningBefore) {
+    server = { running: false, reason: GIT_BASH_MISSING };
+  } else if (unsafeToStart && stateUnknown) {
     server = {
       running: false,
       stateUnknown: true,
@@ -340,7 +356,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
         session,
         socket: probe.socket,
         persistentUnit: herdrPersistentUnitWanted(session, env),
-        ...(env.HERDR_CONFIG_PATH?.trim() ? { configPathEnv: configPath } : {}),
+        ...(windows || env.HERDR_CONFIG_PATH?.trim() ? { configPathEnv: configPath } : {}),
       });
       server = result;
       if (warning) warnings.push(warning);
