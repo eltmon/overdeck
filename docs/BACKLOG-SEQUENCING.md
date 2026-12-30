@@ -116,6 +116,8 @@ A wrong hold costs a wait that the page shows; a missed one starts work that som
 
 The line is `- <ID>: parked in the dashboard on <date>`, appended to the file. It is committed and pushed by `commit_project_artifacts`. A file with uncommitted changes gets the line too, because a missed hold starts work that somebody set aside, but then nothing is committed. A `note` in the answer names the file and says why the change is not committed or not pushed. A refused Park answers 409 before any other label of the request is written, so an objection stays.
 
+The turn **Never** (`POST /api/backlog/sequence/gate`) is recorded in `sequence.md`, and the `vetoed` label shows it on the ticket: a label that cannot be written is a `note` of a successful answer, while **In order** and **First** remove the label before the sequence changes and answer 409 when the issue keeps it.
+
 **Unpark** (`unparkIssue` in `parked-list-remove.ts`, through `POST /api/backlog/sequence/labels`) removes the `parked` label and then the line, and commits by the project's `commit_project_artifacts`. It answers 409 with the reason, and the issue stays parked, when an older label is there, the file has uncommitted changes or changed meanwhile, or the label cannot be removed. A `note` in the answer says that the change is not committed or not pushed.
 
 ## Enforcement points

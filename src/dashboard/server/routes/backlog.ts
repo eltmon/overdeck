@@ -409,6 +409,17 @@ const postBacklogGateRoute = HttpRouter.add(
     return yield* Effect.promise(async () => {
       // PAN-1999 FR-14: the issue's own project sequence.
       const { root } = await resolveBacklogProjectForIssue(issueId);
+      // The `vetoed` label makes the hard veto visible and queryable on the ticket, and the Flywheel's
+      // pickup honors it, also alone. So it goes first when the gate is relaxed (PAN-8053): while the
+      // issue keeps it, nothing changes and the same click can be tried again.
+      const vetoed = gate === 'vetoed';
+      if (!vetoed) {
+        const reason = await removeIssueVetoedLabel(issueId);
+        if (reason === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: false }]);
+        else if (reason && getSharedIssueService().getTrackerIssue(issueId)?.labels?.some((label) => label.toLowerCase() === VETOED_LABEL)) {
+          return jsonResponse({ error: `${issueId} is still never picked up: ${reason}` }, { status: 409 });
+        }
+      }
       const cycleResponse = await cycle409OrNull(async () => {
         await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
@@ -420,12 +431,15 @@ const postBacklogGateRoute = HttpRouter.add(
       });
       if (cycleResponse) return cycleResponse;
 
-      // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
-      // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
-      const vetoed = gate === 'vetoed';
-      if (await (vetoed ? applyIssueVetoedLabel : removeIssueVetoedLabel)(issueId) === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: vetoed }]);
+      // sequence.md is the record of "Never", so a label that was not written is a note.
+      let note: string | null = null;
+      if (vetoed) {
+        const reason = await applyIssueVetoedLabel(issueId);
+        if (reason === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: true }]);
+        else if (reason) note = `"Never" is saved in the backlog sequence, but the label "${VETOED_LABEL}" is not on the ticket: ${reason}`;
+      }
 
-      return jsonResponse({ status: 'ok', issueId, gate });
+      return jsonResponse({ status: 'ok', issueId, gate, ...(note ? { note } : {}) });
     });
   })),
 );
