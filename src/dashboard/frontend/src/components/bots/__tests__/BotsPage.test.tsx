@@ -138,7 +138,7 @@ describe('BotsPage', () => {
   it('renders the eight rows in BOT_PLATFORMS order and marks the hint seen', async () => {
     stubFetch();
     renderPage();
-    expect(screen.getByRole('heading', { level: 1, name: 'Connect a bot to this machine' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Connect a bot to this machine' })).toBeInTheDocument();
     const rows = Array.from(within(screen.getByRole('list', { name: 'Bots' })).getAllByRole('listitem')).map((row) => row.getAttribute('data-testid'));
     expect(rows).toEqual(BOT_PLATFORMS.map(({ id }) => `bot-row-${id}`));
     expect(rows[0]).toBe('bot-row-hermes');
