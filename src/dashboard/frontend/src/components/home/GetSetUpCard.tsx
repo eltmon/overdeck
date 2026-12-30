@@ -153,7 +153,7 @@ function buildRows(
   const rows: SetUpRowData[] = [];
 
   // PAN-8103: the dashboard gets these by itself; the row shows what is missing, a wait and a failure.
-  const missingTools = ['node', 'git', 'jq'].flatMap((id) => {
+  const missingTools = ['node', 'git'].flatMap((id) => {
     const check = findCheck(report.checks, id);
     return check && !check.found ? [check.name] : [];
   });

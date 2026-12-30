@@ -1,0 +1,49 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls -la",
+      "description": "List files\nand more"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "allow",
+        "permissionDecisionReason": "Overdeck autonomous pipeline agent auto-approve: headless agent-* sessions replace --dangerously-skip-permissions with this scoped PreToolUse allow hook."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "Bash",
+          "toolDescription": "List files",
+          "hookName": "PreToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {
+      "logs/auto-approve.log": "[{{timestamp}}] auto-approve-hook: AGENT=agent-pan-1 tool=Bash\n",
+      "agents/agent-pan-1/pending-events.jsonl": null,
+      "agents/agent-pan-1/harness-owner": null
+    }
+  }
+}

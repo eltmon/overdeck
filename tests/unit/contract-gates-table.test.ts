@@ -161,10 +161,10 @@ describe('scripts/contract-gates.json', () => {
     for (const file of ['src/lib/cloister/merge-agent.ts', 'src/lib/cost.ts']) {
       expect(idsFor(table.rows, [file]), file).toEqual(['delivery-no-loss-audit']);
     }
-    // Shell hooks, nested git hooks and inlined contracts code match no gate.
+    // Hooks that need no build, nested git hooks and inlined contracts code match no gate.
     for (const file of [
       'packages/contracts/src/types.ts',
-      'sync-sources/hooks/stop-hook',
+      'sync-sources/hooks/codex-notify-hook',
       'sync-sources/hooks/git-hooks/post-checkout',
       'packages/contracts/package.json',
     ]) {

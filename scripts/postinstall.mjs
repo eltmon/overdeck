@@ -149,20 +149,20 @@ function syncHooksIfInitialized() {
   // Ensure bin directory exists
   mkdirSync(BIN_DIR, { recursive: true });
 
-  // Copy hook scripts (extensionless executables + .sh helpers) to
-  // ~/.overdeck/bin/. Build config (tsdown.config.ts, *.ts) and the git-hooks/
-  // subdir are skipped — those are not Claude Code hooks.
+  // Copy the hook programs that need no build (files without extension) to
+  // ~/.overdeck/bin/. TypeScript sources and the subdirs are skipped. This only copies:
+  // `pan sync` and each launch move the settings and delete old hooks (PAN-8130).
   if (!existsSync(HOOKS_SOURCE_DIR)) return;
   const scripts = readdirSync(HOOKS_SOURCE_DIR, { withFileTypes: true })
     .filter(d => d.isFile() && !d.name.startsWith('.'))
-    .filter(d => !d.name.includes('.') || d.name.endsWith('.sh'))
+    .filter(d => !d.name.includes('.'))
     .map(d => join(HOOKS_SOURCE_DIR, d.name));
 
   // PAN-7828: an update of the package alone brings the hook bundles, also after a version that lacked them. A checkout
   // never does this: its dist can be older than what `pan sync` or `pan reload` wrote.
   const bundlesDir = join(PACKAGE_ROOT, 'dist', 'hooks');
   if (!existsSync(join(PACKAGE_ROOT, '.git')) && existsSync(bundlesDir)) {
-    scripts.push(...readdirSync(bundlesDir).filter(name => name.endsWith('.js')).map(name => join(bundlesDir, name)));
+    scripts.push(...readdirSync(bundlesDir).filter(name => /\.c?js$/.test(name)).map(name => join(bundlesDir, name)));
   }
 
   let synced = 0;

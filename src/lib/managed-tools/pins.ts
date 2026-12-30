@@ -2,13 +2,9 @@
  * The one table of the tools Overdeck downloads by itself (PAN-8103): version, source, size, sha256
  * and license. `install.ts` refuses every byte that does not match its row. How to raise a pin, and
  * how to publish a new static Git for Linux: docs/MANAGED-TOOLS.md, which repeats this table.
- *
- * The jq hashes stay in `../prereqs/jq.ts`, because `scripts/install.sh` is tested against them.
  */
-import { JQ_ASSETS, JQ_VERSION, jqAssetUrl, type JqAssetKey } from '../prereqs/jq.js';
-
 export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64';
-export type ManagedTool = 'node' | 'git' | 'jq' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
+export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
 
 export interface ManagedToolAsset {
   url: string;
@@ -58,14 +54,6 @@ const linuxGitAsset = (arch: 'x86_64' | 'aarch64', bytes: number, sha256: string
   sha256,
   archive: 'tar.gz',
   links: { git: 'bin/git' },
-});
-
-const jqAsset = (platform: JqAssetKey, bytes: number): ManagedToolAsset => ({
-  url: jqAssetUrl(JQ_ASSETS[platform].asset),
-  bytes,
-  sha256: JQ_ASSETS[platform].sha256,
-  archive: 'none',
-  links: { jq: 'jq' },
 });
 
 const TMUX = '3.8a';
@@ -155,17 +143,6 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'linux-arm64': linuxGitAsset('aarch64', 16_779_460, '77b72dd87ec7fa46da97de08956ef8e49ea5b06d821cf73de29949d38edd8c03'),
       'darwin-x64': macGitAsset('x64', 67_474_483, '4522e2bdcc52c8f205f5fe561d337a24fa0a16d190ac47eb85fcc09a5fdb9da4'),
       'darwin-arm64': macGitAsset('arm64', 63_505_301, '50d3cc0c2370304a137f52083912607b458fd05b2e1fed323379a8d264b5582a'),
-    },
-  },
-  jq: {
-    label: 'jq',
-    version: JQ_VERSION,
-    license: 'MIT',
-    assets: {
-      'linux-x64': jqAsset('linux-x64', 2_255_816),
-      'linux-arm64': jqAsset('linux-arm64', 1_797_872),
-      'darwin-x64': jqAsset('darwin-x64', 855_272),
-      'darwin-arm64': jqAsset('darwin-arm64', 841_408),
     },
   },
   tmux: {
