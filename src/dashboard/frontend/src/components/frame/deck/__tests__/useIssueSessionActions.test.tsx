@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import { toast } from 'sonner';
 import { act, renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ProjectSessionTree, SessionNode } from '@overdeck/contracts';
@@ -100,33 +99,5 @@ describe('useIssueSessionActions (PAN-5293 WI-4)', () => {
       await result.current.handleStopSession('agent-x');
     });
     expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-x', { method: 'DELETE' });
-  });
-
-  it('handleCleanupOrphanedResources invalidates command-deck-projects after a confirmed prompt', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const invalidate = vi.spyOn(client, 'invalidateQueries');
-    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
-    await act(async () => {
-      await result.current.handleCleanupOrphanedResources('PAN-1');
-    });
-    expect(fetchMock).toHaveBeenCalledWith('/api/issues/PAN-1/cleanup-workspace', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'csrf-test' },
-    });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['command-deck-projects'] });
-    confirmSpy.mockRestore();
-  });
-
-  it('handleCleanupOrphanedResources shows why the server keeps the workspace (PAN-7311)', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const toastError = vi.spyOn(toast, 'error').mockReturnValue('id');
-    fetchMock.mockResolvedValue({ ok: false, json: async () => ({ error: 'Kept the workspace: uncommitted changes' }) });
-    const { result } = renderHook(() => useIssueSessionActions('proj'), { wrapper });
-    await act(async () => {
-      await result.current.handleCleanupOrphanedResources('PAN-1');
-    });
-    expect(toastError).toHaveBeenCalledWith('Kept the workspace: uncommitted changes');
-    toastError.mockRestore();
-    confirmSpy.mockRestore();
   });
 });

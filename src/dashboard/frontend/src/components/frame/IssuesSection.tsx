@@ -27,7 +27,6 @@ import { useDeckProjects } from './deck/useDeckProjects';
 import { useProjectScope } from './deck/useProjectScope';
 import { useIssueSessionActions } from './deck/useIssueSessionActions';
 import { useIssueCosts } from './deck/useIssueCosts';
-import { useContainerStats } from './deck/useContainerStats';
 import { useListScroll } from './useListScroll';
 import { WorkspacesSection, type WorkspacesSectionProps } from './WorkspacesSection';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
@@ -78,13 +77,12 @@ function NewIssueButton({ projectKey }: { projectKey: string }) {
 export function IssuesSection(workspaces: WorkspacesSectionProps) {
   const { selectedProject } = workspaces;
   const { filter: show, agents, sort } = useProjectLists(selectedProject).issues;
-  const { projectsWithSessions, isLoading, sessionTreesLoaded } = useDeckProjects();
+  const { isLoading, sessionTreesLoaded } = useDeckProjects();
   const { selectedProjectData, visibleFeatures, selectedRegisteredProject, membership } = useProjectScope(selectedProject);
   const actions = useIssueSessionActions(selectedProject);
   const oneProject = selectedProject !== null && selectedProject !== ALL_PROJECTS_KEY;
   // Without a project the list shows no issue, so it needs no costs.
   const { issueCosts } = useIssueCosts({ enabled: oneProject });
-  const containerStats = useContainerStats(projectsWithSessions);
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   const selectedSessionId = useCommandDeckSelection((s) => (s.selectedFeature ? s.selectedSessionByIssue[s.selectedFeature] ?? null : null));
   const issueTitles = useDashboardStore(useShallow((s) => issueTitlesByKey(s.issuesRaw as Issue[])));
@@ -166,9 +164,7 @@ export function IssuesSection(workspaces: WorkspacesSectionProps) {
                   onDeepWipe={actions.handleDeepWipe}
                   onOpenStateDir={actions.handleOpenStateDir}
                   onViewJsonl={actions.handleViewJsonl}
-                  onCleanupOrphanedResources={actions.handleCleanupOrphanedResources}
                   onOpenPlanDialog={actions.handleOpenPlanDialog}
-                  containerStats={containerStats}
                   agentsPending={!sessionTreesLoaded}
                 >
                   {workspacesGroup}

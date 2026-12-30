@@ -58,7 +58,7 @@ vi.mock('../CommandDeck/ZoneCOverviewTabs/CostsTab', () => ({ CostsTab: () => <d
 vi.mock('../deft/DeftSubagentRows', () => ({ DeftSubagentRows: () => null }));
 vi.mock('../deft/DeftGatesPanel', () => ({ DeftGatesPanel: () => null }));
 vi.mock('../deft/DeftReviewCyclePanel', () => ({ DeftReviewCyclePanel: () => null }));
-vi.mock('../deft/DeftBadges', () => ({ DeftDeliveryChip: () => null }));
+vi.mock('../deft/DeftBadges', () => ({ DeftDeliveryChip: () => <i>Deft chip</i>, DeftDriftBadges: () => <i data-testid="mock-drift" /> }));
 vi.mock('../Stage/cockpit/LinkedConversations', () => ({
   LinkedConversations: ({ prUrl }: { prUrl: string }) => <div data-testid="mock-linked-conversations">{prUrl}</div>,
 }));
@@ -535,7 +535,7 @@ describe('IssueDrawerDetails', () => {
 
   it('carries the cockpit markers', () => {
     renderDetails();
-    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'Awareness rail', 'UatEnvironmentPanel']) {
+    for (const name of ['CrewStage', 'Cost / Artifacts / Ship homes', 'Awareness rail']) {
       const el = document.querySelector(`[data-section="${name}"]`);
       expect(el, name).toBeInTheDocument();
       expect(el?.closest('[hidden]'), `${name} is hidden`).toBeNull();
@@ -575,11 +575,12 @@ describe('IssueDrawerDetails', () => {
     expect(onOpenTab).toHaveBeenCalledWith('checks');
   });
 
-  it('renders the workspace, preview and stack inside one Workspace section', async () => {
+  it('renders the workspace and its stack in one Workspace section, and the test stack as the part after it (PAN-8031)', async () => {
     renderDetails();
     const workspace = screen.getByTestId('drawer-details-workspace');
     expect(await within(workspace).findByTestId('drawer-workspace-section')).toBeInTheDocument();
-    expect(within(workspace).getByTestId('mock-uat')).toBeInTheDocument();
+    expect(workspace.nextElementSibling).toBe(screen.getByTestId('mock-uat'));
+    expect(within(screen.getByTestId('drawer-details-ship')).getByTestId('mock-drift')).toBeInTheDocument();
     expect(within(workspace).getByTestId('drawer-workspace-section')).not.toHaveClass('bg-card');
     expect(within(workspace).queryByText('Workspace', { selector: 'div' })).toBeNull();
     expect(workspace.querySelector('[data-section="DrawerResourcesFacet"]')).toBeNull();

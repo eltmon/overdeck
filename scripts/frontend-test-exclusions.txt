@@ -6,7 +6,6 @@
 # scripts/run-frontend-tests.mjs refuses a malformed, repeated or stale entry.
 
 src/__tests__/harness-no-loss.test.ts  # PAN-3532: ConversationList.tsx and ConversationRow.tsx no longer name 'prime-agent'
-src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx  # PAN-3532: expects no "Actions" section in the issue menu, but the menu shows one
 src/components/ResourcesPanel.test.tsx  # PAN-3532: cannot find the text "agent-pan-100" after the data loads
 src/components/chat/__tests__/PaneChoiceCard.test.tsx  # PAN-3532: TypeError reading 'forEach' of the virtualizer's elementsCache
 src/lib/__tests__/composerDelivery.test.ts  # PAN-3532: TypeError reading 'optimistic' of undefined

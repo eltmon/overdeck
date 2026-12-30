@@ -387,8 +387,8 @@ the settle poller auto-saves work/review/test/plan transcripts, not just managed
 `services/pull-request-sync-service.ts` (primary dashboard, boot +30 s, 60 s)
 inserts `branch` links via `resolveConversationBranch` (`conversation-branch.ts`)
 and refreshes snapshots; links are never deleted, only dismissed. `pan done` /
-`review-artifacts.ts` write `created` links. Command Deck issue rows
-(`ProjectTree/FeatureItem.tsx`) and left-column workspace rows (`frame/WorkspacesSection.tsx`) read the issue's PR
+`review-artifacts.ts` write `created` links. The issue's own view (tab Changes,
+`issue-detail/IssueMergeFacts.tsx`) and left-column workspace rows (`frame/WorkspacesSection.tsx`) read the issue's PR
 from `DerivedIssueState.pr`, not from links; the conversation list's badge
 (`primitives/PullRequestBadge.tsx`) reads the effective link.
 

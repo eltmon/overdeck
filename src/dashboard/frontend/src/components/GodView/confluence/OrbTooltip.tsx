@@ -80,7 +80,7 @@ export function OrbTooltip({ orb, anchor, hookRate, eventsFired }: OrbTooltipPro
         <span>Convoy</span>
         <b>{orb.convoy?.length ? orb.convoy.map((member) => member.role).join(' · ') : '—'}</b>
       </div>
-      <small>click for issue rail →</small>
+      <small>click to open the issue →</small>
     </div>
   );
 }
