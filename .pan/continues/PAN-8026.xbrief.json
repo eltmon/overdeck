@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8026",
   "created": "2026-12-30T01:31:00.454Z",
-  "updated": "2026-12-30T02:23:44.912Z",
+  "updated": "2026-12-30T02:23:45.419Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,7 +32,9 @@
       "doneAt": "2026-12-30T01:33:43.020Z"
     },
     "question-card": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-8026",
+      "claimedAt": "2026-12-30T02:23:45.419Z"
     }
   }
 }
