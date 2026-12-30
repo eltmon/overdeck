@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8035",
+  "created": "2026-12-30T16:40:43.249Z",
+  "updated": "2026-12-30T16:40:43.249Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "work-selection": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8035",
+      "claimedAt": "2026-12-30T16:40:43.249Z"
+    }
+  }
+}
