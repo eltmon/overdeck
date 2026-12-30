@@ -4,17 +4,17 @@
     "created": "2026-12-30T00:57:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8058: A lock file that Overdeck's own install creates blocks the automatic start and pan done",
-    "updated": "2026-12-30T01:12:23.565Z"
+    "updated": "2026-12-30T01:12:47.100Z"
   },
   "plan": {
     "id": "pan-8058",
     "title": "A lock file that Overdeck's own install creates blocks the automatic start and pan done",
-    "status": "proposed",
+    "status": "running",
     "uid": "7ef85d97-a670-4856-8bb9-f8f7fd6ce1b9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T00:57:06Z",
-    "updated": "2026-12-30T01:12:23.565Z",
+    "updated": "2026-12-30T01:12:47.100Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8058",
@@ -355,5 +355,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
