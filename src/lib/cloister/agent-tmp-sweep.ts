@@ -126,20 +126,23 @@ async function knownTranscripts(projectsRoot: string, deps: AgentTmpSweepDeps): 
   return transcripts;
 }
 
-interface Contents { newestMs: number; bytes: number; files: number; links: Set<string> }
+interface Contents { newestMs: number; bytes: number; freedBytes: number; files: number; links: Set<string> }
 
 /**
  * Newest `lstat` mtime, disk use and file count of `path` and everything under
  * it, never following symlinks. Stops at the first entry newer than `idleSince`:
  * the folder is in use, and the other numbers are then incomplete. A file with
  * several hard links counts once, as in `du`: package managers link one copy
- * into many places.
+ * into many places. `freedBytes` leaves such a file out, because the disk keeps it
+ * while another link exists. A folder has several links of its own and counts.
  */
-async function readContents(path: string, idleSince: number, deps: AgentTmpSweepDeps, into: Contents = { newestMs: 0, bytes: 0, files: 0, links: new Set() }): Promise<Contents> {
+async function readContents(path: string, idleSince: number, deps: AgentTmpSweepDeps, into: Contents = { newestMs: 0, bytes: 0, freedBytes: 0, files: 0, links: new Set() }): Promise<Contents> {
   const stats = await deps.lstat(path);
   into.newestMs = Math.max(into.newestMs, stats.mtimeMs);
   const link = !stats.isDirectory() && stats.nlink > 1 ? `${stats.dev}:${stats.ino}` : null;
-  if (link === null || !into.links.has(link)) into.bytes += (stats.blocks ?? 0) * 512;
+  const size = (stats.blocks ?? 0) * 512;
+  if (link === null || !into.links.has(link)) into.bytes += size;
+  if (link === null) into.freedBytes += size;
   if (link !== null) into.links.add(link);
   if (!stats.isDirectory()) into.files += 1;
   if (stats.mtimeMs >= idleSince || !stats.isDirectory()) return into;
@@ -165,6 +168,9 @@ async function removeEmptyTree(path: string, deps: AgentTmpSweepDeps): Promise<v
   }
   await deps.removeEmptyDir(path);
 }
+
+const sizeText = (bytes: number): string =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.round(bytes / 1024 ** 2)} MB`;
 
 function isContained(canonicalRoot: string, canonicalCandidate: string): boolean {
   const fromRoot = relative(canonicalRoot, canonicalCandidate);
@@ -211,6 +217,7 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
   let removed = 0;
   let removedLarge = 0;
   let removedEmpty = 0;
+  let freedBytes = 0;
   let live = 0;
   let unidentified = 0;
 
@@ -248,6 +255,7 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
       await removeEmptyTree(path, deps);
       removedEmpty++;
     }
+    freedBytes += contents.freedBytes;
     return true;
   }
 
@@ -308,7 +316,7 @@ export async function sweepAgentTmpDirs(options: AgentTmpSweepOptions = {}): Pro
 
   const action = `Agent tmp sweep: removed ${removed} folder${removed === 1 ? '' : 's'} of ended sessions`
     + ` (${removedLarge} over ${Math.round(largeBytes / 1024 ** 2)} MB after ${AGENT_TMP_LARGE_RETENTION_DAYS} idle days,`
-    + ` the rest after ${AGENT_TMP_RETENTION_DAYS}) and ${removedEmpty} without files; kept ${live} of running agents`
+    + ` the rest after ${AGENT_TMP_RETENTION_DAYS}) and ${removedEmpty} without files; freed ${sizeText(freedBytes)}; kept ${live} of running agents`
     + (unidentified > 0 ? `; left ${unidentified} with files whose session is unknown` : '');
   deps.log(action);
   return [action];

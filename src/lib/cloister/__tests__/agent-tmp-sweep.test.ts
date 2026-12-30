@@ -1,5 +1,5 @@
 import { existsSync, linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { lstat, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -267,6 +267,34 @@ describe('sweepAgentTmpDirs', () => {
     await sweepAgentTmpDirs({ root, largeBytes: 100_000, deps: sessionDeps() });
 
     expect(existsSync(folder)).toBe(true);
+  });
+
+  it('reports only files with one link as freed, and still counts linked files for the 500 MB rule', async () => {
+    const MB = 1024 ** 2;
+    const folder = shortFolder('packages');
+    const write = () => {
+      writeTranscript('packages', 4);
+      writeAgedSessionFile(folder, 'own.bin', 4, 'x'.repeat(3 * MB));
+      const linked = writeAgedSessionFile(folder, 'package.bin', 4, 'x'.repeat(8 * MB));
+      linkSync(linked, join(outside, `package-${Math.random()}.bin`));
+      utimesSync(join(folder, 'scratchpad'), ageOf(4), ageOf(4));
+    };
+
+    write();
+    const [action] = await sweepAgentTmpDirs({ root, largeBytes: 9 * MB, deps: sessionDeps() });
+    expect(existsSync(folder)).toBe(false);
+    expect(action).toContain('removed 1 folder of ended sessions (1 over 9 MB');
+    expect(action).toContain('without files; freed 3 MB; kept');
+
+    write();
+    const fileOf6GB = async (path: string) => {
+      const stats = await lstat(path);
+      if (path.endsWith('own.bin')) stats.blocks = 6 * 1024 ** 3 / 512;
+      else stats.blocks = 0;
+      return stats;
+    };
+    const [large] = await sweepAgentTmpDirs({ root, deps: { ...sessionDeps(), lstat: fileOf6GB } });
+    expect(large).toContain('; freed 6.0 GB;');
   });
 
   it('does not read a folder again before it can be due, but at least once a day', async () => {
