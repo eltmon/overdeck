@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4297",
   "created": "2026-12-30T17:52:57.455Z",
-  "updated": "2026-12-30T18:23:36.465Z",
+  "updated": "2026-12-30T18:23:37.501Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,6 +86,11 @@
     "vault-deletion-lapse.ac5": {
       "status": "completed",
       "doneAt": "2026-12-30T18:23:36.465Z"
+    },
+    "refused-saves": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4297",
+      "claimedAt": "2026-12-30T18:23:37.501Z"
     }
   }
 }
