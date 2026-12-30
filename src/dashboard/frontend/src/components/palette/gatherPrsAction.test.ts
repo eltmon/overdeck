@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { registerDrawerHost } from '../../lib/openIssue';
+import { useDashboardStore } from '../../lib/store';
 import { gatherPrsAction } from './gatherPrsAction';
 
 describe('gatherPrsAction (PAN-7144)', () => {
@@ -11,6 +13,17 @@ describe('gatherPrsAction (PAN-7144)', () => {
     expect(action.keywords).toEqual([query]);
     action.onSelect();
     expect(window.location.pathname + window.location.search).toBe(`/issues/${key}?tab=gather`);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('opens the drawer over the current page, with the gather panel (PAN-8029)', () => {
+    const unregister = registerDrawerHost();
+    window.history.replaceState(null, '', '/context');
+    gatherPrsAction('gather jira-9', known, vi.fn()).onSelect();
+    expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'JIRA-9', tab: 'gather' });
+    expect(window.location.pathname).toBe('/context');
+    useDashboardStore.getState().closeIssue();
+    unregister();
     window.history.replaceState(null, '', '/');
   });
 
