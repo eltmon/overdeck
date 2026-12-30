@@ -105,10 +105,15 @@ describe('AccountCard (PAN-4960)', () => {
     let account = view({ plan: 'free', relayIncluded: false, relay: null });
     const { fetchMock, queryClient } = renderCard(() => Promise.resolve(jsonResponse(200, account)));
     expect(await screen.findByText('Free account')).toBeInTheDocument();
-    act(() => void queryClient.setQueryData(['anywhere-directory'], { plan: 'free' }));
+    // React Query tells its observers in a later task, so each answer gets one.
+    const directoryAnswers = (plan: string) => act(async () => {
+      queryClient.setQueryData(['anywhere-directory'], { plan });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await directoryAnswers('free');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     account = view({ plan: 'anywhere', relayIncluded: true });
-    act(() => void queryClient.setQueryData(['anywhere-directory'], { plan: 'anywhere_relay' }));
+    await directoryAnswers('anywhere_relay');
     expect(await screen.findByText('Anywhere with the relay')).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/account', '/api/account']);
   });
