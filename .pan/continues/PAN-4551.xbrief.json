@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4551",
   "created": "2026-12-29T15:40:41.176Z",
-  "updated": "2026-12-29T16:11:25.887Z",
+  "updated": "2026-12-30T11:14:51.533Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "pin-behavior.ac4": {
       "status": "completed",
       "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "effect-422": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:14:51.532Z"
     }
   }
 }
