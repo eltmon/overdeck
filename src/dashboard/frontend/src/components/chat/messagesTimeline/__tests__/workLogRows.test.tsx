@@ -7,6 +7,7 @@ import { clearToolBodyCacheForTests, ToolBodyLoaderContext, toolBodyLoaderFor } 
 import { MAX_VISIBLE_WORK_LOG_ENTRIES } from '../helpers';
 import { WorkLogGroup } from '../workLogRows';
 import { useImageLightboxStore } from '../../ImageLightbox';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../../../issue-link/__tests__/drawerWindow';
 
 // PAN-5295: a test can render the real ChatMarkdown to reach the path chips.
 const chatMarkdownMode = vi.hoisted(() => ({ real: false }));
@@ -82,6 +83,19 @@ describe('tool rows with an omitted body (PAN-4558)', () => {
     fireEvent.click(screen.getByText('Read'));
     expect(screen.getByText('inline')).toBeInTheDocument();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('WebFetch rows (PAN-8088)', () => {
+  it('needs-you-links.ac4: opens the drawer from the address of an own issue', () => {
+    const fetched: WorkLogEntry = {
+      id: 'toolu_fetch', createdAt: '2026-12-30T00:00:00.000Z', label: 'WebFetch', tone: 'tool', toolTitle: 'WebFetch', result: 'ok',
+      toolInput: { url: OWN_ISSUE_URL },
+    };
+    const openIssue = renderWithDrawer(<WorkLogGroup entries={[fetched]} />);
+    fireEvent.click(screen.getByText('WebFetch'));
+    expect(fireEvent.click(screen.getByRole('link', { name: OWN_ISSUE_URL }))).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
   });
 });
 

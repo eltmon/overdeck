@@ -23,13 +23,24 @@ const MODEL = 'claude-opus-5-6';
 const FLYWHEEL = JSON.parse(readFileSync(path.join(HERE, 'flywheel-board-status.json'), 'utf8')) as {
   inFlight: Array<{ issueId: string; title: string }>;
   shipped: { merges: Array<{ issueId: string; title: string }> };
+  lastTick: { needsYouItems: object[] };
 };
 
-export const PROJECT = { key: 'overdeck', name: 'overdeck', path: ROOT, githubRepo: 'acme/overdeck', issuePrefixes: ['PAN'] };
+export const PROJECT = { key: 'overdeck', name: 'overdeck', path: ROOT, githubRepo: 'acme/overdeck', issuePrefixes: ['PAN'], linearTeam: 'PAN', tracker: 'github', issueTracker: 'github' };
+const trackerPage = (number: number) => `https://github.com/acme/overdeck/issues/${number}`;
+/** PAN-8088: a request of the Flywheel whose address, and a link in whose text, are the tracker page of an own issue. */
+export const ASKED = { issue: 'PAN-130', title: 'Approve the plan of PAN-130', url: trackerPage(130) };
 export const EPIC = 'PAN-190';
 export const CONVERSATION = { id: 8027, name: 'walk-through', title: 'Talk about the open issues' };
 export const FLYWHEEL_CARD = FLYWHEEL.inFlight[0]!.issueId;
 export const FLYWHEEL_SHIPPED = FLYWHEEL.shipped.merges[0]!.issueId;
+
+/** The Flywheel status with more requests behind those of the file. */
+export const flywheelStatusAsking = (...items: object[]) => ({ ...FLYWHEEL, lastTick: { ...FLYWHEEL.lastTick, needsYouItems: [...FLYWHEEL.lastTick.needsYouItems, ...items] } });
+export const flywheelRequest = (title: string, url: string, context: string) => ({
+  text: `${title} <${url}>`, context, firstRaisedTick: 39, firstRaisedAt: '2026-11-14T18:30:00.000Z', firstRaisedMessageId: 'm39',
+});
+export const ASKED_REQUEST = flywheelRequest(ASKED.title, ASKED.url, `The plan of [${ASKED.issue}](${ASKED.url}) waits for you.`);
 
 const NAMES = ['Remember the last open project', 'Show the size of a download', 'Keep the draft of a message', 'Sort the projects by name', 'Name the file in the error'];
 /** The number makes each title one of its kind. */
@@ -102,7 +113,7 @@ const RESERVATIONS = ['PAN-104', 'PAN-111'].map((issueId, index) => ({
 }));
 
 const TICKETS = ISSUES.slice(5, 30).map(({ id, title }) => ({
-  key: id, title, url: `https://github.com/acme/overdeck/issues/${id.split('-')[1]}`, projectKey: 'overdeck', trackerStatus: 'Todo', assignee: null, state: 'not-started', stateText: 'Not started', agentLive: false,
+  key: id, title, url: trackerPage(Number(id.split('-')[1])), projectKey: 'overdeck', trackerStatus: 'Todo', assignee: null, state: 'not-started', stateText: 'Not started', agentLive: false,
   pullRequests: [], pullRequestsIncomplete: false, found: [], mentions: [], leftOut: [], optional: null, replaced: null,
 }));
 const NO_TICKETS = { unknown: 0, finished: 0, blocked: 0, 'needs-you': 0, 'in-progress': 0, 'merged-not-finished': 0 };
@@ -154,7 +165,7 @@ const MESSAGES = {
   messages: [
     { id: 'u1', role: 'user', text: 'What is next?', createdAt: minutesAgo(20) },
     ...Array.from({ length: 12 }, (_, index) => ({ id: `a${index}`, role: 'assistant', text: `Step ${index} is done.\n\nI also wrote down why, so that the next person can go on from here.`, createdAt: minutesAgo(19 - index), completedAt: minutesAgo(19 - index) })),
-    { id: 'last', role: 'assistant', text: 'Start with PAN-106, then `PAN-111`. The text is UTF-8, and #123 is a pull request.\n\nEach of them is small.', createdAt: minutesAgo(3), completedAt: minutesAgo(2) },
+    { id: 'last', role: 'assistant', text: 'Start with PAN-106, then `PAN-111`. The text is UTF-8, and #123 is a pull request.\n\nEach of them is small. See [PAN-112](https://github.com/acme/overdeck/issues/112).', createdAt: minutesAgo(3), completedAt: minutesAgo(2) },
   ],
   workLog: [], subagents: [], streaming: false, window: { cursor: null, hasOlder: false, transcript: '1:8027' },
 };
@@ -254,7 +265,7 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
     ['**/api/to-approve', APPROVE],
     ['**/api/activity/feed*', { rows: FEED }],
     [/\/api\/orders(\?.*)?$/, { books: BOOKS, project: 'overdeck' }],
-    ['**/api/flywheel/status', FLYWHEEL],
+    ['**/api/flywheel/status', flywheelStatusAsking(ASKED_REQUEST)],
     ['**/api/agent-directory?*', DIRECTORY],
     ['**/api/activity?*', NEWS],
     // Only for the Backlog page, because the project home has a list of it too.
