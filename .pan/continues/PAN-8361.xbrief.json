@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8361",
   "created": "2026-12-31T20:51:12.300Z",
-  "updated": "2026-12-31T21:05:05.174Z",
+  "updated": "2026-12-31T21:05:13.524Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -116,9 +116,30 @@
       "doneAt": "2026-12-31T21:05:04.425Z"
     },
     "count-questions": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8361",
-      "claimedAt": "2026-12-31T21:05:05.173Z"
+      "claimedAt": "2026-12-31T21:05:05.173Z",
+      "doneAt": "2026-12-31T21:05:13.523Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Counted 2026-12-31 about 21:05 UTC. agent_questions holds 7 rows that are open (none sending or sent). list_pending_input shows 0 of them as an entry of their own and 6 only as a Flywheel line: q-81844416, q-152f0649, q-482103ba, q-34b0eed3, q-754aa366, q-632100f2. Missing: 1, q-4580a3ae (asked by agent-pan-8348, PAN-8348). Cause: since PAN-7283 (#7296, commit 166f44f81ab, 2026-12-24) the list for a token is built without the questions feed, so a question shows only when a Flywheel tick line names it. The answering dashboard was build a1e3bcf3cd5 (0.104.0), which does not have this branch's fix yet."
+      }
+    },
+    "count-questions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:05:13.523Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Counted 2026-12-31 about 21:05 UTC. agent_questions holds 7 rows that are open (none sending or sent). list_pending_input shows 0 of them as an entry of their own and 6 only as a Flywheel line: q-81844416, q-152f0649, q-482103ba, q-34b0eed3, q-754aa366, q-632100f2. Missing: 1, q-4580a3ae (asked by agent-pan-8348, PAN-8348). Cause: since PAN-7283 (#7296, commit 166f44f81ab, 2026-12-24) the list for a token is built without the questions feed, so a question shows only when a Flywheel tick line names it. The answering dashboard was build a1e3bcf3cd5 (0.104.0), which does not have this branch's fix yet."
+      }
+    },
+    "count-questions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:05:13.523Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Counted 2026-12-31 about 21:05 UTC. agent_questions holds 7 rows that are open (none sending or sent). list_pending_input shows 0 of them as an entry of their own and 6 only as a Flywheel line: q-81844416, q-152f0649, q-482103ba, q-34b0eed3, q-754aa366, q-632100f2. Missing: 1, q-4580a3ae (asked by agent-pan-8348, PAN-8348). Cause: since PAN-7283 (#7296, commit 166f44f81ab, 2026-12-24) the list for a token is built without the questions feed, so a question shows only when a Flywheel tick line names it. The answering dashboard was build a1e3bcf3cd5 (0.104.0), which does not have this branch's fix yet."
+      }
     }
   }
 }
