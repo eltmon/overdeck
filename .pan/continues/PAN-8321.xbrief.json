@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T14:54:23.415Z",
+  "updated": "2026-12-31T14:57:35.605Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8321",
       "claimedAt": "2026-12-31T14:54:23.414Z"
+    },
+    "install-agy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8321",
+      "claimedAt": "2026-12-31T14:57:35.604Z"
     }
   }
 }
