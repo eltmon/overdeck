@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-7618",
+  "created": "2026-12-31T10:10:46.052Z",
+  "updated": "2026-12-31T10:10:46.052Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "reopen-only-after-merge": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7618",
+      "claimedAt": "2026-12-31T10:10:46.052Z"
+    }
+  }
+}
