@@ -15,7 +15,6 @@ import { useConnectionState } from '../../lib/connectionState'
 import { writePlaces } from '../../lib/listPlaces'
 import { useNeedsYouPush } from '../../lib/needsYouPush'
 import { useDashboardStore } from '../../lib/store'
-import { usePanesStore } from '../../lib/panesStore'
 import { useStartIssueDialogStore } from './HomePane/startIssueDialogStore'
 
 const mocks = vi.hoisted(() => ({
@@ -488,10 +487,11 @@ describe('ProjectHome', () => {
   })
 
   it('shows the Timelapse row for a project key and opens its timelapse tab (PAN-6669)', () => {
-    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api({ deckKey: 'Overdeck' })} />)
+    const openPane = vi.fn()
+    render(<ProjectHome projectName="Overdeck" projectKey="overdeck" features={[]} onSelectFeature={vi.fn()} api={api({ deckKey: 'Overdeck', openPane })} />)
     fireEvent.click(screen.getByRole('button', { name: 'Open timelapse' }))
-    const pane = (usePanesStore.getState().panesByWorkspace.Overdeck ?? []).find((p) => p.paneType === 'timelapse')
-    expect(pane).toMatchObject({ timelapseKind: 'project', timelapseId: 'overdeck', timelapseRootId: 'project:overdeck' })
+    // Through the Stage, which a pane window forwards to the dashboard (PAN-8079).
+    expect(openPane).toHaveBeenCalledExactlyOnceWith({ paneType: 'timelapse', label: 'Timelapse', timelapseKind: 'project', timelapseId: 'overdeck', timelapseRootId: 'project:overdeck' })
   })
 
   it('renders one Explore region for a project key, and none without one (PAN-6898)', () => {

@@ -69,7 +69,7 @@ export interface NeedsYouDispatcher {
   trackedIds(): ReadonlySet<string>;
   /** PAN-5111: true when `key` is pending for `subject` now (any subject for `auq:`/`plan:`). */
   isPending(subject: string, key: string): boolean;
-  /** PAN-5111: true when any tracked entry belongs to a `conv:` subject. */
+  /** PAN-5111: true when any tracked entry belongs to a subject of the 5 s scan: `conv:` or `question:` (PAN-8359). */
   tracksConversations(): boolean;
   dispose(): void;
 }
@@ -90,6 +90,10 @@ interface ScheduledResolution {
 
 function isGloballyUniqueKey(key: string): boolean {
   return key.startsWith('auq:') || key.startsWith('plan:');
+}
+
+function isScanned(subject: string): boolean {
+  return subject.startsWith('conv:') || subject.startsWith('question:');
 }
 
 function errorMessage(error: unknown): string {
@@ -412,8 +416,8 @@ export function createNeedsYouDispatcher(deps: {
     },
 
     tracksConversations() {
-      for (const entry of tracked.values()) if (entry.subject.startsWith('conv:')) return true;
-      for (const pending of scheduled.values()) if (pending.entry.subject.startsWith('conv:')) return true;
+      for (const entry of tracked.values()) if (isScanned(entry.subject)) return true;
+      for (const pending of scheduled.values()) if (isScanned(pending.entry.subject)) return true;
       return false;
     },
 

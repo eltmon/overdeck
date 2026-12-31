@@ -16,8 +16,10 @@ import type { ConversationRows } from '../../../../lib/conversations/conversatio
 import { REWIND_REASONS } from '../../../../lib/conversations/rewind-eligibility.js';
 import { tryLockRewind, unlockRewind } from '../../../../lib/conversations/rewind-lock.js';
 import { rewindConversationTranscript, type RewindTranscriptDeps } from '../../../../lib/conversations/rewind-transcript.js';
+import { insertAgentQuestion, insertCodexQuestion, listLiveAgentQuestions } from '../../../../lib/overdeck/agent-question-records.js';
 import type { LegacyConversation } from '../../../../lib/overdeck/conversations.js';
-import { getRewindOptions, performRewind, type ConversationRewindDeps } from '../../services/conversation-rewind.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
+import { defaultConversationRewindDeps, getRewindOptions, performRewind, type ConversationRewindDeps } from '../../services/conversation-rewind.js';
 
 const NAME = 'conv-rewind-route';
 const ATTACHMENTS = '/home/op/.overdeck/conversation-attachments/conv-rewind-route';
@@ -73,6 +75,7 @@ function deps(overrides: Partial<ConversationRewindDeps> = {}): ConversationRewi
     restoreFiles: async () => { order.push('restoreFiles'); return { safetyRef: 'rw-pre-9-abcdef012345-bbbb' }; },
     rewindTranscript: (target, input) => rewindConversationTranscript(target, input, transcriptDeps()),
     attachmentDir: () => ATTACHMENTS,
+    endQuestions: () => {},
     ...overrides,
   };
 }
@@ -145,6 +148,51 @@ describe('POST /api/conversations/:name/rewind (PAN-5852 FR-3 to FR-7)', () => {
     expect(status).toBe(200);
     expect(json).toEqual({ filesRestored: true, safetyRef: 'rw-pre-9-abcdef012345-bbbb', headMoved: false });
     expect(order).toEqual(['restoreFiles', 'setLocator', 'stop', 'resume']);
+  });
+
+  describe('questions Codex asked (PAN-8359)', () => {
+    let previousOverdeckHome: string | undefined;
+    beforeEach(() => {
+      previousOverdeckHome = process.env.OVERDECK_HOME;
+      process.env.OVERDECK_HOME = join(root, 'overdeck');
+      closeOverdeckDatabase();
+    });
+    afterEach(() => {
+      closeOverdeckDatabase();
+      if (previousOverdeckHome === undefined) delete process.env.OVERDECK_HOME; else process.env.OVERDECK_HOME = previousOverdeckHome;
+    });
+
+    const asker = { askerKind: 'conversation', askerId: NAME, issueId: null, recommended: null } as const;
+    const endQuestions = defaultConversationRewindDeps.endQuestions;
+    const open = () => listLiveAgentQuestions().map((question) => question.id);
+    const askThree = () => {
+      insertCodexQuestion({ ...asker, id: 'q-before', title: 'Before?', options: [], createdAtMs: Date.parse(at(2)) });
+      insertCodexQuestion({ ...asker, id: 'q-after', title: 'After?', options: [], createdAtMs: Date.parse(at(4)) });
+      insertAgentQuestion({ ...asker, id: 'q-pan-ask', title: 'Mine?', context: 'c', choices: [], careful: false, link: null, allowFreeAnswer: true, createdAtMs: Date.parse(at(4)) });
+    };
+
+    it('ends the ones after the message, and keeps earlier ones and those from pan ask', async () => {
+      askThree();
+      expect(body(await performRewind(NAME, { messageId: 'u2', expectedLastRowId: 'a2' }, deps({ endQuestions }))).status).toBe(200);
+      expect(open()).toEqual(['q-before', 'q-pan-ask']);
+    });
+
+    it('keeps them all when the rewind fails', async () => {
+      askThree();
+      expect(body(await performRewind(NAME, { messageId: 'u2', expectedLastRowId: 'a2' }, deps({
+        endQuestions,
+        rewindTranscript: async () => { throw new Error('copy failed'); },
+      }))).status).toBe(500);
+      expect(open()).toHaveLength(3);
+    });
+
+    it('still reports the rewind when they cannot be ended', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(body(await performRewind(NAME, { messageId: 'u2', expectedLastRowId: 'a2' }, deps({
+        endQuestions: () => { throw new Error('database is locked'); },
+      }))).status).toBe(200);
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('answers 409 stale when the conversation changed since the options were read', async () => {
