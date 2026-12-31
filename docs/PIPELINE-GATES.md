@@ -5970,7 +5970,8 @@ trying.", or "Its containers did not come up, …" for another container fault
 (PAN-8174). The raw error is in the row's details. The `handoff.retried` entry
 carries `announced: true`, and later entries of the hand-off keep it, so there is
 one row and one notice. The retries go on. A started work agent or a stand-down
-takes the row out. Guardrail refusals (agent limit, memory) write no such row,
+takes the row out; a stand-down is journaled only once the row is out, so a failed
+delivery is tried again. Guardrail refusals (agent limit, memory) write no such row,
 because they clear by themselves. From the first refusal on, the ticket, the
 epic page and the Flywheel board say "Waits for room in Docker" when the error
 is a full pool (`waitsFor: 'docker-network'` on the derived `workStart`).

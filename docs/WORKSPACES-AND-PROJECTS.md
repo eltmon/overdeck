@@ -2211,11 +2211,11 @@ idle-stop config, so changing the config never strands a stopped container.
 
 **A stack without containers is created again (PAN-8174).** The stop gives the
 network of an older stack back (see [below](#the-networks-of-workspace-stacks-pan-8174)),
-and that takes the containers away. When the project has no container left, the
-restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
+and that takes the containers away. When a container that the reclaim names is
+gone, the restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
 the stack's own networks, then `docker compose up -d` without `--build` and
-without a profile. It connects the proxy again and journals `stack.restored`
-with `recreated: true`. Only the default services start; the `ui` profile comes
+without a profile. It connects the proxy again, starts the named containers that
+`up` left stopped and journals `stack.restored` with `recreated: true`. Only the default services start; the `ui` profile comes
 back through `--ui`, the app URL or the dashboard, as in the table. When the
 creation fails, the reclaim stays open and nothing is journaled, so the next
 user tries again. The restore door never evicts another stack. Until then a
@@ -2232,8 +2232,8 @@ A pin says nothing about the folder: that is
 ### The networks of workspace stacks (PAN-8174)
 
 Docker's own address pool has room for about 31 bridge networks on the whole
-host. A workspace stack does not need that pool. Before every
-`docker compose up` of a new stack, `prepareStackNetworks`
+host. A workspace stack does not need that pool. Before Overdeck runs
+`docker compose up` for a new stack, `prepareStackNetworks`
 (`src/lib/workspace/stack-subnets.ts`) creates the stack's plain networks with a
 /26 subnet (61 usable addresses) and the two labels by which Compose takes a
 network as its own. The subnet comes from these ranges, in this order:
@@ -2248,10 +2248,13 @@ that carries all traffic do not count. On Linux the main route table is read;
 elsewhere only the interfaces. A network that is external, that has settings of
 its own in the compose file or that exists already is left alone. Preparation
 never fails a start: when it cannot create a network, it logs a warning and
-Compose takes one from Docker's pool, as before.
+Compose takes one from Docker's pool, as before. A stack that is started with the
+workspace's own script (`./dev all`) gets no preparation; its network comes from
+the pool until the stack is created again.
 
 **What counts as a pool network.** A bridge network uses Docker's pool when its
-IPv4 subnet lies in one of the pools: the ones the daemon declares, else
+IPv4 subnet lies in one of the pools: the ones in `daemon.json`, or that
+`docker info` reports when the file cannot be read, else
 `172.17.0.0/16` to `172.31.0.0/16` and `192.168.0.0/16`. The bridge-pool patrol,
 `pan doctor`, the refusal record, the release after a stop and the eviction
 below all count only these networks.
