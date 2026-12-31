@@ -316,7 +316,7 @@ describe('the reads and the look', () => {
     await settle();
     expect(reads.splice(0).sort()).toEqual(['/api/registered-projects/news', '/api/registered-projects/news?project=a%2Fb']);
     expect(list.result.current).toEqual({ byKey: new Map([['od', news()]]), nowMs: NOW - 5, answered: true });
-    expect(page.result.current).toEqual({ news: news(), nowMs: NOW - 5 });
+    expect(page.result.current).toEqual({ news: news(), nowMs: NOW - 5, answered: true });
     // Each answer is a look of its own, also when it says the same.
     const first = page.result.current.news;
     await settle(300_000);

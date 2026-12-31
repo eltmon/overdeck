@@ -78,14 +78,14 @@ describe('useHeldLanes', () => {
     const { result, rerender } = mount({ above: { keys: ['facts'], first: ['facts'] } });
     rerender({ above: { keys: ['facts'], first: ['facts'] }, entries: [building('A-1')] });
     expect(shown(result.current)).toEqual([]);
-    expect([...result.current.above]).toEqual(['facts']);
+    expect([...result.current.above.keys()]).toEqual(['facts']);
     act(() => result.current.release());
     expect(shown(result.current)[0]).toBe('building 1: A-1');
   });
 
   it('gives the facts no room when the last visit had none', () => {
     remember({ building: ['A-1'] });
-    expect([...mount({ above: { keys: [], first: ['facts'] } }).result.current.above]).toEqual([]);
+    expect([...mount({ above: { keys: [], first: ['facts'] } }).result.current.above.keys()]).toEqual([]);
   });
 
   it('remembers the true lanes only after everything is read', () => {
@@ -94,5 +94,19 @@ describe('useHeldLanes', () => {
     expect(readPlaces('backlog:demo')).toBeNull();
     rerender({ entries: [building('A-1'), review('A-2')], reading: false, above: { keys: ['facts'] } });
     expect(readPlaces('backlog:demo')!.map(({ group, rows }) => [group, rows.map(({ key }) => key)])).toEqual([['above', ['facts']], ['building', ['A-1']], ['review', ['A-2']]]);
+  });
+
+  it('remembers the height of what stands above the table, for a window of the same width', () => {
+    const above = (width: number) => ({ keys: ['news', 'needs:2'], width });
+    const { result, rerender } = mount({ above: above(1440), entries: [building('A-1')] });
+    const list = document.createElement('div');
+    list.innerHTML = '<div data-place="needs:2"></div>';
+    vi.spyOn(list.firstElementChild!, 'getBoundingClientRect').mockReturnValue({ height: 90 } as DOMRect);
+    result.current.listProps.ref.current = list;
+    act(() => result.current.release());
+    rerender({ above: above(1440), entries: [building('A-1')], reading: false });
+    const next = (width: number) => [...mount({ above: { keys: [], width } }).result.current.above];
+    expect(next(1440)).toEqual([['news', undefined], ['needs:2', 90]]);
+    expect(next(390)).toEqual([]);
   });
 });

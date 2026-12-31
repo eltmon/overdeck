@@ -23,7 +23,7 @@ import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../lib/simple/strings';
 import { useConnectionState } from '../lib/connectionState';
-import { gapsOf, needsYouCount, needsYouGapLine, stillReading, useNeedsYouGaps, usePushedNeedsYouList } from '../lib/needsYouPush';
+import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouReading } from '../lib/needsYouPush';
 import { fetchRegisteredProjects } from '../lib/registeredProjects';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { homeRows } from '../lib/simple/homeRows';
@@ -100,12 +100,10 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const news = useHomeNews((projectsQuery.data ?? []).filter((project) => !chosen || project.key === chosen.key));
   // The store can hold the states of the browser's cache, before any live one.
   const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
-  const pushedList = usePushedNeedsYouList();
+  const needsYouReading = useNeedsYouReading();
   const places = useHomePlaces({
     name: `home:${chosen?.key ?? '*'}`,
-    // The page's own feeds can answer before the server's list, which replaces what they say.
-    reading: !liveSnapshot || stillReading(needsYouGaps) || (pushedList === null && needsYouGaps.firstAnswers === undefined)
-      || !projectsQuery.isFetched || !news.answered || projectsUnread,
+    reading: !liveSnapshot || needsYouReading || !projectsQuery.isFetched || !news.answered || projectsUnread,
     groups: nothing || projectsUnread ? [] : homeGroups(rows, news.rows.map(newsPlace), { gap: needsYouGapLine(gaps) !== null, chosen: chosen !== null }),
     covered: home.covered,
     byIdentifier: home.byIdentifier,

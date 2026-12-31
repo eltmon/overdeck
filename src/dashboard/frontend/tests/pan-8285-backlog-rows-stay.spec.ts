@@ -1,5 +1,5 @@
 /**
- * PAN-8285: the rows of Backlog keep their place while the page reads. Each answer comes last once, on a second and on a
+ * PAN-8285: the rows of Backlog and of Project Home keep their place while the page reads. Each answer comes last once, on a second and on a
  * first visit, and the tops of all rows on the screen are read before and after it. Pictures go to
  * docs/screenshots/pan-8285/.
  *
@@ -9,7 +9,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { expectStill, holdAnswers, topsOf, type HeldPage } from './fixtures/held-page.js';
+import { expectStill, holdAnswers, topsOf, type Answer, type HeldPage } from './fixtures/held-page.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
@@ -78,7 +78,9 @@ test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
-async function open(page: Page, theme: 'light' | 'dark' = 'light'): Promise<HeldPage<Name>> {
+const open = (page: Page, theme: 'light' | 'dark' = 'light'): Promise<HeldPage<Name>> => openWith<never>(page, {} as Record<never, Answer>, theme);
+
+async function openWith<More extends string>(page: Page, more: Record<More, Answer>, theme: 'light' | 'dark'): Promise<HeldPage<Name | More>> {
   await page.clock.setFixedTime(new Date(NOW));
   await page.addInitScript(({ cache, look }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache));
@@ -97,13 +99,14 @@ async function open(page: Page, theme: 'light' | 'dark' = 'light'): Promise<Held
   ];
   for (const [address, json] of fixed) await page.route(address, (route) => route.fulfill({ json }));
   await pollStatusRoutes(page);
-  return holdAnswers<Name>(page, {
+  const answers: Record<Name, Answer> = {
     conversations: { url: /\/api\/conversations(\?|$)/, body: CONVERSATIONS },
     'session trees': { url: /\/api\/session-trees(\?|$)/, body: { trees: [{ projectKey: PROJECT, features: [session('PAN-11', 'active', 1), session('PAN-14', 'ended', 72)] }] } },
     'project list': { url: /\/api\/issues\/resource-allocated(\?|$)/, body: FEATURES },
     sequence: { url: /\/api\/backlog\/sequence(\?|$)/, body: SEQUENCE },
     snapshot: { snapshot: SNAPSHOT },
-  });
+  };
+  return holdAnswers<Name | More>(page, { ...answers, ...more });
 }
 
 const address = () => `${dashboard.baseUrl}/backlog`;
@@ -256,3 +259,106 @@ for (const theme of ['light', 'dark'] as const) {
     await shot('after');
   });
 }
+
+// ─── Project Home ────────────────────────────────────────────────────────────
+
+const decision = (id: string, title: string) => ({
+  key: `decision:@env/${id}`, kind: 'decision', projectKey: PROJECT, title, ask: 'Question waiting', since: ago(1),
+  decision: { id: `@env/${id}`, source: 'conversation', label: title, kinds: ['askUserQuestion'], since: ago(1), blocking: true, remote: true, machineLabel: 'laptop' },
+});
+const needsYou = (...list: object[]) => ({ revision: 1, unanswered: [], ages: {}, feeds: { pendingInput: [], agentRequests: { requests: [] }, questions: { questions: [], endedIds: [] }, fleet: { machines: [], unreachable: [] } }, list });
+const RELEASE = decision('a', 'Release the fix today');
+const LIMIT = decision('b', 'Raise the limit of the test shards');
+const NEWS = { asOf: NOW, projects: [{
+  key: PROJECT, repositories: ['eltmon/overdeck'], quietMain: false, since: { lookedAtMs: NOW - 3 * HOUR, seenToMs: NOW - 3 * HOUR }, seenToMs: NOW,
+  merges: { count: 2, atLeast: false, knownFromMs: null, href: 'https://github.test/merged' }, reviews: { count: 1, href: 'https://github.test/pull/7' }, unread: [],
+}] };
+const openHome = (page: Page) => openWith<'feeds' | 'news'>(page, {
+  feeds: { url: /\/api\/needs-you\/feeds(\?|$)/, body: needsYou(RELEASE) },
+  news: { url: /\/api\/registered-projects\/news(\?|$)/, body: NEWS },
+}, 'light');
+const home = () => `${dashboard.baseUrl}/command-deck/${PROJECT}`;
+const panel = (page: Page) => page.getByTestId('project-home').getByRole('region', { name: 'Needs you' });
+
+async function homeSettled(page: Page, rows = 1): Promise<void> {
+  await settled(page);
+  await expect(panel(page).getByTestId('needs-you-row')).toHaveCount(rows);
+  await expect(page.getByTestId('project-news')).toBeVisible();
+  await expect(changes(page)).toHaveCount(0);
+}
+/** All that is known is drawn. */
+async function homeDrawn(page: Page): Promise<void> {
+  await expect(page.getByTestId('backlog-row').first()).toBeVisible({ timeout: 30_000 });
+  for (const { id } of ALL) await expect(row(page, id)).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+}
+
+for (const last of ['conversations', 'session trees', 'news', 'feeds'] as const) {
+  test(`Project Home: on a second visit no row moves when the ${last} come last`, async ({ page }) => {
+    const held = await openHome(page);
+    await held.load(home(), []);
+    await homeSettled(page);
+    await held.load(home(), [last]);
+    await homeDrawn(page);
+    const before = await tops(page);
+    await held.release(last);
+    await homeSettled(page);
+    expectStill(before, await tops(page), `/command-deck, second visit, ${last} last`);
+  });
+}
+
+test('Project Home: without the project list it draws no row, and then each one at its place', async ({ page }) => {
+  const held = await openHome(page);
+  await held.load(home(), []);
+  await homeSettled(page);
+  const after = await tops(page);
+  await held.load(home(), ['project list']);
+  await expect(page.getByRole('status').filter({ hasText: 'Loading project…' })).toBeVisible();
+  await expect(page.locator(ROWS)).toHaveCount(0);
+  await held.release('project list');
+  await homeSettled(page);
+  expectStill(after, await tops(page), '/command-deck, project list last');
+});
+
+for (const last of ['conversations', 'feeds'] as const) {
+  test(`Project Home: on a first visit no row moves under the mouse when the ${last} come last, and the click hits its issue`, async ({ page }) => {
+    const held = await openHome(page);
+    await held.load(home(), [last]);
+    await homeDrawn(page);
+    await row(page, 'PAN-22').locator('[data-cell="title"] a').hover();
+    const before = await tops(page);
+    await held.release(last);
+    if (process.env.PAN8285_NUMBERS) await homeSettled(page);
+    else await expect(changes(page)).toBeVisible();
+    expectStill(before, await tops(page), `/command-deck, first visit, ${last} last`);
+    if (process.env.PAN8285_NUMBERS) return;
+    if (last === 'conversations') {
+      await expect(row(page, BUILT)).toContainText('Building');
+      await expect(row(page, BUILT).getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
+    }
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect(page.getByTestId('issue-drawer')).toHaveAccessibleName('Issue PAN-22');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('issue-drawer')).toBeHidden();
+    await page.mouse.move(0, 0);
+    await homeSettled(page);
+  });
+}
+
+test('Project Home: a Needs you panel with another number of rows waits for the step', async ({ page }) => {
+  const held = await openHome(page);
+  await held.load(home(), []);
+  await homeSettled(page);
+  held.say('feeds', needsYou(RELEASE, LIMIT));
+  await held.load(home(), ['feeds']);
+  await homeDrawn(page);
+  await row(page, 'PAN-22').hover();
+  const before = await tops(page);
+  await held.release('feeds');
+  await expect(changes(page)).toHaveText('1 change · Show');
+  await expect(panel(page)).toHaveCount(0);
+  expectStill(before, await tops(page), '/command-deck, another panel');
+  await changes(page).click();
+  await homeSettled(page, 2);
+});

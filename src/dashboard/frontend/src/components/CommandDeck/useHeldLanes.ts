@@ -3,7 +3,7 @@
  * stands in the lane where this browser last showed it, with its true words. Every count of a page comes from
  * these groups, so no issue is counted in two of them.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { writePlaces, type GroupPlaces, type KnownGroup } from '../../lib/listPlaces';
 import { useKeptPlaces, useListHold, type ListHold } from '../../lib/useListHold';
 import { groupPipelineEntries, LANE_TITLES, type BucketedFeature, type LaneOptions, type PipelineGroup, type PipelineLaneKey } from './pipeline-helpers';
@@ -22,8 +22,8 @@ export interface HeldLanes extends ListHold {
   ids: ReadonlySet<string>;
   /** The upper-cased ids that belong in a lane and have no place there yet: the backlog may still show them. */
   unplaced: ReadonlySet<string>;
-  /** The keys of `above` that have a place now. */
-  above: ReadonlySet<string>;
+  /** The keys of `above` that have a place now, with the remembered height. */
+  above: ReadonlyMap<string, number | undefined>;
   /** How many issues are not where they belong, for `ListChanges`. `backlog`: the issues that stand below the lanes. */
   changes: (backlog: readonly { issueId: string }[]) => number;
 }
@@ -38,8 +38,11 @@ export interface HeldLanesInput {
   closed: boolean;
   /** The title of an issue that has no entry, by its upper-cased id. */
   titleOf: (id: string) => string | undefined;
-  /** What stands above the table and is known now; `first`: what has its room on a first visit before it is known. */
-  above?: { keys: readonly string[]; first?: readonly string[] };
+  /**
+   * What stands above the table and is known now; `first`: what has its room on a first visit before it is known. The
+   * height of an element with the key as its `data-place` is remembered for this `width` of the window.
+   */
+  above?: { keys: readonly string[]; first?: readonly string[]; width?: number };
 }
 
 const ABOVE = 'above';
@@ -55,13 +58,20 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     ...LANES.map((key) => ({ group: key, keys: lanes.find((lane) => lane.key === key)?.entries.map(idOf) ?? [] })),
   ];
   const first: GroupPlaces[] = above.first?.length ? [{ group: ABOVE, rows: above.first.map((key) => ({ key })) }] : [];
-  const places = useKeptPlaces(name, hold.held, known, closed, { first });
+  const places = useKeptPlaces(name, hold.held, known, closed, { first, width: above.width });
 
-  const memory = JSON.stringify(known.filter(({ keys }) => keys.length > 0).map(({ group, keys }) => ({ group, rows: keys.map((key) => ({ key })) })));
-  const settled = !hold.held && !reading;
+  const list = hold.listProps.ref;
+  const written = useRef('');
   useEffect(() => {
-    if (settled) writePlaces(name, JSON.parse(memory) as GroupPlaces[]);
-  }, [name, settled, memory]);
+    if (hold.held || reading) return;
+    const heightOf = (key: string) => list.current?.querySelector(`[data-place="${CSS.escape(key)}"]`)?.getBoundingClientRect().height;
+    const now = known.filter(({ keys }) => keys.length > 0)
+      .map(({ group, keys }): GroupPlaces => ({ group, rows: keys.map((key) => (group === ABOVE ? { key, height: heightOf(key) } : { key })) }));
+    const memory = JSON.stringify([name, above.width, now]);
+    if (memory === written.current) return;
+    written.current = memory;
+    writePlaces(name, now, above.width);
+  });
 
   // An entry in a lane has the phase of the lane; one that is in no lane keeps its own.
   const entryOf = new Map([...entries, ...lanes.flatMap((lane) => lane.entries)].map((entry) => [idOf(entry), entry] as const));
@@ -75,7 +85,8 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     return [{ key, title: LANE_TITLES[key], rows, entries: rows.flatMap(({ entry }) => entry ?? []), count: drawn === 0 && rows.length > 0 ? '–' : drawn }];
   });
   const ids = new Set(groups.flatMap((group) => group.rows.map(({ id }) => id)));
-  const aboveNow = places ? places.groups.find(({ group }) => group === ABOVE)?.rows.map(({ key }) => key) ?? [] : above.keys;
+  const aboveNow = new Map(places ? places.groups.find(({ group }) => group === ABOVE)?.rows.map(({ key, height }) => [key, height] as const)
+    : above.keys.map((key) => [key, undefined] as const));
 
   const inLanes = new Set(lanes.flatMap((lane) => lane.entries.map(idOf)));
   const unplaced = new Set([...inLanes].filter((id) => !ids.has(id)));
@@ -84,12 +95,12 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     if (!places) return 0;
     if (reading) {
       // The lanes can still change, so only an issue that is drawn nowhere counts: it must not vanish without a word.
-      const drawn = new Set([...ids, ...aboveNow, ...backlog.map(({ issueId }) => issueId.toUpperCase())]);
+      const drawn = new Set([...ids, ...aboveNow.keys(), ...backlog.map(({ issueId }) => issueId.toUpperCase())]);
       return known.flatMap(({ keys }) => keys).filter((key) => !drawn.has(key)).length;
     }
     // Also an issue that has left the lanes stands in a group that is not its own.
     const left = groups.flatMap((group) => group.rows).filter(({ id, entry, title }) => (entry || title) && !inLanes.has(id));
     return places.changes + left.length;
   };
-  return { ...hold, groups, ids, unplaced, above: new Set(aboveNow), changes };
+  return { ...hold, groups, ids, unplaced, above: aboveNow, changes };
 }

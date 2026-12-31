@@ -98,6 +98,14 @@ export function useOrderBooksReading(booksOf: string | null): boolean {
   return useQuery({ queryKey: orderBooksKey(booksOf), queryFn: () => fetchOrderBooks(booksOf), enabled: false }).isPending;
 }
 
+/** Whether the sequence is here with issues in it. It asks nothing itself. */
+export function useSequenceKnown(projectKey: string | null): boolean {
+  const { data } = useQuery<SequenceResponse>({
+    queryKey: projectKey ? ['backlog-sequence', projectKey] : ['backlog-sequence'], queryFn: () => fetchBacklogSequence(projectKey), enabled: false,
+  });
+  return (data?.nodes?.length ?? 0) > 0;
+}
+
 export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input: ProjectBacklogInput): ProjectBacklog {
   const books = useQuery<OrderBookView[]>({
     queryKey: orderBooksKey(input.booksOf),
