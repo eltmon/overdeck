@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8304",
   "created": "2026-12-31T11:52:09.778Z",
-  "updated": "2026-12-31T11:54:06.226Z",
+  "updated": "2026-12-31T12:32:35.915Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T12:12Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T12:12:29.835Z"
+    }
+  ],
   "items": {
     "six-parts": {
       "status": "completed",
@@ -36,9 +42,39 @@
       "doneAt": "2026-12-31T11:54:02.438Z"
     },
     "cut-off-words": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8304",
-      "claimedAt": "2026-12-31T11:54:06.226Z"
+      "claimedAt": "2026-12-31T11:54:06.226Z",
+      "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "cut-off-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "cut-off-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "cut-off-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "cut-off-words.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "cut-off-words.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:32:35.914Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T12:12:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8304\n\nPull request: https://github.com/eltmon/overdeck/pull/8306 (head `c4bf39a3`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163971679530/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52960125207/job/163971679530  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/workflow-downloads.test.ts\u001b[2m > \u001b[22ma checkout without data is stopped and tried again\u001b[2m > \u001b[22mhas its limits in every workflow\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \".github/workflows/ci.yml: job \\\"test-e2e-shard\\\": its own limit of 4 minutes ends it before the checkout step's\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/workflow-downloads.test.ts:\u001b[2m162:75\u001b[22m\u001b[39m\n    \u001b[90m160|\u001b[39m \u001b[34mdescribe\u001b[39m(\u001b[32m'a checkout without data is stopped and tried again'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m161|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has its limits in every workflow'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m162|\u001b[39m     expect(files.flatMap(({ file, doc }) => checkoutOffenses(doc, file…\n    \u001b[90m   |\u001b[39m                                                                           \u001b[31m^\u001b[39m\n    \u001b[90m163|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m164|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1302 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1305)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
