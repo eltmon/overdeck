@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8279",
   "created": "2026-12-31T06:55:57.851Z",
-  "updated": "2026-12-31T06:58:58.939Z",
+  "updated": "2026-12-31T07:00:51.404Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-31T06:58:58.420Z"
     },
     "polyrepo-notes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8279",
-      "claimedAt": "2026-12-31T06:58:58.939Z"
+      "claimedAt": "2026-12-31T06:58:58.939Z",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "polyrepo-notes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:00:51.404Z"
     }
   }
 }
