@@ -16,8 +16,10 @@ import { BotConnectDialog } from '../BotConnectDialog';
 import type { MachineFacts } from '../botModel';
 import { _resetBotsFlowStoreForTests, useBotsFlowStore, type BotDialogKind } from '../botsFlowStore';
 
+const MANAGE_URL = 'https://account.overdeck.ai/account';
+
 function facts(overrides: Partial<MachineFacts> = {}): MachineFacts {
-  return { signedIn: true, canSignIn: true, relayAddon: 'yes', publicMcp: null, relay: null, ...overrides };
+  return { signedIn: true, canSignIn: true, manageUrl: MANAGE_URL, relayAddon: 'yes', publicMcp: null, relay: null, ...overrides };
 }
 
 function account(overrides: Partial<AccountView> = {}): AccountView {
@@ -135,10 +137,14 @@ describe('BotConnectDialog', () => {
     expect(useBotsFlowStore.getState().dialog).toBeNull();
   });
 
-  it('get-address: says that the add-on is not available yet and links nothing to buy (PAN-8155)', () => {
-    open('chatgpt', 'get-address', facts({ relayAddon: 'no' }));
-    expect(screen.getByTestId('bot-connect-get-address')).toHaveTextContent('The overdeck.ai relay add-on gives it one. It is not available yet.');
-    expect(screen.queryByRole('link')).toBeNull();
+  it('get-address: See the add-on links the account page, and is absent without one', () => {
+    const { unmount } = open('chatgpt', 'get-address', facts({ relayAddon: 'no' }));
+    const link = screen.getByRole('link', { name: 'See the add-on' });
+    expect(link).toHaveAttribute('href', `${MANAGE_URL}#plans`);
+    expect(link).toHaveAttribute('target', '_blank');
+    unmount();
+    open('chatgpt', 'get-address', facts({ relayAddon: 'no', manageUrl: null }));
+    expect(screen.queryByRole('link', { name: 'See the add-on' })).toBeNull();
   });
 
   it('names no price in any dialog', () => {

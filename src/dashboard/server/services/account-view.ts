@@ -1,15 +1,18 @@
 /**
  * The Settings → Anywhere Account card's data (PRD PAN-4960 WI-4, FR-2, FR-8, D-8, D-9, D-12).
  *
+ * The plan comes from `/v1/me`; the directory's plan stands in for it offline, and a change of it makes the next view
+ * read `/v1/me` again, because a purchase or a lapse reaches this machine as a new `welcome` (PAN-8156).
+ *
  * Joins three sources: `account.json` (who is signed in, and the account service's base URL),
  * a cached `GET /v1/me` (the plan), and the directory client (the relay allowance, and the plan
  * when overdeck.ai is unreachable). The `/v1/me` cache holds one entry keyed by the device token
  * and lives `ME_CACHE_TTL_MS`, so the card's polling sends at most one request per token per
  * 5 minutes (NFR-4). Unreachable results are not cached, so the next view retries.
  */
-import type { RelayStatusView } from '@overdeck/contracts';
+import { type DirectoryPlan, planAllowsRelay, type RelayStatusView } from '@overdeck/contracts';
 
-import { getMe, type MeResult } from '../../../lib/account/client.js';
+import { type AccountPlan, getMe, type Entitlement, type MeResult, relayIncluded } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { currentDirectoryClient } from './directory-client.js';
@@ -17,8 +20,6 @@ import { networkFetch } from '../../../lib/network/outbound.js';
 
 export const ME_CACHE_TTL_MS = 300_000;
 const ME_TIMEOUT_MS = 5_000;
-
-export type AccountPlan = 'free' | 'tester';
 
 export interface AccountSignInView {
   state: 'idle' | 'pending' | 'succeeded' | 'failed';
@@ -33,6 +34,10 @@ export interface AccountView {
   /** `<baseUrl>/account` when signed in; a browser on this machine also gets `?machine=<environment id>` (PAN-7909). */
   manageUrl: string | null;
   plan: AccountPlan | null;
+  /** Whether the plan includes the relay; null while the plan is unknown (PAN-8156). */
+  relayIncluded: boolean | null;
+  /** When the paid plan ended (ms); null without a lapse. */
+  lapsedAt: number | null;
   tokenRejected: boolean;
   relay: RelayStatusView | null;
   /** The viewer is a root session from a trusted local request (FR-4, D-4). */
@@ -45,7 +50,7 @@ export interface AccountView {
 export interface AccountViewDeps {
   readAccount(): Promise<AccountRecord | null>;
   getMe(baseUrl: string, token: string): Promise<MeResult>;
-  directoryPlan(): AccountPlan | null;
+  directoryPlan(): DirectoryPlan | null;
   directoryRelay(): RelayStatusView | null;
   environmentId(): Promise<string>;
   now(): number;
@@ -53,8 +58,21 @@ export interface AccountViewDeps {
 
 interface MeCacheEntry {
   accessToken: string;
+  directoryPlan: DirectoryPlan | null;
   result: MeResult;
   fetchedAt: number;
+}
+
+const NO_PLAN = { plan: null, relayIncluded: null, lapsedAt: null };
+
+function planOfEntitlement(entitlement: Entitlement | undefined): Pick<AccountView, 'plan' | 'relayIncluded' | 'lapsedAt'> {
+  if (!entitlement) return NO_PLAN;
+  return { plan: entitlement.plan, relayIncluded: relayIncluded(entitlement), lapsedAt: entitlement.lapse?.lapsedAt ?? null };
+}
+
+function planOfDirectory(plan: DirectoryPlan | null): Pick<AccountView, 'plan' | 'relayIncluded' | 'lapsedAt'> {
+  if (plan === null) return NO_PLAN;
+  return { plan: plan === 'anywhere_relay' ? 'anywhere' : plan, relayIncluded: planAllowsRelay(plan), lapsedAt: null };
 }
 
 export class AccountViewService {
@@ -77,25 +95,25 @@ export class AccountViewService {
         signedIn: false,
         githubLogin: null,
         manageUrl: null,
-        plan: null,
+        ...NO_PLAN,
         tokenRejected: false,
         accountError: error instanceof Error ? error.message : String(error),
       };
     }
     if (!account) {
-      return { ...base, signedIn: false, githubLogin: null, manageUrl: null, plan: null, tokenRejected: false, accountError: null };
+      return { ...base, signedIn: false, githubLogin: null, manageUrl: null, ...NO_PLAN, tokenRejected: false, accountError: null };
     }
 
     const me = await this.me(account);
-    let plan: AccountPlan | null = null;
-    if (me.ok) plan = me.me.entitlement?.plan ?? null;
-    else if (me.kind === 'unreachable') plan = this.deps.directoryPlan();
+    let plan: Pick<AccountView, 'plan' | 'relayIncluded' | 'lapsedAt'> = NO_PLAN;
+    if (me.ok) plan = planOfEntitlement(me.me.entitlement);
+    else if (me.kind === 'unreachable') plan = planOfDirectory(this.deps.directoryPlan());
     return {
       ...base,
       signedIn: true,
       githubLogin: account.githubLogin,
       manageUrl: await this.manageUrl(account.baseUrl, input.canSignIn),
-      plan,
+      ...plan,
       tokenRejected: !me.ok && me.kind === 'unauthorized',
       accountError: null,
     };
@@ -122,7 +140,9 @@ export class AccountViewService {
 
   private async me(account: AccountRecord): Promise<MeResult> {
     const cached = this.meCache;
-    if (cached && cached.accessToken === account.accessToken && this.deps.now() - cached.fetchedAt < ME_CACHE_TTL_MS) {
+    const directoryPlan = this.deps.directoryPlan();
+    const samePlan = directoryPlan === null || directoryPlan === cached?.directoryPlan;
+    if (cached && samePlan && cached.accessToken === account.accessToken && this.deps.now() - cached.fetchedAt < ME_CACHE_TTL_MS) {
       return cached.result;
     }
     // The 5 s timeout can abort while the body is still being read, after getMe's own catch.
@@ -130,7 +150,7 @@ export class AccountViewService {
       .getMe(account.baseUrl, account.accessToken)
       .catch((error: unknown): MeResult => ({ ok: false, kind: 'unreachable', detail: error instanceof Error ? error.message : String(error) }));
     if (result.ok || result.kind !== 'unreachable') {
-      this.meCache = { accessToken: account.accessToken, result, fetchedAt: this.deps.now() };
+      this.meCache = { accessToken: account.accessToken, directoryPlan, result, fetchedAt: this.deps.now() };
     }
     return result;
   }

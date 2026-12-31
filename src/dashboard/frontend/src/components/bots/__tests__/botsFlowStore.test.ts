@@ -35,7 +35,7 @@ function relay(state: McpRelayStatus['state'], error: string | null = null): Mcp
 }
 
 function facts(overrides: Partial<MachineFacts> = {}): MachineFacts {
-  return { signedIn: true, canSignIn: true, relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, ...overrides };
+  return { signedIn: true, canSignIn: true, manageUrl: null, relayAddon: 'yes', publicMcp: PUBLIC_OFF, relay: RELAY_OFF, ...overrides };
 }
 
 function ok<T>(body: T): ApiResult<T> {

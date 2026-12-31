@@ -4,9 +4,9 @@
  */
 import { Duplex } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RELAY_CAP_MESSAGE, type DirectoryToMachineFrame, type MachineToDirectoryFrame, type RelayStatus } from '@overdeck/contracts';
+import { RELAY_CAP_MESSAGE, RELAY_PLAN_MESSAGE, type DirectoryToMachineFrame, type MachineToDirectoryFrame, type RelayStatus } from '@overdeck/contracts';
 
-import { type MeteredTransport, RELAY_PLAN_MESSAGE, RELAY_REPORT_INTERVAL_MS, RelayClient, type RelayDirectory } from '../relay-client.js';
+import { type MeteredTransport, RELAY_REPORT_INTERVAL_MS, RelayClient, type RelayDirectory } from '../relay-client.js';
 
 type Handler = (frame: DirectoryToMachineFrame) => void;
 
