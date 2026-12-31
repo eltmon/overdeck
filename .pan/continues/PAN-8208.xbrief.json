@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8208",
   "created": "2026-12-31T21:42:36.930Z",
-  "updated": "2026-12-31T22:11:40.504Z",
+  "updated": "2026-12-31T22:11:41.094Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "explain.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T22:11:40.504Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8208",
+      "claimedAt": "2026-12-31T22:11:41.093Z"
     }
   }
 }
