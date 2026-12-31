@@ -14,6 +14,7 @@ import { statusCommand } from '../../../../src/cli/commands/vault/status.js';
 import { syncCommand } from '../../../../src/cli/commands/vault/sync.js';
 import { writeAccount } from '../../../../src/lib/account/store.js';
 import { decodeChunk, readSessionRecord, refName, type SessionRecord } from '../../../../src/lib/vault/format.js';
+import { joinVault } from '../../../../src/lib/vault/join-core.js';
 import { listOwned, readListCache } from '../../../../src/lib/vault/local-index.js';
 import { openVaultContext } from '../../../../src/lib/vault/open.js';
 import { accountFor } from '../../../helpers/vault/hosted-machine.ts';
@@ -151,6 +152,9 @@ function conversation(id: string, first: string) {
   return { path, session, cwd, say, save: () => cli((io) => saveCommand(path, {}, io)) };
 }
 
+/** The files that a setup or join writes only when it succeeds, as far as they are there. */
+const enabledFiles = (vault: string) => ['key', 'config.json'].filter((name) => existsSync(join(vault, name)));
+
 /** What the vault holds of the conversation that this computer saves from `path`. */
 async function savedText(path: string): Promise<string[]> {
   const opened = await openVaultContext();
@@ -171,7 +175,7 @@ describe('pan vault with overdeck://vault', () => {
     const refused = await setup();
     expect(refused.code).toBe(1);
     expect(refused.stderr).toEqual(['This computer is not signed in to overdeck.ai. Run: pan account login']);
-    expect(existsSync(signedOut.vault) ? readdirSync(signedOut.vault) : []).toEqual([]);
+    expect(enabledFiles(signedOut.vault)).toEqual([]);
 
     const ada = await use('ada');
     const created = await setup();
@@ -190,7 +194,7 @@ describe('pan vault with overdeck://vault', () => {
     const bob = await use('bob');
     const wrong = await joinWith('wrong-horse-battery-staple');
     expect(wrong.code).toBe(1);
-    expect(readdirSync(bob.vault)).toEqual([]);
+    expect(enabledFiles(bob.vault)).toEqual([]);
     expect((await joinWith(passphrase)).stdout).toContain('1 saved conversation(s) listed.');
     expect((await cli((io) => listCommand({}, io))).stdout.join('\n')).toContain(TITLE);
 
@@ -311,6 +315,29 @@ describe('pan vault with overdeck://vault', () => {
     const folder = join(projects, readdirSync(projects)[0]!);
     const resumed = readFileSync(join(folder, readdirSync(folder)[0]!), 'utf8').trim().split('\n');
     expect(resumed.map((line) => JSON.parse(line).message.content)).toEqual(['one', 'two']);
+  });
+
+  it('a join that fails leaves the mirror of another join', { timeout: 60_000 }, async () => {
+    const { use } = await computers('ada', 'bob');
+    await use('ada');
+    const passphrase = passphraseOf(await setup());
+    expect((await conversation('12', TITLE).save()).code).toBe(0);
+
+    await use('bob');
+    const failed = await joinVault({
+      url: BACKEND,
+      secret: async () => {
+        expect((await joinWith(passphrase)).code).toBe(0);
+        return { kind: 'passphrase', value: 'wrong-horse-battery-staple' };
+      },
+    });
+    expect(failed).toMatchObject({ status: 'error', code: 'wrong-passphrase' });
+
+    sent.length = 0;
+    expect((await openVaultContext()).status).toBe('open');
+    expect(sent).toEqual([]);
+    expect((await sync()).code).toBe(0);
+    expect((await readListCache()).map((row) => row.title)).toEqual([TITLE]);
   });
 
   it('a rotation whose pull fails needs no new join', { timeout: 60_000 }, async () => {
