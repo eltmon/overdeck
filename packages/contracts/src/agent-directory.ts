@@ -150,6 +150,8 @@ export const DirectoryEntry = Schema.Struct({
   runtimeId: Schema.optional(Schema.String),
   /** A provider error detected at the transcript's end, conversations only (PAN-4222). */
   providerError: Schema.optional(DirectoryProviderError),
+  /** The managed bot behind this conversation answers outside callers over A2A (PAN-8206). They never read this conversation. */
+  servedOutside: Schema.optional(Schema.Literal(true)),
 })
 export type DirectoryEntry = typeof DirectoryEntry.Type
 
@@ -312,3 +314,63 @@ export const RegistryView = Schema.Struct({
   issues: Schema.Array(RegistryIssue),
 })
 export type RegistryView = typeof RegistryView.Type
+
+/**
+ * From where an agent that is served over A2A can be reached (PAN-8206). `loopback`: programs on this
+ * computer. `private`: also the local network, at the exact address the operator gave. `public`: also
+ * the internet, through Overdeck's own public address.
+ */
+export const ServedReach = Schema.Literals(["loopback", "private", "public"])
+export type ServedReach = typeof ServedReach.Type
+
+/** Somebody outside who may ask one served agent. The credential itself is shown once and never again. */
+export const ServedCaller = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  /** The projects the agent may read for this caller. None unless the operator chose them. */
+  projects: Schema.Array(Schema.String),
+  createdAt: Schema.String,
+  lastUsedAt: Schema.NullOr(Schema.String),
+})
+export type ServedCaller = typeof ServedCaller.Type
+
+/** A managed bot that the operator published. Everybody who reaches its card can read `name`, `description` and `skills`. */
+export const ServedAgent = Schema.Struct({
+  /** Random, and new with every publication, so an address that was copied before stays dead. */
+  id: Schema.String,
+  botId: Schema.String,
+  /** What the bot is called here. The card shows `name`. */
+  botName: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+  /** The published tags that the bot still has. */
+  skills: Schema.Array(Schema.String),
+  reach: ServedReach,
+  endpoint: Schema.String,
+  cardUrl: Schema.String,
+  createdAt: Schema.String,
+  /** Why it answers nobody now; null when it does. */
+  unavailable: Schema.NullOr(Schema.String),
+  callers: Schema.Array(ServedCaller),
+})
+export type ServedAgent = typeof ServedAgent.Type
+
+/** A managed bot of this computer that is not published. */
+export const ServeCandidate = Schema.Struct({
+  botId: Schema.String,
+  name: Schema.String,
+  /** Its curated tags now: what a card can name. */
+  tags: Schema.Array(Schema.String),
+})
+export type ServeCandidate = typeof ServeCandidate.Type
+
+/** `GET /api/agent-directory/serving`, for the operator only. */
+export const ServingView = Schema.Struct({
+  served: Schema.Array(ServedAgent),
+  candidates: Schema.Array(ServeCandidate),
+  /** Projects that each bot may work in, by bot id: what a caller can be given. */
+  projects: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  /** The public addresses of this Overdeck that are switched on. Empty: nothing can be published to the internet. */
+  publicOrigins: Schema.Array(Schema.String),
+})
+export type ServingView = typeof ServingView.Type

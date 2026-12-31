@@ -23,6 +23,9 @@
  *      visitor can send the Funnel header itself. A socket the shared-address
  *      gateway opened (`gateway`, PAN-6240) follows the same rule and also needs
  *      `mcp.public.relay.shared` (`isPublicIngressOpen('gateway')`).
+ *      Funnel and the machine's own relay address, but not the gateway, also pass the two
+ *      addresses of an agent served over A2A (`isServedSurface`, PAN-8206), under the same
+ *      switches. Their route then answers only for an agent published to the internet.
  *  0b. With `OVERDECK_PUBLIC_LINK_ONLY=1` (a linked Fly machine, PAN-4652
  *      FR-5), a request that is neither a secure-channel request nor a
  *      loopback peer without a proxy forwarding header gets 404 on every
@@ -150,6 +153,10 @@ export const CROSS_SITE_ALLOWLIST: ReadonlySet<string> = new Set([
   'POST /api/webhooks/github',
 ]);
 
+/** The card and the endpoint of a served agent, on the raw path (`lib/fleet/serve-publish.ts`). */
+const SERVED_SURFACE = /^(?:GET \/a2a\/[0-9a-f]{32}\/\.well-known\/agent-card\.json|POST \/a2a\/[0-9a-f]{32})$/;
+const isServedSurface = (method: string, url: string): boolean => SERVED_SURFACE.test(`${method} ${url}`);
+
 export const CROSS_SITE_MESSAGE = 'cross-site request refused: open the dashboard from a trusted origin';
 
 /** Rule 1b (PAN-5687 F-1): a browser on another site sent this request (`src/lib/browser-request-guard.ts`). */
@@ -219,12 +226,13 @@ export function remoteGateRejection(
   if (ingress === 'relay' || ingress === 'gateway') {
     // PAN-5492 FR-3: the relay serves Public MCP only, never /hooks/*, and only while all three switches hold.
     // PAN-6240: the gateway also needs the shared switch.
-    return isPublicIngressOpen(ingress) && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    const served = ingress === 'relay' && isServedSurface(request.method, request.url);
+    return isPublicIngressOpen(ingress) && (served || publicMcpSurface(request.method, request.url) !== null) ? null : { status: 404 };
   }
   if (ingress === 'funnel') {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
     // PAN-4927 D-16 (PAN-4947): the public MCP surface, exact raw path, only while the operator has it on.
-    return isPublicIngressOpen('funnel') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    return isPublicIngressOpen('funnel') && (isServedSurface(request.method, request.url) || publicMcpSurface(request.method, request.url) !== null) ? null : { status: 404 };
   }
   if (publicLinkOnly() && channel === null
     && !(isLoopbackPeer(request) && !hasProxyForwardingHeader(request.headers as HeaderMap))) {

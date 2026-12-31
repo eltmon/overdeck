@@ -74,6 +74,7 @@ import { parkedRouteLayer } from './routes/parked.js'
 import { velocityRouteLayer } from './routes/velocity.js'
 import { agentsRouteLayer } from './routes/agents.js'
 import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
+import { agentServingRouteLayer } from './routes/agent-serving.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
 import { selfJobsRouteLayer } from './routes/self-jobs.js'
@@ -546,6 +547,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   velocityRouteLayer,
   agentsRouteLayer,
   agentDirectoryRouteLayer,
+  agentServingRouteLayer, // PAN-8206
   workersRegisterRouteLayer,
   workersRouteLayer,
   selfJobsRouteLayer,
