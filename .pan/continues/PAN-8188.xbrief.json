@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8188",
   "created": "2026-12-31T09:03:12.747Z",
-  "updated": "2026-12-31T09:17:15.500Z",
+  "updated": "2026-12-31T09:17:16.482Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "binding.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T09:17:15.499Z"
+    },
+    "resume": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8188",
+      "claimedAt": "2026-12-31T09:17:16.482Z"
     }
   }
 }
