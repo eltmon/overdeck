@@ -1,0 +1,581 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T00:13:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8238: Windows: an attached picture reaches the agent, and an install of Claude Code that was cut off repairs itself",
+    "updated": "2026-12-31T00:14:25.700Z"
+  },
+  "plan": {
+    "id": "pan-8238",
+    "title": "Windows: an attached picture reaches the agent, and an install of Claude Code that was cut off repairs itself",
+    "status": "running",
+    "uid": "06b17537-76d1-4e03-899c-e850c8506393",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T00:13:44Z",
+    "updated": "2026-12-31T00:14:25.700Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8238",
+        "label": "PAN-8238",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4418",
+        "label": "PAN-4418",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "conversations",
+      "attachments",
+      "setup",
+      "session-vault"
+    ],
+    "narratives": {
+      "Problem": "On Windows an attached picture is refused, a cut-off install of Claude Code counts as installed and cannot be repaired from the page, and `pan vault join` fails with the default settings of Git.",
+      "Proposal": "One function for \"is inside this folder\", one format for attachments in a message, a start with `--version` as the test of an install, and a vault clone without conversion of line ends, each proved with the real programs on Windows CI.",
+      "NonGoals": "- No repair of the other `/` comparisons that WI-2 of the PRD lists as not reached; they stay as they are.\n- No feature flag, environment variable or setting for any of this.\n- No change of the text of a message whose attachment paths have no whitespace.\n- No automatic start of an install and no automatic retry after a failed one; the button stays the only way.\n- No ending of an npm process that outlives the app.\n- No new notice, button or text in the page; the existing install notice is used.\n- No check of the program for a conversation that a script starts and that does not wait for the setup.\n- No .gitattributes in the vault, and no repair of a vault clone that `pan vault setup` made on Windows with an older version.\n- No repair of a later windows-smoke step that fails, also when line ends are the cause; it gets its own ticket.\n- No exec bit on native Windows (windows-smoke step 4e).\n- No use of the Windows computer of the operator; the proof is CI."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The proof of the attachment comes first and is pushed red before the repair",
+        "rationale": "The issue says \"Prove it first, then repair it\"; no Windows computer is available to a work agent, so the CI job is the proof."
+      },
+      {
+        "summary": "Files attached to a message get quotes when their path has whitespace",
+        "rationale": "PRD D-3: the real Claude Code read no picture without quotes, and one of the two required users has a space in the home folder."
+      },
+      {
+        "summary": "Changed files of a turn are repaired too; project lookup for a folder inside a project is only listed",
+        "rationale": "PRD D-4 gives the rule for what a first conversation can reach."
+      },
+      {
+        "summary": "The start check holds for every agent with an install button, not only Claude Code",
+        "rationale": "They share the check, the button and the npm install; an exception would need more code."
+      },
+      {
+        "summary": "A program that does not answer --version in time counts as installed",
+        "rationale": "PRD D-5: a slow first start under Microsoft Defender must not hide a good install."
+      },
+      {
+        "summary": "The windows-smoke failure is repaired here and not in its own ticket",
+        "rationale": "PRD D-6: it is core.autocrlf=true, the default of Git for Windows, so every user of the vault on Windows meets it; #4418 is the existing ticket."
+      },
+      {
+        "summary": "The vault repair is one git option per call and no .gitattributes file, although #4418 suggests both",
+        "rationale": "PRD D-6: the option is enough, and a new file would change vaults that already exist."
+      },
+      {
+        "summary": "Base is origin/feature/pan-8132 until PR #8232 is on main",
+        "rationale": "The issue says so; the files to change exist only there."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue binds three repairs to release 0.104.0 and asks for one proof run over them. Most files get a change of one or two lines, because twelve places that wrote or read attachment lines on their own move to one module; a part of them would leave pictures lost, deleted or shown as text.",
+      "expectedBehaviors": [
+        {
+          "id": "attached-file-readable",
+          "expected": "On Windows, a picture or file attached to a message reaches the agent, and the agent can read it, also with a space and an umlaut in its name or in the user folder.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a name with a space and an umlaut; the agent can open the file"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "attachment-mentions",
+            "criterion": "attachment-mentions.ac2"
+          }
+        },
+        {
+          "id": "changed-files-shown",
+          "expected": "On Windows, a first conversation shows the files that a turn changed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "list them in the plan, and repair those that a first conversation can reach"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "inside-folder",
+            "criterion": "inside-folder.ac3"
+          }
+        },
+        {
+          "id": "broken-install-offered",
+          "expected": "A Claude Code that does not start is offered again with the same button, and the kept message is sent after the install.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a broken one is offered again with the same button, and the kept message stays"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-starts",
+            "criterion": "install-starts.ac4"
+          }
+        },
+        {
+          "id": "vault-join-windows",
+          "expected": "`pan vault join` works on Windows with the default settings of Git for Windows.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Find out why. If it is a fault that a user meets, repair it here"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-line-endings",
+            "criterion": "vault-line-endings.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8238-windows-an-attached-picture-reaches-the-agent-and-an-install-of-claude-code-that-was-cut-off-repairs-itself.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "windows-proof-steps",
+        "title": "A CI step that attaches files to the first message, first red",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:13:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/first-conversation.mjs",
+            "scripts/windows/stand-in-api.mjs",
+            ".github/workflows/windows-conversation.yml",
+            "tests/unit/scripts/stand-in-api.test.ts",
+            "docs/WINDOWS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/stand-in-api.test.ts"
+          ],
+          "expected_outputs": [
+            "stand-in-api.test.ts passes",
+            "a windows-conversation run whose upload step fails for both users"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8238.md: merge the branch of PAN-8132 first, then add the proof step and record the red run before any repair."
+        },
+        "items": [
+          {
+            "id": "windows-proof-steps.ac1",
+            "title": "Given a request body with an image block, when the stand-in API answers it, then `received` returns that block with unchanged base64 data.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-proof-steps.ac2",
+            "title": "Given a user text that starts with attachment lines, when the stand-in API answers, then it returns `mock-reply:` with only the text after those lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-proof-steps.ac3",
+            "title": "Before any repair is pushed, a packed-app run on the branch exits with a failure at the upload of the first message for both users, and docs/WINDOWS.md links that run and names the error text it returns.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-proof-steps.ac4",
+            "title": "When a push on a feature branch changes src/lib/projects/path-containment.ts, src/lib/program-starts.ts, packages/contracts/src/attachment-mentions.ts or conversation-attachments.ts, GitHub creates a windows-conversation run without a pull request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "inside-folder",
+        "title": "One function decides whether a path lies inside a folder, and the upload and changed-files checks use it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:13:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8238",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/path-containment.ts",
+            "src/lib/projects/__tests__/path-containment.test.ts",
+            "src/lib/overdeck/cwd-containment.ts",
+            "src/lib/overdeck/__tests__/cwd-containment.test.ts",
+            "src/lib/overdeck/conversation-create-input.ts",
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/conversation-first-message.ts",
+            "src/dashboard/server/services/conversation-attachments.ts",
+            "src/lib/overdeck/conversation-diffs.ts",
+            "src/lib/overdeck/conversation-change-uncommitted.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/path-containment.test.ts src/lib/overdeck/__tests__/cwd-containment.test.ts src/lib/overdeck/__tests__/conversation-message-upload.test.ts src/lib/overdeck/__tests__/conversation-first-message.test.ts src/lib/overdeck/__tests__/conversation-diffs.test.ts src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "attachment-mentions"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8238.md: extend path-containment.ts, move the named callers to it and hand out attachment paths with `/`."
+        },
+        "items": [
+          {
+            "id": "inside-folder.ac1",
+            "title": "For platform win32 the shared function accepts a path below the folder in another case and with either separator, and rejects another drive, a network share and a sibling folder whose name begins with the folder name.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inside-folder.ac2",
+            "title": "src/lib/projects/path-containment.ts contains the only function that the folder checks at create and resume and the five attachment checks call, `isInsideFolder` no longer exists, and each attachment check rejects the attachment folder itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inside-folder.ac3",
+            "title": "For platform win32 the shared function returns `src/a.ts` for the root `C:/Users/x/p` and the file `C:\\Users\\x\\p\\src\\a.ts`, and conversation-diffs.ts and conversation-change-uncommitted.ts name changed files with that result.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inside-folder.ac4",
+            "title": "In a packed-app run on the branch, the upload of a picture and of a text file whose names hold a space and an umlaut returns a path with `/` for both users.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "inside-folder.ac5",
+            "title": "resolveForContainment returns for a path on a drive that does not exist instead of looping.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "attachment-mentions",
+        "title": "An attachment is written and read in one format that takes Windows drives and spaces",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:13:44Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/attachment-mentions.ts",
+            "packages/contracts/src/__tests__/attachment-mentions.test.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/conversation-outline.ts",
+            "packages/contracts/src/__tests__/conversation-outline.test.ts",
+            "packages/contracts/src/skill-invocation.ts",
+            "packages/contracts/src/__tests__/skill-invocation.test.ts",
+            "src/dashboard/server/services/conversation-attachments.ts",
+            "src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts",
+            "src/lib/overdeck/conversation-first-message.ts",
+            "src/lib/overdeck/__tests__/conversation-first-message.test.ts",
+            "src/lib/overdeck/conversation-attachment-stage.ts",
+            "src/lib/overdeck/sent-message-decompose.ts",
+            "tests/unit/lib/overdeck/sent-message-decompose.test.ts",
+            "src/lib/conversation-search/chunker.ts",
+            "src/lib/conversation-search/__tests__/chunker.test.ts",
+            "src/lib/conversations/transcript-summary.ts",
+            "src/lib/conversations/__tests__/transcript-summary.test.ts",
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/lib/composerContextChips.ts",
+            "src/dashboard/frontend/src/lib/firstMessage.ts",
+            "src/dashboard/frontend/src/lib/noteDelivery.ts",
+            "src/dashboard/frontend/src/lib/composerEchoes.ts",
+            "src/dashboard/frontend/src/lib/__tests__/composerEchoes.test.ts",
+            "scripts/windows/first-conversation.mjs",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/attachment-mentions.test.ts packages/contracts/src/__tests__/conversation-outline.test.ts packages/contracts/src/__tests__/skill-invocation.test.ts src/lib/overdeck/__tests__/conversation-first-message.test.ts tests/unit/lib/overdeck/sent-message-decompose.test.ts src/lib/conversation-search/__tests__/chunker.test.ts src/lib/conversations/__tests__/transcript-summary.test.ts src/dashboard/server/routes/__tests__/conversation-attachments-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/composerEchoes.test.ts src/lib/__tests__/firstMessage.test.ts src/lib/__tests__/composerContextChips.test.ts src/lib/__tests__/noteDelivery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the twelve named test files pass",
+            "typecheck exits 0",
+            "a windows-conversation run in which the attachment steps pass for both users"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3"
+          ],
+          "parallelSafeReason": "It starts only after inside-folder, and vault-line-endings, the only item that can run beside it, shares no file with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8238.md: add attachment-mentions.ts to packages/contracts and let every writer and reader named there use it."
+        },
+        "items": [
+          {
+            "id": "attachment-mentions.ac1",
+            "title": "For a path without whitespace the writer returns `@<path>` exactly as before; for `C:/Users/Jörg Test/b.png` it returns the path in double quotes after `@`; the reader returns the same path for both, and for a drive with `\\`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-mentions.ac2",
+            "title": "In a packed-app run, the real Claude Code sends the exact bytes of the picture and the words of the text file of the first message to the API, for the user runner and for the user Jörg Test.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-mentions.ac3",
+            "title": "In the same run, the picture of the first message returns 200 with image/png from its attachment route before and after the stop of the conversation, and a picture sent with the second message reaches the API too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-mentions.ac4",
+            "title": "For a message that begins with a quoted Windows path, the outline, the search index and the title skip that line, `/review` after it still returns the skill, Edit from here returns the file and the text separately, and a sent bubble matches its transcript row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "attachment-mentions.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md names packages/contracts/src/attachment-mentions.ts and shows when a mention has quotes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-starts",
+        "title": "A coding agent counts as installed when it starts, and the same button repairs a cut-off install",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:13:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/program-starts.ts",
+            "src/lib/__tests__/program-starts.test.ts",
+            "src/lib/coding-agent-install.ts",
+            "src/lib/__tests__/coding-agent-install.test.ts",
+            "src/lib/overdeck/conversation-setup-blocker.ts",
+            "src/lib/overdeck/__tests__/conversation-setup-blocker.test.ts",
+            "scripts/windows/first-conversation.mjs",
+            "docs/WINDOWS.md",
+            "changelog.d/pan-8238.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/program-starts.test.ts src/lib/__tests__/coding-agent-install.test.ts src/lib/overdeck/__tests__/conversation-setup-blocker.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:docs exits 0",
+            "a windows-conversation run that is green for both users"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8238.md: add programStarts, use it before a conversation and after an install, remove the leftover folder of npm, and get the packed-app job green."
+        },
+        "items": [
+          {
+            "id": "install-starts.ac1",
+            "title": "Given a file that cannot be started or that ends `--version` with an error, a conversation waits for coding-agent and keeps its message; given a program that does not answer within the limit, the conversation starts, and the next look asks the program again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-starts.ac2",
+            "title": "Given a leftover `.claude-code-<8 characters>` folder beside the package, the install removes it before npm runs and preserves every other folder there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-starts.ac3",
+            "title": "When npm ends with 0 but the program does not start, the install job returns the state failed with `npm finished, but <file> does not start. Try again.`, and the same install route accepts a new start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-starts.ac4",
+            "title": "In a packed-app run with the real installer, for both users, the script ends npm while `claude.exe --version` fails, starts the app again, the row waits for coding-agent, the same install route ends with succeeded, and the kept first message is answered exactly once; when three cuts come too late, the script exits with that reason instead of passing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-starts.ac5",
+            "title": "docs/WINDOWS.md shows the attachment step and the cut-off step with the link to the green run, says that a program counts as installed when it starts with `--version`, and names isWithin in place of isInsideFolder; changelog.d/pan-8238.md shows one Fixed entry each for attachments, the install and the vault.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vault-line-endings",
+        "title": "pan vault join works with the default line-ending setting of Git for Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:13:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8238",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/store/git.ts",
+            "tests/unit/lib/vault/store/git.test.ts",
+            ".github/workflows/windows-smoke.yml",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/store/git.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "git.test.ts passes",
+            "lint:docs exits 0",
+            "a windows-smoke run on the branch whose steps 3a, 3b and 3c pass in every leg"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8238.md: turn off the conversion of line ends for every git call of the vault clone and let windows-smoke prove it."
+        },
+        "items": [
+          {
+            "id": "vault-line-endings.ac1",
+            "title": "Given a global git config with core.autocrlf=true and an existing vault, initGitVault returns a store, and a ref read from it can be changed with the version that the read returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-line-endings.ac2",
+            "title": "fetch and push of the vault clone still go through throughGitDoor, and a failed git call returns an error text without the added option.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-line-endings.ac3",
+            "title": "When windows-smoke runs on the branch, `pan vault join`, list and resume (steps 3a, 3b and 3c) exit with 0 in the legs windows-pwsh and windows-gitbash.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-line-endings.ac4",
+            "title": "docs/SESSION-VAULT.md names the steps that pass on native Windows with the link to that run and no longer says that join fails with the Git for Windows default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "windows-proof-steps",
+        "to": "inside-folder",
+        "type": "blocks"
+      },
+      {
+        "from": "inside-folder",
+        "to": "attachment-mentions",
+        "type": "blocks"
+      },
+      {
+        "from": "attachment-mentions",
+        "to": "install-starts",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -311,7 +311,7 @@ describe('conversation JSONL chunker', () => {
   it('emits no chunk for a user payload made only of attachment reference lines', async () => {
     const dir = makeTmpDir();
     const filePath = join(dir, 'attachment-only.jsonl');
-    writeFileSync(filePath, line(message('user', '@/tmp/a.png\n@/tmp/b.png  \n', '2026-12-02T00:27:00.000Z')));
+    writeFileSync(filePath, line(message('user', '@/tmp/a.png\n@"C:/Users/Jörg Test/b.png"  \n', '2026-12-02T00:27:00.000Z')));
 
     const chunks = await chunkConversationJsonlFile({ filePath, sessionId: 'sess-attach-only', projectId: 'overdeck' });
 

@@ -1,6 +1,7 @@
 import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 
 import type { ChatMessage, ConversationChanges, WorkLogEntry } from '@overdeck/contracts';
@@ -15,6 +16,7 @@ import {
 import { diffVsDefaultBranch } from '../checkpoint/vs-default-branch.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
 import { findFolderToplevel, gitEnvForFolder } from '../git/folder-git.js';
+import { relativeInside } from '../projects/path-containment.js';
 import { buildOwnPatches, ownFileChanges } from './conversation-diff-own.js';
 import {
   getConversationById,
@@ -123,7 +125,7 @@ export function __resetRepoRootCacheForTests(): void {
 }
 
 async function repoRootForFile(filePath: string, repoRootCache: Map<string, string | null>): Promise<string | null> {
-  const dir = filePath.substring(0, filePath.lastIndexOf('/')) || filePath;
+  const dir = dirname(filePath);
   let repoRoot = repoRootCache.get(dir);
   if (repoRoot !== undefined) return repoRoot;
 
@@ -138,9 +140,7 @@ function sortedFiles(filesByPath: Map<string, TurnDiffFileChange>): TurnDiffFile
 }
 
 function repoRelativePath(filePath: string, repoRoot: string): string {
-  return filePath.startsWith(repoRoot + '/')
-    ? filePath.slice(repoRoot.length + 1)
-    : filePath;
+  return relativeInside(repoRoot, filePath) || filePath;
 }
 
 async function groupFilesByRepo(

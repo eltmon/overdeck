@@ -1,5 +1,11 @@
 /** PAN-8132 D-8: what stops a resume, and everything that does not. */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const resolveHarnessBinary = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock('../../harness-binary.js', async (importOriginal) => ({ ...await importOriginal<object>(), resolveHarnessBinary }));
 
 import { findSetupBlocker, setupRefusal, type SetupBlocker, type SetupBlockerDeps } from '../conversation-resume-setup.js';
 
@@ -56,6 +62,22 @@ describe('findSetupBlocker', () => {
     expect(await find({ program }, 'codex')).toEqual({ blocker: 'coding-agent', agent: 'codex' });
     expect(await find({ program, installs: () => targets(['codex']) }, 'codex')).toBeNull();
     expect(await find({ program }, 'grok')).toBeNull();
+  });
+
+  it('needs a coding agent that starts, when Overdeck can install it (PAN-8238)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'resume-setup-'));
+    try {
+      const agent = join(dir, 'agent');
+      resolveHarnessBinary.mockResolvedValue(agent);
+      const { program: _program, ...computer } = ready();
+      writeFileSync(agent, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      expect(await findSetupBlocker('claude-code', computer)).toEqual({ blocker: 'coding-agent', agent: 'claude' });
+      expect(await findSetupBlocker('grok', computer)).toBeNull();
+      writeFileSync(agent, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
+      expect(await findSetupBlocker('claude-code', computer)).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('waits for the end of an install, because npm puts a placeholder in place first', async () => {

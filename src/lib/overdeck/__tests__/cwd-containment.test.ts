@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cwdRefusal, isAbsoluteCwd, isInsideFolder, type CwdContainmentDeps } from '../cwd-containment.js';
+import { cwdRefusal, isAbsoluteCwd, type CwdContainmentDeps } from '../cwd-containment.js';
 
 let base: string;
 let home: string;
@@ -112,28 +112,6 @@ describe('cwdRefusal outside $HOME (PAN-6888)', () => {
         `Invalid cwd: ${outside} is outside your home directory and every registered project`,
       );
     }
-  });
-});
-
-describe('isInsideFolder (PAN-531)', () => {
-  const HOME = 'C:\\Users\\me';
-
-  it.each([HOME, `${HOME}\\project`, `${HOME}\\..project`, 'c:\\users\\ME\\project', 'C:/Users/me/a b/c'])('accepts %s on Windows', (path) => {
-    expect(isInsideFolder(HOME, path, 'win32')).toBe(true);
-  });
-
-  it.each([
-    'C:\\Users', 'C:\\Users\\me2', 'C:\\Users\\me\\..\\other', 'D:\\Users\\me', '\\\\server\\share', '\\\\server\\share\\Users\\me',
-  ])('refuses %s on Windows', (path) => {
-    expect(isInsideFolder(HOME, path, 'win32')).toBe(false);
-  });
-
-  it.each(['linux', 'darwin'] as const)('compares with / on %s', (platform) => {
-    expect(isInsideFolder('/home/me', '/home/me', platform)).toBe(true);
-    expect(isInsideFolder('/home/me', '/home/me/project', platform)).toBe(true);
-    expect(isInsideFolder('/home/me', '/home/me2', platform)).toBe(false);
-    expect(isInsideFolder('/home/me', '/home/ME/project', platform)).toBe(false);
-    expect(isInsideFolder('/home/me', '/home', platform)).toBe(false);
   });
 });
 

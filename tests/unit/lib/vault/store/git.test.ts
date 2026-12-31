@@ -1,11 +1,17 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GitVaultStore, blobSha, initGitVault } from '../../../../../src/lib/vault/store/git.js';
 import { KEYWRAP_OBJECT_NAME, VAULT_FORMAT_MARKER, VaultOfflineError } from '../../../../../src/lib/vault/store/types.js';
+import { throughGitDoor } from '../../../../../src/lib/network/git-network.js';
 import { runVaultStoreContract } from './contract.js';
+
+vi.mock('../../../../../src/lib/network/git-network.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../../src/lib/network/git-network.js')>();
+  return { ...real, throughGitDoor: vi.fn(real.throughGitDoor) };
+});
 
 const roots: string[] = [];
 
@@ -30,6 +36,7 @@ function bareRepo(): string {
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
@@ -47,6 +54,35 @@ describe('GitVaultStore', () => {
     // A second machine can join the same remote.
     const other = await initGitVault(remote, join(tmp('pan-vault-clone-'), 'git'));
     expect(other.cloneDir).not.toBe(clone);
+  });
+
+  it('joins an existing vault and changes a ref with the line-ending default of Git for Windows (#4418)', async () => {
+    const remote = bareRepo();
+    const name = 'r/' + 'a'.repeat(40);
+    const first = await initGitVault(remote, join(tmp('pan-vault-clone-'), 'git'));
+    expect(await first.casRef(name, null, Buffer.from('one\ntwo\n'))).toBe('ok');
+
+    const config = join(tmp('pan-vault-config-'), 'gitconfig');
+    writeFileSync(config, '[core]\n\tautocrlf = true\n');
+    vi.stubEnv('GIT_CONFIG_GLOBAL', config);
+    const joined = await initGitVault(remote, join(tmp('pan-vault-clone-'), 'git'));
+    const ref = (await joined.readRef(name))!;
+    expect(Buffer.from(ref.value).toString()).toBe('one\ntwo\n');
+    expect(await joined.casRef(name, ref.version, Buffer.from('three\n'))).toBe('ok');
+    expect(git(remote, 'cat-file', '-p', `main:refs/${name}`)).toBe('three\n');
+  });
+
+  it('fetch and push pass the network door as they are, and an error names the command without the added option', async () => {
+    const store = await initGitVault(bareRepo(), join(tmp('pan-vault-clone-'), 'git'));
+    vi.mocked(throughGitDoor).mockClear();
+    await store.casRef('r/' + 'a'.repeat(40), null, Buffer.from('a1'));
+    expect(vi.mocked(throughGitDoor).mock.calls.map(([, args]) => args[0])).toEqual(['fetch', 'push']);
+
+    git(store.cloneDir, 'remote', 'set-url', 'origin', join(tmpdir(), 'pan-vault-does-not-exist', 'nope.git'));
+    const error = await store.refresh().catch((reason: Error) => reason);
+    expect(error).toBeInstanceOf(VaultOfflineError);
+    expect((error as Error).message).toContain('git fetch --quiet origin failed');
+    expect((error as Error).message).not.toContain('autocrlf');
   });
 
   it('ac1: the CAS race across two clones yields exactly one ok', async () => {

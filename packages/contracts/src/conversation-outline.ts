@@ -4,6 +4,7 @@
  * preview is also the join between a delivered text and its transcript text, so
  * it removes every wrapper a harness or Overdeck puts around a message.
  */
+import { LEADING_ATTACHMENT_LINES } from "./attachment-mentions"
 import { splitContextEnvelope } from "./context-envelope"
 
 /** Who put a user message into the transcript. */
@@ -50,7 +51,6 @@ const PASTE_TAGS = /<\/?pasted_content(?: id="[^"]*")?>/g
 // Mirrors transformMessageForHarness in src/lib/overdeck/conversation-attachment-stage.ts.
 const INLINE_ATTACHMENTS = "Use the Read tool to inspect these attached files"
 const INLINE_MESSAGE_MARKER = "\n\nMessage:\n"
-const LEADING_ATTACHMENT_LINES = /^(?:@\/[^\n]*(?:\n\s*|$))+/
 
 function insideKimiTask(text: string): string {
   const start = text.indexOf(KIMI_TASK_START)

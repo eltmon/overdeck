@@ -8,15 +8,14 @@
  *    Node.js, while Overdeck still gets them.
  *    Where it installs nothing by itself (a second home, a workspace container, CI) a wait would
  *    never end, so there this is no blocker.
- * 2. `coding-agent`: the program is missing, and Overdeck has an install button for it here.
+ * 2. `coding-agent`: the program is missing or does not start (PAN-8238), and Overdeck has an install button for it here.
  *
  * A missing sign-in does not stop a resume: Claude Code then says so in the conversation itself.
  */
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { sharedSetupInstaller } from '../../dashboard/server/services/setup-installs.js';
-import { CODING_AGENT_PACKAGES, type InstallableCodingAgent } from '../coding-agent-install.js';
+import { CODING_AGENT_PACKAGES, installedHarnessProgram, type InstallableCodingAgent } from '../coding-agent-install.js';
 import { CODING_AGENT_SETUP } from '../coding-agent-readiness.js';
-import { resolveHarnessBinary } from '../harness-binary.js';
 import { resolveHookNode } from '../hook-node.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { automaticInstallAllowed, type SetupInstallsReport } from '../setup-installer.js';
@@ -48,7 +47,7 @@ const defaultDeps: SetupBlockerDeps = {
   hookNode: () => resolveHookNode(),
   installsByItself: () => automaticInstallAllowed({ session: herdrSessionName(), uid: process.getuid?.(), env: process.env }),
   installs: () => sharedSetupInstaller().report(),
-  program: (harness) => resolveHarnessBinary(harness),
+  program: installedHarnessProgram,
 };
 
 const runsClaudeCode = (harness: RuntimeName): boolean => installableAgent(harness) === 'claude';

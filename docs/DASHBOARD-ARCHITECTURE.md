@@ -485,9 +485,12 @@ because a send navigates (PAN-7160). `POST /api/conversations` takes
 `draftId`, `attachments` and `deliverFirstMessage` (default true):
 `prepareFirstMessage` (`lib/overdeck/conversation-first-message.ts`) validates
 them before any row exists, renames the draft folder into the conversation's
-folder, and composes `@<moved path>` lines plus the text through the message
-route's attachment stage; `startConversationRuntime` still delivers the first
-message raw. The orphan sweep keeps a `draft-<id>` folder until its newest file
+folder, and composes one line for each moved path plus the text through the
+message route's attachment stage; `startConversationRuntime` still delivers the
+first message raw. `packages/contracts/src/attachment-mentions.ts` is the only
+place that writes and reads such a line: `@/home/me/a.png`, and with quotes when
+the path has whitespace, `@"C:/Users/Jörg Test/a.png"`, because Claude Code ends
+a path without quotes at the first space (PAN-8238). The orphan sweep keeps a `draft-<id>` folder until its newest file
 is 24 hours old and re-checks the database before removing any other folder.
 A `/pan` command is not run at create: Home creates without a message, saves
 the command as the conversation's composer draft and writes a pending composer
