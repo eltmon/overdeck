@@ -146,19 +146,25 @@ export function AppChrome({
           <BrandHome onGoHome={onGoHome} />
           <VersionLink onOpenUpdater={onOpenUpdater} />
         </div>
-        <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
+        {/* PAN-8327: a size container decides whether the crumb or the search box gives way. It has no
+            width of its own, so its minimum widths keep both clear of the signs on the right: the search
+            box's icon (42 px) and the gap before it (54 = 42 + 12, 38 = 26 + 12). */}
+        <div className="@container/middle flex min-w-0 flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px]">
+          <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
-        <button
-          type="button"
-          onClick={onPaletteOpen}
-          className="chrome-control bg-chrome-field mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[140px] lg:min-w-[200px] text-sm text-muted-foreground transition-colors hover:bg-accent"
-          title="Search"
-          data-testid="topbar-search"
-        >
-          <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate max-[899px]:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
-          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-lg:hidden">{paletteKeycap()}</kbd>
-        </button>
+          <button
+            type="button"
+            onClick={onPaletteOpen}
+            className="chrome-control bg-chrome-field @container/search mx-auto flex max-w-md flex-1 basis-0 items-center gap-2 rounded-lg border border-border px-3 py-1.5 min-w-0 max-[899px]:px-1 sm:min-w-[26px] min-[900px]:min-w-[42px] text-sm text-muted-foreground transition-colors hover:bg-accent"
+            title="Search"
+            data-testid="topbar-search"
+          >
+            <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {/* The text and the keycap show when the box itself has room for them. */}
+            <span className="hidden truncate min-[900px]:@[60px]/search:block">{PALETTE_SEARCH_PLACEHOLDER}</span>
+            <kbd className="ml-auto hidden shrink-0 rounded border border-border px-1.5 text-[11px] min-[900px]:@[170px]/search:block">{paletteKeycap()}</kbd>
+          </button>
+        </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
           <AgentsMenu />
