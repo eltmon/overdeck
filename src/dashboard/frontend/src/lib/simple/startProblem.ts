@@ -30,6 +30,8 @@ const PROBLEMS: ReadonlyArray<[RegExp, StartProblem]> = [
   // Before the containers: the server's text for a full network pool says both.
   [/fully subnetted/i, { text: 'Docker has no free network for this task.', todo: 'Stop the containers of a task that no agent works on, then start again.' }],
   [/is not healthy|did not become healthy/i, { text: "The task's containers did not come up.", todo: 'Start again in a minute.' }],
+  // PAN-8091: the refusal of `plainFolderBuildRefusal`.
+  [/building needs a git repository/i, { text: 'This project is a folder without Git.', todo: 'Make the folder a Git repository with a first commit, then start again. You can plan the issue now.' }],
   [/creation failed|create workspace/i, { text: 'Overdeck could not prepare the code.', todo: READ_REPORT }],
   [/authentication|re-authenticate/i, { text: 'The coding agent is not signed in.', todo: 'Sign in under Settings, then start again.' }],
   [/overdeck restarted/i, { text: 'Overdeck restarted during the start.', todo: 'Start again.' }],

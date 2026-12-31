@@ -41,6 +41,24 @@ describe('buildPlanningPrompt', () => {
     }
   });
 
+  it('names the project folder and forbids git in a folder without Git (PAN-8091)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'plain-prompt-'));
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    try {
+      saveProjectsConfig({ projects: { app: { name: 'App', path: root, issue_prefix: 'PAN' } } });
+      const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model');
+      expect(prompt).toContain('## Folder without Git');
+      expect(prompt).toContain(`The project's files are in \`${root}\``);
+      expect(prompt).toContain('Run no `git` command and commit nothing.');
+      expect(prompt).toContain('Write `"gitState": null`');
+      mkdirSync(join(root, '.git'));
+      expect(await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model')).not.toContain('Folder without Git');
+    } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   // PAN-5696: tracker text is filtered by author and wrapped in the untrusted-data envelope.
   describe('tracker text (PAN-5696)', () => {
     const comment = (author: string, body: string, authorAssociation?: string) =>

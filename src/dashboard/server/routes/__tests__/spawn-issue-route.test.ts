@@ -428,6 +428,7 @@ describe('the stack check after a rebuild (PAN-7059)', () => {
     resetAgentStartsInFlight();
     const root = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
     mocks.projectPath.value = root;
+    mkdirSync(join(root, '.git')); // A folder without Git is refused (PAN-8091).
     mocks.dockerProject.value = true;
     for (const issue of CONCURRENT) {
       mkdirSync(join(root, 'workspaces', `feature-${issue.toLowerCase()}`, '.devcontainer'), { recursive: true });

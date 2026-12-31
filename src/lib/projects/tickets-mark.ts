@@ -35,7 +35,7 @@ export function writeTicketsMark(workspacePath: string, repository: string): voi
 }
 
 /** A refused adoption makes a folder that holds only its journal. Nobody worked there, so it is no workspace. */
-function holdsWork(workspacePath: string): boolean {
+export function holdsWork(workspacePath: string): boolean {
   return readdirSync(workspacePath).some((name) => name !== '.pan' && name !== '.overdeck')
     || ['.pan/drafts', '.pan/specs', '.overdeck/spec.vbrief.json'].some((plan) => existsSync(join(workspacePath, plan)));
 }
