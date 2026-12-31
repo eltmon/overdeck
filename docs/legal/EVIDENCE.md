@@ -90,7 +90,7 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P62 | code | `services/connect/src/integrations/jira-install.ts` `install`, `NO_NAME`, `NO_ACCOUNT_ID`, `jira_meta`, `services/connect/src/integrations/jira-routes.ts` `jiraWorkspaceId` | `services/connect/src/integrations/jira-install.ts` `uninstall` deletes tokens and site; a counter without personal data stays. |
 | P63 | code | `services/connect/src/integrations/jira-install.ts` `refresh`, `docs/CONNECT-SERVICE.md` `Personal data (PAN-6978)` | Nothing to remove. |
 | P64 | code | `services/connect/src/integrations/token-crypto.ts` `encryptToken`, `services/connect/src/integrations/jira-install.ts` `refusal` | Nothing to remove. |
-| P65 | code | `services/connect/src/integrations/jira-install.ts` `uninstall`, `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAllIntegrations` | Deletes tokens and site. |
+| P65 | code | `services/connect/src/integrations/jira-install.ts` `uninstall`, `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `integrationAlarm`, `uninstallAllIntegrations` | Deletes tokens and site. |
 | P66 | code | `services/connect/src/integrations/account-store.ts` `answer`, `src/dashboard/server/services/jira-comments.ts` `renderStatus`, `renderQuestion`, `renderResult`, `configuration/issue-trackers.mdx` `remote link` | Nothing to remove. |
 | P67 | code | `configuration/issue-trackers.mdx` `Disconnect`, `services/connect/src/integrations/jira-install.ts` `uninstall` | Deletes our copy only. |
 | P68 | code | `configuration/github-app.mdx` `private-key.pem`, `services/account/migrations/0001_init.sql` `users` | Delete the App on GitHub and its folder on your computer. |
@@ -153,10 +153,10 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P124 | code | The rows of those sections. | See there. |
 | P125 | provider | https://developers.cloudflare.com/d1/reference/time-travel/, https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/ (PITR API) | Ends by itself. |
 | P126 | code | `services/account/src/deletion.ts` `requestDeletion`, `runDeletionJob`, `services/connect/src/directory.ts` `deleteAccount`, `services/connect/src/account-view.ts` `ACCOUNT_TABLES` | As the text says. |
-| P127 | code | `services/account/src/deletion.ts` `runDeletionJob`, `services/account/src/maintenance.ts` `runMaintenance`, `services/account/src/deletion.ts` `DELETION_OVERDUE_MS`, `scripts/ci/account-deletion-watch.mjs`, `services/connect/src/integrations/account-store.ts` `uninstallAllIntegrations` | Hourly retry. |
+| P127 | code | `services/account/src/deletion.ts` `runDeletionJob`, `services/account/src/maintenance.ts` `runMaintenance`, `services/account/src/deletion.ts` `DELETION_OVERDUE_MS`, `scripts/ci/account-deletion-watch.mjs`, `services/connect/src/integrations/account-store.ts` `uninstallAllIntegrations`, `services/connect/src/directory.ts` `deleteAccount` | Hourly retry. |
 | P128 | code | `services/account/src/maintenance.ts` `RETENTION.completedDeletionJobsMs`, `services/account/migrations/0001_init.sql` `deletion_jobs`, `services/account/src/mcp-hostnames.ts` `releaseHostnamesForUser`, `services/account/src/factory-teams.ts` `removeAccountFromOrgs`, `services/account/src/forget-accounts.ts` `forgetDeletedAccounts` | As the text says. |
-| P129 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine` | Deletes the connection. |
-| P130 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAllIntegrations`; [#7695](https://github.com/eltmon/overdeck/issues/7695) | The record can stay; the operator deletes it. |
+| P129 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `uninstallAs` | Deletes the connection. |
+| P130 | code | `services/connect/src/integrations/account-store.ts` `forgetIntegrationMachine`, `integrationAlarm`, `INTEGRATION_REMOVAL_RETRY_MS` | The record stays until a retry works; the operator deletes it on request. |
 | P131 | code | `services/connect/src/integrations/install-base.ts` `allowlist`, `services/connect/src/integrations/google-chat-install.ts` `chat_people` | Deletes your id and name from the allowlist; for Google Chat see P156. |
 | P132 | operator | Promise. | Nothing to remove. |
 | P133 | operator | Promise. | Nothing to remove. |
@@ -295,6 +295,5 @@ Every table of the hosted services and the blocks that describe it. A new table 
 
 The code does less here than a reader would expect. The text says what the code does today. When one of these is done, its blocks change.
 
-- [#7695](https://github.com/eltmon/overdeck/issues/7695): a removal that fails can leave the record of a connection, with the encrypted token.
 - [#7696](https://github.com/eltmon/overdeck/issues/7696): some time limits are applied only at the next event. For Slack threads that is only an accepted request from a channel: a direct message or a reply in an expired thread deletes nothing.
 - [#7697](https://github.com/eltmon/overdeck/issues/7697): a Linear connection that must be renewed keeps its names when Overdeck is removed inside Linear.
