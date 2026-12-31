@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8304",
   "created": "2026-12-31T11:52:09.778Z",
-  "updated": "2026-12-31T12:32:35.915Z",
+  "updated": "2026-12-31T12:32:37.136Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -66,6 +66,11 @@
     "cut-off-words.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T12:32:35.914Z"
+    },
+    "times-in-pr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8304",
+      "claimedAt": "2026-12-31T12:32:37.136Z"
     }
   },
   "feedback": [
