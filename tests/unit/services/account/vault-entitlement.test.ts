@@ -25,7 +25,10 @@ describe('vaultEntitlement', () => {
     await seedSubscription(rc.env, { subscriptionId: 's3', userId: 'paid', paidThrough: NOW + DAY });
     await seedUser('lapsed', 4);
     await seedSubscription(rc.env, { subscriptionId: 's4', userId: 'lapsed', status: 'canceled', paidThrough: NOW - DAY });
-    for (const [index, userId] of ['owner', 'granted', 'paid', 'lapsed'].entries()) {
+    // PAN-8156: the operator ended this plan before its paid time ran out.
+    await seedUser('ended', 8);
+    await seedSubscription(rc.env, { subscriptionId: 's8', userId: 'ended', paidThrough: NOW + DAY, endedAt: NOW - DAY });
+    for (const [index, userId] of ['owner', 'granted', 'paid', 'lapsed', 'ended'].entries()) {
       const minted = await mintDevice(rc, userId, 'linux-x64', `11111111-2222-4333-8444-55555555555${index}`);
       if (!minted.ok) throw new Error(minted.error);
       const verified = await verifyDeviceToken(rc, minted.token);
@@ -33,6 +36,7 @@ describe('vaultEntitlement', () => {
       expect(await vaultEntitlement(rc, userId), userId).toEqual({ ok: true, entitlement: verified.entitlement });
     }
     expect(await vaultEntitlement(rc, 'lapsed')).toMatchObject({ entitlement: { plan: 'free', lapse: { lapsedAt: NOW - DAY, deletesAt: NOW + 59 * DAY } } });
+    expect(await vaultEntitlement(rc, 'ended')).toMatchObject({ entitlement: { plan: 'free', lapse: { lapsedAt: NOW - DAY } } });
   });
 
   it('gives none for an account that is deleted, unknown or without access', async () => {

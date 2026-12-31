@@ -127,7 +127,7 @@ describe('inbox store (PAN-2356 WI-8)', () => {
     const t = setup();
     const { secret } = await t.store.create(ENV_A);
     const hash = await sha256Hex(secret);
-    expect(t.intake(hash, 'x', 'free')).toEqual({ status: 403, body: { error: 'the inbox needs the Anywhere plan' } });
+    expect(t.intake(hash, 'x', 'free')).toEqual({ status: 403, body: { error: 'the inbox needs the Anywhere plan: account.overdeck.ai/account#plans' } });
     for (let i = 0; i < MAX_PENDING_PER_INBOX; i++) expect(t.intake(hash).status).toBe(202);
     expect(t.intake(hash)).toEqual({ status: 429, body: { error: 'inbox full' }, retryAfter: 3600 });
   });

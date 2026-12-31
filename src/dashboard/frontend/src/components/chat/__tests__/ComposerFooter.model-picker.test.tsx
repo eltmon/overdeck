@@ -145,6 +145,17 @@ describe('ComposerFooter active conversation model restoration', () => {
     expect(vi.mocked(fetch).mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')).toEqual([]);
   });
 
+  it('keeps and locks the model of a conversation that waits for its start (PAN-8169)', async () => {
+    localStorage.setItem('conv-composer-model', 'kimi-k2.6-flash');
+    render(<ComposerFooter conversation={{ ...conversation, sessionAlive: false, startWait: { state: 'working', line: 'Installing Claude Code', action: null } }} />);
+    await waitFor(() => {
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(expect.stringContaining('/api/settings/harness-policy'), expect.anything());
+    });
+    expect(screen.queryByRole('button', { name: /Kimi K2\.6 Flash/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Claude Sonnet 4\.6/i }));
+    expect(await screen.findByTestId('model-picker-locked-reason')).toBeInTheDocument();
+  });
+
   it('gives an agent session the agent reason (PAN-5295)', async () => {
     render(<ComposerFooter conversation={conversation} agentId="agent-pan-1" />);
 

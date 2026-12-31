@@ -11,7 +11,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { Toggle } from '../Shared/Toggle';
-import { ACCOUNT_QUERY_KEY, loadAccount } from './accountApi';
+import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from './accountApi';
 import {
   ANYWHERE_MCP_RELAY_QUERY_KEY,
   ANYWHERE_PUBLIC_MCP_QUERY_KEY,
@@ -100,6 +100,11 @@ export function PublicMcpRelayPanel() {
                 <p className="text-[13px] leading-relaxed text-foreground">
                   Not included in the free account. Use Public MCP with Tailscale Funnel instead.
                 </p>
+              )}
+              {account?.manageUrl && account.relayIncluded === false && (
+                <a href={plansUrl(account.manageUrl)} target="_blank" rel="noreferrer" className="text-xs text-primary hover:underline">
+                  See the add-on
+                </a>
               )}
             </div>
             <Toggle checked={data.enabled} onChange={(next) => void change(next)} disabled={saving || notInPlan} ariaLabel="Public MCP through overdeck.ai" />

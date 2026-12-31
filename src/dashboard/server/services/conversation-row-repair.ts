@@ -10,6 +10,7 @@
  * - It dates `ended_at` from the transcript's last write, never from `now`, so
  *   the activity feed's 24 h window does not fill with old rows.
  * - It skips rows inside the spawn grace, mid-respawn, with an in-flight fork,
+ *   waiting for their first start (PAN-8169),
  *   and the Flywheel conversation: the Flywheel watchdog reads an `ended_at`
  *   before boot as "stopped before the reboot", so the conversation poll ends
  *   that row with `ended_at = now` instead.
@@ -86,6 +87,7 @@ export async function repairStaleConversationRows(
   for (const row of rows) {
     if (row.tmuxSession === FLYWHEEL_CONVERSATION_SESSION) continue;
     if (row.forkStatus && row.forkStatus !== 'failed') continue;
+    if (row.awaitingStart) continue; // PAN-8169
     if (deps.isRespawnPending(row.tmuxSession)) continue;
     if (now - lastLaunchSignalMs(row, null) < HERDR_SPAWN_GRACE_PERIOD_MS) continue;
     if (view.sessionGone(row.tmuxSession) || await view.harnessGone(row.tmuxSession)) candidates.push(row);

@@ -3,6 +3,7 @@ import { randomHex, s256Challenge, sha256Hex, USER_CODE_ALPHABET, userCode } fro
 import {
   authenticateRequest,
   defaultLabel,
+  deviceStatus,
   isValidEnvironmentId,
   isValidPlatform,
   listDevicesForUser,
@@ -19,9 +20,10 @@ import {
 import { addGrant } from '../../../../services/account/src/grants.ts';
 import { seedSubscription } from './helpers/billing.ts';
 import { dumpAllTables } from './helpers/d1.ts';
-import { dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
+import { call, dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
 
 const MIN = 60_000;
+const DAY = 86_400_000;
 const ENV_A = '11111111-2222-4333-8444-555555555555';
 const ENV_B = '66666666-7777-4888-9999-aaaaaaaaaaaa';
 
@@ -398,6 +400,50 @@ describe('verifyDeviceToken (FR-5, FR-6)', () => {
 
     await db.prepare('UPDATE subscriptions SET revoked_at = ? WHERE subscription_id = ?').bind(deps.now(), 'sub_1').run();
     expect(await verifyDeviceToken(rc, sub.token)).toEqual({ ok: false, error: 'grant_expired' });
+  });
+
+  it('GET /v1/me shows the running plan, not a cancelled one that lasts longer (PAN-8156)', async () => {
+    const { env, deps, rc } = setup();
+    await seedUser(rc, 'u-sub', 400);
+    await seedSubscription(env, { subscriptionId: 'sub_annual', userId: 'u-sub', productKey: 'anywhere_annual', status: 'canceled', paidThrough: deps.now() + 300 * DAY });
+    await seedSubscription(env, { subscriptionId: 'sub_monthly', userId: 'u-sub', productKey: 'anywhere_monthly_relay', paidThrough: deps.now() + 30 * DAY });
+    const sub = await mint(rc, 'u-sub', 'linux-x64', ENV_A);
+    const res = await call('GET', '/v1/me', { env, deps, headers: { Authorization: `Bearer ${sub.token}` } });
+    expect(await res.json()).toMatchObject({ entitlement: { plan: 'anywhere', relay: true } });
+  });
+
+  it('deviceStatus reports the plan verifyDevice reports, through a purchase, a lapse and an ended plan (PAN-8156)', async () => {
+    const { deps, rc, db } = setup();
+    await addGrant(rc, 400, 'user400', {}, 'open-signup');
+    await db.prepare("UPDATE grants SET entitlement = 'free'").run();
+    await seedUser(rc, 'u-sub', 400);
+    const sub = await mint(rc, 'u-sub', 'linux-x64', ENV_A);
+    const plans = async () => {
+      const status = await deviceStatus(rc, sub.deviceId);
+      const verified = await verifyDeviceToken(rc, sub.token);
+      if (!status.active || !verified.ok) throw new Error('the device must stay active');
+      const { plan, relay, maxDevices } = verified.entitlement;
+      expect(status.entitlement).toEqual({ plan, relay, maxDevices });
+      return status.entitlement;
+    };
+    expect(await plans()).toEqual({ plan: 'free', relay: false, maxDevices: 3 });
+    await seedSubscription(rc.env, { subscriptionId: 'sub_1', userId: 'u-sub', productKey: 'anywhere_monthly_relay', paidThrough: deps.now() + 30 * DAY });
+    expect(await plans()).toEqual({ plan: 'anywhere', relay: true, maxDevices: null });
+    await db.prepare('UPDATE subscriptions SET ended_at = ?').bind(deps.now()).run();
+    expect(await plans()).toMatchObject({ plan: 'free' });
+    await db.prepare('UPDATE subscriptions SET ended_at = NULL').run();
+    deps.clock.advance(31 * DAY);
+    expect(await plans()).toMatchObject({ plan: 'free' });
+  });
+
+  it('deviceStatus reports no plan once the grant expired, although the device stays active (PAN-8156)', async () => {
+    const { deps, rc } = setup();
+    await addGrant(rc, 400, 'user400', { expiresAt: deps.now() + MIN }, 'admin-add');
+    await seedUser(rc, 'u-tester', 400);
+    const device = await mint(rc, 'u-tester', 'linux-x64', ENV_A);
+    expect(await deviceStatus(rc, device.deviceId)).toMatchObject({ active: true, entitlement: { plan: 'tester' } });
+    deps.clock.advance(2 * MIN);
+    expect(await deviceStatus(rc, device.deviceId)).toEqual({ active: true, tokenHash: await sha256Hex(device.token) });
   });
 
   it('reflects a changed github_login on the next verify (AC2)', async () => {

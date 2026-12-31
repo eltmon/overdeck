@@ -268,7 +268,7 @@ function AddTriggerDialogBody({ onClose }: { onClose: () => void }) {
           </label>
         )}
         {inboxNeedsPlan && (
-          <p className={formStyles.hint}>Holding events while this machine is offline needs the Anywhere plan, which is not available yet.</p>
+          <p className={formStyles.hint}>Holding events while this machine is offline needs the Anywhere plan. Your overdeck.ai account page shows the plans.</p>
         )}
       </div>
     </DialogFrame>

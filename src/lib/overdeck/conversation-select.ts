@@ -54,6 +54,7 @@ export interface LegacyConversationRow {
   environment_id: string | null;
   released_to: string | null;
   started_by: string | null;
+  awaiting_start: string | null;
 }
 
 /**
@@ -118,6 +119,7 @@ export const LEGACY_CONVERSATION_SELECT = `
     c.environment_id,
     c.released_to,
     c.started_by,
+    c.awaiting_start,
     (
       SELECT cf.locator
       FROM conversation_files cf

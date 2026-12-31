@@ -17,6 +17,7 @@ function row(name: string, overrides: Partial<ConversationLifecycleRow> = {}): C
     endedAtMs: null,
     lastAttachedAtMs: null,
     forkStatus: null,
+    awaitingStart: null,
     clearedToConvId: null,
     isAgentRow,
     ...overrides,
@@ -114,6 +115,17 @@ describe('repairStaleConversationRows', () => {
     const { all, markEnded } = deps([row('agent-pan-2')], {
       agentLaunchMs: async (id) => (id === 'agent-pan-2' ? NOW - 20_000 : null),
     });
+
+    expect(await repairStaleConversationRows(all)).toEqual({ ran: true, ended: 0 });
+    expect(markEnded).not.toHaveBeenCalled();
+  });
+
+  it('keeps a row that waits an hour for its first start (PAN-8169)', async () => {
+    const { all, markEnded } = deps([
+      row('20261201-waiting', { createdAtMs: NOW - 60 * 60_000, awaitingStart: 'waiting' }),
+      row('20261201-attempt', { createdAtMs: NOW - 60 * 60_000, awaitingStart: 'token-1' }),
+      row('20261201-failed', { createdAtMs: NOW - 60 * 60_000, awaitingStart: 'failed' }),
+    ]);
 
     expect(await repairStaleConversationRows(all)).toEqual({ ran: true, ended: 0 });
     expect(markEnded).not.toHaveBeenCalled();

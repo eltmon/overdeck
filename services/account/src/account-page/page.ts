@@ -12,7 +12,7 @@ import { formatDate, formatDateTime } from '../admin/screen.ts';
 import { billingStateFor, loadSubscriptions, type BillingState } from '../billing/access.ts';
 import { parseBillingConfig } from '../billing/catalog.ts';
 import { foundingAvailability } from '../billing/founding.ts';
-import { billingSection, paidPlanLines, planLabel, RELAY_NOT_IN_PLAN_MESSAGE } from '../billing/page-sections.ts';
+import { BILLING_HEADING, billingSection, paidPlanLines, planLabel, RELAY_NOT_IN_PLAN_MESSAGE } from '../billing/page-sections.ts';
 import { defaultLabel, devicePlatforms, listDevicesForUser, systemName, type DeviceRow } from '../devices.ts';
 import { readDirectoryView, type DirectoryMachine, type DirectoryView } from '../directory-view.ts';
 import { entitlementFor, FREE_PLAN_MAX_MACHINES, type Entitlement } from '../entitlement.ts';
@@ -180,7 +180,7 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const billing = billingStateFor(await loadSubscriptions(rc, session.userId), now);
   const entitlement = entitlementFor(grant, billing, isOwner(rc, session.githubId));
   const cfg = parseBillingConfig(rc.env);
-  const founding = cfg !== null && billing.paid === null ? await foundingAvailability(rc, cfg) : null;
+  const founding = cfg !== null && (billing.paid === null || billing.paid.status === 'canceled') ? await foundingAvailability(rc, cfg) : null;
   const view = await readDirectoryView(rc.env, session.userId);
   const devices = await listDevicesForUser(rc, session.userId);
   const platforms = await devicePlatforms(rc, session.userId);
@@ -188,8 +188,8 @@ export async function renderAccountPage(rc: RequestContext, session: UserSession
   const paidText = paidPlansText(rc);
   const billingHtml =
     cfg === null
-      ? `<h2>Billing</h2>\n<p>${escapeHtml(rc.config.signupMode === 'open' ? BILLING_NOT_AVAILABLE_MESSAGE : BILLING_MESSAGE)}</p>`
-      : billingSection({ entitlement, billing, founding, csrf: session.csrfToken, checkoutDone: notice.checkoutDone === true, now });
+      ? `${BILLING_HEADING}\n<p>${escapeHtml(rc.config.signupMode === 'open' ? BILLING_NOT_AVAILABLE_MESSAGE : BILLING_MESSAGE)}</p>`
+      : billingSection({ entitlement, billing, founding, csrf: session.csrfToken, checkoutDone: notice.checkoutDone === true, vault: rc.env.VAULT !== undefined, now });
   const body = [
     identitySection(session),
     error + planSection(entitlement, grant, now, billing, cfg !== null, paidText),

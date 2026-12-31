@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 
 import type { DirectoryMachine, SignalData } from '@overdeck/contracts';
-import { RELAY_CAP_MESSAGE } from '@overdeck/contracts';
+import { RELAY_CAP_MESSAGE, RELAY_PLAN_MESSAGE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,7 +11,6 @@ import {
   connectorSignalingPort,
   createConnectorRtc,
   createRelayMeter,
-  RELAY_PLAN_MESSAGE,
 } from '../../../../../src/lib/mcp/connector/dial.js';
 
 const MACHINE: DirectoryMachine = {

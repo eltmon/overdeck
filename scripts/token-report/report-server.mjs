@@ -38,9 +38,8 @@ export async function serveReport() {
   };
 }
 
-/** Clicks "Explore it live" and waits for the debug controller (the page must be opened with ?debug=1). */
+/** Scrolls the explorer into view and waits for the debug controller (the page must be opened with ?debug=1). */
 export async function openLiveView(page) {
   await page.locator('#live-timelapse').scrollIntoViewIfNeeded();
-  await page.locator('#live-timelapse-load').click();
   await page.waitForFunction(() => Boolean(window.__tl), undefined, { timeout: 120_000, polling: 250 });
 }

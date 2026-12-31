@@ -16,10 +16,12 @@ import {
   FREE_MACHINE_LIMIT_MESSAGE,
   INBOX_BODY_MAX_BYTES,
   INBOX_HOLD_MS,
+  INBOX_PLAN_MESSAGE,
   isConnectPlan,
   NO_DIRECT_PATH_MESSAGE,
   planAllowsInbox,
   planAllowsRelay,
+  PLANS_PAGE,
   PREFS_BOX_MAX_CHARS,
   PREFS_STORE_RATE_PER_MINUTE,
   PUSH_PLAINTEXT_MAX_BYTES,
@@ -27,6 +29,7 @@ import {
   PUSH_SEALED_MAX_CHARS,
   RELAY_CAP_MESSAGE,
   RELAY_MONTHLY_CAP_BYTES,
+  RELAY_PLAN_MESSAGE,
   wirePlanOf,
   type ClientToDirectoryFrame,
   type DirectoryEndpoint,
@@ -37,6 +40,7 @@ import {
   type PrefsHeld,
 } from "../connect"
 import { DirectoryResponse } from "../connect-view"
+import { RELAY_ADDON_REQUIRED_MESSAGE } from "../mcp-relay"
 import type { AdvertisedEndpoint } from "../machines"
 
 const sample = {
@@ -44,6 +48,8 @@ const sample = {
   state: "online",
   url: "https://connect.overdeck.ai",
   plan: "tester",
+  relayAllowed: true,
+  inboxAllowed: true,
   refusal: null,
   machines: [
     {
@@ -75,9 +81,18 @@ const sample = {
 }
 
 describe("connect protocol constants", () => {
+  it("names the plans page once in every refusal that needs a plan (PAN-8156)", () => {
+    expect(PLANS_PAGE).toBe("account.overdeck.ai/account#plans")
+    for (const text of [FREE_MACHINE_LIMIT_MESSAGE, NO_DIRECT_PATH_MESSAGE, RELAY_PLAN_MESSAGE, INBOX_PLAN_MESSAGE, RELAY_ADDON_REQUIRED_MESSAGE]) {
+      expect(text.split(PLANS_PAGE)).toHaveLength(2)
+    }
+  })
+
   it("exports the exact user-facing strings", () => {
-    expect(FREE_MACHINE_LIMIT_MESSAGE).toBe("The free account includes 3 machines")
-    expect(NO_DIRECT_PATH_MESSAGE).toBe("No direct path; install Tailscale or use the relay plan")
+    expect(FREE_MACHINE_LIMIT_MESSAGE).toBe("The free account includes 3 machines. Remove one, or see the plans: account.overdeck.ai/account#plans")
+    expect(NO_DIRECT_PATH_MESSAGE).toBe("No direct path; install Tailscale or use the relay plan: account.overdeck.ai/account#plans")
+    expect(RELAY_PLAN_MESSAGE).toBe("The relay needs the relay plan: account.overdeck.ai/account#plans")
+    expect(INBOX_PLAN_MESSAGE).toBe("the inbox needs the Anywhere plan: account.overdeck.ai/account#plans")
     expect(RELAY_CAP_MESSAGE).toBe("Relay allowance used; install Tailscale or add 50 GB")
     expect(CLIENT_LIMIT_MESSAGE).toBe("This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account")
     expect(CONNECTOR_LIMIT_MESSAGE).toBe("This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account")
@@ -120,6 +135,10 @@ describe("connect protocol constants", () => {
 describe("DirectoryResponse", () => {
   it("accepts a sample response", () => {
     expect(Schema.decodeUnknownSync(DirectoryResponse)(sample)).toEqual(sample)
+  })
+
+  it.each(["free", "tester", "anywhere", "anywhere_relay"])("accepts the plan %s (PAN-8156)", (plan) => {
+    expect(Schema.decodeUnknownSync(DirectoryResponse)({ ...sample, plan }).plan).toBe(plan)
   })
 
   it("rejects an unknown state", () => {
