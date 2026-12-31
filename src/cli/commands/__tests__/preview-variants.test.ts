@@ -4,6 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { Ora } from 'ora';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +18,18 @@ const mocks = vi.hoisted(() => {
     alive: { value: false },
     changes: { spawnAgent: vi.fn(), stopAgent: vi.fn(), wipeAgentStateDirs: vi.fn(), clearAgentPaused: vi.fn(), clearAgentTroubled: vi.fn() },
     synthesize: vi.fn(),
+    /** `pan workspace create`, the one command a start runs to prepare its workspace. */
+    createWorkspace: vi.fn<(command: string) => Promise<{ stdout: string; stderr: string }>>(),
   };
+});
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const run = promisify(actual.exec);
+  const exec = Object.assign((...args: Parameters<typeof actual.exec>) => actual.exec(...args), {
+    [promisify.custom]: (command: string, options: object) =>
+      (command.startsWith('pan workspace create') ? mocks.createWorkspace(command) : run(command, options)),
+  });
+  return { ...actual, exec };
 });
 vi.mock('ora', () => ({ default: () => mocks.spinner }));
 vi.mock('../../../lib/agents.js', async (importOriginal) => ({
@@ -53,7 +65,7 @@ async function preview(options: Record<string, unknown> = {}): Promise<string> {
 /** Nothing on disk moved, and no function that stops, wipes, clears, spawns or drafts was called. */
 function expectUnchanged(before: unknown): void {
   expect(p.everything()).toEqual(before);
-  for (const change of [...Object.values(mocks.changes), mocks.synthesize]) expect(change).not.toHaveBeenCalled();
+  for (const change of [...Object.values(mocks.changes), mocks.synthesize, mocks.createWorkspace]) expect(change).not.toHaveBeenCalled();
   const writes = fetchMock.mock.calls.filter(([, init]) => ((init as RequestInit | undefined)?.method ?? 'GET') !== 'GET');
   expect(writes).toEqual([]);
 }
@@ -173,6 +185,24 @@ describe('pan start --dry-run on the other local routes', () => {
     expect(output).toContain('__exit__:1');
     expect(output).toMatch(/push_policy/);
     expectUnchanged(before);
+  });
+});
+
+describe('pan start without --dry-run (ac2)', () => {
+  it('prepares the workspace that the preview named, once, and spawns once', async () => {
+    p.plan();
+    mocks.createWorkspace.mockImplementation(async () => {
+      git(p.project, 'worktree', 'add', '-q', '-b', 'feature/loc-7', p.workspace, 'main');
+      return { stdout: '', stderr: '' };
+    });
+    mocks.changes.spawnAgent.mockResolvedValue({ id: 'agent-loc-7', role: 'work', model: 'm', workspace: p.workspace, kickoffDelivered: true });
+    expect(await preview()).toContain(`Workspace:  ${p.workspace} (would create)`);
+    expect(mocks.createWorkspace).not.toHaveBeenCalled();
+
+    expect(await preview({ dryRun: false })).not.toContain('__exit__');
+    expect(mocks.createWorkspace.mock.calls).toEqual([['pan workspace create LOC-7 --local']]);
+    expect(mocks.changes.spawnAgent).toHaveBeenCalledTimes(1);
+    expect(mocks.changes.spawnAgent).toHaveBeenCalledWith(expect.objectContaining({ issueId: 'LOC-7', workspace: p.workspace }));
   });
 });
 
