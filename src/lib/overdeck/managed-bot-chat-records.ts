@@ -71,7 +71,16 @@ export interface ManagedBotChatMessageRecord {
   readonly status: ManagedBotChatMessageStatus | null;
   readonly code: string | null;
   readonly createdAtMs: number;
+  /** How often it was given to an agent. */
+  readonly attempt: number;
+  /** When it was last given to the agent. */
+  readonly sentAtMs: number | null;
+  /** The last message in the transcript before that. */
+  readonly baseline: string | null;
 }
+
+/** What a message can still move on from by itself. */
+const OPEN_MESSAGE = "status IN ('waiting', 'sending', 'working')";
 
 export type ManagedBotChatMessageOutcome =
   | { readonly kind: 'stored'; readonly message: ManagedBotChatMessageRecord; readonly replayed: boolean }
@@ -116,6 +125,9 @@ interface MessageRow {
   status: ManagedBotChatMessageStatus | null;
   code: string | null;
   created_at: number;
+  attempt: number;
+  sent_at: number | null;
+  baseline: string | null;
   fingerprint: string | null;
 }
 
@@ -126,8 +138,9 @@ const CREATE_TABLES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_chats_job` ON `managed_bot_chats` (`job_id`) WHERE `job_id` IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_chat_members` (`chat_id` text NOT NULL, `kind` text NOT NULL, `id` text NOT NULL, `label` text NOT NULL, `after_seq` integer NOT NULL, `read_seq` integer NOT NULL, `joined_at` integer NOT NULL, PRIMARY KEY (`chat_id`, `kind`, `id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_chat_members_who` ON `managed_bot_chat_members` (`kind`, `id`)',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_chat_messages` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `id` text NOT NULL UNIQUE, `chat_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `sender` text NOT NULL, `author_kind` text, `author_id` text, `author_label` text, `text` text NOT NULL, `files` text NOT NULL, `status` text, `code` text, `operation_id` text, `fingerprint` text, `created_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_chat_messages` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `id` text NOT NULL UNIQUE, `chat_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `sender` text NOT NULL, `author_kind` text, `author_id` text, `author_label` text, `text` text NOT NULL, `files` text NOT NULL, `status` text, `code` text, `attempt` integer NOT NULL DEFAULT 0, `sent_at` integer, `baseline` text, `operation_id` text, `fingerprint` text, `created_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_chat_messages_chat` ON `managed_bot_chat_messages` (`chat_id`, `seq`)',
+  `CREATE INDEX IF NOT EXISTS \`managed_bot_chat_messages_open\` ON \`managed_bot_chat_messages\` (\`host_id\`, \`chat_id\`) WHERE ${OPEN_MESSAGE}`,
 ].join(';\n');
 
 const tableReady = new WeakSet<SqliteDatabase>();
@@ -158,6 +171,7 @@ const messageFromRow = (row: MessageRow): ManagedBotChatMessageRecord => ({
   seq: row.seq, id: row.id, chatId: row.chat_id, from: row.sender,
   author: row.author_kind === null || row.author_id === null ? null : { kind: row.author_kind, id: row.author_id, label: row.author_label ?? row.author_id },
   text: row.text, files: JSON.parse(row.files) as ManagedBotChatFile[], status: row.status, code: row.code, createdAtMs: row.created_at,
+  attempt: row.attempt, sentAtMs: row.sent_at, baseline: row.baseline,
 });
 
 export function getManagedBotChat(id: string): ManagedBotChatRecord | null {
@@ -308,4 +322,62 @@ export function releaseManagedBotChat(chatId: string): void {
 export function bindManagedBotChat(chatId: string, session: { conversation: string; jobId: string; adopted?: boolean }): void {
   database().prepare('UPDATE managed_bot_chats SET conversation = ?, job_id = ?, adopted_conversation = CASE WHEN ? THEN ? ELSE adopted_conversation END, revision = revision + 1 WHERE id = ?')
     .run(session.conversation, session.jobId, session.adopted ? 1 : 0, session.conversation, chatId);
+}
+
+/** The chats of the bots on this computer in which a message has to move on. */
+export function listManagedBotChatsWithWork(hostId: string): string[] {
+  return database().prepare(`SELECT DISTINCT chat_id AS id FROM managed_bot_chat_messages WHERE host_id = ? AND ${OPEN_MESSAGE}`).all<{ id: string }>(hostId).map(({ id }) => id);
+}
+
+/** The messages that have to move on, oldest first. */
+export function listOpenManagedBotChatMessages(chatId: string): ManagedBotChatMessageRecord[] {
+  return database().prepare(`SELECT * FROM managed_bot_chat_messages WHERE chat_id = ? AND ${OPEN_MESSAGE} ORDER BY seq`).all<MessageRow>(chatId).map(messageFromRow);
+}
+
+/**
+ * Takes a waiting message, right before it goes to `conversation`. False when somebody took or cancelled it, when
+ * another conversation is behind the chat by now, or, without `beside`, when the agent already has a message.
+ */
+export function claimManagedBotChatMessage(id: string, claim: { conversation: string; baseline: string | null; beside?: boolean }, nowMs: number): boolean {
+  return database().prepare(`
+    UPDATE managed_bot_chat_messages AS m SET status = 'sending', code = NULL, attempt = attempt + 1, sent_at = ?, baseline = ?
+    WHERE id = ? AND status = 'waiting'
+      AND EXISTS (SELECT 1 FROM managed_bot_chats WHERE id = m.chat_id AND conversation = ?)
+      AND (? OR NOT EXISTS (SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = m.chat_id AND status IN ('sending', 'working')))
+  `).run(nowMs, claim.baseline, id, claim.conversation, claim.beside ? 1 : 0).changes === 1;
+}
+
+/**
+ * The last message that somebody in the chat may not read. A new agent is told only what comes after it, because
+ * everybody in the chat can ask the agent what it knows.
+ */
+export function managedBotChatSharedAfter(chatId: string): number {
+  return database().prepare('SELECT MAX(after_seq) AS seq FROM managed_bot_chat_members WHERE chat_id = ?').get<{ seq: number | null }>(chatId)?.seq ?? 0;
+}
+
+/** Whether the bot has already said exactly this after the message. */
+export function hasManagedBotChatReply(chatId: string, afterSeq: number, text: string): boolean {
+  return database().prepare("SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = ? AND seq > ? AND sender = 'bot' AND text = ? LIMIT 1").get(chatId, afterSeq, text) !== undefined;
+}
+
+/** Another agent for this chat. A Home takes over what its bot has now. */
+export function setManagedBotChatRuntime(chatId: string, runtime: ManagedBotRuntime): void {
+  database().prepare('UPDATE managed_bot_chats SET harness = ?, model = ?, effort = ?, revision = revision + 1 WHERE id = ?').run(runtime.harness, runtime.model, runtime.effort, chatId);
+}
+
+/** After a `/clear` in the session, its next conversation is the one behind the chat. */
+export function followManagedBotChat(chatId: string, from: string, to: string): void {
+  database().prepare('UPDATE managed_bot_chats SET conversation = ? WHERE id = ? AND conversation = ?').run(to, chatId, from);
+}
+
+/** Renames, closes or opens a chat, when nobody changed it since `revision`. */
+export function changeManagedBotChat(chatId: string, revision: number, change: { readonly title: string } | { readonly closedAtMs: number | null }): boolean {
+  const [column, value] = 'title' in change ? ['title', change.title] : ['closed_at', change.closedAtMs];
+  return database().prepare(`UPDATE managed_bot_chats SET ${column} = ?, revision = revision + 1 WHERE id = ? AND revision = ?`).run(value, chatId, revision).changes === 1;
+}
+
+/** This person has read the chat up to `seq`. It never goes back. */
+export function markManagedBotChatRead(chatId: string, who: Pick<ManagedBotPrincipal, 'kind' | 'id'>, seq: number): void {
+  const db = database();
+  db.prepare('UPDATE managed_bot_chat_members SET read_seq = MAX(read_seq, ?) WHERE chat_id = ? AND kind = ? AND id = ?').run(Math.min(seq, lastSeq(db, chatId)), chatId, who.kind, who.id);
 }

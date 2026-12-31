@@ -606,6 +606,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/chats/:id/invite`
 - `/api/managed-bots/chats/:id/messages`
 - `/api/managed-bots/chats/:id/remove`
+- `/api/managed-bots/chats/:id/state`
 - `/api/managed-bots/effects`
 - `/api/managed-bots/effects/:id/decide`
 - `/api/managed-bots/find`

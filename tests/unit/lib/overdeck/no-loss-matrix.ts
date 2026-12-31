@@ -772,6 +772,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/managed-bots/:id/chats',         kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/chats-binding.open, a caller with a grant, or the operator (PAN-8188)' },
   { surface: 'GET /api/managed-bots/chats/:id',          kind: 'http', disposition: 'READ', door: 'services/managed-bots/chats-binding.read, only who is in the chat, from their first message on (PAN-8188)' },
   { surface: 'POST /api/managed-bots/chats/:id/messages', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/chats-binding.send, stored before it is answered (PAN-8188)' },
+  { surface: 'POST /api/managed-bots/chats/:id/state',   kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/chats-resume.act, the people in the chat (PAN-8188)' },
   { surface: 'POST /api/managed-bots/chats/:id/invite',  kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/chats-binding.invite, the owner of the chat (PAN-8188)' },
   { surface: 'POST /api/managed-bots/chats/:id/remove',  kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/chats-binding.remove, the owner of the chat or the guest (PAN-8188)' },
   { surface: 'POST /api/managed-bots/:id/chats/preview-adoption', kind: 'http', disposition: 'READ', door: 'services/managed-bots/chats-binding.previewAdoption, the operator in person, writes nothing (PAN-8188)' },

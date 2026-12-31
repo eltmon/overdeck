@@ -29,7 +29,9 @@ const { createConversation, getConversationByName, listConversations, markConver
 const { listStartMessages } = await import('../../../../../lib/overdeck/conversation-scheduled-messages.js');
 const { makeManagedBotChatsRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
+const { effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
+const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
 const { managedBotChatFence } = await import('../../../managed-bot-chat-fence.js');
 const { teamMemberFence } = await import('../../../team-member-fence.js');
 
@@ -52,14 +54,19 @@ let operations = 0;
 const op = (): string => `operation-${++operations}`;
 
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: managedBotJobOfSession, messageOrigin: () => null });
-const layer = makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, {
-  ...defaultManagedBotChatsDeps(),
+const stopConversation = async (name: string) => { stopped.push(name); markConversationEnded(name); };
+let folder: string | null;
+const resume = resumeManagedBotChats(admission, effectsManagedBotAuthority(admission), {
+  ...defaultManagedBotResumeDeps(),
   now: () => now,
   selfId: async () => HERE,
-  workingDirectory: async () => TEST_HOME,
+  workingDirectory: async () => folder,
   launchConversation: (name) => { launched.push(name); },
-  stopConversation: async (name) => { stopped.push(name); markConversationEnded(name); },
-}));
+  stopConversation,
+});
+const layer = makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, {
+  ...defaultManagedBotChatsDeps((chatId) => { resume.wake(chatId); void resume.pass(); }), now: () => now, selfId: async () => HERE, stopConversation,
+}), resume);
 
 async function call(credential: DashboardCredential | null, method: string, path: string, body: unknown = {}) {
   auth.credential = credential;
@@ -87,7 +94,7 @@ function reply(chat: string, text: string): void {
   addManagedBotNote(getManagedBotChat(chat)!.jobId!, 'reply', text, now);
 }
 function answerAll(chat: string): void {
-  for (const { id } of managedBotAuthorityDatabase().prepare("SELECT id FROM managed_bot_chat_messages WHERE chat_id = ? AND status = 'working'").all<{ id: string }>(chat)) moveManagedBotChatMessage(id, ['working'], 'answered', null);
+  for (const { id } of managedBotAuthorityDatabase().prepare("SELECT id FROM managed_bot_chat_messages WHERE chat_id = ? AND status = 'sending'").all<{ id: string }>(chat)) moveManagedBotChatMessage(id, ['sending'], 'answered', null);
 }
 function grant(id: string, projects: string[] | null = null): void {
   insertManagedBotGrant({ id: `mbg_${id}`, botId: OPS, principal: { kind: 'member', id: `org/${id}`, label: id }, rights: ['view', 'request', 'reply'], projects }, null, now);
@@ -95,6 +102,7 @@ function grant(id: string, projects: string[] | null = null): void {
 
 beforeEach(() => {
   now = T0;
+  folder = TEST_HOME;
   launched = [];
   stopped = [];
   closeOverdeckDatabase();
@@ -129,7 +137,7 @@ describe('binding.ac1', () => {
     // The bot is asked for work only through its session, and that session is bound to the job of the chat.
     const { conversation, jobId } = getManagedBotChat(chat!)!;
     expect(managedBotJobOfRunner({ kind: 'conversation', id: conversation! })).toBe(jobId);
-    expect(getConversationByName(conversation!)).toMatchObject({ harness: 'claude-code', model: RUNTIME.model, effort: 'high', awaitingStart: 'waiting' });
+    expect(getConversationByName(conversation!)).toMatchObject({ harness: 'claude-code', model: RUNTIME.model, effort: 'high', awaitingStart: 'waiting', bareContext: true, skipClaudeMd: true });
     expect(listStartMessages(conversation!)).toHaveLength(1);
     expect(listConversations({ withoutBots: true })).toEqual([]);
   });
@@ -172,8 +180,8 @@ describe('binding.ac1', () => {
 
   it('says in the chat why the bot did not start', async () => {
     const chat = await home(OWNER);
-    const chats = bindingManagedBotChats(admission, { ...defaultManagedBotChatsDeps(), now: () => now, selfId: async () => HERE, workingDirectory: async () => null });
-    expect((await chats.send(OWNER, chat, { text: 'Hello', operationId: op() })).status).toBe(202);
+    folder = null;
+    expect((await send(OWNER, chat, 'Hello')).status).toBe(202);
     await vi.waitFor(async () => expect((await read(OWNER, chat)).json['messages'][0]).toMatchObject({ status: 'failed', code: 'project-missing' }));
     expect(getManagedBotChat(chat)!.conversation).toBeNull();
   });
@@ -199,7 +207,7 @@ describe('binding.ac2', () => {
     // It ran without the boundary of a bot, so it was stopped, and its next start has one.
     expect(stopped).toEqual(['release-talk']);
     expect(managedBotJobOfSession('conversation', 'release-talk')).toBe(getManagedBotChat(adopted.json['chat'].id)!.jobId);
-    expect(getConversationByName('release-talk')).toMatchObject({ name: before.name, claudeSessionId: before.claudeSessionId, startedBy: 'operator', title: 'Release talk', archivedAt: null });
+    expect(getConversationByName('release-talk')).toMatchObject({ name: before.name, claudeSessionId: before.claudeSessionId, startedBy: 'operator', title: 'Release talk', archivedAt: null, bareContext: true, skipClaudeMd: true });
     expect(listConversations({ withoutBots: true }).map(({ name }) => name)).toEqual(['release-talk']);
     // The chat does not show the earlier turns, and a repeated request changes nothing.
     expect(await texts(OWNER, adopted.json['chat'].id)).toEqual([]);

@@ -28,6 +28,8 @@
  * - `POST /api/managed-bots/:id/chats` (`tell`) `{ kind, title?, project?, thread?, operationId? }`: the caller's Home or a side chat.
  * - `GET /api/managed-bots/chats/:id[?before=<seq>]` (`read:state`): its messages, as far as the caller may read them.
  * - `POST /api/managed-bots/chats/:id/messages` (`tell`) `{ text, operationId }`: 202 when it is stored.
+ * - `POST /api/managed-bots/chats/:id/state` (`tell`) `ManagedBotChatAction` (`services/managed-bots/chats-resume.ts`): cancel, retry, steer or
+ *   interrupt a message; read, rename, close or reopen the chat.
  * - `POST /api/managed-bots/chats/:id/invite` and `/remove` (`tell`) `{ principal }`: who else is in a side chat.
  * - `POST /api/managed-bots/:id/chats/preview-adoption` `{ conversation }` and `/adopt` `{ conversation, kind, token }`: go on with an
  *   existing conversation. The operator in person.
@@ -41,7 +43,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
 import { effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
-import { bindingManagedBotChats, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
+import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
+import { type ManagedBotChatResume, resumeManagedBotChats } from '../services/managed-bots/chats-resume.js';
 import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDirectory } from '../services/managed-bots/identity-directory.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -104,12 +107,13 @@ export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission
   );
 }
 
-export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats) {
+export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pick<ManagedBotChatResume, 'act'>) {
   return Layer.mergeAll(
     HttpRouter.add('GET', '/api/managed-bots/chats', read((credential) => chats.list(credential))),
     HttpRouter.add('POST', '/api/managed-bots/:id/chats', write((credential, id, body) => chats.open(credential, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/chats/:id', read((credential, query, id) => chats.read(credential, id, query))),
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/messages', write((credential, id, body) => chats.send(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/state', write((credential, id, body) => resume.act(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/invite', write((credential, id, body) => chats.invite(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/chats/:id/remove', write((credential, id, body) => chats.remove(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/:id/chats/preview-adoption', write((credential, id, body) => chats.previewAdoption(credential, id, body))),
@@ -118,9 +122,12 @@ export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats) {
 }
 
 const admission = admissionManagedBotAuthority();
+const effects = effectsManagedBotAuthority(admission);
+/** `main.ts` starts it on the one server that may talk to agents. */
+export const managedBotChatResume = resumeManagedBotChats(admission, effects);
 
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
-  makeManagedBotAuthorityRouteLayer(admission, effectsManagedBotAuthority(admission)),
-  makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission)),
+  makeManagedBotAuthorityRouteLayer(admission, effects),
+  makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake)), managedBotChatResume),
 );

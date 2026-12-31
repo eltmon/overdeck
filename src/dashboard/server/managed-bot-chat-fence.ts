@@ -10,14 +10,15 @@
  */
 import { getConversationById, getConversationByName, getConversationByTmuxSession, isManagedBotConversationName } from '../../lib/overdeck/conversations.js';
 import { managedBotChatOfConversation } from '../../lib/overdeck/managed-bot-chat-records.js';
+import { managedBotJobOfSession } from '../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from './person-credential.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
 
-/** Whether `ref` (a name, a `conv-` session or a row number) is the conversation behind a chat, now or before. */
+/** Whether `ref` (a name, a `conv-` session or a row number) is the conversation behind a chat, now or before, or came from one. */
 export function isManagedBotSession(ref: string): boolean {
   if (isManagedBotConversationName(ref.replace(/^conv-/, ''))) return true;
   const conversation = /^\d+$/.test(ref) ? getConversationById(Number(ref)) : getConversationByName(ref) ?? getConversationByTmuxSession(ref);
-  return conversation !== null && (isManagedBotConversationName(conversation.name) || managedBotChatOfConversation(conversation.name) !== null);
+  return conversation !== null && (isManagedBotConversationName(conversation.name) || managedBotChatOfConversation(conversation.name) !== null || managedBotJobOfSession('conversation', conversation.name) !== null);
 }
 
 /** The operator, also from the CLI and from their other computer. */

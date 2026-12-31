@@ -20,7 +20,7 @@ export const MANAGED_BOT_CHAT_MAX_WAITING = 20
  * - `sending`: on its way to the agent.
  * - `working`: the agent has it. `answered`: the answer is in the chat.
  * - `failed`: it surely did not arrive, or the agent ended without an answer.
- * - `unknown`: Overdeck stopped while it was on its way. It is not sent again until that is clear.
+ * - `unknown`: nobody can tell whether it arrived. Only a person sends it again.
  */
 export type ManagedBotChatMessageStatus = "waiting" | "sending" | "working" | "answered" | "failed" | "unknown" | "cancelled"
 
@@ -45,8 +45,24 @@ export interface ManagedBotChatMessage {
   readonly status: ManagedBotChatMessageStatus | null
   /** Why it waits or failed, as a fixed code. */
   readonly code: string | null
+  /** How often it was given to an agent. Sending it again names this number, so a repeated click counts once. */
+  readonly attempt: number
   readonly at: string
 }
+
+/**
+ * What a person can do in a chat.
+ * - `cancel`: a message that waits, or that nobody can tell about, is not sent. `retry`: it is sent again.
+ * - `steer`: a message that waits goes to the agent now, into the turn it works on.
+ * - `interrupt`: the turn that works on this message ends. The next message goes on with the same agent.
+ * - `seen`, `rename`, `close`, `reopen`: the chat itself. The last three name the revision they were made for.
+ */
+export type ManagedBotChatAction =
+  | { readonly action: "cancel" | "steer" | "interrupt"; readonly message: string }
+  | { readonly action: "retry"; readonly message: string; readonly attempt: number }
+  | { readonly action: "seen"; readonly seq: number }
+  | { readonly action: "rename"; readonly title: string; readonly revision: number }
+  | { readonly action: "close" | "reopen"; readonly revision: number }
 
 export interface ManagedBotChatView {
   readonly id: string

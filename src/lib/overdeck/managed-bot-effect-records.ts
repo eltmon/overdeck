@@ -80,6 +80,11 @@ export function listManagedBotNotes(jobId: string): ManagedBotJobNote[] {
     .map(({ kind, text, at }) => ({ kind, text, at: new Date(at).toISOString() }));
 }
 
+/** How many more steps the job can ask for. */
+export function managedBotEffectsLeft(jobId: string): number {
+  return MANAGED_BOT_MAX_EFFECTS - (managedBotAuthorityDatabase().prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(jobId)?.n ?? 0);
+}
+
 /** Writes into the thread of the job, and into the chat the job belongs to (PAN-8188). */
 export function addManagedBotNote(jobId: string, kind: ManagedBotJobNote['kind'], text: string, nowMs: number): void {
   const db = managedBotAuthorityDatabase();

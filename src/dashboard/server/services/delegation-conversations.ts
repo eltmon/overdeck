@@ -134,6 +134,8 @@ export interface BotConversation {
   readonly cwd: string;
   readonly projectKey: string | null;
   readonly runtime: ManagedBotRuntime;
+  /** The skills of the bot. */
+  readonly skills: readonly string[];
   readonly title: string;
   readonly text: string;
 }
@@ -153,11 +155,16 @@ export async function defaultBotWorkingDirectory(botId: string, projectKey: stri
 /**
  * Stores a bot's conversation with its first message. It writes in the transaction of the caller, who binds
  * the job to the name in the same one, so no session can start without its boundary. `wakeKeptStart` launches it.
+ *
+ * It gets nothing that Overdeck or the operator's own Claude Code adds to a conversation (`bareContext`,
+ * `skipClaudeMd`): the operator's instructions, memory and running work are not for whoever talks to the bot. The
+ * instructions of the project stay (`writeProjectInstructions`). Resume, `/clear`, a fork and a handoff keep both.
  */
-export function defaultStoreBotConversation({ name, cwd, projectKey, runtime, title, text }: BotConversation): void {
+export function defaultStoreBotConversation({ name, cwd, projectKey, runtime, skills, title, text }: BotConversation): void {
   createKeptConversation({
     name, tmuxSession: `conv-${name}`, cwd, projectKey, claudeSessionId: randomUUID(), title, titleSource: 'manual',
     harness: runtime.harness, model: runtime.model, effort: runtime.effort, refuseExistingName: true, startOrigin: { startedBy: 'unknown' },
+    bareContext: true, skipClaudeMd: true, skillOverrides: Object.fromEntries(skills.map((skill) => [skill, true])),
   }, text);
 }
 

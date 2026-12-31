@@ -491,6 +491,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/managed-bots/chats/:id/invite",
   "/api/managed-bots/chats/:id/messages",
   "/api/managed-bots/chats/:id/remove",
+  "/api/managed-bots/chats/:id/state",
   "/api/managed-bots/effects",
   "/api/managed-bots/effects/:id/decide",
   "/api/managed-bots/find",

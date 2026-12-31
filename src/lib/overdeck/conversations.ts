@@ -1003,6 +1003,16 @@ export function setClearedToConvId(name: string, convId: number): void {
   overdeckDb().prepare(`UPDATE conversations SET cleared_to_conv_id = ? WHERE name = ?`).run(targetUuid, name);
 }
 
+/** The name of the conversation that went on as this one after a `/clear`, or null. */
+export function conversationClearedInto(name: string): string | null {
+  return overdeckDb().prepare('SELECT name FROM conversations WHERE cleared_to_conv_id = (SELECT id FROM conversations WHERE name = ?) LIMIT 1').get<{ name: string }>(name)?.name ?? null;
+}
+
+/** PAN-8188: from its next start on, this conversation gets no context of the operator, and neither does what is forked from it. */
+export function withholdOperatorContext(name: string): void {
+  overdeckDb().prepare('UPDATE conversations SET bare_context = 1, skip_claude_md = 1 WHERE name = ?').run(name);
+}
+
 export function hasOtherActiveConversationOnTmuxSession(_tmuxSession: string, _excludeName: string): boolean {
   return false;
 }

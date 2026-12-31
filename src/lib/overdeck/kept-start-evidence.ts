@@ -6,6 +6,8 @@
  *   absent     there is no user row at all, so the text can be sent again
  *   unknown    only other user rows, or the transcript cannot be read; only a person decides then
  *
+ * A later message carries a mark of its own (`readMarkedEvidence`, PAN-8188), so other user rows do not matter there.
+ *
  * `absent` is final only after the session was stopped: Pi writes its file with the first answer, and
  * every agent can still be working on the paste.
  */
@@ -68,15 +70,28 @@ async function allMessages(file: string): Promise<ChatMessage[]> {
   return all;
 }
 
-export async function readKeptStartEvidence(conv: LegacyConversation, sent: readonly string[]): Promise<KeptStartEvidence> {
+/** Every message of the conversation; empty without a transcript, null when its rows cannot be read. */
+async function readAll(conv: LegacyConversation): Promise<readonly ChatMessage[] | null> {
   try {
     const file = await resolveSessionFile(conv);
-    if (!file || !existsSync(file)) return 'absent';
+    if (!file || !existsSync(file)) return [];
     // Another agent's file that only the Claude Code parser would take shows no rows, which proves nothing.
-    if (!READ_AS_CLAUDE[getHarnessBehavior(conv.harness).transcriptKind] && isClaudeSessionFile(file)) return 'unknown';
-    return evidenceInMessages(await allMessages(file), sent);
+    if (!READ_AS_CLAUDE[getHarnessBehavior(conv.harness).transcriptKind] && isClaudeSessionFile(file)) return null;
+    return await allMessages(file);
   } catch (error) {
     console.warn(`[kept-start] ${conv.name}: transcript not read: ${error instanceof Error ? error.message : String(error)}`);
-    return 'unknown';
+    return null;
   }
+}
+
+export async function readKeptStartEvidence(conv: LegacyConversation, sent: readonly string[]): Promise<KeptStartEvidence> {
+  const messages = await readAll(conv);
+  return messages === null ? 'unknown' : evidenceInMessages(messages, sent);
+}
+
+/** Whether a user row holds `mark`, a text that only this delivery has. */
+export async function readMarkedEvidence(conv: LegacyConversation, mark: string): Promise<KeptStartEvidence> {
+  const messages = await readAll(conv);
+  if (messages === null) return 'unknown';
+  return messages.some(({ role, text }) => role === 'user' && text.includes(mark)) ? 'delivered' : 'absent';
 }
