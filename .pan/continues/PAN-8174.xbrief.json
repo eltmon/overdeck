@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8174",
   "created": "2026-12-31T02:07:27.845Z",
-  "updated": "2026-12-31T02:23:55.160Z",
+  "updated": "2026-12-31T02:23:56.219Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "stop-and-return.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "waiting-start-seen": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:23:56.219Z"
     }
   }
 }
