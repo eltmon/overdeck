@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4420",
   "created": "2026-12-31T22:36:21.283Z",
-  "updated": "2026-12-31T22:38:30.522Z",
+  "updated": "2026-12-31T22:38:32.038Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "open-when-ready.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T22:38:30.522Z"
+    },
+    "smoke-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4420",
+      "claimedAt": "2026-12-31T22:38:32.038Z"
     }
   }
 }
