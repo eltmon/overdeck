@@ -66,6 +66,8 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/managed-bots/memory/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/memory/:id/change', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/:id/context', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/abilities', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/suggestions/:id/decide', action: 'principal' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";

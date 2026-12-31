@@ -262,3 +262,11 @@ describe('storage.ac2', () => {
     expect(await add(OWNER, { kind: 'private', text: 'x' })).toMatchObject({ status: 409, code: 'bot-unavailable' });
   });
 });
+
+it('takes new instructions after the old ones were deleted, and keeps their history', async () => {
+  const { note } = await add(OWNER, { kind: 'instructions', text: 'Be brief' });
+  expect((await change(OWNER, note.id, { action: 'delete', revision: 1 })).status).toBe(200);
+  expect(await add(OWNER, { kind: 'instructions', text: 'Be kind' })).toMatchObject({ status: 201, note: { id: note.id, text: 'Be kind', revision: 3 } });
+  expect(await textsOf(OWNER)).toEqual(['Be kind']);
+  expect((await history(OWNER, note.id)).revisions).toHaveLength(3);
+});

@@ -10,6 +10,8 @@
  * - The history of a note is read by who may change it. It can hold what somebody took out on purpose.
  * - A session of a bot gets nothing here, whoever it works for. It is told its context at its start (`managed-bot-context.ts`).
  *
+ * A bot can suggest a note (`memory-abilities.ts`). It is memory only after the person who may write that note accepts it here.
+ *
  * A note the caller may not read gets the same answer as one that does not exist. Text that looks like a credential is
  * refused, and no answer, log or history repeats it. `memory-records` stores before anything is answered here.
  */
@@ -28,9 +30,11 @@ import {
   type ManagedBotNoteKind,
   type ManagedBotProfile,
   type ManagedBotSharedFact,
+  type ManagedBotSuggestion,
 } from '@overdeck/contracts';
 
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
+import { closeManagedBotSuggestion, getManagedBotSuggestion, listManagedBotSuggestions } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { managedBotContext } from '../../../../lib/overdeck/managed-bot-context.js';
 import {
   changeManagedBotMemory,
@@ -59,6 +63,8 @@ export interface ManagedBotMemoryStorage {
   history(credential: DashboardCredential | null, noteId: string): Promise<ManagedBotAnswer>;
   /** Edits, deletes or undoes, when the note still has the revision the caller looked at (`ManagedBotNoteChange`). */
   change(credential: DashboardCredential | null, noteId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** The yes or no of the person a suggestion of the bot is for. A yes saves the text they send, or the one of the bot. */
+  decide(credential: DashboardCredential | null, suggestionId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** What the bot is told in a chat with the caller alone, or in one with others. */
   preview(credential: DashboardCredential | null, botId: string, query: URLSearchParams): Promise<ManagedBotAnswer>;
 }
@@ -71,6 +77,7 @@ export interface ManagedBotMemoryDeps {
 const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
 
 const UNKNOWN_BOT = answer(404, 'unknown-bot', 'There is no such bot.');
+const UNKNOWN_SUGGESTION = answer(404, 'unknown-suggestion', 'There is no such suggestion. Somebody may have decided it already.');
 const UNKNOWN_NOTE = answer(404, 'unknown-note', 'There is no such note.');
 
 type Caller = ManagedBotCaller & { readonly bot: ManagedBotProfile };
@@ -79,7 +86,7 @@ type Caller = ManagedBotCaller & { readonly bot: ManagedBotProfile };
 type Scope = Pick<ManagedBotMemoryRecord, 'kind' | 'projectKey' | 'reader'>;
 
 /** The text as it is stored, or the refusal. */
-function textFrom(value: unknown, kind: ManagedBotNoteKind): { text: string } | { refused: ManagedBotAnswer } {
+export function managedBotNoteText(value: unknown, kind: ManagedBotNoteKind): { text: string } | { refused: ManagedBotAnswer } {
   const max = kind === 'instructions' ? MANAGED_BOT_INSTRUCTIONS_MAX_BYTES : MANAGED_BOT_NOTE_MAX_BYTES;
   const text = typeof value === 'string' ? value.replace(/\r\n?/g, '\n').trim() : '';
   if (text === '' || Buffer.byteLength(text) > max || text.includes('\0')) return { refused: refusals.badRequest(`text must be 1 to ${max} bytes`) };
@@ -154,7 +161,10 @@ export function storageManagedBotMemory(
       // A deleted note is there for who can bring it back.
       const views = await Promise.all(readable.filter((note) => note.file !== null || mayWrite(caller, note)).map((note) => view(caller, note)));
       const projects = caller.bot.projects.filter((key) => mayUseManagedBotProject(caller, caller.bot, key, deps.now()));
+      const suggestions = listManagedBotSuggestions(botId).filter((suggestion) => mayWrite(caller, suggestion))
+        .map(({ id, kind, projectKey, text, createdAtMs }): ManagedBotSuggestion => ({ id, botId, kind, projectKey, text, createdAt: new Date(createdAtMs).toISOString() }));
       const body: ManagedBotMemory = {
+        suggestions,
         notes: views.filter((note): note is ManagedBotNote => 'text' in note),
         deleted: views.filter((note): note is ManagedBotDeletedNote => 'deletedAt' in note),
         projects,
@@ -176,7 +186,7 @@ export function storageManagedBotMemory(
       if (!mayWrite(caller, scope)) return kind === 'private' && caller.own === null ? refusals.notAllowed : refusals.operatorInPerson;
       if (scope.projectKey !== null && !caller.bot.projects.includes(scope.projectKey)) return refusals.blocked('project-not-allowed');
       if (caller.bot.status === 'archived') return refusals.blocked('bot-unavailable');
-      const checked = textFrom(input['text'], kind);
+      const checked = managedBotNoteText(input['text'], kind);
       if ('refused' in checked) return checked.refused;
       const operation = operationFrom(input, ['add', caller.principal.kind, caller.principal.id, kind, project, checked.text]);
       if (!operation) return BAD_OPERATION;
@@ -206,7 +216,7 @@ export function storageManagedBotMemory(
       if (!Number.isSafeInteger(revision)) return refusals.badRequest('revision must be the revision of the note you looked at');
       let change: ManagedBotMemoryChange;
       if (action === 'edit') {
-        const checked = textFrom(input['text'], note.kind);
+        const checked = managedBotNoteText(input['text'], note.kind);
         if ('refused' in checked) return checked.refused;
         change = { action, text: checked.text };
       } else if (action === 'undo') {
@@ -217,6 +227,32 @@ export function storageManagedBotMemory(
       const operation = operationFrom(input, [noteId, caller.principal.kind, caller.principal.id, revision, change]);
       if (!operation) return BAD_OPERATION;
       return saved(caller, await changeManagedBotMemory({ id: noteId, botId: note.botId, hostId: caller.bot.hostId }, revision as number, change, authorOf(caller, note), operation, deps.now()), 200);
+    },
+
+    async decide(credential, suggestionId, body) {
+      const suggestion = getManagedBotSuggestion(suggestionId);
+      const caller = suggestion && await callerAt(credential, suggestion.botId);
+      if (!caller || !mayWrite(caller, suggestion)) return UNKNOWN_SUGGESTION;
+      const input = objectWith(body, ['decision', 'text', 'revision']);
+      const { decision, text = suggestion.text, revision } = input ?? {};
+      if (decision !== 'accept' && decision !== 'reject') return refusals.badRequest('a decision has these fields: decision (accept or reject), text, revision');
+      if (decision === 'reject') return closeManagedBotSuggestion(suggestionId, 'rejected') ? { status: 200, body: { status: 'rejected' } } : UNKNOWN_SUGGESTION;
+
+      const { botId, kind, projectKey, reader } = suggestion;
+      if (projectKey !== null && !caller.bot.projects.includes(projectKey)) return refusals.blocked('project-not-allowed');
+      if (caller.bot.status === 'archived') return refusals.blocked('bot-unavailable');
+      const checked = managedBotNoteText(text, kind);
+      if ('refused' in checked) return checked.refused;
+      const by = { ...authorOf(caller, suggestion), source: 'suggestion' };
+      const operation = { id: `suggestion-${suggestionId}`, fingerprint: createHash('sha256').update(checked.text).digest('hex') };
+      const { hostId } = caller.bot;
+      const standing = kind === 'instructions' ? listManagedBotMemory(botId).find((note) => note.kind === 'instructions' && note.file !== null) : undefined;
+      if (standing && !Number.isSafeInteger(revision)) return refusals.badRequest('revision must be the revision of the instructions you looked at');
+      const outcome = standing
+        ? await changeManagedBotMemory({ id: standing.id, botId, hostId }, revision as number, { action: 'edit', text: checked.text }, by, operation, deps.now())
+        : await insertManagedBotMemory({ botId, kind, projectKey, reader, hostId, hostIsLocal: hostId === await deps.selfId(), text: checked.text }, by, operation, deps.now());
+      if (outcome.kind === 'saved') closeManagedBotSuggestion(suggestionId, 'accepted');
+      return saved(caller, outcome, 200);
     },
 
     async preview(credential, botId, query) {

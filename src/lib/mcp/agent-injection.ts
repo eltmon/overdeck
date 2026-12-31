@@ -30,7 +30,7 @@ import { overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
 import { resolveProjectMcpServers, type ProjectMcpServer } from '../projects/project-mcp.js';
 import { atlassianNeedsInteractiveAuth } from '../skill-packs/atlassian.js';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
-import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MCP_SERVER_NAME } from './overdeck-mcp-args.js';
+import { CLAUDE_OVERDECK_MCP_CONFIG_FILE, OVERDECK_MANAGED_BOT, OVERDECK_MCP_SERVER_NAME } from './overdeck-mcp-args.js';
 import { resolveSemgrepMcpServer, SEMGREP_MCP_SERVER_NAME, type SemgrepMcpServer } from '../semgrep/in-session.js';
 import { checkIsolatedLaunch, finishIsolatedLaunch } from '../agent-isolation/launch.js';
 import type { LaunchIsolation } from '../agent-isolation/launcher-lines.js';
@@ -41,7 +41,7 @@ import type { GuardedRoot } from '../launcher-git-guard-members.js';
 export { harnessGetsOverdeckMcp, overdeckMcpEnabledFor } from './overdeck-mcp-gate.js';
 
 /** The stdio server entry: `pan mcp serve` with only paths and the loopback URL in env (C-6, C-7). */
-export function overdeckStdioServer(tokenFile: string): { type: 'stdio'; command: string; args: string[]; env: Record<string, string> } {
+export function overdeckStdioServer(tokenFile: string, isManagedBot = false): { type: 'stdio'; command: string; args: string[]; env: Record<string, string> } {
   const { command, args } = panCliInvocation(['mcp', 'serve']);
   return {
     type: 'stdio',
@@ -51,6 +51,7 @@ export function overdeckStdioServer(tokenFile: string): { type: 'stdio'; command
       OVERDECK_MCP_TOKEN_FILE: tokenFile,
       OVERDECK_HOME: getOverdeckHome(),
       OVERDECK_DASHBOARD_URL: getDashboardLoopbackApiUrl(),
+      ...(isManagedBot ? { [OVERDECK_MANAGED_BOT]: '1' } : {}),
     },
   };
 }
@@ -219,7 +220,7 @@ async function prepareManagedBotMcp(owner: OverdeckMcpLaunchOwner): Promise<{ ov
   const minted = await mintOverdeckTokenFile(owner);
   const dir = minted?.dir ?? launchDir(owner);
   if (dir === undefined) throw new Error('a conversation launch needs its state dir');
-  return { overdeckMcpConfig: await writeLaunchMcpConfig(dir, minted ? { [OVERDECK_MCP_SERVER_NAME]: overdeckStdioServer(minted.tokenFile) } : {}), mcpStrict: true };
+  return { overdeckMcpConfig: await writeLaunchMcpConfig(dir, minted ? { [OVERDECK_MCP_SERVER_NAME]: overdeckStdioServer(minted.tokenFile, true) } : {}), mcpStrict: true };
 }
 
 /** FR-8: a harness that provisions no MCP logs one warning naming the project and pack servers it cannot use. */

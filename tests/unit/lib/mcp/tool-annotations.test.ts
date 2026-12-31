@@ -106,6 +106,10 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
+  list_bot_abilities: { method: 'GET', path: '/api/managed-bots/abilities' },
+  read_bot_skill: { method: 'GET', path: '/api/managed-bots/abilities/skill' },
+  use_connected_tool: { method: 'POST', path: '/api/managed-bots/effects' },
+  suggest_bot_note: { method: 'POST', path: '/api/managed-bots/suggestions' },
 };
 
 describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
@@ -120,6 +124,8 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
       send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
+      // PAN-8189: for the session of a managed bot.
+      list_bot_abilities: 'managed-bot', read_bot_skill: 'managed-bot', use_connected_tool: 'managed-bot', suggest_bot_note: 'managed-bot',
     });
   });
 
@@ -279,15 +285,21 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
+  // PAN-8189: tools of a managed bot.
+  list_bot_abilities: 'List what I can use',
+  read_bot_skill: 'Read one of my skills',
+  use_connected_tool: 'Use a connected tool',
+  suggest_bot_note: 'Suggest a note',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
   async function listAll() {
-    // An agent and a bot context at once, so every audience is listed.
+    // An agent and a bot context at once, and a managed bot, which lists only its own. So every audience is listed.
     const client = await connectClient(fakeApi({}), ALL_SCOPES, true, undefined, false, true);
-    return (await client.listTools()).tools;
+    const managed = await connectClient(fakeApi({}), ALL_SCOPES, true, undefined, true, false, true);
+    return [...(await client.listTools()).tools, ...(await managed.listTools()).tools];
   }
 
   it('list_conversations is read-only and send_message may modify data', async () => {
@@ -393,10 +405,10 @@ describe('tools/list titles and hints (PAN-6237)', () => {
 describe('openWorldHint (PAN-6244)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
-  it('openWorld is true exactly on the tools whose name starts with browser_', () => {
+  it('openWorld is true exactly on the tools whose name starts with browser_ and on use_connected_tool', () => {
     expect(ALL_TOOLS.some((t) => t.name === 'browser_extensions')).toBe(true);
     for (const tool of ALL_TOOLS) {
-      expect(tool.openWorld, tool.name).toBe(tool.name.startsWith('browser_') ? true : undefined);
+      expect(tool.openWorld, tool.name).toBe(tool.name.startsWith('browser_') || tool.name === 'use_connected_tool' ? true : undefined);
     }
   });
 

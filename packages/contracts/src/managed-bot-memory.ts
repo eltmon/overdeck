@@ -7,6 +7,8 @@
  * - `private`: a note of one person. Nobody else reads it here, and the bot is told it only in a chat with that person alone.
  * - `project`: a fact the operator shared with everybody who may ask the bot about that project.
  */
+import type { ManagedBotSuggestion } from "./managed-bot-abilities"
+
 export const MANAGED_BOT_NOTE_KINDS = ["instructions", "private", "project"] as const
 export type ManagedBotNoteKind = (typeof MANAGED_BOT_NOTE_KINDS)[number]
 
@@ -48,7 +50,7 @@ export interface ManagedBotNoteRevision {
   readonly revision: number
   readonly action: ManagedBotNoteAction
   readonly author: string
-  /** The door it came through: `dashboard`, `team`, … */
+  /** The door it came through: `dashboard`, `team`, …; `suggestion` for a text of the bot that a person accepted. */
   readonly source: string
   /** The revision an undo brought back. */
   readonly fromRevision: number | null
@@ -60,6 +62,8 @@ export interface ManagedBotNoteRevision {
 /** `GET /api/managed-bots/:id/memory`: what the caller may read. */
 export interface ManagedBotMemory {
   readonly notes: readonly ManagedBotNote[]
+  /** What the bot asked to be remembered, for the caller to decide. */
+  readonly suggestions: readonly ManagedBotSuggestion[]
   readonly deleted: readonly ManagedBotDeletedNote[]
   /** The projects of the bot the caller may use. */
   readonly projects: readonly string[]

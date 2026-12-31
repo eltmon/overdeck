@@ -400,6 +400,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/managed-bots/memory/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/managed-bots/memory/:id/change', scope: 'tell' },
   { method: 'GET', path: '/api/managed-bots/:id/context', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/abilities', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/abilities/skill', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/suggestions', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/suggestions/:id/decide', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/:id/abilities', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/tools/:id/revoke', scope: 'approve' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },

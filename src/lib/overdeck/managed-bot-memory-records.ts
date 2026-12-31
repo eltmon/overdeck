@@ -211,20 +211,28 @@ function addRevision(
 const isFull = ({ botId, kind, projectKey, reader }: Pick<ManagedBotMemoryRecord, 'botId' | 'kind' | 'projectKey' | 'reader'>): boolean => listManagedBotMemory(botId)
   .filter((other) => other.file !== null && other.kind === kind && other.projectKey === projectKey && other.reader?.kind === reader?.kind && other.reader?.id === reader?.id).length >= MANAGED_BOT_MAX_NOTES;
 
-/** Adds a note. A bot has one text of instructions, so adding a second one is a stale change of the first. */
+/** Adds a note. A bot has one text of instructions: adding goes on with a deleted one, and is a stale change of one that is there. */
 export async function insertManagedBotMemory(
   note: Pick<ManagedBotMemoryRecord, 'botId' | 'kind' | 'projectKey' | 'reader'> & { readonly hostId: string; readonly hostIsLocal: boolean; readonly text: string },
   by: ManagedBotMemoryAuthor, operation: ManagedBotOperation, nowMs: number,
 ): Promise<ManagedBotMemoryOutcome> {
-  const created = { id: `mbn_${randomBytes(16).toString('hex')}`, botId: note.botId, hostId: note.hostId };
+  const instructions = () => (note.kind === 'instructions' ? listManagedBotMemory(note.botId).find(({ kind }) => kind === 'instructions') : undefined);
+  const before = instructions();
+  const isNew = before?.file !== null;
+  const created = { id: before?.file === null ? before.id : `mbn_${randomBytes(16).toString('hex')}`, botId: note.botId, hostId: note.hostId };
   const outcome = await withFile(created, note.text, (file) => {
     const db = database();
     return db.transaction((): ManagedBotMemoryOutcome => {
       const replay = replayOf(db, note.hostId, note.botId, operation);
       if (replay) return replay;
       if (!by.mayWrite()) return { kind: 'refused' };
-      const instructions = note.kind === 'instructions' ? listManagedBotMemory(note.botId).find(({ kind }) => kind === 'instructions') : undefined;
-      if (instructions) return { kind: 'stale', revision: instructions.revision };
+      const current = instructions();
+      if (current && (current.id !== created.id || current.file !== null)) return { kind: 'stale', revision: current.revision };
+      if (current) {
+        db.prepare('UPDATE managed_bot_memory SET revision = revision + 1 WHERE id = ?').run(current.id);
+        addRevision(db, created, current.revision + 1, { action: 'create', file }, by, operation, nowMs);
+        return { kind: 'saved', note: getManagedBotMemory(created.id)!, replayed: false };
+      }
       if (isFull(note)) return { kind: 'too-many' };
       db.prepare('INSERT INTO managed_bot_memory (id, bot_id, kind, project_key, host_local, reader_kind, reader_id, revision, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)')
         .run(created.id, note.botId, note.kind, note.projectKey, note.hostIsLocal ? 1 : 0, note.reader?.kind ?? null, note.reader?.id ?? null, nowMs);
@@ -232,7 +240,7 @@ export async function insertManagedBotMemory(
       return { kind: 'saved', note: getManagedBotMemory(created.id)!, replayed: false };
     })();
   });
-  if (outcome.kind !== 'saved' || outcome.replayed) await rm(await managedBotMemoryDir(note.botId, created.id), { recursive: true, force: true });
+  if (isNew && (outcome.kind !== 'saved' || outcome.replayed)) await rm(await managedBotMemoryDir(note.botId, created.id), { recursive: true, force: true });
   return outcome;
 }
 

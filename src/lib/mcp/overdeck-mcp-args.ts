@@ -6,6 +6,8 @@
 import { shellQuote } from '../shell-quote.js';
 
 export const OVERDECK_MCP_SERVER_NAME = 'overdeck';
+/** PAN-8189: set to `1` for the `pan mcp serve` of a managed bot's session, which then lists the tools of a bot. */
+export const OVERDECK_MANAGED_BOT = 'OVERDECK_MANAGED_BOT';
 export const CLAUDE_OVERDECK_MCP_CONFIG_FILE = 'overdeck-mcp.json';
 const ALLOWED_TOOLS_FLAG = /(^|\s)--allowed(Tools|-tools)(=|\s)/;
 

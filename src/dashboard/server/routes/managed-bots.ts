@@ -49,13 +49,26 @@
  *
  * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
  * refuse every credential that is not the operator's as well. Answers are `no-store`.
+ *
+ * Skills, connected tools and suggestions (PAN-8189, `services/managed-bots/memory-abilities.ts`):
+ *
+ * - `GET /api/managed-bots/abilities`, `GET /api/managed-bots/abilities/skill?name=[&file=]` (`read:state`) and
+ *   `POST /api/managed-bots/suggestions` (`tell`) `{ kind, text, operationId }`: only the session of a bot. It calls a connected
+ *   tool with `POST /api/managed-bots/effects`, action `tool.call`.
+ * - `GET /api/managed-bots/:id/abilities` (`read:state`; also a teammate): what the bot can use, where the caller may ask it.
+ * - `POST /api/managed-bots/:id/tools/offers` `{ account }`: what an account offers now.
+ * - `POST /api/managed-bots/:id/tools` `{ account, operation, definition, asks?, operationId }`: let the bot use one operation.
+ * - `POST /api/managed-bots/tools/:id/revoke` (`approve`): take it away. It counts from the next call on.
+ * - `POST /api/managed-bots/suggestions/:id/decide` (`tell`; also a teammate, for their own notes) `{ decision, text?, revision? }`.
  */
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
+import { MANAGED_BOT_TOOL_CALL } from '../../../lib/overdeck/managed-bot-ability-records.js';
 import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
-import { effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
+import { defaultManagedBotEffectsDeps, effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
+import { abilitiesManagedBotMemory, type ManagedBotAbilitiesService, managedBotToolExecutor } from '../services/managed-bots/memory-abilities.js';
 import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
 import { hostManagedBotChats, type ManagedBotChatHost } from '../services/managed-bots/chats-host.js';
 import { type ManagedBotChatResume, resumeManagedBotChats } from '../services/managed-bots/chats-resume.js';
@@ -157,6 +170,19 @@ export function makeManagedBotMemoryRouteLayer(memory: ManagedBotMemoryStorage) 
     HttpRouter.add('GET', '/api/managed-bots/memory/:id', read((credential, _query, id) => memory.history(credential, id))),
     HttpRouter.add('POST', '/api/managed-bots/memory/:id/change', write((credential, id, body) => memory.change(credential, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/:id/context', read((credential, query, id) => memory.preview(credential, id, query))),
+    HttpRouter.add('POST', '/api/managed-bots/suggestions/:id/decide', write((credential, id, body) => memory.decide(credential, id, body))),
+  );
+}
+
+export function makeManagedBotAbilitiesRouteLayer(abilities: ManagedBotAbilitiesService) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/abilities', read((credential) => abilities.own(credential))),
+    HttpRouter.add('GET', '/api/managed-bots/abilities/skill', read((credential, query) => abilities.skill(credential, query))),
+    HttpRouter.add('POST', '/api/managed-bots/suggestions', write((credential, _id, body) => abilities.suggest(credential, body))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/abilities', read((credential, _query, id) => abilities.view(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/tools/offers', write((credential, id, body) => abilities.offers(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/tools', write((credential, id, body) => abilities.allow(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/tools/:id/revoke', write((credential, id) => abilities.revoke(credential, id))),
   );
 }
 
@@ -169,7 +195,8 @@ export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
 }
 
 const admission = admissionManagedBotAuthority();
-const effects = effectsManagedBotAuthority(admission);
+const effectsDeps = defaultManagedBotEffectsDeps();
+const effects = effectsManagedBotAuthority(admission, { ...effectsDeps, executors: { ...effectsDeps.executors, [MANAGED_BOT_TOOL_CALL]: managedBotToolExecutor() } });
 /** `main.ts` starts it on the one server that may talk to agents. */
 export const managedBotChatResume = resumeManagedBotChats(admission, effects);
 
@@ -178,5 +205,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotAuthorityRouteLayer(admission, effects),
   makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake)), managedBotChatResume),
   makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
+  makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

@@ -292,7 +292,7 @@ describe('the session of a managed bot (PAN-8187)', () => {
       }
       for (const [method, path] of [
         ['POST', '/api/self/cli'], ['POST', '/api/self/workers'], ['GET', '/api/self/tasks'], ['GET', '/api/conversations'], ['POST', '/api/conversations/ops/message'], ['POST', '/api/agents/agent-ops/message'],
-        ['GET', '/ws/terminal'], ['POST', '/api/managed-bots/effects/mbe_1/decide'], ['POST', '/api/managed-bots/mb_1/grants'], ['GET', '/api/managed-bots/mb_1/memory'], ['POST', '/api/managed-bots/mb_1/memory'], ['GET', '/api/managed-bots/mb_1/context'], ['GET', '/api/managed-bots/memory/mbn_1'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/bot-tasks'], ['POST', '/api/memory/inject'], ['GET', '/api/plan-usage'],
+        ['GET', '/ws/terminal'], ['POST', '/api/managed-bots/effects/mbe_1/decide'], ['POST', '/api/managed-bots/mb_1/grants'], ['GET', '/api/managed-bots/mb_1/memory'], ['POST', '/api/managed-bots/mb_1/memory'], ['GET', '/api/managed-bots/mb_1/context'], ['GET', '/api/managed-bots/mb_1/abilities'], ['POST', '/api/managed-bots/mb_1/tools'], ['POST', '/api/managed-bots/suggestions/mbs_1/decide'], ['GET', '/api/managed-bots/memory/mbn_1'], ['GET', '/api/managed-bots/authority'], ['POST', '/api/bot-tasks'], ['POST', '/api/memory/inject'], ['GET', '/api/plan-usage'],
       ] as const) expect(isolatedAgentFence(bot, method, path, botDeps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
     }
     expect(isolatedAgentFence(bots[1]!, 'POST', '/api/agents/agent-ops/heartbeat', botDeps())).toBeNull();
@@ -490,6 +490,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/chats/:id/state': 'handler',
   'POST /api/managed-bots/:id/memory': 'handler',
   'POST /api/managed-bots/memory/:id/change': 'handler',
+  'POST /api/managed-bots/suggestions': 'handler',
+  'POST /api/managed-bots/suggestions/:id/decide': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.
