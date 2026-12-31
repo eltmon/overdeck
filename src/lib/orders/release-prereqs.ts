@@ -574,6 +574,10 @@ export interface BookStartDeps {
   readMerge?: PrerequisiteCheckDeps['readMerge'];
   /** PAN-7353: the live tracker read of an open prerequisite; defaults to the issue's tracker. */
   readIssue?: PrerequisiteCheckDeps['readIssue'];
+  /** PAN-8314: the landing of a merged prerequisite; defaults to `readBlockerLandings`. */
+  blockerLandings?: PrerequisiteCheckDeps['blockerLandings'];
+  /** PAN-8314: whether the merge alone releases; defaults to `releasesOnMerge` (GitLab). */
+  releasesOnMerge?: PrerequisiteCheckDeps['releasesOnMerge'];
 }
 
 function defaultStarted(issueId: string): boolean {
@@ -618,9 +622,8 @@ function holderOf(id: string, index: ActiveOrderBookIndex): HolderRead {
  * and `--force` do not pass a waiting prerequisite or a paused (DRAIN) book.
  *
  * PAN-7353: every prerequisite the issue cache calls open is read live from its tracker, and an
- * ordinary one that is still open releases the item when its pull request is merged into the
- * default branch with no other open ({@link checkOpenPrerequisites}). The refusal says what is
- * missing.
+ * ordinary one that is still open releases the item when it is merged, nothing else of it is open and
+ * a green main has the merge ({@link checkOpenPrerequisites}). The refusal says what is missing.
  *
  * - An issue that no current book holds passes; so does one whose work agent was already launched
  *   (a relaunch keeps the lane it holds and is not a new start).
@@ -667,7 +670,9 @@ export async function bookStartRefusal(
       return `Cannot start ${id}: the state of ${unknown.join(', ')} cannot be read, so order book ${book.id} of ${owner} cannot release it.`;
     }
     // The cache may be behind the tracker and the forge; read every prerequisite it calls open.
-    const check = await checkOpenPrerequisites(item.prereqs, state, { readMerge: deps.readMerge, readIssue: deps.readIssue });
+    const check = await checkOpenPrerequisites(item.prereqs, state, {
+      readMerge: deps.readMerge, readIssue: deps.readIssue, blockerLandings: deps.blockerLandings, releasesOnMerge: deps.releasesOnMerge,
+    });
     const fresh: OrderIssueLookup = (ids) => {
       const rows = new Map(lookup(ids));
       for (const issue of ids) {
