@@ -62,7 +62,7 @@ export interface ManagedBotDirectory {
 
 const OPERATOR_ONLY: ManagedBotAnswer = { status: 403, body: { error: 'only the operator of this Overdeck can change managed bots', code: 'operator-only' } };
 const NOT_A_READER: ManagedBotAnswer = { status: 403, body: { error: 'this credential cannot read the bots', code: 'reader-not-allowed' } };
-const STATE_ACTIONS = ['pause', 'resume', 'archive', 'restore'] as const;
+const STATE_ACTIONS = ['pause', 'resume', 'archive', 'restore', 'items-off', 'items-on'] as const;
 
 const isOperator = (credential: DashboardCredential | null): boolean => credential?.kind === 'root-session' || credential?.kind === 'internal-token';
 const mayRead = (credential: DashboardCredential | null): boolean => credential !== null && credential.kind !== 'member';

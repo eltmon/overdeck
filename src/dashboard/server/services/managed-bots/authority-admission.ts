@@ -58,6 +58,7 @@ import {
 } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import { MANAGED_BOT_TOOL_CALL, managedBotToolOfGrant } from '../../../../lib/overdeck/managed-bot-ability-records.js';
 import { listManagedBotNotes, listWaitingManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
@@ -236,7 +237,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       effect, principal: root.principal, source: root.source, projectKey: own.projectKey,
       hostLabel: getManagedBot(effect.botId)?.hostLabel ?? effect.hostId,
       chain: chain.map(({ jobId, botId }) => ({ jobId, botId, botName: getManagedBot(botId)?.name ?? botId })),
-      tool: toolOf(effect),
+      tool: toolOf(effect), chatId: managedBotChatOfJob(root.jobId)?.id ?? null,
       grant: root.principal.kind === 'operator' ? null : liveManagedBotGrant(root.botId, root.principal, deps.now()),
     }];
   }
