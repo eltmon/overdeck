@@ -11,7 +11,8 @@ import { IntegrationRequestError } from '../integration-requests.js';
 import { ChatFileTryLater } from '../chat-files.js';
 import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { gaveNoAnswer } from '../linear-command-run.js';
-import { createSlackWebApi, isSlackTransient, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { createSlackWebApi, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
+import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -83,6 +84,18 @@ describe('posts', () => {
       unfurl_media: false,
     });
     expect(get).toHaveBeenCalledWith('slack', 'T1');
+  });
+
+  it.each(LINE_BREAK_ANSWERS)('keeps the line breaks of $name in markdown_text (PAN-8221)', async ({ answer: markdown, posted }) => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, markdown });
+    expect(json()['markdown_text']).toBe(posted);
+  });
+
+  it('adds no line break beyond what Slack takes (PAN-8221)', async () => {
+    answer({ ok: true });
+    await client().post('T1', { ...THREAD, markdown: 'ab\n'.repeat(SLACK_ANSWER_MAX_CHARS / 3) });
+    expect(json()['markdown_text']).toHaveLength(SLACK_ANSWER_MAX_CHARS);
   });
 
   it('posts an answer as markdown_text, unchanged', async () => {

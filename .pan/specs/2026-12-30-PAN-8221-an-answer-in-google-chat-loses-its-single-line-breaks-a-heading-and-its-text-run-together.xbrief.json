@@ -1,0 +1,346 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T23:53:54Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8221: An answer in Google Chat loses its single line breaks: a heading and its text run together",
+    "updated": "2026-12-30T23:54:50.152Z"
+  },
+  "plan": {
+    "id": "pan-8221",
+    "title": "An answer in Google Chat loses its single line breaks: a heading and its text run together",
+    "status": "running",
+    "uid": "e2eb2e50-8763-454d-9c17-190455a9eede",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T23:53:54Z",
+    "updated": "2026-12-30T23:54:50.152Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8221",
+        "label": "PAN-8221",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "slack",
+      "linear",
+      "markdown"
+    ],
+    "narratives": {
+      "Problem": "Answers are sent to the chat services as Markdown, where a single line break inside a paragraph is only a space, so a heading line and its text run together.",
+      "Proposal": "One function writes the single line breaks of an answer as Markdown hard breaks, except in hard-wrapped paragraphs, at the last door to Google Chat, Slack and Linear.",
+      "NonGoals": "- No change to how the dashboard's transcript renders an answer.\n- No change to the stored text of an answer, or to the text that \"Send an answer again\" and \"To approve\" show.\n- No change to the comments that GitHub and Jira get; tests only. Hard-wrapped lines of a question stay as they are there.\n- No change to Rally posts, which carry only fixed texts.\n- No joining of hard-wrapped lines by Overdeck; the text of such a paragraph is sent as it is.\n- No Worker change and no deploy.\n- No setting or flag for the rule.\n- No post to a space that the operator did not name for the check."
+    },
+    "autoDecisions": [
+      {
+        "summary": "In doubt a line break stays; only a run that looks hard-wrapped by all four conditions flows together.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A kept break is two spaces before the newline, checked live with a fallback.",
+        "rationale": "PRD D-1 and WI-1"
+      },
+      {
+        "summary": "What Slack, Linear and the dashboard show in the comparison table is derived from code and CommonMark, not seen; Google's heading case was seen. The evidence marks each cell.",
+        "rationale": "PRD Facts and WI-3"
+      },
+      {
+        "summary": "The change sits at the last door to each service, not in the shared answer text.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The issue says that the dashboard shows the break. Its transcript does not; the plan leaves it as it is and shows this to the approver as an open expected behavior.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "GitHub and Jira get tests and no change, because they already keep every break and get only questions.",
+        "rationale": "PRD Facts"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "About 340 lines around one function. All code is in src/dashboard/server/services; the other counted subsystems are the docs pages, the changelog entry and the evidence file of the same change.",
+      "expectedBehaviors": [
+        {
+          "id": "line-break-kept",
+          "expected": "A single line break in an answer is a line break in Google Chat, Slack, Linear, GitHub and Jira, except in hard-wrapped prose",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A single line break in an answer stays a line break in Google Chat, Slack, Linear, GitHub and Jira, unless the line is hard-wrapped prose."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "keep-line-breaks",
+            "criterion": "keep-line-breaks.ac1"
+          }
+        },
+        {
+          "id": "short-line-kept",
+          "expected": "A short line without punctuation at its end, followed by a longer line, always keeps its break",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a short line that ends without punctuation and is followed by a longer one is always kept"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "keep-line-breaks",
+            "criterion": "keep-line-breaks.ac2"
+          }
+        },
+        {
+          "id": "ten-answers-compared",
+          "expected": "Somebody can read what the dashboard and each service show for the same ten answers",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Compare what the dashboard shows and what each service shows for the same ten answers"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "live-comparison",
+            "criterion": "live-comparison.ac1"
+          }
+        },
+        {
+          "id": "dashboard-shows-break",
+          "expected": "The dashboard's transcript shows the line break of an answer too; today it joins the lines",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "The dashboard shows the break."
+          },
+          "foundBy": "planner"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8221-an-answer-in-google-chat-loses-its-single-line-breaks-a-heading-and-its-text-run-together.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "encoding-probe",
+        "title": "Settle which encoding breaks a line in Google Chat",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:53:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "pan integrations send-answer <space> --json"
+          ],
+          "expected_outputs": [
+            "The listed text equals the probe file, trailing spaces included"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8221.md: send its `pan ask` question as the first action of the session, go on with keep-line-breaks, and return when the answer is there."
+        },
+        "items": [
+          {
+            "id": "encoding-probe.ac1",
+            "title": "Given the operator named a test space, when the message with a plain newline, two spaces, a backslash and an empty line was posted there, then the item's recorded result names the encodings that produce a line break and the one that is used",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "encoding-probe.ac2",
+            "title": "Given no answer when keep-line-breaks is done, when the item closes, then its recorded result says pending, nothing was posted to any space, and Google Chat's posts keep two spaces before the line break",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "keep-line-breaks",
+        "title": "Keep the single line breaks of an answer in every chat service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:53:54Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8221",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "live-comparison"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/answer-line-breaks.ts",
+            "src/dashboard/server/services/google-chat-text.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/slack-request.ts",
+            "src/dashboard/server/services/linear-agent-api.ts",
+            "src/dashboard/server/services/__tests__/fixtures/line-break-answers.ts",
+            "src/dashboard/server/services/__tests__/answer-line-breaks.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/__tests__/linear-agent-api.test.ts",
+            "src/dashboard/server/services/__tests__/github-mirror-service.test.ts",
+            "src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "configuration/google-chat.mdx",
+            "configuration/slack.mdx",
+            "configuration/linear-agent.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "changelog.d/pan-8221.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/answer-line-breaks.test.ts src/dashboard/server/services/__tests__/google-chat-text.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/slack-request.test.ts src/dashboard/server/services/__tests__/linear-agent-api.test.ts src/dashboard/server/services/__tests__/github-mirror-service.test.ts src/dashboard/server/services/__tests__/jira-comments.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8221.md: add keepLineBreaks with the rule of D-3 and D-4, and call it where the Markdown leaves for Google Chat, Slack and Linear."
+        },
+        "items": [
+          {
+            "id": "keep-line-breaks.ac1",
+            "title": "Given each of the ten answers of the fixture, when it is posted to Google Chat, Slack or Linear, then the sent Markdown contains the service's hard break (two spaces before the newline, unless the item encoding-probe settled another one for Google Chat) at every kept line break, and the list, the code block, the table and the hard-wrapped paragraph are sent with their text unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-line-breaks.ac2",
+            "title": "Given a line of fewer than 60 characters without punctuation at its end and a longer line below it, when keepLineBreaks runs, then it returns the text with that break kept; a run is left unchanged only when all four conditions of PRD D-3 hold, and one missed condition keeps every break of the run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-line-breaks.ac3",
+            "title": "Given an answer with many short lines, when it is posted, then each Google Chat part stays within 4,000 bytes and Slack's markdown_text within 12,000 characters, and no word of the answer is cut because of the added spaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-line-breaks.ac4",
+            "title": "Given a question with a heading line and an address block, when the GitHub and the Jira question comments are rendered, then each line stands on its own quoted line, and the Jira Cloud document contains one hardBreak per line break",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-line-breaks.ac5",
+            "title": "The Google Chat, Slack and Linear pages under configuration/ tell the reader that Overdeck marks each line break of an answer so that the service keeps it, and that only a paragraph wrapped at a fixed width flows together, and changelog.d/pan-8221.md names the fix under Fixed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-comparison",
+        "title": "Compare the ten answers in the dashboard and in each service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:53:54Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8221",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-8221/line-breaks.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "docs/CONNECT-SERVICE.md",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/answer-line-breaks.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/fixtures/line-break-answers.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/answer-line-breaks.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "npm run lint:docs",
+            "node scripts/anywhere/linear-live-check.mjs scan .pan/uat/pan-8221",
+            "node scripts/anywhere/jira-live-check.mjs scan .pan/uat/pan-8221"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "lint:docs exits 0",
+            "Both scans exit 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8221.md: post the ten answers in the allowed test space, record what each service shows, and say so where nothing was seen."
+        },
+        "items": [
+          {
+            "id": "live-comparison.ac1",
+            "title": "The evidence file .pan/uat/pan-8221/line-breaks.md shows for the same ten answers what the dashboard transcript and each of the five services show, and marks each live result as passed, failed or pending with the reason; it contains no space name, person or link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-comparison.ac2",
+            "title": "Given the operator allowed a test space, when the ten answers were posted there, then the fact F9 in docs/GOOGLE-CHAT-LIVE-CHECK.md names the encoding that produces a line break, and Google Chat's posts use it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-comparison.ac3",
+            "title": "Given no yes from the operator when the first item is done, when this item closes, then nothing was posted to any space, and the evidence, F9, docs/CONNECT-SERVICE.md and the first paragraph of the pull request show the words \"not confirmed in the real Google Chat\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "encoding-probe",
+        "to": "keep-line-breaks",
+        "type": "informs"
+      },
+      {
+        "from": "encoding-probe",
+        "to": "live-comparison",
+        "type": "blocks"
+      },
+      {
+        "from": "keep-line-breaks",
+        "to": "live-comparison",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

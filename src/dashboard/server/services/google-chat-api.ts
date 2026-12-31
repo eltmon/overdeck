@@ -8,6 +8,8 @@
  * - An answer goes out in parts (D-9), one after the other and 1.1 seconds apart, because Google takes
  *   one write per second and space. The first part that fails ends the post. A retry sends every part
  *   again, and the ones that arrived do not appear twice.
+ * - `keepLineBreaks` marks the single line breaks of an answer before it is cut, because the added spaces
+ *   count in a part's bytes. A card needs none: the Worker writes `<br>` there.
  * - `patienceMs` is how long a post may wait in all when Google or the Worker asks for time
  *   (`try_later`). Without it the post fails at once, and the caller's next pass tries again (D-13).
  * - `updateCard` replaces a card by the same key and `what` that `postCard` had, so nobody has to keep
@@ -20,6 +22,7 @@ import { createHash } from 'node:crypto';
 
 import { CHAT_FILE_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
 
+import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
@@ -151,7 +154,7 @@ export function createGoogleChatApi({
     async post(installationId, to, post, { patienceMs = 0 } = {}) {
       const until = now() + patienceMs;
       const messages: IntegrationChatMessage[] =
-        'card' in post ? [{ kind: 'card', card: post.card }] : splitMessage(post.markdown).map((text) => ({ kind: 'text', text }));
+        'card' in post ? [{ kind: 'card', card: post.card }] : splitMessage(keepLineBreaks(post.markdown)).map((text) => ({ kind: 'text', text }));
       for (const [index, message] of messages.entries()) {
         if (index > 0) await sleep(PART_PAUSE_MS);
         await patiently(until, () => send<'post'>(installationId, { op: 'post', postId: postIdOf(post.key, post.what, index + 1), ...to, message }));

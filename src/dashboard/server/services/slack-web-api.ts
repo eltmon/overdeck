@@ -6,7 +6,8 @@
  * Each call runs inside `tokens.withToken('slack', teamId, …)` and goes through the network door:
  * - `post` is `chat.postMessage` in the thread. `text` is plain text: `&`, `<` and `>` are escaped
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
- *   and the caller cleans it (`safeAnswer`). Buttons are a `section` and one `actions` block.
+ *   and the caller cleans it (`safeAnswer`); its single line breaks are marked here (`keepLineBreaks`),
+ *   within Slack's limit. Buttons are a `section` and one `actions` block.
  * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
  *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
@@ -44,6 +45,7 @@ import { CHAT_FILE_LIMITS, type ChatFileRef } from '@overdeck/contracts';
 import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
 import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
@@ -59,6 +61,8 @@ const SLACK_FILE_HOST = 'files.slack.com';
 export const SLACK_FILE_TIMEOUT_MS = 20_000;
 /** What Slack returns at most to an unlisted app in one thread read. */
 export const SLACK_THREAD_LIMIT = 15;
+/** Slack's limit for `markdown_text`. */
+export const SLACK_ANSWER_MAX_CHARS = 12_000;
 /** Slack's limit for the text on a button. */
 export const SLACK_BUTTON_LABEL_MAX = 75;
 
@@ -306,7 +310,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         unfurl_media: false,
       };
       if ('markdown' in message) {
-        json['markdown_text'] = message.markdown;
+        json['markdown_text'] = keepLineBreaks(message.markdown, SLACK_ANSWER_MAX_CHARS);
       } else {
         const text = escapeText(message.text);
         json['text'] = text;
