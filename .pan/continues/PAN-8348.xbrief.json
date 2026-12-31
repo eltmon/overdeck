@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8348",
   "created": "2026-12-31T18:57:01.423Z",
-  "updated": "2026-12-31T19:00:01.251Z",
+  "updated": "2026-12-31T19:00:02.130Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "gate-prepared.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T19:00:01.251Z"
+    },
+    "post-without-thread": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:00:02.130Z"
     }
   }
 }
