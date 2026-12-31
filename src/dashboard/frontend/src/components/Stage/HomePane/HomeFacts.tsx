@@ -1,4 +1,4 @@
-import { countNeedsYou } from '@overdeck/contracts'
+import { countNeedsYou, pullRequestsLandedBy } from '@overdeck/contracts'
 import { keptWords, SCAN_WORDS, type ProjectScanGap } from '../../CommandDeck/projectScan'
 import type { ReactNode } from 'react'
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
@@ -8,7 +8,7 @@ import { useMoneyFormat } from '../../../lib/displayCurrency'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
 import type { ProjectNeedsYou } from '../../../lib/selectors/needsYou'
 import { Money } from '../../shared/Money'
-import { isBookkeepingCommit, VIA_PR } from './bookkeepingCommits'
+import { isBookkeepingCommit } from './bookkeepingCommits'
 import styles from './home.module.css'
 
 /** The API returns at most this many commits (MAX_PROJECT_COMMITS). */
@@ -18,7 +18,7 @@ export function landedSummary(commits: readonly ProjectCommit[]): { count: numbe
   const work = commits.filter((commit) => !isBookkeepingCommit(commit))
   return {
     count: work.length,
-    viaPrs: work.filter((commit) => VIA_PR.test(commit.subject)).length,
+    viaPrs: work.filter((commit) => pullRequestsLandedBy(commit.subject).length > 0).length,
     // The read stops at the cap, so the filtered count is then a lower bound (D-2).
     capped: commits.length >= COMMIT_CAP,
   }
