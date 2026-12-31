@@ -134,7 +134,11 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await shot('answered');
     // The inbox goes by the room it has: beside the side columns of a small window only the chat fits.
-    await page.setViewportSize({ width: isPhone ? 1280 : 1000, height: 900 });
+    await page.setViewportSize({ width: isPhone ? 1280 : 900, height: 900 });
+    // The activity feed turns into an overlay on the way, so the inbox changes its width more than once.
+    const room = () => inbox.evaluate((element) => element.clientWidth);
+    await expect.poll(async () => { const before = await room(); await page.waitForTimeout(300); return before === await room(); }).toBe(true);
+    expect(await room() >= 540).toBe(isPhone);
     await expect(list).toBeVisible({ visible: isPhone });
     await expect(thread).toBeVisible();
     await shot('other-width');

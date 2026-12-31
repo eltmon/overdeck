@@ -35,7 +35,7 @@ import {
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
 import { readTmuxSessions } from '../../lib/tmux-sessions.js';
-import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
+import type { TerminalOutput, AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
 import { parseRelativeTime } from '../../lib/conversations/search.js';
 import type { SearchResult } from '../../lib/conversations/search.js';
@@ -976,14 +976,14 @@ const withoutBotSessionsLayer = Layer.mergeAll(
     return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
       const isBehindChat = () => isManagedBotSession(input.conversationName);
       // An ordinary conversation can be taken into a chat while somebody follows it. What it says from then on is not theirs.
-      return isBehindChat() ? conversationDiscoveringStream() : subscribe(input, options).pipe(Stream.takeWhile(() => !isBehindChat()));
+      return isBehindChat() ? conversationDiscoveringStream() : Stream.takeWhile(subscribe(input, options) as ReturnType<typeof conversationDiscoveringStream>, () => !isBehindChat());
     };
   })),
   PanRpcGroup.toLayerHandler(WS_METHODS.subscribeTerminal, Effect.gen(function* () {
     const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeTerminal);
     return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
       const isBehindChat = () => isManagedBotSession(input.sessionName);
-      return isBehindChat() ? Stream.fail(noSuchSession()) : subscribe(input, options).pipe(Stream.takeWhile(() => !isBehindChat()));
+      return isBehindChat() ? Stream.fail(noSuchSession()) : Stream.takeWhile(subscribe(input, options) as Stream.Stream<TerminalOutput, PanRpcError>, () => !isBehindChat());
     };
   })),
   PanRpcGroup.toLayerHandler(WS_METHODS.subscribeAgentOutput, Effect.gen(function* () {
