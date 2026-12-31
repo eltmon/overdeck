@@ -1,0 +1,540 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T06:50:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8279: An approved, green pull request does not merge when the workspace has an unpushed commit with only planning notes",
+    "updated": "2026-12-31T06:55:28.218Z"
+  },
+  "plan": {
+    "id": "pan-8279",
+    "title": "An approved, green pull request does not merge when the workspace has an unpushed commit with only planning notes",
+    "status": "proposed",
+    "uid": "e362b5fe-4aab-4d82-b3bd-f9c128a08afb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T06:50:00.000Z",
+    "updated": "2026-12-31T06:55:28.218Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8279",
+        "label": "PAN-8279",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "merge",
+      "pipeline",
+      "polyrepo",
+      "workspace"
+    ],
+    "narratives": {
+      "Problem": "An approved, green pull request is not merged when its workspace holds one more commit with nothing but planning notes, and no agent is asked to settle it.",
+      "Proposal": "The merge door sets such notes aside, merges the head of the pull request, and commits the notes again; about every other difference it asks the issue's agent once.",
+      "NonGoals": "- Do not push the notes, and do not ask for a new review because of them\n- Do not change the words of a refusal of the merge door\n- Do not accept .pan/skills, .pan/skill-overrides, .pan/context, .overdeck/memory, links or submodules as notes (PRD D-3)\n- Do not accept a merge of main on top of the pull request's head in a single repository (PRD D-4)\n- Do not stop agents or Overdeck from committing the continue file\n- Do not let the door move a workspace that is behind the pull request\n- Do not arm a failed automatic merge again at the same head, and do not press Merge for the agent (PRD D-7, D-8)\n- Do not change what the removal of a workspace accepts, except the member worktrees of an issue that spans registered projects (PRD D-9)\n- Do not take the planning files off the disk while the door works (PRD D-1)\n- Do not change the UAT batch path\n- Do not add a setting or a flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Planning files are the review-free list, narrower than the list of PAN-4618 that the issue names",
+        "rationale": "PRD D-3: the removal of a workspace accepts only this list, and the issue asks that it does not call the commits lost work"
+      },
+      {
+        "summary": "The notes are set aside and committed again, instead of an exception in each check",
+        "rationale": "PRD D-1, D-2"
+      },
+      {
+        "summary": "The polyrepo door no longer pushes a chain of notes only, which replaces that part of PAN-5814",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Automatic merges get the same rule as manual ones",
+        "rationale": "PRD Cause: their start check, rebase and verification need the workspace at the head too"
+      },
+      {
+        "summary": "A person hears of this refusal only after the agent was asked",
+        "rationale": "PRD D-7: the same order as for workflow files (PAN-7580)"
+      },
+      {
+        "summary": "The notes stay on disk while local verification runs, like uncommitted planning files today",
+        "rationale": "PRD D-1"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "notes-do-not-block",
+          "expected": "An approved, green pull request merges although its workspace is ahead by commits that change only planning files",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the merge goes on with the head of the pull request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac1"
+          }
+        },
+        {
+          "id": "only-the-head",
+          "expected": "That merge pushes, verifies and lands the head of the pull request, and nothing else",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It pushes and verifies nothing else than that head."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac1"
+          }
+        },
+        {
+          "id": "reviewed-head-merged",
+          "expected": "What is merged is the reviewed head on GitHub",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check that what is merged is the reviewed head on GitHub"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac1"
+          }
+        },
+        {
+          "id": "other-files-refuse",
+          "expected": "Any other file still refuses, with the same words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Any other file still refuses, with the same words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac2"
+          }
+        },
+        {
+          "id": "notes-not-lost",
+          "expected": "The later removal of the workspace does not call these commits lost work",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the later removal of the workspace does not call these commits lost work"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac4"
+          }
+        },
+        {
+          "id": "agent-told-once",
+          "expected": "The agent is shown a remaining refusal once",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The scheduler shows such a refusal to the agent once instead of trying again without a word."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ask-agent-once",
+            "criterion": "ask-agent-once.ac1"
+          }
+        },
+        {
+          "id": "each-repository",
+          "expected": "The same holds for each repository of a polyrepo project",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "there is a second one for each repository of a polyrepo project"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "polyrepo-notes",
+            "criterion": "polyrepo-notes.ac1"
+          }
+        },
+        {
+          "id": "reviewed-github-head",
+          "expected": "The merged commit is the pull request head reviewed on GitHub.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check that what is merged is the reviewed head on GitHub"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac1"
+          }
+        },
+        {
+          "id": "refusal-shown-once",
+          "expected": "The agent sees a merge refusal once, instead of the scheduler silently retrying it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The scheduler shows such a refusal to the agent once instead of trying again without a word."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "ask-agent-once",
+            "criterion": "ask-agent-once.ac1"
+          }
+        },
+        {
+          "id": "merge-workflow-docs",
+          "expected": "The merge workflow documentation explains this behavior.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "docs/MERGE-WORKFLOW.md"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac5"
+          }
+        },
+        {
+          "id": "memory-and-skill-files",
+          "expected": "Commits with only .overdeck/memory, .pan/skills, .pan/skill-overrides or .pan/context files do not stop a merge either",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the same list that decides that a commit is bookkeeping"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "PRD D-3: such an unpushed file exists only in the workspace, so a removal that does not call it lost work would delete it for good. The merge refuses as today, and the agent is asked once to push it."
+          }
+        },
+        {
+          "id": "cleanup-no-lost-work",
+          "expected": "Workspace cleanup does not label planning-only commits left after merge as lost work.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the later removal of the workspace does not call these commits lost work."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "notes-aside",
+            "criterion": "notes-aside.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "setNotesAside",
+          "owner": "polyrepo-notes",
+          "check": "One polyrepo merge with notes in one of two repositories merges both pushed heads, and the notes are commits again afterwards"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8279-an-approved-green-pull-request-does-not-merge-when-the-workspace-has-an-unpushed-commit-with-only-planning-notes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "notes-aside",
+        "title": "A single-repository merge goes on with the pull request's head when only planning notes are ahead",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T06:50:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8279",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "polyrepo-notes"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/workspace-notes.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/workspace-notes.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts",
+            "src/lib/cloister/__tests__/reap-issue-residue-forge-merged.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-8279.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/workspace-notes.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-clean-direct.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-server-rebase.test.ts src/lib/cloister/__tests__/reap-issue-residue-forge-merged.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four named test files pass, with the tests that WI-1 names",
+            "typecheck completes without errors",
+            "lint:docs accepts changelog.d/pan-8279.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "owns": [
+            "set the notes aside and put them back"
+          ],
+          "interfaces": [
+            {
+              "name": "setNotesAside",
+              "expects": "setNotesAside resolves to a function that commits the notes again, or to null when the workspace was left as it is; neither throws"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8279.md: add workspace-notes.ts, call it before the start checks of runMerge, and put the notes back before the clean-up and before every return."
+        },
+        "items": [
+          {
+            "id": "notes-aside.ac1",
+            "title": "Given an approved, green pull request and a workspace whose only extra commits change .pan/continues or .pan/drafts, when a manual or an automatic merge runs, then the door merges the pull request, pinned to its head on GitHub, and pushes no commit of the workspace; local verification, when it runs, has that head checked out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-aside.ac2",
+            "title": "Given extra commits that hold code, a code edit and its revert, a merge of main, .pan/skills, .pan/skill-overrides, .pan/context or .overdeck/memory, or a workspace behind the pull request, when a manual merge runs, then it returns the same refusal text as before and leaves HEAD, index and files of the workspace unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-aside.ac3",
+            "title": "Given notes that were set aside, when the merge ends with success, a refusal or an error, then the workspace branch holds them as commits again (the same commits when its head did not move), and on success this happens before postMergeLifecycle starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-aside.ac4",
+            "title": "Given a merged pull request and later commits with only a draft and a continue file in its workspace, when the clean-up runs, then it removes the workspace and does not report lost work",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "notes-aside.ac5",
+            "title": "docs/MERGE-WORKFLOW.md names which files count as planning notes, and says that the door sets such commits aside, merges the head of the pull request, and commits the notes again before it returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "polyrepo-notes",
+        "title": "Each repository of a polyrepo merge goes on with its pushed head when only planning notes are ahead",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T06:50:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8279",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/merge-target.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops-polyrepo.ts",
+            "src/dashboard/server/routes/workspaces/merge-ops.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/polyrepo-member-update.test.ts",
+            "src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts",
+            "src/dashboard/server/services/__tests__/merge-set-gate.test.ts",
+            "src/lib/workspace-manager/member-teardown.ts",
+            "tests/integration/member-teardown.test.ts",
+            "docs/MERGE-WORKFLOW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/workspaces/__tests__/polyrepo-member-update.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-ops-polyrepo-door.test.ts src/dashboard/server/routes/workspaces/__tests__/merge-target.test.ts src/dashboard/server/services/__tests__/merge-set-gate.test.ts tests/integration/member-teardown.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The five named test files pass, with the tests that WI-2 names",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ],
+          "excludes": [
+            "set the notes aside and put them back"
+          ],
+          "interfaces": [
+            {
+              "name": "setNotesAside",
+              "expects": "setNotesAside resolves to a function that commits the notes again, or to null when the workspace was left as it is; neither throws"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8279.md: tell notes from other accepted chains in polyrepoMergeStart, and set them aside per repository in runPolyrepoMerge."
+        },
+        "items": [
+          {
+            "id": "polyrepo-notes.ac1",
+            "title": "Given a repository whose workspace is ahead of its pushed branch by planning notes only, when a manual polyrepo merge runs, then the door merges the pushed head, pushes nothing for that repository, and commits the notes again before it returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-notes.ac2",
+            "title": "Given the same repository, when the automatic merge-set gate judges it, then it returns ready and no longer asks to push the commits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-notes.ac3",
+            "title": "Given a repository that is ahead by a note and a clean merge of the target branch, when the merge runs, then the door still pushes that chain as a fast-forward and merges it, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-notes.ac4",
+            "title": "Given a repository that is ahead by a planning file and code, when the merge runs, then it returns the same refusal text as before and merges no repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "polyrepo-notes.ac5",
+            "title": "Given an issue that spans registered projects, whose merged member worktree holds a later commit with only a planning note, when checkSpanningTeardown runs, then it returns ready; with a later commit that changes code it still refuses and names the commit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ask-agent-once",
+        "title": "The agent of the issue is asked once when unreviewed commits in its workspace stop a merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T06:50:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8279",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-refusal.ts",
+            "src/lib/cloister/merge-refusal-repair.ts",
+            "src/lib/cloister/__tests__/merge-refusal.test.ts",
+            "src/lib/cloister/__tests__/merge-refusal-repair.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-refusal.test.ts src/lib/cloister/__tests__/merge-refusal-repair.test.ts"
+          ],
+          "expected_outputs": [
+            "Both named test files pass, with the tests that WI-3 names"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8279.md: recognise the refusal by its text, and let merge-refusal-repair.ts ask the agent with a prompt of its own."
+        },
+        "items": [
+          {
+            "id": "ask-agent-once.ac1",
+            "title": "Given a merge that was refused because the workspace is not at the pull request's head, the approved head or a repository's reviewed head, when the merge queue ticks, then the agent of the issue receives one message with the reason, and none again for a second refusal at the same head",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent-once.ac2",
+            "title": "Given that message and no new head after 45 minutes, or no agent that can be reached, when the queue ticks, then it appends merge.refusal-escalated and the issue shows under Needs you",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent-once.ac3",
+            "title": "Given a refusal of this kind that was not escalated, when notifications are classified, then the phone push and the Linear mirror emit nothing for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent-once.ac4",
+            "title": "Given a workspace ahead, a workspace behind, or push policy operator, when the message is built, then it names the steps for each: push and pan review request, git merge --ff-only and pan ask, or pan done",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ask-agent-once.ac5",
+            "title": "Given any other refusal, such as a workspace that does not exist, when the queue ticks, then no agent receives a message and a person sees it at once, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "notes-aside",
+        "to": "polyrepo-notes",
+        "type": "blocks"
+      },
+      {
+        "from": "polyrepo-notes",
+        "to": "ask-agent-once",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
