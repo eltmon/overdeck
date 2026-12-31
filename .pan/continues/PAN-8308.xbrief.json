@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8308",
+  "created": "2026-12-31T12:23:17.056Z",
+  "updated": "2026-12-31T12:23:17.056Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "focus-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8308",
+      "claimedAt": "2026-12-31T12:23:17.056Z"
+    }
+  }
+}
