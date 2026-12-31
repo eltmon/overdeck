@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8315",
   "created": "2026-12-31T14:43:39.401Z",
-  "updated": "2026-12-31T14:48:19.381Z",
+  "updated": "2026-12-31T14:48:23.032Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "view-state.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T14:48:19.381Z"
+    },
+    "first-screen": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8315",
+      "claimedAt": "2026-12-31T14:48:23.032Z"
     }
   }
 }
