@@ -1,7 +1,8 @@
 /**
  * Client for the integration management routes (PAN-6528 WI-7a, FR-1): `/api/anywhere/integrations`
  * and its install, members, allowlist and uninstall routes, plus the Jira choices of this machine
- * (PAN-6924): which sign-in a site uses, and going back to an API token, and the channel defaults of a
+ * (PAN-6924): which sign-in a site uses, and the API token that is checked before it is saved
+ * (`/api/trackers/jira/token`, PAN-8217), and the channel defaults of a
  * Slack install (PAN-6603) and the space defaults of a Google Chat connection (PAN-7720), and the notices of
  * new channels and spaces (`/api/anywhere/chat-places`, PAN-7895). The wire types mirror
  * `src/dashboard/server/routes/anywhere-integrations.ts` (D-4). Every fetcher returns
@@ -168,9 +169,16 @@ export function activateJira(workspaceId: string, expectedPreviousId: string | n
   return send('POST', '/api/anywhere/integrations/jira/activate', { workspaceId, expectedPreviousId });
 }
 
-/** Puts a site back on its configured API token; the sign-in on overdeck.ai is left alone. */
-export function putJiraSiteOnToken(site: string, expectedPreviousId: string | null): Promise<ApiResult<JiraBindingsResponse>> {
-  return send('POST', '/api/anywhere/integrations/jira/use-token', { site, expectedPreviousId });
+/** The Jira fields of `tracker_keys`; the token is masked. */
+export interface JiraTokenKeys {
+  readonly jira?: string;
+  readonly jira_email?: string;
+  readonly jira_base_url?: string;
+}
+
+/** Tries a token at Jira and saves it when Jira accepts it; `token: null` is the saved one. A refusal can name its `field`. */
+export function saveJiraToken(request: { readonly site: string; readonly email: string; readonly token: string | null; readonly expectedPreviousId: string | null }): Promise<ApiResult<{ readonly site: string; readonly name: string | null; readonly keys: JiraTokenKeys }>> {
+  return send('POST', '/api/trackers/jira/token', request);
 }
 
 export function setAllowlist(

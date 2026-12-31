@@ -1,6 +1,7 @@
 /** PAN-6924 D-1: whether overdeck.ai offers the Jira sign-in. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setPageStatusWake } from '../page-status-wake.js';
 import { HEALTH_TIMEOUT_MS, JiraSignInAvailabilityCheck, KNOWN_TTL_MS, UNKNOWN_TTL_MS } from '../jira-sign-in-availability.js';
 
 const health = (body: unknown, status = 200) => async () => Response.json(body, { status });
@@ -92,5 +93,65 @@ describe('JiraSignInAvailabilityCheck (PAN-6924 D-1)', () => {
     await settle();
     expect(one.current(true)).toBe('unknown');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  describe('PAN-8217: a fresh read, a refused sign-in and the wake', () => {
+    const wake = vi.fn();
+    beforeEach(() => { wake.mockReset(); setPageStatusWake(wake); });
+    afterEach(() => { setPageStatusWake(() => undefined); });
+
+    it('reads again inside the minute after no answer, and keeps a known value', async () => {
+      fetchMock.mockImplementation(health(null, 503));
+      check.current(true);
+      await settle();
+      expect(check.current(true)).toBe('unknown');
+      fetchMock.mockImplementation(health({ jira: true }));
+      await expect(check.fresh(true)).resolves.toBe('available');
+      await expect(check.fresh(true)).resolves.toBe('available');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(KNOWN_TTL_MS);
+      fetchMock.mockImplementation(health({ jira: false }));
+      await expect(check.fresh(true)).resolves.toBe('unavailable');
+    });
+
+    it('joins a read that is under way', async () => {
+      fetchMock.mockImplementation(health({ jira: false }));
+      check.current(true);
+      await expect(Promise.all([check.fresh(true), check.fresh(true)])).resolves.toEqual(['unavailable', 'unavailable']);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing while signed out', async () => {
+      await expect(check.fresh(false)).resolves.toBe('unknown');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('a refused sign-in is unavailable for ten minutes, and an older read does not undo it', async () => {
+      let answer: (response: Response) => void = () => {};
+      fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; }));
+      const reading = check.fresh(true);
+      await settle();
+      check.noteNotOffered();
+      answer(Response.json({ jira: true }));
+      await expect(reading).resolves.toBe('unavailable');
+      await vi.advanceTimersByTimeAsync(KNOWN_TTL_MS - 1);
+      expect(check.current(true)).toBe('unavailable');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('wakes trackerStatus when the value changes, and only then', async () => {
+      fetchMock.mockImplementation(health(null, 503));
+      await check.fresh(true);
+      expect(wake).not.toHaveBeenCalled();
+      fetchMock.mockImplementation(health({ jira: true }));
+      await check.fresh(true);
+      expect(wake.mock.calls).toEqual([['trackerStatus']]);
+      await vi.advanceTimersByTimeAsync(KNOWN_TTL_MS);
+      await check.fresh(true);
+      expect(wake).toHaveBeenCalledTimes(1);
+      check.noteNotOffered();
+      check.noteNotOffered();
+      expect(wake).toHaveBeenCalledTimes(2);
+    });
   });
 });
