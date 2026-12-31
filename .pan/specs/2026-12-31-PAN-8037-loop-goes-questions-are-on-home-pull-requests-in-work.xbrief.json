@@ -4,17 +4,17 @@
     "created": "2026-12-31T10:33:09.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8037: Loop goes: questions are on Home, pull requests in Work",
-    "updated": "2026-12-31T10:33:28.823Z"
+    "updated": "2026-12-31T10:33:58.599Z"
   },
   "plan": {
     "id": "pan-8037",
     "title": "Loop goes: questions are on Home, pull requests in Work",
-    "status": "proposed",
+    "status": "running",
     "uid": "a4d8bd09-c70f-4f14-b00d-dc31effd64d6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T10:33:09.000Z",
-    "updated": "2026-12-31T10:33:28.823Z",
+    "updated": "2026-12-31T10:33:58.599Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8037",
@@ -934,5 +934,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
