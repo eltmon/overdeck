@@ -60,6 +60,15 @@ describe('ScheduledMessageRow', () => {
     expect(screen.getByText(/Sends at about .* \(when your 5-hour limit resets\)/)).toBeInTheDocument();
   });
 
+  it('says that a kept message waits to be sent, with Edit and Cancel (PAN-8169)', () => {
+    stubFetch();
+    const { container } = renderRow(row({ resetSource: 'start', limitWindow: null }));
+    expect(screen.getByText(/Waiting to be sent/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/usage limit/);
+  });
+
   it('Cancel sends DELETE for the row', async () => {
     const fetchMock = stubFetch();
     renderRow(row());

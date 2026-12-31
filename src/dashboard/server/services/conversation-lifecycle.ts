@@ -318,6 +318,7 @@ async function pollConversationRows(view: ConversationLivenessView): Promise<voi
       // — a stranded-but-alive fork must remain eligible to be swept once its
       // session actually dies).
       if (fresh.forkStatus && fresh.forkStatus !== 'failed') continue;
+      if (fresh.awaitingStart) continue; // PAN-8169: waits for its first start; only a person ends it
       const lastAliveSignalMs = Math.max(
         new Date(fresh.createdAt).getTime() || 0,
         fresh.lastAttachedAt ? new Date(fresh.lastAttachedAt).getTime() || 0 : 0,

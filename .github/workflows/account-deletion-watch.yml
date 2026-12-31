@@ -1,7 +1,8 @@
 name: Account deletion watch
 
 # PAN-7698: every six hours, open an issue when an account deletion on overdeck.ai
-# is older than 24 hours. It runs outside the Worker, so a dead cron is noticed too.
+# is older than 24 hours, or when Creem's payment webhooks fail (PAN-8156). It runs
+# outside the Worker, so a dead cron is noticed too.
 on:
   schedule:
     - cron: '23 */6 * * *'
@@ -22,7 +23,7 @@ jobs:
           GIT_HTTP_LOW_SPEED_LIMIT: 1000000
           GIT_HTTP_LOW_SPEED_TIME: 60
 
-      - name: Check for overdue account deletions
+      - name: Check for overdue account deletions and failing payment webhooks
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/account-deletion-watch.mjs

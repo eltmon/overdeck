@@ -51,7 +51,7 @@ describe('useFileProviderActions', () => {
     await settle()
     expect(rpc.searchFiles).toHaveBeenCalledWith('project:p', 'foo', 200)
     expect(result.current.map((a) => a.id)).toEqual(['file-foo', 'file-b/foo.ts', 'file-a/foo.ts'])
-    expect(result.current[1]).toMatchObject({ label: 'foo.ts', description: 'b', group: 'Files', rank: 1, meta: [{ text: 'changed here', pill: true }] })
+    expect(result.current[1]).toMatchObject({ label: 'foo.ts', description: 'b', group: 'Files', rank: 1, meta: ['changed here'] })
     expect(result.current[2].meta).toBeUndefined()
     result.current[1].onSelect()
     expect(current.openFile).toHaveBeenCalledWith('b/foo.ts')
