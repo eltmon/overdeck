@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8314",
   "created": "2026-12-31T14:38:48.795Z",
-  "updated": "2026-12-31T14:53:37.959Z",
+  "updated": "2026-12-31T14:53:38.427Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "backlog-pickup.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T14:53:37.958Z"
+    },
+    "order-books": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8314",
+      "claimedAt": "2026-12-31T14:53:38.427Z"
     }
   }
 }
