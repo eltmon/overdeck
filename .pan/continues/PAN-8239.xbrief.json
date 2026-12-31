@@ -1,0 +1,21 @@
+{
+  "version": "1",
+  "issueId": "PAN-8239",
+  "created": "2026-12-31T00:00:03.223Z",
+  "updated": "2026-12-31T00:00:03.223Z",
+  "gitState": {
+    "branch": "feature/pan-8239",
+    "sha": "9c04a0c6ac9",
+    "dirty": false
+  },
+  "decisions": [
+    {
+      "id": "D1",
+      "summary": "Load history only when visible so the visitor sees playback from the beginning.",
+      "recordedAt": "2026-12-31T00:00:03.223Z"
+    }
+  ],
+  "hazards": [],
+  "tasksMapping": {},
+  "agentModel": "agent:codex"
+}
