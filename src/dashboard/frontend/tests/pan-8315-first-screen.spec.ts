@@ -206,6 +206,29 @@ test('a message from here is kept and does not end the simple view; a conversati
   expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false });
 });
 
+test('a server that stops is said in plain words, and the sentence stays in the box', async ({ browser }) => {
+  let dashboard = await start();
+  const page = await open(browser, dashboard);
+  await expectOnlyTheFirstScreen(page);
+  await page.getByTestId('home-composer-input').click();
+  await page.keyboard.type('A page about bees');
+  const { port, home } = dashboard;
+  await dashboard.stop({ keepHome: true });
+  running.delete(dashboard);
+
+  const line = page.locator('[data-component="simple-trouble"]');
+  await expect(line).toContainText('Overdeck does not answer. It tries again by itself.', { timeout: 60_000 });
+  await expect(line.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByTestId('home-composer-input')).toHaveText('A page about bees');
+  await expect(frame(page)).toHaveCount(0);
+  await shoot(page, 'no-answer');
+
+  dashboard = await start({ port, home });
+  await expect(line).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByTestId('home-composer-input')).toHaveText('A page about bees');
+  await expect(frame(page)).toHaveCount(0);
+});
+
 test('an Overdeck with a project never shows it', async ({ browser }) => {
   const home = mkdtempSync(join(tmpdir(), 'overdeck-e2e-home-'));
   mkdirSync(join(root, 'shop'), { recursive: true });

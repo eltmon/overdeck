@@ -14,6 +14,7 @@ import { useHomeComposerSeed } from '../homeComposerSeed';
 import type { GetSetUpReport } from '../setUpReport';
 import { accountLine } from './simpleAccount';
 import { SIMPLE_BUTTON, SIMPLE_LINK } from './simpleButtons';
+import { SimpleTrouble } from './SimpleTrouble';
 
 const QUESTION = 'What would you like to make?';
 
@@ -51,6 +52,7 @@ export function SimpleHome() {
         <OverdeckMark className="h-[30px] w-[30px] text-primary" />
         <h1 className="display-lg text-balance max-[820px]:!text-[32px]">{QUESTION}</h1>
         <HomeComposer plain={{ label: QUESTION }} />
+        <SimpleTrouble />
         <div className="flex flex-wrap items-center gap-2.5">
           {EXAMPLES.map(({ label, text }) => (
             <button key={label} type="button" className={SIMPLE_BUTTON} onClick={() => seedBox(text)}>{label}</button>

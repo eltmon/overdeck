@@ -72,7 +72,7 @@ function sentenceFor(phase: ShownConnectionPhase, lastLiveAt: number | null, lif
   }
 }
 
-function retryConnection(queryClient: QueryClient): void {
+export function retryConnection(queryClient: QueryClient): void {
   useConnectionState.getState().requestReconnect();
   void queryClient.refetchQueries({ queryKey: ['backend-health'] });
 }

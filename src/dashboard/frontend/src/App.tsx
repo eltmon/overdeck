@@ -585,6 +585,7 @@ function DesktopApp() {
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
             keyboardShortcutsDisabled={isPaletteOpen || drawerOpen}
+            simpleHome={frameHeld}
           />
           </ConversationLinkOpenerProvider>
           </IssueAddressRoute>
