@@ -96,7 +96,10 @@ const ran = (): string[] => door.run.mock.calls.map(([, as]) => as.text);
 
 /** Lets the file that a message brought arrive. */
 async function loaded(): Promise<void> {
+  const nowMs = Date.now();
   await eventually(() => expect(release).not.toBeNull());
+  // Waiting moves the fake clock.
+  vi.setSystemTime(nowMs);
   release!();
   await gate.idle();
 }
