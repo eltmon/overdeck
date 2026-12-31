@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8335",
   "created": "2026-12-31T16:16:15.542Z",
-  "updated": "2026-12-31T16:18:30.053Z",
+  "updated": "2026-12-31T16:52:26.939Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,30 @@
       "doneAt": "2026-12-31T16:18:28.924Z"
     },
     "windows-trial-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8335",
-      "claimedAt": "2026-12-31T16:18:30.053Z"
+      "claimedAt": "2026-12-31T16:18:30.053Z",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
+    },
+    "windows-trial-check.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:52:26.939Z"
     }
   }
 }
