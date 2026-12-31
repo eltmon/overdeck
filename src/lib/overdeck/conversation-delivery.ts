@@ -11,6 +11,7 @@ import { validateOriginHeaders, getHeaderFromMap, type HeaderMap } from '../../d
 import type { DashboardCredential } from '../../dashboard/server/routes/dashboard-auth.js';
 import { detectAwaitingInputForAgent, isCodexHooksReviewPrompt, parseCodexApprovalPrompt } from '../agent-input-detection.js';
 import { parsePermissionPrompt } from '../agents/permission-prompt.js';
+import { isPlanAction, planMenuMove } from '../agents/plan-menu.js';
 import { PANE_CAPTURE_LINES } from '../session-pane-choice.js';
 import { formatCodexHooksReviewQuestion, type CodexHooksReview } from '../codex/app-server-host-hooks.js';
 import {
@@ -23,6 +24,7 @@ import {
 import { clearedConversationRefusal, isSupersededConversation } from './conversation-clear-chain.js';
 import { guardCodexApproval, type CodexApprovalOptions } from './codex-approval-guard.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { conversationHarnessAlive } from './conversation-liveness.js';
 import { isEffortLevel } from '@overdeck/contracts';
 import { canonicalConversationEffort } from './conversation-effort.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
@@ -38,7 +40,7 @@ import {
 } from '../runtimes/conversation-control.js';
 import { sendRawKeystroke } from '../tmux.js';
 import { resolveAgentPaneIo } from '../terminal-backends/agent-pane-io.js';
-import { deliverAgentMessage } from '../agents.js';
+import { pasteSettleMs } from '../terminal-backends/herdr-submit.js';
 import { tmuxSessionExists } from './conversation-runtime.js';
 import { answerPiAskModal, type PiAskModalDeps } from '../pi-ask-modal.js';
 import type { PendingAskUserQuestionSnapshot, PendingInputKind } from '../agent-enrichment.js';
@@ -61,12 +63,6 @@ interface PendingConversationControlAck {
 }
 
 const pendingConversationControlAcks = new Map<string, PendingConversationControlAck>();
-
-const PLAN_ACTION_KEYSTROKES: Record<string, string> = {
-  'approve-auto': '1',
-  'approve-manual': '2',
-  'reject-ultraplan': '3',
-};
 
 interface CodexAppServerPendingRequest {
   id: string | number;
@@ -112,43 +108,55 @@ export function isCodexHooksReviewToolUseId(toolUseId: unknown): boolean {
   return typeof toolUseId === 'string' && toolUseId.startsWith(CODEX_APPROVAL_TOOL_PREFIX) && toolUseId.includes(`:${CODEX_HOOKS_REVIEW_MARK}`);
 }
 
-/** PAN-7057: a plan action's digit would pick a row of the permission prompt instead. An unreadable pane is no evidence. */
-async function permissionPromptOnScreen(sessionName: string): Promise<boolean> {
-  try {
-    return parsePermissionPrompt(await (await resolveAgentPaneIo(sessionName)).read(PANE_CAPTURE_LINES)) !== null;
-  } catch {
-    return false;
-  }
-}
+const PLAN_ANSWER_UNSENT = 'The plan answer may not have reached the agent. Look in the Terminal tab before you answer again.';
+const PLAN_KEY_PAUSE_MS = 60;
+const PLAN_FEEDBACK_PAUSE_MS = 300;
 
 /**
- * PAN-1520 (FR-4) — deliver a native plan-menu action to any tmux session
- * (conversation or agent). The plan menu is answered with raw keystrokes
- * (1/2/3/4), not a text message; `reject-feedback` follows the '4' keystroke
- * with the operator's feedback through the normal message pipeline.
- * Returns null on success, or an error string for an invalid action.
+ * PAN-1520 (FR-4) — answer Claude Code's plan menu in any agent's pane
+ * (conversation or agent), on Herdr or tmux. PAN-8345: the row is picked by its
+ * label with arrow keys and Enter; feedback is pasted into its row, because
+ * Herdr refuses a message to an agent at a menu. Returns null on success, or
+ * the sentence that tells the person why nothing (or not all) was sent.
  */
 export async function deliverPlanActionToSession(
   sessionName: string,
   action: string,
   feedback: string,
-  deliveryMethod: 'auto' | 'channels' | 'tmux' = 'auto',
 ): Promise<string | null> {
-  if (await permissionPromptOnScreen(sessionName)) {
-    return 'The agent is waiting for a permission answer, not a plan answer. Answer the permission prompt first.';
-  }
-  if (action === 'reject-feedback') {
-    await Effect.runPromise(sendRawKeystroke(sessionName, '4', 'plan-action-reject'));
-    if (feedback) {
-      await new Promise(r => setTimeout(r, 300));
-      await deliverAgentMessage(sessionName, feedback, 'plan-action-feedback', deliveryMethod);
+  if (!isPlanAction(action)) return `Invalid action: ${action}`;
+  if (action === 'reject-feedback' && !feedback) return 'Write what to change first.';
+  const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  const caller = `plan-action-${action}`;
+  try {
+    const io = await resolveAgentPaneIo(sessionName);
+    const screen = await io.read(PANE_CAPTURE_LINES);
+    // PAN-7057: Enter would answer a permission prompt, not the plan.
+    if (parsePermissionPrompt(screen) !== null) {
+      return 'The agent is waiting for a permission answer, not a plan answer. Answer the permission prompt first.';
     }
+    const move = planMenuMove(screen, action);
+    if (move.kind === 'no-menu') {
+      return "No plan question is on the agent's screen. It may be answered already; look in the Terminal tab.";
+    }
+    if (move.kind === 'not-offered') {
+      return `The agent's question does not offer this answer. It offers: ${move.rows.join('; ')}.`;
+    }
+    for (const key of move.keys) {
+      await io.sendKey(key, caller);
+      await pause(PLAN_KEY_PAUSE_MS);
+    }
+    if (action === 'reject-feedback') {
+      await pause(PLAN_FEEDBACK_PAUSE_MS);
+      await io.pasteText(feedback);
+      await pause(pasteSettleMs(feedback));
+    }
+    await io.sendKey('Enter', caller);
     return null;
+  } catch (error: unknown) {
+    console.error('[conversations] plan answer failed:', error);
+    return PLAN_ANSWER_UNSENT;
   }
-  const keystroke = PLAN_ACTION_KEYSTROKES[action];
-  if (!keystroke) return `Invalid action: ${action}`;
-  await Effect.runPromise(sendRawKeystroke(sessionName, keystroke, `plan-action-${action}`));
-  return null;
 }
 
 export function registerConversationControlAck(
@@ -324,12 +332,7 @@ export async function handleConversationPlanAction(
     if (isSupersededConversation(conv)) return jsonResponse(clearedConversationRefusal(conv), { status: 409 });
     const action = typeof body['action'] === 'string' ? body['action'] : '';
     const feedback = typeof body['feedback'] === 'string' ? body['feedback'].trim() : '';
-    const error = await deliverPlanActionToSession(
-      conv.tmuxSession,
-      action,
-      feedback,
-      resolveConversationDeliveryMethod(conv),
-    );
+    const error = await deliverPlanActionToSession(conv.tmuxSession, action, feedback);
     if (error) {
       return jsonResponse({ error }, { status: 400 });
     }
@@ -557,7 +560,22 @@ export async function handleConversationAbort(name: string): Promise<ReturnType<
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
 
-  await Effect.runPromise(sendRawKeystroke(conv.tmuxSession, PI_CONVERSATION_ABORT_KEY, 'conversation-abort'));
+  // PAN-8345: ask first, because a key into a dead tmux pane reports success.
+  if (!(await conversationHarnessAlive(conv.tmuxSession))) {
+    return jsonResponse({
+      error: 'Stop reached nobody: no running agent was found in the terminal of this conversation.',
+      code: 'no-terminal',
+    }, { status: 409 });
+  }
+  try {
+    await (await resolveAgentPaneIo(conv.tmuxSession)).sendKey(PI_CONVERSATION_ABORT_KEY, 'conversation-abort');
+  } catch (error: unknown) {
+    console.error('[conversations] abort key failed:', error);
+    return jsonResponse({
+      error: 'Stop may not have reached the agent. Try again, or press Esc in the Terminal tab.',
+      code: 'key-not-sent',
+    }, { status: 503 });
+  }
   return jsonResponse({ ok: true, key: PI_CONVERSATION_ABORT_KEY });
 }
 
