@@ -76,12 +76,12 @@ async function showsTheFiles(page: Page): Promise<void> {
   await expect(card.getByText('it is in Google Drive')).toBeVisible();
 }
 
-async function open(browser: Browser, path: string, viewport: { width: number; height: number }, phone: boolean): Promise<{ page: Page; sent: unknown[] }> {
+async function open(browser: Browser, path: string, viewport: { width: number; height: number }, phone: boolean, feed: object = FEED): Promise<{ page: Page; sent: unknown[] }> {
   const context = await browser.newContext({ viewport, hasTouch: phone, isMobile: phone });
   const page = await context.newPage();
   const sent: unknown[] = [];
   await page.route('**/api/dashboard/session', (route) => route.fulfill({ json: { csrfToken: 'csrf-1' } }));
-  await page.route('**/api/to-approve', (route) => route.fulfill({ json: FEED }));
+  await page.route('**/api/to-approve', (route) => route.fulfill({ json: feed }));
   await page.route('**/api/to-approve/*/approve', (route) => {
     sent.push(route.request().postDataJSON());
     return route.fulfill({ json: { status: 'sent', nothingStarted: null } });
@@ -145,3 +145,59 @@ test('phone: the files of a message (PAN-7891)', async ({ browser }) => {
   await expect.poll(() => sent).toEqual([{ revision: 1, withFiles: true }]);
   await page.context().close();
 });
+
+// PAN-8250: an answer that brings files. The pictures go into the pull request.
+const PATCH = '--- a/src/login.ts\n+++ b/src/login.ts\n@@ -12,3 +12,4 @@ export function login() {\n   const session = readSession();\n-  if (session.expired) return null;\n+  if (session.expired) return renew(session);\n   return session;\n }\n';
+const SHOT = { n: 1, name: 'login-page.png', type: 'image/png', size: 48_200 };
+const DIFF = { n: 3, name: 'login-fix.patch', type: 'text/plain', size: PATCH.length };
+const ANSWER = { ...ENTRY, kind: 'answer', quoted: null, answerFirst: null, answers: 'Can you send me the patch?', text: 'The login page failed because the session expired. The patch is attached.' };
+const withFiles = (kept: readonly object[], left: readonly object[] = []) => ({ files: kept.length + left.length, attachments: { state: 'ready', kept, left } });
+const STATES = [
+  { name: 'picture', entry: withFiles([SHOT]), button: 'Send with 1 file' },
+  { name: 'patch', entry: withFiles([DIFF]), button: 'Send with 1 file' },
+  { name: 'refused-env', entry: withFiles([], [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }]), button: 'Send' },
+  {
+    name: 'google-refused', button: 'Send with 2 files',
+    entry: {
+      ...withFiles([SHOT, DIFF]),
+      lastError: "Not sent: Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside. Press Send to try again, or Send without the files.",
+    },
+  },
+];
+
+for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, phone: true }]) {
+  test(`an answer with files at ${width} px`, async ({ browser }) => {
+    for (const { name, entry, button } of STATES) {
+      const feed = { entries: [{ ...ANSWER, ...entry }], decided: [], othersCanWrite: true, noticeSeen: true };
+      const { page, sent } = await open(browser, phone ? '/m?tab=to-approve' : '/', { width, height: 1300 }, phone, feed);
+      await page.route('**/api/to-approve/*/files/3', (route) => route.fulfill({ body: PATCH, contentType: 'application/octet-stream' }));
+      if (!phone) await page.getByTestId('to-approve-indicator').click();
+      const card = page.getByTestId('to-approve-card');
+      await expect(card.getByRole('button', { name: button, exact: true })).toBeVisible();
+      await expect(card.getByText('Loading…')).toHaveCount(0);
+      if (name === 'patch') await expect(card.getByText('return renew(session)')).toBeVisible();
+      if (name === 'picture') await expect.poll(() => card.getByRole('img').evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1200);
+      // Nothing is cut at the side, and no button lies over another.
+      expect(await fitsThePage(page)).toBe(true);
+      expect(await card.evaluate((element) => [element, ...element.querySelectorAll('button, p, li')].filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map((one) => one.textContent))).toEqual([]);
+      const last = card.getByRole('button').last();
+      await last.scrollIntoViewIfNeeded();
+      // The phone app starts with its logo over the page.
+      await expect.poll(() => last.evaluate((element) => {
+        const { x, y, width: wide, height } = element.getBoundingClientRect();
+        return element.contains(document.elementFromPoint(x + wide / 2, y + height / 2));
+      })).toBe(true);
+      // The desktop list scrolls inside; the picture shows the whole card.
+      await card.evaluate((element) => {
+        for (let box = element.parentElement; box !== null && box !== document.body; box = box.parentElement) box.style.maxHeight = 'none';
+      });
+      await card.screenshot({ path: `${SHOT_DIR}/pan-8250-${name}-${width}.png` });
+      if (name === 'google-refused') {
+        await expect(card.getByRole('button', { name: button, exact: true })).toBeEnabled();
+        await card.getByRole('button', { name: 'Send without the files' }).click();
+        await expect.poll(() => sent).toEqual([{ revision: 1, withoutFiles: true }]);
+      }
+      await page.context().close();
+    }
+  });
+}

@@ -2,7 +2,9 @@
  * The files of an entry of "To approve" (PAN-7891): a picture as a picture, the start of a text file, and
  * the rest by name, kind and size. The owner approves the bytes that are shown here.
  *
- * Somebody else sent them, so text is React text and never HTML, and nothing is opened in the page. A file
+ * An answer of Overdeck can have files too (PAN-8250): the ones that its conversation named, which go to the place.
+ *
+ * Somebody else sent them or a model named them, so text is React text and never HTML, and nothing is opened in the page. A file
  * comes through `fetch`, because an `<img>` with the route's address does not pass the phone's secure channel.
  */
 import { useEffect, useState } from 'react';
@@ -88,19 +90,24 @@ function FileRow({ entryId, file }: { entryId: string; file: KeptFile }) {
   );
 }
 
-export function ToApproveFiles({ entry: { id, files, attachments } }: { entry: ToApproveEntry }) {
+export function ToApproveFiles({ entry: { id, kind, service, files, attachments } }: { entry: ToApproveEntry }) {
   if (files === 0) return null;
   if (attachments === undefined) {
     return <p className="text-xs text-muted-foreground">{files} {files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>;
   }
   if (attachments.state === 'loading') return <p role="status" className="text-xs text-muted-foreground">Loading files…</p>;
   const { kept, left } = attachments;
+  const answer = kind === 'answer';
+  const refused = answer ? 'Not attached' : 'Not passed on';
   return (
     <div className="space-y-1.5">
+      {answer && kept.length > 0 && (
+        <p className="text-xs text-foreground">{`Everybody in the ${service === 'slack' ? 'channel' : 'space'} can open ${kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.`}</p>
+      )}
       {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} />)}</ul>}
       {left.length > 0 && (
-        <ul aria-label="Files that are not passed on" className="space-y-0.5 text-xs text-muted-foreground">
-          {left.map(({ name, why }, index) => <li key={index} className="break-words">Not passed on: <span className="text-foreground">{name}</span> ({why})</li>)}
+        <ul aria-label={answer ? 'Files that are not attached' : 'Files that are not passed on'} className="space-y-0.5 text-xs text-muted-foreground">
+          {left.map(({ name, why }, index) => <li key={index} className="break-words">{refused}: <span className="text-foreground">{name}</span> ({why})</li>)}
         </ul>
       )}
     </div>

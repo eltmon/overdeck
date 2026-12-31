@@ -500,7 +500,10 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     const files = filesOf(record);
     if (files === null) return null;
     const set = deps.files.view(files.key);
-    return set === null ? { state: 'loading' } : { state: 'ready', kept: set.kept, left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
+    if (set === null) return { state: 'loading' };
+    // What an earlier Send already brought does not go again.
+    const arrived = record.kind === 'answer' ? record.passedOn?.kept ?? [] : [];
+    return { state: 'ready', kept: set.kept.filter(({ name }) => !arrived.includes(name)), left: set.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) };
   }
 
   function entryOf(record: ForeignMessageRecord): ToApproveEntry {

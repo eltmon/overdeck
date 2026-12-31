@@ -6,7 +6,7 @@ import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
 import { PhoneCapabilitiesContext } from '../../mobile/phoneCapabilities';
-import { useToApprove, useToApproveDrafts, type ToApproveFeed } from '../../../lib/toApprove';
+import { approveEntry, useToApprove, useToApproveDrafts, type ToApproveEntry, type ToApproveFeed } from '../../../lib/toApprove';
 import { ToApproveList } from '../ToApproveList';
 import { decided, entry, feedOf, machine, renderWithClient } from './fixtures';
 
@@ -256,6 +256,77 @@ describe('a card of To approve', () => {
       click('Approve selected (3)');
       await waitFor(() => expect(sent).toHaveLength(3));
       expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, withFiles: true }, { revision: 1 }, { revision: 1 }]);
+    });
+  });
+
+  describe('an answer with files (PAN-8250)', () => {
+    type Kept = Extract<ToApproveEntry['attachments'], { state: 'ready' }>['kept'];
+    const PATCH = '--- a/login.ts\n+++ b/login.ts\n-old\n+new';
+    const KEPT: Kept = [{ n: 1, name: 'shot.png', type: 'image/png', size: 7 }, { n: 2, name: 'fix.patch', type: 'text/x-patch', size: 40 }];
+    const LEFT = [{ name: '.env', why: 'it may hold a key, a password or a sign-in' }];
+    const answer = (kept: Kept = KEPT, more: Partial<ToApproveEntry> = {}) => entry({
+      id: 'x', kind: 'answer', answerFirst: null, text: 'Here it is.', files: kept.length + LEFT.length, attachments: { state: 'ready', kept, left: LEFT }, ...more,
+    });
+    const buttons = () => within(screen.getByTestId('to-approve-card')).getAllByRole('button').map((button) => button.textContent).filter((name) => name !== 'Download');
+
+    it('shows the picture, the text of the patch and why a file is not attached', async () => {
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
+      vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+      await show(feedOf(answer()), undefined, { '/api/to-approve/x/files/1': 'picture', '/api/to-approve/x/files/2': PATCH });
+      expect(await screen.findByRole('img', { name: 'shot.png' })).toHaveAttribute('src', 'blob:shot');
+      expect((await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).textContent).toBe(PATCH);
+      expect(screen.getByRole('list', { name: 'Files that are not attached' })).toHaveTextContent('Not attached: .env (it may hold a key, a password or a sign-in)');
+      expect(screen.getByText('Everybody in the space can open these files. Look at each one before you send it.')).toBeInTheDocument();
+    });
+
+    it('names the number on the button and sends the files that are shown', async () => {
+      const { sent } = await show(feedOf(answer()));
+      expect(buttons()).toEqual(['Send with 2 files', 'Send without the files', 'Edit', 'Do not send']);
+      click('Send with 2 files');
+      await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, withFiles: true } }]));
+    });
+
+    it('sends the edited text without the files', async () => {
+      const { sent } = await show(feedOf(answer([KEPT[1]!], { service: 'slack' })));
+      expect(screen.getByText('Everybody in the channel can open this file. Look at it before you send it.')).toBeInTheDocument();
+      expect(buttons()[0]).toBe('Send with 1 file');
+      click('Edit');
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: ' ' } });
+      for (const name of ['Send the edited answer with 1 file', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeDisabled();
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Later.' } });
+      click('Send without the files');
+      await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, text: 'Later.', withoutFiles: true } }]));
+    });
+
+    it('is sent as before when no file was kept', async () => {
+      const { sent } = await show(feedOf(answer([])));
+      expect(buttons()).toEqual(['Send', 'Edit', 'Do not send']);
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent('Everybody in the');
+      click('Send');
+      await waitFor(() => expect(sent[0]?.body).toEqual({ revision: 1, withFiles: true }));
+    });
+
+    it('shows the sentence of the server when the files were refused, and both buttons stay usable', async () => {
+      const lastError = 'Not sent: Google Chat does not let Overdeck send files to this space. Press Send to try again, or Send without the files.';
+      await show(feedOf(answer(KEPT, { lastError })));
+      expect(screen.getByRole('alert')).toHaveTextContent(lastError);
+      for (const name of ['Send with 2 files', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeEnabled();
+    });
+
+    it('waits 170 seconds for a send with files, and 60 for one without', async () => {
+      machine(feedOf());
+      const limit = vi.spyOn(AbortSignal, 'timeout');
+      await approveEntry(answer());
+      expect(limit).toHaveBeenLastCalledWith(170_000);
+      await approveEntry(answer(), {}, true);
+      expect(limit).toHaveBeenLastCalledWith(60_000);
+    });
+
+    it('is under Decided with the names that were sent and that were not', async () => {
+      await show({ ...feedOf(), decided: [decided({ kind: 'answer', files: { passedOn: ['fix.patch'], left: LEFT } })] });
+      const row = screen.getByTestId('to-approve-decided-row');
+      expect(within(row).getByText('Sent: fix.patch')).toBeInTheDocument();
+      expect(within(row).getByText('Not sent: .env (it may hold a key, a password or a sign-in)')).toBeInTheDocument();
     });
   });
 

@@ -840,6 +840,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
     restart();
     gate.sweep();
     await gate.idle();
+    expect((await feed()).entries[0]!.attachments).toMatchObject({ kept: [{ n: 2, name: 'notes.md' }], left: [] });
     expect((await send()).status).toBe(200);
     expect(place).toEqual(['fix.patch', 'notes.md: the notes', 'Here it is.']);
     expect((await feed()).decided[0]!.files).toEqual({ passedOn: ['fix.patch', 'notes.md'], left: [] });
