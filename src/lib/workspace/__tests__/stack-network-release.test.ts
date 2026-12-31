@@ -87,6 +87,26 @@ describe('releaseStoppedStackNetworks (PAN-8174)', () => {
     expect(d.removeNetworks).not.toHaveBeenCalled();
   });
 
+  // PAN-8269: removing the network would cut the other stack off.
+  it('keeps a network that a running container of another stack uses, and runs no down', async () => {
+    const d = deps({
+      listContainers: vi.fn(async () => [container('exited')]),
+      listNetworkRows: vi.fn(async () => [{ ...row(true), inUseBy: ['overdeck-traefik', 'other-api-1'] }]),
+    });
+    expect(await releaseStoppedStackNetworks(PROJECT, d)).toEqual([]);
+    expect(d.composeDown).not.toHaveBeenCalled();
+    expect(d.removeNetworks).not.toHaveBeenCalled();
+  });
+
+  it('releases a network that only the proxy is on', async () => {
+    const d = deps({
+      listContainers: vi.fn(async () => [container('exited')]),
+      listNetworkRows: vi.fn(async () => [{ ...row(true), inUseBy: ['overdeck-traefik'] }]),
+    });
+    expect(await releaseStoppedStackNetworks(PROJECT, d)).toEqual([DEVNET]);
+    expect(d.composeDown).toHaveBeenCalledTimes(1);
+  });
+
   it('throws when the release did not succeed', async () => {
     const d = deps({
       listContainers: vi.fn(async () => [container('exited')]),
