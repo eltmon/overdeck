@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:52:44.626Z",
+  "updated": "2026-12-31T21:55:55.800Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2026-12-31T21:52:43.963Z"
     },
     "gateway-cost-sweep": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8267",
-      "claimedAt": "2026-12-31T21:52:44.626Z"
+      "claimedAt": "2026-12-31T21:52:44.626Z",
+      "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "gateway-cost-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "gateway-cost-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "gateway-cost-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "gateway-cost-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:55:55.800Z"
+    },
+    "gateway-cost-sweep.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:55:55.800Z"
     }
   }
 }
