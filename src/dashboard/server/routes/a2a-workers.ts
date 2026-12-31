@@ -29,6 +29,7 @@ import { admissionManagedBotAuthority, type ManagedBotCaller } from '../services
 import { jsonResponse } from '../http-helpers.js';
 import type { DashboardCredential } from './dashboard-auth.js';
 import type { SelfRouteResult } from './self-jobs.js';
+import { type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 
 const MAX_NAME_LENGTH = 120;
 /** What a local worker takes and an external agent has no use for. */
@@ -57,7 +58,22 @@ function mayAsk(caller: ManagedBotCaller | null): caller is ManagedBotCaller {
   return caller.principal.kind === 'agent' || (caller.principal.kind === 'operator' && caller.own?.includes('request') === true);
 }
 
-/** Start one run. `issueId` and `parentId` of an agent come from its token; the caller of this function sees to that. */
+/**
+ * `POST /api/workers` with `a2a`. An agent that comes with its own token is the parent, and works on its own issue, as at
+ * `POST /api/self/workers`. The operator's credential, which the CLI has, names both.
+ */
+export async function handleA2aWorkerPost(credential: DashboardCredential | null, body: Record<string, unknown>, deps: A2aWorkerDeps & { caller?: SelfCallerDeps } = {}): Promise<SelfRouteResult> {
+  if (credential?.kind !== 'token' || !credential.agentId) return handleA2aWorkerStart(credential, body, deps);
+  const resolved = selfCallerFromCredential(credential, deps.caller);
+  if (!resolved.ok) return { status: resolved.status, body: resolved.body };
+  const { caller } = resolved;
+  if (caller.issueId === null || typeof body['issueId'] !== 'string' || body['issueId'].toUpperCase() !== caller.issueId.toUpperCase()) {
+    return { status: 403, body: { code: 'not-your-issue', error: 'An agent sends work to an external agent only for its own issue.' } };
+  }
+  return handleA2aWorkerStart(credential, { ...body, issueId: caller.issueId, parentId: workerParentOf(caller) }, deps);
+}
+
+/** Start one run. `issueId` and `parentId` of an agent come from its token: both callers of this function see to that. */
 export async function handleA2aWorkerStart(
   credential: DashboardCredential | null,
   body: Record<string, unknown>,

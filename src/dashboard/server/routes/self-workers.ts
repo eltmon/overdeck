@@ -62,7 +62,7 @@ import { stopClientRun } from '../../../lib/fleet/client-send.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { buildNeedsYou } from '../services/needs-you-feed.js';
-import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
+import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential, workerParentOf } from '../self-caller.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { clientFileResponse, handleA2aWorkerStart } from './a2a-workers.js';
 import { type FleetCaller, fleetCaller, handleFleetWorker, readFleetBody } from './fleet-work.js';
@@ -72,11 +72,6 @@ import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseWaitTimeoutMs, type SelfRouteResult } from './self-jobs.js';
 import { parseStartWorkerBody } from './workers.js';
-
-/** D-2: the parentId a worker started for `caller` records, as `pan worker run` would. */
-export function workerParentOf(caller: SelfCaller): string {
-  return caller.agentKind === 'agent' ? caller.agentId : caller.tmuxSession ?? `conv-${caller.agentId}`;
-}
 
 export const NO_ISSUE = { code: 'no-issue', error: 'delegate_task needs an issue; use start_conversation' } as const;
 export const UNKNOWN_WORKER = { code: 'unknown-worker', error: 'no such worker' } as const;

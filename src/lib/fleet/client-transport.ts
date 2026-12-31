@@ -16,8 +16,8 @@ import { Agent, fetch as undiciFetch } from 'undici';
 import { loadConfigSync } from '../config-yaml.js';
 import type { GatewayConfig } from '../config-yaml/gateways.js';
 import { isCertificateFailure } from '../network/failure.js';
-import { NetworkPausedError } from '../network/network-call.js';
-import { outboundCall } from '../network/outbound.js';
+import { networkCall, NetworkPausedError } from '../network/network-call.js';
+import { hostOf } from '../network/outbound.js';
 import { readGatewayKey } from './gateway-keys.js';
 
 export const A2A_VERSION = '1.0';
@@ -45,7 +45,7 @@ export type A2aFailureCode =
   | 'incompatible-interface' | 'origin-changed' | 'endpoint-changed' | 'unknown-agent' | 'gateway-changed' | 'key-missing'
   // A request
   | 'unauthorized' | 'not-granted' | 'redirected' | 'no-route' | 'task-not-found' | 'rejected' | 'refused' | 'malformed-response'
-  | 'bad-gateway' | 'server-error' | 'unreachable' | 'disconnected' | 'timeout';
+  | 'bad-gateway' | 'server-error' | 'not-now' | 'queue-full' | 'unreachable' | 'disconnected' | 'timeout';
 
 /** The message can have reached the agent although no usable answer came back. */
 const MAY_HAVE_ARRIVED: ReadonlySet<A2aFailureCode> = new Set(['bad-gateway', 'server-error', 'disconnected', 'timeout', 'malformed-response']);
@@ -113,10 +113,15 @@ export interface HttpAnswer {
   json: unknown;
 }
 
-/** One request without redirects. `who` names the other side in an error. */
-export async function requestJson(who: string, url: string, init: RequestInit, signal: AbortSignal, deps: A2aTransportDeps = {}): Promise<HttpAnswer> {
+/**
+ * One request without redirects. `who` names the other side in an error. A `patient` one may take minutes to be
+ * answered: it waits for its turn as long as `signal` allows, and takes no turn away from the short requests to that host.
+ */
+export async function requestJson(who: string, url: string, init: RequestInit, signal: AbortSignal, deps: A2aTransportDeps = {}, patient = false): Promise<HttpAnswer> {
+  let begun = false;
   try {
-    return await outboundCall(url, { lane: 'foreground', signal }, async () => {
+    return await networkCall({ host: hostOf(url), lane: 'foreground', signal, ...(patient ? { slots: 'patient', maxWaitMs: Infinity } : {}) }, async () => {
+      begun = true;
       const response = await (deps.fetchImpl ?? patientFetch)(url, { ...init, redirect: 'manual', signal });
       if (response.status >= 300 && response.status < 400) {
         await response.body?.cancel();
@@ -126,6 +131,9 @@ export async function requestJson(who: string, url: string, init: RequestInit, s
     });
   } catch (error) {
     if (error instanceof A2aError) throw error;
+    if (!begun && (signal.aborted || (error instanceof NetworkPausedError && error.reason === 'busy'))) {
+      throw new A2aError('queue-full', `Nothing was sent to ${who}: other requests to its host were still waiting for their answers. Try again when they are done.`);
+    }
     if (error instanceof NetworkPausedError || isCertificateFailure(error) || neverSent(error)) {
       throw new A2aError('unreachable', `${who} could not be reached, and nothing was sent. Check that it runs and that its certificate is valid.`);
     }
@@ -172,19 +180,20 @@ export async function callA2aAgent(agent: A2aAgent, operation: A2aOperation, sig
   const headers: Record<string, string> = { accept: 'application/a2a+json, application/json', 'a2a-version': agent.protocolVersion, ...await credentialHeaders(agent.endpoint, agent, deps) };
   const tenant = agent.tenant === undefined ? {} : { tenant: agent.tenant };
   const parameters = operation.method === 'SendMessage' ? { ...tenant, ...operation.body } : { ...tenant, id: operation.taskId };
+  const patient = operation.method === 'SendMessage';
   if (agent.binding === 'JSONRPC') {
     const id = randomUUID();
     const answer = await requestJson(agent.id, agent.endpoint, {
       method: 'POST',
       headers: { ...headers, 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id, method: operation.method, params: parameters }),
-    }, signal, deps);
+    }, signal, deps, patient);
     return rpcResult(agent, answer, id);
   }
   const base = agent.endpoint.replace(/\/+$/, '');
   const post = (path: string, body: unknown) => requestJson(agent.id, `${base}${path}`, {
     method: 'POST', headers: { ...headers, 'content-type': 'application/a2a+json' }, body: JSON.stringify(body),
-  }, signal, deps);
+  }, signal, deps, patient);
   if (operation.method === 'SendMessage') return httpResult(agent, await post('/message:send', parameters));
   const task = `/tasks/${encodeURIComponent(operation.taskId)}`;
   if (operation.method === 'CancelTask') return httpResult(agent, await post(`${task}:cancel`, tenant));
@@ -199,6 +208,9 @@ function refuseStatus(agent: A2aAgent, status: number): void {
     throw new A2aError('unauthorized', `${agent.id} refused the sign-in ${key} (HTTP 401). ${agent.gateway === null ? 'Register the agent through a gateway that holds its key.' : `Store a valid key: call request_secret with the name ${agent.secretRef}.`}`);
   }
   if (status === 403) throw new A2aError('not-granted', `Not granted for ${agent.id} ${key} (HTTP 403). Ask the person who runs ${agent.gateway === null ? 'the agent' : 'the gateway'} for access; a new try will not help.`);
+  if (status === 429) throw new A2aError('not-now', `${agent.id} or a gateway before it takes no more requests at this time (HTTP 429). Try again later.`);
+  // Some gateways say this when the agent behind them was too slow, so the request can have arrived.
+  if (status === 408) throw new A2aError('timeout', `${agent.id} did not answer in time (HTTP 408).`);
   if (status === 502) throw new A2aError('bad-gateway', `The gateway before ${agent.id} could not get an answer from it (HTTP 502).`);
   if (status >= 500) throw new A2aError('server-error', `${agent.id} failed while it handled the request (HTTP ${status}).`);
 }

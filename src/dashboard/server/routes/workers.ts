@@ -42,7 +42,7 @@ import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
-import { clientFileResponse, handleA2aWorkerStart } from './a2a-workers.js';
+import { clientFileResponse, handleA2aWorkerPost } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
@@ -126,7 +126,7 @@ const postWorkersRoute = HttpRouter.add(
     const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
       const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
-      const result = external ? await handleA2aWorkerStart(credential, body as Record<string, unknown>) : await startWorkerFromBody(body);
+      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body);
       return jsonResponse(result.body, { status: result.status });
     });
   })),

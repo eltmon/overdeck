@@ -33,7 +33,17 @@ on in the background and always ends in one of the outcomes of `DelegationOutcom
 - `lost`: the agent had confirmed the task, and Overdeck cannot learn the result.
 
 A connection that breaks while a known task is polled is no outcome. The receipt gets `unreachableSince`, and the
-polls go on until the deadline. A stop writes no report, as for every stopped worker.
+polls go on until the deadline, with a pause that doubles from 2 to 30 seconds. An HTTP 429 slows them down in the same
+way. Before a run ends as `lost`, the agent is asked to cancel the task. A stop writes no report, as for every stopped worker.
+
+When the parent has ended in two checks in a row (`src/lib/agents/worker/parent-gone.ts`, every 10 seconds), the run is
+stopped, as at a linked machine.
+
+A send can take minutes, so it takes its turn from slots of its own (`slots: 'patient'` in
+`src/lib/network/network-call.ts`) and waits for one until the deadline. Polls and cancels to the same host never wait behind it.
+
+An answer is read in the dashboard's process, so `client-parts.ts` checks each limit before the work it limits: 32 MB,
+1,000 parts, 50 files and 250,000 characters. A change there must keep that order.
 
 After a restart `resumeClientRuns` (`main.ts`, not in a peer dashboard) polls every open run with a task id and ends the
 others as `unknown-delivery`. It never sends a brief again.
@@ -43,8 +53,8 @@ others as `unknown-delivery`. It never sends a brief again.
 The **requester** supplies the task. `handleA2aWorkerStart` (`src/dashboard/server/routes/a2a-workers.ts`) is
 the one check behind both doors, `POST /api/workers` and `POST /api/self/workers`:
 
-- It takes the caller from the credential, through `admissionManagedBotAuthority().identify`, and
-  `delegate_task` takes issue and parent from the token. A `caller` in the body is ignored.
+- It takes the caller from the credential, through `admissionManagedBotAuthority().identify`. For an
+  agent's token both doors also take issue and parent from it (`handleA2aWorkerPost` at `/api/workers`). A `caller` in the body is ignored.
 - It allows an agent of this computer and the operator. A managed bot, a member, a linked computer
   and a token without an agent get `403 no-grant`.
 - An isolated agent reaches only `/api/self/workers`. The operator's registration is the approval

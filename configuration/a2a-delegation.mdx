@@ -100,14 +100,16 @@ operator can allow that for the run in **Needs you**, or with `pan cost resume <
 | `… refused the sign-in … (HTTP 401)` | The key is wrong or has expired. | Store a valid key, then send the task again. |
 | `Not granted for … (HTTP 403)` | The key is valid and does not open this agent. | Ask the person who runs the gateway for access. A new try does not help. |
 | `… could not be reached, and nothing was sent.` | The agent is down, or its certificate is not valid. | Send it again when the agent runs. |
+| `… takes no more requests at this time (HTTP 429)` | The agent or its gateway limits how often you may ask. | Send the task again later. |
+| `Nothing was sent to …: other requests to its host were still waiting` | Four tasks (two in low-data mode) were already waiting for an answer from that host. | Send it again when one of them is done. |
 | `It is not known whether the task arrived.` | The connection broke, the gateway failed twice, or the answer made no sense. | Ask the other side before you send it again, or the work can be done twice. |
 | `… did not finish it within 10 minutes.` | Overdeck asked the agent to cancel. The report says whether it confirmed. | Send a smaller task. |
-| `… its answer could not be used in full` | A file was damaged. The text is in the report, and no file was saved. | Ask for the file again. |
+| `… its answer could not be used in full` | A file was damaged, or the answer has more than 50 files or 1,000 parts. The report has the text that was read, and no file was saved. | Ask for the file again, or for fewer. |
 | `… is registered with another endpoint, binding or gateway.` | The card names another address than the registered one. | If you expect that, remove the agent and add it again. |
 
 Overdeck sends a task a second time only after an HTTP 502, once, with the same message id. While a task
 runs and the agent cannot be reached, `pan worker list` says `disconnected`, and Overdeck keeps asking until
-the ten minutes are over. If the dashboard restarts, it goes on with a task that the agent had confirmed.
+the ten minutes are over. When the agent or conversation that sent the task ends, Overdeck stops the task too. If the dashboard restarts, it goes on with a task that the agent had confirmed.
 
 ## Stop it
 

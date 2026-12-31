@@ -12,7 +12,8 @@
  * Limits: 10 minutes for a run; one more try, after one second and with the
  * same message id, only when the gateway says 502; no more tries for a refusal.
  * While a known task cannot be read, the receipt says since when
- * (`unreachableSince`), and Overdeck goes on asking until the time is over.
+ * (`unreachableSince`), and Overdeck goes on asking, less often, until the time
+ * is over. A run whose parent has ended is stopped.
  *
  * What the agent answers is data of somebody else (`client-parts.ts`): it
  * becomes the text and the files of a report, and never a state, an id or an
@@ -25,6 +26,7 @@ import { agentsRoot, allocateWorkerId, isWorkerId, workerDir } from '../agents/w
 import {
   A2A_ENVIRONMENT, type A2aOutcome, type A2aRun, listRemoteStandIns, readRemoteStandIn, type RemoteStandIn, writeRemoteStandIn,
 } from '../agents/worker/remote-standin.js';
+import { defaultParentGone } from '../agents/worker/parent-gone.js';
 import { latestWorkerReport, type WorkerReportFile, type WorkerReportStatus, writeWorkerReport } from '../agents/worker/report.js';
 import { removeAgentStateDir } from '../agents/state-dir-removal.js';
 import { contextKeyOf, readContext, storeContext } from './client-context.js';
@@ -35,6 +37,9 @@ import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentia
 export const RUN_LIMIT_MS = 10 * 60_000;
 export const RETRY_DELAY_MS = 1_000;
 export const POLL_MS = 2_000;
+/** The longest pause between two looks while the agent does not answer them. */
+const SLOW_POLL_MS = 30_000;
+export const PARENT_CHECK_MS = 10_000;
 const POLL_TIMEOUT_MS = 30_000;
 const CANCEL_TIMEOUT_MS = 10_000;
 const MAX_ID_LENGTH = 1_000;
@@ -57,6 +62,7 @@ export interface SendClientRequest {
 export interface SendClientDeps extends A2aTransportDeps {
   reserveBudget?: (worker: { id: string; issueId: string; agentId: string }) => Promise<unknown>;
   releaseBudget?: (id: string) => Promise<void>;
+  parentGone?: (parentId: string) => Promise<boolean | null>;
 }
 
 /** An unknown price under a hard budget needs the operator's word, as for a model without a price (PAN-7866). */
@@ -138,11 +144,37 @@ function start(id: string, agent: A2aAgent, receipt: RemoteStandIn, a2a: A2aRun,
     .catch((error: unknown) => console.warn(`[a2a] the run of ${id} could not be recorded: ${error instanceof Error ? error.message : 'unknown error'}`))
     .finally(() => {
       clearTimeout(timer);
+      unwatch();
       running.delete(id);
     });
+  const unwatch = watchParent(run);
   running.set(id, { run, done });
   return done;
 }
+
+/** Stop the run when its parent has ended: nobody would read the report. Two checks in a row must say so. */
+function watchParent({ receipt: { parentId }, stop, deps }: Run): () => void {
+  if (parentId === null) return () => {};
+  let timer: NodeJS.Timeout;
+  let gone = 0;
+  let over = false;
+  const next = () => {
+    timer = setTimeout(() => void check(), PARENT_CHECK_MS);
+    timer.unref?.();
+  };
+  const check = async () => {
+    gone = await (deps.parentGone ?? defaultParentGone)(parentId).catch(() => null) === true ? gone + 1 : 0;
+    if (over) return;
+    if (gone >= 2) stop.abort(PARENT_ENDED);
+    else next();
+  };
+  next();
+  return () => {
+    over = true;
+    clearTimeout(timer);
+  };
+}
+const PARENT_ENDED = 'parent ended';
 
 async function follow(run: Run): Promise<void> {
   let ending: Ending;
@@ -167,11 +199,13 @@ async function save(run: Run, fields: Partial<RemoteStandIn>, a2a: Partial<A2aRu
 
 async function converse(run: Run): Promise<Ending> {
   let reply: Reply | null = run.a2a.taskId === null ? await deliver(run) : await look(run, run.a2a.taskId);
+  let misses = 0;
   for (;;) {
     if (reply?.kind === 'message') return completed(run.agent, await partsClient(run.id, run.agent.id, reply.message));
     const ending = reply && await endingOfTask(run, reply);
     if (ending) return ending;
-    await pause(POLL_MS, run.signal);
+    misses = reply ? 0 : misses + 1;
+    await pause(Math.min(POLL_MS * 2 ** misses, SLOW_POLL_MS), run.signal);
     reply = await look(run, run.a2a.taskId!);
   }
 }
@@ -187,7 +221,11 @@ async function deliver(run: Run): Promise<Reply> {
     if (!(error instanceof A2aError) || error.code !== 'bad-gateway') throw error;
     // The first try can have reached the agent. It gets the same id, so a second copy is not new work.
     await pause(RETRY_DELAY_MS, run.signal);
-    result = await send();
+    result = await send().catch((second: unknown) => {
+      // Whatever the second try says, the first one can have arrived.
+      if (!(second instanceof A2aError) || second.mayHaveArrived) throw second;
+      throw new A2aError('bad-gateway', `${error.message} The second try failed too.`);
+    });
   }
   const reply = decodeReply(run.agent, result);
   const contextId = idIn(reply.kind === 'task' ? reply.task : reply.message, 'contextId');
@@ -210,7 +248,8 @@ async function look(run: Run, taskId: string): Promise<Reply | null> {
     return reply;
   } catch (error) {
     if (run.signal.aborted || !(error instanceof A2aError) || !PASSING.has(error.code)) throw error;
-    if (run.receipt.unreachableSince === null) await save(run, { unreachableSince: new Date().toISOString() });
+    // The other two are answers: the agent's side is there, or this side did not ask.
+    if (run.receipt.unreachableSince === null && error.code !== 'not-now' && error.code !== 'queue-full') await save(run, { unreachableSince: new Date().toISOString() });
     return null;
   } finally {
     clearTimeout(timer);
@@ -218,7 +257,7 @@ async function look(run: Run, taskId: string): Promise<Reply | null> {
 }
 
 /** Failures of a look that can be over at the next one. */
-const PASSING: ReadonlySet<string> = new Set(['unreachable', 'disconnected', 'timeout', 'bad-gateway', 'server-error']);
+const PASSING: ReadonlySet<string> = new Set(['unreachable', 'disconnected', 'timeout', 'bad-gateway', 'server-error', 'not-now', 'queue-full']);
 
 const keepContext = (run: Run, contextId: string, reply: Reply): Promise<void> =>
   storeContext(run.a2a.contextKey, { contextId, taskId: reply.kind === 'task' && reply.state === 'INPUT_REQUIRED' ? run.a2a.taskId : null }, run.receipt.createdAt);
@@ -263,21 +302,22 @@ const completed = (agent: A2aAgent, { body, files, problem }: ClientParts): Endi
 
 async function endingOfFailure(run: Run, error: unknown): Promise<Ending> {
   const { agent, a2a } = run;
-  const overdue = run.signal.aborted;
-  if (overdue && a2a.taskId !== null) {
-    const canceled = await cancel(run, a2a.taskId)
-      ? 'It confirmed that the task is canceled.'
-      : 'It did not confirm that it canceled the task, so it can still work on it.';
+  const stopped = run.stop.signal.reason === PARENT_ENDED ? 'Stopped, because its parent has ended' : 'Stopped';
+  // Nobody follows the task from here on, so the agent is asked to end it.
+  const canceled = a2a.taskId === null || (error instanceof A2aError && error.code === 'task-not-found') ? ''
+    : await cancel(run, a2a.taskId) ? 'It confirmed that the task is canceled.' : 'It did not confirm that it canceled the task, so it can still work on it.';
+  if (run.signal.aborted && a2a.taskId !== null) {
     return run.stop.signal.aborted
-      ? { outcome: 'stopped', status: 'failed', body: `Stopped. ${canceled}` }
+      ? { outcome: 'stopped', status: 'failed', body: `${stopped}. ${canceled}` }
       : { outcome: 'timed-out', status: 'failed', body: `${agent.id} took the task and did not finish it within ${RUN_LIMIT_MS / 60_000} minutes. ${canceled}` };
   }
-  if (run.stop.signal.aborted) return { outcome: 'stopped', status: 'failed', body: `Stopped before ${agent.id} confirmed the task, so it can still work on it.` };
+  if (run.stop.signal.aborted && error instanceof A2aError && error.code === 'queue-full') return { outcome: 'stopped', status: 'failed', body: `${stopped}, before anything was sent to ${agent.id}.` };
+  if (run.stop.signal.aborted) return { outcome: 'stopped', status: 'failed', body: `${stopped}, before ${agent.id} confirmed the task, so it can still work on it.` };
   if (!(error instanceof A2aError)) {
     console.warn(`[a2a] the run of ${run.id} failed: ${error instanceof Error ? error.name : 'unknown error'}`);
     return { outcome: a2a.taskId === null ? 'unknown-delivery' : 'lost', status: 'failed', body: `Overdeck failed while it followed the task at ${agent.id}. Check with the agent before you send it again.` };
   }
-  if (a2a.taskId !== null) return { outcome: 'lost', status: 'failed', body: `${error.message} The agent had taken the task, and its result is not known.` };
+  if (a2a.taskId !== null) return { outcome: 'lost', status: 'failed', body: `${error.message} The agent had taken the task, and its result is not known. ${canceled}`.trimEnd() };
   return error.mayHaveArrived
     ? { outcome: 'unknown-delivery', status: 'failed', body: `${error.message} It is not known whether the task arrived. Check with the agent before you send it again.` }
     : { outcome: 'not-delivered', status: 'failed', body: error.message };

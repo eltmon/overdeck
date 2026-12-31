@@ -18,7 +18,7 @@ vi.mock('../../activity-logger.js', async (importOriginal) => ({
 }));
 
 import { defaultWorkerCliDeps, workerRunCommand } from '../../../cli/commands/worker.js';
-import { handleA2aWorkerStart } from '../../../dashboard/server/routes/a2a-workers.js';
+import { handleA2aWorkerPost, handleA2aWorkerStart } from '../../../dashboard/server/routes/a2a-workers.js';
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
 import { handleSelfWorkerGet, handleSelfWorkerStart, handleSelfWorkerStop, handleSelfWorkerWait } from '../../../dashboard/server/routes/self-workers.js';
 import { listWorkers } from '../../agents/worker/list.js';
@@ -28,7 +28,7 @@ import { listWorkerReports } from '../../agents/worker/report.js';
 import type { GatewayConfig } from '../../config-yaml/gateways.js';
 import { eventually } from '../../../../tests/helpers/eventually.js';
 import { registerClient } from '../client-register.js';
-import { POLL_MS, resumeClientRuns, RUN_LIMIT_MS, sendClient, type SendClientDeps, type SendClientRequest, stopClientRun } from '../client-send.js';
+import { PARENT_CHECK_MS, POLL_MS, resumeClientRuns, RUN_LIMIT_MS, sendClient, type SendClientDeps, type SendClientRequest, stopClientRun } from '../client-send.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
 const KEY = ['sk', 'send', 'x'.repeat(24)].join('-');
@@ -41,7 +41,7 @@ const done = (contextId: string, text: string, state = 'COMPLETED', id = 'task-1
 
 const gatewayAt = (origin: string): GatewayConfig => ({ name: 'acme', baseUrl: `${origin}/v1`, keyRef: 'GATEWAY_ACME_KEY', headers: {}, models: [] });
 const depsAt = (origin: string, more: SendClientDeps = {}): SendClientDeps =>
-  ({ gateway: () => gatewayAt(origin), readKey: async () => KEY, reserveBudget: async () => {}, releaseBudget: async () => {}, ...more });
+  ({ gateway: () => gatewayAt(origin), readKey: async () => KEY, reserveBudget: async () => {}, releaseBudget: async () => {}, parentGone: async () => false, ...more });
 
 /** An agent behind a gateway, registered. It gives each new conversation its own context id. */
 async function specialist(options: { path?: string; onSend?: (message: Sent, count: number) => Answer; onTask?: (method: string, count: number) => Answer } = {}) {
@@ -151,6 +151,18 @@ describe('delegate_task and pan worker run --a2a', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('take issue and parent of an agent from its token on the general route too', async () => {
+    const send = vi.fn(async () => ({ id: 'w', agentId: 'x', done: Promise.resolve() }));
+    const deps = { send, requireIssue: () => {}, parentExists: () => true, caller };
+    const post = (credential: DashboardCredential, issueId: string) => handleA2aWorkerPost(credential, { a2a: 'x', prompt: 'x', issueId, parentId: 'agent-pan-9' }, deps);
+    expect(await post(AGENT, 'PAN-2')).toMatchObject({ status: 403, body: { code: 'not-your-issue' } });
+    expect(send).not.toHaveBeenCalled();
+    expect(await post(AGENT, 'pan-1')).toMatchObject({ status: 200 });
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ issueId: 'PAN-1', parentId: 'agent-pan-1' }));
+    expect(await post({ kind: 'internal-token' } as DashboardCredential, 'PAN-2')).toMatchObject({ status: 200 });
+    expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ issueId: 'PAN-2', parentId: 'agent-pan-9' }));
+  });
+
   it('name the registered agents, and the one call that stores a missing key', async () => {
     const { agent, seen, deps } = await specialist();
     const start = (a2a: string) => handleA2aWorkerStart(AGENT, { a2a, prompt: 'x', issueId: 'PAN-1' }, { send: (input) => sendClient(input, { ...deps, readKey: async () => null }), requireIssue: () => {}, parentExists: () => true });
@@ -207,11 +219,47 @@ describe('a run', () => {
     ['a malformed answer', { body: { hello: KEY } }, 'unknown-delivery', /not an A2A task or message.*not known whether the task arrived/, 1],
     ['a second 502', { status: 502, body: '' }, 'unknown-delivery', /HTTP 502.*not known whether/, 2],
     ['a rejection', { status: 400, body: { error: { status: 'INVALID_ARGUMENT', message: KEY } } }, 'not-delivered', /rejected the request.*fresh context/, 1],
+    ['a 429', { status: 429, body: '' }, 'not-delivered', /takes no more requests at this time \(HTTP 429\)\. Try again later\.$/, 1],
+    ['a 408', { status: 408, body: '' }, 'unknown-delivery', /did not answer in time \(HTTP 408\).*not known whether/, 1],
     ['a failed task', { body: { task: done('c', 'no disk', 'FAILED') } }, 'failed', /says that the task failed\.\n\nThe text below is from .*\n\nno disk$/, 1],
   ])('ends after %s with its own words', async (_name, answer, outcome, text, tries) => {
     const { agent, sent, deps } = await specialist({ onSend: () => answer });
     expect(await run(request(agent.id), deps)).toMatchObject({ status: 'failed', outcome, state: 'exited', body: expect.stringMatching(text) });
     expect(sent).toHaveLength(tries);
+  });
+
+  it('does not forget a first try that can have arrived when the second one is refused', async () => {
+    const { agent, deps } = await specialist({ onSend: (_message, count) => ({ status: count === 1 ? 502 : 403, body: '' }) });
+    expect(await run(request(agent.id), deps)).toMatchObject({ outcome: 'unknown-delivery', body: expect.stringContaining('The second try failed too.') });
+  });
+
+  it('waits for its turn at a host whose agents are slow, and says so when its turn never comes', async () => {
+    const { agent, deps } = await specialist();
+    const open: Array<(response: Response) => void> = [];
+    const fetchImpl = (_url: string, init: RequestInit) => new Promise<Response>((resolve, reject) => {
+      open.push(resolve);
+      init.signal!.addEventListener('abort', () => reject(init.signal!.reason as Error));
+    });
+    vi.useFakeTimers();
+    const runs = [];
+    for (let index = 0; index < 6; index += 1) runs.push(await sendClient(request(agent.id, { parentId: `conv-${index}` }), { ...deps, fetchImpl }));
+    // Longer than a short request may wait for a turn.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(open).toHaveLength(4);
+    open[0]!(Response.json({ task: done('c', 'first') }));
+    await runs[0]!.done;
+    await eventually(() => expect(open).toHaveLength(5), { advanceFakeTimers: false });
+    await stopClientRun(runs[5]!.id, deps);
+    expect(await readRemoteStandIn(runs[5]!.id)).toMatchObject({ state: 'stopped', lastAssistantMessage: `Stopped, before anything was sent to ${agent.id}.` });
+
+    // Four requests are open again.
+    const last = await sendClient(request(agent.id, { parentId: 'conv-last' }), { ...deps, fetchImpl });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(open).toHaveLength(5);
+    await stopClientRun(last.id, deps);
+    await vi.advanceTimersByTimeAsync(RUN_LIMIT_MS);
+    await Promise.all(runs.map((entry) => entry.done));
+    expect(await resultOf(runs[4]!.id)).toMatchObject({ outcome: 'unknown-delivery' });
   });
 
   it('says that nothing was sent when nobody listens', async () => {
@@ -274,6 +322,50 @@ describe('a long task', () => {
     await ended;
     expect(await resultOf(id)).toMatchObject({ status: 'failed', outcome: 'timed-out', body: expect.stringMatching(/within 10 minutes\. It confirmed/) });
     expect(asked.filter((method) => method === 'cancel')).toHaveLength(1);
+  });
+
+  it('goes on after a 429, and asks less often while the agent does not answer', async () => {
+    const { agent, deps } = await specialist();
+    const at: number[] = [];
+    vi.useFakeTimers();
+    const { id, done: ended } = await sendClient(request(agent.id), { ...deps, fetchImpl: scripted(() => {
+      at.push(Date.now());
+      return at.length < 4 ? new Response('', { status: 429 }) : Response.json(done('ctx-1', 'late'));
+    }) });
+    await eventually(() => expect(at).toHaveLength(4), { intervalMs: POLL_MS });
+    await ended;
+    const gaps = at.slice(1).map((time, index) => time - at[index]!);
+    expect(gaps[1]).toBeGreaterThan(gaps[0]!);
+    expect(gaps[2]).toBeGreaterThan(gaps[1]!);
+    expect(await resultOf(id)).toMatchObject({ status: 'done', outcome: 'completed' });
+  });
+
+  it('asks for a cancel when it can no longer follow the task', async () => {
+    const { agent, deps } = await specialist();
+    const asked: string[] = [];
+    vi.useFakeTimers();
+    const { id, done: ended } = await sendClient(request(agent.id), { ...deps, fetchImpl: scripted((method) => {
+      asked.push(method);
+      return method === 'cancel' ? Response.json(done('ctx-1', '', 'CANCELED')) : new Response('', { status: 403 });
+    }) });
+    await eventually(() => expect(asked).toEqual(['look', 'cancel']), { intervalMs: POLL_MS });
+    await ended;
+    expect(await resultOf(id)).toMatchObject({ outcome: 'lost', body: expect.stringMatching(/result is not known\. It confirmed that the task is canceled\.$/) });
+  });
+
+  it('is stopped when two checks in a row say that its parent has ended', async () => {
+    const { agent, deps } = await specialist();
+    const answers = [true, false, true, true];
+    const asked: string[] = [];
+    vi.useFakeTimers();
+    const { id, done: ended } = await sendClient(request(agent.id), {
+      ...deps, parentGone: async (parentId) => { asked.push(parentId); return answers.shift()!; },
+      fetchImpl: scripted((method) => Response.json(done('ctx-1', '', method === 'cancel' ? 'CANCELED' : 'WORKING'))),
+    });
+    await eventually(async () => expect((await readRemoteStandIn(id))?.state).toBe('stopped'), { intervalMs: PARENT_CHECK_MS / 10 });
+    await ended;
+    expect(asked).toEqual(Array(4).fill('agent-pan-1'));
+    expect(await readRemoteStandIn(id)).toMatchObject({ a2a: { outcome: 'stopped' }, lastAssistantMessage: 'Stopped, because its parent has ended. It confirmed that the task is canceled.' });
   });
 
   it('says that the delivery is unknown when the agent never answered', async () => {
