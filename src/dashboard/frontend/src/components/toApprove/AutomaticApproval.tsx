@@ -76,7 +76,7 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
       {/* Read out once at the start, not every second. */}
       <p role="status" className="sr-only">{countdown ? `This message goes on in ${countdownWords(countdown.seconds)} unless you stop it.` : ''}</p>
       {state && <p className="text-foreground">{state}</p>}
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-foreground max-sm:min-h-touch">
+      <div className="flex items-start gap-2 text-foreground">
         <input
           id={boxId}
           type="checkbox"
@@ -87,28 +87,31 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
             if (rule) onRemove(rule.id);
             else if (seconds !== null) onSwitchOn(seconds);
           }}
-          className="h-4 w-4 accent-primary"
+          className="h-4 w-4 shrink-0 accent-primary max-sm:my-3.5"
         />
-        <label htmlFor={boxId} className="min-w-0 break-words max-sm:py-2">{rule ? `${before} ${countdownWords(rule.seconds)}` : before}</label>
-        {rule === null && (
-          <span className="inline-flex items-center gap-1.5">
-            <input
-              type="number"
-              inputMode="numeric"
-              aria-label={`Seconds before a message of ${writer} goes on`}
-              aria-invalid={seconds === null}
-              min={AUTOMATIC_SECONDS.min}
-              max={AUTOMATIC_SECONDS.max}
-              step={1}
-              value={typed}
-              disabled={disabled}
-              onChange={(event) => setTyped(event.target.value)}
-              onKeyDown={keepKeys}
-              className="w-16 rounded-md border border-input bg-background px-1.5 py-0.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-sm:min-h-touch max-sm:w-20 max-sm:text-base"
-            />
-            seconds
-          </span>
-        )}
+        {/* The text wraps beside the box, not under it. */}
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 max-sm:min-h-touch">
+          <label htmlFor={boxId} className="min-w-0 break-words max-sm:py-2">{rule ? `${before} ${countdownWords(rule.seconds)}` : before}</label>
+          {rule === null && (
+            <span className="inline-flex items-center gap-1.5">
+              <input
+                type="number"
+                inputMode="numeric"
+                aria-label={`Seconds before a message of ${writer} goes on`}
+                aria-invalid={seconds === null}
+                min={AUTOMATIC_SECONDS.min}
+                max={AUTOMATIC_SECONDS.max}
+                step={1}
+                value={typed}
+                disabled={disabled}
+                onChange={(event) => setTyped(event.target.value)}
+                onKeyDown={keepKeys}
+                className="w-16 rounded-md border border-input bg-background px-1.5 py-0.5 text-xs text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-sm:min-h-touch max-sm:w-20 max-sm:text-base"
+              />
+              seconds
+            </span>
+          )}
+        </div>
       </div>
       {rule === null && seconds === null && <p className="text-foreground">{`Enter a whole number from ${AUTOMATIC_SECONDS.min} to ${AUTOMATIC_SECONDS.max.toLocaleString('en-US')}.`}</p>}
       <p className="break-words">{`Only this account of ${writer} in ${SERVICE_LABELS[entry.service]}, in every place there. Not somebody else with the same name.`}</p>

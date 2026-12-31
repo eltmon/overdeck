@@ -85,9 +85,16 @@ for (const { name, width, phone, path } of [
     const second = page.locator('[data-entry-id="m-2"]');
     await expect(first.getByText(`Only this account of ${NAME} in Slack, in every place there. Not somebody else with the same name.`)).toBeVisible();
     expect(await fitsThePage(page)).toBe(true);
+    const box = first.getByRole('checkbox', { name: /^Approve messages of/ });
+    // Nothing covers the page any more, such as the start screen of the phone.
+    await box.click({ trial: true });
     await page.screenshot({ path: `${SHOT_DIR}/${name}-before.png` });
 
-    await first.getByRole('checkbox', { name: /^Approve messages of/ }).click();
+    await box.click();
+    // The long name wraps beside the box, not under it.
+    const [tick, words] = [await box.boundingBox(), await first.getByText(/^Approve messages of .* 30 seconds$/).boundingBox()];
+    expect(words!.x).toBeGreaterThan(tick!.x + tick!.width);
+    expect(words!.y).toBeLessThan(tick!.y + tick!.height);
     await expect(first.getByTestId('to-approve-countdown')).toBeVisible();
     await expect(page.getByTestId('to-approve-automatic-summary')).toHaveText(/^2 messages go on automatically, the next one in \d+ seconds\.$/);
     const started = await secondsOf(page);
