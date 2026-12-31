@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-4544",
+  "created": "2026-12-31T20:11:14.202Z",
+  "updated": "2026-12-31T20:11:14.202Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stream-reads-database": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4544",
+      "claimedAt": "2026-12-31T20:11:14.202Z"
+    }
+  }
+}
