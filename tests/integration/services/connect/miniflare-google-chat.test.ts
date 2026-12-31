@@ -20,8 +20,6 @@ import { googleChatForwardBody } from '../../../../packages/contracts/src/google
 import { base64UrlBytes, signingInput } from '../../../../services/connect/src/push/jwt.ts';
 import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.ts';
 import { openSealed } from '../../../../src/lib/anywhere/sealed-box.ts';
-import { sendTrialFile } from '../../../../scripts/anywhere/google-chat-file-trial.ts';
-import { defaultOpenSocket } from '../../../../src/dashboard/server/services/directory-client.ts';
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, '../../../..');
@@ -53,7 +51,7 @@ const CHAT_TOKEN = ['google', 'chat', 'stub'].join('-');
 const POSTED = 'the login page is fixed';
 let chatKey = '';
 const UPLOAD_TOKEN = ['google', 'upload', 'stub'].join('-');
-const UPLOAD = 'https://chat.googleapis.com/resumable/upload/v1/spaces/AAAA/attachments:upload';
+const UPLOAD = 'https://chat.googleapis.com/upload/v1/spaces/AAAA/attachments:upload';
 /** The files that Google took and the ones that stand in the space; `refuse` answers 403 to the next upload (PAN-8250). */
 const files = { name: '', text: '', posted: [] as unknown[], refuse: false };
 const ADA = '1001';
@@ -115,7 +113,7 @@ async function google(request: Request): Promise<Response> {
     return Response.json({ resourceName: `people/${ADA}`, names: [{ displayName: 'Ada' }] });
   }
   if (url === UPLOAD && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
-    if (files.refuse) return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'overdeck-trial.patch' } }, { status: 403 });
+    if (files.refuse) return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'overdeck-check.patch' } }, { status: 403 });
     if (request.method === 'POST') {
       files.name = ((await request.json()) as { filename: string }).filename;
       return new Response(null, { status: 200, headers: { Location: `${UPLOAD}?uploadType=resumable&upload_id=u1` } });
@@ -424,44 +422,24 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(await chatCall(target, 'chat-4', 'BBBB')).toEqual({ type: 'integration-chat-result', requestId: 'chat-4', ok: false, error: 'unknown_space', retryAfterSeconds: null });
   }, SLOW);
 
-  it('(e2) sends the file of the trial over the connection of the computer, which the dashboard then has lost (PAN-8250)', async () => {
-    const identity = { environmentId: envId(TARGET), label: 'Studio' };
-    const url = (await mf.ready).origin;
-    const trial = async (space: string) => {
-      const lines: string[] = [];
-      const result = await sendTrialFile(space, {
-        readAccount: async () => ({ v: 1, baseUrl: 'https://account.test', accessToken: machineToken(TARGET), deviceId: 'd-g1', label: 'Studio', githubLogin: null, githubId: null, signedInAt: '' }),
-        readDirectoryUrl: async () => ({ url }),
-        identity: async () => identity,
-        machineKey: async () => KEYS[TARGET],
-        endpoints: () => [],
-        endpointsHash: () => '',
-        serverVersion: 'file-trial',
-        linkedEnvironmentIds: () => new Set(),
-        openSocket: defaultOpenSocket,
-        random: Math.random,
-        log: () => {},
-      }, ({ name, ok, detail }) => lines.push(`${ok ? 'ok' : 'FAILED'} ${name}${detail === '' ? '' : `: ${detail}`}`));
-      return { ...result, lines };
+  it('(e2) passes a file on to Google and posts it, and says when Google refuses it (PAN-8250)', async () => {
+    const text = 'overdeck-check: a made-up patch';
+    const ask = (requestId: string, call: Record<string, unknown>): Promise<Frame> => {
+      target.send({ type: 'integration-chat', requestId, provider: 'google-chat', workspaceId: ADA, call: { space: 'AAAA', ...call } });
+      return target.waitFor((f) => f['requestId'] === requestId);
     };
-
-    const sent = await trial('Team');
-    expect(sent).toEqual({ ok: true, restart: true, lines: ['ok connect', 'ok connection', 'ok space', 'ok upload', `ok post: ${files.text.length} bytes`] });
-    expect(files.name).toBe('overdeck-trial.patch');
-    expect(files.text).toMatch(/^--- a\/overdeck-trial\.txt\n[\s\S]{200,600}\n$/);
+    const upload = (requestId: string) =>
+      ask(requestId, { op: 'upload', name: 'overdeck-check.patch', size: text.length, offset: 0, ticket: null, data: Buffer.from(text).toString('base64') });
+    const uploaded = await upload('file-1');
+    expect(uploaded).toMatchObject({ ok: true, answer: { op: 'upload', done: true } });
+    expect([files.name, files.text, files.posted]).toEqual(['overdeck-check.patch', text, []]);
+    const { ticket } = uploaded['answer'] as { ticket: string };
+    expect(await ask('file-2', { op: 'post', postId: 'file-1', thread: null, viewer: null, message: { kind: 'file', ticket } })).toMatchObject({ ok: true, answer: { op: 'post' } });
     expect(files.posted).toEqual([[{ attachmentDataRef: { attachmentUploadToken: UPLOAD_TOKEN } }]]);
-    await expect(target.waitFor(isType('never'))).rejects.toThrow('"code":4011');
 
-    // A message that comes while nobody is there waits, and the trial's own socket does not use it up.
-    expect(await chat(mention(ADA, 'm5.m5', 'after the trial'))).toContain('Queued: Studio is offline.');
     files.refuse = true;
-    expect((await trial('AAAA')).lines.at(-1)).toBe('FAILED upload: files_refused');
+    expect(await upload('file-3')).toMatchObject({ ok: false, error: 'files_refused' });
     expect(logs.filter((line) => line.includes('google-chat-file-'))).toEqual([expect.stringContaining('"frame":"google-chat-file-open","env":null,"outcome":"403 PERMISSION_DENIED"')]);
-    expect((await trial('Another space')).lines.at(-1)).toBe('FAILED space: 0 spaces have this name or id; exactly one is needed');
-    expect(files.posted).toHaveLength(1);
-
-    target = await register(TARGET);
-    expect(decodeDelegation(openBox(await target.waitFor(isType('integration-event'))), { provider: 'google-chat', installationId: ADA })).toMatchObject({ command: { text: 'after the trial' } });
   }, SLOW);
 
   it('(f) removes the connection and its routes', async () => {
@@ -474,8 +452,8 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
 
   it('(g) left no token or key of Google in a frame, in storage or in a log line, and no message text outside a box', async () => {
     const tokens = [CODE, ACCESS_TOKEN, EVENT_TOKEN, CLIENT_SECRET, CHAT_TOKEN, UPLOAD_TOKEN, chatKey, ...bearers];
-    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything', 'after the trial', 'overdeck-trial', POSTED];
-    expect(boxes).toHaveLength(3);
+    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything', 'overdeck-check', POSTED];
+    expect(boxes).toHaveLength(2);
     for (const box of boxes) for (const token of tokens) expect(box).not.toContain(token);
     const frames = JSON.stringify(peers.map((peer) => peer.frames));
     for (const token of tokens) expect(frames).not.toContain(token);

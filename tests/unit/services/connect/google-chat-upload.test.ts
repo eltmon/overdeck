@@ -6,7 +6,7 @@ import { startUpload, uploadPiece } from '../../../../services/connect/src/integ
 import { CHAT_TOKEN, chatServiceAccount, SPACE } from './google-chat-harness.ts';
 
 const PIECE = 262_144;
-const START = `https://chat.googleapis.com/resumable/upload/v1/spaces/${SPACE}/attachments:upload?uploadType=resumable`;
+const START = `https://chat.googleapis.com/upload/v1/spaces/${SPACE}/attachments:upload?uploadType=resumable`;
 const SESSION = `${START}&upload_id=u1`;
 const FILE = { space: SPACE, name: 'fix für alle.patch', size: PIECE * 2 + 5 };
 const done = (token: unknown = 'done-1') => Response.json({ attachmentDataRef: { attachmentUploadToken: token } });

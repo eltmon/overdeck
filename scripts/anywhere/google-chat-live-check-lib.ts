@@ -298,7 +298,7 @@ function madeUpPatch(size: number): Uint8Array {
 
 /**
  * PAN-8250 CP-1: does Google take a file of the app in this space? First as the Worker sends it, with its
- * own functions, and then with the `multipart` upload, which only Google's guide shows and the Worker does
+ * own functions, and then with the `multipart` upload of Google's guide, which the Worker does
  * not have. Each posts its file. A line holds which request failed, and Google's status.
  */
 export async function checkUpload(options: { config: GoogleChatConfig; space: string; size: number; deps: Deps; wait: (ms: number) => Promise<void> }): Promise<Step[]> {

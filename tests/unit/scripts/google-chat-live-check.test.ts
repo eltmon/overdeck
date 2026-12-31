@@ -388,7 +388,7 @@ describe('the recorder', () => {
     expect(w.google.messages()).toHaveLength(4);
 
     const refuse = (status: number, code: string) => Response.json({ error: { code: status, status: code, message: NAME } }, { status });
-    w.google.intercept.answer = (_method, path) => (path.startsWith('resumable/') ? refuse(403, 'PERMISSION_DENIED') : path.startsWith('spaces/') ? refuse(400, 'INVALID_ARGUMENT') : null);
+    w.google.intercept.answer = (_method, path, url) => (url.searchParams.get('uploadType') === 'resumable' ? refuse(403, 'PERMISSION_DENIED') : path.startsWith('spaces/') ? refuse(400, 'INVALID_ARGUMENT') : null);
     expect((await check()).map(stepLine)).toEqual([
       'FAILED upload-resumable: the upload: HTTP 403 PERMISSION_DENIED',
       'FAILED upload-multipart: the post: HTTP 400 INVALID_ARGUMENT',

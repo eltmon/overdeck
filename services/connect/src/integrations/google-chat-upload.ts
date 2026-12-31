@@ -2,6 +2,10 @@
  * The upload of a file to Google Chat (PAN-8250 WI-1): Google's resumable upload, one piece for each call,
  * because a frame of a machine has to stay small. Web APIs only.
  *
+ * Google's API description names `/resumable/upload/v1/…` for this, but nothing answers there (404 without JSON,
+ * 2026-12-31). Google's own Python library uses `/upload/v1/…` with `uploadType=resumable`, and so does this file. No upload
+ * has got through yet: Google refuses the files of our app (docs/GOOGLE-CHAT-LIVE-CHECK.md).
+ *
  * `startUpload` gives the address of the upload and `uploadPiece` sends one piece to it; the last piece
  * brings Google's token for the finished file. google-chat-install.ts checks every call first and keeps
  * both as tickets.
@@ -25,7 +29,7 @@ const ANSWER_MAX_BYTES = 65_536;
 export async function startUpload(rest: ChatRest, file: { readonly space: string; readonly name: string; readonly size: number }): Promise<Outcome<{ session: string }>> {
   const access = await accessOf(rest);
   if (access === null) return { ok: false, reason: 'unavailable' };
-  const address = new URL(`/resumable/upload/v1/spaces/${file.space}/attachments:upload?uploadType=resumable`, CHAT_API);
+  const address = new URL(`/upload/v1/spaces/${file.space}/attachments:upload?uploadType=resumable`, CHAT_API);
   const { res, answer } = await send(rest, access, address.href, {
     method: 'POST',
     headers: {
