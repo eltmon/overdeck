@@ -26,6 +26,7 @@ import { listOpenWorkerParents } from '../../agents/worker/open-workers.js';
 import { readRemoteStandIn, writeRemoteStandIn } from '../../agents/worker/remote-standin.js';
 import { listWorkerReports } from '../../agents/worker/report.js';
 import type { GatewayConfig } from '../../config-yaml/gateways.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { registerClient } from '../client-register.js';
 import { POLL_MS, resumeClientRuns, RUN_LIMIT_MS, sendClient, type SendClientDeps, type SendClientRequest, stopClientRun } from '../client-send.js';
 
@@ -245,14 +246,14 @@ describe('a long task', () => {
     const entry = async () => (await handleSelfWorkerGet(AGENT, id, { caller, reservationOf: () => null })).body;
 
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    await vi.waitFor(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
+    await eventually(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
     expect(await entry()).toMatchObject({ state: 'running', remote: null, a2a: { agent: agent.id, connection: 'connected', outcome: null } });
     expect(await listOpenWorkerParents(new Set())).toEqual(new Set(['agent-pan-1']));
-    await vi.waitFor(async () => {
+    await eventually(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS);
       expect(await entry()).toMatchObject({ state: 'running', a2a: { connection: 'disconnected' } });
     });
-    await vi.waitFor(async () => {
+    await eventually(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS);
       expect(answers).toEqual([]);
     });
@@ -268,7 +269,7 @@ describe('a long task', () => {
     const { id, done: ended } = await sendClient(request(agent.id), {
       ...deps, fetchImpl: scripted((method) => { asked.push(method); return Response.json(done('ctx-1', '', method === 'cancel' ? 'CANCELED' : 'WORKING')); }),
     });
-    await vi.waitFor(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
+    await eventually(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
     await vi.advanceTimersByTimeAsync(RUN_LIMIT_MS);
     await ended;
     expect(await resultOf(id)).toMatchObject({ status: 'failed', outcome: 'timed-out', body: expect.stringMatching(/within 10 minutes\. It confirmed/) });
@@ -288,7 +289,7 @@ describe('a long task', () => {
   it('is stopped by its owner only, without a report', async () => {
     const { agent, seen, deps } = await specialist({ onSend: () => ({ body: { task: done('ctx-1', '', 'WORKING') } }), onTask: (method) => ({ body: done('ctx-1', '', method === 'POST' ? 'CANCELED' : 'WORKING') }) });
     const { id } = await sendClient(request(agent.id), deps);
-    await vi.waitFor(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
+    await eventually(async () => expect((await readRemoteStandIn(id))?.a2a?.taskId).toBe('task-1'));
     expect(await handleSelfWorkerStop(other, id, { caller })).toMatchObject({ status: 404 });
     expect(await handleSelfWorkerStop(AGENT, id, { caller })).toEqual({ status: 200, body: { stopped: true } });
     expect(seen.at(-1)!.url).toBe('/a2a/research/tasks/task-1:cancel');
@@ -313,7 +314,7 @@ describe('after a restart', () => {
     await open('agent-pan-1-worker-8', { taskId: null });
     await open('agent-pan-1-worker-9', { taskId: 'task-1', registeredAt: 'earlier' });
     await resumeClientRuns(deps);
-    await vi.waitFor(async () => expect((await readRemoteStandIn('agent-pan-1-worker-7'))?.state).toBe('exited'));
+    await eventually(async () => expect((await readRemoteStandIn('agent-pan-1-worker-7'))?.state).toBe('exited'));
     expect(await resultOf('agent-pan-1-worker-7')).toMatchObject({ status: 'done', body: expect.stringMatching(/\n\nlate$/) });
     expect(await resultOf('agent-pan-1-worker-8')).toMatchObject({ status: 'failed', outcome: 'unknown-delivery' });
     expect(await resultOf('agent-pan-1-worker-9')).toMatchObject({ status: 'failed', outcome: 'lost' });
