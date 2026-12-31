@@ -17,11 +17,13 @@ const { home } = await vi.hoisted(async () => {
 import { withGatewayUsage } from '../../../dashboard/server/services/agent-directory-gateway-usage.js';
 import { clearConfigCache } from '../../config-yaml/load.js';
 import type { GatewayConfig } from '../../config-yaml/gateways.js';
-import { extractPiCostEvents } from '../../costs/reconciler.js';
+import { collectOhmypiCostEvents } from '../../costs/ohmypi-collector.js';
+import { extractPiCostEvents, recordOverdeckCostEvents } from '../../costs/reconciler.js';
+import { recordFileReconcileStates } from '../../costs/skip-cache.js';
 import { parseOhmypiSessionContent } from '../../cost-parsers/ohmypi-parser.js';
 import { CostDoorLive, CostWriter } from '../../overdeck/cost.js';
 import { readGatewayUsage } from '../../overdeck/gateway-usage.js';
-import { closeOverdeckDatabase } from '../../overdeck/infra.js';
+import { closeOverdeckDatabase, getOverdeckDatabase } from '../../overdeck/infra.js';
 import { gatewayCharge, type GatewayCallUsage } from '../gateway-cost.js';
 
 const MODEL = 'vendor/nested/model';
@@ -138,6 +140,66 @@ describe('the cost ledger', () => {
     expect(totals.get('worker-mixed')).toEqual({ tokens: { input: 2000, output: 200 }, costUsd: null, basis: 'unknown' });
     expect(totals.get('worker-blank')).toEqual({ tokens: null, costUsd: null, basis: 'unknown' });
     expect(totals.has('worker-absent')).toBe(false);
+  });
+});
+
+describe('the sweep of the dashboard (PAN-8267)', () => {
+  /** What the dashboard does with the answer of the worker. */
+  const sweep = async (agentId: string) => {
+    const collected = await collectOhmypiCostEvents({ agentIds: [agentId] });
+    const { inserted } = await recordOverdeckCostEvents(collected.events);
+    recordFileReconcileStates(collected.verdicts);
+    return { ...collected, inserted };
+  };
+  const rows = (agentId: string) => getOverdeckDatabase()
+    .prepare('SELECT * FROM cost_events WHERE agent_id = ? ORDER BY request_id').all(agentId) as Array<Record<string, unknown>>;
+
+  it('gives a conversation its tokens and cost, once', async () => {
+    writeTranscript('conv-a', transcript('sweep-a', [call(1000, 100), call(1000, 100)]));
+    expect(await sweep('conv-a')).toMatchObject({ inserted: 2, stats: { scanned: 1, cacheSkipped: 0 }, errors: [] });
+    const [entry] = withGatewayUsage([{
+      id: 'conv:a', kind: 'conversation', runtimeId: 'conv-a', label: 'a', location: 'local', projectKey: 'p', issueId: null, issueTitle: null, parentId: null, role: null,
+      harness: 'pi', model: `custom:acme/${MODEL}`, state: 'idle', startedAt: null, lastActivityAt: null, costUsd: null, source: 'overdeck', transcript: null,
+    } as DirectoryEntry]);
+    expect(entry).toMatchObject({ gatewayUsage: { tokens: { input: 2000, output: 200 }, basis: 'estimated' } });
+    expect(entry!.costUsd).toBeCloseTo(0.006, 10);
+
+    expect(await sweep('conv-a')).toMatchObject({ inserted: 0, events: [], stats: { scanned: 1, cacheSkipped: 1 } });
+    expect((await reconcile('conv-a')).imported).toBe(0);
+    // A longer transcript is read again by the other reader, which adds only the new reply.
+    writeTranscript('conv-a', transcript('sweep-a', [call(1000, 100), call(1000, 100), call(1000, 100)]));
+    expect((await reconcile('conv-a')).imported).toBe(1);
+    expect(rows('conv-a')).toHaveLength(3);
+  });
+
+  it('writes the same rows as the reconcile of Cloister', async () => {
+    // One reply that is billed, one that is estimated, and one of another provider without a price.
+    const content = transcript('same', [call(1000, 100, { total: 0.5, totalFromProvider: true }), call(1000, 100), { ...call(10, 5), provider: 'openrouter' }]);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    writeTranscript('conv-same', content);
+    await reconcile('conv-same');
+    const written = rows('conv-same');
+    expect(written.map((row) => [row.request_id, row.cost_basis])).toEqual([['ohmypi:same:m0', 'reported'], ['ohmypi:same:m1', 'estimated'], ['ohmypi:same:m2', null]]);
+    getOverdeckDatabase().prepare('DELETE FROM cost_events WHERE agent_id = ?').run('conv-same');
+    getOverdeckDatabase().prepare('DELETE FROM cost_reconcile_file_state').run();
+    await sweep('conv-same');
+    const withoutId = (all: Array<Record<string, unknown>>) => all.map(({ id: _id, ...row }) => row);
+    expect(withoutId(rows('conv-same'))).toEqual(withoutId(written));
+  });
+
+  it('sends whole batches, and reads every agent folder when it has no list', async () => {
+    writeTranscript('conv-b1', transcript('b1', [call(1, 1), call(1, 1), call(1, 1)]));
+    writeTranscript('conv-b2', transcript('b2', [call(1, 1)]));
+    const batches: Array<[number, number]> = [];
+    const { stats } = await collectOhmypiCostEvents({ maxEvents: 2, onBatch: async ({ events, verdicts }) => { batches.push([events.length, verdicts.length]); } });
+    expect(stats.scanned).toBeGreaterThanOrEqual(2);
+    expect(batches.every(([events]) => events <= 2)).toBe(true);
+    expect(batches.reduce((sum, [events]) => sum + events, 0)).toBeGreaterThanOrEqual(4);
+  });
+
+  it('keeps no verdict of a transcript that it cannot read', async () => {
+    writeTranscript('conv-bad', 'not a session\n');
+    expect(await collectOhmypiCostEvents({ agentIds: ['conv-bad'] })).toMatchObject({ events: [], verdicts: [], skipped: [{ reason: expect.any(String) }] });
   });
 });
 

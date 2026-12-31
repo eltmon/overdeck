@@ -4,7 +4,8 @@
  * and notifications. No I/O.
  *
  * Keys (D-4): `auq:<toolUseId>`, `plan:<toolUseId>`, `perm:<signature>`
- * (`perm:pending` when there is no signature), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
+ * (`perm:pending` when there is no signature), `auq:<question id>` for a question from Codex's own tool
+ * (PAN-8359), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
  * everything else returns no item. Titles and bodies follow D-8: the Web Push
  * title may name the conversation, the public (ntfy) title never does, and the
  * default body never carries question text. URLs follow D-7 and are always
@@ -189,6 +190,24 @@ export function pendingItemsFromConversationRow(row: ConversationRowLike): { sub
   return { subject, items };
 }
 
+/** PAN-8359: a question Codex asked with its own tool. It is a subject of its own, so no scan of its conversation can clear it. */
+export function pendingItemFromAgentQuestion(
+  question: { id: string; issueId: string | null; title: string; createdAtMs: number },
+  label: string,
+): PendingItem {
+  return {
+    subject: `question:${question.id}`,
+    key: `auq:${question.id}`,
+    kind: 'question',
+    category: 'question',
+    askedAt: new Date(question.createdAtMs).toISOString(),
+    issueId: nonEmpty(question.issueId),
+    label: truncate(label, LABEL_MAX),
+    url: subjectUrl(question.id),
+    preview: nonEmpty(question.title),
+  };
+}
+
 const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
   slack: 'Slack', 'google-chat': 'Google Chat', linear: 'Linear', github: 'GitHub', jira: 'Jira', rally: 'Rally',
 };
@@ -202,20 +221,25 @@ const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
  */
 export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   const { id, revision, text, target, quoted, thread } = entry;
-  const what = entry.kind === 'answer' ? 'an answer' : 'a message';
+  const isPrepared = entry.prepared !== undefined;
+  const what = isPrepared ? 'a message to a chat' : entry.kind === 'answer' ? 'an answer' : 'a message';
   const writer = entry.writerName ?? entry.writerId;
   const countdown = entry.automatic?.countdown ?? null;
   const hasFailed = entry.automatic?.stopped === 'failed';
   const time = countdown === null ? '' : countdownWords(countdown.seconds);
   // An approval also hands on the quote and the thread, and needs a project: what is not in the body must be read first.
   // So must the note that a quote is missing, or that an answer may be about something else (PAN-8023), and why a try failed.
-  const whole = text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && !entry.mixed && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length && !hasFailed;
+  // Nobody asked for a message that a conversation prepared (PAN-8348), so it is always read first.
+  const whole = !isPrepared && text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && !entry.mixed && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length && !hasFailed;
   const title = `Approval · ${what}`;
   const [suffix, body, before] = countdown !== null
     ? [` goes on in ${time}`, `A message goes on in ${time} unless you stop it.`, `Goes on in ${time}: `]
     : hasFailed
       ? [' did not go on', 'A message did not go on. It waits for your approval.', 'Did not go on: ']
-      : ['', `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`, entry.kind === 'answer' ? 'Answer to ' : ''];
+      : isPrepared
+        ? ['', 'A conversation wants to send a message. It waits for you.', 'To ']
+        : ['', `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`, entry.kind === 'answer' ? 'Answer to ' : ''];
+  const from = isPrepared ? `${entry.placeLabel}, ${SERVICE_NAMES[entry.service]}` : `${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}`;
   const wave = countdown?.endsAt ?? (hasFailed ? 'failed' : undefined);
   return {
     subject: 'to-approve',
@@ -233,7 +257,7 @@ export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
       title,
       publicTitle: `${title}${suffix}`,
       body,
-      preview: `${before}${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}: ${truncate(text, PREVIEW_MAX)}`,
+      preview: `${before}${from}: ${truncate(text, PREVIEW_MAX)}`,
       approve: whole ? { id, revision } : 'read',
       ...(countdown === null ? {} : { wait: { id, revision } }),
     },

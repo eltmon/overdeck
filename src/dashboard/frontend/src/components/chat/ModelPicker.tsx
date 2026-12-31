@@ -17,10 +17,11 @@ import {
   ensureDefaultConversationModel,
 } from './defaultConversationModel';
 import { MODEL_STORAGE_KEY } from './retiredChoice';
+import { isGatewayModel } from '../../../../../lib/fleet/gateway-model-id.js';
 import { launchModelId } from '../../../../../lib/model-retirements.js';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { shortModelLabel } from '../../lib/model-names';
-import { readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
+import { gatewaysPending, onGatewayDiscoveryEnd, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../../lib/modelCatalogRead';
 import { readSettings } from '../../lib/settingsRead';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
 import {
@@ -193,6 +194,17 @@ function syncKnownModels(groups: readonly ModelGroup[]): void {
   for (const listener of knownModelsListeners) listener();
 }
 
+// Before any picker subscribes, so that a picker that checks its model already knows the late ones (PAN-8267).
+onGatewayDiscoveryEnd((gatewayModelIds) => {
+  knownModelIds = new Set([...knownModelIds, ...gatewayModelIds]);
+  for (const listener of knownModelsListeners) listener();
+});
+
+/** The model of a gateway that is still being asked. Nobody can say yet whether it is there. */
+function mayStillArrive(modelId: string): boolean {
+  return gatewaysPending() && isGatewayModel(modelId) && !isKnownModel(modelId);
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 export function loadStoredModel(resolvedDefault = getDefaultConversationModel()): string {
@@ -201,7 +213,7 @@ export function loadStoredModel(resolvedDefault = getDefaultConversationModel())
     if (stored) {
       // PAN-8044: a retired pick continues on its successor, also before the catalog that lists it has loaded.
       const model = launchModelId(stored);
-      if (isKnownModel(model) || (model !== stored && !catalogLoaded)) return model;
+      if (isKnownModel(model) || (model !== stored && !catalogLoaded) || mayStillArrive(model)) return model;
     }
   } catch { /* ignore */ }
   return resolvedDefault || FALLBACK_DEFAULT_MODEL;
@@ -297,6 +309,9 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const searchRef = useRef<HTMLInputElement>(null);
   const liveConversationRef = useRef(liveConversation);
   liveConversationRef.current = liveConversation;
+  /** The props of the last render, for a load or a discovery that ends later. */
+  const latestRef = useRef({ value, onChange, onModelsRead });
+  useEffect(() => { latestRef.current = { value, onChange, onModelsRead }; });
   const { style: dropdownStyle } = useFloatingPickerPosition(open, ref, dropdownRef);
 
   // Reset search when dropdown closes
@@ -304,9 +319,24 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     if (!open) setSearch('');
   }, [open]);
 
-  // Fetch available models on mount
+  // Fetch available models on mount, and again after each change of the lists (PAN-8267)
   useEffect(() => {
+    /** An older load can end after a newer one, and then changes nothing. */
+    let newest = 0;
+    /** The stored model goes into the composer once; in a stopped conversation `onChange` switches the model. */
+    let reselected = false;
+    /** The reselected model whose gateway had not answered yet. */
+    let awaited: string | null = null;
+    let loadedModels: PickerModel[] = [];
+    /** After a good list, a load that fails changes nothing. */
+    let hasList = false;
+    const reselect = (modelId: string) => {
+      latestRef.current.onChange(modelId, loadedModels.find((m) => m.id === modelId)?.effortLevels ?? []);
+    };
+
     async function loadModels() {
+      newest += 1;
+      const mine = newest;
       try {
         // Before the wait below, so that both share one GET /api/settings (PAN-7369).
         const settingsRead = readSettings();
@@ -335,6 +365,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
             experimental?: { showHarnessModelPermutations?: boolean };
           } | null>,
         ]);
+        if (mine !== newest) return;
 
         const avail = availRes.status === 'fulfilled' ? availRes.value : {};
         const orData = orRes.status === 'fulfilled' ? orRes.value : { models: [], favorites: [] };
@@ -352,6 +383,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
           setShowHarnessModelPermutations(settingsRes.value.experimental?.showHarnessModelPermutations === true);
           setProviderHarnessesLoaded(true);
         }
+        if (availRes.status === 'fulfilled') hasList = true;
+        else if (hasList) return;
         const newGroups: ModelGroup[] = [];
 
         for (const [prov, models] of Object.entries(avail)) {
@@ -412,20 +445,40 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         // OpenRouter model still adds a group even when this fetch rejected, which would
         // otherwise flag modelsLoaded from an unrelated provider's data.
         if (availRes.status === 'fulfilled') setModelsLoaded(true);
-        const resolved = loadStoredModel(getDefaultConversationModel());
-        if (!liveConversationRef.current && resolved && resolved !== value && isKnownModel(resolved)) onChange(resolved, effectiveGroups.flatMap((g) => g.models).find((m) => m.id === resolved)?.effortLevels ?? []);
-        onModelsRead?.();
+        loadedModels = effectiveGroups.flatMap((g) => g.models);
+        if (!reselected) {
+          reselected = true;
+          const resolved = loadStoredModel(getDefaultConversationModel());
+          if (!liveConversationRef.current && resolved) {
+            if (mayStillArrive(resolved)) awaited = resolved;
+            if (resolved !== latestRef.current.value && (awaited !== null || isKnownModel(resolved))) reselect(resolved);
+          }
+        }
+        latestRef.current.onModelsRead?.();
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
         if (modelIds.length > 0) {
-          const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds);
-          setHarnessPolicy(policy.decisions ?? {});
+          const policy = await readHarnessPolicy<HarnessPolicyDecisions[string]>(modelIds);
+          if (mine === newest) setHarnessPolicy(policy.decisions);
         }
       } catch {
+        if (mine !== newest || hasList) return;
         syncKnownModels(FALLBACK_GROUPS);
-        onModelsRead?.();
+        latestRef.current.onModelsRead?.();
       }
     }
     void loadModels();
+    const unsubscribe = [
+      onModelCatalogChange(() => { void loadModels(); }),
+      onGatewayDiscoveryEnd(() => {
+        const modelId = awaited;
+        awaited = null;
+        if (modelId === null || isKnownModel(modelId) || latestRef.current.value !== modelId || liveConversationRef.current) return;
+        // The gateway does not have it, so the default takes its place.
+        const resolved = loadStoredModel();
+        if (resolved && resolved !== modelId) reselect(resolved);
+      }),
+    ];
+    return () => { for (const end of unsubscribe) end(); };
   }, []);
 
   // Close dropdown on outside click

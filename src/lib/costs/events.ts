@@ -2,6 +2,11 @@
  * Event Log Management for Cost Tracking
  *
  * Manages the append-only events.jsonl log that records all cost events.
+ *
+ * The synchronous readers here block the thread for seconds on a large log
+ * (PAN-4544). Only `retention.ts`, `migration.ts` and `aggregator.ts` may use
+ * them, and no request of the dashboard server may reach them: a request reads
+ * `cost_events` instead.
  */
 
 import {
@@ -326,31 +331,6 @@ export async function readEventsSince(startDate: string): Promise<CostEvent[]> {
     if (carry.length > 0) visit(carry.toString('utf8'));
   } finally {
     await handle.close();
-  }
-  return events;
-}
-
-/**
- * Get the last N events from the log
- */
-export function tailEvents(n: number): CostEvent[] {
-  const lines: string[] = [];
-  scanEventLinesSync({
-    includeTrailingLine: true,
-    visitor: (line) => {
-      lines.push(line);
-      if (n > 0 && lines.length > n) lines.shift();
-    },
-  });
-
-  const selected = n > 0 ? lines : lines.slice(-n);
-  const events: CostEvent[] = [];
-  for (const line of selected) {
-    try {
-      events.push(JSON.parse(line) as CostEvent);
-    } catch {
-      // Skip malformed lines.
-    }
   }
   return events;
 }

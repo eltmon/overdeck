@@ -8,8 +8,8 @@
  *
  * Status: `waiting` → `sending` (one approval claimed it) → `sent`. A failed
  * delivery goes back to `waiting` with `lastError`. `declined` (the owner, or
- * the writer left the list), `withdrawn` (the writer deleted it) and `expired`
- * end an entry that was not sent.
+ * the writer left the list), `withdrawn` (the writer deleted it, or a newer
+ * prepared message took its place) and `expired` end an entry that was not sent.
  *
  * Every change names the status and the revision it expects and counts only
  * when it changed one row, so two decisions never both win. `revision` goes up
@@ -17,7 +17,8 @@
  *
  * `passed_on` (PAN-7966) names the files of an approved message that were passed on and those that were not. The
  * files themselves are deleted when an entry ends, so "Decided" needs a record of its own. The gate writes it at
- * the yes and the delivery writes it again when it knows more; the last write wins.
+ * the yes and the delivery writes it again when it knows more; the last write wins. For an answer with files
+ * (PAN-8250) it is written after each file that arrived, so the next try sends only the others.
  *
  * `foreign_message_comments` (PAN-7937) names the tracker comments the messages came from, so a prompt can
  * leave out the words that were not approved. A refused comment has no entry. The row outlives its entry,
@@ -34,7 +35,7 @@
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
-import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
+import type { ChatFileWhy, MessageTarget, ToApproveKind, ToApprovePrepared, ToApproveStatus, ToApproveThread } from '@overdeck/contracts';
 
 import type { SqliteBindValue, SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase, runSchemaTopUp } from './infra.js';
@@ -50,7 +51,17 @@ export interface ForeignMessageContext {
   readonly mixed?: true;
   readonly thread: ToApproveThread | null;
   readonly files: number;
+  /**
+   * For an answer that has files of its own (PAN-8250): the key of their set in `chat-files.ts`, every name of it, and
+   * the names of the files that were kept for the answer.
+   */
+  readonly answerFiles?: { readonly key: string; readonly names: readonly string[]; readonly kept: readonly string[] };
+  /** For a message that a conversation prepared by itself (PAN-8348). One waits for each tie. */
+  readonly prepared?: ToApprovePrepared & { readonly tieId: string };
 }
+
+/** The event of an answer that waits with its files; `messageId` is the chat message it answers. */
+export const answerWithFilesKey = (messageId: string): string => `answer:files:${messageId}`;
 
 export interface ForeignMessageFiles {
   readonly kept: readonly string[];
@@ -285,6 +296,20 @@ export function foreignMessageWords(id: string): string | null {
 
 export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE event_key = ?', eventKey)[0] ?? null;
+}
+
+/** The prepared message of this tie that has not ended (PAN-8348). */
+export function livePreparedMessage(tieId: string): ForeignMessageRecord | null {
+  return rows(`SELECT * FROM foreign_messages WHERE kind = 'answer' AND status IN ${LIVE} AND json_extract(context, '$.prepared.tieId') = ?`, tieId)[0] ?? null;
+}
+
+/** Keeps a prepared message in the place of `before`. False, and nothing is kept, when `before` does not wait any more as it was. */
+export function insertPreparedMessage(message: NewForeignMessage, before: ForeignMessageRecord | null, nowMs: number): boolean {
+  return database().transaction(() => {
+    if (before !== null && !endForeignMessage(before.id, before.revision, 'waiting', { status: 'withdrawn', nowMs })) return false;
+    insertForeignMessage(message);
+    return true;
+  })();
 }
 
 /** Everything that has not ended, oldest first. */

@@ -322,3 +322,14 @@ describe("desktop packaging dependencies (PAN-4200)", () => {
     );
   });
 });
+
+describe("Windows installer (PAN-8227)", () => {
+  it("has the files that unpack straight into the target folder, and lets electron-builder's template pick them up", () => {
+    expect(FS.existsSync(Path.join(desktopDir, "build/installer.nsh"))).toBe(true);
+    expect(FS.existsSync(Path.join(desktopDir, "build/extract-in-place.nsh"))).toBe(true);
+
+    // `include` or `script` would replace build/installer.nsh, and `useZip` grows every update.
+    const nsis = (readPkg().build as { nsis: Record<string, unknown> }).nsis;
+    for (const option of ["include", "script", "useZip"]) expect(nsis).not.toHaveProperty(option);
+  });
+});

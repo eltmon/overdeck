@@ -8,7 +8,7 @@
  * `postId` (D-3): no machine can name, or repeat, a message of another connection.
  *
  * A file (PAN-7891) is read in pieces, because one frame to a machine has to stay small. Its bytes pass
- * through and are never kept.
+ * through and are never kept. The upload of a file is in google-chat-upload.ts.
  *
  * No failure here carries a token, a text or an answer of Google. Nothing here throws.
  */
@@ -19,6 +19,7 @@ import { googleChatThreadKey } from '../../../../packages/contracts/src/google-c
 import type { Deps } from '../env.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { sha256Hex } from '../inbox.ts';
+import { logFrame } from '../log.ts';
 import { fetchWithTimeout } from '../push/http.ts';
 import type { ServiceAccount } from '../push/service-account.ts';
 import { GoogleTokenCache } from '../push/service-account.ts';
@@ -31,7 +32,7 @@ export const CHAT_API = 'https://chat.googleapis.com/v1/';
 export const CHAT_SCOPE = 'https://www.googleapis.com/auth/chat.bot';
 const PEOPLE_PAGE_SIZE = '1000';
 /** A piece takes longer than a JSON answer. */
-const MEDIA_TIMEOUT_MS = 20_000;
+export const MEDIA_TIMEOUT_MS = 20_000;
 const DEFAULT_RETRY_SECONDS = 2;
 const MAX_RETRY_SECONDS = 3_600;
 
@@ -46,17 +47,20 @@ export interface ChatRest {
   readonly workspaceId: string;
 }
 
+/** What a post shows: a text, a card, or one uploaded file by Google's token for it, out of a ticket (PAN-8250). */
+export type PostContent = IntegrationChatMessage | { readonly kind: 'attachment'; readonly token: string };
+
 /**
  * `gone` is a 403 and `missing` a 404: what they mean depends on the call. `unavailable` is trouble on
- * Google's side or in our own Google project, and worth a retry.
+ * Google's side or in our own Google project, and worth a retry. `files_refused` is Google's no to a file.
  */
 export type ChatFailure =
-  | { readonly ok: false; readonly reason: 'gone' | 'missing' | 'refused' | 'unavailable' }
+  | { readonly ok: false; readonly reason: 'gone' | 'missing' | 'refused' | 'files_refused' | 'unavailable' }
   | { readonly ok: false; readonly reason: 'try_later'; readonly retryAfterSeconds: number };
-type Outcome<T> = ({ readonly ok: true } & T) | ChatFailure;
+export type Outcome<T> = ({ readonly ok: true } & T) | ChatFailure;
 
 /** Posts one message. Repeating it with the same `postId` returns the message that is already there. */
-export async function postMessage(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'post' }>): Promise<Outcome<{ thread: string | null }>> {
+export async function postMessage(rest: ChatRest, call: Omit<Extract<IntegrationChatCall, { op: 'post' }>, 'message'> & { readonly message: PostContent }): Promise<Outcome<{ thread: string | null }>> {
   const digest = await messageDigest(rest, call.space, call.postId);
   const res = await request(rest, 'POST', `spaces/${call.space}/messages`, {
     requestId: digest,
@@ -68,7 +72,7 @@ export async function postMessage(rest: ChatRest, call: Extract<IntegrationChatC
     ...(call.message.kind === 'card' ? { fallbackText: call.message.card.title } : {}),
     ...(call.thread === null ? {} : { thread: { name: `spaces/${call.space}/threads/${call.thread}` } }),
     ...(call.viewer === null ? {} : { privateMessageViewer: { name: `users/${call.viewer}` } }),
-  });
+  }, call.message.kind === 'attachment');
   if (res.ok) return { ok: true, thread: threadOf(call.space, res.body['thread']) };
   return res.reason === 'exists' ? { ok: true, thread: call.thread } : res;
 }
@@ -171,18 +175,18 @@ function jsonOf(body: Uint8Array | null): unknown {
 type RawFailure = ChatFailure | { readonly ok: false; readonly reason: 'exists' };
 
 /** Only a post can meet a message that already exists. */
-function known(failure: RawFailure): ChatFailure {
+export function known(failure: RawFailure): ChatFailure {
   return failure.reason === 'exists' ? { ok: false, reason: 'refused' } : failure;
 }
 
-interface Access {
+export interface Access {
   readonly token: string;
   /** Google did not take it, so the next call asks for a new one. */
   readonly drop: () => void;
 }
 
 /** The app's access token; null when Google gives none. */
-async function accessOf({ deps, account }: ChatRest): Promise<Access | null> {
+export async function accessOf({ deps, account }: ChatRest): Promise<Access | null> {
   let tokens = caches.get(deps);
   if (tokens === undefined) caches.set(deps, (tokens = new GoogleTokenCache(CHAT_SCOPE, 'chat')));
   const cache = tokens;
@@ -196,6 +200,7 @@ async function request(
   path: string,
   query: Readonly<Record<string, string>>,
   content?: unknown,
+  withFile = false,
 ): Promise<{ readonly ok: true; readonly body: Record<string, unknown> } | RawFailure> {
   const body = content === undefined ? undefined : JSON.stringify(content);
   if (body !== undefined && new TextEncoder().encode(body).length > INTEGRATION_CHAT_LIMITS.messageBytes) return { ok: false, reason: 'refused' };
@@ -219,19 +224,46 @@ async function request(
   } catch {
     // No object: judged below by the status alone.
   }
-  return seen.res?.status === 200 && isObject(answer) ? { ok: true, body: answer } : failureOf(access, seen.res, answer);
+  if (seen.res?.status === 200 && isObject(answer)) return { ok: true, body: answer };
+  if (withFile) logFileFailure('post', seen.res, answer);
+  return failureOf(access, seen.res, answer, withFile);
 }
 
+/** The words of `google.rpc.Code` that a refusal of a file can carry. */
+const GOOGLE_CODES: readonly unknown[] = [
+  'INVALID_ARGUMENT', 'FAILED_PRECONDITION', 'PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND', 'UNIMPLEMENTED', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'UNAVAILABLE',
+];
+
+/**
+ * The machine hears one reason for several answers of Google, so the log says which step of a file failed and how:
+ * Google's status (0 without an answer), its fixed word for the error, `other` for JSON without a known one, or
+ * `no-json`, and `our-project` when the fault is in our own Google project. Nothing else of the answer is written.
+ */
+export function logFileFailure(step: 'open' | 'piece' | 'post', res: Response | null, answer: unknown): void {
+  const error = errorIn(answer);
+  const word = GOOGLE_CODES.includes(error['status']) ? String(error['status']) : isObject(answer) ? 'other' : 'no-json';
+  logFrame(`google-chat-file-${step}`, null, `${res?.status ?? 0} ${word}${aboutOurProject(error) ? ' our-project' : ''}`);
+}
+
+/** Google's answers that say no to a file. Which of them it gives where files are not allowed is not documented (PAN-8250 D-6). */
+const FILE_REFUSALS: readonly number[] = [400, 403, 404, 413];
+
 /** What an answer means that brought nothing; `res` is null when none came. */
-function failureOf(access: Access, res: Response | null, answer: unknown): RawFailure {
+export function failureOf(access: Access, res: Response | null, answer: unknown, withFile = false): RawFailure {
   const status = res?.status ?? 0;
   if (status === 401) access.drop();
   if (status === 429) return { ok: false, reason: 'try_later', retryAfterSeconds: retrySeconds(res?.headers.get('Retry-After') ?? null) };
+  // Before the refusal: a missing scope says nothing about files in this space.
+  if (withFile && FILE_REFUSALS.includes(status)) return { ok: false, reason: aboutOurProject(errorIn(answer)) ? 'unavailable' : 'files_refused' };
   if (!isObject(answer) || status === 200 || status === 401 || status >= 500) return { ok: false, reason: 'unavailable' };
-  const error = isObject(answer['error']) ? answer['error'] : {};
+  const error = errorIn(answer);
   if (status === 403) return { ok: false, reason: aboutOurProject(error) ? 'unavailable' : 'gone' };
   if (status === 404) return { ok: false, reason: 'missing' };
   return { ok: false, reason: status === 409 && error['status'] === 'ALREADY_EXISTS' ? 'exists' : 'refused' };
+}
+
+function errorIn(answer: unknown): Record<string, unknown> {
+  return isObject(answer) && isObject(answer['error']) ? answer['error'] : {};
 }
 
 /** D-8: a 403 of the domain `googleapis.com` (API off, scope missing) says nothing about the space. */
@@ -249,8 +281,9 @@ async function messageDigest(rest: ChatRest, space: string, postId: string): Pro
   return (await sha256Hex(`${rest.workspaceId}\n${space}\n${postId}`)).slice(0, 32);
 }
 
-/** The text pinned to Markdown (D-11), or the card. */
-function contentOf(rest: ChatRest, message: IntegrationChatMessage): Record<string, unknown> {
+/** The text pinned to Markdown (D-11), the card, or the file. */
+function contentOf(rest: ChatRest, message: PostContent): Record<string, unknown> {
+  if (message.kind === 'attachment') return { attachment: [{ attachmentDataRef: { attachmentUploadToken: message.token } }] };
   return message.kind === 'text'
     ? { text: message.text, markupSyntax: 'MARKUP_SYNTAX_MARKDOWN' }
     : { cardsV2: [{ cardId: 'overdeck', card: { header: { title: message.card.title }, sections: [{ widgets: widgetsOf(rest, message.card) }] } }] };

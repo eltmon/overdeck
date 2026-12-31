@@ -1,0 +1,154 @@
+/**
+ * The entries of "To approve" that Overdeck wants to post: answers the owner sees first, answers of a tied conversation
+ * that need a look, and messages that a conversation prepared by itself. `approval-gate.ts` sends and ends them.
+ *
+ * A prepared message (PAN-8348) is an entry of kind `answer` with the mark `prepared`. Its place hears nothing before the
+ * owner presses Send, so nothing here tells it. One waits for each tie: a newer one ends the one that waits, in one
+ * transaction, and is an entry of its own, because the owner may have read or edited the old text. While the old one is
+ * being sent, the newer one is refused.
+ *
+ * The log carries ids and outcomes only, never a text or a name.
+ */
+import type { DelegationProvider, ToApprovePrepared } from '@overdeck/contracts';
+
+import {
+  answerWithFilesKey,
+  type ForeignMessageRecord,
+  getForeignMessage,
+  getForeignMessageByEvent,
+  insertForeignMessage,
+  insertPreparedMessage,
+  livePreparedMessage,
+} from '../../../lib/overdeck/foreign-message-records.js';
+import type { AnswerSource, KeptAnswer } from './approval-answer-files.js';
+
+/** What the gate lends to this module. */
+export interface KeptAnswersPort {
+  now(): number;
+  newId(): string;
+  log(id: string, outcome: string): void;
+  /** The door is there, and it can post an answer. */
+  takesAnswers(door: string): boolean;
+  loadFiles(record: ForeignMessageRecord): void;
+  forgetFiles(record: ForeignMessageRecord): void;
+  reopenCutOff(): void;
+  changed(): void;
+  /** Tells the thread that the answer waits: for a look the owner asked for, or because it has files. */
+  tellWaits(entry: Pick<ForeignMessageRecord, 'id' | 'door' | 'payload'>, ownerName: string | null, why: 'first' | 'files'): void;
+}
+
+/** A message that a conversation prepared for its connected place. */
+export interface PreparedMessage {
+  /** New for each message, and the same for every try to send it. */
+  readonly id: string;
+  readonly tieId: string;
+  readonly door: DelegationProvider;
+  /** What the door needs to post it, now or after a restart. */
+  readonly payload: unknown;
+  readonly owner: { readonly id: string; readonly name: string };
+  readonly place: { readonly key: string; readonly label: string };
+  readonly threadKey: string;
+  readonly conversation: string;
+  readonly text: string;
+  readonly to: ToApprovePrepared['to'];
+  readonly files?: KeptAnswer['files'];
+}
+
+export function makeKeptAnswers(port: KeptAnswersPort) {
+  /**
+   * Keeps an answer for the owner when one of the messages it may answer was approved with "Show me the answer
+   * first". False: post it. `answer` names it, so a second look at the same answer makes no second entry.
+   */
+  function holdAnswer(entryIds: readonly string[], answer: string, text: string): boolean {
+    const asked = entryIds.map(getForeignMessage);
+    const parent = asked.findLast((record) => record?.answerFirst);
+    if (parent === undefined || parent === null) {
+      // An entry is kept for 30 days, so one that is missing is a lost database. Nobody knows what the owner chose.
+      const isLost = asked.includes(null);
+      if (isLost) port.log(entryIds.join(','), 'answer_not_posted');
+      return isLost;
+    }
+    const eventKey = `answer:${parent.id}:${answer}`;
+    if (getForeignMessageByEvent(eventKey) !== null) return true;
+    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = parent;
+    const id = port.newId();
+    insertForeignMessage({
+      id, eventKey, kind: 'answer', parentId: parent.id, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
+      target: { ...target, projects: [] },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: 0 },
+      answerFirst: false,
+      arrivedAtMs: port.now(),
+    });
+    port.log(id, 'answer_waits');
+    port.changed();
+    port.tellWaits({ id, door, payload }, context.ownerName, 'first');
+    return true;
+  }
+
+  /**
+   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: only the
+   * owner can send it. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
+   * could never be posted.
+   */
+  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files }: KeptAnswer): boolean {
+    const eventKey = files === undefined ? `answer:mixed:${answer}` : answerWithFilesKey(answer);
+    if (getForeignMessageByEvent(eventKey) !== null) return true;
+    const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
+    if ('entryId' in from && parent === null) return false;
+    const source = 'entryId' in from ? parent! : {
+      door: from.door, payload: from.payload, writerId: from.writer.id, writerName: from.writer.name, placeKey: from.place.key, placeLabel: from.place.label, threadKey: from.threadKey,
+      target: { issueId: null, conversation: from.conversation, projectKey: null }, context: { ownerName: from.writer.name },
+    };
+    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = source;
+    if (text.trim() === '' || !port.takesAnswers(door)) return false;
+    const id = port.newId();
+    insertForeignMessage({
+      id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
+      target: { ...target, projects: [] },
+      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files }) },
+      answerFirst: false,
+      arrivedAtMs: port.now(),
+    });
+    port.log(id, `${mixed ? 'mixed_answer' : 'answer'}${files === undefined ? '' : '_with_files'}_waits`);
+    const kept = getForeignMessage(id);
+    if (kept !== null) port.loadFiles(kept);
+    port.changed();
+    if (!mixed) port.tellWaits({ id, door, payload }, context.ownerName, 'files');
+    return true;
+  }
+
+  /**
+   * Keeps a message that a conversation prepared, in the place of the one of the same tie that waits. `off`: its service
+   * is not connected now. After anything but `waits` and `replaced` nothing is kept, and the caller deletes the files.
+   */
+  function keepPrepared(message: PreparedMessage): 'waits' | 'replaced' | 'being-sent' | 'off' | 'empty' {
+    const { tieId, door, payload, owner, place, threadKey, conversation, text, to, files } = message;
+    if (text.trim() === '') return 'empty';
+    if (!port.takesAnswers(door)) return 'off';
+    // Else an entry that a restart left half sent would stand in the way for ever.
+    port.reopenCutOff();
+    const before = livePreparedMessage(tieId);
+    if (before?.status === 'sending') return 'being-sent';
+    const replaced = before === null ? {} : { replaced: { trouble: before.lastError ?? before.context.prepared?.replaced?.trouble ?? null } };
+    const id = port.newId();
+    const isKept = insertPreparedMessage({
+      id, eventKey: `prepared:${message.id}`, kind: 'answer', parentId: null, door, payload, writerId: owner.id, writerName: owner.name, placeKey: place.key, placeLabel: place.label, threadKey, text,
+      target: { issueId: null, conversation, projectKey: null, projects: [] },
+      context: { ownerName: owner.name, quoted: null, thread: null, files: files?.names.length ?? 0, prepared: { tieId, to, ...replaced }, ...(files === undefined ? {} : { answerFiles: files }) },
+      answerFirst: false,
+      arrivedAtMs: port.now(),
+    }, before, port.now());
+    if (!isKept) return 'being-sent';
+    port.log(id, `prepared${files === undefined ? '' : '_with_files'}_waits`);
+    if (before !== null) {
+      port.forgetFiles(before);
+      port.log(before.id, 'replaced');
+    }
+    const kept = getForeignMessage(id);
+    if (kept !== null) port.loadFiles(kept);
+    port.changed();
+    return before === null ? 'waits' : 'replaced';
+  }
+
+  return { holdAnswer, keepAnswer, keepPrepared };
+}

@@ -30,6 +30,8 @@ beforeEach(() => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['workspace-registry'], ROWS);
   client.setQueryData(['epics'], []);
+  // The project list is read and no project owns ACME. While it is not read, Folder waits for it (PAN-8079).
+  client.setQueryData(['registered-projects'], []);
   render(
     <QueryClientProvider client={client}>
       <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={vi.fn()} />

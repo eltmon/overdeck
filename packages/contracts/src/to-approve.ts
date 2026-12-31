@@ -54,12 +54,12 @@ export interface ToApproveThread {
   readonly more: boolean
 }
 
-/** The files of a message as the owner sees them (PAN-7891). They are loaded once, and the owner approves these bytes. */
+/** The files of a message, or of an answer (PAN-8250), as the owner sees them (PAN-7891). They are loaded once, and the owner approves these bytes. */
 export type ToApproveAttachments =
   | { readonly state: "loading" }
   | {
       readonly state: "ready"
-      /** `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
+      /** What goes along. `n` is the file's number in the message: `GET /api/to-approve/:id/files/:n`. */
       readonly kept: readonly { readonly n: number; readonly name: string; readonly type: string; readonly size: number }[]
       /** What is not passed on. `why` is the rest of a sentence, such as "it is in Google Drive". */
       readonly left: readonly { readonly name: string; readonly why: string }[]
@@ -85,6 +85,14 @@ export interface ToApprovePerson {
   readonly since: string
 }
 
+/** A message that a conversation prepared for its connected place (PAN-8348). It answers nobody. */
+export interface ToApprovePrepared {
+  /** The earlier message whose thread it goes into; null: it starts a new one. `writer` is null for the owner. */
+  readonly to: { readonly writer: string | null; readonly at: string } | null
+  /** It took the place of one that was not sent. `trouble`: why the last try to send that one failed. */
+  readonly replaced?: { readonly trouble: string | null }
+}
+
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
@@ -103,8 +111,10 @@ export interface ToApproveEntry {
   readonly quoteMissing?: true
   /** For an `answer`: something else was written in the conversation during its turn, so it may be about something else. */
   readonly mixed?: true
+  /** For an `answer` that is none: a conversation prepared it by itself. Only the owner's Send posts it. */
+  readonly prepared?: ToApprovePrepared
   readonly thread: ToApproveThread | null
-  /** How many files the message has. */
+  /** How many files the message has, or the answer (PAN-8250). */
   readonly files: number
   /** Absent when the service gives only the number, and from a machine that does not load files. */
   readonly attachments?: ToApproveAttachments
@@ -127,10 +137,12 @@ export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "
   readonly endedAt: string
   readonly editedText: string | null
   readonly reason: string | null
-  /** The files of a message that was sent: the names that were passed on, and those that were not with the reason. */
+  /** The files of an entry that was sent: the names that were passed on, and those that were not with the reason. */
   readonly files?: { readonly passedOn: readonly string[]; readonly left: readonly { readonly name: string; readonly why: string }[] }
   /** It was sent by its countdown of so many seconds, not by the owner. */
   readonly automaticAfter?: number
+  /** A conversation prepared it by itself. `withdrawn` means that a newer one took its place. */
+  readonly prepared?: true
 }
 
 /** The answer of `GET /api/to-approve`. */

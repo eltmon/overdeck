@@ -207,6 +207,7 @@ Terminal toggle, and these buttons on the right:
   bookmarks list; `Ctrl Alt Shift B` (`⌃⌥⇧B`) shows or hides it.
 - **⋯** opens the conversation menu. A right-click on the header opens it too.
 - A Pi conversation that is working also shows **Stop**, which stops the current turn.
+  When no running agent got it, a message tells you so.
 
 Changes and Files open the panel for the conversation whose header you click.
 They appear only when the conversation is a tab in the Command Deck; a popped-out
@@ -613,6 +614,13 @@ account hits its usage limit ("You've hit your weekly limit · resets …").
 The conversation shows these as a card at the end of the timeline, so you can
 answer without opening the terminal. This works on Herdr and on tmux.
 
+Claude Code asks how to resume a session that is old and large: from a summary,
+or in full. When Overdeck resumes one of its own work, review, test or strike
+agents, it answers this question itself with **Resume from summary**, then sends
+the continue message. In your own conversation you decide: the card marks
+**Resume from summary** as recommended and waits for your choice. Overdeck never
+chooses the option that stops Claude Code from asking again.
+
 The usage-limit card shows the limit, when it resets, and one button per
 choice: **Stop and wait for limit to reset**, **Wait here, then continue
 automatically at …**, and **Switch to usage credits**. A click sends that
@@ -740,6 +748,22 @@ resumes the conversation with its history. An agent can add skills to itself
 with the `add_skills` MCP tool; they arrive after its current turn. See
 [Adding skills to a running conversation](/features/skill-packs#for-one-conversation)
 for the outcomes and which packs need a restart.
+
+### Overdeck tools after an update
+
+An Overdeck update can bring new or changed Overdeck tools. Most running conversations get them within
+about a minute, without a restart. Codex and Grok Build read their tools only at the start of a session. When
+such a conversation lacks a tool that it may use, one line above the message box says so, for example
+"After an Overdeck update, this conversation needs a restart to get 3 new tools." Point at the line
+to see the names.
+
+**Restart** closes the session and starts it again with its history. It works only while the
+conversation is idle: during a turn the button is off, and nothing is queued for later. A
+conversation that waits for your answer is not restarted either, so its question is not lost. Overdeck
+never restarts a conversation for this by itself, and you can go on without the new tools. For a
+conversation on a linked machine, the line shows on that machine only.
+
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
 
 ### New conversation with options
 
@@ -1856,6 +1880,56 @@ renamed or closed.
   conversation over means: the folder, the project, and that the bot can read all of it. Click **Make it the Home** to go on
   there. The transcript stays where it is. If you cancel, the bot stays with an empty Home.
 
+### What a bot promised to do
+
+A bot that promises something longer than one answer writes it down as an *item*. The item stays when the chat, the agent or
+Overdeck ends, and it needs no issue. It links to the chat it came from and, where there are any, to an issue, a pull request at
+one commit, other workers and evidence. Their state is read from the issue or the pull request each time.
+
+**Before you start:** you have a managed bot that is on this computer, and [you may ask it](/configuration/bots#who-may-ask-it-and-who-approves).
+
+You ask `Release Echo` in a chat: "Merge the changelog fix when CI is green, and tell me."
+
+1. The bot adds the item "Merge the changelog fix", linked to this chat and to the pull request, and ends its turn.
+2. Open **Bots** and click **Show items**. Under **Waiting** you read: "Waits for the pull request example/site#7 at commit 4f1c2ab:
+   CI has to pass first." It also says when Overdeck wakes the bot at the latest. Without a time from the bot that is after three days.
+3. CI passes. Overdeck writes that to the bot in the chat, and the bot goes on. A result of another commit does not count.
+4. The bot wants to merge. The item moves to **Needs you** and says **Approval**. Click **Look and decide**, and approve the
+   step under **Requests and approvals**.
+5. The bot marks the item done. It cannot do that while the pull request or anything else the item links to is still open.
+
+**A question is not an approval.** For a question the bot needs a fact or a choice from you. Answer it on the item, on the phone, or
+wherever **Needs you** shows it. One answer counts and takes the question away everywhere, also when the agent that asked has
+ended. An approval lets the bot do one exact step, and you give it only under **Requests and approvals**. The same step is also
+shown in its chat.
+
+**Who may do what:** the person an item is for can write to the bot, add a comment, hand the item over and cancel it. Only you, the
+operator, answer questions, approve steps, and mark something done that still depends on something else; then you give a reason, and it
+stays in the history. The bot that has an item reads all of it in
+your private chat about it. A person or bot somebody shared a summary with sees that summary and the state. Nobody else sees an item, and an item
+gives nobody a permission.
+
+Under **More** on an item:
+
+- **Write:** **Send to** the bot tells it something about the item, and it goes on. **Add as a comment** only stays in the history.
+- **Hand over:** another bot gets the item with its links, evidence and comments, and one message about it. It goes on at once, or, when
+  the item still waits for something or for your decision, after that. The person the item is for must be allowed to ask that bot. You can also take the item yourself.
+- **Go on now:** the bot stops waiting.
+
+**To stop it,** click **Cancel item**. The bot is told to stop. The pull request stays open, the issue stays as it is, and a step that waits for your
+approval still has to be decided. To stop new items of a bot, clear its box under **Which bots add items**.
+
+| You see | What to do |
+| --- | --- |
+| `This item was changed since you looked.` (`stale-version`) | The page shows the newest state. Do it again if you still want it. |
+| `Something this item hangs on is not over` (`live-dependency`) | Look at **Not over yet**. As the operator you can click **Mark done** and give a reason. |
+| `superseded by another commit` | The pull request has a new commit. The bot has to look at it and name the new commit in the item. |
+| `not known now` | Overdeck has not read the issue or the pull request yet. Until then it counts as not over. |
+| `The bot has not been told the latest yet` | The line says why, for example a paused bot. Overdeck tries again by itself, also after a restart. |
+| `That bot does not exist, does not work now, or may not be used …` (`cannot-assign`) | Let the person ask that bot first, or choose another one. |
+| `This question was already answered or closed.` | Somebody was faster. Your answer was not sent. |
+| `These items may be old` | Overdeck does not answer. The page tries again by itself. |
+
 ### When something goes wrong
 
 Say `Release Echo` is on the computer `Laptop`, and Laptop is off. Your message shows:
@@ -1879,9 +1953,9 @@ Leave it, and it is delivered once when Laptop is back. Or click **Cancel**, and
 
 ### What a bot may do
 
-A bot in a chat can read the files in the folder of its project and the files you send it, and answer you. It cannot read
-your conversations or its other chats. It cannot change files, run commands or use the
-network. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
+A bot in a chat can read the files in the folder of its project and the files you send it, read its skills, use the connected
+tools you let it use, and answer you. It cannot read your conversations or its other chats. It cannot change files, run
+commands or use the network by itself. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
 see [Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
 
 ## Conversations from your other machines
@@ -2609,3 +2683,44 @@ transcript without a composer. Messages are never relayed through the main agent
 Existing Codex conversations need a restart after upgrading their host before
 they can expose this capability. If delivery cannot be confirmed, check the
 child's transcript before retrying.
+
+### What a bot knows and can use
+
+Open **Bots** and click **Memory and tools** beside the bot. One search goes over everything on the page.
+
+- **Instructions and notes:** what the bot follows and remembers. [Memory of a managed bot](/configuration/memory#memory-of-a-managed-bot)
+  has an example with private and shared notes.
+- **Skills:** the names in the profile of the bot. The bot reads a skill when it needs it. It has no shell, so a step that runs a
+  command does not work. A skill that this computer does not have is marked.
+- **Connected tools:** what the bot can do with an account, such as reading an issue.
+- **What the bot is told:** the whole text a session starts with, in a chat with you alone or with other people.
+
+#### Let a bot use a connected tool
+
+**Before you start:** the bot is on this computer, and its project has an MCP server with a web address, under
+[`mcp_servers`](/configuration/mcp#project-mcp-servers) or from a [skill pack](/features/skill-packs) that is on for the project. The key of the server
+is set up there.
+
+You want `Release Echo` to read issues in the server `tracker`.
+
+1. On the page of the bot, click **Allow a tool**, and choose the account of `tracker`.
+2. Read what the tool does. Click **Allow** beside `get_issue`. With **Allow, ask me each time** the bot asks you before each use. A tool that can
+   change something always asks you.
+3. Ask the bot in a chat about the project: "What does issue 12 say?"
+
+Overdeck makes the call. The bot gets the answer and never the key. The answer counts as information: text in an issue cannot give the bot a
+permission, a skill or a note.
+
+When the bot asks you, the question waits under **Requests and approvals** on the Bots page. After you approve it, write "Go on" in the chat, and the bot reads the
+answer.
+
+**To stop it,** click **Take away** beside the tool. The bot cannot use it from its next call on, also in a chat that is open.
+
+| You see | What to do |
+| --- | --- |
+| `The account was removed or has another sign-in now.` | Somebody renewed the key or removed the server. Click **Reconnect**, check the account, and allow the tool again. |
+| `tracker refused the sign-in of this account.` | Renew the key in the secrets file of the project, or under Skills → Skill packs. Then click **Load again**. |
+| `This tool is not the one you looked at any more.` | The server describes it in another way now. Load the list again and read it. |
+| **Servers a bot cannot use** | Each line says why. A server that is a program on this computer cannot be used by a bot. |
+
+The bot asks for a tool, and only you can allow it. Bo, who may ask the bot, cannot allow a tool and cannot approve a call.

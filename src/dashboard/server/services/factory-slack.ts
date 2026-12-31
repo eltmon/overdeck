@@ -24,6 +24,9 @@
  * PAN-7891: a file is loaded by its id with the workspace's token. A workspace that was connected before
  * Overdeck asked for `files:read` gets the text through, and the thread says what to press.
  *
+ * PAN-8250: the files of an answer that the owner let through go into the thread of its text, all at once. A workspace
+ * from before Overdeck asked for `files:write` gives the owner a sentence that says what to press.
+ *
  * PAN-7895: the owner's first mention in a channel offers it to them, so that they can allow its people.
  * A group message is not offered, because Slack gives Overdeck neither its name nor its people.
  *
@@ -41,6 +44,7 @@ import { chatFileFacts, chatQuote, type ChatQuoteFacts, type DelegationCommand, 
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import { AnswerFilesRefused } from './approval-answer-files.js';
 import { type ApprovedMessage, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -84,6 +88,16 @@ export type SlackHandler = IntegrationHandler & {
   idle(): Promise<void>;
 };
 
+const NO_RIGHT_FOR_FILES = 'Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations.';
+const FILES_UNCONFIRMED = 'Slack did not confirm the files. Look in the channel before you press Send again.';
+
+/** What the owner reads when the files did not arrive. */
+function fileTrouble(error: unknown): unknown {
+  if (!(error instanceof SlackApiError)) return error;
+  if (error.code === 'missing_scope') return new AnswerFilesRefused(NO_RIGHT_FOR_FILES, false);
+  return error.code === 'unconfirmed' ? new Error(FILES_UNCONFIRMED) : error;
+}
+
 /** One message or click from Slack and the thread it belongs to. */
 interface Ask extends ChatAsk {
   readonly channel: string;
@@ -102,6 +116,8 @@ function quoteOf({ quote }: DelegationCommand): ChatQuoteFacts {
 function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   if (command.replyTo.kind !== 'slack-thread') return null;
   const { channel, threadTs } = command.replyTo;
+  // Only a message that a conversation prepared has no thread, and all the gate does with it is to post it.
+  if (threadTs === null) return null;
   const key = slackRecordKey(command.installationId, channel, threadTs);
   if (key === null) return null;
   const raw = 'text' in command ? (command.text ?? '') : '';
@@ -122,6 +138,12 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
     ...chatFileFacts(command.files, command.fileRefs),
     passed,
   };
+}
+
+/** Where a post that the owner let through goes. A prepared message without a thread starts one in the channel (PAN-8348). */
+function postPlace({ installationId, replyTo }: DelegationCommand): { readonly installationId: string; readonly to: { readonly channel: string; readonly threadTs: string | null } } {
+  if (replyTo.kind !== 'slack-thread') throw new Error('Overdeck cannot tell which thread the message is from.');
+  return { installationId, to: { channel: replyTo.channel, threadTs: replyTo.threadTs } };
 }
 
 /** The command with the text the owner let through. An edited text is plain; an unchanged one keeps Slack's links. */
@@ -275,9 +297,15 @@ export function createSlackHandler(overrides: Partial<SlackHandlerDeps> & Pick<S
       },
       loadFile: ({ installationId }, ref) => loadSlackFile(deps.api, installationId, ref),
       async postAnswer(command, markdown) {
-        const ask = askOf(command, null);
-        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
-        await deps.api.post(ask.installationId, { channel: ask.channel, threadTs: ask.threadTs, markdown });
+        const { installationId, to } = postPlace(command);
+        await deps.api.post(installationId, { ...to, markdown });
+      },
+      async postFiles(command, files, { arrived, signal }) {
+        const { installationId, to } = postPlace(command);
+        await deps.api.postFiles(installationId, to, files, signal).catch((error: unknown) => {
+          throw fileTrouble(error);
+        });
+        for (const { name } of files) arrived(name);
       },
     },
     /** A reply gets no notice: it would repeat the one of the start. */

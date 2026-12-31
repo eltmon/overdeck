@@ -3,6 +3,8 @@
  * to the backend that holds it, and falls back to tmux on a Herdr host whose
  * agent Herdr does not hold — the same fallback deliverAgentMessage takes.
  */
+import { readFileSync } from 'node:fs';
+
 import { Effect } from 'effect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -89,6 +91,45 @@ describe('resolveAgentPaneIo', () => {
     sendRawKeystroke.mockReturnValue(Effect.fail(error));
     const io = await resolveAgentPaneIo('conv-x', tmuxHost);
     await expect(io.sendKey('Down')).rejects.toBe(error);
+  });
+
+  it('passes the caller label to the tmux key log, and Herdr ignores it', async () => {
+    await (await resolveAgentPaneIo('conv-x', tmuxHost)).sendKey('Escape', 'conversation-abort');
+    expect(sendRawKeystroke).toHaveBeenCalledWith('conv-x', 'Escape', 'conversation-abort');
+
+    findHerdrAgentPane.mockResolvedValue({ paneId: 'p-1', terminalId: 't-1', workspaceId: 'w-1' });
+    await (await resolveAgentPaneIo('conv-x', herdrHost)).sendKey('Escape', 'conversation-abort');
+    expect(herdrCall).toHaveBeenCalledTimes(1);
+    expect(herdrCall).toHaveBeenCalledWith('pane.send_keys', { pane_id: 'p-1', keys: ['esc'] });
+  });
+
+  describe('pasteText (PAN-8345)', () => {
+    // ESC would end the bracketed paste early; a lone \r would submit it.
+    const dirty = 'one\x1b[201~two\rthree\t\uD800';
+    const clean = 'one\uFFFD[201~two\nthree\t\uFFFD';
+
+    it('sends one bracketed pane.send_text of the cleaned text to a Herdr pane, and no key', async () => {
+      findHerdrAgentPane.mockResolvedValue({ paneId: 'p-1', terminalId: 't-1', workspaceId: 'w-1' });
+      await (await resolveAgentPaneIo('conv-x', herdrHost)).pasteText(dirty);
+      expect(herdrCall).toHaveBeenCalledTimes(1);
+      expect(herdrCall).toHaveBeenCalledWith('pane.send_text', { pane_id: 'p-1', text: `\x1b[200~${clean}\x1b[201~` });
+      expect(tmuxExecAsync).not.toHaveBeenCalled();
+      expect(sendRawKeystroke).not.toHaveBeenCalled();
+    });
+
+    it('pastes the same cleaned text with load-buffer and paste-buffer -p on tmux, and no key', async () => {
+      let pasted = '';
+      tmuxExecAsync.mockImplementation(async (args: string[]) => {
+        if (args[0] === 'load-buffer') pasted = readFileSync(args[3]!, 'utf-8');
+        return { stdout: '', stderr: '' };
+      });
+      await (await resolveAgentPaneIo('conv-x', tmuxHost)).pasteText(dirty);
+      expect(pasted).toBe(clean);
+      expect(tmuxExecAsync.mock.calls.map(([args]) => args[0])).toEqual(['load-buffer', 'paste-buffer']);
+      expect(tmuxExecAsync.mock.calls[1]![0]).toContain('-p');
+      expect(sendRawKeystroke).not.toHaveBeenCalled();
+      expect(herdrCall).not.toHaveBeenCalled();
+    });
   });
 
   describe('pressSendNow', () => {

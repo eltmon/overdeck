@@ -2,7 +2,8 @@
 
 How people work with a managed bot: a private Home, side chats, and what carries a message to the agent and its
 answer back (PAN-8188). The profile of a bot is in [Managed bot identity](identity.md); who may ask and who may
-approve is in [Managed bot authority](authority.md). User page:
+approve is in [Managed bot authority](authority.md). What a bot promised in a chat and has not done yet is in
+[Managed bot items](items.md). User page:
 [Chats with a managed bot](../../features/conversations.mdx#chats-with-a-managed-bot).
 
 **A chat is not a conversation.** A chat (`mbc_…`) belongs to people and holds what they read. Behind it is at most one
@@ -17,8 +18,8 @@ rule of their own: they ask `managedBotChatFor`, which asks `authority-admission
 
 - Only Claude Code can run behind a chat (`canRunManagedBot`). Another harness fails with `agent-not-supported`, because
   Overdeck cannot hold it to the boundary of a bot.
-- A bot gets no skills of its profile and no action but answering. The driver passes the last words of a turn to the
-  broker as one `reply`.
+- The driver passes the last words of a turn to the broker as one `reply`. Besides answering, a bot can read its skills and use the
+  connected tools the operator allowed ([Managed bot memory, skills and tools](memory.md)).
 - The boundary of the file tools is tested on the generated settings, not in a live Claude Code. No live linked computer
   and no real person of a team took part in a test.
 - Letting people in and out has routes and no page. A teammate cannot read the bot directory, so the inbox page is for

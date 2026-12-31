@@ -18,6 +18,9 @@
  * Right before a step runs, the server checks again: the access of the job up to its root, the rules of
  * the project, and the revision of the target. A step that no longer fits ends, and needs a new decision.
  *
+ * A bot calls the tools of connected accounts here too (`memory-abilities.ts`, PAN-8189). A step the operator decides about
+ * later is read by asking for it again with the same operation id.
+ *
  * A later issue adds an action by registering an executor here. The executor must act on the revision of
  * the step itself (a merge names the commit), because the target can still move after the last check.
  */
@@ -33,18 +36,20 @@ import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { findSecretMatches } from '../../../../lib/secret-redaction.js';
 import { credentialKey } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission } from './authority-admission.js';
+import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotEffectExecutor {
   /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
-  readonly refuse?: (effect: ManagedBotEffect, args: Record<string, unknown>) => string | null;
+  readonly refuse?: (effect: ManagedBotEffect, args: Record<string, unknown>) => string | null | Promise<string | null>;
   /** Whether the rights of the job already cover it. Without this, the operator decides each time. */
-  readonly standing?: (rights: readonly ManagedBotJobRight[]) => boolean;
+  readonly standing?: (rights: readonly ManagedBotJobRight[], effect: ManagedBotEffect) => boolean;
   /** The revision of the target now; null when it has none. */
   readonly current: (effect: ManagedBotEffect) => Promise<string | null>;
   /** True when it happened, false when it surely did not. A throw means nobody knows. */
   readonly run: (effect: ManagedBotEffect, args: Record<string, unknown>) => Promise<boolean>;
+  /** What the bot reads about a step that ran. */
+  readonly result?: (effect: ManagedBotEffect) => string | null;
 }
 
 export interface ManagedBotEffectsDeps {
@@ -78,6 +83,21 @@ const ARGS_MAX = MANAGED_BOT_REQUEST_MAX * 2;
 const NEVER: ReadonlySet<string> = new Set(['shell', 'credential.read', 'network.request', 'host.write']);
 /** What `push_policy` keeps for the operator. */
 const PUSHES: ReadonlySet<string> = new Set(['git.push', 'pull-request.open', 'pull-request.merge', 'release', 'deploy']);
+
+/** All that a job for a caller over A2A may do. A new executor is closed to it until it is named here. */
+const FOR_OUTSIDE: ReadonlySet<string> = new Set(['reply', 'finish']);
+
+/** What the bot can do about a refusal. */
+const REASONS: Readonly<Record<string, string>> = {
+  'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
+  'no-executor': 'There is no such step. list_bot_abilities shows the skills and tools you can use.',
+  'project-rule': 'The rules of this project keep this step for the person who runs you.',
+  'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
+  'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
+  'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'outside-caller': OUTSIDE_CALLER,
+  'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
+};
 
 function sortKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeys);
@@ -144,7 +164,7 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
     if (deps.projectForbids(getManagedBotJob(effect.jobId)?.projectKey ?? null, effect.action)) return refused('project-rule');
     const executor = executorOf(effect.action);
     if (!executor) return refused('no-executor');
-    const code = executor.refuse?.(effect, argsOf(effect)) ?? null;
+    const code = await executor.refuse?.(effect, argsOf(effect)) ?? null;
     if (code !== null) return refused(code);
     try {
       return await executor.current(effect) === effect.revision ? null : { status: 'changed', code: 'changed' };
@@ -168,7 +188,11 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
   const seen = (effect: ManagedBotEffect) => ({ id: effect.id, status: effect.status, code: effect.code });
   const HTTP: Partial<Record<ManagedBotEffect['status'], number>> = { done: 200, waiting: 202, running: 202, refused: 403, denied: 403 };
   /** What the bot reads: no digest, because that belongs to the decision. */
-  const forBot = (effect: ManagedBotEffect): ManagedBotAnswer => ({ status: HTTP[effect.status] ?? 409, body: { effect: seen(effect) } });
+  const forBot = (effect: ManagedBotEffect): ManagedBotAnswer => {
+    const result = executorOf(effect.action)?.result?.(effect) ?? null;
+    const reason = effect.code === null ? undefined : REASONS[effect.code];
+    return { status: HTTP[effect.status] ?? 409, body: { effect: seen(effect), ...(reason ? { reason } : {}), ...(result === null ? {} : { result }) } };
+  };
 
   const effects: ManagedBotEffects = {
     reconcile: () => reconcileManagedBotEffects(serverRun, now()),
@@ -212,7 +236,11 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
-          return blocked ?? { status: executorOf(action)?.standing?.(rights) ? 'running' : 'waiting' };
+          if (blocked) return blocked;
+          // A caller from outside gets words (PAN-8206). What the operator allowed the bot once and for all was allowed for their own
+          // use of it, not for a stranger, and nothing a stranger asked for ever waits for a yes: one click could then do what they wrote.
+          if (job.principal.kind === 'a2a' && !FOR_OUTSIDE.has(action)) return { status: 'refused', code: 'outside-caller' };
+          return { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
         },
         now(),
       );

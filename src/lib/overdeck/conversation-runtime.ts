@@ -38,6 +38,7 @@ import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunch
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
 import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../terminal-backends/types.js';
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
+import { conversationStarts } from './keyed-turns.js';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
 import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
@@ -102,6 +103,7 @@ import { kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from '../runtimes/sto
 import { codexSessionsRoot, extractThreadIdFromRollout } from '../runtimes/storage/codex.js';
 import { piResumeSessionId, piSessionsRoot } from '../runtimes/storage/pi.js';
 import { conversationContextEnvExports, conversationLaunchContext, type ConversationLaunchContext } from './conversation-launch-context.js';
+import { managedBotJobOfTerminal } from './managed-bot-runner.js';
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
@@ -576,7 +578,8 @@ export async function spawnConversationSession(
   // PAN-4932: the overdeck MCP server, owned by the conversation row (D-4, D-6, D-7).
   // Resolved here (ahead of the Codex branch below) so both it and the later
   // Claude Code overdeckMcp spread share one row read.
-  const tokenRow = bareContext ? null : getConversationByTmuxSession(tmuxSession);
+  // A bot's session is bare too, but its token and its boundary are not optional (PAN-8189).
+  const tokenRow = bareContext && managedBotJobOfTerminal(tmuxSession) === null ? null : getConversationByTmuxSession(tmuxSession);
   clearReadySignal(tmuxSession);
   const launcherScript = join(stateDir, 'launcher.sh');
   const permissionFlags = getClaudePermissionFlagsString();
@@ -1107,6 +1110,15 @@ export async function handleConversationResume(
   body: Record<string, unknown>,
   // PAN-4242: deliverKickoff (deliverForkSeed) sends a held, never-delivered kickoff in place of the resume notice.
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null>; resumeCause?: ResumeCause; deliverKickoff?: KickoffDeliverer },
+): Promise<ReturnType<typeof jsonResponse>> {
+  // PAN-8376: the harness runs seconds after a resume starts it, so a second resume waits and then finds it alive.
+  // A cleared row shares its successor's terminal session, and so its turn.
+  return conversationStarts.run(getConversationByName(name)?.tmuxSession ?? name, () => resumeConversation(name, body, deps));
+}
+async function resumeConversation(
+  name: string,
+  body: Record<string, unknown>,
+  deps: Parameters<typeof handleConversationResume>[2],
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     let conv = getConversationByName(name);

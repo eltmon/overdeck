@@ -6,9 +6,13 @@ import { open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises
 import { dirname, join, resolve, sep } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import type { ConversationEvent, SubagentHumanInput, SubagentSummary } from '@overdeck/contracts';
+import { withConcurrencyLimit } from '../../../../lib/concurrency.js';
 import { readSidechainHumanInputs } from '../../../../lib/transcript-landing.js';
 
 export type SubagentMeta = Omit<SubagentSummary, 'status'>;
+
+/** PAN-6128: how many subagent files one listing reads at a time. */
+export const SUBAGENT_READ_CONCURRENCY = 32;
 
 /**
  * A background subagent whose completion notification never arrives (its parent
@@ -106,15 +110,12 @@ async function discoverSubagents(sessionFile: string): Promise<DiscoveredSubagen
     throw error;
   }
 
-  const metas: DiscoveredSubagent[] = [];
-  for (const entry of entries.sort()) {
-    const match = /^agent-(.+)\.meta\.json$/.exec(entry);
-    if (!match?.[1]) continue;
-
-    const meta = await readMeta(join(subagentsDir, entry), match[1]);
-    if (meta) metas.push(meta);
-  }
-  return metas;
+  const reads = entries.sort().flatMap((entry) => {
+    const agentId = /^agent-(.+)\.meta\.json$/.exec(entry)?.[1];
+    return agentId ? [() => readMeta(join(subagentsDir, entry), agentId)] : [];
+  });
+  const metas = await withConcurrencyLimit(reads, SUBAGENT_READ_CONCURRENCY);
+  return metas.filter((meta): meta is DiscoveredSubagent => meta !== null);
 }
 
 export function subagentTranscriptPath(sessionFile: string, agentId: string): string | null {

@@ -100,7 +100,7 @@ beforeEach(() => {
   setIntegrationInstalls(installs as never);
   setDirectoryClient({ status: () => ({ machines: [{ environmentId: 'env-laptop', label: 'laptop' }] }) } as never);
   ties = new ChatTies({ store: new ChatTieStore(() => file), installs: installs as never, files: { forget: async () => undefined }, queued: () => undefined, now: () => 1, newId: randomUUID });
-  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, status: {} as never, now: () => 1, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
+  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, answerFiles: {} as never, status: {} as never, now: () => 1, log: () => undefined, holdAnswer: () => false, keepAnswer: () => false, keepPrepared: () => 'off', refused: () => undefined });
   vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
   runner.register('slack', {
     name: { source: 'slack', label: 'Slack', place: 'channel' },

@@ -129,13 +129,116 @@ describe('AgentQuestionCard', () => {
     await waitFor(() => expect(posts[0]?.url).toBe('/api/questions/q-00000001/dismiss'));
   });
 
-  it('shows an ended conversation as such and lets the operator dismiss the question', async () => {
-    wrap(<AgentQuestionCard question={question({ askerEnded: true })} />);
+});
+
+describe('a question whose asker has ended (PAN-8361)', () => {
+  const agent = (overrides: Partial<AgentQuestion> = {}) => question({
+    askerKind: 'agent', askerId: 'agent-pan-9', askerLabel: 'agent-pan-9', askerEnded: true, issueId: 'PAN-9', link: 'https://example.com/report', ...overrides,
+  });
+  const COMMENT = 'a comment on PAN-9, which others can read.';
+
+  it.each<[string, AgentQuestion['answerRoute'], string | undefined]>([
+    [`Your answer wakes it. If that fails, it becomes ${COMMENT}`, { wakes: true, issueId: 'PAN-9', flywheel: true }, 'PAN-9'],
+    ['Your answer wakes it.', { wakes: true, issueId: null, flywheel: true }, undefined],
+    [`Your answer becomes ${COMMENT}`, { wakes: false, issueId: 'PAN-9', flywheel: false }, 'PAN-9'],
+    // What the list gives for an agent whose issue is merged, while the Flywheel runs.
+    [`Your answer becomes ${COMMENT} The Flywheel gets it too.`, { wakes: false, issueId: 'PAN-9', flywheel: true }, 'PAN-9'],
+    ['Your answer goes to the Flywheel.', { wakes: false, issueId: null, flywheel: true }, undefined],
+  ])('says "%s" and sends one answer that names the issue it showed', async (place, answerRoute, commentOn) => {
+    wrap(<AgentQuestionCard question={agent({ answerRoute })} />);
+    expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Agent ended · agent-pan-9');
+    await openCard();
+    expect(screen.getByText(`agent-pan-9 asked this and has ended. ${place}`)).toBeInTheDocument();
+    expect(screen.getByText('It is approved.')).toBeInTheDocument();
+    expect(screen.getByRole('link')).toHaveAttribute('href', 'https://example.com/report');
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    await userEvent.click(screen.getAllByTestId('agent-question-choice')[0]);
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/answer', body: { answer: 'Merge now', ...(commentOn ? { commentOn } : {}) } }]));
+  });
+
+  it.each<[string, AgentQuestion['answerRoute']]>([
+    ['no place is left', { wakes: false, issueId: null, flywheel: false }],
+    ['an older server names none', undefined],
+  ])('takes no answer when %s, and can be dismissed', async (_name, answerRoute) => {
+    wrap(<AgentQuestionCard question={question({ askerEnded: true, answerRoute })} />);
     expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Conversation ended');
     await openCard();
+    expect(screen.getByText('Flywheel asked this and has ended. Nobody can take an answer now.')).toBeInTheDocument();
+    expect(screen.getByText('It is approved.')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-question-choice')).toBeNull();
+    expect(screen.queryByLabelText('Your answer')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-    await waitFor(() => expect(posts[0]?.url).toBe('/api/questions/q-00000001/dismiss'));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/dismiss', body: {} }]));
+  });
+
+  it('says on the closed card why it is open again, and still takes a careful answer with two clicks', async () => {
+    const lastError = 'agent-pan-9 ended before it read your answer: Wait. Answer again to send it on.';
+    wrap(<AgentQuestionCard question={agent({ careful: true, lastError, answerRoute: { wakes: true, issueId: null, flywheel: false } })} />);
+    const card = screen.getByTestId('agent-question-card');
+    expect(card).toHaveTextContent(lastError);
+    expect(card).toHaveTextContent('Answer this one yourself');
+    await openCard();
+    await userEvent.click(screen.getAllByTestId('agent-question-choice')[0]);
+    expect(posts).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm: Merge now' }));
+    await waitFor(() => expect(posts).toHaveLength(1));
+  });
+
+  it('does not promise that an ended agent will read an answer on its way', async () => {
+    const { unmount } = wrap(<AgentQuestionCard question={agent({ status: 'sending', answer: 'Wait' })} />);
+    expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Sending…');
+    await openCard();
+    expect(screen.getByRole('status')).toHaveTextContent(/^Sending: Wait\.$/);
+    unmount();
+    wrap(<AgentQuestionCard question={agent({ status: 'sent', answer: 'Wait' })} />);
+    await openCard();
+    expect(screen.getByText('agent-pan-9 has ended, and it is not known whether it read your answer: Wait')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  });
+});
+
+describe('a question from Codex\'s own tool (PAN-8359)', () => {
+  const codex = (overrides: Partial<AgentQuestion> = {}) => question({
+    source: 'codex', context: '', choices: [{ label: 'Merge now', effect: '' }, { label: 'Wait', effect: '' }], recommended: 0, ...overrides,
+  });
+
+  it('shows choices without a second line, and no empty paragraph', () => {
+    wrap(<AgentQuestionCard question={codex()} startOpen />);
+    const choices = screen.getAllByTestId('agent-question-choice');
+    expect(choices.map((c) => c.textContent)).toEqual(['Merge nowRecommended', 'Wait']);
+    expect(choices[1].children).toHaveLength(1);
+    expect(document.querySelectorAll('[data-key-block] p')).toHaveLength(0);
+  });
+
+  it('shows the text field and Dismiss, and no empty group, when there are no choices', () => {
+    wrap(<AgentQuestionCard question={codex({ choices: [], recommended: null })} startOpen />);
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Type your answer');
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  });
+
+  it('says that an answer starts a stopped conversation again, and sends one', async () => {
+    wrap(<AgentQuestionCard question={codex({ answerResumes: true })} />);
+    expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Conversation stopped');
+    await openCard();
+    expect(screen.getByText('This conversation is stopped. Your answer starts it again.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Wait' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/answer', body: { answer: 'Wait' } }]));
+  });
+
+  it('says none of this about a question from pan ask', () => {
+    wrap(<AgentQuestionCard question={question()} startOpen />);
+    expect(screen.queryByText(/is stopped/)).toBeNull();
+    expect(screen.getByTestId('agent-question-card')).not.toHaveTextContent('Conversation stopped');
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it('dismisses only the one that was clicked', async () => {
+    wrap(<><AgentQuestionCard question={codex()} startOpen /><AgentQuestionCard question={codex({ id: 'q-00000002', title: 'Which color?' })} startOpen /></>);
+    const [, second] = screen.getAllByTestId('agent-question-card');
+    await userEvent.click(within(second).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000002/dismiss', body: {} }]));
+    expect(screen.getAllByTestId('agent-question-card')).toHaveLength(2);
   });
 });
 
@@ -226,5 +329,7 @@ describe('Accept all recommendations', () => {
     expect(acceptableQuestions([question(), question({ id: 'q-2', recommended: null })])).toEqual([]);
     expect(acceptableQuestions([question(), question({ id: 'q-2', askerEnded: true })])).toEqual([]);
     expect(acceptableQuestions([question(), second])).toHaveLength(2);
+    const codex = question({ id: 'q-3', source: 'codex', choices: [], recommended: null });
+    expect(acceptableQuestions([question(), second, codex]).map((q) => q.id)).toEqual(['q-00000001', 'q-00000002']);
   });
 });

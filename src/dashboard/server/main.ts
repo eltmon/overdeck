@@ -77,7 +77,8 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
-import { managedBotChatResume } from './routes/managed-bots.js';
+import { capabilityRegistryRefresh } from './routes/agent-directory.js';
+import { managedBotChatResume, managedBotItemResume } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -87,6 +88,8 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { setBlockerLandingSource } from '../../lib/orders/blocker-landing-source.js';
+import { readDashboardBlockerLandings } from './services/blocker-landings.js';
 import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
@@ -270,6 +273,7 @@ const isPeerDashboard = isPeerDashboardProcess();
 // PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
 startKeptAnswers({ isPeerDashboard }); // PAN-7419
 const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
+setBlockerLandingSource(readDashboardBlockerLandings); // PAN-8314
 startProjectSleep(); // PAN-7684: also in a peer, whose loops ask the same rule
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });
@@ -632,6 +636,8 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopScheduledMessagePatrol();
   stopKeptStartService();
   managedBotChatResume.stop();
+  managedBotItemResume.stop();
+  capabilityRegistryRefresh.stop();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -804,6 +810,9 @@ startKeptStartService();
 
 // PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
 if (!isPeerDashboard) managedBotChatResume.start();
+// PAN-8190: wakes the bots for the items that wait.
+if (!isPeerDashboard) managedBotItemResume.start();
+if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

@@ -26,7 +26,7 @@ export class ManagedBotChatError extends Error {
   }
 }
 
-async function read<T>(path: string): Promise<T> {
+export async function read<T>(path: string): Promise<T> {
   const response = await fetch(path).catch(() => null);
   if (!response) throw new ManagedBotChatError(UNREACHABLE, 'unreachable');
   const body = (await response.json().catch(() => null)) as (T & { error?: string; code?: string }) | null;
@@ -43,7 +43,7 @@ export async function loadManagedBotChats(): Promise<ManagedBotChatView[]> {
 export const loadManagedBotChat = (chatId: string, before: number | null): Promise<ManagedBotChatPage> =>
   read(`/api/managed-bots/chats/${encodeURIComponent(chatId)}${before === null ? '' : `?before=${before}`}`);
 
-async function post<T>(path: string, key: string, body: unknown): Promise<ManagedBotAnswer<T>> {
+export async function post<T>(path: string, key: string, body: unknown): Promise<ManagedBotAnswer<T>> {
   try {
     return await answerOf<T>(await fetch(path, { method: 'POST', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) }), key);
   } catch {
@@ -97,8 +97,8 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. */
-export function goToBots(params: { bot?: string; chat?: string; save?: string }): void {
+/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `/bots?view=items` what the bots promised to do, and `/bots?view=approvals` the steps that wait for the operator (PAN-8190). */
+export function goToBots(params: { bot?: string; chat?: string; save?: string; view?: 'memory' | 'items' | 'approvals' }): void {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
   window.history.pushState({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
@@ -109,7 +109,7 @@ function subscribe(changed: () => void): () => void {
   return () => window.removeEventListener('popstate', changed);
 }
 
-export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null } {
+export function useBotsAddress(): { bot: string | null; chat: string | null; save: string | null; view: string | null } {
   const params = new URLSearchParams(useSyncExternalStore(subscribe, () => window.location.search));
-  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save') };
+  return { bot: params.get('bot'), chat: params.get('chat'), save: params.get('save'), view: params.get('view') };
 }

@@ -28,6 +28,9 @@
  *   and never from a message, and the token goes to `files.slack.com` alone: no other host, no redirect.
  *   Without the right to read files Slack can answer a download with its sign-in page, so a page is
  *   refused unless the file is one.
+ * - `postFiles` (PAN-8250) asks for an address for each file, sends the bytes there without the token, and then shares
+ *   all of them in the thread with one call. That call is never repeated: when it has no answer, the files may stand
+ *   in the channel, and Slack would show them twice.
  * - `listSlackMembers` (PAN-6603) is `users.list` for the allowlist's member picker, and
  *   `listSlackChannelMembers` (PAN-7895) keeps those that `conversations.members` names for one channel.
  *   `listSlackChannels` is `users.conversations` for the channel defaults. They stand apart from
@@ -36,10 +39,11 @@
  * Slack answers most failures with HTTP 200 and `ok: false`. A dead token (HTTP 401 or one of
  * `DEAD_TOKEN_ERRORS`) throws `ProviderUnauthorizedError`, so `withToken` retries once with a fresh
  * token. Every other failure is a `SlackApiError`: `rate_limited`, `unavailable` (Slack gave no
- * usable answer), `missing_scope` (`files.info` in a workspace that was connected before Overdeck asked for the right) or
+ * usable answer), `missing_scope` (a file in a workspace that was connected before Overdeck asked for the right),
+ * `unconfirmed` (nobody knows whether the files were shared) or
  * `refused` (Slack said no, and will again).
  *
- * The limit of 10 s, or 20 s for a download, covers the wait for the network door, the call and the body read. No error message
+ * The limit of 10 s, or 20 s for a download or an upload, covers the wait for the network door, the call and the body read. No error message
  * carries a token, a body or Slack's own error text. The connect Worker has its own client
  * (`services/connect/src/integrations/slack-api.ts`); the machine cannot import it.
  */
@@ -47,7 +51,7 @@ import { CHAT_FILE_LIMITS, type ChatFileRef } from '@overdeck/contracts';
 
 import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
-import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { RequestTimeLimitError, unlessAborted, withRequestLimit } from '../../../lib/time-limit.js';
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
@@ -59,7 +63,7 @@ const SLACK_API_BASE = 'https://slack.com/api/';
 export const SLACK_HOST = hostOf(SLACK_API_BASE);
 /** Every Slack call from the machine is aborted after this long. */
 export const SLACK_CALL_TIMEOUT_MS = 10_000;
-/** The only host that gets the token for a download. */
+/** The only host that gets the token for a download, and the bytes of an upload. */
 const SLACK_FILE_HOST = 'files.slack.com';
 export const SLACK_FILE_TIMEOUT_MS = 20_000;
 /** What Slack returns at most to an unlisted app in one thread read. */
@@ -72,9 +76,11 @@ export const SLACK_BUTTON_LABEL_MAX = 75;
 const DEAD_TOKEN_ERRORS: readonly unknown[] = ['invalid_auth', 'account_inactive', 'token_revoked', 'token_expired', 'not_authed'];
 const RATE_LIMIT_ERRORS: readonly unknown[] = ['ratelimited', 'rate_limited'];
 const NOT_FOUND_ERRORS: readonly unknown[] = ['thread_not_found', 'message_not_found'];
+/** Only a file has something to press for a right that is missing. */
+const FILE_METHODS: readonly string[] = ['files.info', 'files.getUploadURLExternal', 'files.completeUploadExternal'];
 const OUTAGE_ERRORS: readonly unknown[] = ['internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'];
 
-export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found' | 'missing_scope';
+export type SlackApiErrorCode = 'rate_limited' | 'unavailable' | 'refused' | 'not_found' | 'missing_scope' | 'unconfirmed';
 
 /** Fixed messages only: never a token, a body or Slack's error text. */
 export class SlackApiError extends Error {
@@ -113,7 +119,13 @@ interface InThread {
   readonly threadTs: string;
 }
 
-export type SlackPost = InThread & ({ readonly text: string; readonly buttons?: readonly SlackButton[] } | { readonly markdown: string });
+/** A post without a thread is a new message of the channel (PAN-8348). */
+interface InPlace {
+  readonly channel: string;
+  readonly threadTs: string | null;
+}
+
+export type SlackPost = InPlace & ({ readonly text: string; readonly buttons?: readonly SlackButton[] } | { readonly markdown: string });
 
 export interface SlackThreadMessage {
   /** The Slack user id; null for a post that names no user. */
@@ -137,6 +149,8 @@ export type SlackFile =
 
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
+  /** Resolves when all files stand in the thread, or in the channel. */
+  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
   /** Replaces the text of a message that `postLine` made. */
@@ -213,8 +227,7 @@ async function callSlack(fetchFn: typeof fetch, accessToken: string, method: str
   if (DEAD_TOKEN_ERRORS.includes(reason)) throw new ProviderUnauthorizedError('Slack refused the integration access token');
   if (RATE_LIMIT_ERRORS.includes(reason)) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
   if (OUTAGE_ERRORS.includes(reason)) throw new SlackApiError('unavailable', 'Slack reported a failure of its own');
-  // Only a file has something to press for it; every other call stays `refused`.
-  if (reason === 'missing_scope' && method === 'files.info') throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
+  if (reason === 'missing_scope' && FILE_METHODS.includes(method)) throw new SlackApiError('missing_scope', 'the Slack connection lacks a right');
   if (NOT_FOUND_ERRORS.includes(reason)) throw new SlackApiError('not_found', 'Slack has no such message');
   throw new SlackApiError('refused', 'Slack refused the request');
 }
@@ -263,6 +276,27 @@ async function downloadFile(fetchFn: typeof fetch, accessToken: string, address:
   throw new SlackApiError('refused', 'Slack did not give the file');
 }
 
+/** Sends the bytes to the address that Slack gave for them. The address is the permission, so the token stays here. */
+async function uploadFile(fetchFn: typeof fetch, address: unknown, bytes: Buffer): Promise<void> {
+  const url = typeof address === 'string' && URL.canParse(address) ? new URL(address) : null;
+  if (url === null || url.protocol !== 'https:' || url.host !== SLACK_FILE_HOST) throw new SlackApiError('refused', 'Slack named no address of its own for the file');
+  let status: number;
+  try {
+    status = await withRequestLimit('Slack upload', SLACK_FILE_TIMEOUT_MS, (signal) =>
+      outboundCall(url.href, { signal, write: true }, async () => {
+        const res = await fetchFn(url.href, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(bytes), redirect: 'manual', signal });
+        await res.body?.cancel();
+        return res.status;
+      }),
+    );
+  } catch (error) {
+    throw new SlackApiError('unavailable', 'Slack did not take the file', { cause: error });
+  }
+  if (status === 429) throw new SlackApiError('rate_limited', 'Slack asked to slow down');
+  if (status >= 500) throw new SlackApiError('unavailable', `Slack answered HTTP ${status}`);
+  if (status !== 200) throw new SlackApiError('refused', 'Slack did not take the file');
+}
+
 function actionsOf(buttons: readonly SlackButton[]): unknown {
   return {
     type: 'actions',
@@ -305,6 +339,8 @@ function threadMessage(value: unknown, appUserId: string): SlackThreadMessage[] 
   return [{ user, text: value['text'], ts: value['ts'], fromBot: typeof value['bot_id'] === 'string' || (user !== null && user === appUserId) }];
 }
 
+const threadField = (threadTs: string | null): { thread_ts?: string } => (threadTs === null ? {} : { thread_ts: threadTs });
+
 export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
   const fetchFn = deps.fetch ?? fetch;
 
@@ -312,7 +348,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
     async post(teamId, message) {
       const json: Record<string, unknown> = {
         channel: message.channel,
-        thread_ts: message.threadTs,
+        ...threadField(message.threadTs),
         unfurl_links: false,
         unfurl_media: false,
       };
@@ -324,6 +360,25 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         if (message.buttons !== undefined && message.buttons.length > 0) json['blocks'] = blocksOf(text, message.buttons);
       }
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }));
+    },
+
+    async postFiles(teamId, { channel, threadTs }, files, signal) {
+      const uploaded: { readonly id: string; readonly title: string }[] = [];
+      for (const { name, bytes } of files) {
+        const form = { filename: name, length: String(bytes.length) };
+        const place = await unlessAborted(deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'files.getUploadURLExternal', { write: false, form })), signal);
+        const id = expected(place['file_id']);
+        await unlessAborted(uploadFile(fetchFn, place['upload_url'], bytes), signal);
+        uploaded.push({ id, title: name });
+      }
+      signal.throwIfAborted();
+      // From here on the signal stops nothing: only Slack can say whether the files stand in the channel.
+      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs) };
+      await deps.tokens.withToken('slack', teamId, async ({ accessToken }) => {
+        await callSlack(fetchFn, accessToken, 'files.completeUploadExternal', { write: true, json }).catch((error: unknown) => {
+          throw error instanceof SlackApiError && error.code === 'unavailable' ? new SlackApiError('unconfirmed', 'Slack did not confirm the files', { cause: error }) : error;
+        });
+      });
     },
 
     postLine(teamId, { channel, threadTs, text }) {
@@ -341,7 +396,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
 
     async postEphemeral(teamId, message) {
       const { channel, threadTs, user, text } = message;
-      const json = { channel, ...(threadTs === null ? {} : { thread_ts: threadTs }), user, text: escapeText(text) };
+      const json = { channel, ...threadField(threadTs), user, text: escapeText(text) };
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postEphemeral', { write: true, json }));
     },
 

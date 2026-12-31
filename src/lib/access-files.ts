@@ -5,7 +5,8 @@
  * (`src/dashboard/server/services/outside-files.ts`). A file named here is never opened that way,
  * neither by a yes for the file nor by an allowed folder. The check is made from the read-deny list
  * of agent isolation, so a copy of a home folder on another disk is covered too, and from names.
- * It answers for outside reads only; reads inside the home folder and projects do not ask it.
+ * Reads of a person inside the home folder and the projects do not ask it. The files that a conversation
+ * attaches to a chat answer do, wherever they are (`src/dashboard/server/services/chat-answer-files.ts`).
  */
 import { basename, dirname, join, sep } from 'node:path';
 

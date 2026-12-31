@@ -25,7 +25,7 @@ const FIXTURE_DIRS = {
   acp: fileURLToPath(new URL('../../acp/__tests__/fixtures/replay/', import.meta.url)),
 };
 const EXPECTED_FIXTURES = {
-  codex: ['approval.jsonl', 'interrupt.jsonl', 'subagent.jsonl', 'turn-idle.jsonl', 'user-input.jsonl'],
+  codex: ['approval.jsonl', 'interrupt.jsonl', 'subagent.jsonl', 'turn-idle.jsonl', 'user-input-async.jsonl', 'user-input.jsonl'],
   acp: ['antigravity-resume.jsonl', 'antigravity-turn-completion.jsonl', 'grok-resume.jsonl', 'grok-turn-completion.jsonl', 'kimi-interrupt.jsonl', 'kimi-turn-completion.jsonl'],
 };
 

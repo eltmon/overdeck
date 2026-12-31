@@ -13,7 +13,8 @@ import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/pas
 import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
-import type { MixedAnswerSource } from '../approval-gate.js';
+import type { AnswerSource } from '../approval-answer-files.js';
+import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
@@ -72,9 +73,12 @@ let resting: boolean;
 let offered: unknown[];
 let holds: boolean;
 /** What the gate was offered of a turn in which something else spoke, and whether it keeps it. */
-let mixed: Array<{ from: MixedAnswerSource; answer: string; text: string }>;
+let mixed: Array<{ from: AnswerSource; answer: string; text: string }>;
 let keepsMixed: boolean;
 let enabled: boolean;
+/** Its harness has the tool that names files, and the provider refused files in the place. */
+let canAttach: boolean;
+let placeRefuses: boolean;
 let ties: ChatTies;
 let files: ChatFiles;
 let loads: MockInstance<ChatFiles['load']>;
@@ -106,6 +110,7 @@ const doors: TieDoors = {
   pendingAsks: async (name) => orThrow(conversations[name]!.pending),
   menuOpen: async ({ name }) => orThrow(conversations[name]!.menu),
   usageLimit: async ({ name }) => conversations[name]!.limit,
+  canAttach: async () => canAttach,
   async resume(name) {
     resumed.push(name);
     conversations[name]!.alive = true;
@@ -166,7 +171,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -235,6 +240,8 @@ beforeEach(async () => {
   mixed = [];
   keepsMixed = true;
   enabled = true;
+  canAttach = true;
+  placeRefuses = false;
   others = [];
   open();
   register();
@@ -289,6 +296,72 @@ describe('the round trip', () => {
     await vi.advanceTimersByTimeAsync(TIE_TICK_MS);
     await runner.pass();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('files with the answer (PAN-8250)', () => {
+  const HOW_TO_ATTACH = 'You can send files with this answer, for example a finished patch: before your turn ends, call the tool attach_chat_files with message "';
+  const INSTEAD =
+    'say that you cannot send it here, name the file, and say where they find it: a link if it is online already, else its path inside the project on the computer of your operator, never a full path. Do not put a file online for this unless your operator agreed.';
+  const NO_CLAIM = 'Never say that a file is ready, or that your operator has it for them, when you did not send it.';
+
+  it('tells the conversation how to attach files, with the id of the message', async () => {
+    await tie();
+    await say('may I have the patch?');
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(`${HOW_TO_ATTACH}${(await only()).id}" and the paths. It takes at most 10 files of 5 MB each. A path in your text sends nothing.`);
+    expect(message).toContain('Your operator looks at the files first, so do not write that they arrived.');
+    expect(message).toContain(NO_CLAIM);
+    expect(message).not.toContain(INSTEAD);
+  });
+
+  it('tells the conversation in Google Chat which files go out as text, and what to do with the others', async () => {
+    await tie('google-chat');
+    await say('may I have the patch?', 'google-chat');
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(
+      'You can send text files with this answer: a patch, a diff, txt, md, json, csv or source code, each up to about 25 KB and at most 10. ' +
+        `To send them, before your turn ends, call the tool attach_chat_files with message "${(await only()).id}" and the paths. ` +
+        'Each one goes out as a message of its own with its whole content in a code block, so do not repeat it in your answer. A path in your text sends nothing.',
+    );
+    expect(message).toContain(`Any other file, such as a picture or a PDF, and a longer text cannot go. If somebody needs one, or the tool refuses a file, ${INSTEAD} ${NO_CLAIM}`);
+  });
+
+  it.each<[string, string, () => void, Partial<TieSaid>]>([
+    ['its harness has no overdeck server', 'You cannot send files with this answer.', () => { canAttach = false; }, {}],
+    ['the provider refused files in the place', 'Slack refused files in this place, so this answer cannot have any.', () => { placeRefuses = true; }, {}],
+    ["the owner's message has no thread", 'This answer cannot have files.', () => undefined, { thread: null }],
+  ])('says why no files can be sent, and what to do instead, when %s', async (_when, why, arrange, more) => {
+    arrange();
+    await tie();
+    await say('may I have the patch?', 'slack', more);
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(`${why} If somebody needs one, ${INSTEAD} You may put a short patch into the answer as a code block. ${NO_CLAIM}`);
+    expect(message).not.toContain('attach_chat_files');
+  });
+});
+
+describe('something that comes later than the answer (PAN-8348)', () => {
+  it.each([['slack', 'channel'], ['google-chat', 'space']] as const)('the message names the tool for later: %s', async (provider, room) => {
+    // Also where files are refused: a text can still come later.
+    placeRefuses = true;
+    await tie(provider);
+    await say('and the budget?', provider);
+    await passes(1);
+    expect(delivered[0]!.message).toContain(
+      `If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message with reply_to "${(await only()).id}", or without reply_to for a new message in the ${room}. Your operator reads it first and may not send it, so promise no time.`,
+    );
+  });
+
+  it('a conversation without the tool does not read about it', async () => {
+    canAttach = false;
+    await tie();
+    await say('and the budget?');
+    await passes(1);
+    expect(delivered[0]!.message).not.toContain('prepare_chat_message');
   });
 });
 
@@ -353,7 +426,7 @@ describe('rule 1: a message waits until its conversation is free', () => {
     await passes(1);
     finishTurn('one');
     await passes(2);
-    expect(delivered.map(({ message }) => /first|second/.exec(message)![0])).toEqual(['first', 'second']);
+    expect(delivered.map(({ message }) => /^(?:first|second)$/m.exec(message)![0])).toEqual(['first', 'second']);
     expect(posts).toEqual(['slack t1: one']);
   });
 
@@ -426,13 +499,13 @@ describe('the order', () => {
     await say('second', 'google-chat');
     await say('third');
     await passes(1);
-    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first']);
+    expect(delivered.map(({ message }) => /^(?:first|second|third)$/m.exec(message)![0])).toEqual(['first']);
     expect(posts).toEqual([]);
     for (const word of ['one', 'two', 'three']) {
       finishTurn(word);
       await passes(2);
     }
-    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first', 'second', 'third']);
+    expect(delivered.map(({ message }) => /^(?:first|second|third)$/m.exec(message)![0])).toEqual(['first', 'second', 'third']);
     expect(posts).toEqual(['slack t1: one', 'google-chat t1: two', 'slack t1: three']);
   });
 
@@ -561,7 +634,7 @@ describe('the files of a message (PAN-7891)', () => {
     release();
     await loadsOver();
     await passes(1);
-    expect(delivered.map(({ name, message }) => [name, message.includes('first')])).toEqual([['badger', false], ['otter', true]]);
+    expect(delivered.map(({ name, message }) => [name, /^first$/m.test(message)])).toEqual([['badger', false], ['otter', true]]);
     expect(loaded).toEqual(['slow.png']);
   });
 

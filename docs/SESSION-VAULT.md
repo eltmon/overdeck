@@ -326,8 +326,9 @@ backend sees only ciphertext.
 fetches origin, verifies and unbundles the snapshot, checks out the branch at the saved HEAD
 (creating or fast-forwarding it; a branch with commits the snapshot lacks, or one checked out
 in another worktree, is left alone and HEAD is detached at the saved commit), then applies
-the changes unstaged. The target checkout must be clean. A dirty checkout is never written
-to: at a TTY resume offers a fresh worktree at `<cwd>-vault-<id>`; otherwise it exits 1 and
+the changes unstaged. The files are written with the line-ending settings of the target
+checkout (see [Windows](#windows)). The target checkout must be clean. A dirty checkout is
+never written to: at a TTY resume offers a fresh worktree at `<cwd>-vault-<id>`; otherwise it exits 1 and
 names `--worktree <dir>`, which applies into a new worktree instead. An applied snapshot
 replaces the drift prompt. A skipped snapshot prints `No code snapshot: skipped (<reason>)`
 and the drift prompt runs as before. `--no-code` skips the code step entirely. Resuming on
@@ -677,7 +678,14 @@ it, were not verified.
   with CRLF is no marker, and `pan vault join` then refused every vault
   ([#4418](https://github.com/eltmon/overdeck/issues/4418)).
 - **Line endings, exec bit, symlinks of your project on native Windows:** the snapshot is
-  applied with your own Git settings. With `core.autocrlf=true`, `lf.txt` arrived with CRLF and
+  applied with your own Git settings. This is decided
+  ([#8251](https://github.com/eltmon/overdeck/issues/8251)), not written byte for byte:
+  `git -c core.autocrlf=false apply` fails with "patch does not apply" on a checkout with CRLF;
+  blobs copied into the checkout get CRLF again the next time Git touches them; and the snapshot
+  holds the Git form of the files, so a save from Windows cannot keep the bytes on disk. A project
+  that needs LF commits a `.gitattributes` line such as `*.sh text eol=lf`, and the snapshot follows
+  it. Step 4d of `windows-smoke` passes when the bytes fit the clone's `core.autocrlf`.
+  With `core.autocrlf=true`, `lf.txt` arrived with CRLF and
   `crlf.txt` byte for byte; with `false`, both arrived byte for byte. `run.sh` arrived as mode
   100644, not 100755, because `core.filemode` is `false`. `link-to-lf` arrived as a real
   symlink (`core.symlinks=true` on the runner).

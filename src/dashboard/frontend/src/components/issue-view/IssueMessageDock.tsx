@@ -54,6 +54,8 @@ export interface IssueMessageDockProps {
   view: IssueTabView | null;
   /** The session the Conversation tab shows. */
   session: ShownSession | null;
+  /** The list of folders could not be read, so Folder has no terminal (PAN-8079). */
+  folderFailed?: boolean;
   /** False until the issue's sessions are known: until then "no agent works on it" would be a guess. */
   listsLoaded: boolean;
   projectKey: string | null;
@@ -61,11 +63,11 @@ export interface IssueMessageDockProps {
   onOpenConversation: (id: string) => void;
 }
 
-export function IssueMessageDock({ issueId, entry, view, session, listsLoaded, projectKey, onOpenConversation }: IssueMessageDockProps) {
+export function IssueMessageDock({ issueId, entry, view, session, folderFailed, listsLoaded, projectKey, onOpenConversation }: IssueMessageDockProps) {
   const mode = dockMode(entry, view, session && {
     live: session.conversation.sessionAlive || isStarting(session.conversation),
     elsewhere: session.conversation.origin === 'linked',
-  });
+  }, folderFailed);
   if (mode === 'none') return null;
   if (session && mode === 'elsewhere') {
     return <DockLine text="It runs on another machine." action="Open" onAction={() => onOpenConversation(session.conversation.name)} />;

@@ -1,10 +1,14 @@
-/** Opens a workspace's timelapse in its project's deck (PAN-6669). */
+/**
+ * Opens a workspace's timelapse in its project's deck (PAN-6669). A pane window opens it in its own private deck,
+ * from which the window sends the tab to the dashboard (PAN-8079).
+ */
 import { useContext } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { usePanesStore } from '../../lib/panesStore';
 import type { RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { DeckNavigationContext } from '../frame/deck/deckNavigation';
+import { useStageDeckActions } from '../Stage/StageDeckContext';
 import { openTimelapsePane } from '../timelapse/openTimelapsePane';
 import type { WorkspaceRegistryDetail } from './workspaceDetail';
 
@@ -19,15 +23,22 @@ function timelapseRootIdFor(workspace: TimelapseWorkspace): string {
 
 export function useOpenTimelapse(): (workspace: TimelapseWorkspace) => void {
   const queryClient = useQueryClient();
-  // Absent outside the app shell (tests); the pane still opens in the deck's store.
+  // Absent in a pane window, and outside the app shell (tests).
   const deckNavigation = useContext(DeckNavigationContext);
+  const stageDeck = useStageDeckActions();
   return (workspace) => {
+    const open = (deckKey: string) => openTimelapsePane(deckKey, { kind: 'workspace', workspaceId: workspace.id }, timelapseRootIdFor(workspace), `Timelapse · ${workspace.name}`);
+    // A pane window: it must never write the dashboard's deck (PAN-6387). The dashboard's Stage has both contexts.
+    if (!deckNavigation && stageDeck) {
+      open(stageDeck.deckKey);
+      return;
+    }
     // Decks are keyed by the project's name (else its key); the API and the root use the key.
     const projects = queryClient.getQueryData<RegisteredProject[]>(['registered-projects']);
     const project = projects?.find((p) => p.key === workspace.projectId);
     const deckKey = project ? (project.name ?? project.key) : workspace.projectId;
     usePanesStore.getState().ensureHome(deckKey);
-    openTimelapsePane(deckKey, { kind: 'workspace', workspaceId: workspace.id }, timelapseRootIdFor(workspace), `Timelapse · ${workspace.name}`);
+    open(deckKey);
     deckNavigation?.openInDeck({ projectKey: deckKey });
   };
 }

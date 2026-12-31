@@ -38,6 +38,8 @@ export interface ManagedBotAwayTurn {
   /** What everybody in the chat may read. It is used only when the thread is new here. */
   readonly earlier: readonly { readonly from: 'person' | 'bot'; readonly author: string | null; readonly text: string }[];
   readonly message: { readonly id: string; readonly attempt: number; readonly author: string; readonly text: string; readonly files: readonly { readonly name: string; readonly type: string; readonly contentBase64: string }[] };
+  /** What the session may be told now, when that is more than the profile (`managed-bot-context.ts`). The notes themselves stay here. */
+  readonly context?: string;
   /** Into the turn that runs, when there is one that takes it. */
   readonly steer: boolean;
 }
@@ -72,6 +74,7 @@ export interface ManagedBotAwayDriver {
   relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string, operationId: string): Promise<number>;
   abandon(chat: ManagedBotChatRecord, code: string): Promise<void>;
   earlier(chat: ManagedBotChatRecord, before: number): ManagedBotAwayTurn['earlier'];
+  context(jobId: string): Promise<string | null>;
 }
 
 const TURNS = '/api/machines/work/bot-turns';
@@ -87,6 +90,8 @@ const EFFECTS_RESERVE = 5;
 /** A code from the other computer is shown to people here, so it has to look like one. */
 const codeOf = (json: unknown): string | null => {
   const code = (json as { code?: unknown } | null)?.code;
+  // It does not know a field of the message.
+  if (code === 'invalid-request') return 'host-too-old';
   return typeof code === 'string' && /^[a-z][a-z-]{1,40}$/.test(code) ? code : null;
 };
 const ANSWER_ID = /^mbm_[0-9a-f]{32}$/;
@@ -98,6 +103,12 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
     deps.toHost(chat.hostId, 'GET', `${TURNS}/${id}?attempt=${attempt}`).catch((): 'away' => 'away');
 
   async function send(chat: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord, steer: boolean) {
+    const context = await driver.context(chat.jobId!).catch((error: unknown) => {
+      console.error(`[managed-bot-chats] ${chat.id}: ${error instanceof Error ? error.message : String(error)}`);
+      return undefined;
+    });
+    // The bot must not work without its instructions.
+    if (context === undefined) return { status: 409, json: { code: 'start-failed' } };
     const files = [];
     let { text } = message;
     for (const { id, name } of message.files) {
@@ -106,9 +117,9 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
       else text += `\n\n(The file ${name} could not be read.)`;
     }
     const turn: ManagedBotAwayTurn = {
-      thread: chat.jobId!, title: chat.title ?? 'New chat', projectKey: chat.projectKey, runtime: chat.runtime, steer,
+      thread: chat.jobId!, title: chat.title ?? 'New chat', projectKey: chat.projectKey, runtime: chat.runtime, steer, ...(context === null ? {} : { context }),
       bot: { id: bot.id, name: bot.name, purpose: bot.purpose, skills: bot.skills }, earlier: driver.earlier(chat, message.seq),
-      message: { id: message.id, attempt: message.attempt, author: message.author?.label ?? 'a person', text, files },
+      message: { id: message.id, attempt: message.attempt, author: message.author?.label ?? 'Overdeck', text, files },
     };
     return deps.toHost(chat.hostId, 'POST', TURNS, turn);
   }

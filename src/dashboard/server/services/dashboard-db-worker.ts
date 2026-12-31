@@ -44,6 +44,7 @@ import type { EnrichOptions } from '../../../lib/conversations/enrichment/index.
 import { embedSessions } from '../../../lib/conversations/embeddings/index.js';
 import type { EmbedSessionsOptions } from '../../../lib/conversations/embeddings/index.js';
 import { collectCodexCostEvents } from '../../../lib/overdeck/cost.js';
+import { collectOhmypiCostEvents } from '../../../lib/costs/ohmypi-collector.js';
 import { correctClaudeCosts } from '../../../lib/costs/claude-cost-correction.js';
 import { makeUpClaudeCosts } from '../../../lib/costs/claude-cost-makeup.js';
 import { correctDoubleCounts } from '../../../lib/costs/double-count-correction.js';
@@ -188,6 +189,7 @@ async function runJob(
       if (sweep.source === 'claude-makeup') return makeUpClaudeCosts({ maxMs: sweep.maxMs });
       if (sweep.source === 'claude-double-count') return correctDoubleCounts({ maxMs: sweep.maxMs });
       const options = { maxEvents: sweep.maxEvents, maxVerdicts: sweep.maxVerdicts, agentIds: sweep.agentIds };
+      if (sweep.source === 'ohmypi') return collectOhmypiCostEvents({ ...options, onBatch: emitProgress });
       return sweep.source === 'pi'
         ? collectPiCostEvents({ ...options, onBatch: emitProgress })
         : collectCodexCostEvents({ ...options, onBatch: emitProgress });

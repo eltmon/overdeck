@@ -301,6 +301,7 @@ const list = createNeedsYouList({
 });
 
 export const readNeedsYouList = list.read;
+export const wakeNeedsYouList = list.wake;
 
 let hearsEvents = false;
 

@@ -161,7 +161,7 @@ Every row shows the position, the issue ID, the full title, and one status. A mu
 
 Click a row's issue ID or title to open the issue drawer without leaving the page; this also works in the Flywheel page's order book card and on landed rows. The issue ID and the title are links: Ctrl-click (Cmd-click on macOS) or middle-click one to open the issue in a new Overdeck tab. The drawer's tracker button opens the tracker for any issue.
 
-The status is the state of the issue, in the same words as in every other list: for example **Not started**, **Planned, not started**, **Building**, **In review**, **Approved, waits for the merge**, **Merged** or **Closed**. A landed issue is one that is closed with its work done, or whose pull request is merged.
+The status is the state of the issue, in the same words as in every other list: for example **Not started**, **Planned, not started**, **Building**, **In review**, **Approved, waits for the merge**, **Merged** or **Closed**. For the count of landed issues, an issue has landed when it is closed with its work done, or when its pull request is merged. The issues that wait for it also need a [green main](#when-a-prerequisite-releases-its-dependents).
 
 The second line names the one reason why the issue does not run:
 
@@ -169,7 +169,7 @@ The second line names the one reason why the issue does not run:
 | --- | --- |
 | **not done** | The issue was closed as not planned or as a duplicate. It does not count as landed. |
 | **parked** | The book counts the issue as parked, and its state says something else. |
-| **Waiting for PAN-…** | A prerequisite is not merged yet, or another of its pull requests is open. |
+| **Waiting for PAN-…** | A prerequisite has not landed: it is neither closed, nor merged with a green main. For a merged one, the row says what is missing, for example **Waiting for PAN-12 (merged, main is being checked)**. |
 | **Waiting for a free slot (2 of 2 running)** | The parallel lane is full. |
 | **Waiting its turn** | Another issue in the one-at-a-time lane is running. |
 | **PRD needs a re-check first** | The issue is set to re-check its PRD against `main` before it starts. |
@@ -182,9 +182,17 @@ The second line names the one reason why the issue does not run:
 
 ### Starting a book item by hand
 
-A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: a prerequisite that is not merged and not parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
+A book also gates the starts you make yourself. `pan start`, the dashboard's start button and every automatic start refuse an issue that an active book still holds back: a prerequisite that has not [landed](#when-a-prerequisite-releases-its-dependents) and is not parked, a release tag that is not verified, or a paused book. This applies to every book item, whether or not it uses member projects or release waits. `--force` and `--off-book` do not override it. To start the issue anyway, finish or park the prerequisite, resume the book, or remove the item from the book.
 
-A prerequisite releases its dependents as soon as its pull request is merged into the default branch and no other pull request of the issue is open. You don't have to wait for the close-out to close the tracker issue. Another pull request of the issue is one whose branch names the issue or whose title starts with its ID.
+### When a prerequisite releases its dependents
+
+An issue may start when each prerequisite is **closed, or merged with a green main**. Green means that the checks of a commit on the default branch passed, and that this commit contains the merge. You don't have to wait for the close-out to close the tracker issue. The Overdeck maintainer decided this rule on 2026-12-31, for order books and for the [backlog](/features/backlog-sequencing#when-a-dependency-is-met) alike. Before, the merge alone was enough in an order book, and the backlog waited for the close.
+
+- **An issue that lands in parts** releases nothing on its first merge. It holds its dependents while another pull request of it is open, while a pushed branch of it has commits that are not merged, or until a merged pull request finishes it (`Closes #12`).
+- **A later red main** holds nothing back when main was already green with the merge in it.
+- **A repository without checks:** nothing can turn main green there, so the merge is enough.
+- **GitLab:** Overdeck does not follow the checks of a GitLab default branch. Only there, the merge alone releases the dependents, once no other merge request of the issue is open.
+- **A merge that is taken back** does not stop an issue that has started. Its row then says `PAN-12, which came before it, was taken back`.
 
 Some prerequisites release only when their tracker issue is closed:
 
@@ -192,9 +200,9 @@ Some prerequisites release only when their tracker issue is closed:
 - issues that span several repositories, and issues of a project with several repositories (a spanning issue also needs every member pull request merged);
 - issues that were reopened on GitHub after their close-out (they still carry the `closed-out` label).
 
-The refusal says what is missing: the prerequisite is not merged yet, another pull request is open, its tracker issue must close first, or the check failed. When the tracker or the forge can't be read, the start is refused.
+The refusal says what is missing: the prerequisite is not merged yet, main is still being checked or is red, another part of it is open, its tracker issue must close first, or the check failed. When the tracker or the forge can't be read, the start is refused.
 
-The page and `pan flywheel status` read the last pull request listing, so they can lag behind the forge for a short time. The start itself reads the tracker and the forge live, and its answer is the one that counts.
+The page and `pan flywheel status` read the last pull request listing, so they can lag behind the forge for a short time. The start itself reads the tracker and the pull request live, and its answer is the one that counts. The state of main comes from what the dashboard already knows, so a start needs the running dashboard while a prerequisite is merged but not closed.
 
 ### Pause pickup
 
@@ -286,11 +294,12 @@ pan project home ACME-1=analytics ACME-3=monolith             # choose them your
 
 `add` defaults to Lane A. `--after <issue>` inserts after an existing item in the target lane. `--reverify` keeps the issue held until its PRD has been checked against current `main`. See [pan orders](/cli/pipeline-commands#pan-orders) for the full option reference.
 
-`show` prints the book as JSON to stdout. After it, the sentence that the page shows and one `To fix:` line for each problem go to stderr:
+`show` prints the book as JSON to stdout. After it, the sentence that the page shows, one `To fix:` line for each problem and one line for each issue that waits for another go to stderr:
 
 ```text
 1 of 4 still to do.
 To fix: PAN-303 PAN-303 was closed without its work being done. Remove it from the book, or reopen it.
+PAN-305: not startable yet: PAN-304 is merged and main is being checked.
 ```
 
 These lines come from the running dashboard. When it does not answer within 3 seconds, one line says so and the command still succeeds. `--json` prints only the JSON.

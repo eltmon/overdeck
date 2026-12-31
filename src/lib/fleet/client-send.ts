@@ -60,6 +60,8 @@ export interface SendClientRequest {
   name?: string;
   /** Its row in the delegation log (PAN-8211). */
   delegationId?: string | null;
+  /** Asked just before the send (PAN-8208); it throws when the agent may not get this work any more. */
+  confirm?: () => Promise<void>;
 }
 
 export interface SendClientDeps extends A2aTransportDeps {
@@ -108,6 +110,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
   const id = await allocateWorkerId(issueId);
   try {
     await (deps.reserveBudget ?? reserveBudget)({ id, issueId, agentId: agent.id });
+    await request.confirm?.();
     if (!ledgerLog.admit(request.delegationId ?? null, id)) throw new DelegationCanceledError();
     const startedAt = new Date();
     const createdAt = startedAt.toISOString();
