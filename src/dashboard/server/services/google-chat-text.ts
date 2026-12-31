@@ -14,6 +14,7 @@ import { INTEGRATION_CHAT_LIMITS } from '@overdeck/contracts';
 
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { toWellFormedText } from '../../../lib/well-formed-text.js';
+import { closes, opensFence, type Fence } from './answer-line-breaks.js';
 import { CUT_NOTE } from './delegation-conversations.js';
 
 /** The most UTF-8 bytes one part holds. #7721 checks whether Google takes more. */
@@ -35,20 +36,6 @@ export function labelOf(label: string): string {
   return toWellFormedText(line.slice(0, INTEGRATION_CHAT_LIMITS.labelChars).replace(/[\uD800-\uDBFF]$/, ''));
 }
 
-interface Fence {
-  readonly marker: string;
-  readonly info: string;
-}
-
-/** A line that opens a fenced code block, alone or as a list item's first content. */
-const FENCE_OPEN = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,100}|~{3,100})(.*)$/;
-const FENCE_CLOSE = /^\s*(`{3,}|~{3,})\s*$/;
-
-function closes(line: string, fence: Fence): boolean {
-  const marker = FENCE_CLOSE.exec(line)?.[1];
-  return marker !== undefined && marker[0] === fence.marker[0] && marker.length >= fence.marker.length;
-}
-
 /** The code block that is still open after `text`. */
 function openFenceAfter(text: string): Fence | null {
   let fence: Fence | null = null;
@@ -57,9 +44,8 @@ function openFenceAfter(text: string): Fence | null {
       if (closes(line, fence)) fence = null;
       continue;
     }
-    const [, marker, info = ''] = FENCE_OPEN.exec(line) ?? [];
-    // A backtick after the marker makes it inline code.
-    if (marker !== undefined && !(marker[0] === '`' && info.includes('`'))) fence = { marker, info: info.trim().slice(0, INFO_MAX_CHARS) };
+    const opened = opensFence(line);
+    if (opened !== null) fence = { marker: opened.marker, info: opened.info.slice(0, INFO_MAX_CHARS) };
   }
   return fence;
 }
