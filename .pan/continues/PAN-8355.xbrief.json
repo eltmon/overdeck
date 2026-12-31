@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8355",
   "created": "2026-12-31T19:32:42.760Z",
-  "updated": "2026-12-31T19:32:42.760Z",
+  "updated": "2026-12-31T19:39:08.975Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "font-remeasure": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8355",
-      "claimedAt": "2026-12-31T19:32:42.760Z"
+      "claimedAt": "2026-12-31T19:32:42.760Z",
+      "doneAt": "2026-12-31T19:39:08.974Z"
+    },
+    "font-remeasure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:39:08.974Z"
+    },
+    "font-remeasure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:39:08.974Z"
+    },
+    "font-remeasure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:39:08.974Z"
     }
   }
 }
