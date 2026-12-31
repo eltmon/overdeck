@@ -1583,6 +1583,32 @@ Stop your Prime Agent agents and conversations, run
 `npm uninstall -g prime-agent`, then run `pan doctor` and confirm it lists no
 orphaned Prime Agent daemons.
 
+## Overdeck tools after an update
+
+After an Overdeck update, each running session is told when the list of Overdeck tools changed
+([MCP server](/configuration/mcp#after-an-overdeck-update)). The harness decides whether it reads the
+list again:
+
+| Harness | Version tested | Reads the list again | A new tool can be used |
+| --- | --- | --- | --- |
+| Claude Code (`claude-code`) | 2.1.358 | Yes | At once |
+| Antigravity (`antigravity`) | 1.6.7 | Yes | At once |
+| OpenCode (`opencode`) | 2.7.0 | Yes | At once, through its `execute` tool |
+| Kimi Code over ACP (`acp`) | 2.12.0 | Yes | At once, except with `kimi-for-coding-highspeed` |
+| Codex (`codex`) | 0.180.0 | No | After a restart |
+| Grok Build (`grok`) | 1.0.122 | No | After a restart |
+| pi, oh-my-pi, Kimi Code native, Muse, Prime Agent | | | These get no `overdeck` server |
+
+Measured on 2026-12-31: a test server added a tool to a running session and sent
+`notifications/tools/list_changed`, and the session was then asked to call the new tool.
+
+Overdeck does not go by this table. It looks at whether the harness reads the list within 10 seconds,
+and shows the **Restart** line only when it does not. So the line goes away by itself when a later
+version of Codex or Grok Build learns to read the list again.
+
+Kimi Code reads the list again for every model, but it does not let `kimi-for-coding-highspeed` use a
+tool that was added later. A session with that model needs a restart although it shows no line.
+
 ## Semgrep in sessions
 
 With `security.semgrep.enabled` and `security.semgrep.mcp` turned on (and

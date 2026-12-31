@@ -504,6 +504,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/release/complete`
 - `/api/conversations/:name/release/transfer/:transferId`
 - `/api/conversations/:name/release/undo`
+- `/api/conversations/:name/restart`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`
 - `/api/conversations/:name/rewind/options`
@@ -720,6 +721,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/lanes/wait`
 - `/api/self/machine-link-requests`
 - `/api/self/machine-link-requests/:id/wait`
+- `/api/self/mcp-tools`
 - `/api/self/memory/facts`
 - `/api/self/memory/search`
 - `/api/self/pull-request-watches`

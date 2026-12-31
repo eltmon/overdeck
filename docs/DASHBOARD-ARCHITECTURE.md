@@ -3941,7 +3941,7 @@ renders an em dash until a total arrives and whenever the latest fetch
 failed, so a failed refetch after a success never shows a stale amount. The
 route is not in `ROUTE_SCOPES`, so it needs `admin` (agent tokens never read
 it; see PAN-6093). The per-row ledger cost on Pipeline rows still comes from
-`useCostStream`, unchanged.
+`useCostStream`, whose route reads `cost_events` too (PAN-4544).
 
 ## Deft pipeline routes (PAN-4849)
 
@@ -6390,7 +6390,15 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   per-issue lists and the `since` cursor (the largest `ts` across `byIssue`,
   because the server caps `events` at 50). `mergeCostStream` drops repeats
   and keeps the newest `limit` entries, so the total no longer collapses to
-  the latest batch.
+  the latest batch. The route (`GET /api/costs/stream`, PAN-4544) answers from
+  `cost_events` in `overdeck.db` through `CostResolver.recent`, never from
+  `events.jsonl`: a synchronous read of that log stopped every other request.
+  With `since`, a page holds the rows at or after it, oldest first from there,
+  so a client that passes back the largest `ts` it got misses none. Without
+  `since`, it holds the newest rows. Every list in the answer is oldest first.
+  `limit` defaults to 50 (also for a value that is not a whole number above 0)
+  and is at most 1000; a `since` that is not a time gets status 400.
+  `memory-extraction` rows are left out.
 - **O(1) store lookups.** `lib/store.ts` derives `issuesByIdentifier` and
   `agentsByIssueId` index maps once per slice reference and exports
   `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,

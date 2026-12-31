@@ -471,6 +471,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/self/pull-requests': 'refused',
   'POST /api/self/chat-answer-files': 'refused',
   'POST /api/self/chat-messages': 'refused',
+  'POST /api/self/mcp-tools': 'refused',
   'POST /api/conversations/:name/release': OWN_CONVERSATION,
   'POST /api/conversations/:name/release/undo': OWN_CONVERSATION,
   'POST /api/conversations/:name/release/complete': OWN_CONVERSATION,
@@ -495,6 +496,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/usage-limit-hold/:id/resume': 'refused',
   'POST /api/notifications/pause': 'refused', // PAN-6264: machine-wide operator state
   'POST /api/conversations/:name/compact-and-send': OWN_CONVERSATION,
+  'POST /api/conversations/:name/restart': OWN_CONVERSATION,
   'POST /api/versions/self/update': UPDATE_DOOR,
   'DELETE /api/versions/self/update': UPDATE_DOOR,
   'PUT /api/phones/self/push-key': 'refused',
