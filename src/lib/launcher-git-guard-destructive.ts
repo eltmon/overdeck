@@ -35,8 +35,9 @@
  * Both are PATH shims, not a sandbox: an absolute `/usr/bin/git` or
  * `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`, and `GIT_DIR`/`--git-dir` bypass them.
  * Overdeck's own merge and rebase pushes run in the dashboard server, outside
- * any agent shim. Plain POSIX sh; every `$` is a runtime expansion, escaped by
- * the line builders for the launcher's unquoted heredoc.
+ * any agent shim. Plain POSIX sh that Bash 3.2 can run too (macOS, PAN-8210,
+ * docs/agent-fleets/fixgh.md); every `$` is a runtime expansion, escaped by the
+ * line builders for the launcher's unquoted heredoc.
  */
 
 const PUSH_GUARD_SH = [
@@ -330,16 +331,24 @@ export function ghDestructiveDenyShimLines(): string[] {
  * `gh alias list` prints YAML, so quotes are dropped and spaces collapsed before
  * the names are compared. The list is a local read; `gh api` skips it, because
  * an alias can never take the name of a built-in command.
+ *
+ * PAN-8210: the matching is a function, never inline in `$( )`. The Bash 3.2 that
+ * is `/bin/sh` on macOS ends a command substitution at the first unbalanced `)`,
+ * so a `case` pattern in there is a syntax error when the line runs. `bash -n`
+ * does not report it, and the check then lets every alias through.
  */
 const GH_ALIAS_DENY_SH = [
-  "if [ -n \"$_overdeck_gh_cmd\" ] && [ \"$_overdeck_gh_cmd\" != api ]; then",
-  '  _oga_hit="$(GH_NO_UPDATE_NOTIFIER=1 "$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d \'\\042\\047\\134\' | while IFS= read -r _oga_line; do',
+  '_overdeck_gh_alias_hit() {',
+  '  GH_NO_UPDATE_NOTIFIER=1 "$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d \'\\042\\047\\134\' | while IFS= read -r _oga_line; do',
   '    case "$_oga_line" in "co: pr checkout"|" "*) continue ;; esac',
   '    set -f; set -- ${_oga_line%%:*}',
   '    case "$*" in',
   '      "$_overdeck_gh_cmd"|"$_overdeck_gh_cmd $_overdeck_gh_sub"|"$_overdeck_gh_cmd $_overdeck_gh_sub "*) printf \'%s\' "$*"; break ;;',
   '    esac',
-  '  done)"',
+  '  done',
+  '}',
+  "if [ -n \"$_overdeck_gh_cmd\" ] && [ \"$_overdeck_gh_cmd\" != api ]; then",
+  '  _oga_hit="$(_overdeck_gh_alias_hit)"',
   '  if [ -n "$_oga_hit" ]; then',
   '    echo "Overdeck refused gh: \'$_oga_hit\' is a gh alias, and an alias can hide a command agents may not run. Run the command it stands for (see: gh alias list)." >&2',
   '    exit 1',
