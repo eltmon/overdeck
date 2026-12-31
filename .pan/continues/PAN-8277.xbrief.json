@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8277",
+  "created": "2026-12-31T06:27:00.680Z",
+  "updated": "2026-12-31T06:27:00.680Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "one-commit-database": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8277",
+      "claimedAt": "2026-12-31T06:27:00.680Z"
+    }
+  }
+}
