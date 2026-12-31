@@ -4,17 +4,17 @@
     "created": "2026-12-31T07:09:31.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8038: Order books become a part of Backlog",
-    "updated": "2026-12-31T07:09:35.376Z"
+    "updated": "2026-12-31T07:10:06.384Z"
   },
   "plan": {
     "id": "pan-8038",
     "title": "Order books become a part of Backlog",
-    "status": "proposed",
+    "status": "running",
     "uid": "188e49b1-3051-4856-9f0e-42e08cf86ea9",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T07:09:31.000Z",
-    "updated": "2026-12-31T07:09:35.376Z",
+    "updated": "2026-12-31T07:10:06.384Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8038",
@@ -656,5 +656,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
