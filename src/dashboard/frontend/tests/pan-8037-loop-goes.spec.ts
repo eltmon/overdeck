@@ -302,8 +302,19 @@ for (const width of WIDTHS) {
 
     // The List: the question had its window there, and the person closed it.
     server.issues = ISSUES.slice(0, 1);
+    // It has the focus as soon as it is on the page, or the first key would be lost.
+    await page.addInitScript(() => {
+      const watch = new MutationObserver(() => {
+        const dialog = document.querySelector('[role="dialog"]');
+        if (!dialog) return;
+        watch.disconnect();
+        Object.assign(window, { focusAtOnce: dialog.contains(document.activeElement) });
+      });
+      watch.observe(document, { childList: true, subtree: true });
+    });
     await open(page, server, '/work/list', { width });
     await expect(dialogs(page)).toHaveCount(1, SOON);
+    expect(await page.evaluate(() => (window as unknown as { focusAtOnce: boolean }).focusAtOnce)).toBe(true);
     await keys.press('Escape');
     await expect(dialogs(page)).toHaveCount(0);
     await page.locator('[data-component="issue-row"][data-issue-id="PAN-4"]').getByText('Group the release notes').click({ timeout: 10_000 });

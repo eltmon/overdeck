@@ -6,7 +6,7 @@
  * activity changes. They live here, as a sibling of the routed tree, so those
  * changes re-render this host and not `App` with everything below it.
  */
-import { useDeferredValue, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
@@ -16,6 +16,7 @@ import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useDashboardStore } from '../lib/store';
 import { useNotificationPauseSync } from '../lib/notificationPause';
+import { useOfferedToPages } from '../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
 import { useMcpSignInNotifications } from './hooks/useMcpSignInNotifications';
@@ -71,9 +72,8 @@ export function AppLiveStoreHost() {
     handleRequestPlanChanges,
     handleDismissPlanApproval,
   } = usePendingInputDialogs();
-  // PAN-8037: a window opens one render after its question is known. In between, a card or Home that answers it in place
-  // holds the window (`loopPopupHold`), so it never takes the focus for a moment.
-  const opens = useDeferredValue(Boolean(currentChannelPermissionRequest || currentAskUserQuestionSubject || currentPlanApprovalSubject), false);
+  // PAN-8037: a card or Home that answers the question in place holds its window first, so it never takes the focus.
+  const opens = useOfferedToPages(Boolean(currentChannelPermissionRequest || currentAskUserQuestionSubject || currentPlanApprovalSubject));
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
   useNotificationPauseSync(); // PAN-6264 D-11

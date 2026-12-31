@@ -27,11 +27,14 @@ export const useLoopPopupHold = create<{
   hold(ids: readonly string[]): () => void;
   /** Every popup is held, but one that the person asks for. */
   all: boolean;
+  /** A question waits for its popup, and the pages could claim it. */
+  offered: boolean;
 }>((set) => ({
   board: false,
   setBoard: (board) => set({ board }),
   held: {},
   all: false,
+  offered: false,
   hold: (ids) => {
     set((state) => ({ held: counted(state.held, ids, 1) }));
     let released = false;
@@ -66,4 +69,13 @@ export function useHoldAllPopups(hold: boolean): void {
     useLoopPopupHold.setState({ all: true });
     return () => useLoopPopupHold.setState({ all: false });
   }, [hold]);
+}
+
+/**
+ * False in the render in which a question becomes known, so that a page can hold its popup before it opens and takes the
+ * focus. The next render is synchronous: a popup that opens has the focus at once, and no key is lost in between.
+ */
+export function useOfferedToPages(waiting: boolean): boolean {
+  useLayoutEffect(() => useLoopPopupHold.setState({ offered: waiting }), [waiting]);
+  return useLoopPopupHold((s) => s.offered);
 }
