@@ -70,10 +70,13 @@ const flat = async (answer: Promise<{ status: number; body: unknown }>): Promise
 /** A session of the bot behind its boundary, that works for `who`. */
 async function session(who: DashboardCredential = OWNER, project: string | null = 'overdeck'): Promise<{ bot: DashboardCredential; jobId: string }> {
   const { job } = await flat(admission.request({ via: 'credential', credential: who }, OPS, { text: 'Help me', project, operationId: op() }));
-  const runner = { kind: 'conversation', id: `mbot-${job.id}` } as const;
-  authority.startManagedBotJob(job.id, runner, now);
+  return behind(job.id);
+}
+function behind(jobId: string): { bot: DashboardCredential; jobId: string } {
+  const runner = { kind: 'conversation', id: `mbot-${jobId}` } as const;
+  authority.startManagedBotJob(jobId, runner, now);
   authority.confirmManagedBotBoundary(runner);
-  return { bot: { kind: 'token', tokenId: 't', agentId: runner.id, agentKind: 'conversation', scopes: ['read:state', 'tell'] } as DashboardCredential, jobId: job.id };
+  return { bot: { kind: 'token', tokenId: 't', agentId: runner.id, agentKind: 'conversation', scopes: ['read:state', 'tell'] } as DashboardCredential, jobId };
 }
 const view = (who: DashboardCredential = OWNER): Promise<any> => flat(abilities.view(who, OPS));
 async function allow(operation: string, more: Record<string, unknown> = {}): Promise<any> {
@@ -205,6 +208,31 @@ describe('abilities.ac1', () => {
     expect(await call(bot, tool.id)).toMatchObject({ effect: { status: 'failed' }, result: expect.stringContaining('has changed this tool') });
     expect(calls).toEqual([]);
   });
+});
+
+it('a caller over A2A gets nothing from a connected account, also when the operator needs no question for it (PAN-8206)', async () => {
+  const { publishServe } = await import('../../../../../lib/fleet/serve-publish.js');
+  skill(join(TEST_HOME, '.overdeck', 'skills'), 'triage', '# Triage');
+  const before = await allow('get_issue');
+  const operator = { id: HERE, label: 'You', administers: true };
+  const served = publishServe.publish(operator, { target: OPS, name: 'Ops', description: 'Watches releases.' }, { now: () => now, loopbackOrigin: () => 'http://127.0.0.1:3011', publicOrigins: () => [], changed: () => undefined });
+  const { token } = publishServe.addCaller(operator, served, { label: 'Build server', project: 'overdeck' }, { now: () => now });
+  const after = await allow('close_issue');
+  const { job } = await flat(admission.request({ via: 'a2a', caller: publishServe.callerOf(token, now)! }, OPS, { text: 'Read PAN-1', project: 'overdeck', operationId: op() }));
+  const outside = behind(job.id);
+
+  const own = await flat(abilities.own(outside.bot));
+  expect(own).toMatchObject({ status: 200, project: 'overdeck', tools: [] });
+  expect(own.skills).toMatchObject([{ name: 'triage', blocked: null }, { name: 'ship' }, { name: 'gone' }]);
+  for (const { tool } of [before, after]) {
+    const refused = await call(outside.bot, tool.id);
+    expect(refused).toMatchObject({ status: 403, effect: { status: 'refused', code: 'outside-caller' } });
+    expect(refused).not.toHaveProperty('result');
+  }
+  expect(calls).toEqual([]);
+  expect((await flat(admission.overview(OWNER))).waiting ?? []).toEqual([]);
+  // The operator's own chat with the same bot keeps the tool.
+  expect(await call((await session()).bot, before.tool.id)).toMatchObject({ status: 200, effect: { status: 'done' } });
 });
 
 describe('abilities.ac2', () => {

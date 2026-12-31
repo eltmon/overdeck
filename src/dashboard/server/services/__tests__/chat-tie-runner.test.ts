@@ -171,7 +171,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -341,6 +341,27 @@ describe('files with the answer (PAN-8250)', () => {
     const { message } = delivered[0]!;
     expect(message).toContain(`${why} If somebody needs one, ${INSTEAD} You may put a short patch into the answer as a code block. ${NO_CLAIM}`);
     expect(message).not.toContain('attach_chat_files');
+  });
+});
+
+describe('something that comes later than the answer (PAN-8348)', () => {
+  it.each([['slack', 'channel'], ['google-chat', 'space']] as const)('the message names the tool for later: %s', async (provider, room) => {
+    // Also where files are refused: a text can still come later.
+    placeRefuses = true;
+    await tie(provider);
+    await say('and the budget?', provider);
+    await passes(1);
+    expect(delivered[0]!.message).toContain(
+      `If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message with reply_to "${(await only()).id}", or without reply_to for a new message in the ${room}. Your operator reads it first and may not send it, so promise no time.`,
+    );
+  });
+
+  it('a conversation without the tool does not read about it', async () => {
+    canAttach = false;
+    await tie();
+    await say('and the budget?');
+    await passes(1);
+    expect(delivered[0]!.message).not.toContain('prepare_chat_message');
   });
 });
 

@@ -39,9 +39,10 @@ execSync("node node_modules/.bin/tsdown", {
 });
 
 // ─── Stage dashboard server (entry + chunks + assets + node-pty) ──────────────
+// --all-platforms: this one package runs on Linux, macOS and Windows (PAN-8227).
 
 console.log("[build-for-publish] Staging dashboard server via prepare-server-resources.mjs");
-execSync("node scripts/prepare-server-resources.mjs", {
+execSync("node scripts/prepare-server-resources.mjs --all-platforms", {
   cwd: desktopDir,
   stdio: "inherit",
 });

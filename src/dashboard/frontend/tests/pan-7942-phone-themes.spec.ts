@@ -286,8 +286,10 @@ test('PAN-7975: the icons of the system bars follow what the page paints below t
   }
 });
 
-/** The button that opens a sheet on a web screen; then only the sheet is measured. */
-const SHEETS: Record<string, string> = { '/m?tab=tools': 'Settings', '/m?conversation=conv-2': 'Chat tools', '/m?tab=home': 'New conversation' };
+/** The button that opens a sheet on a web screen, and the title of the sheet; then only the sheet is measured. */
+const SHEETS: Record<string, readonly [button: string, title: string]> = {
+  '/m?tab=tools': ['Settings', 'Settings'], '/m?conversation=conv-2': ['More conversation actions', 'This conversation'], '/m?tab=home': ['New conversation', 'New conversation'],
+};
 
 for (const [group, screens, api] of [
   ['shell screens', SHELL_SCREENS, {}],
@@ -303,8 +305,8 @@ for (const [group, screens, api] of [
       await open(page, screen);
       await page.addStyleTag({ content: 'html { font-size: 32px !important; }' });
       if (group === 'sheets') {
-        await page.getByRole('button', { name: SHEETS[screen]!, exact: true }).click();
-        await expect(page.getByRole('dialog', { name: SHEETS[screen]! }).getByRole('button', { name: /^(alpha|Light)/ }).or(page.getByRole('dialog').getByRole('radio', { name: /Light/ })).first()).toBeVisible();
+        await page.getByRole('button', { name: SHEETS[screen]![0], exact: true }).click();
+        await expect(page.getByRole('dialog', { name: SHEETS[screen]![1] }).getByRole('button', { name: /^(alpha|Light)/ }).or(page.getByRole('dialog').getByRole('radio', { name: /Light/ })).first()).toBeVisible();
       }
       // The height the visual viewport has over an open keyboard (lib/visualViewport.ts sets it).
       await page.evaluate(() => {
@@ -366,7 +368,7 @@ for (const [size, viewport, visible] of [
         }, { message: `${name} is in view` }).toBe(true);
       };
       const all = async () => {
-        await inView('Browser', page.getByRole('button', { name: 'Browser', exact: true }));
+        await inView('"⋯"', page.getByRole('button', { name: 'More conversation actions' }));
         await inView('Back', page.getByRole('button', { name: 'Back', exact: true }));
         await inView('the text field', page.locator('[data-composer-editor]'));
         await inView('Attach', page.getByRole('button', { name: /^Attach/ }));
@@ -381,14 +383,18 @@ for (const [size, viewport, visible] of [
       expect(await page.evaluate(() => document.querySelector('main')!.scrollWidth), 'the page does not pan sideways').toBe(viewport.width);
       await page.screenshot({ path: path.join(REPORT, `conversation-${viewport.width}-${visible}.png`) });
 
-      // The panel's own header is a scroll away at most, and leaving the field does not take it away again.
-      const rename = page.getByRole('button', { name: /^Rename/ });
-      await editor.blur();
-      await page.locator('.phone-conversation-panel').evaluate((panel) => { panel.scrollTop = 0; });
-      await inView('Rename', rename);
-      await rename.click();
-      const title = page.getByRole('textbox', { name: /^Rename/ });
+      // The rest of the header is in the sheet, above the keyboard too.
+      await page.getByRole('button', { name: 'More conversation actions' }).click();
+      const sheet = page.getByRole('dialog', { name: 'This conversation' });
+      for (const name of [/^Browser/, 'Rename']) {
+        const row = sheet.getByRole('button', { name });
+        await row.scrollIntoViewIfNeeded();
+        await inView(String(name), row);
+      }
+      await sheet.getByRole('button', { name: 'Rename' }).click();
+      const title = sheet.getByRole('textbox', { name: 'Title of the conversation' });
       await expect(title).toBeFocused();
+      await title.scrollIntoViewIfNeeded();
       await inView('the new title', title);
     } finally {
       await context.close();

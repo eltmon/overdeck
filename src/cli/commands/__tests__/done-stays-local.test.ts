@@ -18,6 +18,7 @@ const home = vi.hoisted(() => {
   return dir;
 });
 const mocks = vi.hoisted(() => ({ exitCodes: [] as number[], runGh: vi.fn(), requestReview: vi.fn() }));
+vi.mock('../done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../exit.js', () => ({ exitCli: async (code: number) => { mocks.exitCodes.push(code); } }));
 vi.mock('../request-review.js', () => ({ requestReviewViaDashboard: mocks.requestReview }));
 vi.mock('../../../lib/github-quota/run-gh.js', async (importOriginal) => ({

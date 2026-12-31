@@ -11,6 +11,9 @@
  * dashboard at `getDashboardApiUrl()` with that token, so the route-scope
  * table judges every call.
  *
+ * For an agent's token the server follows the tool list of the dashboard after
+ * an update (PAN-8349, `src/lib/mcp/tool-follow.ts`).
+ *
  * stdout carries only JSON-RPC (NFR-6); every diagnostic goes to stderr.
  *
  * The transport is observed for MCP usage telemetry before `connect`, so an
@@ -24,6 +27,7 @@
 import type { Readable, Writable } from 'node:stream';
 import type { Command } from 'commander';
 
+import type { ToolFollowTimings } from '../../lib/mcp/tool-follow.js';
 import type { McpUsageTelemetry } from '../../lib/telemetry/mcp.js';
 
 import { registerMcpConnectorCommands } from './mcp-connector.js';
@@ -36,6 +40,8 @@ export interface McpServeDeps {
   stderr: (line: string) => void;
   /** PAN-5083: MCP usage telemetry; defaults to the process tracker. */
   usage?: McpUsageTelemetry;
+  /** PAN-8349: how often the tool list is compared with the dashboard's; tests shorten it. */
+  follow?: ToolFollowTimings;
 }
 
 const CREATE_HINT = 'pan token create mcp --scopes read:state,read:conversations,operate';
@@ -109,6 +115,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     { getDashboardApiUrl },
     { createFetchDashboardApi },
     { createOverdeckMcpServer, hasAgentId },
+    { createToolFollower },
     { mcpUsageTelemetry, observeMcpTransport },
     { mcpAuthForToken },
     { agentIsolationEnabled, isIsolatedAgentCredential },
@@ -118,6 +125,7 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
     import('../../lib/config.js'),
     import('../../lib/mcp/dashboard-api.js'),
     import('../../lib/mcp/server.js'),
+    import('../../lib/mcp/tool-follow.js'),
     import('../../lib/telemetry/mcp.js'),
     import('../../lib/telemetry/mcp-classify.js'),
     import('../../lib/agent-isolation/config.js'),
@@ -127,13 +135,12 @@ export async function runMcpServe(deps: McpServeDeps): Promise<number> {
   const label = { surface: 'stdio', auth: mcpAuthForToken(record), callerKey: 'stdio' } as const;
   // PAN-6304: computed once at start, not re-checked per request — a stdio server serves one caller for its whole life.
   const isolated = isIsolatedAgentCredential(record) && agentIsolationEnabled();
-  const server = createOverdeckMcpServer({
-    api: createFetchDashboardApi({ baseUrl: getDashboardApiUrl(), token }),
-    scopes: record.scopes,
-    isAgent: hasAgentId(record),
-    isolated,
-    isManagedBot: process.env[OVERDECK_MANAGED_BOT] === '1',
-  }, undefined, { label, telemetry: usage });
+  const api = createFetchDashboardApi({ baseUrl: getDashboardApiUrl(), token });
+  const isAgent = hasAgentId(record);
+  const isManagedBot = process.env[OVERDECK_MANAGED_BOT] === '1';
+  // PAN-8349: `/api/self/*` takes only agent tokens, and the fence of a managed bot allows no such call.
+  const follower = isAgent && !isManagedBot ? createToolFollower({ api, ...deps.follow }) : undefined;
+  const server = createOverdeckMcpServer({ api, scopes: record.scopes, isAgent, isolated, isManagedBot }, undefined, { label, telemetry: usage }, follower);
   const closed = new Promise<void>((resolve) => {
     deps.stdin.once('end', resolve);
     deps.stdin.once('close', resolve);

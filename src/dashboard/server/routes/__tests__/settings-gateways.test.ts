@@ -13,11 +13,13 @@ const { home } = await vi.hoisted(async () => {
   process.env.OVERDECK_HOME = dir;
   return { home: dir };
 });
+const catalog = vi.hoisted(() => ({ ready: vi.fn(), waited: vi.fn() }));
+vi.mock('../../../../lib/settings-model-catalog.js', () => ({ getReadyModelsApi: catalog.ready, getAvailableModelsWithOpenCodeApi: catalog.waited }));
 vi.mock('../../services/settings-saved.js', () => ({ applySavedSettings: vi.fn(async () => {}) }));
 
 import { clearConfigCache } from '../../../../lib/config-yaml/load.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
-import { settingsGatewayRouteLayer } from '../settings-gateways.js';
+import { answerAvailableModels, settingsGatewayRouteLayer } from '../settings-gateways.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
 const KEY = ['sk', 'route', 'x'.repeat(24)].join('-');
@@ -72,5 +74,25 @@ describe('the custom gateway routes', () => {
     expect((await call('PUT', { name: 'acme' })).status).toBe(400);
     expect((await call('PUT', { name: 'acme', gateway: acme }, { origin: 'http://127.0.0.1:3011' })).status).toBe(401);
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toBe(before);
+  });
+});
+
+describe('GET /api/settings/available-models (PAN-8267)', () => {
+  const answer = async (url: string) => {
+    const response = await answerAvailableModels(url) as unknown as { headers: Record<string, string>; body: { body: Uint8Array } };
+    return { pending: response.headers['x-overdeck-gateways-pending'], json: JSON.parse(new TextDecoder().decode(response.body.body)) };
+  };
+
+  it('answers what is ready, and says in a header that a gateway is still being asked', async () => {
+    catalog.ready.mockResolvedValueOnce({ models: { custom: [] }, gatewaysPending: true });
+    expect(await answer('/api/settings/available-models')).toEqual({ pending: '1', json: { custom: [] } });
+    catalog.ready.mockResolvedValueOnce({ models: { custom: [] }, gatewaysPending: false });
+    expect(await answer('/api/settings/available-models')).toEqual({ pending: undefined, json: { custom: [] } });
+    expect(catalog.waited).not.toHaveBeenCalled();
+  });
+
+  it('waits for the gateways when it is asked to, and then has no such header', async () => {
+    catalog.waited.mockResolvedValueOnce({ custom: [{ id: 'custom:acme/m' }] });
+    expect(await answer('/api/settings/available-models?wait=gateways')).toEqual({ pending: undefined, json: { custom: [{ id: 'custom:acme/m' }] } });
   });
 });

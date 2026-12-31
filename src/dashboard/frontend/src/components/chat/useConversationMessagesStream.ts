@@ -8,7 +8,7 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { BackgroundTaskOutput, ChatMessage, CompactBoundary, ContextUsage, ConversationEvent, ConversationWindow, ProposedPlan, SubagentSummary, WorkLogEntry } from './chat-types';
 import { mergeWindowIntoCache, resumePayloadFromCache } from './conversationHistory';
-import { mergeFetchedMessages } from './messagesQuery';
+import { mergeFetchedMessages, retryHistoryRead } from './messagesQuery';
 
 export const conversationMessagesQueryKey = (name: string) => ['conversation-messages', name] as const;
 export const subagentTranscriptQueryKey = (name: string, agentId: string) => ['conversation-messages', name, 'subagent', agentId] as const;
@@ -288,6 +288,7 @@ export function useSubagentTranscript(
       const fetched = await response.json() as ConversationMessagesCache & { window?: ConversationWindow };
       return mergeFetchedMessages(queryClient.getQueryData<ConversationMessagesCache>(queryKey), fetched);
     },
+    retry: retryHistoryRead,
     enabled: agentId !== null && !streaming,
   });
 }

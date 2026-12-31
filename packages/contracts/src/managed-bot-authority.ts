@@ -22,8 +22,11 @@ export type ManagedBotJobRight = (typeof MANAGED_BOT_JOB_RIGHTS)[number]
 export const MANAGED_BOT_GRANTEE_KINDS = ["member", "chat", "bot", "machine"] as const
 export type ManagedBotGranteeKind = (typeof MANAGED_BOT_GRANTEE_KINDS)[number]
 
-/** `agent` and `token` are known callers that nobody can grant anything. */
-export type ManagedBotPrincipalKind = "operator" | "agent" | "token" | ManagedBotGranteeKind
+/**
+ * `agent` and `token` are known callers that nobody can grant anything. `a2a` is an outside caller of a
+ * published bot (PAN-8206): its grant is made with its credential, and never on its own.
+ */
+export type ManagedBotPrincipalKind = "operator" | "agent" | "token" | "a2a" | ManagedBotGranteeKind
 
 export interface ManagedBotPrincipal {
   readonly kind: ManagedBotPrincipalKind
@@ -149,6 +152,8 @@ export interface ManagedBotWaitingEffect {
   /** The door the request came through. */
   readonly source: string
   readonly chain: readonly ManagedBotHop[]
+  /** The chat whose work led to this step, so that it is shown there as well; null for work outside a chat. */
+  readonly chatId: string | null
   /** The connected tool it calls (`tool.call`, PAN-8189); null for every other step. */
   readonly tool: { readonly vendor: string; readonly operation: string; readonly account: string } | null
   /** What lets this person ask the first bot; null for the operator's own request. */

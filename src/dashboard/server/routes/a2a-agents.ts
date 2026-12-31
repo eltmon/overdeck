@@ -14,6 +14,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { listClientAgents, registerClient, type RegisterClientDeps, removeClientAgent } from '../../../lib/fleet/client-register.js';
 import { A2aError } from '../../../lib/fleet/client-transport.js';
+import { catalogTags } from '../../../lib/fleet/tags-catalog.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -49,7 +50,7 @@ const registerRoute = HttpRouter.add('POST', '/api/settings/a2a-agents', httpHan
     try {
       body = JSON.parse(text);
     } catch { /* answered as a missing cardUrl */ }
-    const answer = await handleRegisterAgent(body);
+    const answer = await handleRegisterAgent(body, { describe: catalogTags.seedFromCard });
     return jsonResponse(answer.body, { status: answer.status });
   });
 })));

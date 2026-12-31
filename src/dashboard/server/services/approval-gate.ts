@@ -24,6 +24,8 @@
  * `holdAnswer` before it posts it, and a held one is an entry of its own with the text that would go out.
  * `keepAnswer` keeps an answer of a tied conversation without that wish, because something else spoke in its turn
  * (PAN-8023) or because it has files (PAN-8250). It can answer the owner's own message, which has no entry.
+ * `keepPrepared` keeps a message that a conversation prepared by itself (PAN-8348). All three are in
+ * `approval-kept-answers.ts`. Whatever becomes of a prepared message that is not sent, its place never hears of it.
  *
  * `approval-answer-files.ts` sends the files of an answer, and the text after them.
  *
@@ -68,7 +70,6 @@ import {
 } from '@overdeck/contracts';
 
 import {
-  answerWithFilesKey,
   claimForeignMessage,
   countLiveForeignMessages,
   deleteForeignMessagePerson,
@@ -102,9 +103,10 @@ import {
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { credentialKey, isPersonCredential } from '../person-credential.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
-import { type AnswerFile, type AnswerSource, type KeptAnswer, makeAnswerFileSender, type PostFilesHow } from './approval-answer-files.js';
+import { type AnswerFile, makeAnswerFileSender, type PostFilesHow } from './approval-answer-files.js';
 import { COUNTDOWN_TEXT, isAutomaticPaused, makeApprovalCountdown, setAutomaticPaused } from './approval-countdown.js';
 import { describeTarget, othersCanWrite } from './approval-gate-facts.js';
+import { makeKeptAnswers } from './approval-kept-answers.js';
 import { allLeft, type ChatFileLoader, chatFiles, type ChatFiles, type ChatFileSet } from './chat-files.js';
 
 export const WAITING_PER_WRITER = 5;
@@ -479,67 +481,17 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     return { waits: id };
   }
 
-  /**
-   * Keeps an answer for the owner when one of the messages it may answer was approved with "Show me the answer
-   * first". False: post it. `answer` names it, so a second look at the same answer makes no second entry.
-   */
-  function holdAnswer(entryIds: readonly string[], answer: string, text: string): boolean {
-    const asked = entryIds.map(getForeignMessage);
-    const parent = asked.findLast((record) => record?.answerFirst);
-    if (parent === undefined || parent === null) {
-      // An entry is kept for 30 days, so one that is missing is a lost database. Nobody knows what the owner chose.
-      const isLost = asked.includes(null);
-      if (isLost) deps.log(`[to-approve] ${entryIds.join(',')} answer_not_posted`);
-      return isLost;
-    }
-    const eventKey = `answer:${parent.id}:${answer}`;
-    if (getForeignMessageByEvent(eventKey) !== null) return true;
-    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = parent;
-    const id = deps.newId();
-    insertForeignMessage({
-      id, eventKey, kind: 'answer', parentId: parent.id, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
-      target: { ...target, projects: [] },
-      context: { ownerName: context.ownerName, quoted: null, thread: null, files: 0 },
-      answerFirst: false,
-      arrivedAtMs: deps.now(),
-    });
-    log(id, 'answer_waits');
-    changed();
-    tell(id, door, payload, WRITER_TEXT.answerWaits(ownerNameOf(context.ownerName)));
-    return true;
-  }
-
-  /**
-   * Keeps the answer of a turn in which something else spoke, because it may be private, or one with files: only the
-   * owner can send it. `answer` names it, as in `holdAnswer`. Of a mixed one the caller tells the thread. False when it
-   * could never be posted.
-   */
-  function keepAnswer(from: AnswerSource, answer: string, text: string, { mixed, files }: KeptAnswer): boolean {
-    const eventKey = files === undefined ? `answer:mixed:${answer}` : answerWithFilesKey(answer);
-    if (getForeignMessageByEvent(eventKey) !== null) return true;
-    const parent = 'entryId' in from ? getForeignMessage(from.entryId) : null;
-    if ('entryId' in from && parent === null) return false;
-    const source = 'entryId' in from ? parent! : {
-      door: from.door, payload: from.payload, writerId: from.writer.id, writerName: from.writer.name, placeKey: from.place.key, placeLabel: from.place.label, threadKey: from.threadKey,
-      target: { issueId: null, conversation: from.conversation, projectKey: null }, context: { ownerName: from.writer.name },
-    };
-    const { door, payload, writerId, writerName, placeKey, placeLabel, threadKey, target, context } = source;
-    if (text.trim() === '' || doorOf(door)?.postAnswer === undefined) return false;
-    const id = deps.newId();
-    insertForeignMessage({
-      id, eventKey, kind: 'answer', parentId: parent?.id ?? null, door, payload, writerId, writerName, placeKey, placeLabel, threadKey, text,
-      target: { ...target, projects: [] },
-      context: { ownerName: context.ownerName, quoted: null, thread: null, files: files?.names.length ?? 0, ...(mixed ? { mixed } : {}), ...(files === undefined ? {} : { answerFiles: files }) },
-      answerFirst: false,
-      arrivedAtMs: deps.now(),
-    });
-    log(id, `${mixed ? 'mixed_answer' : 'answer'}${files === undefined ? '' : '_with_files'}_waits`);
-    const kept = getForeignMessage(id);
-    if (kept !== null) loadFiles(kept);
-    changed();
-    if (!mixed) tell(id, door, payload, WRITER_TEXT.answerFilesWait(ownerNameOf(context.ownerName)));
-    return true;
-  }
+  const keptAnswers = makeKeptAnswers({
+    now: deps.now,
+    newId: deps.newId,
+    log,
+    takesAnswers: (door) => doorOf(door)?.postAnswer !== undefined,
+    loadFiles,
+    forgetFiles,
+    reopenCutOff,
+    changed,
+    tellWaits: ({ id, door, payload }, ownerName, why) => tell(id, door, payload, (why === 'first' ? WRITER_TEXT.answerWaits : WRITER_TEXT.answerFilesWait)(ownerNameOf(ownerName))),
+  });
 
   // ---- what the owner sees ----
 
@@ -570,6 +522,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
 
   function entryOf(record: ForeignMessageRecord, people: readonly ForeignMessagePerson[]): ToApproveEntry {
     const { context } = record;
+    const { prepared } = context;
     const attachments = attachmentsOf(record);
     return {
       id: record.id,
@@ -585,6 +538,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       ...(context.quotedWriter === undefined ? {} : { quotedWriter: context.quotedWriter }),
       ...(context.quoteMissing === undefined ? {} : { quoteMissing: context.quoteMissing }),
       ...(context.mixed === undefined ? {} : { mixed: context.mixed }),
+      ...(prepared === undefined ? {} : { prepared: { to: prepared.to, ...(prepared.replaced === undefined ? {} : { replaced: prepared.replaced }) } }),
       thread: context.thread,
       files: context.files,
       ...(attachments === null ? {} : { attachments }),
@@ -617,6 +571,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
         files: { passedOn: record.passedOn.kept, left: record.passedOn.left.map(({ name, why }) => ({ name, why: chatFileWhyText(why) })) },
       }),
       ...(record.status === 'sent' && record.autoSeconds !== null ? { automaticAfter: record.autoSeconds } : {}),
+      ...(record.context.prepared === undefined ? {} : { prepared: true }),
     };
   }
 
@@ -828,7 +783,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     log(id, 'declined');
     noteOperatorAnswer(`msg:${id}`, deps.now());
     const owner = ownerNameOf(record.context.ownerName);
-    tell(id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.declined(owner, reason));
+    if (record.context.prepared === undefined) tell(id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.declined(owner, reason));
     changed();
     return { status: 200, body: { id, status: 'declined' } };
   }
@@ -932,7 +887,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       forgetFiles(record);
       log(record.id, 'expired');
       const owner = ownerNameOf(record.context.ownerName);
-      tell(record.id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.expired(owner));
+      if (record.context.prepared === undefined) tell(record.id, record.door, record.payload, record.kind === 'answer' ? WRITER_TEXT.answerKept(owner) : WRITER_TEXT.expired(owner));
     }
     // After a restart nobody has loaded them, or they are on the disk and not yet known.
     for (const record of listLiveForeignMessages()) if (record.status === 'waiting') loadFiles(record);
@@ -956,8 +911,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
         : null;
     },
     admit,
-    holdAnswer,
-    keepAnswer,
+    ...keptAnswers,
     refusesFiles: answerFileSender.refuses,
     feed,
     list,

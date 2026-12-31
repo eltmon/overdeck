@@ -6,6 +6,10 @@
  * numbers and the export of one person always show the same delegations. The route decides the access
  * from the credential; a filter can only narrow it.
  *
+ * A decision by capabilities names the agents that its credential could see (PAN-8208). A request that the CLI makes
+ * for a conversation is decided with the operator's view, and that conversation can read its row. So `forReader`
+ * leaves the names out for every reader but the operator and the one who saw them.
+ *
  * Refusals are not failures. Each rate names what it is a part of, and an amount that nobody knows
  * stays out of the sum and is counted as unknown.
  *
@@ -15,12 +19,13 @@
  */
 import {
   DELEGATION_EXPORT_MAX, type DelegationCancelAnswer, type DelegationCapabilityGroup, type DelegationGroup, type DelegationLogOutcome,
-  type DelegationLogPage, type DelegationLogRecord, type DelegationLogSummary, type DelegationOutcomeCounts, type DelegationPairGroup, type DelegationParty,
+  type DelegationLogPage, type DelegationLogRecord, type DelegationLogSummary, type DelegationMatch, type DelegationOutcomeCounts, type DelegationPairGroup, type DelegationParty,
 } from '@overdeck/contracts';
 
 import { latestWorkerReport } from '../agents/worker/report.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS } from '../agents/worker/wait.js';
 import { delegationDatabase, delegationWhere, type DelegationFilter, ledgerLog, LIST_MAX } from './log-ledger.js';
+import { settleServed } from './serve-receive.js';
 
 /** Everything, or only what one agent, conversation or linked machine asked for. */
 export type DelegationAccess = 'all' | { readonly callerId: string };
@@ -34,6 +39,25 @@ function within(access: DelegationAccess, filter: DelegationFilter): DelegationF
   if (access === 'all') return filter;
   if (filter.callerId !== undefined && filter.callerId !== access.callerId) return null;
   return { ...filter, callerId: access.callerId };
+}
+
+/** The record as this caller may read it. */
+export function forReader(access: DelegationAccess, record: DelegationLogRecord): DelegationLogRecord {
+  const { selection } = record;
+  const hidden = (match: DelegationMatch | undefined): boolean => access !== 'all' && match !== undefined && match.seenBy !== access.callerId;
+  const bare = (match: DelegationMatch): DelegationMatch => ({ ...match, reason: null, candidatesLeftOut: 0 });
+  const earlier = selection.earlier?.map((one) => (hidden(one.match) ? { match: bare(one.match), candidates: [] } : one));
+  const some = selection.earlier?.some(({ match }) => hidden(match)) ?? false;
+  if (!hidden(selection.match) && !some) return record;
+  return {
+    ...record,
+    selection: { ...selection, ...(hidden(selection.match) ? { match: bare(selection.match!), candidates: [] } : {}), earlier },
+    // Whoever works on it is no secret to the one who asked. The name of an agent that was refused is.
+    target: hidden(selection.match) && selection.match!.rule === null ? { ...record.target, label: record.target.id } : record.target,
+    // The reason of a refusal can name an agent too. Its code stays.
+    reason: hidden(selection.match) ? null : record.reason,
+    decisions: record.decisions.map((one) => ({ ...one, reason: null })),
+  };
 }
 
 /** The dashboard answers other requests between two pages. */
@@ -53,6 +77,7 @@ async function upToDate(): Promise<void> {
     // Its last report may have come between the two looks.
     return { report: end === null ? report : await latestWorkerReport(workerId), end };
   }, WAIT_STARTUP_GRACE_MS);
+  settleServed();
 }
 
 /** Whether the filter has a row after `last`. */
@@ -64,15 +89,15 @@ async function page(access: DelegationAccess, filter: DelegationFilter, at: { li
   if (own === null) return { records: [], nextCursor: null };
   const limit = Math.min(at.limit, LIST_MAX);
   const records = ledgerLog.list(own, { limit, cursor: at.cursor });
-  return { records, nextCursor: records.length === limit && more(own, records.at(-1)!) ? records.at(-1)!.id : null };
+  return { records: records.map((record) => forReader(access, record)), nextCursor: records.length === limit && more(own, records.at(-1)!) ? records.at(-1)!.id : null };
 }
 
 async function* jsonl(access: DelegationAccess, filter: DelegationFilter): AsyncGenerator<string> {
   await upToDate();
   const own = within(access, filter);
   if (own === null) return;
-  for (const lines of ledgerLog.jsonl(own)) {
-    yield lines;
+  for (const records of ledgerLog.pages(own)) {
+    yield records.map((record) => `${JSON.stringify(forReader(access, record))}\n`).join('');
     await breathe();
   }
 }
@@ -177,12 +202,13 @@ async function detail(access: DelegationAccess, id: string): Promise<{ record: D
   await upToDate();
   const record = ledgerLog.get(id);
   if (record === null || within(access, { callerId: record.caller.id }) === null) return null;
-  return { record, text: ledgerLog.textOf(id) };
+  return { record: forReader(access, record), text: ledgerLog.textOf(id) };
 }
 
 /** Null when there is no such delegation for this caller. */
 function cancel(access: DelegationAccess, id: string, revision: number): DelegationCancelAnswer | null {
-  const result = ledgerLog.cancel(id, revision, access === 'all' ? null : access.callerId);
+  const asked = ledgerLog.cancel(id, revision, access === 'all' ? null : access.callerId);
+  const result = asked.kind === 'unknown' ? asked : { ...asked, record: forReader(access, asked.record) };
   switch (result.kind) {
     case 'unknown': return null;
     case 'canceled': return { code: 'canceled', record: result.record };

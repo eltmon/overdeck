@@ -101,7 +101,7 @@ function FileRow({ entryId, file, answer }: { entryId: string; file: KeptFile; a
   );
 }
 
-export function ToApproveFiles({ entry: { id, kind, service, files, attachments } }: { entry: ToApproveEntry }) {
+export function ToApproveFiles({ entry: { id, kind, service, files, attachments, prepared } }: { entry: ToApproveEntry }) {
   if (files === 0) return null;
   if (attachments === undefined) {
     return <p className="text-xs text-muted-foreground">{files} {files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>;
@@ -109,6 +109,7 @@ export function ToApproveFiles({ entry: { id, kind, service, files, attachments 
   if (attachments.state === 'loading') return <p role="status" className="text-xs text-muted-foreground">Loading files…</p>;
   const { kept, left } = attachments;
   const answer = kind === 'answer';
+  const what = prepared === undefined ? 'answer' : 'message';
   const refused = answer ? 'Not attached' : 'Not passed on';
   return (
     <div className="space-y-1.5">
@@ -126,7 +127,7 @@ export function ToApproveFiles({ entry: { id, kind, service, files, attachments 
           {left.map(({ name, why }, index) => <li key={index} className="break-words">{refused}: <span className="text-foreground">{name}</span> ({why})</li>)}
         </ul>
       )}
-      {answer && kept.length > 0 && <p className="break-words text-xs text-muted-foreground">Without the files, the answer ends with: <span className="text-foreground">{notSentLine(kept.map(({ name }) => name))}</span></p>}
+      {answer && kept.length > 0 && <p className="break-words text-xs text-muted-foreground">Without the files, the {what} ends with: <span className="text-foreground">{notSentLine(kept.map(({ name }) => name), what)}</span></p>}
     </div>
   );
 }

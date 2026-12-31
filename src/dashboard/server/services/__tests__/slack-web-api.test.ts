@@ -447,6 +447,17 @@ describe('postFiles (PAN-8250)', () => {
     expect(sent[4]!.authorization).toBe(`Bearer ${TOKEN_VALUE}`);
   });
 
+  it('a post and files without a thread have no thread_ts (PAN-8348)', async () => {
+    const channel = { channel: 'C1', threadTs: null };
+    answer({ ok: true });
+    await client().post('T1', { ...channel, markdown: 'The budget.' });
+    expect(json()).toEqual({ channel: 'C1', markdown_text: 'The budget.', unfurl_links: false, unfurl_media: false });
+    uploadBoth();
+    answer({ ok: true });
+    await client().postFiles('T1', channel, FILES, new AbortController().signal);
+    expect(json(5)).toEqual({ files: [{ id: 'F1', title: 'fix.patch' }, { id: 'F2', title: 'shot.png' }], channel_id: 'C1' });
+  });
+
   it.each([
     'https://files.slack.com.example.org/up', 'https://example.org/files.slack.com', 'http://files.slack.com/up',
     'https://files.slack.com:8443/up', 'https://slack.com/up', 'https://files.slack.com@example.org/up', 'up', null,

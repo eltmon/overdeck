@@ -119,7 +119,13 @@ interface InThread {
   readonly threadTs: string;
 }
 
-export type SlackPost = InThread & ({ readonly text: string; readonly buttons?: readonly SlackButton[] } | { readonly markdown: string });
+/** A post without a thread is a new message of the channel (PAN-8348). */
+interface InPlace {
+  readonly channel: string;
+  readonly threadTs: string | null;
+}
+
+export type SlackPost = InPlace & ({ readonly text: string; readonly buttons?: readonly SlackButton[] } | { readonly markdown: string });
 
 export interface SlackThreadMessage {
   /** The Slack user id; null for a post that names no user. */
@@ -143,8 +149,8 @@ export type SlackFile =
 
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
-  /** Resolves when all files stand in the thread. */
-  postFiles(teamId: string, to: InThread, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
+  /** Resolves when all files stand in the thread, or in the channel. */
+  postFiles(teamId: string, to: InPlace, files: readonly { readonly name: string; readonly bytes: Buffer }[], signal: AbortSignal): Promise<void>;
   /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
   postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
   /** Replaces the text of a message that `postLine` made. */
@@ -333,6 +339,8 @@ function threadMessage(value: unknown, appUserId: string): SlackThreadMessage[] 
   return [{ user, text: value['text'], ts: value['ts'], fromBot: typeof value['bot_id'] === 'string' || (user !== null && user === appUserId) }];
 }
 
+const threadField = (threadTs: string | null): { thread_ts?: string } => (threadTs === null ? {} : { thread_ts: threadTs });
+
 export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
   const fetchFn = deps.fetch ?? fetch;
 
@@ -340,7 +348,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
     async post(teamId, message) {
       const json: Record<string, unknown> = {
         channel: message.channel,
-        thread_ts: message.threadTs,
+        ...threadField(message.threadTs),
         unfurl_links: false,
         unfurl_media: false,
       };
@@ -365,7 +373,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
       }
       signal.throwIfAborted();
       // From here on the signal stops nothing: only Slack can say whether the files stand in the channel.
-      const json = { files: uploaded, channel_id: channel, thread_ts: threadTs };
+      const json = { files: uploaded, channel_id: channel, ...threadField(threadTs) };
       await deps.tokens.withToken('slack', teamId, async ({ accessToken }) => {
         await callSlack(fetchFn, accessToken, 'files.completeUploadExternal', { write: true, json }).catch((error: unknown) => {
           throw error instanceof SlackApiError && error.code === 'unavailable' ? new SlackApiError('unconfirmed', 'Slack did not confirm the files', { cause: error }) : error;
@@ -388,7 +396,7 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
 
     async postEphemeral(teamId, message) {
       const { channel, threadTs, user, text } = message;
-      const json = { channel, ...(threadTs === null ? {} : { thread_ts: threadTs }), user, text: escapeText(text) };
+      const json = { channel, ...threadField(threadTs), user, text: escapeText(text) };
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postEphemeral', { write: true, json }));
     },
 
