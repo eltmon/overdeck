@@ -71,6 +71,11 @@ The same run also showed:
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
   behind it (`npmProgramPath`). The npm packages of the other coding agents bring
   no `.exe`, so the app does not offer to install them on Windows.
+- A coding agent counts as installed when it starts with `--version`
+  (`src/lib/program-starts.ts`), before a conversation and after an install. A
+  file at its place proves nothing: npm first puts a text file of about 1 kB at
+  `claude.exe`, and Windows has no exec bit. A program that gives no answer within
+  20 s counts as installed, because Defender can slow a first start down.
 - The launcher is a bash script, and bash splits `PATH` at the colon of `C:`
   too. `bashPathEntry` writes a folder as `/c/Users/...` in the three lines that
   extend `PATH`. Every other path in the launcher stays a Windows path.
@@ -89,19 +94,26 @@ The script presses no button. It uses the routes behind the buttons, in this
 order:
 
 1. The app starts, and its health route answers.
-2. A message is sent at once, without a project. The conversation keeps it and
-   waits for the tools. The app gets Git, Node.js and Herdr by itself and names
+2. A picture and a text file are uploaded, and a message with both is sent at
+   once, without a project. Both names have a space and an umlaut. The
+   conversation keeps the message and waits for the tools. The app gets Git, Node.js and Herdr by itself and names
    each with its size. The Claude Code hooks are registered with that Node.js, and
    `herdr.exe` does not carry the mark of a file from the internet.
-3. The conversation then waits for Claude Code. The install route gets it.
+3. The conversation then waits for Claude Code. The install route starts, and the
+   script ends npm and the app while npm's text file still stands at `claude.exe`.
+   After a new start of the app, the conversation still waits for Claude Code, and
+   the same route installs it. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
-   `~/.claude/settings.json` instead, and the kept message is answered once.
-5. A second message is answered. A command of the agent runs without a prompt,
+   `~/.claude/settings.json` instead, and the kept message is answered once. The
+   stand-in API got the exact bytes of the picture and the words of the text file,
+   and the page can show the picture.
+5. A second message with another picture is answered, and that picture arrives
+   too. A command of the agent runs without a prompt,
    through the real hook. A question of the agent is pending in the dashboard, is
    answered there, and the agent gets the answer. A second question is read and
    answered through the agent route.
-6. Stop ends the agent. Resume continues the same transcript.
+6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing.
@@ -119,7 +131,8 @@ for both users with `500 {"error":"Invalid attachment path"}`, in
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
-network folder (`isInsideFolder` in `src/lib/overdeck/cwd-containment.ts`).
+network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
+of attachments and of changed files use the same function.
 
 ## What is missing
 
