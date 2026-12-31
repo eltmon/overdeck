@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8349",
   "created": "2026-12-31T20:05:48.054Z",
-  "updated": "2026-12-31T20:09:26.882Z",
+  "updated": "2026-12-31T20:09:27.481Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "codex-resume-wait.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T20:09:26.882Z"
+    },
+    "tool-server-follow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8349",
+      "claimedAt": "2026-12-31T20:09:27.481Z"
     }
   }
 }
