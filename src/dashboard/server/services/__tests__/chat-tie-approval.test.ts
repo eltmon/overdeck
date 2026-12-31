@@ -314,7 +314,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     expect(await ties.messages()).toEqual([]);
     await approval.pass(1);
     await idle();
-    expect(await ties.messages()).toMatchObject([{ state: 'waiting', writer: { owner: false, automatic: true } }]);
+    expect(await ties.messages()).toMatchObject([{ message: { state: 'waiting', writer: { owner: false, automatic: true } } }]);
     const { gate } = approval;
     start();
     await passes(1);

@@ -231,6 +231,7 @@ it('refuses an edited start', async () => {
 it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
   await labelled();
   expect((await approval.switchOn()).status).toBe(200);
+  await settle();
   expect(jira.posted[0]).toContain('- Mia: Your message goes on in 30 seconds unless Eddy stops it. No model has read it.');
   await approval.pass(29);
   expect(launch).not.toHaveBeenCalled();
