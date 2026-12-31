@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8357",
   "created": "2026-12-31T20:14:28.204Z",
-  "updated": "2026-12-31T20:17:23.225Z",
+  "updated": "2026-12-31T20:17:25.678Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "recognise-question.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T20:17:23.224Z"
+    },
+    "answer-late-question": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8357",
+      "claimedAt": "2026-12-31T20:17:25.677Z"
     }
   }
 }
