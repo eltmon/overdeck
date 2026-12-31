@@ -663,10 +663,12 @@ describe('performProjectCreate: a tickets repository (PAN-8091)', () => {
     const intent = { ...(await cloneIntentInto(parent)), issuesRepo: 'acme/tickets' };
     const child = armCloneChild();
 
-    const running = performProjectCreate(intent);
-    await vi.waitFor(() => expect(spawnMock).toHaveBeenCalled());
-    child.emit('close', 0);
-    await running;
+    // The clone ends as soon as somebody listens for its end.
+    child.on('newListener', (event) => {
+      if (event === 'close') setImmediate(() => child.emit('close', 0));
+    });
+
+    await performProjectCreate(intent);
 
     expect(getProjectSync('widget')).toMatchObject({ tracker: 'github', github_repo: 'acme/widget', issues_repo: 'acme/tickets', issue_prefix: 'WIDGET' });
   });
