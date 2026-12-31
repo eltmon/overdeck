@@ -228,7 +228,7 @@ for (const width of WIDTHS) {
     await sends(page, server, () => book.getByRole('button', { name: 'One at a time' }).click(), '/api/orders/book/items', { item: { issue: 'PAN-1', lane: 'B' } });
 
     // The number of another issue opens that issue.
-    await part(page).getByTestId('why-dependents').getByRole('button', { name: 'PAN-4' }).click();
+    await part(page).getByTestId('why-dependents').getByRole('link', { name: 'PAN-4' }).click();
     await expect(drawer(page)).toHaveAccessibleName('Issue PAN-4');
   });
 

@@ -228,6 +228,27 @@ it('refuses an edited start', async () => {
   expect(jira.posted[0]).toContain(WAITS);
 });
 
+it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+  await labelled();
+  expect((await approval.switchOn()).status).toBe(200);
+  await settle();
+  expect(jira.posted[0]).toContain('- Mia: Your message goes on in 30 seconds unless Eddy stops it. No model has read it.');
+  await approval.pass(29);
+  expect(launch).not.toHaveBeenCalled();
+  await approval.pass(1);
+  await settle();
+  expect(launch).toHaveBeenCalledOnce();
+  expect(jira.posted[0]).toContain('- Mia: Your message went on automatically. Overdeck works on it now.');
+
+  await commented('/overdeck use SQLite');
+  await approval.pass(60);
+  await settle();
+  expect(launch).toHaveBeenCalledOnce();
+  expect(message).toHaveBeenCalledOnce();
+  expect(message.mock.calls[0]![1]).toContain('Jira user acc-mia ("Mia"), let through automatically by a rule of the owner, who may not have read it, commented on the Jira issue ACME-12.');
+  expect(message.mock.calls[0]![1]).not.toContain('approved by the owner');
+});
+
 it('sends the edited text of a message to the agent of a run', async () => {
   await labelled(EDDY);
   await expect(commented('/overdeck use SQLite')).resolves.toMatchObject({ outcome: 'waits' });

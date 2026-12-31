@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { navigateToIssue } from '../../components/AgentPillPopoverRow';
 import { openPath } from '../../components/home/advanced/homeLinks';
 import { navigateToDecisionSubject } from '../navigateToDecision';
-import { issueOfAddress, openIssueAddress, registerDrawerHost } from '../openIssue';
+import { issueAddress, issueOfAddress, openIssueAddress, registerDrawerHost } from '../openIssue';
 import { useDashboardStore } from '../store';
 import { useTerminalFocusRequest } from '../terminalFocusRequest';
 
@@ -72,6 +72,17 @@ describe('in a window without the drawer', () => {
     expect(openIssueAddress('/issues/PAN-1')).toBe(true);
     second();
     expect(openIssueAddress('/issues/PAN-1')).toBe(false);
+  });
+});
+
+describe('issueAddress', () => {
+  it.each([
+    ['/issues/PAN-1', 'PAN-1', undefined],
+    ['/issues/US%20123?tab=plan', 'US 123', { tab: 'plan' }],
+    ['/issues/PAN-1?tab=terminal&agent=a', 'PAN-1', { tab: 'terminal', agentId: 'a' }],
+  ])('writes %s, and issueOfAddress reads it back', (path, issueId, target) => {
+    expect(issueAddress(issueId, target)).toBe(path);
+    expect(issueOfAddress(path)).toEqual({ issueId, ...target });
   });
 });
 

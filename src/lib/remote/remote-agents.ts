@@ -612,8 +612,8 @@ export async function spawnRemoteAgent(options: SpawnRemoteAgentOptions): Promis
 export function assertRemotePermissionModeSupported(mode: ClaudePermissionMode = resolvePermissionMode()): void {
   if (mode !== 'auto') return;
   throw new Error(
-    'Remote Fly agents need claude.permissionMode: bypass. The Fly VM has no Overdeck auto-approve hook, '
-      + 'so under auto every tool call would wait for approval. Set Bypass in Settings → Permissions, or start with PAN_YOLO=true.',
+    'Remote Fly agents cannot start with the permission mode Auto. The Fly VM has no Overdeck auto-approve hook, '
+      + 'so every tool call would wait for approval. The mode is in Settings → Permissions.',
   );
 }
 

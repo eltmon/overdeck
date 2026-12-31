@@ -1,4 +1,4 @@
-import { Cpu, Sparkles, Zap } from 'lucide-react';
+import { Cpu, Network, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType, SVGProps } from 'react';
 import type { Harness, Provider } from '../../Settings/types';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
@@ -128,7 +128,8 @@ const AntigravityHarnessIcon = (props: IconProps) => (
   </svg>
 );
 
-export const PROVIDER_BRANDS: Record<Provider, BrandDef> = {
+/** `custom` stands for every custom gateway (PAN-8204); it is no provider that can be switched on. */
+export const PROVIDER_BRANDS: Record<Provider | 'custom', BrandDef> = {
   opencode: { id: 'opencode', label: 'OpenCode Zen', color: '#475569', Icon: OpenCodeHarnessIcon },
   'opencode-go': { id: 'opencode-go', label: 'OpenCode Go', color: '#475569', Icon: OpenCodeHarnessIcon },
   grok: { id: 'grok', label: 'Grok Build', color: '#475569', Icon: GrokHarnessIcon },
@@ -144,6 +145,7 @@ export const PROVIDER_BRANDS: Record<Provider, BrandDef> = {
   dashscope: { id: 'dashscope', label: 'Alibaba DashScope', color: '#f97316', Icon: AlibabaCloudIcon },
   xai: { id: 'xai', label: 'xAI API', color: '#475569', Icon: Zap },
   openrouter: { id: 'openrouter', label: 'OpenRouter', color: '#8b5cf6', Icon: OpenRouterIcon },
+  custom: { id: 'custom', label: 'Custom gateways', color: '#475569', Icon: Network },
 };
 
 export const HARNESS_BRANDS: Record<Harness, BrandDef> = {

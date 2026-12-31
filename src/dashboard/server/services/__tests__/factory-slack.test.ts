@@ -1234,6 +1234,23 @@ describe('through the intake', () => {
       expect(slack.texts()).toEqual([WAITS, APPROVED]);
     });
 
+    it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+      slack.message = '<@U0BOT> fix PAN-123';
+      await fromBob({ text: 'fix PAN-123' });
+      expect((await approval.switchOn()).status).toBe(200);
+      await approval.pass(29);
+      nothingRan();
+      await approval.pass(31);
+      await handler.idle();
+      expect(launches).toHaveLength(1);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), let through automatically by a rule of the owner, who may not have read it.`);
+      expect(messages[0]!.text).not.toContain('approved by the owner');
+      expect(slack.texts()).toEqual([
+        WAITS, 'Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.',
+      ]);
+    });
+
     it('the person who connected Slack starts work at once', async () => {
       await deliver(messageBody({ text: 'fix PAN-123' }));
       expect(launches).toHaveLength(1);

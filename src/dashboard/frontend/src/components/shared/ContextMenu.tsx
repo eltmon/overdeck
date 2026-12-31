@@ -174,6 +174,11 @@ export const MenuSurface = forwardRef<HTMLDivElement, MenuSurfaceProps>(function
   );
 });
 
+/** The look of a plain `MenuItemButton`, for a menu item that is a link. */
+export function menuItemClass(className = ''): string {
+  return classes(MENU_ITEM_CLASS, MENU_ITEM_TEXT_CLASS, className);
+}
+
 export interface MenuItemButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   destructive?: boolean;
   active?: boolean;

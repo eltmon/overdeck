@@ -9,6 +9,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Issue } from '../../types';
 import { cn } from '../../lib/utils';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 
 const PRIORITY_TICK: Record<number, string> = {
   1: 'bg-destructive',
@@ -70,16 +71,16 @@ export function BacklogRollup({
                   {isOpen ? (
                     renderCard(issue)
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpenIssue(issue.identifier)}
+                    <IssueAnchor
+                      issueId={issue.identifier}
+                      onOpen={() => onOpenIssue(issue.identifier)}
                       className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-accent"
                       data-rollup-row={issue.identifier}
                     >
                       <span className={cn('h-1.5 w-1.5 flex-none rounded-[3px]', PRIORITY_TICK[issue.priority] ?? 'bg-transparent')} />
                       <span className="flex-none font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
                       <span className="truncate text-xs text-muted-foreground">{issue.title}</span>
-                    </button>
+                    </IssueAnchor>
                   )}
                 </div>
               ))}

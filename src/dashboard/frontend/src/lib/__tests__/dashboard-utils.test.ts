@@ -10,6 +10,10 @@ describe('getFriendlyModelName', () => {
     expect(getFriendlyModelName('claude-opus-5-5')).toBe('Opus 5.5');
   });
 
+  it('keeps the gateway in the name of a gateway model (PAN-8204)', () => {
+    expect(getFriendlyModelName('custom:acme/openai/gpt-5.5')).toBe('acme/openai/gpt-5.5');
+  });
+
   it('matches Opus 5.5 before the broader Opus 5 pattern', () => {
     expect(getFriendlyModelName('claude-opus-5-5')).toBe('Opus 5.5');
     expect(getFriendlyModelName('claude-opus-5.5')).toBe('Opus 5.5');

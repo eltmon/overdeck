@@ -48,7 +48,7 @@ describe('TrainCarRow', () => {
     renderRow({ state: 'ready', title: 'Sort the projects' });
     for (const name of ['PAN-1', 'Sort the projects']) {
       useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
-      fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1');
       expect(screen.queryByTestId('train-car-detail-PAN-1')).toBeNull();
     }

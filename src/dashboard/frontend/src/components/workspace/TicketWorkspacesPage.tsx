@@ -34,6 +34,7 @@ import { useTicketWordOf } from '../frame/useTicketWordOf';
 import { WorkspacePageButton } from '../frame/WorkspacePageButton';
 import type { WorkspaceRegistryRow } from '../frame/workspaceRows';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 
 type ListTab = 'active' | 'finished';
 
@@ -75,15 +76,15 @@ function TableRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; 
       data-testid={`ticket-workspaces-row-${row.id}`}
       tabIndex={0}
       onClick={open}
-      // Not the Enter of the button in the row.
+      // The row takes the focus, so its links are no tab stops; the Enter of the button in it is not the row's.
       onKeyDown={(event) => { if (event.key === 'Enter' && event.target === event.currentTarget) open(); }}
       className="list-row cursor-pointer border-t border-border"
     >
       <td className="px-3 py-2 font-mono-ui text-[12px] text-foreground">
-        <IssuePeek issueId={issueId ?? ''} className="block">{issueId}</IssuePeek>
+        <IssuePeek issueId={issueId ?? ''} className="block">{issueId ? <IssueAnchor issueId={issueId} tabIndex={-1} /> : null}</IssuePeek>
       </td>
       <td className="max-w-[320px] px-3 py-2 font-medium text-foreground">
-        <IssuePeek issueId={issueId ?? ''} className="block truncate">{title ?? ''}</IssuePeek>
+        <IssuePeek issueId={issueId ?? ''} className="block truncate">{issueId && title ? <IssueAnchor issueId={issueId} tabIndex={-1}>{title}</IssueAnchor> : title}</IssuePeek>
       </td>
       <td className="max-w-[260px] truncate px-3 py-2 font-mono-ui text-[11px] text-muted-foreground" title={projects.join(', ')}>{projects.join(', ')}</td>
       <td className="px-3 py-2 font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</td>
@@ -98,22 +99,23 @@ function CardRow({ row, word, filter, onSelect }: { row: WorkspaceRegistryRow; w
   const { title, summary } = useRowFacts(row);
   if (!ticketMatchesFilter(row, title, filter)) return null;
   const { issueId } = row;
+  const props = { 'data-testid': `ticket-workspaces-card-${row.id}`, className: 'flex min-w-0 flex-1 flex-col gap-[4px] px-3 py-2.5 text-left' };
+  const content = (
+    <>
+      <span className="flex w-full items-baseline">
+        <span className="font-mono-ui text-[12px] text-foreground">{row.issueId}</span>
+        <span className="ml-auto font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</span>
+      </span>
+      <span className="text-[12px] text-foreground"><Signal row={row} word={word} /></span>
+      {title ? <span className="text-[13px] font-medium text-foreground">{title}</span> : null}
+    </>
+  );
   return (
     <li className="border-t border-border first:border-t-0">
       <IssuePeek issueId={issueId ?? ''} className="list-row flex items-center pr-2">
-      <button
-        type="button"
-        data-testid={`ticket-workspaces-card-${row.id}`}
-        onClick={() => (issueId ? navigateToIssue(issueId) : onSelect(row.id))}
-        className="flex min-w-0 flex-1 flex-col gap-[4px] px-3 py-2.5 text-left"
-      >
-        <span className="flex w-full items-baseline">
-          <span className="font-mono-ui text-[12px] text-foreground">{row.issueId}</span>
-          <span className="ml-auto font-mono-ui text-[12px] text-muted-foreground">{summary.mergedCount} of {summary.repoCount}</span>
-        </span>
-        <span className="text-[12px] text-foreground"><Signal row={row} word={word} /></span>
-        {title ? <span className="text-[13px] font-medium text-foreground">{title}</span> : null}
-      </button>
+      {issueId
+        ? <IssueAnchor {...props} issueId={issueId}>{content}</IssueAnchor>
+        : <button {...props} type="button" onClick={() => onSelect(row.id)}>{content}</button>}
       <WorkspacePageButton workspaceId={row.id} issueId={issueId} />
       </IssuePeek>
     </li>

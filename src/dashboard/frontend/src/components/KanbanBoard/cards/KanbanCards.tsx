@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { ExternalLink, ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
@@ -9,6 +9,8 @@ import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueAnchor, keepBrowserMenu } from '../../issue-link/IssueAnchor';
+import { TrackerButton } from '../../issue-link/TrackerButton';
 import { useConvoDock } from '../../../lib/convoDock';
 import { hasActualPendingQuestion, isClosedIssue } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
@@ -98,16 +100,8 @@ export function FeatureCard({
                 style={{ backgroundColor: feature.project.color || '#6b7280' }}
               />
             )}
-            <a
-              href={feature.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-xs font-medium text-primary hover:text-primary/80 flex items-center gap-1"
-            >
-              <span>{feature.identifier}</span>
-              <ExternalLink className="w-2.5 h-2.5 opacity-50" />
-            </a>
+            <IssueAnchor issueId={feature.identifier} onOpen={onSelect} onContextMenu={keepBrowserMenu} className="text-xs font-medium text-primary hover:text-primary/80" />
+            <TrackerButton issueId={feature.identifier} url={feature.url} className="-my-[5px]" />
             {hasDerivedDiff && (
               <span className="px-1.5 py-0.5 rounded text-xs font-medium badge-bg-warning text-warning-foreground">
                 derived
@@ -115,7 +109,7 @@ export function FeatureCard({
             )}
             <TrackerShadowBadges issue={feature} />
           </div>
-          <p className="text-sm text-foreground mt-1 line-clamp-2">{feature.title}</p>
+          <p className="text-sm text-foreground mt-1 line-clamp-2"><IssueAnchor issueId={feature.identifier} onOpen={onSelect}>{feature.title}</IssueAnchor></p>
 
           {/* Progress bar and summary */}
           {total > 0 && (
@@ -218,16 +212,9 @@ export function CompactChildCard({
     >
       <div className="relative flex items-center gap-2 px-3 py-1.5 transition-colors">
         <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-        <a
-          href={issue.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="text-xs font-medium text-primary/70 hover:text-primary shrink-0"
-        >
-          {issue.identifier}
-        </a>
-        <span className="text-xs text-foreground truncate flex-1">{issue.title}</span>
+        <IssueAnchor issueId={issue.identifier} onOpen={onSelect} onContextMenu={keepBrowserMenu} className="text-xs font-medium text-primary/70 hover:text-primary shrink-0" />
+        <TrackerButton issueId={issue.identifier} url={issue.url} className="-my-[5px]" />
+        <span className="text-xs text-foreground truncate flex-1"><IssueAnchor issueId={issue.identifier} onOpen={onSelect}>{issue.title}</IssueAnchor></span>
         <TrackerShadowBadges issue={issue} compact />
         {hasAgent && (
           <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
@@ -268,7 +255,8 @@ export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperPr
       style={style}
       {...listeners}
       {...attributes}
-      className={`${isDragging ? 'opacity-30' : 'opacity-100'} cursor-grab active:cursor-grabbing`}
+      // dnd-kit stops the click after a drag before React sees it, so a link under the pointer would load its page (PAN-8072).
+      className={`${isDragging ? 'pointer-events-none opacity-30' : 'opacity-100'} cursor-grab active:cursor-grabbing`}
     >
       {children}
     </div>
@@ -420,6 +408,10 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
         ? `Jira ${issue.identifier}`
         : issue.identifier;
 
+  // The drag wrapper takes the focus, so the links are no tab stops (PAN-8072).
+  const link = { issueId: issue.identifier, onOpen: onSelect, tabIndex: -1 };
+  const number = <IssueAnchor {...link} onContextMenu={keepBrowserMenu} className="font-mono text-[10px] text-muted-foreground" />;
+
   return (
     // PAN-2908 C-CONVO: every card carries the hover peek (level 1 · glance) —
     // 350ms intent delay, phase dots + state + last-said, "pop into dock".
@@ -486,11 +478,9 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
                 className="block rounded-[2px]"
                 style={{ width: 8, height: 8, backgroundColor: issue.project.color }}
               />
-              <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+              {number}
             </div>
-          ) : (
-            <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
-          )}
+          ) : number}
           <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <StartAgentCta issueId={issue.identifier} density="rail" surface="chip" />
             {attentionLabel && (
@@ -527,7 +517,7 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
             overflow: 'hidden',
           }}
         >
-          {issue.title}
+          <IssueAnchor {...link}>{issue.title}</IssueAnchor>
         </h3>
         <DeftScopeSummary issueId={issue.identifier} />
 

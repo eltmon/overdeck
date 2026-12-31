@@ -523,6 +523,8 @@ for (const size of ['drawer', 'page'] as const) {
     await issue(page, size).getByTestId('issue-action-overflow-button').first().click();
     const menu = page.getByRole('menu').first();
     await expect(menu).toBeVisible();
+    // Until its read answers, the menu holds a disabled "Reading…" item, which takes no pointer.
+    await expect(menu.getByTestId('plan-ahead-unread')).toHaveCount(0);
     const tabs = (await row(page, size).boundingBox())!;
     const box = (await menu.boundingBox())!;
     expect(box.y + box.height, 'the menu reaches over the row of tabs').toBeGreaterThan(tabs.y);

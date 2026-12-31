@@ -20,7 +20,8 @@ const selectorMocks = vi.hoisted(() => ({
 }));
 
 // Home's status line reads the same selectors as the top bar (PAN-5292 FR-E8).
-vi.mock('../lib/selectors/needsYou', () => ({
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => selectorMocks.needsYou,
 }));
 vi.mock('../lib/selectors/agentsWorking', () => ({
@@ -273,11 +274,11 @@ describe('HomePage', () => {
     expect(await screen.findByTestId('home-setup-strip')).toBeInTheDocument();
   });
 
-  // PAN-8129: agents can't start on a Windows server, so Home offers no setup and claims none.
+  // PAN-8132: a Windows server has the same setup as every other one.
   it.each([
-    ['passes', true],
-    ['fails', false],
-  ])('shows no setup card and no Set up strip on a Windows server whose setup %s', (_name, found) => {
+    ['the Set up strip on a Windows server whose setup passes', true],
+    ['the setup card on a Windows server whose setup fails', false],
+  ])('shows %s', (_name, found) => {
     const report = {
       ...PASSING_PREREQUISITES,
       platform: 'win32',
@@ -289,8 +290,8 @@ describe('HomePage', () => {
 
     renderHomePage({}, client);
 
-    expect(document.querySelector('[data-component="get-set-up-card"]')).toBeNull();
-    expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
+    expect(document.querySelector('[data-component="get-set-up-card"]') !== null).toBe(!found);
+    expect(screen.queryByTestId('home-setup-strip') !== null).toBe(found);
   });
 
   it('drops the tiles, the Activity Feed and the Knowledge Registry', () => {

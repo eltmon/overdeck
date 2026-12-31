@@ -74,10 +74,11 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
     render(<HomeNeedsYou items={list} />)
     for (const name of ['WFX-2', 'Add the widget']) {
       useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } })
-      fireEvent.click(screen.getByRole('button', { name }))
+      fireEvent.click(screen.getByRole('link', { name }))
       expect(useDashboardStore.getState().drawer.issueId).toBe('WFX-2')
     }
     expect(list[1]!.open).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: 'Fixture conversation' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Fixture conversation' })).toBeNull()
     useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } })
     unregister()

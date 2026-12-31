@@ -79,17 +79,20 @@ describe("loadDesktopSettings", () => {
     expect(s.autoStart.nagCount).toBe(0); // default
   });
 
-  it("keeps windowsNotice.seen over a save and a load", () => {
+  it("keeps windowsNotice.revision over a save and a load", () => {
     loadDesktopSettings();
-    expect(updateDesktopSetting("windowsNotice.seen", true)).toBe(true);
+    expect(updateDesktopSetting("windowsNotice.revision", 2)).toBe(true);
     loadDesktopSettings();
-    expect(getDesktopSettings().windowsNotice.seen).toBe(true);
+    expect(getDesktopSettings().windowsNotice.revision).toBe(2);
   });
 
-  it("loads a file from an older version without windowsNotice as not seen", () => {
-    FS.writeFileSync(settingsFile(), JSON.stringify({ autoStart: { nagCount: 3 } }));
+  it.each([
+    ["without windowsNotice", { autoStart: { nagCount: 3 } }],
+    ["that saw the notice of PAN-8129", { windowsNotice: { seen: true } }],
+  ])("loads a file from an older version %s as revision 0", (_name, file) => {
+    FS.writeFileSync(settingsFile(), JSON.stringify(file));
     loadDesktopSettings();
-    expect(getDesktopSettings().windowsNotice.seen).toBe(false);
+    expect(getDesktopSettings().windowsNotice.revision).toBe(0);
   });
 
   it("loads fully-specified settings correctly", () => {

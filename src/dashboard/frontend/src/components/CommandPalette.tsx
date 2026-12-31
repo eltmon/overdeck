@@ -9,7 +9,7 @@ import { useRecentConversations } from './palette/recentConversations';
 import { useEffect, useLayoutEffect, useRef, useMemo, useState, useCallback } from 'react';
 import { Command, useCommandState } from 'cmdk';
 import { useWordsOf } from './issue-times/useWordsOf';
-import { usePaletteIssues, SearchIssueMeta, SearchTrackerLink } from './search/SearchResults';
+import { usePaletteIssues, SearchIssueLink, SearchIssueMeta, SearchTrackerLink } from './search/SearchResults';
 import { toast } from 'sonner';
 import {
   Play,
@@ -78,6 +78,8 @@ export interface PaletteAction {
   group: string;
   keywords?: string[];
   onSelect: () => void;
+  /** The issue that `onSelect` opens: the label is a link to it (PAN-8072). */
+  issueId?: string;
   destructive?: boolean;
   issue?: Issue;
   branch?: string;
@@ -337,6 +339,11 @@ function Highlighted({ text, terms }: HighlightedProps) {
       )}
     </>
   );
+}
+
+function ActionLabel({ action, terms, onSelect }: { action: PaletteAction; terms: string[]; onSelect: (action: PaletteAction) => void }) {
+  const label = <Highlighted text={action.label} terms={terms} />;
+  return action.issueId ? <SearchIssueLink issueId={action.issueId} onOpen={() => onSelect(action)}>{label}</SearchIssueLink> : label;
 }
 
 // ─── Hooks ────────────────────────────────────────────────────────────────────
@@ -621,6 +628,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     icon: isClosedIssue(issue) ? CircleCheck : CircleDot,
     rank: -score,
     group: activeIssueIds.has(issue.identifier.toLowerCase()) ? 'Active Workspaces' : 'Issues',
+    issueId: issue.identifier,
     onSelect: () => openIssue(issue.identifier),
   })) : [];
   const agentActions: PaletteAction[] = activeAgents.map(agent => ({
@@ -630,6 +638,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
     icon: User,
     group: 'Running Agents',
     keywords: [agent.id, agent.issueId ?? '', agent.git?.branch ?? '', agent.status],
+    issueId: agent.issueId,
     onSelect: () => {
       if (agent.issueId) openIssue(agent.issueId);
       else onNavigate('agents');
@@ -1034,7 +1043,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                     <Command.Item className={styles.item} value={action.id} onSelect={() => handleSelect(action)}>
                       <action.icon size={16} className={action.destructive ? 'text-destructive' : undefined} />
                       <div className="min-w-0 flex-1">
-                        <p className={styles.title}><Highlighted text={action.label} terms={highlightTerms} /></p>
+                        <p className={styles.title}><ActionLabel action={action} terms={highlightTerms} onSelect={handleSelect} /></p>
                         {!start && action.description && <p className={styles.detail}><Highlighted text={action.description} terms={highlightTerms} /></p>}
                         {!!action.excerptSegments?.length && (
                           <p className={styles.detail}>{action.excerptSegments.map((segment, i) => (
@@ -1042,7 +1051,7 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
                           ))}</p>
                         )}
                         {(action.issue || action.meta || date) && <div className={styles.meta}>
-                          {action.issue && <SearchIssueMeta issue={action.issue} wordsOf={wordsOf} branch={action.branch} />}
+                          {action.issue && <SearchIssueMeta issue={action.issue} wordsOf={wordsOf} branch={action.branch} onOpen={() => handleSelect(action)} />}
                           {action.meta?.map((label, i) => <span key={i}>{label}</span>)}
                           {date && <time>{date}</time>}
                         </div>}

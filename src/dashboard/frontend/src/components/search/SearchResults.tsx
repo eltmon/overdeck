@@ -1,11 +1,12 @@
 /** Issue controls and metadata shared by All and Issues in the command palette. */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { useSearch, type SearchFilters } from '../../hooks/useSearch';
 import type { Issue, IssueSource } from '../../types';
 import { isClosedIssue } from '../../lib/pipeline-state';
 import type { WordsOf } from '../issue-times/useWordsOf';
+import { IssueAnchor, keepFocus } from '../issue-link/IssueAnchor';
 import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { GitHubIcon } from '../shared/branding';
 
@@ -61,11 +62,19 @@ export function usePaletteIssues(
   return { results, controls, filters, filtering, loading, failed, prefix: active.projectPrefix };
 }
 
-export function SearchIssueMeta({ issue, wordsOf, branch }: { issue: Issue; wordsOf: WordsOf; branch?: string }) {
+/**
+ * A text of a result that opens an issue, as a link to it (PAN-8072). The search field keeps the focus and Enter belongs
+ * to the list, so the link is no tab stop.
+ */
+export function SearchIssueLink({ issueId, onOpen, children }: { issueId: string; onOpen: () => void; children?: ReactNode }) {
+  return <IssueAnchor issueId={issueId} onOpen={onOpen} onMouseDown={keepFocus} tabIndex={-1}>{children}</IssueAnchor>;
+}
+
+export function SearchIssueMeta({ issue, wordsOf, branch, onOpen }: { issue: Issue; wordsOf: WordsOf; branch?: string; onOpen: () => void }) {
   const words = wordsOf(issue.identifier, isClosedIssue(issue) ? 'closed' : undefined);
   return (
     <>
-      <span>{issue.identifier}</span>
+      <span><SearchIssueLink issueId={issue.identifier} onOpen={onOpen} /></span>
       <span data-testid="search-issue-state">{words.text}</span>
       {issue.project && <span>{issue.project.name}</span>}
       {branch && <span>{branch}</span>}

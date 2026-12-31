@@ -50,6 +50,7 @@ import { prepareHarnessLaunch } from '../../lib/harness-binary.js';
 // launch.js registers both adapters at import time and owns the one backend
 // resolution (policy + Herdr availability probe, PAN-3956).
 import { claudeLaunchEnv, detectionPolicyFor, resolveLaunchBackend } from '../../lib/terminal-backends/launch.js';
+import { claudeProgramEnv } from '../../lib/windows/git-bash.js';
 import { launchDirFor } from '../../lib/skill-overrides/launcher-lines.js';
 import { assertNotShuttingDown } from '../../lib/shutdown/drain-record.js';
 import {
@@ -257,7 +258,7 @@ export async function spawnCommand(options: SpawnOptions, deps: SpawnDeps = {}):
         OVERDECK_ISSUE_ID: issueId,
         OVERDECK_ITEM_ID: item.id,
         OVERDECK_CLAIM_ID: agentName,
-        ...claudeLaunchEnv(harness, 'worker'),
+        ...claudeLaunchEnv(harness, 'worker', await claudeProgramEnv()),
       },
       tokens: { issue: issueId, role: 'worker', harness, model: options.model },
       name: agentName,

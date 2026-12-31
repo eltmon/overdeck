@@ -29,6 +29,7 @@ import type { BrowserEngineInstall, BrowserEngineInstallTrigger } from '@overdec
 import { getOverdeckHome } from '../paths.js';
 import { runPiped, setupOutputTracker, type SpawnPiped } from '../piped-run.js';
 import { readBrowserConfig } from './config.js';
+import { browserWarn } from './engine-log.js';
 import { type BrowserEngineFailure, type BrowserEngineResolution, defaultEngineDeps, resolveEngine } from './engine.js';
 import { browserSetupCommand } from './preview-browser-host.js';
 import { type BrowserSetupResult, defaultBrowserSetupDeps, runSetup } from './setup.js';
@@ -281,7 +282,7 @@ export function sharedEngineInstaller(): BrowserEngineInstaller {
     now: Date.now,
     uid: process.getuid?.(),
     env: process.env,
-    warn: (message, error) => console.warn(message, error ?? ''),
+    warn: browserWarn,
   });
   return shared;
 }
