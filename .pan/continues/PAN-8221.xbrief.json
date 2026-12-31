@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8221",
   "created": "2026-12-30T23:55:16.432Z",
-  "updated": "2026-12-30T23:59:18.777Z",
+  "updated": "2026-12-31T00:00:14.165Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,22 @@
       }
     },
     "live-comparison": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8221",
-      "claimedAt": "2026-12-30T23:59:18.777Z"
+      "claimedAt": "2026-12-30T23:59:18.777Z",
+      "doneAt": "2026-12-31T00:00:14.164Z"
+    },
+    "live-comparison.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:00:14.164Z"
+    },
+    "live-comparison.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:00:14.164Z"
+    },
+    "live-comparison.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:00:14.164Z"
     }
   }
 }
