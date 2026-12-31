@@ -773,12 +773,16 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   full-stack reap never runs (reported on #3050). Read labels with
   `{{.Label "com.docker.compose.project"}}` / `{{.Label "com.docker.compose.service"}}`. Also: the
   UI tier matches agents by substring (`pan-12` matches `pan-1234`); use `hasIssueToken`.
-- **Docker's bridge pool caps live workspace stacks** (PAN-4663) — the host fits
-  ~31 bridge networks (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
-  past that, every stack create/rebuild fails "all predefined address pools have been
-  fully subnetted". The daemon can refuse below that count (at 30 on the dev host,
+- **Docker's bridge pool caps networks without a subnet of their own** (PAN-4663) — the
+  host fits ~31 of them (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
+  past that Docker refuses "all predefined address pools have been fully subnetted".
+  Every door that runs `docker compose up` for a new stack must call
+  `prepareStackNetworks` (`workspace/stack-subnets.ts`, PAN-8174) first; it gives the
+  stack a /26 outside the pool. Without that call the stack takes a pool slot. The daemon can refuse below that count (at 30 on the dev host,
   PAN-6748): it skips pool subnets that overlap host routes, so trust its refusal over
-  the count. Idle-stopped stacks keep their network (traefik stays attached). A compose service with neither `networks:` nor `network_mode:`
+  the count. A stop gives a pool network back (`workspace/stack-network-release.ts`),
+  which removes the containers, and the restore door creates the stack again; a stack
+  on its own subnet keeps both. A compose service with neither `networks:` nor `network_mode:`
   makes Compose add an extra `<project>_default` network, so `init-perms` in
   `infra/.devcontainer-template/` sets `network_mode: none`. The renderer reads the
   template from the primary checkout (`devcontainer-renderer.ts`), so a branch's

@@ -299,6 +299,11 @@ export function ProjectHome({
               Stays on this computer. Overdeck never pushes this project, so there is no other copy of it.
             </p>
           )}
+          {registered?.plainFolder && (
+            <p role="note" aria-label="A folder without Git" className="rounded-[10px] border border-border bg-card px-3 py-2 text-[13px] text-foreground">
+              Planning and conversations work here. Building needs a Git repository.
+            </p>
+          )}
           {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
 
           {showPipeline && (

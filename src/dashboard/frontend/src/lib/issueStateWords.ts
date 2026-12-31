@@ -153,9 +153,18 @@ function notStartedWords(derived: DerivedIssueState | undefined, issue: Issue | 
   );
 }
 
+/** PAN-8174: the plan is ready, and Docker refused the workspace a network. After the last retry nobody tries again. */
+function waitsForDockerWords(workStart: NonNullable<DerivedIssueState['workStart']>): IssueStateWords {
+  const next = workStart.nextRetryAt && !workStart.held ? 'Overdeck keeps trying.' : 'Start it again when there is room.';
+  return { text: ISSUE_WORDS.waitsForDockerRoom, headline: 'The work has not started yet', sentence: `Docker has no free network for this issue. ${next}` };
+}
+
 /** Before the review: who works on it, or why nobody does. */
 function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInput): IssueStateWords {
   const agentBuilds = agentBuildsWords(issue);
+  // The commits of the plan can make the state `working` or the issue stalled before any work started.
+  const dockerWait = derived?.workStart?.waitsFor && !(agentLive ?? derived.agentLive) ? waitsForDockerWords(derived.workStart) : null;
+  if (dockerWait && standing?.kind === 'stalled') return dockerWait;
   if (standing) {
     const says = standing.kind === 'planning' ? PLANNING
       : agentLive ? agentBuilds
@@ -165,6 +174,7 @@ function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInpu
   }
   // A live planner makes the state `working`.
   if (derived?.plan === 'planning' && (derived.state === 'working' || derived.state === 'planned')) return PLANNING;
+  if (dockerWait) return dockerWait;
   if (derived?.state === 'working') {
     return {
       text: ISSUE_WORDS.building,
@@ -206,9 +216,11 @@ export function issueStateWords(input: IssueStateWordsInput): IssueStateWords {
         // PAN-7580: no agent asks here. Only a person can move the refused merge, and the refusal says how.
         ...(derived.mergeRefusal ? { headline: 'The merge needs you', sentence: derived.mergeRefusal.text } : attentionWords('needs-you')),
       };
+    case 'work-not-started':
+      // These words already say why it did not start.
+      return words.text === ISSUE_WORDS.waitsForDockerRoom ? words : { ...words, ...attentionWords(derived.attention) };
     case 'stuck':
     case 'api-error':
-    case 'work-not-started':
       return { ...words, ...attentionWords(derived.attention) };
     default:
       return derived?.mergeRefusal ? { ...words, title: derived.mergeRefusal.text } : words;

@@ -50,6 +50,7 @@ import { reconcileTraefikNetworks } from './traefik-connect.js';
 import { repairWorkspaceBindMounts } from './rebuild-bind-mounts.js';
 import { composeUpRecoveringBridgePool } from './bridge-pool-eviction.js';
 import { stackLockPath, withStackLock } from './stack-restore.js';
+import { prepareStackNetworks } from './stack-subnets.js';
 import { workspaceComposeArgs } from '../workspace-manager/docker.js';
 
 // Canonical home is stack-health.ts (health checks need it too); re-export so
@@ -305,6 +306,9 @@ export const rebuildWorkspaceStack = (
       progress(admission.error);
       return { success: false, diskLow: true, error: admission.error, workspacePath } satisfies RebuildWorkspaceStackResult;
     }
+
+    // PAN-8174: a subnet of its own keeps the stack out of Docker's address pool.
+    yield* Effect.promise(() => prepareStackNetworks({ composeFile, projectName: composeProjectName }));
 
     progress('Starting workspace stack...');
     // PAN-6752: a full bridge pool brings down one stopped stack and retries once.

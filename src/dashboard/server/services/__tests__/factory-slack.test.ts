@@ -35,6 +35,7 @@ import { ChatFiles } from '../chat-files.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
+import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
@@ -159,6 +160,18 @@ class FakeSlack implements SlackWebApi {
   async updateDirect(_team: string, _at: { channel: string; ts: string }, message: SlackDirectMessage): Promise<void> {
     this.directs.push(message);
   }
+  /** The status lines that were changed, in order. */
+  readonly changes: string[] = [];
+  async postLine(_team: string, message: { channel: string; threadTs: string; text: string }): Promise<string | null> {
+    if (this.postFailure) throw this.postFailure;
+    return `line-${this.posts.push(message) - 1}`;
+  }
+  async updateLine(_team: string, { channel, ts }: { channel: string; ts: string }, text: string): Promise<void> {
+    const at = Number(ts.slice('line-'.length));
+    expect(this.posts[at]).toMatchObject({ channel });
+    this.posts[at] = { ...this.posts[at]!, text } as SlackPost;
+    this.changes.push(text);
+  }
   texts(): string[] {
     return this.posts.map((post) => ('text' in post ? post.text : post.markdown));
   }
@@ -193,6 +206,7 @@ function open(overrides: Partial<SlackHandlerDeps> = {}): SlackHandler {
   return createSlackHandler({
     store,
     api: slack,
+    status: new ChatStatusLines({ path: () => join(dir, 'status-lines.json'), now: () => clock }),
     asks,
     config: async () => ({ delegation, channelProjects }),
     listProjects: async () => projects,
@@ -1073,7 +1087,8 @@ describe("the installer's first mention in a channel (PAN-7895)", () => {
   it('two mentions in a channel and two in a Google Chat space leave one open row for each place', async () => {
     const google = createGoogleChatHandler({
       store: new GoogleChatThreadStore(() => join(dir, 'google.json')),
-      api: { post: async () => undefined, file: async () => null },
+      api: { post: async () => undefined, updateText: async () => undefined, file: async () => null },
+      status: new ChatStatusLines({ path: () => join(dir, 'google-status-lines.json'), now: () => clock }),
       asks: { hasOpenCard: async () => false, click: async () => 'closed', idle: async () => undefined },
       config: async () => ({ delegation, spaceProjects: {} }),
       listProjects: async () => projects,
@@ -1231,7 +1246,8 @@ describe('through the intake', () => {
       expect((await approve()).status).toBe(200);
       expect(launches).toEqual([{ args: ['start', 'PAN-123', '--plan', 'auto'], cwd: '/work/overdeck' }]);
       expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), approved by the owner of this Overdeck.`);
-      expect(slack.texts()).toEqual([WAITS, APPROVED]);
+      expect(slack.posts).toEqual([{ channel: 'C1', threadTs: ROOT, text: APPROVED }]);
+      expect(slack.changes).toEqual([APPROVED]);
     });
 
     it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
@@ -1246,9 +1262,8 @@ describe('through the intake', () => {
       expect(messages).toHaveLength(1);
       expect(messages[0]!.text).toContain(`The requester is Slack user ${BOB} ("Bob"), let through automatically by a rule of the owner, who may not have read it.`);
       expect(messages[0]!.text).not.toContain('approved by the owner');
-      expect(slack.texts()).toEqual([
-        WAITS, 'Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.',
-      ]);
+      expect(slack.texts()).toEqual(['Your message went on automatically. Overdeck works on it now.']);
+      expect(slack.changes).toEqual(['Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.']);
     });
 
     it('the person who connected Slack starts work at once', async () => {
@@ -1266,7 +1281,7 @@ describe('through the intake', () => {
       expect((await approve({ projectKey: 'krux' })).status).toBe(200);
       expect(created).toEqual([{ projectKey: 'krux', message: expect.stringContaining('why is CI red?') as string }]);
       expect(slack.buttons()).toEqual([]);
-      expect(slack.texts()).toEqual([WAITS, APPROVED]);
+      expect(slack.texts()).toEqual([APPROVED]);
       expect((await record()).conversation?.turn).toMatchObject({ entryIds: ['m-1'] });
 
       // The owner writes in the thread before the answer is there: it may still answer the first message.
@@ -1291,7 +1306,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The **build** fails.')).toBe(true);
       await approval.gate.idle();
-      expect(slack.texts()).toEqual([WAITS, APPROVED, 'The answer waits for Alice.']);
+      expect(slack.texts()).toEqual([APPROVED, 'The answer waits for Alice.']);
       expect((await approve({ text: 'The **build** fails since Monday.' })).status).toBe(200);
       expect(slack.posts.at(-1)).toMatchObject({ channel: 'C1', threadTs: ROOT, markdown: 'The **build** fails since Monday.' });
     });
@@ -1319,14 +1334,14 @@ describe('through the intake', () => {
       nothingRan();
       expect((await approve({ withFiles: true })).status).toBe(200);
       expect((await readFile(created[0]!.attachments![0]!)).equals(PNG)).toBe(true);
-      expect(slack.texts()).toEqual([WAITS, APPROVED]);
+      expect(slack.texts()).toEqual([APPROVED]);
 
       await fromBob({ ...said, ts: LATER, thread: null });
       expect(await approve()).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
       expect((await approve()).status).toBe(200);
       expect(created).toHaveLength(2);
       expect(created[1]!.attachments ?? []).toEqual([]);
-      expect(slack.texts().slice(2)).toEqual([WAITS, APPROVED, 'Not passed on: shot.png (only the text was approved).']);
+      expect(slack.texts().slice(1)).toEqual([APPROVED, 'Not passed on: shot.png (only the text was approved).']);
       expect(await readdir(join(dir, 'chat-files'))).toEqual([]);
     });
 

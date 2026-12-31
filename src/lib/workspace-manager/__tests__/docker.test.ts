@@ -24,6 +24,8 @@ vi.mock('util', async () => {
   };
 });
 
+const mockPrepareStackNetworks = vi.hoisted(() => vi.fn(async () => ({ created: [] })));
+vi.mock('../../workspace/stack-subnets.js', () => ({ prepareStackNetworks: mockPrepareStackNetworks }));
 vi.mock('../../disk-floor.js', () => ({
   checkDiskFloor: mockCheckDiskFloor,
 }));
@@ -100,22 +102,21 @@ describe('teardownWorkspaceDockerByName', () => {
     const teardown = await loadTeardown();
     await teardown('pan-9999');
 
-    const commands = mockExecAsync.mock.calls.map(([call]) =>
-      typeof call === 'string' ? call : call.cmd,
-    );
-    expect(commands).toContain('docker network rm "overdeck-feature-pan-9999_devnet"');
+    expect(argvCommands()).toContain('docker network rm overdeck-feature-pan-9999_devnet');
   });
 
   it('resolves when the network is reported not found', async () => {
     const teardown = await loadTeardown();
-    mockExecAsync.mockImplementation(async (command: string) => {
-      if (command.includes('docker network rm')) {
+    mockExecAsync.mockImplementation(async (_command: string, argv?: string[]) => {
+      if (Array.isArray(argv) && argv[1] === 'rm') {
         throw new Error('Error response from daemon: No such network: overdeck-feature-pan-9999_devnet');
       }
       return { stdout: '', stderr: '' };
     });
 
-    await expect(teardown('pan-9999')).resolves.not.toThrow();
+    const result = await teardown('pan-9999');
+    expect(result.steps).toContain('Docker network overdeck-feature-pan-9999_devnet already absent');
+    expect(result.networkRemoved).toBe(true);
   });
 
   it('returns networkRemoved:true when the network is absent from docker network ls', async () => {
@@ -211,23 +212,21 @@ describe('teardownWorkspaceDockerByName', () => {
 
     const result = await teardown('min-9999');
 
-    const commands = mockExecAsync.mock.calls.map(([call]) =>
-      typeof call === 'string' ? call : call.cmd,
-    );
+    const commands = argvCommands();
     expect(commands).toContain(
       'docker compose -p "myn-feature-min-9999" down --remove-orphans',
     );
-    expect(commands).toContain('docker network rm "myn-feature-min-9999_devnet"');
+    expect(commands).toContain('docker network rm myn-feature-min-9999_devnet');
     expect(result.networkRemoved).toBe(true);
   });
 
   it('force-removes containers still attached to the network when compose down fails', async () => {
     const teardown = await loadTeardown();
-    mockExecAsync.mockImplementation(async (command: string) => {
+    mockExecAsync.mockImplementation(async (command: string, argv?: string[]) => {
       if (command.includes('docker compose') && command.includes('down')) {
         throw new Error('no configuration file provided: not found');
       }
-      if (command.includes('docker ps -a --filter network')) {
+      if (Array.isArray(argv) && argv[0] === 'ps') {
         return { stdout: 'abc123\toverdeck-feature-pan-9999\ndef456\toverdeck-feature-pan-9999\n', stderr: '' };
       }
       if (command.includes('docker network ls')) {
@@ -238,18 +237,15 @@ describe('teardownWorkspaceDockerByName', () => {
 
     const result = await teardown('pan-9999');
 
-    const commands = mockExecAsync.mock.calls.map(([call]) =>
-      typeof call === 'string' ? call : call.cmd,
-    );
-    expect(commands).toContain('docker rm -f "abc123" "def456"');
+    expect(argvCommands()).toContain('docker rm -f abc123 def456');
     expect(result.steps.some((s) => s.includes('Removed 2 container(s)'))).toBe(true);
     expect(result.networkRemoved).toBe(true);
   });
 
   it('disconnects foreign containers (shared traefik) instead of removing them', async () => {
     const teardown = await loadTeardown();
-    mockExecAsync.mockImplementation(async (command: string) => {
-      if (command.includes('docker ps -a --filter network')) {
+    mockExecAsync.mockImplementation(async (command: string, argv?: string[]) => {
+      if (Array.isArray(argv) && argv[0] === 'ps') {
         // One container from this stack, plus traefik (different compose project).
         return { stdout: 'abc123\toverdeck-feature-pan-9999\ntrf999\toverdeck-infra\n', stderr: '' };
       }
@@ -261,22 +257,15 @@ describe('teardownWorkspaceDockerByName', () => {
 
     await teardown('pan-9999');
 
-    const commands = mockExecAsync.mock.calls.map(([call]) =>
-      typeof call === 'string' ? call : call.cmd,
-    );
-    expect(commands).toContain('docker rm -f "abc123"');
-    expect(commands).toContain(
-      'docker network disconnect -f "overdeck-feature-pan-9999_devnet" "trf999"',
-    );
+    const commands = argvCommands();
+    expect(commands).toContain('docker rm -f abc123');
+    expect(commands).toContain('docker network disconnect -f overdeck-feature-pan-9999_devnet trf999');
     expect(commands.some((c) => c.includes('rm -f') && c.includes('trf999'))).toBe(false);
   });
 
   it('does not run docker rm when no containers are attached to the network', async () => {
     const teardown = await loadTeardown();
     mockExecAsync.mockImplementation(async (command: string) => {
-      if (command.includes('docker ps -a --filter network')) {
-        return { stdout: '', stderr: '' };
-      }
       if (command.includes('docker network ls')) {
         return { stdout: 'bridge\nhost\n', stderr: '' };
       }
@@ -285,10 +274,7 @@ describe('teardownWorkspaceDockerByName', () => {
 
     await teardown('pan-9999');
 
-    const commands = mockExecAsync.mock.calls.map(([call]) =>
-      typeof call === 'string' ? call : call.cmd,
-    );
-    expect(commands.some((c) => c.includes('docker rm'))).toBe(false);
+    expect(argvCommands().some((c) => c.includes('docker rm'))).toBe(false);
   });
 
   it('includes a human-readable step log', async () => {
@@ -387,6 +373,30 @@ describe('removeComposeProjectNetworks (PAN-3900)', () => {
     expect(commands.filter((c) => c.includes('network rm') || c.includes('rm -f'))).toEqual([]);
     expect(result.removed).toEqual([]);
   });
+
+  it('also removes a network named by the caller, once, when it carries no label (PAN-8174)', async () => {
+    const remove = await loadRemove();
+    mockDocker((argv) => {
+      if (argv[0] === 'network' && argv[1] === 'ls') return { stdout: 'p_default\n' };
+      if (argv[0] === 'ps') return { stdout: 'trf999\toverdeck-infra\n' };
+      return { stdout: '' };
+    });
+
+    const result = await remove('p', { alsoNamed: ['p_devnet', 'p_default'] });
+
+    expect(argvCommands().filter((c) => c.includes('network rm'))).toEqual(['docker network rm p_devnet', 'docker network rm p_default']);
+    expect(argvCommands()).toContain('docker network disconnect -f p_devnet trf999');
+    expect(result).toMatchObject({ removed: ['p_devnet', 'p_default'], remaining: [] });
+    expect(result.unlisted).toBeUndefined();
+  });
+
+  it('says when Docker could not list the networks (PAN-8174)', async () => {
+    const remove = await loadRemove();
+    mockDocker((argv) => (argv[0] === 'network' && argv[1] === 'ls' ? new Error('daemon gone') : { stdout: '' }));
+
+    expect(await remove('p')).toMatchObject({ removed: [], remaining: [], unlisted: 'daemon gone' });
+    expect(await remove('p', { alsoNamed: ['p_devnet'] })).toMatchObject({ removed: ['p_devnet'], unlisted: 'daemon gone' });
+  });
 });
 
 describe('teardownWorkspaceDockerByName removes labeled non-devnet networks (PAN-3900)', () => {
@@ -408,8 +418,12 @@ describe('teardownWorkspaceDockerByName removes labeled non-devnet networks (PAN
 
     const result = await teardownWorkspaceDockerByName('pan-9999');
 
-    expect(argvCommands()).toContain('docker network rm overdeck-feature-pan-9999_default');
+    const commands = argvCommands();
+    expect(commands).toContain('docker network rm overdeck-feature-pan-9999_default');
     expect(result.networkRemoved).toBe(true);
+    // PAN-8174: one pass over the networks, with the unlabelled `_devnet` in it.
+    expect(commands.filter((c) => c === 'docker network rm overdeck-feature-pan-9999_devnet')).toHaveLength(1);
+    expect(commands.filter((c) => c.startsWith('docker network ls --filter label='))).toHaveLength(1);
   });
 });
 
@@ -717,5 +731,42 @@ describe('startWorkspaceUiProfile (PAN-6449 ui-profile-helpers.ac3)', () => {
 
     expect(result).toEqual({ ok: false, error: 'Disk low — new workspace starts are held: only 2.0 GiB free' });
     expect(mockExecAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('startWorkspaceStack (PAN-8174)', () => {
+  const COMPOSE = '/ws/.devcontainer/docker-compose.yml';
+
+  beforeEach(() => {
+    mockExecAsync.mockReset();
+    mockExecAsync.mockResolvedValue({ stdout: '', stderr: '' });
+    mockCheckDiskFloor.mockReset();
+    mockCheckDiskFloor.mockResolvedValue(null);
+    mockPrepareStackNetworks.mockClear();
+    vi.resetModules();
+  });
+
+  it('prepares the networks, then runs up -d without a build and without a profile', async () => {
+    const { startWorkspaceStack } = await import('../docker.js');
+
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: true });
+
+    expect(mockPrepareStackNetworks).toHaveBeenCalledWith({ composeFile: COMPOSE, projectName: 'myn-feature-min-1' });
+    expect(mockExecAsync).toHaveBeenCalledExactlyOnceWith(
+      'docker', ['compose', '-f', COMPOSE, '-p', 'myn-feature-min-1', 'up', '-d'], expect.objectContaining({ cwd: '/ws/.devcontainer' }),
+    );
+    expect(mockPrepareStackNetworks.mock.invocationCallOrder[0]).toBeLessThan(mockExecAsync.mock.invocationCallOrder[0]!);
+  });
+
+  it('refuses an invalid name or a full disk before it touches docker, and reports a failed up', async () => {
+    const { startWorkspaceStack } = await import('../docker.js');
+    expect(await startWorkspaceStack(COMPOSE, 'Invalid Name!')).toEqual({ ok: false, error: 'invalid compose project name' });
+    mockCheckDiskFloor.mockResolvedValueOnce('Disk low');
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: false, error: 'Disk low' });
+    expect(mockPrepareStackNetworks).not.toHaveBeenCalled();
+    expect(mockExecAsync).not.toHaveBeenCalled();
+
+    mockExecAsync.mockRejectedValue(new Error('compose up failed'));
+    expect(await startWorkspaceStack(COMPOSE, 'myn-feature-min-1')).toEqual({ ok: false, error: 'compose up failed' });
   });
 });

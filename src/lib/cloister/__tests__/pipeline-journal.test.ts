@@ -483,20 +483,33 @@ describe('openStackReclaim and reclaimedInEpisode (PAN-5623)', () => {
   });
 });
 
-describe('stack.evicted (PAN-6752)', () => {
+describe('stack.evicted (PAN-6752, PAN-8174)', () => {
   const at = (n: number) => `2026-12-19T00:00:0${n}.000Z`;
   const reclaim = (n: number, containers: string[]) =>
     ({ at: at(n), type: 'stack.reclaimed' as const, issueId: 'MIN-1209', data: { containers } });
-  const evicted = (n: number) =>
-    ({ at: at(n), type: 'stack.evicted' as const, issueId: 'MIN-1209', data: { reason: 'bridge-pool-exhausted' } });
+  const API = 'myn-feature-min-1209-api-1';
+  const FE = 'myn-feature-min-1209-fe-1';
+  const evicted = (n: number) => ({
+    at: at(n), type: 'stack.evicted' as const, issueId: 'MIN-1209',
+    data: { reason: 'bridge-pool-exhausted', composeProject: 'myn-feature-min-1209', containers: [API] },
+  });
+  const restored = (n: number) => ({ at: at(n), type: 'stack.restored' as const, issueId: 'MIN-1209' });
 
-  it('closes every earlier open reclaim', () => {
-    expect(openStackReclaim([reclaim(0, ['myn-feature-min-1209-api-1']), evicted(1)])).toBeNull();
+  it('is open until a restore, but an agent turn alone does not bring the stack back', () => {
+    const open = openStackReclaim([evicted(0)]);
+    expect(open).toMatchObject({ containers: [API], composeProject: 'myn-feature-min-1209', reasons: ['evicted'] });
+    expect(reclaimRestoresOnTurn(open)).toBe(false);
+    expect(openStackReclaim([evicted(0), restored(1)])).toBeNull();
   });
 
-  it('leaves a later reclaim open', () => {
-    expect(openStackReclaim([evicted(0), reclaim(1, ['myn-feature-min-1209-fe-1'])])?.containers)
-      .toEqual(['myn-feature-min-1209-fe-1']);
+  it('keeps an earlier memory reclaim open, so the next turn brings the stack back', () => {
+    const open = openStackReclaim([reclaim(0, [FE]), evicted(1)]);
+    expect(open).toMatchObject({ containers: [FE, API], reasons: ['gate-starvation', 'evicted'] });
+    expect(reclaimRestoresOnTurn(open)).toBe(true);
+  });
+
+  it('is merged with a later reclaim', () => {
+    expect(openStackReclaim([evicted(0), reclaim(1, [FE])])?.containers).toEqual([API, FE]);
   });
 
   it('is a housekeeping entry with an activity label', async () => {

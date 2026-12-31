@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   calls: [] as Array<{ cmd: string; args: string[]; lockHeld: boolean }>,
   lockPath: '',
   composeFails: null as null | string,
+  composeConfig: '',
   ensureDevcontainer: vi.fn(),
 }));
 
@@ -37,7 +38,7 @@ vi.mock('node:child_process', async (importOriginal) => {
         cb(new Error(`docker compose ${mocks.composeFails} failed`));
         return;
       }
-      cb(null, { stdout: '', stderr: '' });
+      cb(null, { stdout: args.includes('config') ? mocks.composeConfig : '', stderr: '' });
     },
   };
 });
@@ -91,6 +92,7 @@ beforeEach(() => {
   mocks.calls.length = 0;
   mocks.lockPath = stackLockPath(workspacePath);
   mocks.composeFails = null;
+  mocks.composeConfig = JSON.stringify({ name: PROJECT, networks: { devnet: { name: `${PROJECT}_devnet`, ipam: {} } } });
   mocks.ensureDevcontainer.mockImplementation(() => {
     writeCompose();
     return { step: { success: true } };
@@ -125,6 +127,27 @@ describe('rebuildWorkspaceStack volumes and stack lock (PAN-5950)', () => {
 
     const up = composeCall('up');
     expect(up?.args).not.toContain('--profile');
+  });
+
+  it("creates the stack's network with its own subnet between the teardown and up (PAN-8174)", async () => {
+    const result = await Effect.runPromise(rebuildWorkspaceStack(ISSUE));
+
+    expect(result.success).toBe(true);
+    const create = mocks.calls.find((call) => call.args[1] === 'create' && call.args.includes(`${PROJECT}_devnet`));
+    expect(create?.args).toEqual(expect.arrayContaining(['--subnet', expect.stringMatching(/\/26$/)]));
+    const order = [composeCall('down'), composeCall('config'), create, composeCall('up')].map((call) => mocks.calls.indexOf(call!));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThanOrEqual(0);
+  });
+
+  it('still runs up when the subnet cannot be prepared (PAN-8174)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mocks.composeFails = 'config';
+    const result = await Effect.runPromise(rebuildWorkspaceStack(ISSUE));
+
+    expect(result.success).toBe(true);
+    expect(composeCall('config')).toBeDefined();
+    expect(composeCall('up')).toBeDefined();
   });
 
   it('holds the workspace stack lock through teardown and up, and releases it after', async () => {

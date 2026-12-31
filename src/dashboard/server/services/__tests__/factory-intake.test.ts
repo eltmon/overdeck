@@ -28,7 +28,7 @@ import { currentGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { resetDataModeForTests, setDataModeState } from '../../../../lib/network/data-mode.js';
 import { networkCall } from '../../../../lib/network/network-call.js';
 import type { ApprovalGate, ApprovedMessage, Passed } from '../approval-gate.js';
-import { IntegrationIntake, STALE_AFTER_MS } from '../factory-intake.js';
+import { intakeDoor, IntegrationIntake, STALE_AFTER_MS } from '../factory-intake.js';
 import { type HandlerDoor, IntegrationHandlerRegistry, type IntegrationHandler, type IntegrationHandlerOutcome } from '../integration-handlers.js';
 import { IntegrationInstalls } from '../integration-installs.js';
 import { IntegrationLedgerStore } from '../integration-ledger.js';
@@ -550,6 +550,21 @@ describe('factory intake', () => {
       expect(as).toMatchObject({ text: 'fix it well', writer: MIA });
       expect(passed).toEqual({ by: 'approval', entryId: 'm-1' });
       expect(logs.join('\n')).not.toMatch(new RegExp(`${BODY_SECRET}|${MIA.name}`));
+    });
+
+    it('gives the gate a status line only when the handler has one (PAN-8249)', async () => {
+      expect(intakeDoor('linear', handler.door, {} as never)).not.toHaveProperty('status');
+      const status = vi.fn(async () => undefined);
+      handler.door = { ...handler.door, status };
+      intake.stop();
+      startIntake();
+      await said('1700000000.000100');
+      await approval.approve();
+      expect(status.mock.calls).toEqual([
+        [expect.objectContaining({ actorId: MIA.id }), 'waits', `Your message waits for ${OWNER.name}'s approval. No model has read it.`],
+        [expect.objectContaining({ actorId: MIA.id }), 'approved', `${OWNER.name} approved your message. Overdeck works on it now.`],
+      ]);
+      expect(handler.told).toEqual([]);
     });
 
     it('runs the message of the person who connected the service, and one that no model reads, at once', async () => {

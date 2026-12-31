@@ -107,6 +107,7 @@ otherwise the name comes from the root folder. A home directory that is itself a
 repository (a dotfiles-managed `~`) is the one exception: folders under it stay
 plain folders. A linked worktree is recognized as a repository. A plain folder
 that is not a repository at all is fine: it registers as a project without one.
+See [A folder without Git](#a-folder-without-git) for what works in it.
 
 `workspaces/` is excluded through `<project>/.git/info/exclude`, which is local
 and untracked. Registration never edits your tracked `.gitignore`, so a freshly
@@ -206,9 +207,9 @@ choices and Enter picks one.
     `workspace.repos` entry per repository and keeps `.pan/` in the first one
     (`pan_records.repo`). No tracker is set, since several remotes do not name
     one; add it yourself. See [Polyrepo Configuration](/configuration/polyrepo).
-  - **A plain folder**: the dialog explains that agents and terminals work
-    there but branches, isolated copies and pull requests won't, and offers
-    **Add as folder** or **Back**.
+  - **A plain folder**: the dialog explains that planning and conversations
+    work there and that building needs a Git repository, and offers **Add as
+    folder** or **Back**. See [A folder without Git](#a-folder-without-git).
 - **Clone from URL**: download a Git repository. Press Enter to clone once the
   URL checks out.
 - **Create new project**: start an empty Git repository. Press Enter to create
@@ -277,6 +278,11 @@ pan project rename-key <oldKey> <newKey>
 pan project status-owner <key>
 pan project status-owner <key> tracker
 pan project status-owner <key> overdeck
+
+# Print, set or remove the GitHub repository of this project's tickets
+pan project issues-repo <key>
+pan project issues-repo <key> <owner/repo>
+pan project issues-repo <key> --remove
 ```
 
 `pan project list` lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it; `pan doctor` reports the same under **Project Targets**. Neither removes anything automatically — a stale row stays until you run `pan project remove-target`. The line under each project's path names the tracker Overdeck reads the project's issues from, followed by the issue prefix (`GitHub: PAN`, `Linear: MIN`). `Prefix: X` means that `projects.yaml` names no tracker for the project: set `tracker` there.
@@ -320,7 +326,7 @@ projects:
 | `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. Several Jira, Linear or Rally projects can share one prefix; each ticket then has a [home project](/configuration/issue-trackers#several-projects-one-jira-project). |
 | `tracker` | No | Issue tracker type: `linear`, `github`, `gitlab`, `rally`, `jira`. Set it explicitly when the code host and issue tracker differ. |
 | `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests, and issues too unless `issues_repo` or another tracker has them. Registration detects it from the remote. |
-| `issues_repo` | No | GitHub repository slug (`owner/repo`) that has the issues, when they are not in `github_repo`. Overdeck then keeps the text of the tickets out of `github_repo`. Set it by hand. See [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). |
+| `issues_repo` | No | GitHub repository slug (`owner/repo`) that has the issues, when they are not in `github_repo`. Overdeck then keeps the text of the tickets out of `github_repo`. Set it with `pan project issues-repo`, in the project's settings or in the Add-project dialog: they check the value. See [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). |
 | `gitlab_repo` | No | GitLab project slug (`group/repo`) where Overdeck reads merge requests. Registration detects it from the remote. |
 | `owner` | No | The label of the owner group this project shows under in the dashboard's project switcher. Display only: it never changes which account acts on the repository. See [Owner groups](#owner-groups). |
 | `jira` | No | Jira settings for a `tracker: jira` project: `site` (Jira site URL), `deployment` (`cloud` or `datacenter`), and `status_map` (Jira status name per Overdeck state). See [Issue Tracker Integration](/configuration/issue-trackers#jira-integration). |
@@ -1123,6 +1129,25 @@ When you register a project (`pan project add`, `pan project clone`, or the dash
 6. Creates the project's main workspace.
 
 If setup stops after step 1, `pan project finish-setup <key>` runs steps 2 to 6 again without cloning or registering twice.
+
+## A Folder Without Git
+
+A project can be a folder that is not a Git repository, for example notes or a first idea.
+
+- **Conversations and planning work.** `pan plan <id>` reads the files of the folder and makes the plan. Nothing is committed.
+- **The plan is in the ticket's own folder,** `<project>/workspaces/feature-<id>/.pan/`, with the brief in `drafts` and the plan in `specs`. The ticket's Plan tab shows it. There is no other copy.
+- **Building needs a Git repository,** because an agent works on its own branch in its own checkout. Every start of an agent that builds says so and changes nothing.
+
+To build later, make the folder a repository with a first commit:
+
+```bash
+cd <project>
+git init
+git add .
+git commit -m "First commit"
+```
+
+If the project is to stay without a remote, also set [`push_policy: never`](#when-the-project-stays-on-this-computer). Then run `pan start <id>`. Overdeck makes the checkout around the plan files that are there. When the start stops because these files are uncommitted, plan the ticket again with `pan plan <id>`: this time the plan is committed. When it says that the workspace already exists, the ticket's folder has something else in it than `.pan` and `.overdeck`. Move that away, then start again.
 
 ## Progressive Workspaces
 

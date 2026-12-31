@@ -103,6 +103,7 @@ async function post(route: unknown, verb: string): Promise<string> {
 beforeEach(() => {
   vi.clearAllMocks();
   root = realpathSync(mkdtempSync(join(tmpdir(), 'doors-')));
+  mkdirSync(join(root, '.git')); // A folder without Git is refused for its own reason (PAN-8091).
   mkdirSync(OVERDECK_HOME, { recursive: true });
   register();
   const print = (...args: unknown[]) => { printed.push(args.map(String).join(' ')); return true; };

@@ -61,7 +61,8 @@ export interface CountdownDeps {
   filesReady(record: ForeignMessageRecord): boolean;
   /** Sends the entry whose countdown ends at `automaticAtMs`. Gives why it did not, or null. */
   deliver(record: ForeignMessageRecord, automaticAtMs: number): Promise<string | null>;
-  tell(record: ForeignMessageRecord, text: string): void;
+  /** The status is for a service that shows it in one line (`GateDoor.status`). */
+  tell(record: ForeignMessageRecord, text: string, status: 'waits' | 'countsDown'): void;
   /** Calls the listeners of the list. */
   announce(): void;
   log(id: string, outcome: string): void;
@@ -133,11 +134,11 @@ export function makeApprovalCountdown(deps: CountdownDeps) {
         before.set(rule.id, atMs);
         any = true;
         deps.log(record.id, 'countdown_started');
-        deps.tell(record, COUNTDOWN_TEXT.goesOn(record.context.ownerName ?? 'the owner', countdownWords(seconds)));
+        deps.tell(record, COUNTDOWN_TEXT.goesOn(record.context.ownerName ?? 'the owner', countdownWords(seconds)), 'countsDown');
       } else if (takeBackForeignCountdownText(record.id)) {
         any = true;
         deps.log(record.id, 'countdown_stopped');
-        deps.tell(record, COUNTDOWN_TEXT.waitsNow(record.context.ownerName ?? 'the owner'));
+        deps.tell(record, COUNTDOWN_TEXT.waitsNow(record.context.ownerName ?? 'the owner'), 'waits');
       }
     }
     return any;

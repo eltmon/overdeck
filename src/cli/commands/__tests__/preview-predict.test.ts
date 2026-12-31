@@ -2,7 +2,7 @@
  * PAN-8202: `pan start --dry-run` on a real local-only git project (`push_policy: never`)
  * prints the path, branch, base and agent, and leaves every file as it was.
  */
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -110,5 +110,23 @@ describe('pan start --dry-run (PAN-8202)', () => {
     expect(output).toContain('This start would refuse: Workspace is on an unknown branch.');
     expect(output).toContain('__exit__:1');
     expect(p.everything()).toEqual(before);
+  });
+
+  it('would make the worktree around a folder that holds only the plan files (PAN-8091)', async () => {
+    mkdirSync(join(p.workspace, '.pan', 'specs'), { recursive: true });
+    const before = p.everything();
+    const output = await preview();
+    expect(output).toContain(`Workspace:  ${p.workspace} (would finish its setup)`);
+    expect(output).toContain('Branch:     feature/loc-7 (would create)');
+    expect(output).not.toContain('This start would refuse');
+    expect(p.everything()).toEqual(before);
+  });
+
+  it('refuses a folder without Git, as the start does (PAN-8091)', async () => {
+    rmSync(join(p.project, '.git'), { recursive: true });
+    const output = await preview();
+    expect(output).toContain('Local is a folder without Git. Planning and conversations work here. Building needs a Git repository.');
+    expect(output).toContain('__exit__:1');
+    expect(existsSync(join(p.project, 'workspaces'))).toBe(false);
   });
 });

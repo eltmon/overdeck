@@ -170,6 +170,26 @@ describe('createWorkspace disk admission (PAN-4961)', () => {
     expect(mockReserveDiskFloor).toHaveBeenLastCalledWith({ path: tempDir, bytes: 300, label: 'workspace:pan-4963' });
   });
 
+  it('starts the containers also when their subnet cannot be prepared (PAN-8174)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const git = mockExecAsync.getMockImplementation()!;
+    mockExecAsync.mockImplementation(async (command: string, args?: string[]) => {
+      const answer = await git(command, args);
+      if (isWorktreeAddCall(command, args)) writeFileSync(join(args!.at(-2)!, 'docker-compose.yml'), 'services: {}\n');
+      if (command.endsWith('docker') && args?.includes('config')) throw new Error('docker compose config failed');
+      return answer;
+    });
+
+    const result = await createWorkspace({ projectConfig: { name: 'Test', path: tempDir }, featureName: 'pan-4961', startDocker: true });
+
+    expect(result.errors).toEqual([]);
+    const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
+    const config = commands.findIndex((command) => command.startsWith('docker compose') && command.includes(' config '));
+    const up = commands.findIndex((command) => command.startsWith('docker compose') && command.endsWith(' up -d --build'));
+    expect(config).toBeGreaterThanOrEqual(0);
+    expect(up).toBeGreaterThan(config);
+  });
+
   it('never reserves for a dry run', async () => {
     const result = await createWorkspace({ projectConfig: { name: 'Test', path: tempDir }, featureName: 'pan-4961', dryRun: true });
 

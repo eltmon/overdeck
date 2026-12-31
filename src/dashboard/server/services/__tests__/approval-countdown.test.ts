@@ -166,6 +166,23 @@ describe('at zero', () => {
     expect((await entry(id))?.automatic?.countdown?.seconds).toBe(45);
   });
 
+  it('shows every step in the one status line of a service that has it (PAN-8249)', async () => {
+    const status = vi.fn<NonNullable<GateDoor<Payload>['status']>>(async () => {});
+    gate.register({ ...door, status });
+    const id = await waits();
+    switchOn(id);
+    await pass(10);
+    expect(gate.hold(OWNER, id, { revision: 1 }).status).toBe(200);
+    await pass(60);
+    await waits();
+    await pass(30);
+    expect(status.mock.calls.map(([{ event }, shown, text]) => [event, shown, text])).toEqual([
+      [1, 'waits', WAITS], [1, 'countsDown', goesOn()], [1, 'waits', WAITS_NOW],
+      [2, 'countsDown', goesOn()], [2, 'approved', WENT_ON],
+    ]);
+    expect(told()).toEqual([]);
+  });
+
   it('three that wait go on after 30, 60 and 90 seconds, oldest first', async () => {
     const ids: string[] = [];
     for (let n = 0; n < 3; n += 1) {

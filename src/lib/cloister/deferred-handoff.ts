@@ -21,6 +21,11 @@
  * activity feed (PAN-6732). A later start clears it: `handoff.started` and
  * `agent.created` both move the issue on.
  *
+ * PAN-8174: when the workspace's containers refuse a retry for the second time
+ * or later, that row is written at once, in plain words, and the retries go on.
+ * `announced` in the journal keeps it to one row for each hand-off; a start or
+ * a stand-down takes it out of Needs you.
+ *
  * The schedule lives in the pipeline journal, never in memory, so a dashboard
  * or deacon restart resumes it where it stood.
  *
@@ -38,11 +43,12 @@ import { existsSync } from 'node:fs';
 
 import type { DomainEvent } from '@overdeck/contracts';
 
-import { emitActivityEntry, emitFinalFailure } from '../activity-logger.js';
+import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { AUTOMATIC_SPAWN_GUARDRAIL_ACKNOWLEDGEMENT } from '../agents/spawn-guardrail-kinds.js';
 import { type AutoSpawnConsentRetryState, readAutoSpawnConsentForRetry } from '../planning/auto-spawn-consent.js';
+import { isBridgePoolExhaustedError } from '../docker-bridge-pool.js';
 import { liveAgentInventory } from '../terminal-backends/inventory.js';
 import { listOurWorkspaces } from '../workspaces/ours.js';
 import { getCloisterEventStore } from './event-store-provider.js';
@@ -85,6 +91,21 @@ interface DeferredHandoffSchedule {
   nextRetryAt: string;
   reason: DeferredHandoffReason;
   lastError?: string;
+  /** Why the last retry was refused; it can differ from the `reason` of the deferral. */
+  lastSkipReason?: string;
+  /** PAN-8174: the Needs you row of this hand-off was written. */
+  announced?: true;
+}
+
+/** The number of the retry whose container refusal writes the Needs you row. */
+const ANNOUNCE_AT_ATTEMPT = 2;
+
+/** PAN-8174: the Needs you text of a start that the workspace's containers refuse. */
+function containerRefusalText(issueId: string, error: string, next: string): string {
+  const why = isBridgePoolExhaustedError(error)
+    ? 'Docker has no free network for this workspace, so the work has not started.'
+    : 'Its containers did not come up, so the work has not started.';
+  return `${issueId}: ${why} ${next}`;
 }
 
 /**
@@ -205,7 +226,12 @@ function readSchedule(entry: PipelineJournalEntry): DeferredHandoffSchedule | nu
   const nextRetryAt = typeof data['nextRetryAt'] === 'string' ? data['nextRetryAt'] : null;
   if (Number.isNaN(Date.parse(deferredAt)) || !nextRetryAt || Number.isNaN(Date.parse(nextRetryAt))) return null;
   const lastError = typeof data['error'] === 'string' ? data['error'] : undefined;
-  return { deferredAt, attempt, nextRetryAt, reason: readReason(entry), ...(lastError !== undefined ? { lastError } : {}) };
+  return {
+    deferredAt, attempt, nextRetryAt, reason: readReason(entry),
+    ...(lastError !== undefined ? { lastError } : {}),
+    ...(typeof data['skipReason'] === 'string' ? { lastSkipReason: data['skipReason'] } : {}),
+    ...(data['announced'] === true ? { announced: true as const } : {}),
+  };
 }
 
 /** Why the operator's own action makes the retry moot, or null when it may go ahead. */
@@ -256,6 +282,7 @@ export interface RetryDeferredHandoffsDeps {
   spawn?: (issueId: string, startedBy: string) => Promise<SpawnWorkAgentResult>;
   emitActivity?: typeof emitActivityEntry;
   emitFinalFailure?: typeof emitFinalFailure;
+  emitFinalRecovery?: typeof emitFinalRecovery;
 }
 
 const inFlight = new Set<string>();
@@ -355,8 +382,7 @@ async function retryOne(input: {
   const latest = lastPipelineEntry(workspacePath, 'handoff.');
   if (latest?.at !== input.lastEntry.at || latest?.type !== input.lastEntry.type) return null;
   if (standDown) {
-    standDownHandoff(workspacePath, issueId, schedule, standDown, emitActivity);
-    return `stood down: ${standDown}`;
+    return await standDownHandoff(workspacePath, issueId, schedule, standDown, standDown, deps);
   }
 
   // PAN-7396: the time a low-data start holds the hand-off does not count against its window.
@@ -375,7 +401,9 @@ async function retryOne(input: {
         : schedule.reason === 'start-blocked'
           ? 'a live pane for the work agent still blocked the start'
           : 'spawn guardrails still refused the work agent');
-    await giveUpHandoff(workspacePath, issueId, schedule, schedule.reason, message, deps);
+    // What refused the last retry, which can differ from what deferred the hand-off.
+    const refusedBy = consentHold !== null ? 'consent' : schedule.lastSkipReason ?? schedule.reason;
+    await giveUpHandoff(workspacePath, issueId, schedule, refusedBy, message, deps);
     return `gave up after ${schedule.attempt} retries`;
   }
   if (consentHold) {
@@ -407,26 +435,34 @@ async function retryOne(input: {
       source: 'deacon-lite',
       data: { deferredAt: schedule.deferredAt, attempt, agentId: result.agentId, requestedAt, ...(result.queued ? { queued: true } : {}) },
     });
-    const cleared = describeCleared(schedule.reason);
-    emitActivity({
-      source: 'plan',
-      level: 'info',
-      audience: 'timeline',
-      message: `${issueId} work agent started on deferred retry ${attempt} ${cleared}`,
-      issueId,
-    });
+    const message = `${issueId} work agent started on deferred retry ${attempt} ${describeCleared(schedule.reason)}`;
+    if (schedule.announced) {
+      await (deps.emitFinalRecovery ?? emitFinalRecovery)({ operation: 'agent-start', issueId, message });
+    } else {
+      emitActivity({ source: 'plan', level: 'info', audience: 'timeline', message, issueId });
+    }
     return `started the work agent on retry ${attempt}`;
   }
 
   const skipReason = result.skippedReason ?? 'spawn-failed';
   const error = result.error ?? `Work agent startup failed: ${skipReason}`;
   if (STAND_DOWN_SKIP_REASONS.has(skipReason)) {
-    standDownHandoff(workspacePath, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, emitActivity);
-    return `stood down: ${skipReason}`;
+    return await standDownHandoff(workspacePath, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, skipReason, deps);
   }
   if (GIVE_UP_SKIP_REASONS.has(skipReason)) {
     await giveUpHandoff(workspacePath, issueId, { ...schedule, attempt }, skipReason, error, deps);
     return `gave up: ${skipReason}`;
+  }
+
+  let announced = schedule.announced === true;
+  if (!announced && skipReason === 'stack-unhealthy' && attempt >= ANNOUNCE_AT_ATTEMPT) {
+    // A row that was not delivered stays unannounced, so the next retry writes it.
+    announced = await (deps.emitFinalFailure ?? emitFinalFailure)({
+      operation: 'agent-start',
+      message: containerRefusalText(issueId, error, 'Overdeck keeps trying.'),
+      issueId,
+      details: error,
+    });
   }
 
   appendPipelineEntry(workspacePath, {
@@ -440,6 +476,7 @@ async function retryOne(input: {
       reason: schedule.reason,
       skipReason,
       error,
+      ...(announced ? { announced: true } : {}),
     },
   });
   return `retry ${attempt} refused (${skipReason})`;
@@ -460,26 +497,30 @@ async function readRetryConsent(
   }
 }
 
-function standDownHandoff(
+async function standDownHandoff(
   workspacePath: string,
   issueId: string,
   schedule: DeferredHandoffSchedule,
   reason: string,
-  emitActivity: typeof emitActivityEntry,
-): void {
+  label: string,
+  deps: RetryDeferredHandoffsDeps,
+): Promise<string> {
+  const message = `${issueId} deferred work-agent start no longer retried: ${reason}`;
+  if (schedule.announced) {
+    // Nothing else takes the row out of Needs you: a pause, for one, clears no row. So the hand-off
+    // stays open until the row is out, and the next pass tries again.
+    const cleared = await (deps.emitFinalRecovery ?? emitFinalRecovery)({ operation: 'agent-start', issueId, message });
+    if (!cleared) return `stand-down waits: its Needs you row could not be taken out (${label})`;
+  } else {
+    (deps.emitActivity ?? emitActivityEntry)({ source: 'plan', level: 'info', audience: 'timeline', message, issueId });
+  }
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId,
     source: 'deacon-lite',
     data: { deferredAt: schedule.deferredAt, attempt: schedule.attempt, outcome: 'stood-down', reason },
   });
-  emitActivity({
-    source: 'plan',
-    level: 'info',
-    audience: 'timeline',
-    message: `${issueId} deferred work-agent start no longer retried: ${reason}`,
-    issueId,
-  });
+  return `stood down: ${label}`;
 }
 
 async function giveUpHandoff(
@@ -509,7 +550,9 @@ async function giveUpHandoff(
   }
   await (deps.emitFinalFailure ?? emitFinalFailure)({
     operation: 'agent-start',
-    message: `${issueId} planning complete, but the work agent never started: ${error}. Run pan start ${issueId} once resources allow.`,
+    message: skipReason === 'stack-unhealthy'
+      ? containerRefusalText(issueId, error, 'Overdeck stopped trying. Start it again when there is room.')
+      : `${issueId} planning complete, but the work agent never started: ${error}. Run pan start ${issueId} once resources allow.`,
     issueId,
     details: JSON.stringify(details),
   });

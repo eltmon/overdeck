@@ -12,6 +12,7 @@ import { promisify } from 'node:util';
 import { gitEnvForWorkspaceDir, resolveTrustedWorkspaceRepoRoots, type WorkspaceDirGit } from '../git/trusted-git-env.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
 import { planStaysOutOfGit } from '../projects/plan-place.js';
+import { isPlainFolderIssue } from '../projects/plain-folder.js';
 import { ensurePolyrepoWorkspaceGitignore, type PolyrepoWorkspaceRepoRef } from '../workspace-manager/polyrepo-gitignore.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
@@ -171,6 +172,8 @@ export async function commitCompletePlanningWorkspaceGit(
  * is no repository root, so it has no remote) commits its scaffold, because the
  * start guard needs it clean. `planStaysLocal` tells the caller to skip the plan
  * artifact commit; an operator-push refuses on its own (`pushFeatureBranch`).
+ * PAN-8091: in a project without Git the spec stays in the issue folder, whatever
+ * `push_policy` says, and there is nothing to commit.
  */
 export async function commitCompletePlanningForPolicy(
   gitRoot: string,
@@ -179,6 +182,7 @@ export async function commitCompletePlanningForPolicy(
   specPath: string,
   access: PlanningWorkspaceGit | null,
 ): Promise<{ taskWarning: string | null; planStaysLocal: boolean }> {
+  if (isPlainFolderIssue(issueId)) return { taskWarning, planStaysLocal: false };
   if (!planStaysOutOfGit(issueId)) {
     const committed = await commitCompletePlanningWorkspaceGit(gitRoot, issueId, taskWarning, undefined, specPath, access ?? undefined);
     return { ...committed, planStaysLocal: false };

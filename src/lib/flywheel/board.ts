@@ -132,6 +132,11 @@ export function formatClock(iso: string): string {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** PAN-8174: a start that Docker refuses a network, with the time of the next try. */
+function waitsForDockerText(workStart: { nextRetryAt?: string }): string {
+  return `waits for room in Docker${workStart.nextRetryAt ? `, retrying at ${formatClock(workStart.nextRetryAt)}` : ''}`;
+}
+
 /** `<1 min`, `<m> min`, or `<h> h <m> min` (D9). */
 export function formatWaitAge(ms: number): string {
   if (!Number.isFinite(ms) || ms < 60_000) return '<1 min';
@@ -475,7 +480,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       return {
         kind: 'start-failed',
         severity: 'needs-you',
-        text: `auto-start failed: ${facts.workStart?.error ?? 'no work agent came up'}${retry}`,
+        text: facts.workStart?.waitsFor
+          ? waitsForDockerText(facts.workStart)
+          : `auto-start failed: ${facts.workStart?.error ?? 'no work agent came up'}${retry}`,
         action: 'start-issue',
       };
     }
@@ -490,6 +497,10 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       return { kind: 'agent-stuck', severity: 'stuck', text: 'agent idle with unpushed commits' };
     default:
       break;
+  }
+  // PAN-8174: the first refusal by a full Docker pool raises no attention yet; the start only waits.
+  if (facts.workStart?.waitsFor && !agentLive) {
+    return { kind: 'start-failed', severity: 'waiting', text: waitsForDockerText(facts.workStart), action: 'start-issue' };
   }
   // 7. A failed verification nothing has superseded.
   const failed = failedVerification(facts.journal);

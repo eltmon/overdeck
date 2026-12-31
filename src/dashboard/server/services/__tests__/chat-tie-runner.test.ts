@@ -15,6 +15,7 @@ import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import type { MixedAnswerSource } from '../approval-gate.js';
 import { ChatFiles } from '../chat-files.js';
+import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
 import { ChatTies, ChatTieStore, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
@@ -62,6 +63,9 @@ let answer: TieAnswer | Error;
 let answerReads: number;
 /** `<provider> <thread>: <text>` */
 let posts: string[];
+/** The changes of the status lines, in order. `posts` has each line as it reads now. */
+let changes: string[];
+let status: ChatStatusLines;
 let failure: Record<ChatTieProvider, Error | null>;
 let resting: boolean;
 /** What the approval gate was offered, and whether it keeps it. */
@@ -124,6 +128,18 @@ const port = (provider: ChatTieProvider): ChatTiePort => ({
     if (failure[provider]) throw failure[provider];
     posts.push(`${provider} ${thread}: ${'markdown' in post ? post.markdown : post.text}`);
   },
+  statusPost: ({ thread }) => ({
+    async post(text) {
+      if (failure[provider]) throw failure[provider];
+      return String(posts.push(`${provider} ${thread}: ${text}`) - 1);
+    },
+    async change(ref, text) {
+      if (failure[provider]) throw failure[provider];
+      posts[Number(ref)] = `${provider} ${thread}: ${text}`;
+      changes.push(text);
+    },
+    mayRetry: (error) => error instanceof Later || error instanceof Offline,
+  }),
   async loadFile(_at, { ref }) {
     loaded.push(ref!);
     await slow.get(ref!);
@@ -149,7 +165,8 @@ function open(): void {
     newId: () => `id-${(next += 1)}`,
   });
   runner?.stop();
-  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -210,6 +227,7 @@ beforeEach(async () => {
   slow = new Map();
   gone = new Set();
   posts = [];
+  changes = [];
   failure = { slack: null, 'google-chat': null };
   resting = false;
   offered = [];
@@ -275,24 +293,68 @@ describe('the round trip', () => {
 });
 
 describe('rule 1: a message waits until its conversation is free', () => {
-  it.each<[string, Partial<Conversation>, TieLine]>([
-    ['a turn runs', { activity: working }, 'busy'],
-    ['a turn is quiet and has not ended', { activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } }, 'busy'],
-    ['its usage limit holds', { limit: 'now' }, 'busy'],
-    ['a source cannot be read', { pending: new Error('no pane') }, 'busy'],
-    ['the pane cannot be read', { menu: new Error('no pane') }, 'busy'],
-    ['a question waits', { pending: 1, activity: working }, 'needsOperator'],
-    ['a menu is open', { menu: true }, 'needsOperator'],
-  ])('when %s, and its thread hears it once', async (_when, state, said) => {
+  it.each<[string, Partial<Conversation>]>([
+    ['a turn runs', { activity: working }],
+    ['a turn is quiet and has not ended', { activity: { kind: 'read', isWorking: false, turnEnded: false, lastMessageId: 'x' } }],
+    ['its usage limit holds', { limit: 'now' }],
+    ['a source cannot be read', { pending: new Error('no pane') }],
+    ['the pane cannot be read', { menu: new Error('no pane') }],
+    ['a question waits', { pending: 1, activity: working }],
+    ['a menu is open', { menu: true }],
+  ])('when %s, and its thread hears nothing', async (_when, state) => {
     await tie();
     Object.assign(conversations['otter']!, state);
     await say('hello');
     await passes(3);
     expect(delivered).toEqual([]);
-    expect(posts).toEqual([line(said)]);
+    expect(posts).toEqual([]);
     Object.assign(conversations['otter']!, conversation('otter'));
     await passes(1);
     expect(delivered).toHaveLength(1);
+    expect(posts).toEqual([]);
+  });
+
+  it.each<[ChatTieProvider, string]>([
+    ['slack', 'slack t1: '],
+    ['google-chat', 'google-chat null: '],
+  ])('five messages while the conversation works give no line and five answers in order (%s)', async (provider, at) => {
+    await tie(provider);
+    conversations['otter']!.activity = working;
+    const questions = ['one?', 'two?', 'three?', 'four?', 'five?'];
+    for (const question of questions) await say(question, provider, provider === 'google-chat' ? { asked: question } : {});
+    await passes(3);
+    expect([delivered, posts]).toEqual([[], []]);
+    conversations['otter']!.activity = idle('m0');
+    await passes(1);
+    for (const question of questions) {
+      expect(delivered.at(-1)!.message).toContain(question);
+      conversations['otter']!.activity = working;
+      await passes(2);
+      finishTurn(`the answer to ${question}`);
+      await passes(2);
+    }
+    expect(delivered).toHaveLength(5);
+    expect(posts).toEqual(questions.map((question) => `${at}${provider === 'google-chat' ? `Olive asked: "${question}"\n\n` : ''}the answer to ${question}`));
+    expect(await states()).toEqual([]);
+  });
+
+  it('a message that heard the old waiting line before the update is delivered in its turn', async () => {
+    await tie();
+    conversations['otter']!.activity = working;
+    await say('first');
+    await say('second');
+    const file = JSON.parse(await readFile(path, 'utf8')) as { messages: Array<Record<string, unknown>> };
+    for (const message of file.messages) message['told'] = ['busy'];
+    await writeFile(path, JSON.stringify(file));
+    restart();
+    await passes(1);
+    expect(await states()).toEqual(['waiting', 'waiting']);
+    conversations['otter']!.activity = idle('m0');
+    await passes(1);
+    finishTurn('one');
+    await passes(2);
+    expect(delivered.map(({ message }) => /first|second/.exec(message)![0])).toEqual(['first', 'second']);
+    expect(posts).toEqual(['slack t1: one']);
   });
 
   it('delivers to a conversation that has no transcript yet', async () => {
@@ -303,12 +365,12 @@ describe('rule 1: a message waits until its conversation is free', () => {
     expect(delivered).toHaveLength(1);
   });
 
-  it('introduces the tie before any other line, also when the message has to wait, and once', async () => {
+  it('introduces the tie also when the message has to wait, and once', async () => {
     await tie('slack', 'otter', false);
     conversations['otter']!.activity = working;
     await say('hello');
     await passes(1);
-    expect(posts).toEqual([line('intro'), line('busy')]);
+    expect(posts).toEqual([line('intro')]);
     conversations['otter']!.activity = idle('m0');
     await say('and again', 'slack', { thread: 't2' });
     await passes(2);
@@ -347,9 +409,9 @@ describe('a message that waits for a day', () => {
     await say('hello');
     clock += TIE_GIVE_UP_MS - 2 * TIE_TICK_MS;
     await passes(1);
-    expect(posts).toEqual([line('busy')]);
+    expect(posts).toEqual([]);
     await passes(1);
-    expect(posts).toEqual([line('busy'), line('gaveUp')]);
+    expect(posts).toEqual([line('gaveUp')]);
     expect([delivered, await states()]).toEqual([[], []]);
   });
 });
@@ -365,13 +427,13 @@ describe('the order', () => {
     await say('third');
     await passes(1);
     expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first']);
-    expect(posts).toEqual([line('busy', 'google-chat'), line('busy')]);
+    expect(posts).toEqual([]);
     for (const word of ['one', 'two', 'three']) {
       finishTurn(word);
       await passes(2);
     }
     expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first', 'second', 'third']);
-    expect(posts.slice(2)).toEqual(['slack t1: one', 'google-chat t1: two', 'slack t1: three']);
+    expect(posts).toEqual(['slack t1: one', 'google-chat t1: two', 'slack t1: three']);
   });
 
   it('another conversation does not wait, and neither does one behind a provider that is switched off', async () => {
@@ -407,7 +469,7 @@ describe('rule 2: the delivery', () => {
     await passes(2);
     expect(delivered).toEqual([]);
     expect(await only()).toMatchObject({ state: 'waiting', attempts: 0 });
-    expect(posts).toEqual([line('needsOperator')]);
+    expect(posts).toEqual([]);
   });
 
   it.each([
@@ -495,7 +557,7 @@ describe('the files of a message (PAN-7891)', () => {
     await say('elsewhere', 'google-chat');
     await passes(2);
     expect(delivered.map(({ name }) => name)).toEqual(['badger']);
-    expect(posts).toEqual([line('busy')]);
+    expect(posts).toEqual([]);
     release();
     await loadsOver();
     await passes(1);
@@ -611,7 +673,7 @@ describe('rule 3: a delivery of unknown result is never made again', () => {
     door = { status: 200, body: {} };
     clock += TIE_CONFIRM_MS;
     await passes(1);
-    expect(posts).toEqual([line('busy'), line('unconfirmed')]);
+    expect(posts).toEqual([line('unconfirmed')]);
     expect(delivered.map(({ message }) => /hello|next/.exec(message)![0])).toEqual(['hello', 'next']);
   });
 });
@@ -639,7 +701,7 @@ describe('rule 4: the answer', () => {
     await say('and again');
     clock += TIE_CONFIRM_MS;
     await passes(2);
-    expect(posts).toEqual([line('busy'), line('lost')]);
+    expect(posts).toEqual([line('lost')]);
     expect(answerReads).toBe(2);
     await passes(1);
     expect(delivered).toHaveLength(2);
@@ -835,6 +897,136 @@ describe('rule 4: the answer', () => {
   });
 });
 
+describe('one status line for a question (PAN-8249)', () => {
+  const EVENT = { eventId: 'the-event' };
+  const QUESTION = { provider: 'slack', installationId: 'T1', ...EVENT } as const;
+  const ask = async (more: Partial<TieSaid> = {}): Promise<void> => {
+    await say('why is CI red?', 'slack', { ...EVENT, ...more });
+    await passes(1);
+  };
+  const asksOperator = (): void => void Object.assign(conversations['otter']!, { pending: 1, activity: working });
+  const operatorAnswers = (): void => void Object.assign(conversations['otter']!, { pending: 0, activity: working });
+
+  it('the line goes from the operator to still working in place', async () => {
+    await tie();
+    await ask({ requester: 'bob', name: 'Bob', passed: passedByApproval('m-1') });
+    asksOperator();
+    await passes(3);
+    expect(posts).toEqual([line('needsOperator')]);
+    operatorAnswers();
+    await passes(3);
+    expect(posts).toEqual([line('stillWorking')]);
+    expect(changes).toEqual([tieText('stillWorking', 'channel')]);
+    asksOperator();
+    await passes(2);
+    expect(posts).toEqual([line('needsOperator')]);
+    operatorAnswers();
+    await passes(1);
+    finishTurn('A test is red.');
+    await passes(2);
+    expect(posts).toEqual([line('stillWorking'), 'slack t1: A test is red.']);
+  });
+
+  it('stays at the operator when the answer comes right after it', async () => {
+    await tie();
+    await ask();
+    asksOperator();
+    await passes(1);
+    operatorAnswers();
+    finishTurn('A test is red.');
+    await passes(2);
+    expect(posts).toEqual([line('needsOperator'), 'slack t1: A test is red.']);
+    expect(changes).toEqual([]);
+  });
+
+  const ends = (kind: TieAnswer): void => {
+    conversations['otter']!.activity = idle('the-end');
+    answer = kind;
+  };
+  it.each<[TieLine, () => void, (() => void)?]>([
+    ['gone', () => { successor['otter'] = 'gone'; }],
+    ['stopped', () => { conversations['otter']!.stopped = true; }],
+    ['lost', () => { door = { status: 400, body: {} }; }],
+    ['unconfirmed', () => { door = { status: 500, body: {} }; }, () => { clock += TIE_CONFIRM_MS; }],
+    ['interrupted', () => undefined, () => Object.assign(conversations['otter']!, { alive: false, activity: working })],
+    ['noAnswer', () => undefined, () => ends({ kind: 'none' })],
+    ['mixed', () => undefined, () => ends({ kind: 'mixed' })],
+    ['mixedHeld', () => undefined, () => ends({ kind: 'mixed', text: 'A test is red.' })],
+    ['gaveUp', () => { conversations['otter']!.activity = idle('m0'); }, () => { conversations['otter']!.activity = working; clock += TIE_GIVE_UP_MS; }],
+  ])('"%s" is a post of its own below the line', async (closing, before, after) => {
+    await tie();
+    await status.show(QUESTION, 'approved', 'approved', port('slack').statusPost({ installationId: 'T1', place: 'C1', thread: 't1', messageId: 'none', ...EVENT }));
+    before();
+    await ask();
+    after?.();
+    await passes(2);
+    expect(posts).toEqual(['slack t1: approved', line(closing)]);
+    expect(changes).toEqual([]);
+    expect(await states()).toEqual([]);
+  });
+
+  it('the introduction, the files and the end of the connection are posts of their own too', async () => {
+    const id = await tie('slack', 'otter', false);
+    await ask({ files: 1 });
+    asksOperator();
+    await passes(1);
+    await runner.disconnected((await ties.end(id))!);
+    expect(posts).toEqual([line('intro'), line('files'), line('needsOperator'), line('disconnected')]);
+    expect(changes).toEqual([]);
+  });
+
+  it('a refused status is reported once', async () => {
+    await tie();
+    await ask();
+    asksOperator();
+    failure.slack = new Error('channel_not_found');
+    await passes(4);
+    expect(refused).toEqual(['slack otter']);
+    failure.slack = null;
+    operatorAnswers();
+    clock += TIE_STILL_WORKING_MS;
+    await passes(3);
+    expect([posts, refused]).toEqual([[], ['slack otter']]);
+    finishTurn('A test is red.');
+    await passes(2);
+    expect(posts).toEqual(['slack t1: A test is red.']);
+  });
+
+  it('a change that fails for now 20 times is reported once, and one after an outage is made', async () => {
+    await tie();
+    await ask();
+    asksOperator();
+    await passes(1);
+    operatorAnswers();
+    failure.slack = new Offline();
+    await passes(TIE_MAX_ATTEMPTS + 5);
+    expect(refused).toEqual([]);
+    failure.slack = null;
+    await passes(1);
+    expect(posts).toEqual([line('stillWorking')]);
+    asksOperator();
+    failure.slack = new Later();
+    await passes(TIE_MAX_ATTEMPTS + 5);
+    expect(refused).toEqual(['slack otter']);
+    failure.slack = null;
+    await passes(2);
+    expect(posts).toEqual([line('stillWorking')]);
+  });
+
+  it.each(['stillWorking', 'needsOperator'] as const)('a stored message that heard "%s" before the update hears nothing more', async (heard) => {
+    await tie();
+    await ask();
+    await ties.change(await only(), { told: [heard] });
+    restart();
+    asksOperator();
+    await passes(2);
+    operatorAnswers();
+    clock += TIE_STILL_WORKING_MS;
+    await passes(2);
+    expect(posts).toEqual([]);
+  });
+});
+
 describe('the end of a message that opened its thread (PAN-7990)', () => {
   const ASKED = 'Olive asked: "why is CI red?"\n\n';
   const ask = (more: Partial<TieSaid> = {}): Promise<void> => say('why is CI red?', 'google-chat', { asked: 'why is CI red?', ...more });
@@ -861,7 +1053,7 @@ describe('the end of a message that opened its thread (PAN-7990)', () => {
     await passes(1);
     clock += TIE_GIVE_UP_MS;
     await passes(1);
-    const before = (['intro', 'busy', 'stillWorking'] as const).map((what) => line(what, 'google-chat'));
+    const before = (['intro', 'stillWorking'] as const).map((what) => line(what, 'google-chat'));
     expect(posts).toEqual([...before, `google-chat null: ${ASKED}${tieText('gaveUp', 'space')}`]);
     expect(await states()).toEqual([]);
   });

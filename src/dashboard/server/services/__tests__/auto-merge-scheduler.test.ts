@@ -697,6 +697,16 @@ describe('latestAutoMergeAllowsSchedule (#3983)', () => {
 });
 
 describe('listScheduleCandidates (#3983)', () => {
+  it('takes a PR whose only cancelled check belongs to an optional workflow (PAN-8242)', async () => {
+    const link = (run: number) => `https://github.com/eltmon/overdeck/actions/runs/${run}/job/9`;
+    const rows = [listed({ statusCheckRollup: [
+      { name: 'test', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: link(1) },
+      { name: 'installer', status: 'COMPLETED', conclusion: 'CANCELLED', detailsUrl: link(2) },
+    ] })];
+    await expect(listScheduleCandidates('/repos/overdeck', { listPullRequests: async () => rows }))
+      .resolves.toMatchObject({ candidates: [{ issueId: 'PAN-42' }], dropped: [] });
+  });
+
   it('lists open green feature PRs without reading the forge review decision', async () => {
     const rows: ListedPr[] = [
       listed(),

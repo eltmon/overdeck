@@ -161,8 +161,8 @@ export function AddProjectFolderStep({
           {header(true)}
           <p className="mt-8 font-mono text-sm text-foreground">{tildePath(intent.path ?? path, intent.homeDir)}</p>
           <p className="mt-2 text-sm text-foreground">
-            This folder isn&apos;t a Git repository. Agents and terminals work here; branches, isolated
-            copies and pull requests won&apos;t.
+            This folder isn&apos;t a Git repository. Planning and conversations work here. Building needs a
+            Git repository.
           </p>
           {intent.findings.length > 0 && (
             <div role="alert" className="mt-2 space-y-1">

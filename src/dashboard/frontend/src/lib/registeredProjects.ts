@@ -21,6 +21,8 @@ export interface RegisteredProject {
   jiraSite?: string | null;
   /** The project never leaves this computer (`push_policy: never`, PAN-8021). Present only when true. */
   staysLocal?: boolean;
+  /** The project is a folder without Git, so nothing can be built in it (PAN-8091). Present only when true. */
+  plainFolder?: boolean;
 }
 
 export async function fetchRegisteredProjects(): Promise<RegisteredProject[]> {

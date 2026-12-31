@@ -72,6 +72,7 @@ function world(overrides: Partial<StackIdleStopDeps> = {}) {
       running = running.map((c) => (c.id === id ? { ...c, state: 'exited' } : c));
       return { ok: true };
     }),
+    releaseNetworks: vi.fn(async (_project: string): Promise<string[]> => []),
     emitActivity: vi.fn(),
     withLock: vi.fn(async <T>(_lockPath: string, fn: () => Promise<T>): Promise<T> => fn()),
     now: vi.fn(() => Date.now()),
@@ -136,6 +137,43 @@ describe('idle-stop service timeline', () => {
     expect(details).toContain('1.3 GiB');
     expect(details).toContain(`pan workspace up ${ISSUE}`);
     expect(details).toContain("open the app's URL");
+  });
+
+  it('gives the network back after the last stop, inside the lock, and says so (PAN-8174)', async () => {
+    let inLock = false;
+    const { deps } = world({
+      withLock: vi.fn(async <T>(_lockPath: string, fn: () => Promise<T>): Promise<T> => {
+        inLock = true;
+        try { return await fn(); } finally { inLock = false; }
+      }),
+    });
+    deps.releaseNetworks.mockImplementation(async () => {
+      expect(inLock).toBe(true);
+      return [`${PROJECT}_devnet`];
+    });
+    startStackIdleStopService(deps);
+    await polls(21);
+
+    expect(deps.releaseNetworks).toHaveBeenCalledExactlyOnceWith(PROJECT);
+    expect(deps.stopContainer.mock.invocationCallOrder.at(-1)).toBeLessThan(deps.releaseNetworks.mock.invocationCallOrder[0]!);
+    expect(deps.emitActivity.mock.calls[0]![0].details).toContain('Its Docker network was given back.');
+  });
+
+  it('gives no network back after a failed stop (PAN-8174)', async () => {
+    const { deps } = world({ stopContainer: vi.fn(async () => ({ ok: false as const, error: 'timeout' })) });
+    startStackIdleStopService(deps);
+    await polls(21);
+    expect(deps.stopContainer).toHaveBeenCalled();
+    expect(deps.releaseNetworks).not.toHaveBeenCalled();
+  });
+
+  it('keeps the result of the stop when the network cannot be given back (PAN-8174)', async () => {
+    const { deps } = world({ releaseNetworks: vi.fn(async () => { throw new Error('network remains'); }) });
+    startStackIdleStopService(deps);
+    await polls(21);
+    expect(deps.emitActivity).toHaveBeenCalledOnce();
+    expect(deps.emitActivity.mock.calls[0]![0].details).not.toContain('given back');
+    expect(vi.mocked(console.warn).mock.calls.flat().join(' ')).toContain('network remains');
   });
 
   it('restarts the grace when a browser connects, and stops 20 minutes after it closes', async () => {

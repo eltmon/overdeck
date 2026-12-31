@@ -14,6 +14,7 @@ import {
 import { assertTicketStartable, requireIssueProjectRoot } from '../../../../lib/issue-home.js';
 import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { plainFolderBuildRefusal } from '../../../../lib/projects/plain-folder.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
 import { requireComposeProjectNameForWorkspace } from '../../../../lib/workspace/stack-health.js';
 import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
@@ -36,6 +37,8 @@ import {
 export function projectForStart(issueId: string): { projectPath: string; projectConfig: ProjectConfig | null } | { error: string } {
   try {
     assertTicketStartable(issueId); // PAN-8020
+    const plainFolder = plainFolderBuildRefusal(issueId); // PAN-8091
+    if (plainFolder) return { error: plainFolder };
     return { projectPath: requireIssueProjectRoot(issueId), projectConfig: issueProjectConfig(issueId) };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };

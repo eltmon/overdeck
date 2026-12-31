@@ -3,7 +3,7 @@
  * on `--plan inline`, and otherwise posts start-planning as before.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,21 @@ const mocks = vi.hoisted(() => {
   };
 });
 
+// `pan workspace create` runs in this process, against the real folder.
+vi.mock('child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  const { promisify } = await import('node:util');
+  const run = promisify(actual.exec);
+  const exec = Object.assign((...args: Parameters<typeof actual.exec>) => actual.exec(...args), {
+    [promisify.custom]: async (command: string, options: object) => {
+      if (!command.startsWith('pan workspace create')) return run(command, options);
+      const { createCommand } = await import('../workspace-create.js');
+      await createCommand(command.split(' ')[3]!, { local: true, skills: false });
+      return { stdout: '', stderr: '' };
+    },
+  });
+  return { ...actual, exec };
+});
 vi.mock('ora', () => ({ default: () => mocks.spinner }));
 vi.mock('../../../lib/work-agent-lifecycle.js', () => ({
   getWorkAgentLifecycleState: async (agentId: string) => ({ agentId, isRunning: false, isRunningButStuck: false }),
@@ -145,5 +160,23 @@ describe('pan start on the small path (PAN-7326)', () => {
     await start({ plan });
     expect(mocks.synthesize).toHaveBeenCalledWith(workspace, expect.objectContaining({ title: 'Fix it' }), { inline });
     expect(startPlanning()).toHaveLength(0);
+  });
+
+  it('makes the worktree around the plan files of a folder that had no Git (PAN-8091)', async () => {
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+    git('init', '-q', '-b', 'main');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init');
+    const workspace = join(root, 'workspaces', 'feature-pan-77');
+    for (const dir of ['.pan/specs', '.pan/drafts', '.overdeck']) mkdirSync(join(workspace, dir), { recursive: true });
+    writeFileSync(join(workspace, '.pan', 'specs', 'plan.json'), '{"plan":1}');
+    writeFileSync(join(workspace, '.pan', 'drafts', 'pan-77.md'), 'The brief');
+
+    await start({ plan: 'skip' });
+
+    expect(execFileSync('git', ['branch', '--show-current'], { cwd: workspace, encoding: 'utf8' }).trim()).toBe('feature/pan-77');
+    expect(git('worktree', 'list')).toContain(workspace);
+    expect(readFileSync(join(workspace, '.pan', 'specs', 'plan.json'), 'utf8')).toBe('{"plan":1}');
+    expect(readFileSync(join(workspace, '.pan', 'drafts', 'pan-77.md'), 'utf8')).toBe('The brief');
+    expect(existsSync(join(workspace, '.overdeck'))).toBe(true);
   });
 });

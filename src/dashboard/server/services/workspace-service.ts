@@ -20,6 +20,7 @@ import {
   invalidateWorkspaceDiskCostMemo,
   SEED_STACK_DISK_COST_BYTES,
 } from '../../../lib/workspace/disk-cost.js';
+import { prepareStackNetworks } from '../../../lib/workspace/stack-subnets.js';
 import { WorkspaceNotFound, WorkspaceCreateError } from './typed-errors.js';
 
 // ─── Domain types ─────────────────────────────────────────────────────────────
@@ -344,6 +345,7 @@ export const WorkspaceServiceLive = Layer.effect(
                 throw new WorkspaceCreateError({ id: issueId, message: admission.error });
               }
               try {
+                await prepareStackNetworks({ composeFile: finalComposePath });
                 await execAsync(
                   `docker compose -f "${finalComposePath}" up -d --build`,
                   { cwd: dirname(finalComposePath), timeout: 300000 },

@@ -47,6 +47,7 @@ import { homedir } from 'os';
 import { promisify } from 'util';
 
 import { parseRepoUrl } from './repo-url.js';
+import { proposeIssuesRepo } from './issues-repo-setup.js';
 import { findNestedRepositories, type NestedRepository } from './create-scan.js';
 import {
   redactTransportUrl,
@@ -70,7 +71,7 @@ const execFileAsync = promisify(execFile);
 
 export type ProjectCreateMode = 'clone' | 'existing' | 'new';
 
-export type ProjectIntentField = 'url' | 'path' | 'parentDir' | 'name' | 'issuePrefix' | 'jiraSite';
+export type ProjectIntentField = 'url' | 'path' | 'parentDir' | 'name' | 'issuePrefix' | 'jiraSite' | 'issuesRepo';
 
 export type ProjectIntentCode =
   | 'url-invalid'
@@ -91,7 +92,11 @@ export type ProjectIntentCode =
   /** A `repos` entry is not a repository directly inside a non-git folder. */
   | 'repos-invalid'
   /** The Jira site is not an http(s) URL (PAN-5152). */
-  | 'jira-site-invalid';
+  | 'jira-site-invalid'
+  /** This project cannot have that tickets repository (PAN-8091). */
+  | 'issues-repo-invalid'
+  /** GitHub does not show the tickets or the code repository, or did not answer. */
+  | 'issues-repo-unreachable';
 
 export interface ProjectIntentFinding {
   field: ProjectIntentField;
@@ -105,7 +110,9 @@ export type ProjectNoticeCode =
   /** Another Jira project has the prefix; both will use it (PAN-7807). */
   | 'shares-issue-prefix'
   /** The repository has no remote, so it can stay on this computer (PAN-8021). */
-  | 'suggests-stays-local';
+  | 'suggests-stays-local'
+  /** Everyone can read the tickets repository (PAN-8091). */
+  | 'issues-repo-public';
 
 /** A non-blocking resolve result: the create proceeds, but the operator should know. */
 export interface ProjectIntentNotice {
@@ -133,6 +140,8 @@ export interface ProjectCreateInput {
   tracker?: 'jira';
   /** Jira site URL for a `tracker: 'jira'` project, e.g. https://acme.atlassian.net. */
   jiraSite?: string;
+  /** `owner/repo` of the tickets when it is not the repository of the code (PAN-8091). Ignored with Jira. */
+  issuesRepo?: string;
   /** Register the project with `push_policy: never` (PAN-8021). */
   staysLocal?: boolean;
 }
@@ -184,6 +193,8 @@ export interface ResolvedProjectIntent {
   tracker: 'jira' | null;
   /** The validated Jira site URL, when one was given. */
   jiraSite: string | null;
+  /** The checked tickets repository, or null when the tickets are with the code (PAN-8091). */
+  issuesRepo: string | null;
   /** The Jira project that already has the prefix, which this one will share (PAN-7807). */
   sharesPrefixWith: string | null;
   /** The repository has no remote at all, so `push_policy: never` fits it (PAN-8021). */
@@ -610,6 +621,7 @@ export async function resolveProjectCreateIntent(
     workspaceRepos: [],
     tracker: input.tracker === 'jira' ? 'jira' : null,
     jiraSite: null,
+    issuesRepo: null,
     sharesPrefixWith: null,
     suggestsStaysLocal: false,
     staysLocal: input.staysLocal === true,
@@ -928,6 +940,26 @@ export async function resolveProjectCreateIntent(
         detail: site,
       });
     }
+  }
+
+  // 5c. Tickets repository (PAN-8091). Last, because it asks GitHub only for a form with nothing to correct.
+  if (input.issuesRepo?.trim() && intent.key && intent.tracker !== 'jira') {
+    const registry = Object.fromEntries((await listProjectsAsync()).map(({ key: other, config }) => [other, config]));
+    const proposed: ProjectConfig = {
+      name: intent.name,
+      path: intent.path ?? '',
+      ...(intent.proposedIssuePrefix ? { issue_prefix: intent.proposedIssuePrefix } : {}),
+      ...(intent.provider && intent.repoSlug ? { tracker: intent.provider, [`${intent.provider}_repo`]: intent.repoSlug } : {}),
+      ...(intent.staysLocal ? { push_policy: 'never' } : {}),
+      ...(input.repos?.length ? { workspace: { type: 'polyrepo' } } : {}),
+    };
+    const { value, finding, warning } = await proposeIssuesRepo(registry, intent.key, proposed, input.issuesRepo, {
+      mayAskGitHub: findings.length === 0,
+      fresh: input.refreshRemote === true,
+    });
+    intent.issuesRepo = value;
+    if (finding) findings.push({ field: 'issuesRepo', ...finding });
+    if (warning) notices.push({ code: 'issues-repo-public', message: warning });
   }
 
   // 6. willCreateMainWorkspace
