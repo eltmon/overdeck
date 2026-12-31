@@ -212,8 +212,8 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
   // PAN-8191: the operator reads each start and every brief, and approves it in person.
   ['dashboard/server/services/managed-bots/work-supervise.ts|return launchIssueCommand(args, { issueId, cwd: project.projectPath });', 'gated'],
-  ['dashboard/server/services/managed-bots/work-supervise.ts|const [{ startWorkerFromBody }, { startWorker }] = await Promise.all([import(\'../../routes/workers.js\'), import(\'../../../../lib/agents/worker/start.js\')]);', 'gated'],
-  ['dashboard/server/services/managed-bots/work-supervise.ts|return startWorkerFromBody(body, (options) => startWorker({ ...options, ...trusted }), actorId);', 'gated'],
+  ['dashboard/server/services/managed-bots/work-launch.ts|start?: typeof startWorker;', 'gated'],
+  ['dashboard/server/services/managed-bots/work-launch.ts|const start = (options: StartWorkerOptions) => (deps.start ?? startWorker)({', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
   ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
