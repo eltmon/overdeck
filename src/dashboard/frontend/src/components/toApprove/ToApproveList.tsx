@@ -86,7 +86,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
   };
   /** The entry goes on waiting, so what the owner typed stays. */
   const adjust = async ({ id }: ToApproveEntry, run: () => Promise<Decision>): Promise<boolean> => {
-    setNotes(({ [id]: _old, ...rest }) => rest);
+    setNotes((now) => Object.fromEntries(Object.entries(now).filter(([other]) => other !== id)));
     const result = await run();
     if (!result.ok) setNotes((now) => ({ ...now, [id]: result.problem }));
     await queryClient.invalidateQueries({ queryKey: TO_APPROVE_QUERY_KEY });
