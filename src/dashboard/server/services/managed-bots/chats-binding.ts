@@ -19,7 +19,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
-  getHarnessBehavior,
+  canRunManagedBot,
   isManagedBotId,
   MANAGED_BOT_CHAT_FILES_MAX_BYTES,
   MANAGED_BOT_CHAT_MAX_FILES,
@@ -34,7 +34,6 @@ import {
   type ManagedBotPrincipal,
   type ManagedBotProfile,
   type ManagedBotRight,
-  type RuntimeName,
 } from '@overdeck/contracts';
 
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
@@ -124,12 +123,6 @@ const NOT_ADOPTABLE = chatAnswer(409, 'not-adoptable', 'The bot cannot go on wit
 const newId = (prefix: string): string => `${prefix}${randomBytes(16).toString('hex')}`;
 const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export const isSamePrincipal = (a: Pick<ManagedBotPrincipal, 'kind' | 'id'>, b: Pick<ManagedBotPrincipal, 'kind' | 'id'>): boolean => a.kind === b.kind && a.id === b.id;
-
-/** Whether Overdeck can put a session of this agent behind the boundary of a bot. */
-export function canRunManagedBot(harness: RuntimeName): boolean {
-  const { launchCommandKind, capabilities } = getHarnessBehavior(harness);
-  return launchCommandKind === 'claude-code' && capabilities.agentIsolation === 'os-sandbox';
-}
 
 /** Files a job for the owner of the chat and puts it behind the chat. `session` names what works on it. */
 export function bindManagedBotChatJob(

@@ -5,8 +5,15 @@
  * A chat keeps its own history. The Overdeck conversation behind it can be replaced (another agent, a
  * lost session) without a change to what the people in the chat read. See docs/managed-bots/chats.md.
  */
+import { getHarnessBehavior } from "./harness-behavior"
 import type { ManagedBotPrincipal } from "./managed-bot-authority"
 import type { ManagedBotRuntime } from "./managed-bots"
+
+/** Whether Overdeck can put a session of this harness behind the boundary of a bot. No other one answers in a chat. */
+export function canRunManagedBot(harness: ManagedBotRuntime["harness"]): boolean {
+  const { launchCommandKind, capabilities } = getHarnessBehavior(harness)
+  return launchCommandKind === "claude-code" && capabilities.agentIsolation === "os-sandbox"
+}
 
 export type ManagedBotChatKind = "home" | "side"
 

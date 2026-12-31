@@ -22,7 +22,7 @@
 import { access } from 'node:fs/promises';
 
 import type { ManagedBotProfile, ManagedBotRuntime, RuntimeName } from '@overdeck/contracts';
-import { getHarnessBehavior, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
+import { canRunManagedBot, getHarnessBehavior, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
 import { conversationHarnessAlive } from '../../../../lib/overdeck/conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from '../../../../lib/overdeck/conversation-clear-chain.js';
@@ -68,7 +68,7 @@ import { readConversationActivity } from '../linear-conversation-activity.js';
 import { managedBotRefusals as refusals, type ManagedBotAdmission, objectWith } from './authority-admission.js';
 import type { ManagedBotEffects } from './authority-effects.js';
 import { awayManagedBotChats, defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
-import { canRunManagedBot, chatAnswer, defaultManagedBotSessionDeps, isSamePrincipal, managedBotChatFor, managedBotChatMessageView, managedBotChatView, type ManagedBotSessionDeps, mayManagedBotChatAuthorAsk, startManagedBotChatSession, STOP_FAILED, stopManagedBotSession, UNKNOWN_CHAT } from './chats-binding.js';
+import { chatAnswer, defaultManagedBotSessionDeps, isSamePrincipal, managedBotChatFor, managedBotChatMessageView, managedBotChatView, type ManagedBotSessionDeps, mayManagedBotChatAuthorAsk, startManagedBotChatSession, STOP_FAILED, stopManagedBotSession, UNKNOWN_CHAT } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotResumeDeps extends ManagedBotSessionDeps {

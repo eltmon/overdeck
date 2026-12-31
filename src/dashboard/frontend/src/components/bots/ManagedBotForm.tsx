@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  canRunManagedBot,
   EFFORT_LEVELS,
   type EffortLevel,
   MANAGED_BOT_AVATARS,
@@ -290,7 +291,7 @@ export function ManagedBotForm({ bot, start, onClose, onSaved, onReload }: Manag
               ? <p className={formStyles.hint}>Set by the model.</p>
               : <HarnessSelect labelId={`${id}-harness`} value={harness as Harness} modelId={model} harnessPolicy={harnessPolicy} onChange={(next) => { if (next !== harness || planned === null) update({ harness: next }); }} />}
             {errorLine('harness')}
-            <p id={`${id}-harness-hint`} className={formStyles.hint}>For now only Claude Code can answer in chats.{harness === undefined || harness === 'claude-code' ? '' : ' This bot can be saved, but it does not answer yet.'}</p>
+            <p id={`${id}-harness-hint`} className={formStyles.hint}>For now only Claude Code can answer in chats.{harness === undefined || canRunManagedBot(harness) ? '' : ' This bot can be saved, but it does not answer yet.'}</p>
           </fieldset>
           <div className={formStyles.field}>
             <label className={formStyles.label} htmlFor={`${id}-effort`}>Effort</label>
