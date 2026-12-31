@@ -7,10 +7,12 @@
  * conversation. Import only types from `./CommandPalette`: a value import would
  * make that chunk eager.
  */
-import { Suspense, useEffect, useState, type ReactNode, type Ref } from 'react';
+import { Suspense, useState, type ReactNode, type Ref } from 'react';
 import { Command } from 'cmdk';
-import { Loader2, Zap } from 'lucide-react';
+import { Loader2, Search, X } from 'lucide-react';
 
+import { Modal } from './shared/Modal';
+import styles from './CommandPalette.module.css';
 import { CommandPalette } from '../App/LazyHosts';
 import { adoptEarlySearchText } from '../lib/earlySearch';
 import type { CommandPaletteProps } from './CommandPalette';
@@ -21,67 +23,41 @@ interface CommandPaletteFrameProps {
   searching: boolean;
   onClose: () => void;
   inputRef?: Ref<HTMLInputElement>;
-  children: ReactNode;
+  children: (selectRow: (id: string) => void) => ReactNode;
 }
 
 export function CommandPaletteFrame({ query, onQueryChange, searching, onClose, inputRef, children }: CommandPaletteFrameProps) {
-  // Keyboard: Escape to close
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
+  const [selected, selectRow] = useState('');
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] px-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-      onClick={onClose}
-    >
-      {/* Backdrop */}
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
-
-      {/* Palette */}
-      <div
-        className="relative w-full max-w-xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Command shouldFilter={false} className="[&_[cmdk-input-wrapper]]:border-b [&_[cmdk-input-wrapper]]:border-border">
-          {/* Search input */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-            <Zap className="w-4 h-4 text-primary shrink-0" />
+    <Modal title="Search" ariaLabel="Search" headless size="wide" onClose={onClose}>
+      <Command label="Search Overdeck" value={selected} onValueChange={selectRow} shouldFilter={false} className={styles.palette}>
+        <div className={styles.header} onKeyDown={event => {
+          if (event.target instanceof HTMLButtonElement && event.key === 'Enter') event.stopPropagation();
+        }}>
+          <div className={styles.field}>
+            <Search size={16} />
             <Command.Input
               ref={inputRef}
               value={query}
               onValueChange={onQueryChange}
-              placeholder="Search commands, issues, conversations, memory…"
-              className="flex-1 bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none"
+              placeholder="Search Overdeck"
               autoFocus
             />
-            {searching && (
-              <span className="text-[10px] text-muted-foreground flex items-center gap-1 shrink-0">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                searching…
-              </span>
-            )}
-            <kbd className="text-[10px] text-muted-foreground bg-card px-1.5 py-0.5 rounded border border-border">ESC</kbd>
+            {searching && <Loader2 size={14} aria-label="Searching" className="animate-spin" />}
+            {query && <button type="button" onClick={event => {
+              event.currentTarget.parentElement?.querySelector('input')?.focus();
+              onQueryChange('');
+            }}>Clear</button>}
           </div>
-
-          {children}
-        </Command>
-      </div>
-    </div>
+          <button type="button" aria-label="Close search" onClick={onClose}><X size={16} /></button>
+        </div>
+        {children(selectRow)}
+      </Command>
+    </Modal>
   );
 }
 
-type CommandPaletteHostProps = Omit<CommandPaletteProps, 'isOpen' | 'query' | 'onQueryChange' | 'onSearchingChange'>;
+type CommandPaletteHostProps = Omit<CommandPaletteProps, 'isOpen' | 'query' | 'onQueryChange' | 'onSearchingChange' | 'selectRow'>;
 
 export function CommandPaletteHost(props: CommandPaletteHostProps) {
   const [query, setQuery] = useState('');
@@ -97,9 +73,9 @@ export function CommandPaletteHost(props: CommandPaletteHostProps) {
   };
   return (
     <CommandPaletteFrame query={query} onQueryChange={setQuery} searching={searching} onClose={props.onClose} inputRef={adoptEarlyText}>
-      <Suspense fallback={<p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading search…</p>}>
-        <CommandPalette {...props} isOpen query={query} onQueryChange={setQuery} onSearchingChange={setSearching} />
-      </Suspense>
+      {selectRow => <Suspense fallback={<p role="status" className="py-6 text-center text-sm text-muted-foreground">Loading search…</p>}>
+        <CommandPalette {...props} selectRow={selectRow} isOpen query={query} onQueryChange={setQuery} onSearchingChange={setSearching} />
+      </Suspense>}
     </CommandPaletteFrame>
   );
 }

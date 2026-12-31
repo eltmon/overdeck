@@ -184,6 +184,20 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
 ];
 
 /**
+ * Whether this harness is signed in for a model of `provider`; null when Overdeck cannot tell.
+ * Unlike the report above it names the conversation's own provider, not the default model's.
+ */
+export async function readCodingAgentSignIn(
+  harness: RuntimeName,
+  provider: string | null,
+  deps: Partial<CodingAgentDeps> = {},
+): Promise<SignInResult | null> {
+  const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
+  const setup = CODING_AGENT_SETUP.find((entry) => entry.harness === harness);
+  return await setup?.signIn?.({ deps: resolved, config: resolved.loadConfig(), force: false, isDefault: true, defaultProvider: provider }) ?? null;
+}
+
+/**
  * The default model and the harness it resolves to by provider precedence
  * (Settings → Providers, else the built-in default). Pure; never throws
  * (D3: resolveHarness() throws on policy denials and missing binaries).

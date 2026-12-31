@@ -22,7 +22,7 @@ import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { extractSemver } from "../herdr-setup/binary.js";
+import { extractSemver } from "../semver-text.js";
 import { getOverdeckHome } from "../paths.js";
 
 const execFileAsync = promisify(execFile);

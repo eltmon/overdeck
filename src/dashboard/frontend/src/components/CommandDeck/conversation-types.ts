@@ -3,7 +3,7 @@
  * list, its rows and their mutations. ConversationList re-exports it for its
  * existing importers.
  */
-import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
+import type { ConversationChangeTotals, ConversationStartWait, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import type { ContextUsage } from '../chat/chat-types';
 
 /** PAN-4650 D-4650-3: the fields a linked row (owned by another machine) carries. */
@@ -66,6 +66,8 @@ export interface Conversation extends LinkedRowFields {
   forkError?: string | null;
   /** Error message when background spawn failed (quota, auth, etc.). Null = spawned OK. */
   spawnError?: string | null;
+  /** PAN-8169: what a conversation that has not started yet waits for. Null or absent: it does not wait. */
+  startWait?: ConversationStartWait | null;
   /** True when a Overdeck-native compaction is actively running for this conversation. */
   compacting?: boolean;
   /** Delivery method: auto (try channels, fallback tmux), channels (strict), tmux (always tmux). */

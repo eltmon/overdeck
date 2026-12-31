@@ -9,7 +9,7 @@ import { realpath } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { PARENT_MODEL_REF, WORKHORSE_SLOTS, type NormalizedConfig, type Role } from '../config-yaml/schema.js';
 import { DEFAULT_MODEL_REFS, derefWorkhorse } from '../config-yaml/roles.js';
-import { compareSemver } from '../herdr-setup/binary.js';
+import { compareSemver } from '../semver-text.js';
 import { isHarnessAutoUpdateEnabled, launchUpdateNote, runLaunchUpdate } from '../fleet/harness-auto-update.js';
 import { findInstallMeeting } from '../fleet/harness-installs.js';
 import { MODEL_CAPABILITIES, resolveModelId } from '../model-capabilities.js';

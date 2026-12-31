@@ -47,8 +47,8 @@ The same run also showed:
 - **Git Bash.** `findGitBash` (`src/lib/windows/git-bash.ts`) looks at
   `CLAUDE_CODE_GIT_BASH_PATH`, then at each `git.exe` on `PATH`, then in the two
   install folders. It accepts a folder by the same rule as Herdr, so it never
-  returns the `bash.exe` of WSL. Without Git for Windows no Herdr server starts,
-  and the report says why.
+  returns the `bash.exe` of WSL. On a computer without Git, the app brings its
+  own ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)), and Herdr waits for it.
 - **The config file.** Overdeck's server reads
   `<OVERDECK_HOME>\herdr\config.toml`, which Overdeck writes whole
   (`ensureOwnHerdrConfig`). The user's own Herdr file stays as it is, because it
@@ -70,29 +70,46 @@ The same run also showed:
 
 ## A conversation in the packed app
 
-The job `packed-app` in the same workflow builds the Windows app and starts
-`Overdeck.exe` in the home of a new user, with Git, Node and Herdr on the
-computer and the stand-in in `%USERPROFILE%\.local\bin`. It then uses only the
-routes of the dashboard, in this order:
+The job `installer` in the same workflow builds the setup exe. The job
+`packed-app` runs it for a user who has never used Overdeck, on a computer
+without Git, Node.js and Herdr. It does so twice: as the user of the runner, who
+is an administrator, and as `Jörg Test`, a standard user with a space and an
+umlaut in the name of the home folder. Microsoft Defender is on. If a runner
+refuses to turn it on, the job prints the warning "Without Defender".
 
-1. The app starts, its health route answers, and Herdr runs.
-2. A new conversation in a project folder answers its first and its second
-   message.
-3. Stop ends the agent. Resume continues the same transcript, and a third
+`installed-app.ps1` builds the environment of a new sign-in, installs with
+`/S /currentuser` and puts the stand-in in `%USERPROFILE%\.local\bin`.
+`first-conversation.mjs` then starts the installed app and uses only the routes
+of the dashboard, in this order:
+
+1. The app starts outside a git checkout, and its health route answers.
+2. The app downloads Node.js, Git and Herdr by itself, and names them with the
+   size of the download: 107 MB for Node.js and Git together, 10 MB for Herdr.
+   Herdr runs. No tool opened a window.
+3. The tools are complete, and `herdr.exe` does not carry the mark of a file
+   from the internet.
+4. The Claude Code hooks are registered with a Node.js that exists.
+5. The Git that the app got makes the project a repository.
+6. A new conversation in a project folder answers its first and its second
+   message. Its pane runs the Git Bash that the app got.
+7. Stop ends the agent. Resume continues the same transcript, and a third
    message is answered.
-4. The app ends. Herdr and the agent live on. The script asks the window to
+8. CLIProxy is not on the disk, because no model needed it. The registry has no
+   key of Git for Windows, and `PATH` is as before.
+9. The app ends. Herdr and the agent live on. The script asks the window to
    close first, but at a first start a dialog of the app waits in front of it,
    so the script then kills the app.
 
-All steps passed in
-[run 52806400930](https://github.com/eltmon/overdeck/actions/runs/52806400930) of
-2026-12-30. [Run 52799920720](https://github.com/eltmon/overdeck/actions/runs/52799920720)
+All steps passed for both users in
+[run 52844071821](https://github.com/eltmon/overdeck/actions/runs/52844071821) of
+2026-12-30: `packed-app-0` proves them for the administrator, and `packed-app-1`
+for the standard user `Jörg Test`.
+[Run 52837986504](https://github.com/eltmon/overdeck/actions/runs/52837986504)
 shows what a failed step prints and uploads.
 
-It uses `claude.permissionMode: bypass`. The hooks that the default mode `auto`
-needs run on Windows since #8130: one Node program, which the job `hooks-windows`
-runs there with Node alone. The stand-in starts no hooks, so a conversation in
-the mode `auto` is not proved yet; #8132 does that.
+The conversation is launched in the default permission mode `auto`, but the
+stand-in runs no hooks. The job `hooks-windows` runs the hook program itself. Both
+together with the real Claude Code are not proved yet: #8132.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
@@ -107,7 +124,6 @@ left:
 
 | Issue | What is missing on Windows |
 | --- | --- |
-| [#8131](https://github.com/eltmon/overdeck/issues/8131) | The app does not bring Herdr, Git and Node: the user must install them |
 | [#8132](https://github.com/eltmon/overdeck/issues/8132) | A conversation with the real Claude Code in the mode `auto`, one that npm installed, and the live terminal |
 | [#8133](https://github.com/eltmon/overdeck/issues/8133) | A project with a Windows toolchain, from plan to merge |
 | [#8134](https://github.com/eltmon/overdeck/issues/8134) | The Windows computer as a linked machine |
@@ -127,8 +143,6 @@ stops a conversation, and none of it is repaired yet:
 - The app finds its own files through `/dist/` in its path. Started from
   `apps/desktop/dist/win-unpacked`, it finds neither its CLI nor its database
   worker, so move that folder elsewhere before you start it.
-- A Windows build may package the bash hooks with CRLF line ends, which bash
-  does not run. No job has checked it.
 
 ## The stand-in for Claude Code
 
@@ -147,13 +161,15 @@ It proves the way to an agent. It does not prove Claude Code itself.
 ## Run the checks on a branch
 
 A push to a `feature/**` branch that changes the workflow or `scripts/windows/`
-starts both jobs. A pull request also starts them for the sources that they
-prove.
+starts all three jobs. A pull request also starts them for the sources that they
+prove, such as `src/lib/managed-tools/`. The installer takes about 20 minutes to
+build and 5 to 7 minutes to install.
 
 `packed-app` prints one line for each step, with the seconds since its start. At
 the first step that fails it prints `FAILED` with the reason, then the text of
-every pane, the Herdr log and the log of the app and its dashboard. The artifact
-`packed-app` holds the same files and the launcher.
+every pane, the Herdr log and the log of the app and its dashboard. The artifacts
+`packed-app-0` (the user of the runner) and `packed-app-1` (`Jörg Test`) hold the
+same files, the launcher and `windows.jsonl`, which lists each visible window.
 
 `terminal` prints one line for each question, writes the table to the job summary, and
 uploads the server log as `terminal-probe`. It is red when a question fails and

@@ -27,7 +27,7 @@ const REGISTRY = 'packages/contracts/src/settings-places.ts';
 const FRONTEND = 'src/dashboard/frontend/src/';
 const SETTINGS_PAGE = `${FRONTEND}components/Settings/`;
 /** Rows the page renders from a list, so no call names their id. */
-const MAPPED_PLACE = /^(provider|browser)-/;
+const MAPPED_PLACE = /^(provider|browser)-|^tracker-keys-(linear|github|gitlab|rally)$/;
 /** Stands for a value that is not known here. */
 const HOLE = '\u0000';
 

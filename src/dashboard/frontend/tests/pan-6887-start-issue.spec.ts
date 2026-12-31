@@ -117,7 +117,7 @@ test.describe('PAN-6887 Start an issue', () => {
 
     await page.keyboard.press('ControlOrMeta+K');
     // The palette is loaded on first use, so wait for its field before typing.
-    await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('new issue');
+    await page.getByPlaceholder('Search Overdeck').fill('new issue');
     await page.getByRole('option', { name: /New issue…/ }).click();
     await expect(dialogOf(page).getByRole('combobox', { name: 'Project' })).toHaveValue('demo');
     await expect(fieldOf(page)).toBeVisible();

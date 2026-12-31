@@ -233,6 +233,45 @@ describe('resolveHarness — PAN-1984 + explicit-pick refinement: provider defau
       .rejects.toThrow(/Harness kimi-code.*no installed kimi binary.*refusing to silently fall back/);
   });
 
+  it('returns the pick with deferReadiness, and finds the program once it is installed (PAN-8169)', async () => {
+    providerMocks.getProviderForModel.mockReturnValue({ name: 'kimi' });
+    providerMocks.getBuiltInDefaultHarness.mockReturnValue('claude-code');
+    policyMocks.canUseHarness.mockReturnValue({ allowed: true });
+    binaryMocks.available.delete('kimi');
+
+    const { resolveHarness } = await import('../harness-resolve.js');
+    const pick = { model: 'kimi-code/k3', explicit: 'kimi-code' as const };
+    await expect(resolveHarness({ ...pick, deferReadiness: true })).resolves.toBe('kimi-code');
+    await expect(resolveHarness(pick)).rejects.toThrow(/no installed kimi binary/);
+    binaryMocks.available.add('kimi');
+    await expect(resolveHarness(pick)).resolves.toBe('kimi-code');
+  });
+
+  it('still falls back to claude-code with deferReadiness when nobody picked the harness', async () => {
+    providerMocks.getProviderForModel.mockReturnValue({ name: 'anthropic' });
+    providerMocks.getBuiltInDefaultHarness.mockReturnValue('claude-code');
+    configMock.loadConfigSync.mockReturnValue({ config: { providerHarnesses: { anthropic: 'ohmypi' } } });
+    policyMocks.canUseHarness.mockReturnValue({ allowed: true });
+    binaryMocks.available.delete('omp');
+
+    const { resolveHarness } = await import('../harness-resolve.js');
+    await expect(resolveHarness({ model: 'claude-sonnet-5-6', deferReadiness: true })).resolves.toBe('claude-code');
+  });
+
+  it('counts a signed-out Codex account as unknown with deferReadiness', async () => {
+    providerMocks.getProviderForModel.mockReturnValue({ name: 'openai' });
+    providerMocks.getBuiltInDefaultHarness.mockReturnValue('codex');
+    policyMocks.canUseHarness.mockReturnValue({ allowed: true });
+    const { getProviderAuthMode } = await import('../agents.js');
+    vi.mocked(getProviderAuthMode).mockResolvedValueOnce('api-key').mockResolvedValueOnce('api-key');
+
+    const { resolveHarness } = await import('../harness-resolve.js');
+    await resolveHarness({ model: 'gpt-5.5' });
+    expect(policyMocks.canUseModelWithAuth).toHaveBeenLastCalledWith('gpt-5.5', 'api-key');
+    await expect(resolveHarness({ model: 'gpt-5.5', deferReadiness: true })).resolves.toBe('codex');
+    expect(policyMocks.canUseModelWithAuth).toHaveBeenLastCalledWith('gpt-5.5', undefined);
+  });
+
   it('throws when the provider default is claude-code but policy denies it for a kimi-code/* native id', async () => {
     // 2026-08-02 id-space rule: kimi-code/* ids exist only in the native kimi
     // CLI catalog. A role config pairing one with a claude-code provider
