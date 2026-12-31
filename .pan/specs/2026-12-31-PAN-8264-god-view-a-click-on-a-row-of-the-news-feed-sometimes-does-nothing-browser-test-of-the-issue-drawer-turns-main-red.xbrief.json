@@ -1,0 +1,212 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T04:02:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8264: God View: a click on a row of the news feed sometimes does nothing (browser test of the issue drawer turns main red)",
+    "updated": "2026-12-31T04:01:34.522Z"
+  },
+  "plan": {
+    "id": "pan-8264",
+    "title": "God View: a click on a row of the news feed sometimes does nothing (browser test of the issue drawer turns main red)",
+    "status": "running",
+    "uid": "7f0f0716-96f0-4da4-b21f-5c2c6c796eb1",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T04:02:00.000Z",
+    "updated": "2026-12-31T04:01:34.522Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8264",
+        "label": "PAN-8264",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "playwright",
+      "god-view",
+      "issue-drawer"
+    ],
+    "narratives": {
+      "Problem": "Without a graphics card Playwright's Chromium draws God View's WebGL background on the processor, so the drawer can come more than 5 seconds after a click that hit the right row.",
+      "Proposal": "Stop that background before every timed God View click in the drawer spec, with one shared helper that fails when it cannot do so, and prove it on two CPUs.",
+      "NonGoals": "- Do not lengthen a timeout, add a retry, a sleep, a second or forced click, or a skip; the 5 second drawer assertion and the native click on the row stay.\n- Do not change production code: the feed, its hold of the pressed row (PAN-8171), the aurora, the drawer and how its code is loaded stay as they are.\n- Do not change Chromium's launch flags, the number of workers, or which specs CI runs.\n- Do not change the Loop cases or their fixture; PAN-8101 has another cause, which PAN-8171 repaired. Do not comment on or close PAN-8101.\n- Do not claim that no person can meet the slow background; Firefox and Windows were not probed.\n- No changelog entry."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue says that the click was lost; the evidence says that the drawer came late. The plan follows the evidence.",
+        "rationale": "PRD section Cause: the page description saved at the failure already contains the dialog of PAN-120. This corrects a guess in the issue and contradicts nothing that it asks for."
+      },
+      {
+        "summary": "Repair the test and not the feed.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Stop the aurora and keep the click and the 5 second limit.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The requested unit test for the cause is a deterministic browser test.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "PAN-8101 is answered in the pull request and not on its own page.",
+        "rationale": "PRD D-4"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "feed-click-opens",
+          "expected": "One click on a news row opens the drawer of that issue within the test's 5 seconds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "turned main red again"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-aurora",
+            "criterion": "stop-aurora.ac1",
+            "added": true
+          }
+        },
+        {
+          "id": "right-side-repaired",
+          "expected": "The repair is where the click can be lost, with the same time limit and one click.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If only the test can lose it, repair the test, without a longer timeout and without a retry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-aurora",
+            "criterion": "stop-aurora.ac3",
+            "added": true
+          }
+        },
+        {
+          "id": "same-cause-elsewhere",
+          "expected": "Other places in the spec with this cause are repaired, and PAN-8101 is judged.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the other places in the same spec that redraw while they are clicked, and PAN-8101"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-aurora",
+            "criterion": "stop-aurora.ac4",
+            "added": true
+          }
+        },
+        {
+          "id": "proof",
+          "expected": "A test shows the cause, and the case passes 20 times in a row.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a unit test for the cause, and 20 runs in a row of this case through the queue for local browser tests"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-aurora",
+            "criterion": "stop-aurora.ac2",
+            "added": true
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8264-god-view-a-click-on-a-row-of-the-news-feed-sometimes-does-nothing-browser-test-of-the-issue-drawer-turns-main-red.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "stop-aurora",
+        "title": "Stop God View's WebGL background before the drawer spec times a click",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T04:02:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8264",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/fixtures/god-view.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "docs/TESTING.md",
+            ".pan/notes/pan-8264.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && taskset -c 0,1 npx playwright test tests/pan-8027-issue-drawer.spec.ts -g 'god-view-feed at 1440 px' --repeat-each=20 --retries=0 --workers=2 --reporter=list",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8027-issue-drawer.spec.ts --retries=0 --workers=2 --reporter=list",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8031-small-panels.spec.ts -g 'God View:' --retries=0 --workers=2 --reporter=list",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Before the edits the first command reports at least 2 failures of 20 at the click or at the drawer assertion (else the PRD's one-CPU rule applies); after them it reports 20 passed.",
+            "Every test of the drawer spec passes, the new aurora test included.",
+            "The God View test of the small panels spec passes.",
+            "The documentation check exits 0."
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8264.md: record the failing baseline on two CPUs, move the release of the aurora into stopAurora, call it in open() for /god-view, and add the test and the note in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "stop-aurora.ac1",
+            "title": "Given the integrated build and the same CPU limit under which the unchanged case failed at least twice in 20 runs, when 'god-view-feed at 1440 px' runs 20 times in a row through the gate queue with two workers and no retries, then all 20 runs pass; .pan/notes/pan-8264.md records both commands and both counts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-aurora.ac2",
+            "title": "The new browser test 'God View: the aurora draws nothing while a click is timed' counts the draw calls on a WebGL context that is not lost and reports no new one over ten animation frames after open(); with the stopAurora call removed the same test fails, and the notes record that failure.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-aurora.ac3",
+            "title": "The diff changes no production file and no existing timeout, and preserves the native target.click(), the 5 second toBeVisible of the drawer, and the Escape and Back checks of the god-view-feed walk.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-aurora.ac4",
+            "title": "open() in pan-8027-issue-drawer.spec.ts applies stopAurora to every /god-view test, so the feed walk, the orb walk and 'a feed update during a press opens the original issue' pass with the background stopped; stopAurora rejects when canvas.confluence-gl never appears. The pull request names the cause, the browsers that were not probed, and the separate cause of PAN-8101.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-aurora.ac5",
+            "title": "docs/TESTING.md, section 'Writing e2e specs', shows that a timed God View test calls stopAurora first and why, and shows the taskset command that produces the delay locally where CDP throttling does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
