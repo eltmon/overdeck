@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8315",
   "created": "2026-12-31T14:43:39.401Z",
-  "updated": "2026-12-31T15:01:11.172Z",
+  "updated": "2026-12-31T15:01:11.764Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -78,6 +78,11 @@
     "plain-trouble.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T15:01:11.172Z"
+    },
+    "help-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8315",
+      "claimedAt": "2026-12-31T15:01:11.763Z"
     }
   }
 }
