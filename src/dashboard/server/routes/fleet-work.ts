@@ -60,6 +60,8 @@ import { gitOriginOf } from '../../../lib/anywhere/project-origin.js';
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation-started-by.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { DelegationCanceledError, ledgerLog } from '../../../lib/fleet/log-ledger.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
@@ -77,7 +79,7 @@ import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboard
 import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
-import { parseStartWorkerBody } from './workers.js';
+import { parseStartWorkerBody, tokenActor } from './workers.js';
 
 /** `needs` as a list of capability tags; a comma-separated string is accepted too. */
 export function parseNeeds(raw: unknown): string[] | string {
@@ -115,6 +117,10 @@ export interface FleetCaller {
   localOnly?: boolean;
   /** PAN-5849: who starts a conversation through this call; set by the conversations route only. */
   startOrigin?: ConversationStartOrigin;
+  /** PAN-8211: the agent or conversation whose token this is, for the delegation log. */
+  askedBy?: string;
+  /** PAN-8211: the row of the door before this one in the delegation log; set by the self worker route only. */
+  delegationId?: string | null;
 }
 
 export function fleetCaller(credential: DashboardCredential | null, sender: string | undefined): FleetCaller | null {
@@ -122,7 +128,8 @@ export function fleetCaller(credential: DashboardCredential | null, sender: stri
   if (credential?.kind === 'connector') return { actor: 'operator', ceiling: [...credential.scopes], mayCreateFly: false, viaToken: true, localOnly: true };
   const mayCreateFly = credential !== null && credentialScopes(credential).includes('admin');
   if (credential?.kind === 'token') {
-    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true };
+    const askedBy = tokenActor(credential);
+    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true, ...(askedBy === null ? {} : { askedBy }) };
   }
   const actor = actorForSender(sender);
   return actor === null ? null : { actor, mayCreateFly };
@@ -314,7 +321,20 @@ export async function handleFleetWorker(raw: unknown, caller: FleetCaller, deps:
   }
   const parsed = parseStartWorkerBody(workerFields);
   if (!parsed.ok) return jsonResponse({ error: parsed.error }, { status: 400 });
-  const { issueId } = parsed.value;
+  // The token says who asks. Without one, the parent does, and then the sender header.
+  const actorId = caller.askedBy ?? (parentId === null && typeof caller.actor === 'object' ? caller.actor.agentId : null);
+  const delegationId = caller.delegationId !== undefined ? caller.delegationId
+    : await openDelegation({ ...parsed.value, task: parsed.value.prompt, parentId, actorId, machine, needs });
+  return recordAnswer(delegationId, () => placeWorker({ machine, needs, parentId, delegationId }, parsed.value, caller, deps), readJsonResponse);
+}
+
+async function placeWorker(
+  { machine, needs, parentId, delegationId }: { machine: unknown; needs: string[]; parentId: string | null; delegationId: string | null },
+  worker: StartWorkerOptions,
+  caller: FleetCaller,
+  deps: FleetWorkerDeps,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const { issueId } = worker;
   const project = await deps.issueOrigin(issueId);
   const gitOrigin = project?.gitOrigin ?? null;
 
@@ -322,9 +342,12 @@ export async function handleFleetWorker(raw: unknown, caller: FleetCaller, deps:
   const localOnly = connectorLocalOnly(target, caller);
   if (localOnly) return localOnly;
   if (!target.ok) return jsonResponse(target.body, { status: target.status });
+  const chosen = { id: target.environmentId, label: target.label };
+  const passedOver = (target.rejections ?? []).map(({ environmentId, label, reason }) => ({ id: environmentId, label, reason }));
+  ledgerLog.place(delegationId, target.self ? 'local' : 'machine', target.self ? null : { kind: 'machine', ...chosen }, [{ ...chosen, reason: null }, ...passedOver]);
   if (target.self) {
     try {
-      const { id } = await deps.startLocal({ ...parsed.value, parentId });
+      const { id } = await deps.startLocal({ ...worker, parentId, delegationId });
       return jsonResponse({ id, machine: machineOf(target), reason: target.reason, remote: false });
     } catch (error) {
       const refusal = budgetRefusalResponse(error);
@@ -336,12 +359,21 @@ export async function handleFleetWorker(raw: unknown, caller: FleetCaller, deps:
     return jsonResponse({ code: 'project-has-no-origin', error: `${issueId}'s project has no github_repo or gitlab_repo here, so ${target.label} cannot find it` }, { status: 409 });
   }
   const localId = await deps.allocate(issueId);
-  const { parentId: _ignored, ...door } = parsed.value;
+  if (!ledgerLog.admit(delegationId, localId)) {
+    await deps.dropStandIn(localId).catch(() => undefined);
+    const canceled = new DelegationCanceledError();
+    return jsonResponse({ code: canceled.code, error: canceled.message }, { status: 409 });
+  }
+  const { parentId: _ignored, ...door } = worker;
   const answer = await postWorkDoor(deps, target.link, '/api/machines/work/workers', { ...door, gitOrigin, parentId }, caller);
   const remoteId = (answer.json as { id?: unknown } | null)?.id;
   if (answer.status !== 200 || typeof remoteId !== 'string') {
     await deps.dropStandIn(localId).catch(() => undefined);
-    return ownerRefusal(answer.status, answer.json, target.link, { thisLabel: await deps.thisLabel(), projectKey: null });
+    const refusal = ownerRefusal(answer.status, answer.json, target.link, { thisLabel: await deps.thisLabel(), projectKey: null });
+    const { code, error } = (readJsonResponse(refusal).body ?? {}) as { code?: string; error?: string };
+    // Without an answer in time the owner may have started the worker all the same.
+    ledgerLog.refuse(delegationId, code ?? null, error ?? `${target.label} answered ${answer.status}`, code === 'machine-unreachable' ? 'unknown-delivery' : 'rejected');
+    return refusal;
   }
   await deps.writeStandIn(localId, {
     v: 1, environmentId: target.environmentId, label: target.label, remoteId, parentId, issueId: issueId.toUpperCase(),

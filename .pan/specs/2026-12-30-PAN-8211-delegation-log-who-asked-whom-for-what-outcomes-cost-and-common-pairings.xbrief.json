@@ -1,0 +1,331 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:43:41.000Z",
+    "updated": "2026-12-31T10:47:34.334Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8211: Delegation log: who asked whom for what, outcomes, cost and common pairings"
+  },
+  "plan": {
+    "id": "pan-8211",
+    "title": "Delegation log: who asked whom for what, outcomes, cost and common pairings",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:43:41.000Z",
+    "updated": "2026-12-31T10:47:34.334Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8211",
+        "label": "PAN-8211",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8205",
+        "label": "Prerequisite PAN-8205",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Give operators one record of each inbound and outbound delegation with outcomes, costs and an inspectable selection decision. Reuse the same record for future queue and playbook state.",
+      "Proposal": "Prerequisites: PAN-8205 (client). Follow .pan/drafts/pan-8211.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "ledger",
+          "expected": "A local worker via MCP and a remote worker each produce one row even after duplicate notifications. A denied request remains visible with a safe reason.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Delegation log: who asked whom for what, outcomes, cost and common pairings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ledger",
+            "criterion": "ledger.ac1"
+          }
+        },
+        {
+          "id": "query",
+          "expected": "A fixture with successful, refused, canceled and failed calls returns accurate counts, distinct rates and estimated cost differences. JSONL has the same access scope.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Delegation log: who asked whom for what, outcomes, cost and common pairings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "query",
+            "criterion": "query.ac1"
+          }
+        },
+        {
+          "id": "view",
+          "expected": "The top pair changes with the selected window. Unknown rates render as unavailable, and estimated savings carry a visible estimate label.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Delegation log: who asked whom for what, outcomes, cost and common pairings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "view",
+            "criterion": "view.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8211-delegation-log-who-asked-whom-for-what-outcomes-cost-and-common-pairings.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "ledger",
+        "title": "Record a logical delegation once",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/worker/start.ts",
+            "src/dashboard/server/routes/self-workers.ts",
+            "src/dashboard/server/routes/workers.ts",
+            "src/lib/cloister/review-route-records.ts",
+            "src/lib/overdeck/cost.ts",
+            "src/lib/fleet/log-ledger.ts",
+            "src/lib/fleet/__tests__/log-ledger.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/log-ledger.test.ts"
+          ],
+          "expected_outputs": [
+            "The ledger test shows that a local worker via MCP and a remote worker each produce one row even after duplicate notifications. A denied request remains visible with a safe reason.",
+            "An unknown cost stays unknown. Secrets are excluded in both text modes and expired records disappear from filters and export."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Generate a stable delegation ID before admission for local and remote, received and sent work. Join retries, policy decisions, refusals and terminal receipts. Model parent, actor, project, target, direction, capabilities, candidate snapshot, rule, version, override, playbook and step, timestamps, outcome, duration, token counts, price origin and amount. Reuse existing cost and routing references. Retain sanitized summaries only unless the operator enables full text with a retention policy. Default to 30 days, bound export and propagate deletion to stored text. Follow FR-1. In `src/lib/fleet/log-ledger.ts` add `ledgerLog`. Integrate with `src/lib/agents/worker/start.ts`, `src/dashboard/server/routes/self-workers.ts`, `src/dashboard/server/routes/workers.ts`, `src/lib/cloister/review-route-records.ts`, `src/lib/overdeck/cost.ts`. Cover both outcomes in `src/lib/fleet/__tests__/log-ledger.test.ts`. See WI-1 of .pan/drafts/pan-8211.md."
+        },
+        "items": [
+          {
+            "id": "ledger.ac1",
+            "title": "The ledger test shows that a local worker via MCP and a remote worker each produce one row even after duplicate notifications. A denied request remains visible with a safe reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ledger.ac2",
+            "title": "An unknown cost stays unknown. Secrets are excluded in both text modes and expired records disappear from filters and export.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "query",
+        "title": "Inspect and cancel outstanding delegations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agent-directory.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/lib/agents/worker/wait.ts",
+            "src/lib/fleet/log-query.ts",
+            "src/lib/fleet/__tests__/log-query.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/log-query.test.ts"
+          ],
+          "expected_outputs": [
+            "A fixture with successful, refused, canceled and failed calls returns accurate counts, distinct rates and estimated cost differences. JSONL has the same access scope.",
+            "A cancellation winning admission records canceled without a launch. Losing the race reports the actual running state."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add authorized paginated queries and streaming JSONL with project, operator and time filters. Group by target pair and capability. Count refusals separately from errors and show denominators. Estimate the same token mix on the caller model at recorded rates only when available. Cancel a queued request by revision and owner before dispatch. Link cancellation to PAN-8212 and reuse worker stop for admitted work. Follow FR-2. In `src/lib/fleet/log-query.ts` add `queryLog`. Integrate with `src/dashboard/server/routes/agent-directory.ts`, `src/dashboard/server/route-scopes.ts`, `src/lib/agents/worker/wait.ts`. Cover both outcomes in `src/lib/fleet/__tests__/log-query.test.ts`. See WI-2 of .pan/drafts/pan-8211.md."
+        },
+        "items": [
+          {
+            "id": "query.ac1",
+            "title": "A fixture with successful, refused, canceled and failed calls returns accurate counts, distinct rates and estimated cost differences. JSONL has the same access scope.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "query.ac2",
+            "title": "A cancellation winning admission records canceled without a launch. Losing the race reports the actual running state.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "view",
+        "title": "Compare delegation outcomes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/log-view.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/log-view.test.tsx"
+          ],
+          "expected_outputs": [
+            "The view test shows that the top pair changes with the selected window. Unknown rates render as unavailable, and estimated savings carry a visible estimate label.",
+            "An unauthorized person receives no private summaries. Canceling a pending row shows the final confirmed status after reload."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Add a directory log with time, project and person filters, common pairings, capabilities, failure and refusal rates, actual and estimated costs, queue position, inspect and cancel. Link to authorized job evidence and allow JSONL export with the active filters. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/log-view.tsx` add `ViewLog`. Integrate with `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/dashboard/frontend/src/App/AppRoutes.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/log-view.test.tsx`. See WI-3 of .pan/drafts/pan-8211.md."
+        },
+        "items": [
+          {
+            "id": "view.ac1",
+            "title": "The view test shows that the top pair changes with the selected window. Unknown rates render as unavailable, and estimated savings carry a visible estimate label.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "view.ac2",
+            "title": "An unauthorized person receives no private summaries. Canceling a pending row shows the final confirmed status after reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:43:41.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "reference/agents-directory.mdx",
+            "features/costs.mdx",
+            "docs/agent-fleets/log.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "reference/agents-directory.mdx shows how to record a logical delegation once with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/log.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to record a logical delegation once in reference/agents-directory.mdx and features/costs.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/log.md record state ownership, authorization checks and the test evidence for ledger, query, view. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "reference/agents-directory.mdx shows how to record a logical delegation once with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/log.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ledger",
+        "to": "query",
+        "type": "blocks"
+      },
+      {
+        "from": "query",
+        "to": "view",
+        "type": "blocks"
+      },
+      {
+        "from": "view",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

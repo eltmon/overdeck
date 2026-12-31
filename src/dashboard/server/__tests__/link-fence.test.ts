@@ -414,6 +414,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/machines/work/lanes/:name/reap': OWN_LANE_DOOR,
   'POST /api/workers/:id/stop': { allowed: 'handler', because: 'the stop route refuses an agent actor unless worker.json says its machine started the worker' },
   'POST /api/self/workers': 'refused',
+  'POST /api/agent-directory/log/:id/cancel': 'refused',
   'POST /api/self/workers/:id/stop': 'refused',
   'POST /api/self/lanes': 'refused',
   'POST /api/self/skills': 'refused',
