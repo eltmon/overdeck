@@ -184,23 +184,28 @@ function open(input: NewDelegation): string | null {
         SELECT id FROM delegation_log WHERE fingerprint = ? AND requested_at >= ? AND outcome IN ${RETRIED}
         ORDER BY requested_at DESC, rowid DESC LIMIT 1
       `).get<{ id: string }>(fingerprint, now - RETRY_JOIN_MS);
+      const asked = [
+        input.route, oneLine(input.caller.label, LABEL_MAX), input.callerModel, input.target.kind, oneLine(input.target.id, LABEL_MAX), oneLine(input.target.label, LABEL_MAX),
+        JSON.stringify({ ...input.selection, override: input.selection.override && oneLine(input.selection.override, LABEL_MAX) }),
+      ] as const;
       if (earlier) {
+        // The target is open again: the last try may have gone to another place. `decisions` keeps how that one ended.
         db.prepare(`
-          UPDATE delegation_log SET state = 'queued', outcome = NULL, reason = NULL, worker_id = NULL, started_at = NULL, ended_at = NULL,
+          UPDATE delegation_log SET state = 'queued', outcome = NULL, reason = NULL, worker_id = NULL, started_at = NULL, ended_at = NULL, target_model = NULL,
+            route = ?, caller_label = ?, caller_model = ?, target_kind = ?, target_id = ?, target_label = ?, selection = ?,
             receipt_seq = 0, queued_at = ?, attempts = attempts + 1, revision = revision + 1 WHERE id = ?
-        `).run(now, earlier.id);
+        `).run(...asked, now, earlier.id);
         return earlier.id;
       }
       const id = `dlg_${randomUUID()}`;
       db.prepare(`
         INSERT INTO delegation_log (
-          id, fingerprint, revision, direction, route, parent_id, caller_kind, caller_id, caller_label, caller_model, project_key, issue_id,
-          target_kind, target_id, target_label, capabilities, selection, playbook_id, playbook_step, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
+          id, fingerprint, revision, route, caller_label, caller_model, target_kind, target_id, target_label, selection,
+          direction, parent_id, caller_kind, caller_id, project_key, issue_id, capabilities, playbook_id, playbook_step, summary, state, decisions, attempts, receipt_seq, requested_at, queued_at
         ) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', '[]', 1, 0, ?, ?)
       `).run(
-        id, fingerprint, input.direction, input.route, input.parentId, input.caller.kind, input.caller.id, input.caller.label, input.callerModel,
-        input.projectKey, input.issueId, input.target.kind, oneLine(input.target.id, LABEL_MAX), oneLine(input.target.label, LABEL_MAX), JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))),
-        JSON.stringify({ ...input.selection, override: input.selection.override && oneLine(input.selection.override, LABEL_MAX) }), input.playbook?.id ?? null, input.playbook?.step ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
+        id, fingerprint, ...asked, input.direction, input.parentId, input.caller.kind, input.caller.id, input.projectKey, input.issueId,
+        JSON.stringify(input.capabilities.map((tag) => oneLine(tag, LABEL_MAX))), input.playbook?.id ?? null, input.playbook?.step ?? null, oneLine(input.task, SUMMARY_MAX), now, now,
       );
       if (settings().fullText) db.prepare('INSERT INTO delegation_log_text (delegation_id, body) VALUES (?, ?)').run(id, redactSensitiveText(input.task));
       return id;
@@ -259,10 +264,10 @@ function refuse(id: string | null, code: string | null, reason: string, started:
     const safe = oneLine(reason, REASON_MAX);
     delegationDatabase().prepare(`
       UPDATE delegation_log SET outcome = CASE state WHEN 'queued' THEN 'refused' ELSE ? END,
-        decisions = CASE state WHEN 'queued' THEN ${ADD_DECISION} ELSE decisions END,
+        decisions = json_insert(decisions, '$[#]', json(CASE state WHEN 'queued' THEN ? ELSE ? END)),
         state = 'ended', reason = ?, ended_at = ?, revision = revision + 1
       WHERE id = ? AND state <> 'ended'
-    `).run(started, decision(now, 'refused', code, safe), safe, now, id);
+    `).run(started, decision(now, 'refused', code, safe), decision(now, started === 'rejected' ? 'refused' : 'failed', code ?? started, safe), safe, now, id);
   });
 }
 
@@ -280,12 +285,20 @@ function reported(workerId: string, report: { seq: number; at: string; status: k
   });
 }
 
-/** The work ended in another way than by a report. Counts only while the row still runs. */
+/**
+ * The work ended in another way than by a report. Counts only while the worker may still be there: the
+ * row runs, or the worker asked something and waits. An external agent's run is over when it asks.
+ */
 function ended(workerId: string, outcome: DelegationLogOutcome, at: string | null = null): void {
   quietly('record an end', undefined, () => {
     if (!hasDatabase()) return;
-    delegationDatabase().prepare(`UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, revision = revision + 1 WHERE ${OF_WORKER} AND state = 'running'`)
-      .run(outcome, (at && Date.parse(at)) || Date.now(), workerId);
+    const endedAt = (at && Date.parse(at)) || Date.now();
+    // A retry clears the outcome, so what the target answered has to be in the decisions too.
+    const answered = outcome === 'rejected' ? decision(endedAt, 'refused', outcome) : outcome === 'not-delivered' ? decision(endedAt, 'failed', outcome) : null;
+    delegationDatabase().prepare(`
+      UPDATE delegation_log SET state = 'ended', outcome = ?, ended_at = ?, revision = revision + 1, decisions = CASE WHEN ? IS NULL THEN decisions ELSE ${ADD_DECISION} END
+      WHERE ${OF_WORKER} AND (state = 'running' OR (outcome = 'needs-input' AND route <> 'a2a'))
+    `).run(outcome, endedAt, answered, answered, workerId);
   });
 }
 
@@ -410,7 +423,7 @@ async function settle(look: (workerId: string) => Promise<{ report: Report | nul
   await Promise.all(open.map(async ({ worker_id: workerId, started_at: startedAt }) => {
     const seen = await look(workerId).catch(() => null);
     if (seen?.report) reported(workerId, seen.report);
-    else if (seen?.end && startedAt < now - startupMs) ended(workerId, seen.end);
+    if (seen?.end && startedAt < now - startupMs) ended(workerId, seen.end);
   }));
 }
 

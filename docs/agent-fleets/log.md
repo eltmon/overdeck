@@ -36,12 +36,17 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 `refuse` closes a row that got no worker. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
+Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`.
+
+A `blocked` report ends the row as `needs-input` while its worker may still wait. `ended` and `settle` therefore still take the end of such a worker.
 
 A write that fails is logged and never stops the work.
 
 ## Requester and approver
 
-The **requester** supplies the task and gets no right from the row. The **approver** is the operator with an authenticated
+The **requester** supplies the task and gets no right from the row. Who asks comes from the credential: a door names each field that it
+takes from a body and never spreads the body into `openDelegation`, and a token's own agent wins over a `parentId` in the body. Only a
+credential that belongs to no agent, such as the operator's, is believed when it names a parent. The **approver** is the operator with an authenticated
 session. The log approves nothing, and no code derives a grant from it, from a task text or from the parent of a worker.
 
 `delegationAccessOf` (`src/dashboard/server/routes/agent-directory.ts`) decides from the credential whose rows a request reaches:

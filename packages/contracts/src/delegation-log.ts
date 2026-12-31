@@ -41,10 +41,10 @@ export interface DelegationSelection {
   readonly routeRef: string | null
 }
 
-/** One answer of Overdeck about a delegation, oldest first. */
+/** One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker. */
 export interface DelegationDecision {
   readonly at: string
-  readonly kind: "admitted" | "refused" | "canceled"
+  readonly kind: "admitted" | "refused" | "failed" | "canceled"
   readonly code: string | null
   readonly reason: string | null
 }

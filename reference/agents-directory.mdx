@@ -181,7 +181,9 @@ refused and why, and what the work cost.
 
 A row exists before Overdeck decides anything, so a refused request has a row too. Everything that follows
 goes into the same row: the start, the report, the end. The same request again within an hour after a refusal
-goes on with its row, and **Attempts** counts up. After that hour it is a new delegation.
+goes on with its row, and **Attempts** counts up and says
+how the earlier tries ended. After that hour it is a new delegation. A row counts once in the numbers, by how it ended last, so a
+refusal that a later try overcame is not in the refusal rate.
 
 For example, an agent on PAN-42 calls `delegate_task`, or you run this:
 
@@ -218,7 +220,8 @@ which budget it was. No worker started, and nothing was spent.
 2. Remove the cause. For a budget, see [Hard budgets](/features/costs#hard-budgets).
 3. Ask again with the same words. Within the hour it is the second attempt in the same row.
 
-If a worker is **Lost**, it ended without a report. Open it to read how far it came, then ask again.
+If a worker is **Lost**, it ended before it finished its work, either without a report or while it waited for an answer. Open it to
+read how far it came, then ask again.
 
 ### Cancel or stop
 
@@ -226,6 +229,7 @@ If a worker is **Lost**, it ended without a report. Open it to read how far it c
   mostly less than a second; a real waiting line with a limit is planned in
   [#8212](https://github.com/eltmon/overdeck/issues/8212).
 - If the start was faster, the page says that the worker runs. Open the row and choose **Stop the worker**.
+  You can also stop a worker that **Needs an answer**.
 
 An agent can cancel only what it asked for itself.
 
@@ -250,5 +254,5 @@ delegation_log:
   full_text: true      # keep the whole task too, also without keys and passwords
 ```
 
-When you turn `full_text` off again, the next delegation deletes the stored texts. A row and its text go
+Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the next delegation deletes the stored texts. A row and its text go
 together when their time is over. A project's own config file cannot set either value.

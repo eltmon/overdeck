@@ -79,7 +79,7 @@ import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboard
 import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
-import { parseStartWorkerBody } from './workers.js';
+import { parseStartWorkerBody, tokenActor } from './workers.js';
 
 /** `needs` as a list of capability tags; a comma-separated string is accepted too. */
 export function parseNeeds(raw: unknown): string[] | string {
@@ -117,6 +117,8 @@ export interface FleetCaller {
   localOnly?: boolean;
   /** PAN-5849: who starts a conversation through this call; set by the conversations route only. */
   startOrigin?: ConversationStartOrigin;
+  /** PAN-8211: the agent or conversation whose token this is, for the delegation log. */
+  askedBy?: string;
   /** PAN-8211: the row of the door before this one in the delegation log; set by the self worker route only. */
   delegationId?: string | null;
 }
@@ -126,7 +128,8 @@ export function fleetCaller(credential: DashboardCredential | null, sender: stri
   if (credential?.kind === 'connector') return { actor: 'operator', ceiling: [...credential.scopes], mayCreateFly: false, viaToken: true, localOnly: true };
   const mayCreateFly = credential !== null && credentialScopes(credential).includes('admin');
   if (credential?.kind === 'token') {
-    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true };
+    const askedBy = tokenActor(credential);
+    return { actor: tokenLinkActor(credential), ceiling: credentialScopes(credential).filter((scope): scope is AccessTokenScope => scope !== 'admin') as AccessTokenScope[], mayCreateFly, viaToken: true, ...(askedBy === null ? {} : { askedBy }) };
   }
   const actor = actorForSender(sender);
   return actor === null ? null : { actor, mayCreateFly };
@@ -318,8 +321,10 @@ export async function handleFleetWorker(raw: unknown, caller: FleetCaller, deps:
   }
   const parsed = parseStartWorkerBody(workerFields);
   if (!parsed.ok) return jsonResponse({ error: parsed.error }, { status: 400 });
+  // The token says who asks. Without one, the parent does, and then the sender header.
+  const actorId = caller.askedBy ?? (parentId === null && typeof caller.actor === 'object' ? caller.actor.agentId : null);
   const delegationId = caller.delegationId !== undefined ? caller.delegationId
-    : await openDelegation({ ...parsed.value, task: parsed.value.prompt, parentId, actorId: typeof caller.actor === 'object' ? caller.actor.agentId : null, machine, needs });
+    : await openDelegation({ ...parsed.value, task: parsed.value.prompt, parentId, actorId, machine, needs });
   return recordAnswer(delegationId, () => placeWorker({ machine, needs, parentId, delegationId }, parsed.value, caller, deps), readJsonResponse);
 }
 

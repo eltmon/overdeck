@@ -47,7 +47,11 @@ async function upToDate(): Promise<void> {
   settledAt = now;
   await ledgerLog.settle(async (workerId) => {
     const report = await latestWorkerReport(workerId);
-    return { report, end: report ? null : await endWithoutReport(workerId) };
+    // A worker that asked something can still end without an answer.
+    if (report && report.status !== 'blocked') return { report, end: null };
+    const end = await endWithoutReport(workerId);
+    // Its last report may have come between the two looks.
+    return { report: end === null ? report : await latestWorkerReport(workerId), end };
   }, WAIT_STARTUP_GRACE_MS);
 }
 

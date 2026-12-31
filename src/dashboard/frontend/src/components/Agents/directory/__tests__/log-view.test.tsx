@@ -100,14 +100,17 @@ describe('the numbers', () => {
 
 describe('one delegation', () => {
   it('opens to how it was chosen, its cost, its issue and its worker', async () => {
-    records = [record({ outcome: 'failed', attempts: 2, reason: 'Out of memory.', hasText: true, usage: { tokens: { input: 1_000, output: 200, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, basis: 'reported', callerModelUsd: 2 } })];
+    records = [record({
+      outcome: 'failed', attempts: 2, reason: 'Out of memory.', decisions: (['admitted', 'refused', 'admitted'] as const).map((kind) => ({ at: '', kind, code: kind, reason: kind === 'refused' ? 'The desk was busy.' : null })),
+      hasText: true, usage: { tokens: { input: 1_000, output: 200, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, basis: 'reported', callerModelUsd: 2 },
+    })];
     show();
     const row = await screen.findByRole('button', { name: /Fix the tests\./, expanded: false });
     expect(screen.getByText('Failed', { selector: '[data-component="delegation-state"]' })).toBeInTheDocument();
     fireEvent.click(row);
     expect(row).toHaveAttribute('aria-expanded', 'true');
     const details = document.getElementById(row.getAttribute('aria-controls')!)!;
-    for (const text of ['The configured default (rule worker-role, version 1)', 'Out of memory.', '3 min 12 s', '$0.50 reported', '$2.00 for the same tokens on big-model']) expect(details).toHaveTextContent(text);
+    for (const text of ['2. Before: The desk was busy.', 'The configured default (rule worker-role, version 1)', 'Out of memory.', '3 min 12 s', '$0.50 reported', '$2.00 for the same tokens on big-model']) expect(details).toHaveTextContent(text);
     expect(within(details).getByRole('link', { name: 'PAN-1' })).toHaveAttribute('href', '/issues/PAN-1');
     expect(within(details).getByRole('link', { name: 'Open the worker' })).toHaveAttribute('href', '/agents?view=history&window=168&entry=agent-pan-1-worker-1');
     expect(await within(details).findByText('The whole task.')).toBeInTheDocument();
@@ -133,6 +136,16 @@ describe('one delegation', () => {
     first.unmount();
     show();
     expect(await screen.findByText('Canceled')).toBeInTheDocument();
+  });
+
+  it('offers to stop a worker that waits for an answer, but not an external agent, whose run is over', async () => {
+    const waits = { outcome: 'needs-input' } as const;
+    records = [record(waits), record({ ...waits, id: 'dlg_2', route: 'a2a', summary: 'Look it up.' })];
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: /Look it up\./ }));
+    expect(screen.queryByRole('button', { name: 'Stop the worker' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Fix the tests\./ }));
+    expect(screen.getByRole('button', { name: 'Stop the worker' })).toBeInTheDocument();
   });
 
   it('says so when the start was faster, and then offers to stop the worker', async () => {

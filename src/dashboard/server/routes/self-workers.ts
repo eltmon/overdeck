@@ -150,8 +150,10 @@ export async function handleSelfWorkerStart(
   const input = raw as Record<string, unknown>;
   const task = input['task'];
   // Before the first check, so that a refusal has a row too. A request without a task asks for nothing.
+  // Field by field: the body must not say who asks. Only the credential does.
+  const { model, harness, machine, needs, a2a, readOnly, chrome } = input;
   const delegationId = typeof task === 'string' && task.trim()
-    ? await openDelegation({ ...input, issueId: caller.issueId, parentId: workerParentOf(caller), task, startedBy: null })
+    ? await openDelegation({ issueId: caller.issueId, parentId: workerParentOf(caller), task, model, harness, machine, needs, a2a, readOnly, chrome })
     : null;
   return recordAnswer(delegationId, () => startSelfWorker(credential, caller, input, delegationId, deps), (answer) => answer);
 }

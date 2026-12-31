@@ -86,7 +86,7 @@ export async function stopDelegatedWorker({ route, workerId }: DelegationLogReco
   if (!response.ok) throw new LogError(response.status);
 }
 
-const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {
+export const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {
   completed: 'Done',
   refused: 'Refused by Overdeck',
   rejected: 'Refused by the target',

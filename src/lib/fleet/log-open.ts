@@ -13,10 +13,11 @@ import { ledgerLog, type LedgerLog, type NewDelegation } from './log-ledger.js';
 /** Raise this with every change of how a rule below is chosen. */
 export const DELEGATION_RULE_VERSION = 1;
 
+/** A door names each field. It never spreads a request body into this: `stranger`, `actorId` and `startedBy` say who asks. */
 export interface DelegationRequest {
   issueId: string | null;
   parentId: string | null;
-  /** The agent or conversation whose credential asks, when the work has no parent. */
+  /** The agent or conversation whose credential asks. It wins over the parent, which a body can name. */
   actorId?: string | null;
   /** Somebody who is neither the operator nor an agent here, as the credential names them. */
   stranger?: DelegationParty | null;
@@ -44,13 +45,13 @@ async function callerOf(request: DelegationRequest): Promise<{ caller: Delegatio
     return { caller: { kind: 'machine', id: environmentId, label: link?.label ?? environmentId }, model: null };
   }
   if (request.stranger) return { caller: request.stranger, model: null };
-  const parentId = request.parentId ?? request.actorId ?? null;
-  if (parentId === null) return { caller: { kind: 'operator', id: 'operator', label: 'operator' }, model: null };
-  const agent = getAgentState(parentId);
-  if (agent) return { caller: { kind: 'agent', id: parentId, label: agent.role }, model: agent.model || null };
+  const askerId = request.actorId ?? request.parentId;
+  if (askerId === null) return { caller: { kind: 'operator', id: 'operator', label: 'operator' }, model: null };
+  const agent = getAgentState(askerId);
+  if (agent) return { caller: { kind: 'agent', id: askerId, label: agent.role }, model: agent.model || null };
   const { getConversationByTmuxSession } = await import('../overdeck/conversations.js');
-  const conversation = getConversationByTmuxSession(parentId);
-  return { caller: { kind: conversation ? 'conversation' : 'other', id: parentId, label: conversation ? 'conversation' : 'other' }, model: conversation?.model ?? null };
+  const conversation = getConversationByTmuxSession(askerId);
+  return { caller: { kind: conversation ? 'conversation' : 'other', id: askerId, label: conversation ? 'conversation' : 'other' }, model: conversation?.model ?? null };
 }
 
 /** A worker of a review agent stands behind the routing decision that chose that reviewer. */

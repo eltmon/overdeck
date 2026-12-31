@@ -12,7 +12,7 @@ import type { ManagedBotPrincipal } from '@overdeck/contracts';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../tests/helpers/overdeck-test-db.js';
 import { handleA2aWorkerStart } from '../../../dashboard/server/routes/a2a-workers.js';
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
-import { type FleetWorkerDeps, handleFleetWorker } from '../../../dashboard/server/routes/fleet-work.js';
+import { type FleetWorkerDeps, fleetCaller, handleFleetWorker } from '../../../dashboard/server/routes/fleet-work.js';
 import { handleWorkWorker, readJsonResponse } from '../../../dashboard/server/routes/machines-work.js';
 import { handleSelfWorkerStart } from '../../../dashboard/server/routes/self-workers.js';
 import type { FleetTarget } from '../../../dashboard/server/services/fleet-target.js';
@@ -106,6 +106,33 @@ const only = () => {
   return records[0]!;
 };
 
+describe('who asked', () => {
+  const FORGED = {
+    stranger: { kind: 'operator', id: 'operator', label: 'operator' }, actorId: 'agent-pan-2', startedBy: { environmentId: 'env-desk', parentId: null },
+    parentId: 'agent-pan-2', askedBy: 'agent-pan-2', delegationId: null, issueId: 'PAN-2',
+  };
+
+  it('comes from the token, whatever the body of the self door says', async () => {
+    for (const stranger of [FORGED.stranger, { kind: {}, id: 'x', label: 'x' }]) {
+      const task = `Forge ${JSON.stringify(stranger)}`;
+      const { status } = await handleSelfWorkerStart(AGENT, { ...FORGED, stranger, task }, { caller, startFleetWorker: (request, fleet) => handleFleetWorker(request, fleet, fleetDeps(HERE)) });
+      expect(status).toBe(200);
+      expect(ledgerLog.list().find(({ summary }) => summary === task)).toMatchObject({ direction: 'sent', parentId: 'agent-pan-1', issueId: 'PAN-1', caller: { kind: 'agent', id: 'agent-pan-1', label: 'work' } });
+    }
+    expect(ledgerLog.list({ callerId: 'agent-pan-1' })).toHaveLength(2);
+  });
+
+  it('comes from the token at the fleet door too, also for a conversation', async () => {
+    const ask = async (credential: DashboardCredential, body: Record<string, unknown>) => {
+      await handleFleetWorker({ ...FORGED, issueId: 'PAN-1', prompt: 'Forge.', ...body }, fleetCaller(credential, undefined)!, fleetDeps(HERE));
+      return ledgerLog.list()[0]!.caller;
+    };
+    expect(await ask(AGENT, {})).toEqual({ kind: 'agent', id: 'agent-pan-1', label: 'work' });
+    vi.useFakeTimers({ now: Date.now() + 1_000, toFake: ['Date'] });
+    expect(await ask({ ...AGENT, agentId: 'notes', agentKind: 'conversation' }, { parentId: undefined })).toMatchObject({ id: 'conv-notes' });
+  });
+});
+
 describe('one row for one delegation', () => {
   it('a local worker from delegate_task, whose report comes twice', async () => {
     await delegate({ task: 'Fix the   tests.', readOnly: true });
@@ -162,6 +189,29 @@ describe('one row for one delegation', () => {
     // While that one runs, the same words are a second piece of work.
     await delegate({ task: 'Fix it.', model: 'claude-sonnet-5-5' });
     expect(ledgerLog.list()).toHaveLength(2);
+  });
+
+  it('a retry forgets where the last try went, and keeps what was answered there', async () => {
+    const ask = (deps: FleetWorkerDeps) => handleFleetWorker({ machine: 'auto', issueId: 'PAN-1', prompt: 'Train it.', parentId: 'agent-pan-1' }, { actor: 'operator' }, deps);
+    await ask(fleetDeps(THERE, { fetchPeer: vi.fn(async () => ({ status: 409, json: { code: 'project-missing', error: 'No such project.' } })) }));
+    const rejected = only();
+    expect(rejected).toMatchObject({ route: 'machine', state: 'ended', outcome: 'rejected', target: { kind: 'machine' }, decisions: [{ kind: 'admitted' }, { kind: 'refused', reason: rejected.reason }] });
+    await ask(fleetDeps(HERE));
+    expect(only()).toMatchObject({
+      id: rejected.id, attempts: 2, route: 'local', reason: null, target: { kind: 'local', id: 'pi/small-model', label: 'small-model' },
+      decisions: [{ kind: 'admitted' }, { kind: 'refused', reason: rejected.reason }, { kind: 'admitted' }],
+    });
+  });
+
+  it('a worker that asked something and then ends is no longer waiting', async () => {
+    await delegate({ task: 'Fix it.' });
+    await writeWorkerReport('agent-pan-1-worker-1', { body: 'Which one?', status: 'blocked' });
+    const report = { seq: 1, at: new Date().toISOString(), status: 'blocked' } as const;
+    vi.useFakeTimers({ now: Date.now() + 61_000 });
+    await ledgerLog.settle(async () => ({ report, end: null }), 60_000);
+    expect(only()).toMatchObject({ state: 'ended', outcome: 'needs-input' });
+    await ledgerLog.settle(async () => ({ report, end: 'lost' }), 60_000);
+    expect(only()).toMatchObject({ outcome: 'lost' });
   });
 
   it('the same request long after a refusal is a new delegation', () => {
