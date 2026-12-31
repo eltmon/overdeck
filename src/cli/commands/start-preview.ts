@@ -25,6 +25,7 @@ import { homeWorkspacePath } from '../../lib/issue-home-record.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { getPRDDraftPath, hasPRDDraft } from '../../lib/prd-draft.js';
 import { resolveWorkspaceRepoRoots } from '../../lib/project-repos.js';
+import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { folderStaysLocal } from '../../lib/projects/stays-local.js';
 import { isKeyedRoot } from '../../lib/workspace-root-layout.js';
 import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
@@ -45,6 +46,8 @@ export interface StartPreviewRequest {
   /** Why the small path was chosen or not, when that was decided. */
   planningReason?: string;
   model: string;
+  /** The planner works here, and the work agent then starts on a new Fly machine. */
+  remoteAfterPlanning?: boolean;
   /** What `--fresh` and `--force` would change first, one sentence each. */
   changes?: readonly string[];
   /** Why the start would refuse, found by the caller. */
@@ -187,6 +190,12 @@ export async function projectStart(request: StartPreviewRequest): Promise<StartP
 
 const WORKSPACE_ACTIONS = { create: 'would create', reuse: 'would reuse', finish: 'would finish its setup' } as const;
 
+/** Print what a start would change first and why it would refuse. */
+export function printStartChecks(changes: readonly string[] = [], problems: readonly string[] = []): void {
+  for (const change of changes) console.log(`  First:      ${change}`);
+  for (const problem of problems) console.error(chalk.red(`This start would refuse: ${problem}`));
+}
+
 /** Print the preview of `request`; exits 1 when the start would refuse. */
 export async function previewStart(request: StartPreviewRequest, spinner: Pick<Ora, 'info'>): Promise<void> {
   const { issueId, plan, workspace } = request;
@@ -201,7 +210,11 @@ export async function previewStart(request: StartPreviewRequest, spinner: Pick<O
     console.log(`  Base:       ${repo.key ? `${repo.key}: ` : ''}${repo.base}`);
   }
   console.log(`  Model:      ${request.model}`);
-  for (const change of request.changes ?? []) console.log(`  First:      ${change}`);
+  if (request.remoteAfterPlanning) {
+    const refusal = operatorPushWorkflowRefusal(issueId);
+    console.log(`  Then:       ${refusal ? `the work agent could not start remotely: ${refusal}` : 'the work agent would start on a new Fly machine after planning'}`);
+  }
+  printStartChecks(request.changes, []);
 
   console.log('');
   console.log(chalk.bold('Context:'));
@@ -213,8 +226,7 @@ export async function previewStart(request: StartPreviewRequest, spinner: Pick<O
   if (await hasPRDDraft(issueId).catch(() => false)) console.log(`  Pre-workspace PRD: ${chalk.green('✓')} ${getPRDDraftPath(issueId)}`);
 
   if (preview.problems.length > 0) {
-    console.error('');
-    for (const problem of preview.problems) console.error(chalk.red(`This start would refuse: ${problem}`));
+    printStartChecks([], preview.problems);
     return exitCli(1);
   }
 }

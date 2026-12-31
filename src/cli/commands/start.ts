@@ -74,7 +74,7 @@ import type { ModelId } from '../../lib/settings.js';
 import { resolvePlanningMode, type PlanningMode } from './planning-mode.js';
 import type { IssueOptions } from './start-options.js';
 import { freshSessionRefusal, prepareFreshWorkAgentSession } from './start-fresh-session.js';
-import { isCleanCheckoutRoot, previewStart } from './start-preview.js';
+import { isCleanCheckoutRoot, previewStart, printStartChecks } from './start-preview.js';
 import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
 
 /**
@@ -797,15 +797,11 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     // PAN-8202: a dry run ends here, before the first step that changes something.
     const plannerFirst = !existingPlan && (resolvedPlanningMode === 'auto' || resolvedPlanningMode === 'interactive');
     if (options.dryRun) {
-      if (effectiveRemote && !plannerFirst) {
-        await (await import('./start-remote.js')).startRemoteWorkAgent(id, options, spinner, { projectRoot });
-        return;
-      }
       const problems: string[] = [];
       if (!plannerFirst && options.fresh) {
         const refusal = await freshSessionRefusal(id, { force: options.force });
         if (refusal) problems.push(refusal);
-      } else if (!plannerFirst && !swarmActive && workspacePath) {
+      } else if (!plannerFirst && !swarmActive && (workspacePath || isRemote)) {
         await assertCanStartFresh(id, { allowPausedForce: shouldClearPauseBeforeSpawn, allowTroubledForce: shouldClearTroubledBeforeSpawn })
           .catch((error: Error) => { problems.push(error.message); });
       }
@@ -814,8 +810,18 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
         ...(shouldClearTroubledBeforeSpawn ? [`--force would clear the troubled state of ${agentId}`] : []),
         ...(options.fresh && existingAgentState ? [`--fresh would ${lifecycleState.hasLivePane ? 'stop the live session and ' : ''}drop the saved session of ${agentId}; the workspace, branch and commits stay`] : []),
       ];
+      if (effectiveRemote && !plannerFirst) {
+        if (problems.length > 0) {
+          spinner.info('Dry run: nothing was changed.');
+          printStartChecks([], problems);
+          return exitCli(1);
+        }
+        await (await import('./start-remote.js')).startRemoteWorkAgent(id, options, spinner, { projectRoot });
+        printStartChecks(changes);
+        return;
+      }
       await previewStart({
-        issueId: id, projectRoot, workspace: isRemote ? findLocalWorkspace(id) : workspacePath, plan: existingPlan, planningMode: resolvedPlanningMode, planningReason, model: workModel, changes, problems,
+        issueId: id, projectRoot, workspace: isRemote ? findLocalWorkspace(id) : workspacePath, plan: existingPlan, planningMode: resolvedPlanningMode, planningReason, model: workModel, remoteAfterPlanning: effectiveRemote, changes, problems,
       }, spinner);
       return;
     }
