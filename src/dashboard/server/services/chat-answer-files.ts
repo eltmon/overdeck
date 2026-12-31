@@ -21,20 +21,16 @@ import { CHAT_FILE_LIMITS, chatFileRef, type ChatFileRef } from '@overdeck/contr
 import { isAccessFile } from '../../../lib/access-files.js';
 import { getAgentTmpDir, shortScratchName } from '../../../lib/agent-tmpdir.js';
 import { getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { answerWithFilesKey, getForeignMessageByEvent } from '../../../lib/overdeck/foreign-message-records.js';
 import { listProjectsAsync, resolveProjectKeyForCwdAsync } from '../../../lib/projects.js';
 import { readFileInside } from '../../../lib/read-inside.js';
 import { encodeClaudeProjectDir } from '../../../lib/runtimes/storage/claude-code.js';
 import { findSecretMatches } from '../../../lib/secret-redaction.js';
-import { chatFileKey, NO_CHAT_FILES, UNNAMED_FILE, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
+import { NO_CHAT_FILES, UNNAMED_FILE, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import { lookCommand } from './chat-tie-look.js';
-import type { ChatTie, ChatTieProvider, ChatTies, TiedMessage, TiePlace } from './chat-ties.js';
+import { answerFileKey, type ChatTie, type ChatTieProvider, type ChatTies, type TiedMessage } from './chat-ties.js';
 import { isInsidePath } from './file-roots.js';
 import { overdeckHomes } from './outside-files.js';
-
-/** The files of the answer; the ones that came with the message have the key of its event. */
-export function answerFileKey({ provider, installationId }: Pick<TiePlace, 'provider' | 'installationId'>, messageId: string): string {
-  return chatFileKey(provider, installationId, `answer:${messageId}`);
-}
 
 /** Where the files of a conversation may lie. Relative paths start at `cwd`. */
 export interface AnswerFolders {
@@ -99,12 +95,18 @@ export class AnswerFiles {
     return this.deps.files.load(answerFileKey(tie, id), [], async () => ({ why: 'not_loaded' }));
   }
 
+  /** The answer goes without files, or nobody gets it. */
+  async drop(tie: ChatTie, message: Pick<TiedMessage, 'id'>): Promise<void> {
+    if ((await this.take(tie, message)) !== null) await this.deps.files.forget(answerFileKey(tie, message.id));
+  }
+
   private async replace(conversation: string, messageId: string, paths: readonly string[], isLate: boolean): Promise<AttachResult> {
     const { ties, files } = this.deps;
     const job = await this.find(messageId);
     if (job === undefined || job.message.conversation !== conversation) return UNKNOWN;
     const { message, tie } = job;
-    if (isLate || !isOpen(message)) return ANSWERED;
+    // After a restart only the gate still knows that it has the answer.
+    if (isLate || !isOpen(message) || getForeignMessageByEvent(answerWithFilesKey(messageId)) !== null) return ANSWERED;
     const refusal = this.refusal(message, tie);
     if (refusal !== null) return { ok: false, status: 409, code: 'no-files-here', error: refusal };
 

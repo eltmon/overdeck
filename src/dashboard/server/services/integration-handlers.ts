@@ -14,7 +14,7 @@
  */
 import type { ChatFileRef, DelegationCapabilities, DelegationCommand, DelegationEffect, DelegationProvider, IntegrationInstallView } from '@overdeck/contracts';
 import type { ForeignCommentRef } from '../../../lib/overdeck/foreign-message-records.js';
-import type { ApprovedMessage, GateDoor, Passed, WrittenMessage } from './approval-gate.js';
+import type { AnswerFile, ApprovedMessage, GateDoor, Passed, PostFilesHow, WrittenMessage } from './approval-gate.js';
 import type { ChatFileLoader } from './chat-files.js';
 import type { IntegrationTokens } from './integration-tokens.js';
 
@@ -52,6 +52,11 @@ export interface HandlerDoor {
   approved(command: DelegationCommand, as: ApprovedMessage, passed: Passed, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['run']>;
   /** Posts an answer that the owner let through. Absent where no answer of a model is posted. */
   postAnswer?(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /**
+   * Posts the files of such an answer where `postAnswer` posts the text (PAN-8250). It calls `arrived` once for each file
+   * that the place has, and throws `AnswerFilesRefused` when the service does not allow files.
+   */
+  postFiles?(command: DelegationCommand, files: readonly AnswerFile[], how: PostFilesHow, context: IntegrationHandlerContext): Promise<void>;
   /** Loads one file of the command (PAN-7891). Absent where the service brings only their number. */
   loadFile?(command: DelegationCommand, ref: ChatFileRef): ReturnType<ChatFileLoader>;
 }

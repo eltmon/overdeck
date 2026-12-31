@@ -13,7 +13,7 @@ import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/pas
 import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
-import type { MixedAnswerSource } from '../approval-gate.js';
+import type { AnswerSource } from '../approval-gate.js';
 import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
@@ -69,7 +69,7 @@ let resting: boolean;
 let offered: unknown[];
 let holds: boolean;
 /** What the gate was offered of a turn in which something else spoke, and whether it keeps it. */
-let mixed: Array<{ from: MixedAnswerSource; answer: string; text: string }>;
+let mixed: Array<{ from: AnswerSource; answer: string; text: string }>;
 let keepsMixed: boolean;
 let enabled: boolean;
 /** Its harness has the tool that names files, and the provider refused files in the place. */
@@ -154,7 +154,7 @@ function open(): void {
     newId: () => `id-${(next += 1)}`,
   });
   runner?.stop();
-  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {

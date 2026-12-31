@@ -8,9 +8,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { getAgentTmpDir, shortScratchName } from '../../../../lib/agent-tmpdir.js';
 import { encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
-import { AnswerFiles, answerFileKey, answerFolders, type AttachResult } from '../chat-answer-files.js';
+import { AnswerFiles, answerFolders, type AttachResult } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
-import { ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
+import { answerFileKey, ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 
 const PATCH = '--- a/src/export.ts\n+++ b/src/export.ts\n@@ -1 +1 @@\n-old\n+new\n';
 

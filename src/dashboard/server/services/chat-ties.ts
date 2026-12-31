@@ -14,7 +14,8 @@
  * rejects, so nobody is let in by a file that could not be read. Invalid entries are dropped on read.
  *
  * The files of a message (PAN-7891) wait in `chat-files.ts`. This store forgets them with the text: when the
- * message was sent or ends, when its writer drops it, and when its tie ends.
+ * message was sent or ends, when its writer drops it, and when its tie ends. The files that its conversation named
+ * for the answer (PAN-8250) go with the tie too; the runner forgets them at every other end.
  *
  * Unlike the thread records this file holds text: a message until it is delivered, and an answer until it
  * is posted. `asked` keeps the first words of a question until then, and `quoted` those of the message it quotes,
@@ -26,6 +27,7 @@ import { dirname, join } from 'node:path';
 
 import { chatFileRef, chatFileWhyText, type ChatFileFacts, type ChatFileRef, type ChatFileWhy, type ChatQuoteFacts } from '@overdeck/contracts';
 
+import { answerWithFilesKey, getForeignMessageByEvent } from '../../../lib/overdeck/foreign-message-records.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import type { Passed } from './approval-gate.js';
 import { chatFileKey, type ChatFiles, type LeftChatFile } from './chat-files.js';
@@ -353,7 +355,10 @@ export class ChatTies {
       return { ...rest, ties: [...rest.ties, tie] };
     });
     const { replaced } = result! as Extract<ConnectResult, { kind: 'connected' }>;
-    if (replaced) this.forgetFiles(replaced.tie, replaced.messages);
+    if (replaced) {
+      this.forgetFiles(replaced.tie, replaced.messages);
+      this.forgetAnswerFiles(replaced);
+    }
     return result!;
   }
 
@@ -366,13 +371,24 @@ export class ChatTies {
       return ended === null ? null : rest;
     });
     const over = result as EndedTie | null;
-    if (over !== null) this.forgetFiles(over.tie, over.messages);
+    if (over !== null) {
+      this.forgetFiles(over.tie, over.messages);
+      this.forgetAnswerFiles(over);
+    }
     return over;
   }
 
   /** What a load that still runs brings is deleted too, and nobody has to wait for that. */
   private forgetFiles(tie: TiePlace, messages: readonly TiedMessage[]): void {
-    for (const message of messages) if (message.fileRefs !== undefined) void this.deps.files.forget(fileKeyOf(tie, message)).catch(() => undefined);
+    const forget = (key: string): void => void this.deps.files.forget(key).catch(() => undefined);
+    for (const message of messages) if (message.fileRefs !== undefined) forget(fileKeyOf(tie, message));
+  }
+
+  /** The files that were named for an answer that nobody gets now. One that waits in "To approve" belongs to the gate. */
+  private forgetAnswerFiles({ tie, messages }: EndedTie): void {
+    for (const { id, attached } of messages) {
+      if (attached && getForeignMessageByEvent(answerWithFilesKey(id)) === null) void this.deps.files.forget(answerFileKey(tie, id)).catch(() => undefined);
+    }
   }
 
   // ---- who knows how to mention (PAN-8019) ----
@@ -501,6 +517,11 @@ export class ChatTies {
 /** The file set of a message, which the approval gate may have loaded already. */
 export function fileKeyOf({ provider, installationId }: TiePlace, { eventId }: Pick<TiedMessage, 'eventId'>): string {
   return chatFileKey(provider, installationId, eventId);
+}
+
+/** The files that the conversation names for its answer to the message (PAN-8250). */
+export function answerFileKey({ provider, installationId }: Pick<TiePlace, 'provider' | 'installationId'>, messageId: string): string {
+  return chatFileKey(provider, installationId, `answer:${messageId}`);
 }
 
 function without(file: ChatTiesFile, tieId: string | null): { readonly rest: ChatTiesFile; readonly ended: EndedTie | null } {

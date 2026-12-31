@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  answerWithFilesKey,
   claimForeignMessage,
   countLiveForeignMessages,
   deleteForeignMessagesEndedBefore,
@@ -12,6 +13,7 @@ import {
   foreignCommentStates,
   foreignWordsOn,
   getForeignMessage,
+  getForeignMessageByEvent,
   getForeignMessageSetting,
   insertForeignMessage,
   keepForeignComments,
@@ -55,6 +57,17 @@ afterEach(() => {
 });
 
 describe('foreign message records', () => {
+  it('keeps the files of an answer and what arrived of them when it waits again (PAN-8250)', () => {
+    const answerFiles = { key: 'k', names: ['fix.patch', '.env'], kept: ['fix.patch'] };
+    insertForeignMessage(message('a', { kind: 'answer', eventKey: answerWithFilesKey('id-1'), context: { ownerName: 'Ed', quoted: null, thread: null, files: 2, answerFiles } }));
+    expect(getForeignMessageByEvent('answer:files:id-1')?.context.answerFiles).toEqual(answerFiles);
+    claimForeignMessage('a', 1, CLAIM);
+    setForeignMessageFiles('a', { kept: ['fix.patch'], left: [{ name: '.env', why: 'secret' }] });
+    reopenForeignMessage('a', 1, 'Not sent.');
+    expect(getForeignMessage('a')).toMatchObject({ status: 'waiting', passedOn: { kept: ['fix.patch'], left: [{ name: '.env', why: 'secret' }] } });
+  });
+
+
   it('stores a message once per event and lists the oldest first', () => {
     insertForeignMessage(message('b', { arrivedAtMs: T0 + 1 }));
     insertForeignMessage(message('a'));
