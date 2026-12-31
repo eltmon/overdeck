@@ -17,8 +17,8 @@ import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
 import { writePickupLabels } from '../components/backlog/pickupWrites';
 import { PICKUP_ORDER, nextIssueSort, type BacklogRow, type BacklogSectionKey } from '../components/backlog/list/backlogRows';
 import { IssueTableHead } from '../components/backlog/list/IssueTableHead';
-import { type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
-import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components/backlog/list/useProjectBacklog';
+import { UNKNOWN_STATUS, type BacklogGroupKey, type RowAction, type RowStatus } from '../components/backlog/list/rowStatus';
+import { issuePrefixOf, useBacklogRows, useBacklogSequence, useOrderBooksReading } from '../components/backlog/list/useProjectBacklog';
 import tableStyles from '../components/backlog/list/issueTable.module.css';
 import { BacklogFacts, type FactTarget } from '../components/backlog/page/BacklogFacts';
 import { BacklogHead } from '../components/backlog/page/BacklogHead';
@@ -31,13 +31,16 @@ import { useSequencerPass } from '../components/backlog/page/useSequencerPass';
 import { useStoredIssueSort } from '../components/backlog/page/useStoredIssueSort';
 import styles from '../components/backlog/page/backlogPage.module.css';
 import { mergeUnrankedNodes } from '../components/backlog/unrankedNodes';
-import { bucketFeaturePhase, groupPipelineEntries, laneIssueIds, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
+import { bucketFeaturePhase, pipelineRowStatus, type BucketedFeature } from '../components/CommandDeck/pipeline-helpers';
 import { PipelineSection } from '../components/CommandDeck/PipelineSection';
+import { useHeldLanes } from '../components/CommandDeck/useHeldLanes';
 import { fetchRegisteredProjects } from '../components/CommandDeck/UnknownProjectState';
 import { useConfirm } from '../components/DialogProvider';
 import { useDeckProjects } from '../components/frame/deck/useDeckProjects';
-import { useWordsOf } from '../components/issue-times/useWordsOf';
+import { useStandingsReading, useWordsOf } from '../components/issue-times/useWordsOf';
 import { MenuItemButton, MenuSeparator, MenuSurface } from '../components/shared/ContextMenu';
+import { ListChanges } from '../components/shared/ListChanges';
+import { useConnectionState } from '../lib/connectionState';
 import { openIssueFromClick } from '../lib/openIssue';
 import { openIssuePlanDialog } from '../lib/planDialogStore';
 import { openStartIssueDialog } from '../components/Stage/HomePane/startIssueDialogStore';
@@ -56,7 +59,6 @@ const CONDITIONS: ReadonlyArray<{ value: Exclude<Condition, ''>; label: string }
 ];
 
 const NO_COSTS: Record<string, number> = {};
-const UNKNOWN_STATUS: RowStatus = { tone: 'wait', headline: 'Open', rest: '' };
 
 function sectionNotes(slots: { inUse: number; free: number } | null): Partial<Record<BacklogSectionKey, string>> {
   return {
@@ -95,7 +97,7 @@ export function BacklogSequencerPage() {
   const project = projectParam ?? data?.project ?? null;
 
   // The project's features feed the pipeline lanes. The sidebar keeps these entries fresh on every page.
-  const { data: registered = [] } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
+  const { data: registered = [], isPending: projectsPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects });
   const { projectsWithSessions, sessionTreesLoaded } = useDeckProjects({ poll: false });
   const { builders, loaded: buildersLoaded } = useIssueBuilders();
   const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
@@ -115,7 +117,7 @@ export function BacklogSequencerPage() {
   const ownPrefixes = new Set((prefixes ?? []).map((prefix) => prefix.toUpperCase()));
   const homes = useIssueHomes(registered);
   const isElsewhere = (issueId: string) => project !== null && isHomedElsewhere(issueId, project, homes);
-  const nodeTitle = new Map(nodes.map((node) => [node.issueId, node.title] as const));
+  const nodeTitle = new Map(nodes.map((node) => [node.issueId.toUpperCase(), node.title] as const));
   // The feature list is empty while the server warms up after a restart, so the live issue states add what it lacks.
   const entries: BucketedFeature[] = withRunningIssues(features.map((feature) => {
     const derived = derivedById[feature.issueId] ?? derivedById[feature.issueId.toUpperCase()];
@@ -123,15 +125,29 @@ export function BacklogSequencerPage() {
   }), {
     derivedById,
     belongs: (issueId) => ownPrefixes.has(issuePrefixOf(issueId)) && !isElsewhere(issueId),
-    titleOf: (issueId) => nodeTitle.get(issueId),
+    titleOf: (issueId) => nodeTitle.get(issueId.toUpperCase()),
     projectName: project ?? '',
   }).map((entry) => ({ ...entry, builder: builders[entry.feature.issueId.toUpperCase()] }));
   const agentsPending = !sessionTreesLoaded || !buildersLoaded || features.length === 0;
   // The page does not know yet whether anything runs: no source has answered, or the server has not read the project since its start (PAN-7251). This page opened it, so a deferred one is read now (PAN-7681).
   const runningUnknown = entries.length === 0 && (!statesLoaded || (scan !== undefined && scan !== 'failed' && !keptAt));
   const laneOptions = { agentsPending };
-  const lanes = groupPipelineEntries(entries, laneOptions);
-  const inLane = laneIssueIds(lanes);
+  const standingsReading = useStandingsReading();
+  const booksReading = useOrderBooksReading(project);
+  // `statesLoaded` is also true for the states of the browser's cache, before any live one.
+  const liveSnapshot = useConnectionState((state) => state.liveSnapshot);
+  const reading = standingsReading || !liveSnapshot || runningUnknown || projectsPending || sequence.isPending || (booksReading && !sequence.isError);
+  const ranked = (data?.nodes.length ?? 0) > 0;
+  const factsReady = ranked && !booksReading;
+  const lanes = useHeldLanes({
+    // The dashboard project has no name before its sequence is here.
+    name: `backlog:${projectParam ?? '*'}`,
+    entries, options: laneOptions, reading,
+    closed: factsReady,
+    titleOf: (id) => nodeTitle.get(id),
+    above: { keys: factsReady ? ['facts'] : [], first: ['facts'] },
+  });
+  const inLane = lanes.ids;
   const backlog = useBacklogRows(sequence, {
     projectKey: projectParam, prefixes, isElsewhere, laneIssueIds: inLane, wordsOf, includeUnranked: true, booksOf: project,
   });
@@ -159,20 +175,29 @@ export function BacklogSequencerPage() {
 
   const index = buildBacklogIndex({ nodes, edges: data?.edges ?? [], zones: data?.zones });
   const rowById = new Map(backlog.rows.map((row) => [row.issueId, row] as const));
-  const laneStatus = new Map(entries.filter((entry) => inLane.has(entry.feature.issueId.toUpperCase()))
+  const laneStatus = new Map(entries.filter(({ feature }) => inLane.has(feature.issueId.toUpperCase()) || lanes.unplaced.has(feature.issueId.toUpperCase()))
     .map((entry) => [entry.feature.issueId, pipelineRowStatus(entry, false, laneOptions, { issue: issueByIdentifier(issuesRaw, entry.feature.issueId), now })] as const));
   const featureTitle = new Map(entries.map(({ feature }) => [feature.issueId, feature.title] as const));
   const titleOf = (issueId: string) => rowById.get(issueId)?.title ?? index.node(issueId)?.title ?? featureTitle.get(issueId) ?? issueId;
   const statusOf = (issueId: string): RowStatus => laneStatus.get(issueId) ?? rowById.get(issueId)?.status ?? UNKNOWN_STATUS;
   const slots = data?.slots ?? null;
-  const ranked = (data?.nodes.length ?? 0) > 0;
   const conditionOf = (issueId: string): Condition => {
     const node = index.node(issueId);
     return node?.unranked ? 'unranked' : node?.condition === 'needs-refinement' || node?.condition === 'stale' ? node.condition : '';
   };
-  const rows = condition ? backlog.rows.filter((row) => conditionOf(row.issueId) === condition) : backlog.rows;
+  const rows = (condition ? backlog.rows.filter((row) => conditionOf(row.issueId) === condition) : backlog.rows)
+    // An issue that runs already keeps its place here until the step, but not its reason to wait or its button Start (PAN-8285).
+    .map((row) => (lanes.unplaced.has(row.issueId.toUpperCase()) ? { ...row, status: statusOf(row.issueId) } : row));
+
+  // What the person asks of the list shows in the true groups.
+  const asked = <T,>(act: (value: T) => void) => (value: T) => { lanes.release(); act(value); };
+  const onFilter = asked(setFilter);
+  const onSort = asked(setSort);
+  const onCondition = asked(setCondition);
+  const onChip = asked(setChip);
 
   const showList = (group: BacklogGroupKey | 'all', target: FactTarget) => {
+    lanes.release();
     setView('list');
     clearBacklogViewParam();
     leaveMap();
@@ -199,7 +224,11 @@ export function BacklogSequencerPage() {
     if (sure) void pass.clear();
   };
 
-  const count = (key: string) => lanes.find((lane) => lane.key === key)?.entries.length ?? 0;
+  const count = (key: string) => {
+    const shown = lanes.groups.find((lane) => lane.key === key)?.count ?? 0;
+    return shown === '–' ? 0 : shown;
+  };
+  const lanesUnknown = runningUnknown || lanes.groups.some((lane) => lane.count === '–') || (scan && !keptAt && entries.length === 0);
   // Only a ranked issue has a place on the map; for any other the list shows.
   const mapNode = mapIssue === null ? undefined : index.node(mapIssue);
   const mapped = mapNode && !mapNode.unranked ? mapNode.issueId : null;
@@ -211,15 +240,15 @@ export function BacklogSequencerPage() {
     <div className={tableStyles.card} data-testid="backlog-table">
       <IssueTableHead
         filter={filter}
-        onFilter={setFilter}
+        onFilter={onFilter}
         placeholder={ranked ? 'Filter the pipeline and backlog' : 'Filter the pipeline'}
         sort={sort}
-        onSort={(key) => setSort(nextIssueSort(sort, key))}
-        onResetSort={() => setSort(PICKUP_ORDER)}
-        onPickOrder={setSort}
+        onSort={(key) => onSort(nextIssueSort(sort, key))}
+        onResetSort={() => onSort(PICKUP_ORDER)}
+        onPickOrder={onSort}
       >
         {ranked && (
-          <select className={styles.filter} aria-label="Show" value={condition} onChange={(event) => setCondition(event.target.value as Condition)}>
+          <select className={styles.filter} aria-label="Show" value={condition} onChange={(event) => onCondition(event.target.value as Condition)}>
             <option value="">Every issue</option>
             {CONDITIONS.map(({ value, label }) => (
               <option key={value} value={value}>{label} ({backlog.rows.filter((row) => conditionOf(row.issueId) === value).length})</option>
@@ -227,8 +256,10 @@ export function BacklogSequencerPage() {
           </select>
         )}
       </IssueTableHead>
-      {!condition && runningUnknown && <div className={tableStyles.state} data-testid="running-unknown">Reading what is running…</div>}
-      {!condition && !runningUnknown && (
+      <div {...lanes.listProps} className="flex flex-col">
+      <ListChanges count={lanes.changes(backlog.rows)} onShow={lanes.release} />
+      {!condition && !lanes.held && runningUnknown && <div className={tableStyles.empty} data-testid="running-unknown">Reading what is running…</div>}
+      {!condition && (lanes.held || !runningUnknown) && (
         <PipelineSection
           entries={entries}
           issueCosts={NO_COSTS}
@@ -238,6 +269,7 @@ export function BacklogSequencerPage() {
           filter={filter}
           sort={sort}
           nodeById={backlog.nodeById}
+          held={lanes}
           onOpenIssue={openIssueFromClick}
           onStartIssue={() => openStartIssueDialog({ projectKey: project ?? undefined })}
         />
@@ -262,15 +294,16 @@ export function BacklogSequencerPage() {
           variant="page"
           rows={rows}
           filter={filter}
-          onClearFilter={() => { setFilter(''); setCondition(''); }}
+          onClearFilter={() => { onFilter(''); setCondition(''); }}
           sort={sort}
           chip={chip}
-          onChip={setChip}
+          onChip={onChip}
           sectionNotes={sectionNotes(slots)}
           onOpenIssue={openIssueFromClick}
           onRowAction={onRowAction}
         />
       )}
+      </div>
     </div>
   );
 
@@ -329,11 +362,12 @@ export function BacklogSequencerPage() {
         )}
 
         <TicketsBeingRead projectKey={project} />
-        {ranked && backlog.state === 'ready' && (
+        {(lanes.held ? lanes.above.has('facts') : ranked && backlog.state === 'ready') && (
           <BacklogFacts
+            reserve={!ranked || backlog.state !== 'ready'}
             scan={scan}
             keptAt={keptAt}
-            lanes={runningUnknown || (scan && !keptAt && entries.length === 0) ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
+            lanes={lanesUnknown ? null : { building: count('building'), review: count('review'), ready: count('ready'), stalled: count('stalled') }}
             rows={backlog.rows}
             slots={slots}
             onJump={(target) => showList(target === 'lanes' ? 'all' : target, target)}

@@ -91,9 +91,16 @@ export function useProjectBacklog(input: ProjectBacklogInput): ProjectBacklog {
   return useBacklogRows(useBacklogSequence(input.projectKey), input);
 }
 
+const orderBooksKey = (project: string | null | undefined) => (project ? ['order-books', project] : ['order-books']);
+
+/** Whether the order books of the Backlog page (`booksOf`) have not answered yet. It asks nothing itself. */
+export function useOrderBooksReading(booksOf: string | null): boolean {
+  return useQuery({ queryKey: orderBooksKey(booksOf), queryFn: () => fetchOrderBooks(booksOf), enabled: false }).isPending;
+}
+
 export function useBacklogRows(sequence: UseQueryResult<SequenceResponse>, input: ProjectBacklogInput): ProjectBacklog {
   const books = useQuery<OrderBookView[]>({
-    queryKey: input.booksOf ? ['order-books', input.booksOf] : ['order-books'],
+    queryKey: orderBooksKey(input.booksOf),
     queryFn: () => fetchOrderBooks(input.booksOf ?? null),
     staleTime: 15_000,
     refetchInterval: input.booksOf === undefined ? 60_000 : false,

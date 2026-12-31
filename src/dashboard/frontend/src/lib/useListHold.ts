@@ -80,15 +80,24 @@ export function useListHold(name: string, reading: boolean): ListHold {
   };
 }
 
+interface Kept { name: string; places: readonly GroupPlaces[]; closed: boolean }
+const NO_PLACES: readonly GroupPlaces[] = [];
+
 /**
  * The places of a held list, and how many known rows are not at their true place. Null while the list is not held.
- * Without a memory, the first places shown are kept, so a later answer moves none of them.
+ * Without a memory, the first places shown are kept, so a later answer moves none of them. `first`: what has its place
+ * on a first visit before it is known. `closed`: something stands below the last group.
  */
-export function useKeptPlaces(name: string, held: boolean, known: readonly KnownGroup[], closed: boolean, width?: number): ReturnType<typeof placeRows> | null {
-  const [kept, setKept] = useState<{ name: string; places: readonly GroupPlaces[] | null }>(() => ({ name, places: readPlaces(name, width) }));
-  const current = kept.name === name ? kept : { name, places: readPlaces(name, width) };
-  const shown = placeRows(current.places, known, closed);
-  const places = shown.groups.length > 0 ? shown.groups : current.places;
-  if (kept.name !== name || (held && places !== current.places)) setKept({ name, places });
+export function useKeptPlaces(
+  name: string, held: boolean, known: readonly KnownGroup[], closed: boolean, { width, first = NO_PLACES }: { width?: number; first?: readonly GroupPlaces[] } = {},
+): ReturnType<typeof placeRows> | null {
+  const start = (): Kept => ({ name, places: readPlaces(name, width) ?? first, closed: false });
+  const [kept, setKept] = useState(start);
+  const current = kept.name === name ? kept : start();
+  // What comes in the same draw as the rows below it moves none of them, so only the last draw can close the list.
+  const shown = placeRows(current.places, known, current.closed);
+  if (kept.name !== name || (held && (shown.groups !== current.places || closed !== current.closed))) {
+    setKept({ name, places: shown.groups, closed });
+  }
   return held ? shown : null;
 }
