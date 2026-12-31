@@ -37,6 +37,7 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | `health --expect dark\|live [--connect <url>] [--account <url>]` | Four requests without a secret, no retry. `/healthz` has `googleChat` false or true. `/i/google-chat/install` answers 503 or 400. An event without a token answers 503 or 401. The account Worker's owner check names `state`; an old account Worker names `redirect_uri`. |
 | `record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir>` | Listens on 127.0.0.1 for the probe app's events, checks Google's token, and writes each masked body to `<dir>/<nn>-<kind>.json`. `<dir>` must be new or empty. It prints the probe's sign-in page at the start. Ends with Ctrl+C. |
 | `probe-off --key-file <path> --space <id>` | One post while the probe project's Chat API is off (C3). Any well-formed space id will do, for example `AAAA`. |
+| `upload --key-file <path> --space <id> [--size <bytes>]` | Uploads and posts a made-up patch twice, once for each way that Google has: resumable, which the Worker uses, and multipart. 300 KiB without `--size`, so the resumable way needs two pieces. Test space only (PAN-8250). |
 
 **Words.** The first word of a message to the probe app chooses the answer. On a card, it is the first word typed into the field.
 
@@ -48,6 +49,18 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | any other word | "Recorded." |
 
 **What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState` and `source`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
+
+### Files of an answer (PAN-8250)
+
+Whether Google takes a file from Overdeck is **not confirmed with a live call**. The documentation says that an app may upload with the scope `chat.bot`, into a space of its own organization without people from outside, and it shows only the multipart way. The test app was made with a personal account and has no organization.
+
+The operator was asked on 2026-12-31 for the key file and two test spaces, and no answer came while the feature was built. So the trial is step 4 of the [rollout](CONNECT-SERVICE.md#files-with-an-answer-rollout-pan-8250). Run `upload` once in a space with only the maker, and once in a space with a person of another account. Write the statuses here, and no space id or name.
+
+| What the command says | What follows |
+| --- | --- |
+| Both ways work | Nothing to change |
+| Only multipart works | Do not deploy. A file then has to go in one frame, so the Worker needs another plan |
+| Google refuses both | The feature stays honest: the card says it, and the answer goes without the files. The changelog promises no files in Google Chat |
 
 ## 1. Dark deploy
 
