@@ -1,0 +1,782 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T21:10:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8359: A question of a Codex conversation never reaches Needs you: Overdeck does not know request_user_input_async",
+    "updated": "2026-12-31T21:05:14.230Z"
+  },
+  "plan": {
+    "id": "pan-8359",
+    "title": "A question of a Codex conversation never reaches Needs you: Overdeck does not know request_user_input_async",
+    "status": "proposed",
+    "uid": "990e3a67-d791-4b4c-8816-97dd39566784",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T21:10:00.000Z",
+    "updated": "2026-12-31T21:05:14.230Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8359",
+        "label": "PAN-8359",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "codex",
+      "needs-you",
+      "questions"
+    ],
+    "narratives": {
+      "Problem": "Codex asks the operator with request_user_input_async and goes on, but Overdeck shows no card and tells nobody.",
+      "Proposal": "The Codex host stores such a question as an agent question, and the existing card, answer message and phone push serve it, also after a stop.",
+      "NonGoals": "- No switch, flag or setting for the tool.\n- No card for Codex questions that were asked before this change, and none for the terminal transport of Codex (codex.transport: tui) or for sub-agents.\n- No change of the blocking item/tool/requestUserInput; the research item records it.\n- No fix for a question tool of another harness.\n- No answer from a chat (Slack, Google Chat) or from an agent over MCP; only a person answers an agent question.\n- No change for questions from pan ask --title and ask_operator.\n- No resume of a pipeline agent by an answer.\n- No closing of a card because of a message typed in the composer."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Support the tool instead of switching it off",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Use agent_questions instead of the blocking question scan",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The Codex host writes the question into the database",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Resume, push, Dismiss and the pinned card apply only to rows with source codex",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Only the same title replaces an open question",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "A typed message does not close a card",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Accept N recommendations leaves Codex questions out",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An ended pipeline agent is not resumed by an answer",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Questions of archived conversations are not listed",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Lanes, workers and pipeline agents on Codex also make a card and a phone push",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "integrationChecks": [
+        {
+          "interface": "codex question row",
+          "owner": "answer-question",
+          "check": "The service test stores the question with insertCodexQuestion, lists it and answers it."
+        },
+        {
+          "interface": "question feed row",
+          "owner": "question-card",
+          "check": "The card test renders a row with source codex and answerResumes true, and one without both fields."
+        },
+        {
+          "interface": "operator answer note",
+          "owner": "tell-phone",
+          "check": "The push test notes an answer with the key auq:<question id>, removes the question and reads the history state answered."
+        }
+      ],
+      "sizeJustification": "One behavior cannot be split: a card without the resume, the push or the pinned place would leave the issue unsolved, and the parts share one new column. 17 of the 33 files are tests, documents and the changelog, and most source edits are below 30 lines.",
+      "expectedBehaviors": [
+        {
+          "id": "form-recorded",
+          "expected": "The form of the question and the way of the answer are written down with a recording",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Record it with the protocol recorder"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "record-protocol",
+            "criterion": "record-protocol.ac2"
+          }
+        },
+        {
+          "id": "card-everywhere",
+          "expected": "The question is a card in the conversation, in Needs you and on the phone, with the recommended choice",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The question becomes a card in the conversation, in \"Needs you\" and on the phone, like every other question, with the recommended choice."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "question-card",
+            "criterion": "question-card.ac1"
+          }
+        },
+        {
+          "id": "somebody-is-told",
+          "expected": "The phone of the operator is notified when the question arrives",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It never comes into \"Needs you\", there are no buttons, and nobody is told."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tell-phone",
+            "criterion": "tell-phone.ac1"
+          }
+        },
+        {
+          "id": "stays-open",
+          "expected": "The card stays while the conversation goes on and after a stop, a resume, a dashboard update and a computer restart",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It stays open while the conversation goes on, and after a stop, a resume, an update of the dashboard and a restart of the computer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-question",
+            "criterion": "answer-question.ac2"
+          }
+        },
+        {
+          "id": "ends-when-settled",
+          "expected": "The card goes when the question is answered, taken back or replaced",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until it is answered, taken back or replaced"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "capture-question",
+            "criterion": "capture-question.ac3"
+          }
+        },
+        {
+          "id": "late-answer-is-message",
+          "expected": "A late answer reaches Codex as a message that names the question",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When the old call can take no answer any more, the answer goes in as a message that names the question."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-question",
+            "criterion": "answer-question.ac1"
+          }
+        },
+        {
+          "id": "tool-off-if-unsafe",
+          "expected": "Without a safe way the tool is switched off",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If Codex gives no way to do this safely, switch the tool off for sessions that Overdeck starts"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Codex gives a safe way: its tool description says that the reply arrives as a new user message (PRD D-1)."
+          }
+        },
+        {
+          "id": "other-harnesses-checked",
+          "expected": "It is known which other harnesses have a question tool that Overdeck does not show",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check the other harnesses for question tools that Overdeck does not know."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "check-harnesses",
+            "criterion": "check-harnesses.ac1"
+          }
+        },
+        {
+          "id": "tests-and-changelog",
+          "expected": "The change has tests and a changelog entry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests, and a changelog entry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-changelog",
+            "criterion": "docs-changelog.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8359-a-question-of-a-codex-conversation-never-reaches-needs-you-overdeck-does-not-know-request-user-input-async.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "capture-question",
+        "title": "The Codex host stores each question it is asked to show",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8359",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "answer-question",
+            "tell-phone",
+            "record-protocol"
+          ],
+          "files_scope": [
+            "src/lib/codex/async-questions.ts",
+            "src/lib/codex/__tests__/async-questions.test.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/overdeck/agent-question-records.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/async-questions.test.ts src/lib/codex/__tests__/app-server-host.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "codex question row",
+              "expects": "a row of agent_questions with source 'codex', status 'open', the asker as conversation name or agent id, and choices with an empty effect"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8359.md: add async-questions.ts, the source column and the two record functions, and call it from the host."
+        },
+        "items": [
+          {
+            "id": "capture-question.ac1",
+            "title": "An item/completed notification with two entries in questions, one of them with a 440-character title and no options, stores two open rows with source codex; the same notification again adds none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-question.ac2",
+            "title": "asyncQuestionsOf returns an option that ends in \"(Recommended)\" as the recommended choice without that ending; without such an option the first choice is recommended; without options recommended is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-question.ac3",
+            "title": "Given an open question, when the same conversation asks one with the same title, insertCodexQuestion persists the old row as resolved and the new row as open; with other words both rows persist as open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-question.ac4",
+            "title": "A database that has the agent_questions table without the source column opens, keeps its rows and returns source null for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-question.ac5",
+            "title": "When the write throws, recordAsyncQuestions returns normally and emits one warning that does not contain the question text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-question",
+        "title": "An answer reaches Codex also after a stop, and a rewind ends later questions",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8359",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "question-card"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/agent-questions.ts",
+            "src/dashboard/server/services/__tests__/agent-questions.test.ts",
+            "src/dashboard/server/services/conversation-rewind.ts",
+            "src/dashboard/server/routes/__tests__/conversation-rewind.test.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "packages/contracts/src/needs-you-list.ts",
+            "packages/contracts/src/__tests__/needs-you-list.test.ts",
+            "src/lib/mcp/tools-self.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-questions.test.ts src/dashboard/server/routes/__tests__/conversation-rewind.test.ts packages/contracts/src/__tests__/needs-you-list.test.ts"
+          ],
+          "expected_outputs": [
+            "The three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "codex question row",
+              "expects": "a row of agent_questions with source 'codex', status 'open', the asker as conversation name or agent id, and choices with an empty effect"
+            },
+            {
+              "name": "question feed row",
+              "expects": "source: 'codex' only for Codex questions, and answerResumes: true only when an answer resumes the ended conversation; both fields are absent otherwise"
+            },
+            {
+              "name": "operator answer note",
+              "expects": "noteOperatorAnswer is called with 'auq:' plus the question id, the same key that the push item uses"
+            }
+          ],
+          "parallelSafeReason": "No other item edits these files; it only needs the row that capture-question adds."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8359.md: resume the conversation before the delivery, list the new fields, and end questions on a rewind."
+        },
+        "items": [
+          {
+            "id": "answer-question.ac1",
+            "title": "An answer to a codex question of an ended conversation resumes it once and then delivers a message that contains the question id, \"Q: \" with the title and \"A: \" with the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-question.ac2",
+            "title": "Given a conversation with status active and no harness process, an answer to its codex question returns 200 after one resume and then one delivery; with a live process it returns 200 with no resume",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-question.ac3",
+            "title": "When the resume fails, the question is open again and its lastError contains \"the conversation did not start again\" and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-question.ac4",
+            "title": "A question from pan ask of an ended conversation still returns 409 asker-ended, and a codex question of an archived conversation is not in the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-question.ac5",
+            "title": "After performRewind to a message returns 200, the list returns no codex question that was asked at or after that message, and still returns earlier ones and pan ask questions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "question-card",
+        "title": "The card shows a Codex question in the conversation, in Needs you and on the phone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8359",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/AgentQuestionCard.test.tsx",
+            "src/dashboard/frontend/src/components/shared/DialogChoice.tsx",
+            "src/dashboard/frontend/src/lib/agentQuestions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/agentQuestions.test.ts",
+            "src/dashboard/frontend/src/components/chat/PendingAgentRequestCard.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/PendingAgentRequestCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/needsYou/__tests__/AgentQuestionCard.test.tsx src/lib/__tests__/agentQuestions.test.ts src/components/chat/__tests__/PendingAgentRequestCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "question feed row",
+              "expects": "source: 'codex' only for Codex questions, and answerResumes: true only when an answer resumes the ended conversation; both fields are absent otherwise"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8359.md: adapt the card, pin it in the conversation, and leave Codex questions out of Accept."
+        },
+        "items": [
+          {
+            "id": "question-card.ac1",
+            "title": "The conversation page renders an open card for a codex question of that conversation, with the recommended choice first and marked, and renders none for a question of another conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac2",
+            "title": "A codex question without choices renders the free-text field and Dismiss and no empty choice group; a choice without an effect renders no second line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac3",
+            "title": "With answerResumes the card shows \"This conversation is stopped. Your answer starts it again.\" and a click on a choice posts the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac4",
+            "title": "Given two open codex questions with different words, each card renders Dismiss; a click on one sends POST /api/questions/<id>/dismiss for that id only, and the other card still renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "question-card.ac5",
+            "title": "acceptableQuestions returns the two pan ask questions with a recommendation when a codex question without choices is open beside them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tell-phone",
+        "title": "The phone is notified once for a new Codex question",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8359",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/push/classify.ts",
+            "src/lib/push/dispatcher.ts",
+            "src/dashboard/server/services/needs-you-push-service.ts",
+            "src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-push-service.test.ts"
+          ],
+          "expected_outputs": [
+            "The test file passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "codex question row",
+              "expects": "a row of agent_questions with source 'codex', status 'open', the asker as conversation name or agent id, and choices with an empty effect"
+            },
+            {
+              "name": "operator answer note",
+              "expects": "noteOperatorAnswer is called with 'auq:' plus the question id, the same key that the push item uses"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8359.md: observe open codex questions in the push scan under their own subject."
+        },
+        "items": [
+          {
+            "id": "tell-phone.ac1",
+            "title": "An open codex question sends exactly one push over three scans, with the question title as preview and the link /m?subject=<question id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-phone.ac2",
+            "title": "An open question with source null sends no push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-phone.ac3",
+            "title": "After an answer the push history records the question as answered; after a dismiss it records resolved-without-answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tell-phone.ac4",
+            "title": "When the conversation feed answers with an error status, a new codex question still sends its push",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "record-protocol",
+        "title": "The question is recorded as a replay fixture",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8359",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/protocol-capture/record.ts",
+            "src/lib/codex/__fixtures__/replay/user-input-async.jsonl",
+            "src/lib/codex/__tests__/app-server-replay.test.ts",
+            "docs/PROTOCOL-REPLAY-TESTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/codex/__tests__/app-server-replay.test.ts src/lib/protocol-capture/__tests__/fixture-hygiene.test.ts"
+          ],
+          "expected_outputs": [
+            "Both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8359.md: add the user-input-async scenario, record it, and replay it in a test; keep to the checkpoint."
+        },
+        "items": [
+          {
+            "id": "record-protocol.ac1",
+            "title": "The recorder table lists the scenario user-input-async with its model, and a run sends the answer after the first turn/completed and ends at the second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "record-protocol.ac2",
+            "title": "Replaying the recorded fixture leaves no pending request in the host status and asyncQuestionsOf returns one question with the choices red and blue; when no model offers the tool, no fixture is committed and docs/PROTOCOL-REPLAY-TESTS.md states where the shape comes from",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "check-harnesses",
+        "title": "It is known which other harnesses ask questions that Overdeck does not show",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-8359",
+          "requiresInspection": false,
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s .overdeck/notes/pan-8359-question-tools.md"
+          ],
+          "expected_outputs": [
+            "The note has one row for each harness"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8359.md: ask each harness for one question through Overdeck and write down what arrives."
+        },
+        "items": [
+          {
+            "id": "check-harnesses.ac1",
+            "title": "The check creates .overdeck/notes/pan-8359-question-tools.md, which shows one row for each of grok, opencode, kimi, antigravity, kimi-code, muse, prime-agent, pi, ohmypi and the blocking Codex tool, with the tool name, the event received, the wait and whether a card appears, or with \"not tested\" and the reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "check-harnesses.ac2",
+            "title": "For each harness whose question renders no card, the check creates one GitHub issue, and the note shows its number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "The documents and the changelog describe Codex questions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:10:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8359",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/CODEX-APP-SERVER-PROTOCOL.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "configuration/push-notifications.mdx",
+            "features/issue-pipeline.mdx",
+            "changelog.d/pan-8359.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8359.md: update the protocol, architecture and user pages and add the changelog entry."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/CODEX-APP-SERVER-PROTOCOL.md shows the item/completed shape with delivery and questions and states that the answer is a normal user message, also during a running turn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "configuration/harnesses.mdx renders a table with one row for each harness of the research note, and docs/DASHBOARD-ARCHITECTURE.md shows the source codex, the resume before an answer and the push subject question:<id>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "features/issue-pipeline.mdx and configuration/push-notifications.mdx tell a user that a Codex question pushes, can be dismissed, and that an answer starts a stopped conversation again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "npm run lint:docs accepts changelog.d/pan-8359.md, which shows one bullet under \"#### Fixed\" with a link to issue 8359",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "capture-question",
+        "to": "answer-question",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-question",
+        "to": "tell-phone",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-question",
+        "to": "record-protocol",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-question",
+        "to": "question-card",
+        "type": "blocks"
+      },
+      {
+        "from": "check-harnesses",
+        "to": "docs-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
