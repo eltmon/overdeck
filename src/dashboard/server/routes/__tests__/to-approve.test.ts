@@ -29,7 +29,7 @@ const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.j
 const { remoteRequestGateLayer } = await import('../../remote-request-gate.js');
 const { ROUTE_SCOPES } = await import('../../route-scopes.js');
 const { isPersonCredential } = await import('../../person-credential.js');
-const { DASHBOARD_CSRF_HEADER, DASHBOARD_SESSION_COOKIE, dashboardCsrfToken, getDashboardSessionToken } = await import('../dashboard-auth.js');
+const { DASHBOARD_CSRF_HEADER, dashboardCsrfToken, dashboardSessionCookieHeader } = await import('../dashboard-auth.js');
 const { mayReadFeed } = await import('../../services/needs-you-access.js');
 const { makeApprovalGate } = await import('../../services/approval-gate.js');
 const { chatFileKey, chatFileRefs, ChatFiles } = await import('../../services/chat-files.js');
@@ -40,7 +40,7 @@ let ids = 0;
 const PICTURE = [0x89, 0x50, 0x4e, 0x47, 1, 2, 3];
 const PAGE = '<script>alert(1)</script>';
 const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
-const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), log: () => {} });
+const gate = makeApprovalGate({ now: () => Date.now(), newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), log: () => {} });
 gate.register({
   name: 'slack',
   account: () => 'T1',
@@ -83,11 +83,11 @@ const internal = { [INTERNAL_TOKEN_HEADER]: internalToken };
 let events = 0;
 async function waiting(
   fileRefs: ChatFileRef[] = [],
-  { writer, target = { issueId: 'PAN-1', conversation: null, projectKey: null, projects: [] }, door = 'slack' }: { writer?: string; target?: MessageTarget; door?: 'slack' | 'google-chat' } = {},
+  { writer, target = { issueId: 'PAN-1', conversation: null, projectKey: null, projects: [] }, door = 'slack', text = 'a secret plan' }: { writer?: string; text?: string; target?: MessageTarget; door?: 'slack' | 'google-chat' } = {},
 ): Promise<string> {
   const admission = await gate.admit({
     door, eventKey: `e${++events}`, payload: { event: events, fileRefs }, writer: { id: writer ?? `U${events}`, name: 'Mia' }, owner: { id: 'U0', name: 'Ed' },
-    read: async () => ({ target, place: { key: 'C1', label: '#dev' }, threadKey: 't', text: 'a secret plan' }),
+    read: async () => ({ target, place: { key: 'C1', label: '#dev' }, threadKey: 't', text }),
   });
   return (admission as { waits: string }).waits;
 }
@@ -248,7 +248,7 @@ describe('the routes of "To approve"', () => {
     it.each(['the root session', 'a paired device', 'a paired phone'])('let %s switch it on, stop one and tick the box', async (who) => {
       const phoneKey = 'c3'.repeat(32);
       const headers = who === 'a paired device' ? device
-        : who === 'the root session' ? { cookie: `${DASHBOARD_SESSION_COOKIE}=${getDashboardSessionToken()}`, [DASHBOARD_CSRF_HEADER]: dashboardCsrfToken() }
+        : who === 'the root session' ? { cookie: dashboardSessionCookieHeader().split(';')[0]!, [DASHBOARD_CSRF_HEADER]: dashboardCsrfToken() }
           : { authorization: `Bearer ${(await createAccessToken({ name: 'phone:nine', kind: 'phone', scopes: [...PHONE_TOKEN_SCOPES], phoneKey, clientId: '55555555-5555-4555-8555-555555555555' })).token}` };
       const id = await waiting([], { target: talk, door: 'google-chat' });
       try {
@@ -275,7 +275,7 @@ describe('the routes of "To approve"', () => {
       vi.useFakeTimers({ toFake: ['Date'] });
       try {
         await gate.tick();
-        const [first, second] = [await waiting([], { writer: 'U-two' }), await waiting([], { writer: 'U-two' })];
+        const [first, second] = [await waiting([], { writer: 'U-two' }), await waiting([], { writer: 'U-two', text: 'another plan' })];
         expect((await entry(first))?.automatic).toEqual({ rule: null, countdown: null, stopped: null });
         const start = Date.now();
         expect((await send('POST', `/api/to-approve/${first}/automatic`, device, { seconds: 5 })).json).toMatchObject({ paused: false });
