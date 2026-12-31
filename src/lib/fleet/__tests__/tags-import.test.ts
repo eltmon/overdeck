@@ -208,6 +208,33 @@ describe('the look each hour', () => {
     expect(requests).toEqual([]);
   });
 
+  it('waits as long after an error that is not the registry\'s, and says so', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await approve();
+    requests = [];
+    const stop = startRegistryRefresh({ ...deps, candidates: () => Promise.reject(new Error('damaged /home/private/agents.json')) });
+    // The look of the hour, then after 5 and 10 minutes, and not each minute.
+    await vi.advanceTimersByTimeAsync(REGISTRY_REFRESH_MS + 25 * 60_000);
+    stop();
+    expect(requests).toHaveLength(3);
+    expect(importTags.view()).toMatchObject({ revision: 1, problem: { code: 'import-failed' } });
+    expect(JSON.stringify(importTags.view())).not.toContain('private');
+    expect(imported(QA.id).tags).toEqual(['mobile-qa', 'screenshots']);
+    expect(warn).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
+  });
+
+  it('Look now during an outage does not put the next look off', async () => {
+    await approve();
+    respond = () => new Response(null, { status: 503 });
+    const first = (await refresh()).nextCheckAt;
+    expect(Date.parse(first)).toBe(Date.now() + REGISTRY_RETRY_MS);
+    for (let click = 0; click < 5; click += 1) {
+      vi.advanceTimersByTime(10_000);
+      expect((await refresh()).nextCheckAt).toBe(first);
+    }
+  });
+
   it('reads the whole file again while a row is put aside, because a new bot may have the name', async () => {
     serve([{ name: 'Newcomer', capabilities: ['x'] }], { etag: '"v1"' });
     await approve();

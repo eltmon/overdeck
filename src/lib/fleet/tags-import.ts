@@ -12,6 +12,8 @@
  * its reason, and what was imported for its target before stays. A file that cannot be read or is no registry changes
  * nothing at all. The approved address and the state of the last look are in `capability_registry`.
  *
+ * Whatever goes wrong in a look, the next one waits longer. **Look now** never makes that wait longer than it was.
+ *
  * All changes of one import are one transaction. It first checks that the registry is still the approved
  * one and, after a preview, that the file and the catalog are as they were shown.
  */
@@ -34,7 +36,7 @@ export const REGISTRY_RETRY_MS = 5 * 60_000;
 export const REGISTRY_RETRY_MAX_MS = 24 * 60 * 60_000;
 const TICK_MS = 60_000;
 
-export type RegistryErrorCode = 'bad-address' | 'unreachable' | 'timeout' | 'redirected' | 'http-error' | 'too-large' | 'invalid-document' | 'registry-changed' | 'stale-revision' | 'no-registry';
+export type RegistryErrorCode = 'bad-address' | 'unreachable' | 'timeout' | 'redirected' | 'http-error' | 'too-large' | 'invalid-document' | 'registry-changed' | 'stale-revision' | 'no-registry' | 'import-failed';
 
 /** Its text is made here. It never repeats what the other side sent. */
 export class RegistryError extends Error {
@@ -305,11 +307,13 @@ async function look(lane: 'foreground' | 'background', deps: ImportDeps): Promis
   } catch (error) {
     // The operator's network is to be spared now; nothing is wrong with the registry.
     if (error instanceof NetworkPausedError) return view();
-    if (!(error instanceof RegistryError)) throw error;
+    if (!(error instanceof RegistryError)) console.warn(`[tags-import] the registry could not be imported: ${error instanceof Error ? error.message : 'unknown error'}`);
+    const { code, message } = error instanceof RegistryError ? error : new RegistryError('import-failed', 'Overdeck could not import the registry. Its log says why.');
     const now = Date.now();
-    const wait = Math.min(REGISTRY_RETRY_MS * 2 ** row.failures, REGISTRY_RETRY_MAX_MS);
-    database().prepare('UPDATE capability_registry SET checked_at = ?, next_check_at = ?, failures = failures + 1, problem = ? WHERE url = ?')
-      .run(now, now + wait, JSON.stringify({ code: error.code, message: error.message, at: iso(now) }), row.url);
+    const retryAt = now + Math.min(REGISTRY_RETRY_MS * 2 ** row.failures, REGISTRY_RETRY_MAX_MS);
+    const byTimer = lane === 'background';
+    database().prepare('UPDATE capability_registry SET checked_at = ?, next_check_at = ?, failures = failures + ?, problem = ? WHERE url = ?')
+      .run(now, byTimer ? retryAt : Math.min(row.next_check_at, retryAt), byTimer ? 1 : 0, JSON.stringify({ code, message, at: iso(now) }), row.url);
   }
   return view();
 }
@@ -341,7 +345,7 @@ export function startRegistryRefresh(deps: ImportDeps): () => void {
     if (!row || Date.now() < row.next_check_at) return;
     busy = true;
     look('background', deps)
-      .catch((error: unknown) => console.warn(`[tags-import] the registry could not be imported: ${error instanceof Error ? error.message : 'unknown error'}`))
+      .catch((error: unknown) => console.warn(`[tags-import] the look at the registry failed: ${error instanceof Error ? error.message : 'unknown error'}`))
       .finally(() => { busy = false; });
   }, TICK_MS);
   timer.unref?.();

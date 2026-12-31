@@ -30,6 +30,8 @@ The shapes and the filter rule `matchesTarget` are in `packages/contracts/src/ag
 | External agent | `a2a/<registered id>` |
 
 A name is never an id, so a rename keeps tags and history. Two targets can have one name. The list is ordered by name and then id.
+Tags belong to the id, also of an external agent that is removed and added again. That is how the operator accepts a changed endpoint or key, and the new endpoint gets the
+old tags on purpose: they grant nothing, and the operator can change them. The host of an external agent (`hostId`) is the first part of its registered id.
 An agent or bot that PAN-8206 publishes to others keeps the id it has here, so there is no kind for published ones.
 
 ## Origins
@@ -83,7 +85,7 @@ writes nothing. Values that are already so make no revision and no history. The 
 1. `preview` reads the file and answers the changes, what is put aside, `digest` (of the file) and `version` (of the catalog). It writes nothing.
 2. `approve` reads the file again and refuses when either is different (`registry-changed`, `stale-revision`). Then all changes and the approved address are one transaction.
 3. `startRegistryRefresh` looks each hour, on the primary dashboard only, with `If-None-Match` and `If-Modified-Since`. While a row is put aside it reads the whole
-   file, because a new bot can have the missing name. After a failure it waits 5 minutes, then twice as long each time, at most a day. A look that finds a slow or
+   file, because a new bot can have the missing name. After a failure it waits 5 minutes, then twice as long each time, at most a day, also when the reason is on this side (`import-failed`). **Look now** counts as no failure and never moves the next look further away. A look that finds a slow or
    metered network (`NetworkPausedError`) is no failure.
 
 An import replaces the values of origin `registry` and nothing else. It makes no target, no grant and no publication. The limits are 1 MB, 500 rows, 32 tags for each target and

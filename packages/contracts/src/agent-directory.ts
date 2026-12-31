@@ -238,6 +238,11 @@ export function matchesTarget(target: DelegationTarget, { capabilities = [], hos
     && (!available || target.selectable)
 }
 
+/** The computers and hosts of these targets, `[id, name]` by name. Each id finds with `matchesTarget` the targets of that host only. */
+export function targetHosts(targets: readonly DelegationTarget[]): Array<[id: string, label: string]> {
+  return [...new Map(targets.map(({ hostId, hostLabel }) => [hostId, hostLabel]))].sort(([, a], [, b]) => a.localeCompare(b))
+}
+
 /** What one origin says about a target. */
 export const TargetValues = Schema.Struct({
   tags: Schema.Array(Schema.String),

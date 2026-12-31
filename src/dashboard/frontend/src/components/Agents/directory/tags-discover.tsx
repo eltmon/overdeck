@@ -9,7 +9,7 @@
  * The mockup is docs/design/pan-8207-capabilities-mockup.html.
  */
 import { useState } from 'react';
-import { matchesTarget } from '@overdeck/contracts';
+import { matchesTarget, targetHosts } from '@overdeck/contracts';
 
 import { Choice } from './log-view';
 import { TagsError, useTargets, useTargetView } from './tags-data';
@@ -32,14 +32,13 @@ export function DiscoverTags() {
   const filter = { capabilities: view.capability ? [view.capability] : [], host: view.computer, available: view.available };
   const shown = targets.filter((target) => target.id === editing || matchesTarget(target, filter));
   const tags = [...new Set(targets.flatMap((target) => target.tags.map(({ tag }) => tag)))].sort();
-  const hosts = [...new Map(targets.map(({ hostId, hostLabel }) => [hostId, hostLabel]))].sort(([, a], [, b]) => a.localeCompare(b));
   const again = <button type="button" onClick={() => void list.refetch()} className={LINK_BUTTON}>Try again</button>;
   return (
     <div data-component="agent-capabilities" className="h-full overflow-y-auto text-[13px] text-foreground">
       <div className="mx-auto max-w-[1100px] p-4 @container">
         <div role="group" aria-label="Filter" className="grid grid-cols-2 items-end gap-x-3 gap-y-2 @2xl:flex">
           <Choice label="Capability" value={view.capability} options={[['', 'All capabilities'], ...tags.map((tag) => [tag, tag] as const)]} onChange={(capability) => change({ capability })} />
-          <Choice label="Computer" value={view.computer} options={[['', 'All computers'], ...hosts]} onChange={(computer) => change({ computer })} />
+          <Choice label="Computer" value={view.computer} options={[['', 'All computers'], ...targetHosts(targets)]} onChange={(computer) => change({ computer })} />
           <label className="col-span-2 flex min-h-8 items-center gap-2 text-[12px] max-sm:min-h-11">
             <input type="checkbox" checked={view.available} onChange={(event) => change({ available: event.target.checked })} className="h-4 w-4 accent-primary" />
             Can take work now

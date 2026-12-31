@@ -11,12 +11,14 @@ vi.mock('../dashboard-auth.js', async (importOriginal) => ({
   rejectUnsafeDashboardMutationRequest: () => null,
 }));
 
-import type { DelegationTarget, DelegationTargetsResponse, ManagedBotEntry } from '@overdeck/contracts';
+import { type DelegationTarget, type DelegationTargetsResponse, type ManagedBotEntry, targetHosts } from '@overdeck/contracts';
 import { callTool, connectClient, resultJson } from '../../../../../tests/unit/lib/mcp/harness.js';
 import { type OverdeckTestDb, setupOverdeckTestDb, teardownOverdeckTestDb } from '../../../../../tests/helpers/overdeck-test-db.js';
 import { runAgentsList } from '../../../../cli/commands/agents.js';
+import type { A2aAgent } from '../../../../lib/fleet/client-transport.js';
 import { catalogTags } from '../../../../lib/fleet/tags-catalog.js';
 import { requiredScopeFor } from '../../route-scopes.js';
+import { listRegisteredSpecialists } from '../../services/agent-directory-external.js';
 import { buildTargetDirectory } from '../../services/agent-directory-targets.js';
 import type { DashboardCredential } from '../dashboard-auth.js';
 import { makeTargetRouteLayer } from '../agent-directory.js';
@@ -31,11 +33,14 @@ const bot = (id: string, name: string): ManagedBotEntry => ({
 const SHARED = `${HERE}/mb_shared`;
 const PRIVATE = `${HERE}/mb_private`;
 
+const external = (id: string) => ({ id, endpoint: `https://${id}`, registeredAt: '2026-12-01T00:00:00.000Z' }) as unknown as A2aAgent;
+let specialists: A2aAgent[] = [];
+
 const directory = buildTargetDirectory({
   now: Date.now,
   self: async () => ({ environmentId: HERE, label: 'Desk' }),
   listBots: async () => [bot('mb_shared', 'Shared QA'), bot('mb_private', 'Private QA')],
-  listSpecialists: async () => [],
+  listSpecialists: (ownerId, now) => listRegisteredSpecialists(ownerId, now, { listAgents: async () => specialists, listRuns: async () => [], checkKey: async () => {} }),
   admission: {
     identify: async ({ credential }: { credential?: DashboardCredential }) => ({
       principal: { kind: credential?.kind === 'member' ? 'member' : credential?.kind === 'token' ? 'agent' : 'operator', id: HERE, label: 'You' },
@@ -49,6 +54,7 @@ const directory = buildTargetDirectory({
 let db: OverdeckTestDb;
 beforeEach(() => {
   db = setupOverdeckTestDb();
+  specialists = [];
   const owner = { id: HERE, label: 'You', administers: true };
   for (const id of [SHARED, PRIVATE]) catalogTags.edit(owner, { id, ownerId: `operator:${HERE}` }, 0, { tags: ['mobile-qa', id === PRIVATE ? 'secret-project' : 'ios'] });
 });
@@ -96,6 +102,17 @@ describe('discover.ac1: the CLI and the MCP tool find the same agents', () => {
     const fromMcp = await mcp(args);
     expect(fromMcp.map(({ id }) => id)).toEqual(ids);
     expect(JSON.parse(await cli({ ...options, json: true }))).toEqual(fromMcp);
+  });
+
+  it('each host the page offers finds the external agents of that host only, as the CLI does', async () => {
+    specialists = [external('alpha.example/research'), external('beta.example/qa'), external('beta.example/docs')];
+    auth.credential = OPERATOR;
+    const all = await mcp({});
+    expect(targetHosts(all)).toEqual([['alpha.example', 'alpha.example'], ['beta.example', 'beta.example'], [HERE, 'Desk']]);
+    for (const [host, ids] of [['alpha.example', ['a2a/alpha.example/research']], ['beta.example', ['a2a/beta.example/docs', 'a2a/beta.example/qa']]] as const) {
+      expect((await ask(OPERATOR, `?host=${host}`)).ids).toEqual(ids);
+      expect((JSON.parse(await cli({ host, json: true })) as DelegationTarget[]).map(({ id }) => id)).toEqual(ids);
+    }
   });
 
   it('says why an agent that is listed cannot be used', async () => {
