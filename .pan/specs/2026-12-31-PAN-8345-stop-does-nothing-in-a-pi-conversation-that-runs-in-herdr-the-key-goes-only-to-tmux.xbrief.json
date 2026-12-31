@@ -1,0 +1,669 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T18:38:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8345: Stop does nothing in a Pi conversation that runs in Herdr: the key goes only to tmux",
+    "updated": "2026-12-31T18:45:23.282Z"
+  },
+  "plan": {
+    "id": "pan-8345",
+    "title": "Stop does nothing in a Pi conversation that runs in Herdr: the key goes only to tmux",
+    "status": "proposed",
+    "uid": "2d9120f2-99d6-4185-b6db-e00d9b8615d5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T18:38:49Z",
+    "updated": "2026-12-31T18:45:23.282Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8345",
+        "label": "PAN-8345",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "bug",
+      "herdr",
+      "conversations",
+      "pi"
+    ],
+    "narratives": {
+      "Problem": "Stop, plan answers, answers to Oh My Pi questions and the channels dialog send their keys only through tmux, so an agent in Herdr, the default, never gets them.",
+      "Proposal": "Send these keys and texts through resolveAgentPaneIo, which asks Herdr first and keeps tmux for agents that live there, and answer with a plain sentence when nobody got the key.",
+      "NonGoals": "- No Stop for Claude Code or Codex conversations, and no change to interrupt_conversation (#8344).\n- No change to the Codex approval, the Enter nudge after a fork, or the warning before a restart.\n- No change to the tmux fallback of resolveAgentPaneIo, and no new name in SelectorKey.\n- No second Escape and no automatic retry of a key.\n- No new setting, flag or environment variable.\n- No change to the plan actions that the API, the MCP tools and the plugins accept.\n- No answer to a question of Oh My Pi that has several questions; it still returns multi-question-unsupported.\n- No change to when the Stop button shows."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Pick the row of a plan menu by its label with arrow keys, not by the fixed digits 1 to 4",
+        "rationale": "PRD D-3: the installed Claude Code shows three rows where Overdeck expects four, in default and in bypass mode, so the digit for Ultraplan opened the feedback row."
+      },
+      {
+        "summary": "Paste plan feedback into the menu row instead of sending it as a message",
+        "rationale": "PRD D-4: Herdr refuses messages to an agent that waits at a menu, and the refusal was ignored."
+      },
+      {
+        "summary": "Find the cursor of an Oh My Pi question by the label of the option",
+        "rationale": "PRD facts: Oh My Pi 17.4.1 shows rows without numbers, so without this the repaired door would still refuse most questions."
+      },
+      {
+        "summary": "Repair the channels dialog too, although its setting is off by default",
+        "rationale": "The issue asks for every listed place that a Herdr conversation reaches, and with the setting on a Herdr conversation reaches it."
+      },
+      {
+        "summary": "Stop answers 409 when no agent runs and 503 when the key press fails",
+        "rationale": "PRD D-2: a dead tmux pane takes a key without an error, so Stop looks for a running agent first."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "stop-ends-pi-turn",
+          "expected": "Stop ends the running turn of a Pi or Oh My Pi conversation in Herdr, and the next message gets an answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Stop ends the running turn, and the conversation goes on with the next message."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "live-proof",
+            "criterion": "live-proof.ac1"
+          }
+        },
+        {
+          "id": "stop-says-nobody-got-it",
+          "expected": "When no terminal gets the key, Stop says so in plain words and never answers ok",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When no pane is found, Stop says so in plain words."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-through-pane-io",
+            "criterion": "stop-through-pane-io.ac3"
+          }
+        },
+        {
+          "id": "plan-answer-arrives",
+          "expected": "Approving or rejecting a plan works for an agent in Herdr",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the answer to a plan (approve, reject)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-answer-by-label",
+            "criterion": "plan-answer-by-label.ac1"
+          }
+        },
+        {
+          "id": "pi-question-arrives",
+          "expected": "The answer to a question of Oh My Pi works in Herdr",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the answer to a question of Pi"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "pi-question-through-pane-io",
+            "criterion": "pi-question-through-pane-io.ac1"
+          }
+        },
+        {
+          "id": "channels-dialog-in-herdr",
+          "expected": "The start dialog for channels is dismissed in Herdr too",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every place of the list that a Herdr conversation reaches is repaired."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "channels-dialog-and-docs",
+            "criterion": "channels-dialog-and-docs.ac1"
+          }
+        },
+        {
+          "id": "tmux-still-works",
+          "expected": "An agent that lives in tmux still gets every key",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an agent on tmux still gets it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stop-through-pane-io",
+            "criterion": "stop-through-pane-io.ac2"
+          }
+        },
+        {
+          "id": "other-places-explained",
+          "expected": "The pull request says why each unchanged place is right",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request names, for each of the others, why it is right as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "live-proof",
+            "criterion": "live-proof.ac4"
+          }
+        },
+        {
+          "id": "changelog-entry",
+          "expected": "The changelog names the repair",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A changelog entry."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "channels-dialog-and-docs",
+            "criterion": "channels-dialog-and-docs.ac4"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "pane paste",
+          "owner": "live-proof",
+          "check": "In a real Herdr pane, a plan rejected with feedback and a question answered with free text both arrive as written, and Enter submits them"
+        },
+        {
+          "interface": "pane key",
+          "owner": "live-proof",
+          "check": "In a real Herdr pane, Escape stops a Pi turn, and arrows and Enter answer a plan and a question"
+        }
+      ],
+      "sizeJustification": "About 650 changed lines, of which about 180 are product code in seven files. The count of files and subsystems comes from the tests, the two docs, the changelog entry and the evidence. The doors share one pane function, and the issue asks for all of them in one repair.",
+      "canonicalFilename": "2026-12-31-PAN-8345-stop-does-nothing-in-a-pi-conversation-that-runs-in-herdr-the-key-goes-only-to-tmux.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "stop-through-pane-io",
+        "title": "Stop reaches a Pi conversation in Herdr, and says so when nobody got the key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:38:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8345",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "plan-answer-by-label",
+            "pi-question-through-pane-io",
+            "channels-dialog-and-docs"
+          ],
+          "files_scope": [
+            "src/lib/terminal-backends/agent-pane-io.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/lib/terminal-backends/__tests__/agent-pane-io-keys.test.ts",
+            "src/lib/overdeck/__tests__/conversation-abort.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ConversationPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/terminal-backends/__tests__/agent-pane-io-keys.test.ts src/lib/overdeck/__tests__/conversation-abort.test.ts src/dashboard/server/routes/__tests__/conversations.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ConversationPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The three server test files pass",
+            "ConversationPanel.test.tsx passes",
+            "The type-check completes without errors"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "pasting text into an agent's pane without a key press",
+            "Stop for Pi and Oh My Pi"
+          ],
+          "interfaces": [
+            {
+              "name": "pane paste",
+              "expects": "AgentPaneIo.pasteText(text): cleans the text, pastes it in one bracketed paste and presses no key"
+            },
+            {
+              "name": "pane key",
+              "expects": "AgentPaneIo.sendKey(key, caller): takes 'Up', 'Down', 'Enter' or 'Escape', never 'C-m'; caller only names the sender in the tmux key log"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8345.md: add the caller label and pasteText to the pane IO, send Stop's Escape through it, and show the server's sentence in the toast."
+        },
+        "items": [
+          {
+            "id": "stop-through-pane-io.ac1",
+            "title": "Given a running Pi or Oh My Pi conversation whose pane Herdr holds, when POST /api/conversations/:name/abort runs, then Herdr receives exactly one pane.send_keys call with keys ['esc'] for that pane, tmux receives nothing, and the route returns 200 with { ok: true, key: 'Escape' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-through-pane-io.ac2",
+            "title": "Given a running conversation that lives in tmux, on a tmux host and on a Herdr host that holds no pane for it, when Stop runs, then tmux receives exactly one Escape with the caller label 'conversation-abort' and the route returns 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-through-pane-io.ac3",
+            "title": "Given no running agent in the conversation's terminal, a dead tmux pane included, when Stop runs, then no key is sent and the route returns 409 with code no-terminal and the sentence of WI-1; given the key press throws, it returns 503 with code key-not-sent and its sentence; neither answer contains ok: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-through-pane-io.ac4",
+            "title": "Given the abort route returns an error with an error field, when the person presses Stop, then the toast shows exactly that sentence, without JSON or braces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-through-pane-io.ac5",
+            "title": "Given a text with control characters, when pasteText runs, then Herdr receives one pane.send_text with the cleaned text between the bracketed paste marks, tmux receives load-buffer and paste-buffer -p with the same cleaned text, and neither backend receives a key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-answer-by-label",
+        "title": "Approve or reject a plan by its row on the screen, in Herdr and in tmux",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:38:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8345",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/plan-menu.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "src/lib/agents/message-origin.ts",
+            "src/lib/agents/__tests__/plan-menu.test.ts",
+            "src/lib/agents/__tests__/message-origin.test.ts",
+            "src/lib/overdeck/__tests__/conversation-delivery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/plan-menu.test.ts src/lib/agents/__tests__/message-origin.test.ts src/lib/overdeck/__tests__/conversation-delivery.test.ts"
+          ],
+          "expected_outputs": [
+            "The three test files pass"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "choosing the row of Claude Code's plan menu"
+          ],
+          "excludes": [
+            "pasting text into an agent's pane without a key press"
+          ],
+          "interfaces": [
+            {
+              "name": "pane paste",
+              "expects": "AgentPaneIo.pasteText(text): cleans the text, pastes it in one bracketed paste and presses no key"
+            },
+            {
+              "name": "pane key",
+              "expects": "AgentPaneIo.sendKey(key, caller): takes 'Up', 'Down', 'Enter' or 'Escape', never 'C-m'; caller only names the sender in the tmux key log"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8345.md: read the plan menu, move to the row with the wanted label, press Enter, and paste feedback into the menu row."
+        },
+        "items": [
+          {
+            "id": "plan-answer-by-label.ac1",
+            "title": "Given the measured plan menu in Herdr, when approve-manual runs, then the pane receives Down and Enter through the pane IO and no digit; given the measured menu of bypass mode or a menu with an added second row that begins with 'Yes, and', then the keys still lead to the row 'Yes, manually approve edits'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-answer-by-label.ac2",
+            "title": "Given the plan menu in Herdr, when reject-feedback runs with a text, then the pane receives the arrows to the row 'Tell Claude what to change', then the text through pasteText, then Enter, in this order, and deliverAgentMessage is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-answer-by-label.ac3",
+            "title": "Given an agent in tmux, when a plan is approved or rejected with feedback, then its tmux pane receives the same arrows, text and Enter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-answer-by-label.ac4",
+            "title": "Given a key press or a paste that throws, when a plan answer runs, then both plan-action routes return 400 with the sentence of WI-2 step 5; given neither Herdr nor tmux holds a pane, they return 400 with the no-menu sentence of WI-2 step 3; neither returns ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-answer-by-label.ac5",
+            "title": "Given no plan menu on the screen, a menu without the wanted row, or reject-feedback without a text, when a plan answer runs, then no key is sent and the caller receives the sentence that WI-2 gives for that case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pi-question-through-pane-io",
+        "title": "Answer a question of Oh My Pi in Herdr",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:38:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8345",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pi-ask-modal.ts",
+            "src/lib/__tests__/pi-ask-modal.test.ts",
+            "src/lib/__tests__/pi-ask-modal-paste-text.test.ts",
+            "scripts/tmux-session-exists-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/pi-ask-modal.test.ts src/lib/__tests__/pi-ask-modal-paste-text.test.ts",
+            "bash scripts/lint-liveness.sh"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "lint-liveness.sh exits 0"
+          ],
+          "readiness": "ready",
+          "excludes": [
+            "pasting text into an agent's pane without a key press"
+          ],
+          "interfaces": [
+            {
+              "name": "pane paste",
+              "expects": "AgentPaneIo.pasteText(text): cleans the text, pastes it in one bracketed paste and presses no key"
+            },
+            {
+              "name": "pane key",
+              "expects": "AgentPaneIo.sendKey(key, caller): takes 'Up', 'Down', 'Enter' or 'Escape', never 'C-m'; caller only names the sender in the tmux key log"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8345.md: read, press and paste through the pane IO, and find the cursor by the label of the option."
+        },
+        "items": [
+          {
+            "id": "pi-question-through-pane-io.ac1",
+            "title": "Given a pending question in a Herdr pane, when the person picks an option, then the pane receives the arrows and Enter through the pane IO and the answer returns ok: true with the chosen label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-question-through-pane-io.ac2",
+            "title": "Given a pending question in a Herdr pane, when the person writes a free text, then the pane receives the arrows to 'Other', Enter, the text through pasteText and Enter, in this order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-question-through-pane-io.ac3",
+            "title": "Given options without a number, such as '❯ ○ Red', when an answer runs, then the cursor position is found by the label; given two options that both fit the text of the row, the answer returns 409 with code cursor-unknown and sends no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pi-question-through-pane-io.ac4",
+            "title": "Given a conversation in tmux, when a question is answered, then its tmux pane is read and receives the same keys; given a pane that cannot be read, the answer returns an error and never ok: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "channels-dialog-and-docs",
+        "title": "Dismiss the channels dialog in Herdr, and document the doors that press keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:38:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8345",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/supervisor-channels.ts",
+            "src/lib/agents/__tests__/dismiss-dev-channels-dialog.test.ts",
+            "src/lib/__tests__/agents-spawn-supervisor.test.ts",
+            "docs/TERMINAL-BACKENDS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-8345.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/dismiss-dev-channels-dialog.test.ts src/lib/__tests__/agents-spawn-supervisor.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both test files pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "interfaces": [
+            {
+              "name": "pane key",
+              "expects": "AgentPaneIo.sendKey(key, caller): takes 'Up', 'Down', 'Enter' or 'Escape', never 'C-m'; caller only names the sender in the tmux key log"
+            }
+          ],
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8345.md: read and press the channels dialog through the pane IO, resolve it again on each poll until the dialog shows, and write the docs and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "channels-dialog-and-docs.ac1",
+            "title": "Given a Herdr host whose pane appears only at the third poll, when the dialog 'WARNING: Loading development channels' is on that pane, then dismissDevChannelsDialog sends Enter to the Herdr pane until the text is gone, and returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-dialog-and-docs.ac2",
+            "title": "Given an agent in tmux, when the dialog is on its screen, then its tmux pane receives Enter with the caller label 'channels:dismiss-dev-dialog'; given no dialog, the function returns after 20 s and sends no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-dialog-and-docs.ac3",
+            "title": "docs/TERMINAL-BACKENDS.md names Stop, the plan answer, the Pi question and the channels dialog as doors that press keys through resolveAgentPaneIo, and contains the two traps: Herdr refuses C-m, and tmux send-keys into a dead pane exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "channels-dialog-and-docs.ac4",
+            "title": "features/conversations.mdx shows, at the Stop button for Pi, that Stop tells the person when no running agent got it; changelog.d/pan-8345.md contains a Fixed entry that names Stop, plan answers and Pi questions in Herdr and links issue 8345",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-proof",
+        "title": "Prove Stop, plan answers and questions live in Herdr",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:38:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "research",
+          "issueLabel": "pan-8345",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/uat/pan-8345/live-proof.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "test -s .pan/uat/pan-8345/live-proof.md"
+          ],
+          "expected_outputs": [
+            "The evidence file exists and is not empty"
+          ],
+          "readiness": "sequential",
+          "reviews": [
+            "Stop for Pi and Oh My Pi",
+            "choosing the row of Claude Code's plan menu"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8345.md: run the finished branch in a second home with its own Herdr session and a free model, and write down what each door did."
+        },
+        "items": [
+          {
+            "id": "live-proof.ac1",
+            "title": "The evidence file shows `herdr --session <instance> agent list` naming the Pi conversation, and in that pane on a free model: a running turn, the answer 200 of Stop, 'Operation aborted', and the answer to a second message in the same conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-proof.ac2",
+            "title": "The evidence file shows the answer 409 of Stop with its sentence after the agent in the pane ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-proof.ac3",
+            "title": "The evidence file shows a question of Oh My Pi answered by an option and by free text, and a Claude Code plan approved once and rejected with feedback once, each with the pane before and after",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-proof.ac4",
+            "title": "The evidence file contains the section 'Places that stay as they are', which names the reason for the Codex approval, for the Enter nudge after a fork and for the two Escapes before a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stop-through-pane-io",
+        "to": "plan-answer-by-label",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-through-pane-io",
+        "to": "pi-question-through-pane-io",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-through-pane-io",
+        "to": "channels-dialog-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-answer-by-label",
+        "to": "live-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "pi-question-through-pane-io",
+        "to": "live-proof",
+        "type": "blocks"
+      },
+      {
+        "from": "channels-dialog-and-docs",
+        "to": "live-proof",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
