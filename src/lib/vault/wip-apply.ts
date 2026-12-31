@@ -203,7 +203,13 @@ async function checkoutBase(workCwd: string, wip: CapturedWip): Promise<string |
   );
 }
 
-/** Check out the base in `workCwd`, then apply base..ref there as unstaged changes. */
+/**
+ * Check out the base in `workCwd`, then apply base..ref there as unstaged changes.
+ *
+ * Git runs with the user's own line-ending settings on purpose (PAN-8251), so the written files match
+ * the rest of the checkout. Do not add `core.autocrlf=false` to `apply`: the checkout has CRLF and
+ * the patch has LF, so it fails with "patch does not apply".
+ */
 async function checkoutAndApply(workCwd: string, dir: string, wip: CapturedWip, ref: string): Promise<WipApplyResult> {
   const note = await checkoutBase(workCwd, wip);
   const patchPath = join(dir, 'wip.patch');
