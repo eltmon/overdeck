@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Zap } from 'lucide-react';
 import { toast } from 'sonner';
 import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
+import { readAvailableModels } from '../../lib/modelCatalogRead';
 
 const WORKHORSE_SLOTS = [
   {
@@ -63,12 +64,6 @@ const PROVIDER_LABELS: Record<string, string> = {
 async function fetchSettings(): Promise<SettingsResponse> {
   const res = await fetch('/api/settings');
   if (!res.ok) throw new Error('Failed to fetch settings');
-  return res.json();
-}
-
-async function fetchAvailableModels(): Promise<AvailableModelsResponse> {
-  const res = await fetch('/api/settings/available-models');
-  if (!res.ok) throw new Error('Failed to fetch available models');
   return res.json();
 }
 
@@ -135,7 +130,7 @@ export function WorkhorsePanel() {
   });
   const availableModelsQuery = useQuery({
     queryKey: ['available-models'],
-    queryFn: fetchAvailableModels,
+    queryFn: () => readAvailableModels<AvailableModelsResponse>(),
     staleTime: 60000,
   });
   const claudeAuthQuery = useQuery({

@@ -23,6 +23,18 @@ export const NEEDS_PROPERTY = {
 } as const;
 
 /** `machine` and `needs` into the fleet body. */
+/** PAN-8208: who gets the work, by what it can do. */
+export const MATCH_PROPERTIES = {
+  capabilities: { type: 'array', items: { type: 'string' }, maxItems: 32, description: 'Tags that the agent must have, all of them, such as ["mobile-qa","screenshots"]. Overdeck chooses a worker here or an external agent that has them, or refuses and says what is missing. Not with machine, needs or chrome.' },
+  target: { type: 'string', description: 'Give the work to this agent: an id from list_agents. With capabilities it must have them too.' },
+  taskType: { type: 'string', description: 'The kind of work in a word or two, such as review. A preference of the operator can depend on it.' },
+} as const;
+
+/** Copies what is there; the route checks it, so that a wrong value is refused and never dropped. */
+function copyMatch(args: Record<string, unknown>, body: Record<string, unknown>): void {
+  for (const field of Object.keys(MATCH_PROPERTIES)) if (args[field] !== undefined) body[field] = args[field];
+}
+
 function copyPlacement(args: Record<string, unknown>, body: Record<string, unknown>): ArgResult<null> {
   const copied = copyOptionalStrings(args, ['machine'], body);
   if (!copied.ok) return copied;
@@ -135,6 +147,7 @@ const startWorker: OverdeckTool = {
       name: { type: 'string', description: 'A label for the worker.' },
       machine: MACHINE_PROPERTY,
       needs: NEEDS_PROPERTY,
+      ...MATCH_PROPERTIES,
     },
     required: ['issueId', 'prompt'],
   },
@@ -154,6 +167,7 @@ const startWorker: OverdeckTool = {
     if (!named.ok) return named.error;
     const placed = copyPlacement(args, body);
     if (!placed.ok) return placed.error;
+    copyMatch(args, body);
     return routeResult(await ctx.api.request('POST', '/api/fleet/workers', body));
   },
 };

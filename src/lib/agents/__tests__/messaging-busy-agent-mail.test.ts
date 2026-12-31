@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentState } from '../../agents.js';
 
 /**
- * PAN-3738 — the mail filename is the routing table: plain `.md` is monitor
- * territory and `*.delivered.md` marks a post-delivery backup, so a receipt
+ * PAN-3738 — the mail filename is the routing table: plain `.md` did not reach
+ * the agent and `*.delivered.md` marks a post-delivery backup, so a receipt
  * never reads as a queue entry. The matrix below pins those filenames.
  *
  * A Codex app-server target is never parked in mail any more, even mid-turn:
@@ -66,7 +66,8 @@ vi.mock('../../paths.js', async (importOriginal) => {
   };
 });
 
-vi.mock('../monitor-transport.js', () => ({
+vi.mock('../monitor-transport.js', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   formatMailFileContent: vi.fn(
     (body: string, source: string, date: Date) =>
       `# Message\n\nsource: ${source}\ndate: ${date.toISOString()}\n\n${body}\n`,
@@ -165,7 +166,7 @@ describe('mail filename matrix (PAN-3738)', () => {
     ]);
   });
 
-  it('leaves gated queue mail as plain `.md` (monitor territory, not the hook)', async () => {
+  it('leaves gated queue mail as plain `.md` (for the next resume, not the hook)', async () => {
     writeAgentState('agent-pan-3738-paused', { paused: true, pausedReason: 'operator' });
 
     const result = await messageAgent('agent-pan-3738-paused', 'peer ping', 'internal');

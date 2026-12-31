@@ -64,6 +64,7 @@ import {
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
+import { claimSavedMail, retireSavedCopies, waitForSentMail } from './saved-mail.js';
 import { admitAgentRelaunch, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
@@ -496,7 +497,11 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       logAgentLifecycle(normalizedId, `resumeAgent BLOCKED: ${err.message}`);
       return { success: false, error: err.message };
     }
-    const effectiveMessage = resumeMessage.message ?? defaultResumeMessage;
+    // PAN-8371: the first turn also brings what was saved while the agent was stopped. When
+    // this resume fails, the files stay in mail/sending/ and the next one takes them again.
+    const savedMail = await claimSavedMail(normalizedId, { callerMessage: message });
+    const ownMessage = resumeMessage.message ?? defaultResumeMessage;
+    const effectiveMessage = savedMail ? `${ownMessage}\n\n---\n\n${savedMail.text}` : ownMessage;
 
     const relaunchEffort = resolveRelaunchEffort(agentState, { model, harness: effectiveHarness });
     if (relaunchEffort.warning) logAgentLifecycle(normalizedId, `relaunch effort: ${relaunchEffort.warning}`);
@@ -781,6 +786,14 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'success', audience: 'diagnostic',
       message: `${normalizedId} resumed.`, issueId: agentState.issueId,
     });
+
+    if (message) await retireSavedCopies(normalizedId, message);
+    if (savedMail) {
+      const answered = await waitForSentMail(normalizedId);
+      logAgentLifecycle(normalizedId, answered
+        ? `resumeAgent: the agent answered the prompt with ${savedMail.id}`
+        : `resumeAgent: no answer to ${savedMail.id} yet; the next resume or keyed message looks again`);
+    }
 
     return { success: true, messageDelivered };
   } catch (error: unknown) {
