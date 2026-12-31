@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T02:03:23.736Z",
+  "updated": "2026-12-31T02:03:25.012Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,9 +154,14 @@
       "doneAt": "2026-12-31T02:03:08.676Z"
     },
     "google-trial": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8250",
-      "claimedAt": "2026-12-31T02:03:23.735Z"
+      "claimedAt": "2026-12-31T02:03:23.735Z",
+      "doneAt": "2026-12-31T02:03:25.011Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Not run. The operator was asked with pan ask od-a5a52ead on 2026-12-31T01:31:34Z for the key file and two test spaces; no answer by 2026-12-31T02:03Z. Nothing was sent to Google. The trial is step 4 of the rollout in docs/CONNECT-SERVICE.md (Files with an answer: rollout). The command is scripts/anywhere/google-chat-live-check.ts upload."
+      }
     }
   }
 }
