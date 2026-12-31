@@ -4,17 +4,17 @@
     "created": "2026-12-31T20:26:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8358: A message to a running conversation can restart its session: the check says it is dead while it is alive",
-    "updated": "2026-12-31T20:48:22.770Z"
+    "updated": "2026-12-31T20:48:59.412Z"
   },
   "plan": {
     "id": "pan-8358",
     "title": "A message to a running conversation can restart its session: the check says it is dead while it is alive",
-    "status": "proposed",
+    "status": "running",
     "uid": "64516b51-ca62-424d-a52e-53e12d8fda15",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T20:26:39Z",
-    "updated": "2026-12-31T20:48:22.770Z",
+    "updated": "2026-12-31T20:48:59.412Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8358",
@@ -290,5 +290,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
