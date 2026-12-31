@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8242",
   "created": "2026-12-31T00:51:50.622Z",
-  "updated": "2026-12-31T00:55:27.015Z",
+  "updated": "2026-12-31T00:55:29.422Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "smoke-trigger.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T00:55:27.015Z"
+    },
+    "release-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8242",
+      "claimedAt": "2026-12-31T00:55:29.422Z"
     }
   }
 }
