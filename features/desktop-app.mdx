@@ -126,7 +126,7 @@ Clicking one reopens that question, plan or permission dialog, or brings the das
 
 **Settings → Desktop App → Auto-start → Launch at login** starts the app automatically when you log in. It works on macOS and Windows; on Linux it has no effect yet ([#5556](https://github.com/eltmon/overdeck/issues/5556)).
 
-On the first launch, a dialog asks whether to start Overdeck automatically, with an option to enable it or skip for now. If you skip it, a reminder toast appears on the next few launches with a button to enable it. The toasts count up to "Reminder 5 of 5" (four toasts after the first dialog). After that, or once you enable it, the reminders stop. **Reset reminder** in the Auto-start card starts that sequence again. On Windows the first start shows the [message about Windows](#windows) instead, so the question comes at the second start.
+A new Overdeck asks nothing while Home shows its [first screen](/features/dashboard-views#home). At the first launch after an AI has answered you, a dialog asks whether to start Overdeck automatically, with an option to enable it or skip for now. If you skip it, a reminder toast appears on the next few launches with a button to enable it. The toasts count up to "Reminder 5 of 5" (four toasts after the first dialog). After that, or once you enable it, the reminders stop. **Reset reminder** in the Auto-start card starts that sequence again. On Windows the [message about Windows](#windows) comes first, once you use the full view, and the question comes at a later start.
 
 Desktop settings, including this one, save to `desktop-settings.json` in the app's user data folder: `~/.config/Overdeck/` on Linux, `~/Library/Application Support/Overdeck/` on macOS, and `%APPDATA%\Overdeck\` on Windows.
 
