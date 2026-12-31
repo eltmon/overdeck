@@ -9,7 +9,7 @@
  * narrow the rows, and the counts follow.
  */
 import { useState } from 'react';
-import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { compareIssueIds } from '@overdeck/contracts';
 import { isIssueInFlight } from '../../lib/pipeline-state';
 import { useProjectResolver } from '../../lib/selectors/projectOf';
@@ -59,16 +59,16 @@ export function MergePolicySection({ project, query = '' }: { project?: string |
   const holdCount = rows.filter((issue) => policy[issue.issueId.toUpperCase()] === false).length;
 
   return (
-    <section className="shrink-0 border-b border-border bg-background px-4 py-3" aria-label="Merge policy">
-      <button type="button" onClick={() => setCollapsed((c) => !c)} className="mb-2 flex w-full items-center justify-between text-left">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          {collapsed ? <ChevronRight className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-          <Zap className="h-4 w-4 text-muted-foreground" /> Merge policy
-        </h2>
-        <span className="text-xs text-muted-foreground">
-          <b className="text-foreground">{autoCount}</b> auto · <b className="text-foreground">{holdCount}</b> hold · {rows.length} active
-        </span>
-      </button>
+    <section aria-label="Merge policy">
+      <h2 className="mb-2 text-sm font-semibold text-foreground">
+        <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed((c) => !c)} className="flex w-full items-center gap-2 text-left">
+          {collapsed ? <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" /> : <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground" />}
+          Merge policy
+          <span className="ml-auto text-xs font-normal text-muted-foreground">
+            {autoCount} auto · {holdCount} hold · {rows.length} active
+          </span>
+        </button>
+      </h2>
       {!collapsed && (
         <ul className="max-h-56 space-y-1 overflow-y-auto">
           {rows.map((issue) => (

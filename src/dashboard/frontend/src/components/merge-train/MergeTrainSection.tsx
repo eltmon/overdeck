@@ -31,7 +31,7 @@ export function MergeTrainSection({ onOpenProject, project, query = '' }: MergeT
   const enabled = config?.merge_train_enabled ?? false;
 
   return (
-    <section className="mb-8" data-testid="awaiting-merge-merge-train">
+    <section data-testid="awaiting-merge-merge-train">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 className="text-sm font-semibold text-foreground">Merge train</h2>
         <p className="text-xs text-muted-foreground">
