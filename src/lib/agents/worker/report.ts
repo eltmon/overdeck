@@ -9,11 +9,13 @@
  *
  * Reporting is deliberately NOT a POST to `/api/agents/:id/work-complete`: that
  * emits the work agent's `resolution_set: done` event, and the directory
- * already derives a worker's `done` from its newest report.
+ * already derives a worker's `done` from its newest report. The delegation log
+ * takes the outcome from here (PAN-8211).
  */
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { ledgerLog } from '../../fleet/log-ledger.js';
 import { reportsDir } from './ids.js';
 
 export const WORKER_REPORT_STATUSES = ['done', 'blocked', 'failed'] as const;
@@ -170,6 +172,7 @@ export async function writeWorkerReport(
     };
     await writeFile(temp, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
     await rename(temp, target);
+    ledgerLog.reported(id, record);
     return seq;
   }
   throw new Error(`Could not claim a report sequence number for ${id}.`);

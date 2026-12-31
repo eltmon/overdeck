@@ -39,6 +39,8 @@ import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker
 import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
+import { ledgerLog } from '../../../lib/fleet/log-ledger.js';
+import { openDelegation } from '../../../lib/fleet/log-open.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
@@ -87,11 +89,13 @@ export type StartWorkerRouteResult =
 export async function startWorkerFromBody(
   body: unknown,
   start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,
+  /** The agent or conversation whose token asks, for the delegation log; null is the operator. */
+  actorId: string | null = null,
 ): Promise<StartWorkerRouteResult> {
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id, cwd, branch } = await start(parsed.value);
+    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId }) });
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',
@@ -106,6 +110,12 @@ export async function startWorkerFromBody(
     if (refusal) return refusal;
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
+}
+
+/** As `workerParentOf` names it: a conversation by its session. */
+export function tokenActor(credential: DashboardCredential | null): string | null {
+  if (credential?.kind !== 'token' || !credential.agentId) return null;
+  return credential.agentKind === 'conversation' ? `conv-${credential.agentId}` : credential.agentId;
 }
 
 const postWorkersRoute = HttpRouter.add(
@@ -126,7 +136,7 @@ const postWorkersRoute = HttpRouter.add(
     const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
       const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
-      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body);
+      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));
       return jsonResponse(result.body, { status: result.status });
     });
   })),
@@ -141,7 +151,8 @@ export interface WorkerFollowDeps {
   idleAgeMs: (id: string) => number | null;
   listReports: (id: string) => Promise<WorkerReport[]>;
   lastAssistantMessage: (id: string) => Promise<string | null>;
-  stop: (id: string) => Promise<void>;
+  /** False when the pane could not be closed. */
+  stop: (id: string) => Promise<boolean>;
 }
 
 async function lastAssistantMessageOf(id: string): Promise<string | null> {
@@ -161,7 +172,7 @@ const defaultFollowDeps: WorkerFollowDeps = {
   idleAgeMs: (id) => idleAgeMs(id),
   listReports: listWorkerReports,
   lastAssistantMessage: lastAssistantMessageOf,
-  stop: async (id) => { await Effect.runPromise(stopAgent(id, 'operator')); },
+  stop: async (id) => (await Effect.runPromise(stopAgent(id, 'operator'))).outcome !== 'failed',
 };
 
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
@@ -210,7 +221,9 @@ export async function handleWorkerStop(
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });
   }
-  await deps.stop(id);
+  // The worker may still run, so the log keeps its row open. `stopped: false` would say that it had ended before.
+  if (!await deps.stop(id)) return jsonResponse({ code: 'not-stopped', error: `Overdeck could not close the terminal of ${id}. It may still run.` }, { status: 500 });
+  ledgerLog.ended(id, 'stopped');
   emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Stopped worker ${id}`, issueId: facts.issueId, details: JSON.stringify({ workerId: id }) });
   return jsonResponse({ stopped: true });
 }

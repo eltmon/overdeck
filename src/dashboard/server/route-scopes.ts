@@ -103,6 +103,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
+  // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
+  { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/export.jsonl', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/:id', scope: 'read:costs' },
+  { method: 'POST', path: '/api/agent-directory/log/:id/cancel', scope: 'operate' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
   { method: 'GET', path: '/api/pipeline/membership', scope: 'read:state' },
   // PAN-5093: the phone's Needs-you shows the disk alert.

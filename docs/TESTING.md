@@ -204,6 +204,44 @@ like) of the code that Vitest loads. What is not: a write with a callback, a str
 `git` or another program, and a test that mocks the file system. The guard stands at `rm` and `rmSync`, not at `rmdir`.
 A test whose code writes in one of those ways waits for its end itself.
 
+### Partial mocks of a built-in module (PAN-8307)
+
+A test file is red with an error like this, mostly in many tests at once, and green on the next run:
+
+```
+TypeError: Function.prototype.apply was called on undefined, which is a undefined and not a function
+```
+
+It is a defect of Vitest 5.1.2. A mock and its original have one id (`fs/promises`), so Vitest keeps them in one record.
+`importOriginal()` writes "load the Node module" into the record. When a second import of the module starts before
+Vitest reads it, the mock's entry overwrites it, and Vitest runs the mock's empty code as the original.
+`importOriginal()` then returns an object with no keys, and no error. `vi.resetModules()` keeps finished mocks, so a
+broken mock stays for the rest of the file, also for a repeated test.
+
+Three things must meet:
+
+1. A mock factory that calls `importOriginal()`.
+2. An original that this file has not loaded since its start or its last `vi.resetModules()`.
+3. Two imports of the module at the same time.
+
+**The rule.** A test file that calls `vi.resetModules()` and then imports several modules at the same time (for example
+with `Promise.all`) takes the original in its factory from Node, not from `importOriginal()`:
+
+```typescript
+vi.mock('node:fs/promises', () => {
+  const actual = process.getBuiltinModule('node:fs/promises');
+  return { ...actual, default: actual, readFile: vi.fn() };
+});
+```
+
+The rule is the same for `child_process` and other built-in modules. An original from `process.getBuiltinModule()` is
+the module of Node itself, without the guard for file writes.
+
+The guard (`tests/setup/no-real-home-writes.ts`) is not exposed: it loads its originals with static imports before it
+registers its mocks. It also checks every function that it wraps, when it is set up, and stops the test file with
+`[test-guard] <module> has no function <name>` when one is missing. `tests/unit/setup/fs-guard-original.test.ts` proves
+both.
+
 ### Reads after the component is gone (PAN-7920)
 
 A `refetch()` from a timer still sends its request after the component unmounted: it belongs to the query observer, not
