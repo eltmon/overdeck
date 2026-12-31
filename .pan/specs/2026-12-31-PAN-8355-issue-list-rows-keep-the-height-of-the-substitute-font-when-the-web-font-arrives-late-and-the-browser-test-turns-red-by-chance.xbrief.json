@@ -1,0 +1,69 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T19:31:23.469Z",
+    "updated": "2026-12-31T19:31:36.085Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-8355: Issue list: rows keep the height of the substitute font when the web font arrives late, and the browser test turns red by chance",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-8355",
+    "title": "Issue list: rows keep the height of the substitute font when the web font arrives late, and the browser test turns red by chance",
+    "status": "running",
+    "uid": "ca19936e-d1a1-4577-9d88-df3c31aba9f4",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2026-12-31T19:31:23.469Z",
+    "updated": "2026-12-31T19:31:36.085Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8355",
+        "label": "PAN-8355",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start",
+      "inline-plan"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8355-issue-list-rows-keep-the-height-of-the-substitute-font-when-the-web-font-arrives-late-and-the-browser-test-turns-red-by-chance.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "Found on 2026-12-31 by the work on #8321; the cause is proved, the change there did not bring it.\n\n## What happens\n\nWhile the issue list loads, each row keeps the height it had when it was first drawn (`useKeptLines`, from #8276). When a web font (Geist Mono) arrives after that, the row keeps the height of the substitute font. Rows with two lines stay 0.4 to 1.4 px too high.\n\n- For people: hardly visible.\n- For CI: the browser test of #7647 about the issue list turns red by chance, on any pull request and on main. Here 3 of 12 repeats failed. With the font held back on purpose, the same 0.4 px appear on the same two rows as in CI.\n\n## Wanted\n\n- The kept height is measured again once the fonts are there (`document.fonts.ready`), without a visible jump of the list, which was the point of #8276.\n- A browser test that holds the font back on purpose: red before, green after.\n- The existing test stays as strict as it is: no tolerance, no skip, no longer time limit. Run it with `--repeat-each=20`.\n- The tests of #8276 stay green.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T19:31:23.469Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-8355",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "Found on 2026-12-31 by the work on #8321; the cause is proved, the change there did not bring it.\n\n## What happens\n\nWhile the issue list loads, each row keeps the height it had when it was first drawn (`useKeptLines`, from #8276). When a web font (Geist Mono) arrives after that, the row keeps the height of the substitute font. Rows with two lines stay 0.4 to 1.4 px too high.\n\n- For people: hardly visible.\n- For CI: the browser test of #7647 about the issue list turns red by chance, on any pull request and on main. Here 3 of 12 repeats failed. With the font held back on purpose, the same 0.4 px appear on the same two rows as in CI.\n\n## Wanted\n\n- The kept height is measured again once the fonts are there (`document.fonts.ready`), without a visible jump of the list, which was the point of #8276.\n- A browser test that holds the font back on purpose: red before, green after.\n- The existing test stays as strict as it is: no tolerance, no skip, no longer time limit. Run it with `--repeat-each=20`.\n- The tests of #8276 stay green."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2026-12-31T19:31:23.469Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
