@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8277",
   "created": "2026-12-31T06:27:00.680Z",
-  "updated": "2026-12-31T06:29:28.588Z",
+  "updated": "2026-12-31T06:29:29.243Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "up-waits.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T06:29:28.587Z"
+    },
+    "desktop-waits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8277",
+      "claimedAt": "2026-12-31T06:29:29.243Z"
     }
   }
 }
