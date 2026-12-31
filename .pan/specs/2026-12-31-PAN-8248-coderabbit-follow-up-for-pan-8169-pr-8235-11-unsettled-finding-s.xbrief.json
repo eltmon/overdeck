@@ -1,0 +1,564 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T23:20:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8248: CodeRabbit follow-up for PAN-8169 (PR #8235): 11 unsettled finding(s)",
+    "updated": "2026-12-31T23:19:31.514Z"
+  },
+  "plan": {
+    "id": "pan-8248",
+    "title": "CodeRabbit follow-up for PAN-8169 (PR #8235): 11 unsettled finding(s)",
+    "status": "proposed",
+    "uid": "5697750f-96c8-457b-9d05-4b7e5474345c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T23:20:00.000Z",
+    "updated": "2026-12-31T23:19:31.514Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8248",
+        "label": "PAN-8248",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/8235",
+        "label": "PR #8235",
+        "type": "pull-request"
+      }
+    ],
+    "tags": [
+      "coderabbit",
+      "conversations",
+      "kept-start",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "PR #8235 merged with eleven open CodeRabbit findings on messages that are kept until a conversation starts, and all eleven are correct.",
+      "Proposal": "Fix all eleven in four commits: an identity for kept messages, a start driver that recovers correctly, lines that name the real gap, and confirmation by the agent's answer.",
+      "NonGoals": "- No answer to the four findings of PR #8235 that have a reply already (docs sentence, attachment check, receipt commit, order of when-limit-resets)\n- No change to src/lib/ohmypi-codex-auth.ts, pan ohmypi-auth or the launch check: that Overdeck reads auth.json while Oh My Pi 17 keeps its sign-in in agent.db is a separate defect\n- No sign-in window for Oh My Pi and no settings place for the two binary paths\n- No change to the raw launch errors in spawn_error or to harness-resolve.ts\n- No deduplication by text, no unique index and no id that survives a page reload\n- No new setting, flag, environment variable or poll\n- No change to the retry delays, the 10-minute window or the interval of the scheduled-message patrol\n- No pane lock for a resume, a lane or a handoff: only the start driver uses it"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all eleven findings; close none with a reason",
+        "rationale": "Each one holds in the code of main, and each fix is small (PRD \"Expected behavior\")."
+      },
+      {
+        "summary": "Store the client's message id in a column instead of in memory",
+        "rationale": "PRD D-1, D-2"
+      },
+      {
+        "summary": "Let the server name the first kept text instead of clearing the copy where an edit happens",
+        "rationale": "PRD D-4, D-5: another window or device can make the edit."
+      },
+      {
+        "summary": "Hold an Oh My Pi start with a line and no button",
+        "rationale": "PRD D-6: the launch refuses in the same case, and no sign-in window works with the installed version."
+      },
+      {
+        "summary": "Use one cross-process lock for check, close and launch",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Resume with the cause system after a crash or a failed launch",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Eleven findings of one review on one feature. About half of the files are the tests of the changed modules, most changes are a few lines, and the issue is settled only when all are answered.",
+      "expectedBehaviors": [
+        {
+          "id": "one-message-per-send",
+          "expected": "A message that is sent again because the answer got lost is kept once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Retried kept messages can queue a duplicate."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "message-identity",
+            "criterion": "message-identity.ac1"
+          }
+        },
+        {
+          "id": "old-first-message-stays-away",
+          "expected": "A first message that was changed or cancelled elsewhere does not come back in a panel that opens later.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Invalidate edited first-message copies even when the panel misses the waiting state."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "message-identity",
+            "criterion": "message-identity.ac4"
+          }
+        },
+        {
+          "id": "dock-shows-status",
+          "expected": "After a message is kept, the message box of an issue still says what the start waits for.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep the current readiness status visible after a message is kept."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gap-lines",
+            "criterion": "gap-lines.ac4"
+          }
+        },
+        {
+          "id": "broken-path-named",
+          "expected": "A configured program path that does not work is named as the cause.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Distinguish a broken configured executable path from a missing installation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gap-lines",
+            "criterion": "gap-lines.ac1"
+          }
+        },
+        {
+          "id": "retry-pause-stays",
+          "expected": "A message that arrives during a failing launch does not shorten the pause before the next try.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the retry pause after an in-flight message wake."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac1"
+          }
+        },
+        {
+          "id": "recovered-session-goes-on",
+          "expected": "When the message arrived and the session is gone, the session is resumed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Resume an unfinished recovered session before retiring its start attempt."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac2"
+          }
+        },
+        {
+          "id": "replacement-pane-survives",
+          "expected": "A replaced start never closes the terminal of the start that replaced it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A superseded start can close the replacement conversation pane."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac4"
+          }
+        },
+        {
+          "id": "rest-confirmed-by-answer",
+          "expected": "The messages after the first go out as soon as the agent answers, with every agent.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Use harness-aware confirmation for the remaining kept messages."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "confirm-and-docs",
+            "criterion": "confirm-and-docs.ac1"
+          }
+        },
+        {
+          "id": "ohmypi-sign-in-first",
+          "expected": "A missing OpenAI sign-in of Oh My Pi is told before a launch.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check Oh My Pi’s own OpenAI sign-in before launching."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gap-lines",
+            "criterion": "gap-lines.ac2"
+          }
+        },
+        {
+          "id": "crash-tests-hit-their-step",
+          "expected": "Each crash test stops at the step that it names.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Leave a queued message so this crash hook runs."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-driver",
+            "criterion": "start-driver.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8248-coderabbit-follow-up-for-pan-8169-pr-8235-11-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "message-identity",
+        "title": "A kept message has an identity, in the queue and in the browser's copy (findings 1, 2)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:20:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8248",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/conversation-scheduled-messages.ts",
+            "src/lib/overdeck/kept-start.ts",
+            "src/dashboard/server/routes/conversation-scheduled-messages.ts",
+            "src/dashboard/frontend/src/components/chat/scheduledMessages.ts",
+            "src/dashboard/frontend/src/components/chat/useFirstMessage.ts",
+            "src/dashboard/frontend/src/lib/firstMessage.ts",
+            "src/lib/overdeck/__tests__/kept-start.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-scheduled-messages-route.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/scheduledMessages.test.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerFooter.schedule.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/useFirstMessage.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/firstMessage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kept-start.test.ts src/lib/overdeck/__tests__/conversation-scheduled-messages.test.ts src/dashboard/server/routes/__tests__/conversation-scheduled-messages-route.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/scheduledMessages.test.ts src/components/chat/__tests__/ComposerFooter.schedule.test.tsx src/components/chat/__tests__/useFirstMessage.test.tsx src/components/chat/__tests__/ConversationPanel.firstMessage.test.tsx src/lib/__tests__/firstMessage.test.ts"
+          ],
+          "expected_outputs": [
+            "The named server test files pass with their new cases",
+            "The named frontend test files pass; ConversationPanel.firstMessage.test.tsx passes unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8248.md: store the client's id with a kept message, and tell the browser what the first kept text is."
+        },
+        "items": [
+          {
+            "id": "message-identity.ac1",
+            "title": "Given a forStart POST whose answer got lost, when the composer sends the same text again, then the request carries the same clientMessageId and the queue contains one row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-identity.ac2",
+            "title": "Given a kept message was delivered and the conversation has started, when the same clientMessageId arrives again, then the server returns the stored row and not already-started, and the composer sends nothing the ordinary way",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-identity.ac3",
+            "title": "Given two sends of the same text with different ids, the queue stores two rows; a send without an id is accepted; an id that is not 1 to 128 characters of a-z, A-Z, 0-9, _ and - returns 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-identity.ac4",
+            "title": "Given the first message was changed or cancelled while no panel of this browser was open, when a panel opens after the conversation started, then it renders no row with the old text and removes the browser's copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "message-identity.ac5",
+            "title": "Given a record without the kept mark and an answer without any kept text, or an answer of an older server without firstStartText, the panel preserves the browser's copy and still shows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-driver",
+        "title": "The start driver keeps its pause, resumes a dead session and never closes the pane of a newer start (findings 5 to 9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:20:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8248",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/kept-start-driver.ts",
+            "src/dashboard/server/services/kept-start-service.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/kept-start-harness.ts",
+            "src/lib/overdeck/__tests__/kept-start-crash.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-driver.test.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/kept-start-crash.test.ts src/lib/overdeck/__tests__/kept-start-driver.test.ts src/lib/overdeck/__tests__/conversation-runtime-launch.test.ts src/lib/overdeck/__tests__/conversation-runtime-start.test.ts src/dashboard/server/services/__tests__/kept-start-service.test.ts"
+          ],
+          "expected_outputs": [
+            "The five named test files pass; conversation-runtime-start.test.ts passes unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It shares no file with message-identity, the only other item that can run at the same time."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8248.md: fix pause, resume and pane placement, and make each crash test stop at the step that it names."
+        },
+        "items": [
+          {
+            "id": "start-driver.ac1",
+            "title": "Given a launch that fails, when a message is added while it runs, then the next launch starts 5 seconds after the failure and not earlier; when a person presses Try again while it runs, the next launch starts at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac2",
+            "title": "Given the transcript contains the message and the session is dead, when the server boots or a launch ends as failed, then the driver finishes the start and resumes the session exactly once with the cause system; after a person resumed a stopped start the cause stays operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac3",
+            "title": "Given messages are left after the delivered one, or the session is alive, or Overdeck shuts down, the driver calls no resume of its own",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac4",
+            "title": "Given a start was replaced before it placed its pane, when it goes on, then it closes no pane and launches nothing, and the session of the newer start survives; the ownership check, the close and the launch run under one file lock for the conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-driver.ac5",
+            "title": "Each step of kept-start-crash.test.ts asserts that its hook was entered before the second driver boots: the check step holds signInGap, and the finished step uses /review this and second, where second survives as a pending row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gap-lines",
+        "title": "The line of a waiting conversation names the real gap (findings 3, 4, 11)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:20:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8248",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/start-readiness.ts",
+            "src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "src/lib/overdeck/__tests__/kept-start-harness.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-readiness.test.ts src/lib/overdeck/__tests__/kept-start-driver.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three named test files pass with their new cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8248.md: name a configured path that does not work and a missing sign-in of Oh My Pi, and keep the current line in the message box of an issue."
+        },
+        "items": [
+          {
+            "id": "gap-lines.ac1",
+            "title": "Given kimiCode.binaryPath or acp.kimi.binaryPath is set and its program does not start, the conversation shows \"The path to <label> in your Overdeck configuration does not work\" without a button; without a configured path it still shows \"<label> is not installed yet\" with the install page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-lines.ac2",
+            "title": "Given an OpenAI model on Oh My Pi whose own sign-in is missing or expired, checkStartReadiness returns needs-you with \"Overdeck finds no ChatGPT sign-in for Oh My Pi. Use another coding agent for this model\" and no action, and the driver starts no launch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-lines.ac3",
+            "title": "Given Oh My Pi with a valid sign-in, or with a model of another provider, checkStartReadiness returns ready; given the sign-in of Codex is missing too, it returns the sign-in of Codex first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-lines.ac4",
+            "title": "Given a message was kept from the message box of an issue, the box shows \"Kept. \" and the current line of the start, and the text changes when that line changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "confirm-and-docs",
+        "title": "The remaining kept messages follow the agent's answer, and the pages say how starts work now (finding 10)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T23:20:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8248",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-usage-limit.ts",
+            "src/lib/overdeck/__tests__/conversation-usage-limit.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "configuration/harnesses.mdx",
+            "changelog.d/pan-8248.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-usage-limit.test.ts src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both named test files pass; scheduled-message-delivery.test.ts passes unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8248.md: confirm a queued message with the parser of the transcript kind, then document all eleven fixes and answer the threads."
+        },
+        "items": [
+          {
+            "id": "confirm-and-docs.ac1",
+            "title": "Given a Pi or Codex conversation with a sent message, when an assistant message newer than the paste is in its transcript, then readDeliveryOutcome returns confirmed, so the next tick marks the row delivered and does not wait 10 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirm-and-docs.ac2",
+            "title": "Given only older assistant messages, no transcript or a transcript that cannot be read, readDeliveryOutcome returns waiting; for Claude Code a new usage limit still returns limited-again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirm-and-docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains, under \"Messages kept until a conversation can start (PAN-8169)\", the two lines without a button, the pause rule, the resume of a dead session, the pane lock, clientMessageId and firstStartText; configuration/harnesses.mdx shows what a wrong binaryPath and a missing omp sign-in show",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirm-and-docs.ac4",
+            "title": "changelog.d/pan-8248.md contains the fixes that a user notices under \"#### Fixed\", and each of the eleven threads of PR #8235 shows a reply that names the commit of its fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "start-driver",
+        "to": "gap-lines",
+        "type": "blocks"
+      },
+      {
+        "from": "message-identity",
+        "to": "confirm-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "start-driver",
+        "to": "confirm-and-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "gap-lines",
+        "to": "confirm-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
