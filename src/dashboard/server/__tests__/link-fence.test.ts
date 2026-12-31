@@ -461,6 +461,7 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/self/pull-request-watches': 'refused',
   'DELETE /api/self/pull-request-watches/:id': 'refused',
   'POST /api/self/pull-requests': 'refused',
+  'POST /api/self/chat-answer-files': 'refused',
   'POST /api/conversations/:name/release': OWN_CONVERSATION,
   'POST /api/conversations/:name/release/undo': OWN_CONVERSATION,
   'POST /api/conversations/:name/release/complete': OWN_CONVERSATION,

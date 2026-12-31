@@ -89,14 +89,18 @@ export const useToApproveDrafts = create<DraftStore>((set) => ({
 
 export type Decision = { readonly ok: true; readonly nothingStarted: string | null } | { readonly ok: false; readonly problem: string };
 
-async function post(path: string, body: Record<string, unknown>): Promise<Decision> {
+/** The machine asks the service who may write and what the message is now, then starts the work. */
+const DECISION_TIMEOUT_MS = 60_000;
+/** The machine gives the files of an answer 120 s and its text 30 s. */
+const FILES_TIMEOUT_MS = 170_000;
+
+async function post(path: string, body: Record<string, unknown>, timeoutMs = DECISION_TIMEOUT_MS): Promise<Decision> {
   try {
     const res = await fetchWithTimeout(`/api/to-approve/${path}`, {
       method: 'POST',
       headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify(body),
-      // The machine asks the service who may write and what the message is now, then starts the work.
-      timeoutMs: 60_000,
+      timeoutMs,
     });
     const answer = await res.json().catch(() => null) as { error?: unknown; nothingStarted?: unknown } | null;
     if (res.ok) return { ok: true, nothingStarted: typeof answer?.nothingStarted === 'string' ? answer.nothingStarted : null };
@@ -113,9 +117,19 @@ export async function fetchToApproveFile(id: string, n: number, type: string, si
   return new Blob([await res.arrayBuffer()], { type });
 }
 
-/** Approves the text as it is on the page now, with the revision that the owner read, and the files that the card shows. */
-export function approveEntry({ id, revision, text, attachments, automatic }: ToApproveEntry, draft: ToApproveDraft = {}): Promise<Decision> {
+/** How many files go to the place with an answer; 0 for a message of somebody else. */
+export function filesToSend({ kind, attachments }: ToApproveEntry): number {
+  return kind === 'answer' && attachments?.state === 'ready' ? attachments.kept.length : 0;
+}
+
+/**
+ * Approves the text as it is on the page now, with the revision that the owner read, and the files that the card shows.
+ * `withoutFiles` sends an answer without them.
+ */
+export function approveEntry(entry: ToApproveEntry, draft: ToApproveDraft = {}, withoutFiles = false): Promise<Decision> {
+  const { id, revision, text, attachments, automatic } = entry;
   const edited = draft.text ?? text;
+  const files = withoutFiles ? { withoutFiles: true } : attachments?.state === 'ready' ? { withFiles: true } : {};
   // While it counts, the card shows the choice that the machine stored.
   const answerFirst = automatic?.countdown ? undefined : draft.answerFirst;
   return post(`${encodeURIComponent(id)}/approve`, {
@@ -123,8 +137,8 @@ export function approveEntry({ id, revision, text, attachments, automatic }: ToA
     ...(edited === text ? {} : { text: edited }),
     ...(draft.projectKey ? { projectKey: draft.projectKey } : {}),
     ...(answerFirst === undefined ? {} : { answerFirst }),
-    ...(attachments?.state === 'ready' ? { withFiles: true } : {}),
-  });
+    ...files,
+  }, !withoutFiles && filesToSend(entry) > 0 ? FILES_TIMEOUT_MS : undefined);
 }
 
 export function declineEntry({ id, revision }: ToApproveEntry, reason: string): Promise<Decision> {

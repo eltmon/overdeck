@@ -376,6 +376,34 @@ describe('what needs a decision waits', () => {
     expect((await feed()).entries).toHaveLength(1);
   });
 
+  it('an answer with files waits for Send, also when the question went on by itself (PAN-8250)', async () => {
+    const postFiles = vi.fn<NonNullable<GateDoor<Payload>['postFiles']>>(async (_payload, files, { arrived }) => { for (const { name } of files) arrived(name); });
+    gate.register({ ...door, postFiles });
+    const id = await waits({ target: TALK });
+    switchOn(id);
+    await pass(30);
+    expect(ran()).toEqual(['message 1']);
+
+    const key = chatFileKey('slack', 'T1', 'answer:1');
+    await new ChatFiles().load(key, [{ name: 'fix.patch', type: null, size: null, ref: 'fix.patch' }], async () => ({ bytes: Buffer.from('the patch') }));
+    expect(gate.keepAnswer({ entryId: id }, '1', 'Here it is.', { files: { key, names: ['fix.patch'], kept: ['fix.patch'] } })).toBe(true);
+    await gate.idle();
+    const [answer] = (await feed()).entries;
+    expect(answer).toMatchObject({ kind: 'answer', attachments: { state: 'ready', kept: [{ name: 'fix.patch' }] } });
+    expect(answer).not.toHaveProperty('automatic');
+    expect(switchOn(answer!.id)).toMatchObject({ status: 400 });
+    // Neither the rule of the writer nor a later message of theirs moves it.
+    await waits({ target: TALK });
+    await pass(4_000);
+    expect(ran()).toEqual(['message 1', 'message 2']);
+    expect(postFiles).not.toHaveBeenCalled();
+    expect(door.postAnswer).not.toHaveBeenCalled();
+
+    expect((await gate.approve(OWNER, answer!.id, { revision: 1, withFiles: true })).status).toBe(200);
+    expect(postFiles).toHaveBeenCalledOnce();
+    expect(door.postAnswer).toHaveBeenCalledOnce();
+  });
+
   it('a message without a project waits for the choice', async () => {
     const id = await waits({ target: { ...TARGET, issueId: null, projectKey: null, projects: [{ key: 'a', name: 'A' }, { key: 'b', name: 'B' }] } });
     switchOn(id);

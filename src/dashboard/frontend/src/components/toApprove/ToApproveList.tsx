@@ -49,9 +49,9 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
         <p className={text}>{entry.text.trim() === '' ? '(no text)' : entry.text}</p>
         {entry.editedText !== null && <><p className="mt-1.5 text-muted-foreground">Your edit</p><p className={text}>{entry.editedText}</p></>}
       </div>
-      {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`Passed on: ${entry.files.passedOn.join(', ')}`}</p>}
+      {entry.files !== undefined && entry.files.passedOn.length > 0 && <p className="break-words text-muted-foreground">{`${answer ? 'Sent' : 'Passed on'}: ${entry.files.passedOn.join(', ')}`}</p>}
       {entry.files !== undefined && entry.files.left.length > 0 && (
-        <p className="break-words text-muted-foreground">{`Not passed on: ${entry.files.left.map(({ name, why }) => `${name} (${why})`).join(', ')}`}</p>
+        <p className="break-words text-muted-foreground">{`${answer ? 'Not sent' : 'Not passed on'}: ${entry.files.left.map(({ name, why }) => `${name} (${why})`).join(', ')}`}</p>
       )}
       {entry.reason !== null && <p className="break-words text-muted-foreground">{entry.status === 'declined' ? 'You answered: ' : ''}{entry.reason}</p>}
     </li>
@@ -96,7 +96,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
     setAdjusting((count) => count - 1);
     return result.ok;
   };
-  const approve = (chosen: readonly ToApproveEntry[]) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id]));
+  const approve = (chosen: readonly ToApproveEntry[], withoutFiles = false) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id], withoutFiles));
 
   const ended = Object.entries(notes).filter(([id]) => !entries.some((entry) => entry.id === id));
 
@@ -127,7 +127,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
             marked={entry.id === entryId}
             paused={feed.paused}
             onAdjust={adjust}
-            onApprove={(one) => void approve([one])}
+            onApprove={(one, withoutFiles) => void approve([one], withoutFiles)}
             onDecline={(one, reason) => void decide([one], (entry) => declineEntry(entry, reason))}
           />
         ))}

@@ -13,6 +13,7 @@ import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tok
 import { gaveNoAnswer } from '../linear-command-run.js';
 import { createSlackWebApi, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -25,6 +26,8 @@ interface Sent {
   readonly url: string;
   readonly authorization: string | null;
   readonly body: string;
+  /** The body of an upload. */
+  readonly bytes: unknown;
   readonly redirect: string | undefined;
 }
 
@@ -36,7 +39,7 @@ function deps() {
   const tokens = new IntegrationTokens({ directory: {} as never, keyPair: async () => ({}) as never, now: Date.now });
   vi.spyOn(tokens, 'get').mockImplementation(get as never);
   const fetchFn = async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
-    sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body), redirect: init?.redirect });
+    sent.push({ url: String(url), authorization: new Headers(init?.headers).get('authorization'), body: String(init?.body), bytes: init?.body, redirect: init?.redirect });
     return answers.shift()!();
   };
   return { tokens, fetch: fetchFn as typeof fetch };
@@ -414,6 +417,97 @@ describe('file (PAN-7891)', () => {
     const pending = load().then(() => null, (error: unknown) => error);
     await vi.advanceTimersByTimeAsync(SLACK_FILE_TIMEOUT_MS);
     expect(await pending).toBeInstanceOf(ChatFileTryLater);
+  });
+});
+
+describe('postFiles (PAN-8250)', () => {
+  const uploadTo = (id: string): string => `https://files.slack.com/upload/v1/${id}`;
+  const FILES = [{ name: 'fix.patch', bytes: Buffer.from('the patch') }, { name: 'shot.png', bytes: Buffer.from([0x89, 0x50, 0xff, 0x00]) }];
+  const place = (id: string, address: unknown = uploadTo(id)): void => answer({ ok: true, upload_url: address, file_id: id });
+  const taken = (status = 200): void => answer('OK - 9', status);
+  const uploadBoth = (): void => {
+    place('F1');
+    taken();
+    place('F2');
+    taken();
+  };
+  const postFiles = (signal = new AbortController().signal) => client().postFiles('T1', THREAD, FILES, signal);
+  const COMPLETE = 'https://slack.com/api/files.completeUploadExternal';
+
+  it('uploads each file to its own address without the token, and shares all with one call in the thread', async () => {
+    uploadBoth();
+    answer({ ok: true });
+    await postFiles();
+    const ASK = 'https://slack.com/api/files.getUploadURLExternal';
+    expect(sent.map(({ url }) => url)).toEqual([ASK, uploadTo('F1'), ASK, uploadTo('F2'), COMPLETE]);
+    expect([form(0), form(2)]).toEqual([{ filename: 'fix.patch', length: '9' }, { filename: 'shot.png', length: '4' }]);
+    for (const index of [1, 3]) expect(sent[index]).toMatchObject({ authorization: null, redirect: 'manual' });
+    expect([sent[1]!.bytes, sent[3]!.bytes]).toEqual(FILES.map(({ bytes }) => new Uint8Array(bytes)));
+    expect(json(4)).toEqual({ files: [{ id: 'F1', title: 'fix.patch' }, { id: 'F2', title: 'shot.png' }], channel_id: 'C1', thread_ts: THREAD.threadTs });
+    expect(sent[4]!.authorization).toBe(`Bearer ${TOKEN_VALUE}`);
+  });
+
+  it.each([
+    'https://files.slack.com.example.org/up', 'https://example.org/files.slack.com', 'http://files.slack.com/up',
+    'https://files.slack.com:8443/up', 'https://slack.com/up', 'https://files.slack.com@example.org/up', 'up', null,
+  ])('sends no byte to %s', async (address) => {
+    place('F1', address);
+    expect(await failure(postFiles())).toMatchObject({ code: 'refused' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each([[302, 'refused'], [403, 'refused'], [429, 'rate_limited'], [500, 'unavailable']])('shares nothing when an upload ends with HTTP %i', async (status, code) => {
+    place('F1');
+    taken(status);
+    expect(await failure(postFiles())).toMatchObject({ code });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('says that a right is missing, at the first call and at the last', async () => {
+    answer({ ok: false, error: 'missing_scope', needed: 'files:write' });
+    expect(await failure(postFiles())).toMatchObject({ code: 'missing_scope' });
+    uploadBoth();
+    answer({ ok: false, error: 'missing_scope' });
+    expect(await failure(postFiles())).toMatchObject({ code: 'missing_scope' });
+  });
+
+  it.each<[string, () => void]>([
+    ['the connection breaks', () => answers.push(() => Promise.reject(new Error('reset')))],
+    ['Slack fails', () => answer(SLACK_TEXT, 502)],
+    ['Slack reports a failure of its own', () => answer({ ok: false, error: 'fatal_error' })],
+  ])('does not repeat the last call when %s, and says that nobody knows', async (_when, last) => {
+    uploadBoth();
+    last();
+    expect(await failure(postFiles())).toMatchObject({ code: 'unconfirmed' });
+    expect(sent.filter(({ url }) => url === COMPLETE)).toHaveLength(1);
+  });
+
+  it('a refusal of the last call is a refusal, because then nothing was shared', async () => {
+    uploadBoth();
+    answer({ ok: false, error: 'channel_not_found' });
+    expect(await failure(postFiles())).toMatchObject({ code: 'refused' });
+  });
+
+  it('stops at the signal while a file goes up, and shares nothing after it', async () => {
+    place('F1');
+    answers.push(() => new Promise<Response>(() => undefined));
+    const stop = new AbortController();
+    const outcome = failure(postFiles(stop.signal));
+    await eventually(() => expect(sent).toHaveLength(2));
+    stop.abort(new Error('too long'));
+    expect(await outcome).toMatchObject({ message: 'too long' });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('waits for the answer to the last call also after the signal', async () => {
+    uploadBoth();
+    const stop = new AbortController();
+    answers.push(async () => {
+      stop.abort(new Error('too long'));
+      return new Response(JSON.stringify({ ok: true }));
+    });
+    await postFiles(stop.signal);
+    expect(sent).toHaveLength(5);
   });
 });
 
