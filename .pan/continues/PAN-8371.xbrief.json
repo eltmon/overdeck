@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8371",
+  "created": "2026-12-31T22:12:00.938Z",
+  "updated": "2026-12-31T22:12:00.938Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "honest-mail-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:12:00.938Z"
+    }
+  }
+}
