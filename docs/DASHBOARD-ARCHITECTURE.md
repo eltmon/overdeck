@@ -3760,7 +3760,7 @@ before `W`. An operator turn found inside the window resolves everything
 before it too, so the scan skips the carry entirely for that turn.
 
 **Detection.** `src/dashboard/server/services/needs-you-push-service.ts` feeds
-one dispatcher from four sources:
+one dispatcher from five sources:
 
 1. `agent.enrichment_changed` events: agent questions (including `pan ask`
    decisions, whose `toolUseId` starts with `operator-decision:`), plan
@@ -3788,12 +3788,16 @@ one dispatcher from four sources:
    event (`readRecordedAgentStopAt` with `beforeSequence`) sends nothing
    (PAN-5074), so a planning agent ended by finalize never pushes "The agent
    stopped responding."
+5. Open questions from Codex's own tool (PAN-8359), read from `agent_questions`
+   in the same 5 s scan as source 2. The subject is `question:<id>` and the key
+   `auq:<id>`. A row that is being sent still counts as waiting, because
+   resuming a conversation can take longer than the grace time.
 
 It runs only when `isPeerDashboardProcess()` is false; a peer would send every
 push twice.
 
 **Keys and priming** (`src/lib/push/dispatcher.ts`). Each subject
-(`agent:<id>`, `conv:<name>`) keeps a set of pending keys: `auq:<toolUseId>`,
+(`agent:<id>`, `conv:<name>`, `question:<id>`) keeps a set of pending keys: `auq:<toolUseId>`,
 `plan:<toolUseId>`, `perm:<signature>` (`perm:pending` without a signature). A
 key notifies on its rising edge and is forgotten when it disappears, so the
 next prompt notifies again. `auq:` and `plan:` keys are globally unique, so a
@@ -4215,6 +4219,25 @@ review or merge code reads it. The rules are in
   is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
 - "Conversation ended" is read from the conversation when questions are
   listed, never stored.
+
+A question can also come from Codex's own tool `request_user_input_async`
+(PAN-8359). Its row has the source `codex`:
+
+- The Codex host stores it (`src/lib/codex/async-questions.ts`), not the
+  dashboard server, so a question asked while the server is down is kept. Its id
+  comes from the asker, the call id and the index, so a repeated notification
+  adds nothing. The same question asked again replaces the open one.
+- It has no context, and its choices have no effect line. `AcceptRecommendations`
+  leaves it out, because Codex cannot mark a question as careful.
+- When the conversation is stopped or its process is gone, the feed says
+  `answerResumes` instead of `askerEnded`. An answer then resumes the
+  conversation first and is delivered as the normal message. A failed resume
+  opens the question again with the reason.
+- **Edit from here** ends the questions that were asked after that message.
+- The questions of an archived conversation are not listed until it is back.
+- `PendingAgentRequestCards` pins the open card in the conversation itself. It can
+  be dismissed while it is open, because Codex cannot tell that a message in the
+  chat was the answer.
 
 On the page a question is a non-blocking `Decision` with its own field
 `agentQuestion`; its id is the question's, so it never folds into another item

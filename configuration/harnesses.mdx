@@ -64,6 +64,24 @@ A steer never falls back silently to a queued message. A harness without steer a
 
 **Send now.** A message sent while Claude Code is busy waits in Claude Code's own queue, and its bubble reads *Sent · waiting for transcript*. Click **Send now** on that bubble, or press **Ctrl+Enter** (**Cmd+Enter** on macOS) on an empty composer, to interrupt the turn and send every queued message at once, like the TUI's Ctrl+Enter on an empty input box. Overdeck presses Claude Code's send-now chord, Ctrl+X Ctrl+S, and types no text. It works for conversations and workspace agents, Claude Code only. With nothing queued it does nothing. Text typed into the agent's input box in the Terminal tab is submitted with it.
 
+## Question tools of the harnesses
+
+Some harnesses give the model a tool of their own for asking you something. This is separate from `pan ask`, which works in every harness.
+
+**Codex.** Some models, such as GPT-6.3 Astra, can ask without stopping. The question becomes a card with its choices in the conversation, in Needs you and on the phone, and it notifies your phone once. It stays open when the conversation stops or Overdeck restarts. Your answer goes in as a normal message; if the conversation is stopped, Overdeck starts it again first. **Dismiss** closes the card without an answer, for example when you already answered in the chat.
+
+The other harnesses were checked on December 31, 2026:
+
+| Harness | Its question tool | What happens in Overdeck |
+| --- | --- | --- |
+| Claude Code | `AskUserQuestion` | A card with the choices. |
+| Codex | `request_user_input_async` | A card with the choices. Codex goes on working. |
+| oh-my-pi | `ask` | Overdeck reads the question from the transcript. Not checked again in this round. |
+| pi | None | The model asks in plain text. |
+| OpenCode | `question` | The tool fails and the model goes on without an answer ([#8367](https://github.com/eltmon/overdeck/issues/8367)). |
+| Antigravity | `ask_question` | The question arrives as plain text, and Needs you does not show it ([#8368](https://github.com/eltmon/overdeck/issues/8368)). |
+| Kimi Code, ACP, Grok Build, Muse Code, Prime Agent | Not checked | They could not run a test conversation on the test computer. |
+
 ## Supported harnesses
 
 ### Claude Code (default)
