@@ -54,10 +54,9 @@ Check the current coverage file when present:
 test -f docs/token-spend-report/coverage.json && cat docs/token-spend-report/coverage.json
 ```
 
-Preserve the report's existing dark visual system and chart structure unless the
+Preserve the report's existing dark visual system and charts unless the
 user asks for a redesign. In particular, keep the monthly cost chart as a bar
-chart with `borderRadius: 6` and `borderSkipped: false`, and keep the subscription
-comparison labels unchanged.
+chart with `borderRadius: 6` and `borderSkipped: false`, and label costs as pay-per-use equivalents.
 
 ## Backfill First
 
@@ -124,10 +123,10 @@ Use descriptive placeholders for `UNKNOWN`, test issues, or non-GitHub IDs.
 
 Edit `docs/token-spend-report/index.html`:
 
-- Update hero counters from the extracted totals.
+- Update the date range and summary from the extracted totals.
 - Replace the full `reportData` object, preserving the variable name.
-- Preserve existing card and chart structure.
-- Keep the coverage banner prominent and orange/warning-styled.
+- Keep the summary and monthly chart first. Omit unmeasured savings and feature claims.
+- Keep coverage dates and the source in the expandable methodology near the end.
 - Keep the archival note stating the pre-rebrand era was deliberately not imported.
 - Do not claim continuity with the old $54k figure.
 
@@ -170,9 +169,9 @@ confirm there are no console errors.
 
 ## Codebase Timelapse Data
 
-The Codebase Timelapse section has the Gource video and an "Explore it live"
-view: the `@overdeck/timelapse` player (`packages/timelapse/`) reading a
-committed snapshot of the git history. Regenerate the snapshot on every report
+Use only the `@overdeck/timelapse` explorer. Check that scrolling it into view
+starts playback without a click and reduced motion leaves it paused.
+Keep the archived video for offline comparison only. Regenerate the snapshot on every report
 refresh:
 
 ```bash
