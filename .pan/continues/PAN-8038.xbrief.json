@@ -1,0 +1,132 @@
+{
+  "version": "1",
+  "issueId": "PAN-8038",
+  "created": "2026-12-31T07:10:19.628Z",
+  "updated": "2026-12-31T08:16:19.590Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T07:46Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T07:46:44.035Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T08:16Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-31T08:16:19.589Z"
+    }
+  ],
+  "items": {
+    "backlog-part": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:10:19.628Z",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "backlog-part.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "backlog-part.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "backlog-part.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "backlog-part.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "backlog-part.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:14:32.104Z"
+    },
+    "row-links-and-touch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:14:32.962Z",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "fresh-membership": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:15:53.973Z",
+      "doneAt": "2026-12-31T07:16:28.915Z"
+    },
+    "fresh-membership.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:16:28.915Z"
+    },
+    "fresh-membership.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:16:28.915Z"
+    },
+    "fresh-membership.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:16:28.915Z"
+    },
+    "browser-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:16:29.412Z",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    },
+    "browser-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    },
+    "browser-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    },
+    "browser-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    },
+    "browser-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    },
+    "browser-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:29:11.176Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T07:46:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8038\n\nPull request: https://github.com/eltmon/overdeck/pull/8287 (head `2fee9523`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163853975222/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52924764678/job/163853975222  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx\u001b[2m > \u001b[22mtickets repository (PAN-8091)\u001b[2m > \u001b[22mopens Options with the refusal under the field and keeps the add button disabled\n\u001b[31m\u001b[1mError\u001b[22m: \u001b[2mexpect(\u001b[22m\u001b[31melement\u001b[31m\u001b[2m).toBeVisible()\u001b[22m\n\nReceived element is not visible:\n  \u001b[31m<p\n  class=\"text-sm text-danger\"\n/>\u001b[31m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx:\u001b[2m189:46\u001b[22m\u001b[39m\n    \u001b[90m187|\u001b[39m     \u001b[90m// Closing Options leaves the field, which finishes the value.\u001b[39m\n    \u001b[90m188|\u001b[39m     \u001b[35mawait\u001b[39m user\u001b[33m.\u001b[39m\u001b[34mclick\u001b[39m(screen\u001b[33m.\u001b[39m\u001b[34mgetByRole\u001b[39m(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Options'\u001b[39m }))\u001b[33m;\u001b[39m\n    \u001b[90m189|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[35mawait\u001b[39m screen\u001b[33m.\u001b[39m\u001b[34mfindByText\u001b[39m(message))\u001b[33m.\u001b[39m\u001b[34mtoBeVisible\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                              \u001b[31m^\u001b[39m\n    \u001b[90m190|\u001b[39m     expect(screen.getByRole('button', { name: 'Options' })).toHaveAttr…\n    \u001b[90m191|\u001b[39m     \u001b[34mexpect\u001b[39m(field)\u001b[33m.\u001b[39m\u001b[34mtoHaveAttribute\u001b[39m(\u001b[32m'aria-invalid'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'true'\u001b[39m)\u001b[33m;\u001b[39m\n\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m541 passed\u001b[39m\u001b[22m\u001b[90m (542)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T08:16:19Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8038\n\nPull request: https://github.com/eltmon/overdeck/pull/8287 (head `8468f572`)\n\nSource: check_run:test-e2e-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163862598637/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52927351121/job/163862598637  \n```\n5-42d6-b84e-aff34a24b52b.__actions_cache]\n##[end-action id=__7b47b636-57f5-42d6-b84e-aff34a24b52b.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/39b4ae52-7da6-47f6-8fc1-68e3327c7e19' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2499) (node)\nTerminate orphan process: pid (2510) (overdeck-spawn-helper)\nTerminate orphan process: pid (2616) (node)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}
