@@ -33,7 +33,7 @@ import { MANAGED_BOT_JOB_RIGHTS } from '@overdeck/contracts';
 import type { SqliteDatabase } from '../database/driver.js';
 import { foreignMessageStatus, foreignMessageWords } from './foreign-message-records.js';
 import { getOverdeckDatabase } from './infra.js';
-import { getManagedBot, type ManagedBotOperation } from './managed-bot-records.js';
+import { getManagedBot, managedBotMirrorOf, type ManagedBotOperation } from './managed-bot-records.js';
 
 /** How many jobs deep a bot may ask another bot. */
 export const MANAGED_BOT_MAX_DEPTH = 8;
@@ -320,6 +320,14 @@ export function getManagedBotJob(id: string): ManagedBotJobRecord | null {
 const without = (rights: readonly ManagedBotJobRight[], live: readonly ManagedBotJobRight[]): ManagedBotJobRight[] =>
   rights.filter((right) => live.includes(right));
 
+/**
+ * The operator, or the linked computer that keeps this bot and has checked there who asks (`chats-host.ts`). The id of that
+ * computer comes from its credential, and it is nobody at every other bot.
+ */
+function hasBotAsOwn({ botId, principal }: Pick<ManagedBotActingContext, 'botId' | 'principal'>): boolean {
+  return principal.kind === 'operator' || (principal.kind === 'machine' && managedBotMirrorOf(botId) === principal.id);
+}
+
 /** What the principal of `context` may do at its bot now, or why nothing. */
 function accessAtHop(
   context: Pick<ManagedBotActingContext, 'botId' | 'principal' | 'projectKey'>,
@@ -329,7 +337,7 @@ function accessAtHop(
   if (bot?.status !== 'active') return { ok: false, code: 'bot-unavailable' };
   const { projectKey, principal } = context;
   if (projectKey !== null && !bot.projects.includes(projectKey)) return { ok: false, code: 'project-not-allowed' };
-  if (principal.kind === 'operator') return { ok: true, rights: MANAGED_BOT_JOB_RIGHTS };
+  if (hasBotAsOwn(context)) return { ok: true, rights: MANAGED_BOT_JOB_RIGHTS };
   const grant = liveManagedBotGrant(context.botId, principal, nowMs);
   if (!grant?.rights.includes('request')) return { ok: false, code: 'access-revoked' };
   if (projectKey !== null && grant.projects !== null && !grant.projects.includes(projectKey)) return { ok: false, code: 'project-not-allowed' };
@@ -387,7 +395,7 @@ export function insertManagedBotJob(job: NewManagedBotJob, operation: ManagedBot
       if (depth >= MANAGED_BOT_MAX_DEPTH) return { kind: 'refused', code: 'too-deep' };
       rights = without(rights, parent.rights);
     }
-    if (job.principal.kind !== 'operator') {
+    if (!hasBotAsOwn(job)) {
       const open = db.prepare(`SELECT COUNT(*) AS n FROM managed_bot_jobs WHERE bot_id = ? AND principal_kind = ? AND principal_id = ? AND status IN ${OPEN}`)
         .get<{ n: number }>(job.botId, job.principal.kind, job.principal.id);
       if ((open?.n ?? 0) >= MANAGED_BOT_MAX_OPEN_JOBS) return { kind: 'too-many-jobs' };

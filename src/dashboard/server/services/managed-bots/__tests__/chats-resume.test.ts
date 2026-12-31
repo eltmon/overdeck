@@ -98,6 +98,7 @@ const server = () => {
     },
     canRun: () => true,
     isDraining: () => false,
+    toHost: async () => { throw new Error('no other computer in this test'); },
   });
   const chats = bindingManagedBotChats(admission, { ...defaultManagedBotChatsDeps(resume.wake), now: () => now, selfId: async () => HERE, stopConversation });
   return { chats, resume };

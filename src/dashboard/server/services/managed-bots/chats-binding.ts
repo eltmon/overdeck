@@ -21,10 +21,13 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   getHarnessBehavior,
   isManagedBotId,
+  MANAGED_BOT_CHAT_FILES_MAX_BYTES,
+  MANAGED_BOT_CHAT_MAX_FILES,
   MANAGED_BOT_CHAT_TITLE_MAX,
   MANAGED_BOT_GRANTEE_KINDS,
   MANAGED_BOT_REQUEST_MAX,
   type ManagedBotAdoptionPreview,
+  type ManagedBotChatFile,
   type ManagedBotChatMessage,
   type ManagedBotChatView,
   type ManagedBotGranteeKind,
@@ -41,11 +44,13 @@ import {
   bindManagedBotChat,
   claimManagedBotChatMessage,
   getManagedBotChat,
+  getManagedBotChatFile,
   getManagedBotChatMessage,
   inManagedBotChatTransaction,
   insertManagedBotChatMessage,
   inviteToManagedBotChat,
   isManagedBotChatBusy,
+  isManagedBotSessionAway,
   listManagedBotChatMembers,
   listManagedBotChatMessages,
   listManagedBotChats,
@@ -64,6 +69,7 @@ import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { type BotConversation, defaultBotWorkingDirectory, defaultLaunchBotConversation, defaultStopConversation, defaultStoreBotConversation } from '../delegation-conversations.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
+import { keepManagedBotChatFile, placeManagedBotChatFiles, readManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 /** What starting the conversation behind a chat needs. */
@@ -74,6 +80,8 @@ export interface ManagedBotSessionDeps {
   /** Writes in the open transaction. */
   storeConversation: (conversation: BotConversation) => void;
   launchConversation: (name: string) => void;
+  /** Copies files of the chat to where this session reads them, and answers the lines that name them. */
+  placeFiles: (conversation: string, files: readonly ManagedBotChatFile[]) => Promise<string>;
 }
 
 export interface ManagedBotChatsDeps {
@@ -91,6 +99,10 @@ export interface ManagedBotChats {
   /** The caller's Home, or a side chat; made now when there is none. Starts no session. */
   open(credential: DashboardCredential | null, botId: string, body: unknown): Promise<ManagedBotAnswer>;
   read(credential: DashboardCredential | null, chatId: string, query: URLSearchParams): Promise<ManagedBotAnswer>;
+  /** Puts a file into the chat. Nobody sees it before its message is sent. */
+  addFile(credential: DashboardCredential | null, chatId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** The file of a message the caller may read; null when there is none. */
+  file(credential: DashboardCredential | null, fileId: string): Promise<{ name: string; bytes: Buffer } | null>;
   send(credential: DashboardCredential | null, chatId: string, body: unknown): Promise<ManagedBotAnswer>;
   invite(credential: DashboardCredential | null, chatId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** The owner takes somebody out, or a guest leaves. */
@@ -117,6 +129,30 @@ export function canRunManagedBot(harness: RuntimeName): boolean {
   return launchCommandKind === 'claude-code' && capabilities.agentIsolation === 'os-sandbox';
 }
 
+/** Files a job for the owner of the chat and puts it behind the chat. `session` names what works on it. */
+export function bindManagedBotChatJob(
+  chatId: string, first: { messageId: string; request: string }, session: (jobId: string) => string, nowMs: number,
+  onBound: (chat: ManagedBotChatRecord, conversation: string) => void = () => undefined,
+): ManagedBotSessionStart {
+  return inManagedBotChatTransaction((): ManagedBotSessionStart => {
+    const chat = getManagedBotChat(chatId);
+    if (!chat || chat.conversation !== null || getManagedBotChatMessage(first.messageId)?.status !== 'waiting') return { ok: false, code: 'already-started' };
+    const jobId = newId('mbj_');
+    const conversation = session(jobId);
+    const filed = insertManagedBotJob({
+      jobId, parentJobId: null, principal: chat.owner, installation: chat.installation, source: chat.source,
+      botId: chat.botId, hostId: chat.hostId, projectKey: chat.projectKey, text: first.request, messageId: null, createdAtMs: nowMs,
+    }, { id: `${first.messageId}_${jobId.slice(-8)}`, fingerprint: sha256([chat.id, conversation]) }, nowMs);
+    if (filed.kind === 'refused') return { ok: false, code: filed.code };
+    if (filed.kind !== 'filed') return { ok: false, code: 'too-many-jobs' };
+    const access = startManagedBotJob(jobId, { kind: 'conversation', id: conversation }, nowMs);
+    if (!access.ok) return { ok: false, code: access.code };
+    bindManagedBotChat(chat.id, { conversation, jobId });
+    onBound(chat, conversation);
+    return { ok: true, conversation };
+  });
+}
+
 export type ManagedBotSessionStart = { readonly ok: true; readonly conversation: string } | { readonly ok: false; readonly code: ManagedBotJobBlock | 'too-many-jobs' | 'project-missing' | 'already-started' };
 
 /**
@@ -124,27 +160,15 @@ export type ManagedBotSessionStart = { readonly ok: true; readonly conversation:
  * that message, all in one step. Of two callers at the same moment one starts it and the other is told
  * `already-started`, also when the message was cancelled meanwhile.
  */
-export async function startManagedBotChatSession(chat: ManagedBotChatRecord, first: { messageId: string; request: string; text: string }, deps: ManagedBotSessionDeps): Promise<ManagedBotSessionStart> {
+export async function startManagedBotChatSession(chat: ManagedBotChatRecord, first: { messageId: string; request: string; files: readonly ManagedBotChatFile[]; text: string }, deps: ManagedBotSessionDeps): Promise<ManagedBotSessionStart> {
   const cwd = await deps.workingDirectory(chat.botId, chat.projectKey);
   if (cwd === null) return { ok: false, code: 'project-missing' };
   const name = `${MANAGED_BOT_CONVERSATION_PREFIX}${randomBytes(8).toString('hex')}`;
-  const started = inManagedBotChatTransaction((): ManagedBotSessionStart => {
-    const current = getManagedBotChat(chat.id);
-    const bot = getManagedBot(chat.botId);
-    if (!current || !bot || current.conversation !== null || getManagedBotChatMessage(first.messageId)?.status !== 'waiting') return { ok: false, code: 'already-started' };
-    const nowMs = deps.now();
-    const filed = insertManagedBotJob({
-      jobId: newId('mbj_'), parentJobId: null, principal: chat.owner, installation: chat.installation, source: chat.source,
-      botId: chat.botId, hostId: chat.hostId, projectKey: chat.projectKey, text: first.request, messageId: null, createdAtMs: nowMs,
-    }, { id: `${first.messageId}_${name.slice(-8)}`, fingerprint: sha256([chat.id, name]) }, nowMs);
-    if (filed.kind === 'refused') return { ok: false, code: filed.code };
-    if (filed.kind !== 'filed') return { ok: false, code: 'too-many-jobs' };
-    const access = startManagedBotJob(filed.job.jobId, { kind: 'conversation', id: name }, nowMs);
-    if (!access.ok) return { ok: false, code: access.code };
-    deps.storeConversation({ name, cwd, projectKey: chat.projectKey, runtime: current.runtime, skills: bot.skills, title: current.title ?? 'New chat', text: first.text });
-    bindManagedBotChat(chat.id, { conversation: name, jobId: filed.job.jobId });
-    claimManagedBotChatMessage(first.messageId, { conversation: name, baseline: null }, nowMs);
-    return { ok: true, conversation: name };
+  const below = await deps.placeFiles(name, first.files);
+  const started = bindManagedBotChatJob(chat.id, first, () => name, deps.now(), (current) => {
+    const skills = getManagedBot(chat.botId)?.skills ?? [];
+    deps.storeConversation({ name, cwd, projectKey: chat.projectKey, runtime: current.runtime, skills, title: current.title ?? 'New chat', text: `${first.text}${below}` });
+    claimManagedBotChatMessage(first.messageId, { conversation: name, baseline: null }, deps.now());
   });
   if (started.ok) deps.launchConversation(started.conversation);
   return started;
@@ -287,24 +311,43 @@ export function bindingManagedBotChats(
       };
     },
 
+    async addFile(credential, chatId, body) {
+      const access = await managedBotChatFor(admission, credential, chatId, 'request', deps.now());
+      if (!access) return UNKNOWN_CHAT;
+      const input = objectWith(body, ['name', 'type', 'contentBase64']);
+      if (!input) return refusals.badRequest('a file has only these fields: name, type, contentBase64');
+      const kept = await keepManagedBotChatFile(chatId, access.caller.principal, { name: input['name'], type: input['type'], contentBase64: input['contentBase64'] }, deps.now());
+      return 'error' in kept ? chatAnswer(400, 'file-refused', kept.error) : { status: 201, body: { file: kept.file } };
+    },
+
+    async file(credential, fileId) {
+      const file = getManagedBotChatFile(fileId);
+      const message = file?.messageId ? getManagedBotChatMessage(file.messageId) : null;
+      const access = message && await managedBotChatFor(admission, credential, message.chatId, 'view', deps.now());
+      return access && message.seq > access.seen.afterSeq ? readManagedBotChatFile(fileId) : null;
+    },
+
     async send(credential, chatId, body) {
       const access = await managedBotChatFor(admission, credential, chatId, 'request', deps.now());
       if (!access) return UNKNOWN_CHAT;
       const { chat, caller } = access;
-      const input = objectWith(body, ['text', 'operationId']);
-      if (!input) return refusals.badRequest('a message has only these fields: text, operationId');
-      const { text, operationId } = input;
+      const input = objectWith(body, ['text', 'files', 'operationId']);
+      if (!input) return refusals.badRequest('a message has only these fields: text, files, operationId');
+      const { text, files = [], operationId } = input;
       if (typeof text !== 'string' || text.trim() === '' || text.length > MANAGED_BOT_REQUEST_MAX) return refusals.badRequest(`text must be 1 to ${MANAGED_BOT_REQUEST_MAX} characters`);
+      if (!Array.isArray(files) || files.length > MANAGED_BOT_CHAT_MAX_FILES || !files.every((id) => typeof id === 'string') || new Set(files).size !== files.length) return refusals.badRequest(`files must name at most ${MANAGED_BOT_CHAT_MAX_FILES} files of this chat`);
+      if (files.reduce((sum: number, id: string) => sum + (getManagedBotChatFile(id)?.size ?? 0), 0) > MANAGED_BOT_CHAT_FILES_MAX_BYTES) return refusals.badRequest(`the files of one message can have at most ${MANAGED_BOT_CHAT_FILES_MAX_BYTES / 1024 / 1024} MB together`);
       if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
       if (getManagedBot(chat.botId)?.status !== 'active') return refusals.blocked('bot-unavailable');
       const outcome = insertManagedBotChatMessage(
-        { id: newId('mbm_'), chat, author: caller.principal, text, files: [], title: titleFrom(text) },
-        { id: operationId, fingerprint: sha256([chatId, caller.principal.kind, caller.principal.id, text]) },
+        { id: newId('mbm_'), chat, author: caller.principal, text, files: files as string[], title: titleFrom(text) },
+        { id: operationId, fingerprint: sha256([chatId, caller.principal.kind, caller.principal.id, text, files]) },
         deps.now(),
       );
       switch (outcome.kind) {
         case 'operation-reused': return refusals.operationReused;
         case 'closed': return chatAnswer(409, 'chat-closed', 'This chat is closed. Open it again first.');
+        case 'unknown-file': return chatAnswer(409, 'unknown-file', 'A file is no longer there. Add it again.');
         case 'too-many-waiting': return chatAnswer(429, 'too-many-waiting', 'Too many messages wait in this chat. Wait until the bot has answered.');
         case 'stored': {
           // Stored is what the answer promises. The rest goes on by itself, and its result is in the chat.
@@ -335,7 +378,10 @@ export function bindingManagedBotChats(
         return { conversation };
       });
       if (outcome === 'busy') return chatAnswer(409, 'chat-busy', 'The bot is still working in this chat. Wait for its answer first.');
-      if (outcome !== 'in' && outcome.conversation !== null) await deps.stopConversation(outcome.conversation);
+      if (outcome !== 'in' && outcome.conversation !== null) {
+        if (isManagedBotSessionAway(outcome.conversation)) deps.wake(chatId);
+        else await deps.stopConversation(outcome.conversation);
+      }
       return { status: 200, body: { members: listManagedBotChatMembers(chatId) } };
     },
 
@@ -408,7 +454,7 @@ export function bindingManagedBotChats(
 }
 
 export function defaultManagedBotSessionDeps(): ManagedBotSessionDeps {
-  return { now: () => Date.now(), workingDirectory: defaultBotWorkingDirectory, storeConversation: defaultStoreBotConversation, launchConversation: defaultLaunchBotConversation };
+  return { now: () => Date.now(), workingDirectory: defaultBotWorkingDirectory, storeConversation: defaultStoreBotConversation, launchConversation: defaultLaunchBotConversation, placeFiles: placeManagedBotChatFiles };
 }
 
 export function defaultManagedBotChatsDeps(wake: (chatId: string) => void): ManagedBotChatsDeps {

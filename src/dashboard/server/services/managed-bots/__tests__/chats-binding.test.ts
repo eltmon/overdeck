@@ -79,7 +79,8 @@ async function call(credential: DashboardCredential | null, method: string, path
     Effect.flatMap(HttpRouter.toHttpEffect(layer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request)),
   ));
   const payload = response.body as unknown as { body: Uint8Array };
-  return { status: response.status, json: JSON.parse(new TextDecoder().decode(payload.body)) as Record<string, any> };
+  const text = new TextDecoder().decode(payload.body);
+  return { status: response.status, headers: response.headers, text, json: (response.headers['content-type'] === 'application/octet-stream' ? {} : JSON.parse(text)) as Record<string, any> };
 }
 
 const home = async (credential: DashboardCredential, bot = OPS): Promise<string> => (await call(credential, 'POST', `/api/managed-bots/${bot}/chats`, { kind: 'home' })).json['chat'].id;
@@ -150,7 +151,7 @@ describe('binding.ac1', () => {
     await send(ADA, ada, 'My plan');
     await started(1);
     expect(getManagedBotJob(getManagedBotChat(ada)!.jobId!)).toMatchObject({ principal: { kind: 'member', id: 'org/ada' }, source: 'team', installation: 'org' });
-    for (const stranger of [OWNER, BOB]) expect(await read(stranger, ada)).toEqual({ status: 404, json: { error: 'There is no such chat.', code: 'unknown-chat' } });
+    for (const stranger of [OWNER, BOB]) expect(await read(stranger, ada)).toMatchObject({ status: 404, json: { error: 'There is no such chat.', code: 'unknown-chat' } });
     expect((await call(BOB, 'GET', '/api/managed-bots/chats')).json['chats'].map(({ id }: { id: string }) => id)).toEqual([bob]);
   });
 
@@ -309,5 +310,47 @@ describe('binding.ac2', () => {
     expect((await call(session, 'GET', '/api/managed-bots/chats')).status).toBe(403);
     expect((await call(session, 'POST', `/api/managed-bots/${DOCS}/chats`, { kind: 'home' })).status).toBe(403);
     expect(managedBotChatFence(session, `/api/agents/conv-${launched[0]!}/heartbeat`)).toBe(false);
+  });
+});
+
+describe('files of a chat', () => {
+  const add = (credential: DashboardCredential, chat: string, fields: Record<string, unknown> = {}) =>
+    call(credential, 'POST', `/api/managed-bots/chats/${chat}/files`, { name: 'notes.html', type: 'text/html', contentBase64: Buffer.from('<b>Heron</b>').toString('base64'), ...fields });
+  const sendWith = (credential: DashboardCredential, chat: string, files: unknown) => call(credential, 'POST', `/api/managed-bots/chats/${chat}/messages`, { text: 'Read this', files, operationId: op() });
+
+  it('go with one message of their author, always as a download, to whoever may read that message', async () => {
+    grant('ada');
+    const chat = await side(OWNER, 'task-1', { project: 'overdeck' });
+    const { id } = (await add(OWNER, chat)).json['file'];
+    // Nobody sees it before it is sent, and it belongs to this chat.
+    expect((await call(OWNER, 'GET', `/api/managed-bots/files/${id}`)).status).toBe(404);
+    expect((await sendWith(OWNER, await side(OWNER, 'task-2'), [id])).json['code']).toBe('unknown-file');
+    expect((await sendWith(OWNER, chat, [id])).json['message'].files).toEqual([{ id, name: 'notes.html', size: 12 }]);
+    expect((await sendWith(OWNER, chat, [id])).json['code']).toBe('unknown-file');
+    const file = await call(OWNER, 'GET', `/api/managed-bots/files/${id}`);
+    expect(file.text).toBe('<b>Heron</b>');
+    expect(file.headers).toMatchObject({ 'content-type': 'application/octet-stream', 'content-disposition': "attachment; filename*=UTF-8''notes.html", 'x-content-type-options': 'nosniff' });
+    await started(1);
+    expect(listStartMessages(launched[0]!)[0]!.text).toMatch(/Read this\n\n@\S+notes\.html$/);
+
+    reply(chat, 'Noted');
+    answerAll(chat);
+    await call(OWNER, 'POST', `/api/managed-bots/chats/${chat}/invite`, { principal: { kind: 'member', id: 'org/ada' } });
+    expect((await call(ADA, 'GET', `/api/managed-bots/files/${id}`)).status).toBe(404);
+    const later = (await add(OWNER, chat)).json['file'].id;
+    // Not even somebody in the chat sends what another person put there.
+    expect((await sendWith(ADA, chat, [later])).json['code']).toBe('unknown-file');
+    await sendWith(OWNER, chat, [later]);
+    expect((await call(ADA, 'GET', `/api/managed-bots/files/${later}`)).status).toBe(200);
+    expect((await call(BOB, 'GET', `/api/managed-bots/files/${later}`)).status).toBe(404);
+  });
+
+  it('are refused with a name of more than one line, without content, and from somebody who is not in the chat', async () => {
+    const chat = await home(OWNER);
+    for (const fields of [{ name: 'a\nb.txt' }, { name: '../a.txt' }, { name: '' }, { contentBase64: 'not base64!' }, { contentBase64: '' }]) {
+      expect((await add(OWNER, chat, fields)).json['code']).toBe('file-refused');
+    }
+    expect((await add(BOB, chat)).status).toBe(404);
+    expect((await sendWith(OWNER, chat, ['a', 'a'])).status).toBe(400);
   });
 });

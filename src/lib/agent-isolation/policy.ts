@@ -129,6 +129,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
   'agent-tokens',
   // Files of chat messages, some of which wait for the owner's yes (PAN-7891).
   'chat-files',
+  'managed-bot-files',
   // Overdeck state: agents reach it through the dashboard API with their scoped token, never the file.
   ...[OVERDECK_DB_FILENAME, LEGACY_DB_FILENAME, 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
 ];

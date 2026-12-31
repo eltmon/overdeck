@@ -56,6 +56,8 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/managed-bots/:id/chats', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/chats/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/messages', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/chats/:id/files', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/files/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/invite', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/remove', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/state', action: 'principal' },

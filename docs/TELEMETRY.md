@@ -589,6 +589,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/projects/:key/file`
 - `/api/machines/projects/:key/source`
 - `/api/machines/self`
+- `/api/machines/work/bot-turns`
+- `/api/machines/work/bot-turns/:id`
+- `/api/machines/work/bot-turns/stop`
 - `/api/machines/work/conversations`
 - `/api/machines/work/issues/:id/start`
 - `/api/machines/work/lanes`
@@ -603,12 +606,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/authority`
 - `/api/managed-bots/chats`
 - `/api/managed-bots/chats/:id`
+- `/api/managed-bots/chats/:id/files`
 - `/api/managed-bots/chats/:id/invite`
 - `/api/managed-bots/chats/:id/messages`
 - `/api/managed-bots/chats/:id/remove`
 - `/api/managed-bots/chats/:id/state`
 - `/api/managed-bots/effects`
 - `/api/managed-bots/effects/:id/decide`
+- `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
 - `/api/managed-bots/jobs/:id`

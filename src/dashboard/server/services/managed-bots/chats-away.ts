@@ -1,0 +1,224 @@
+/**
+ * PAN-8188: takes the messages of a chat to the linked computer its bot lives on, and the answers back. Part of the driver
+ * in `chats-resume.ts`; the door over there is `chats-host.ts`.
+ *
+ * The queue stays here. While that computer is away, a message waits here as `host-offline`, and cancelling it is final,
+ * because nothing has left yet. When it is back, the message is taken with a new attempt number and sent. The other side keeps
+ * each attempt once, so a request without an answer is simply asked about again.
+ *
+ * A stop is a row of its own (`managed_bot_host_stops`) and goes before everything else of the chat.
+ */
+import type { ManagedBotProfile } from '@overdeck/contracts';
+
+import { LinkUnavailableError, linkFetch } from '../../../../lib/anywhere/link-client.js';
+import { confirmManagedBotBoundary, managedBotJobAccess } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import {
+  claimManagedBotChatMessage,
+  dropManagedBotHostStop,
+  getManagedBotChat,
+  listManagedBotHostStops,
+  listSentManagedBotChatMessages,
+  type ManagedBotChatMessageRecord,
+  type ManagedBotChatRecord,
+  moveManagedBotChatMessage,
+  setManagedBotChatRuntime,
+} from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { bindManagedBotChatJob } from './chats-binding.js';
+import { readManagedBotChatFile } from './chats-files.js';
+import type { ManagedBotAwayState, ManagedBotAwayStop, ManagedBotAwayTurn } from './chats-host.js';
+
+/** `away`: nothing was sent, because the computer cannot be reached. A request that may have arrived throws. */
+export type ManagedBotHostRequest = (hostId: string, method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ readonly status: number; readonly json: unknown } | 'away'>;
+
+export interface ManagedBotAwayDeps {
+  now: () => number;
+  toHost: ManagedBotHostRequest;
+}
+
+/** What the driver does the same way for every chat. */
+export interface ManagedBotAwayDriver {
+  end(messages: readonly ManagedBotChatMessageRecord[], status: 'failed' | 'unknown', code: string): void;
+  wait(message: ManagedBotChatMessageRecord, code: string): void;
+  relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string): Promise<number>;
+  abandon(chat: ManagedBotChatRecord, code: string): Promise<void>;
+  earlier(chat: ManagedBotChatRecord, before: number): ManagedBotAwayTurn['earlier'];
+}
+
+const TURNS = '/api/machines/work/bot-turns';
+const TICK_MS = 2_000;
+const AWAY_MS = 5_000;
+const PAUSED_MS = 30_000;
+const ASK_TIMEOUT_MS = 10_000;
+/** A message can carry files. */
+const SEND_TIMEOUT_MS = 60_000;
+const STOPS_SENT = 20;
+const EFFECTS_RESERVE = 5;
+
+/** A code from the other computer is shown to people here, so it has to look like one. */
+const codeOf = (json: unknown): string | null => {
+  const code = (json as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[a-z][a-z-]{1,40}$/.test(code) ? code : null;
+};
+const STATES: ReadonlySet<unknown> = new Set(['waiting', 'sending', 'working', 'answered', 'failed', 'unknown', 'cancelled']);
+
+export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedBotAwayDeps) {
+  /** It changes nothing over there, so a question that got lost is as good as one that never left. */
+  const askAbout = ({ id }: ManagedBotChatMessageRecord, attempt: number, chat: ManagedBotChatRecord) =>
+    deps.toHost(chat.hostId, 'GET', `${TURNS}/${id}?attempt=${attempt}`).catch((): 'away' => 'away');
+
+  async function send(chat: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord, steer: boolean) {
+    const files = [];
+    let { text } = message;
+    for (const { id, name } of message.files) {
+      const file = await readManagedBotChatFile(id);
+      if (file) files.push({ name: file.name, type: file.type, contentBase64: file.bytes.toString('base64') });
+      else text += `\n\n(The file ${name} could not be read.)`;
+    }
+    const turn: ManagedBotAwayTurn = {
+      thread: chat.jobId!, title: chat.title ?? 'New chat', projectKey: chat.projectKey, runtime: chat.runtime, steer,
+      bot: { id: bot.id, name: bot.name, purpose: bot.purpose, skills: bot.skills }, earlier: driver.earlier(chat, message.seq),
+      message: { id: message.id, attempt: message.attempt, author: message.author?.label ?? 'a person', text, files },
+    };
+    return deps.toHost(chat.hostId, 'POST', TURNS, turn);
+  }
+
+  /** Notes what the other computer says about a message it may have. Null: it has the final answer in `reply`. */
+  function note(message: ManagedBotChatMessageRecord, answer: { status: number; json: unknown }): string | null {
+    const { status, code, reply } = (answer.json ?? {}) as Partial<ManagedBotAwayState>;
+    if (answer.status >= 500) return null;
+    if (answer.status >= 300 || !STATES.has(status)) {
+      driver.end([message], 'failed', codeOf(answer.json) ?? 'host-refused');
+      return null;
+    }
+    switch (status!) {
+      case 'answered':
+        if (typeof reply === 'string') return reply;
+        driver.end([message], 'failed', codeOf({ code }) ?? 'answer-refused');
+        return null;
+      case 'failed': case 'cancelled':
+        driver.end([message], 'failed', codeOf({ code }) ?? 'stopped');
+        return null;
+      case 'unknown':
+        driver.end([message], 'unknown', codeOf({ code }) ?? 'cannot-tell');
+        return null;
+      case 'working':
+        moveManagedBotChatMessage(message.id, ['sending', 'working'], 'working', null);
+        return null;
+      case 'waiting': case 'sending':
+        // It lost its agent over there and waits for the next one.
+        moveManagedBotChatMessage(message.id, ['sending', 'working'], 'sending', codeOf({ code }));
+        return null;
+    }
+  }
+
+  async function advance(chat: ManagedBotChatRecord, bot: ManagedBotProfile, messages: readonly ManagedBotChatMessageRecord[]): Promise<number> {
+    const access = managedBotJobAccess(chat.jobId ?? '', deps.now());
+    if (!access.ok && access.code !== 'bot-unavailable') {
+      driver.end(messages, 'failed', access.code);
+      await driver.abandon(chat, access.code);
+      return 0;
+    }
+    const replies: string[] = [];
+    for (const message of messages) {
+      let answer = await askAbout(message, message.attempt, chat);
+      if (answer !== 'away' && codeOf(answer.json) === 'unknown-turn') {
+        if (message.status === 'working') {
+          driver.end([message], 'unknown', 'cannot-tell');
+          continue;
+        }
+        const sent = await send(chat, bot, message, false).catch(() => null);
+        if (sent === null) return TICK_MS;
+        answer = sent;
+      }
+      if (answer === 'away') {
+        for (const { id, status } of messages) moveManagedBotChatMessage(id, [status!], status!, 'host-offline');
+        return AWAY_MS;
+      }
+      const reply = note(message, answer);
+      if (reply !== null) replies.push(reply);
+    }
+    // Everything that went into one turn has one answer.
+    return replies.length === messages.length ? driver.relay(chat, messages, replies.at(-1)!) : TICK_MS;
+  }
+
+  /** Takes the message and sends it. `away` puts it back, because nothing has left. */
+  async function give(chat: ManagedBotChatRecord, bot: ManagedBotProfile, waiting: ManagedBotChatMessageRecord, steer: boolean): Promise<'given' | 'away' | 'gone'> {
+    if (!claimManagedBotChatMessage(waiting.id, { conversation: chat.conversation!, baseline: null, beside: steer }, deps.now())) return 'gone';
+    const message = { ...waiting, attempt: waiting.attempt + 1 };
+    // Without an answer it stays `sending`, and the next look asks what became of it.
+    const answer = await send(chat, bot, message, steer).catch(() => null);
+    if (answer === 'away') {
+      moveManagedBotChatMessage(message.id, ['sending'], 'waiting', 'host-offline');
+      return 'away';
+    }
+    if (answer !== null) note(message, answer);
+    return 'given';
+  }
+
+  async function handOver(before: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord): Promise<number> {
+    if (bot.status !== 'active') {
+      driver.wait(message, 'bot-unavailable');
+      return PAUSED_MS;
+    }
+    const runtime = before.kind === 'home' ? bot.runtime : before.runtime;
+    const isOther = (['harness', 'model', 'effort'] as const).some((key) => before.runtime[key] !== runtime[key]);
+    if (before.jobId !== null && (isOther || !managedBotJobAccess(before.jobId, deps.now()).ok || managedBotEffectsLeft(before.jobId) <= EFFECTS_RESERVE)) {
+      // The next look tells the other computer first that this session is over.
+      await driver.abandon(before, 'agent-changed');
+      return 0;
+    }
+    if (isOther) setManagedBotChatRuntime(before.id, runtime);
+    // Asked before the message is taken: while the computer is away it stays cancellable.
+    const reached = await askAbout(message, message.attempt + 1, before);
+    if (reached === 'away') {
+      driver.wait(message, 'host-offline');
+      return AWAY_MS;
+    }
+    if (reached.status >= 500) return AWAY_MS;
+    if (codeOf(reached.json) !== 'unknown-turn') {
+      driver.end([message], 'failed', reached.status === 404 ? 'host-too-old' : codeOf(reached.json) ?? 'host-refused');
+      return 0;
+    }
+    if (before.jobId === null) {
+      const bound = bindManagedBotChatJob(before.id, { messageId: message.id, request: message.text }, (jobId) => `@${before.hostId}/${jobId}`, deps.now());
+      if (!bound.ok) {
+        if (bound.code !== 'already-started') driver.end([message], 'failed', bound.code);
+        return 0;
+      }
+      // No session works on this job here. Only this server speaks for it, and the session over there has a boundary of its own.
+      confirmManagedBotBoundary({ kind: 'conversation', id: bound.conversation });
+    }
+    return await give(getManagedBotChat(before.id)!, bot, message, false) === 'away' ? AWAY_MS : TICK_MS;
+  }
+
+  return {
+    /** One look at the chat. Returns after how long to look again; null when nothing has to move on. */
+    async step(chat: ManagedBotChatRecord, bot: ManagedBotProfile, open: readonly ManagedBotChatMessageRecord[]): Promise<number | null> {
+      for (const stop of listManagedBotHostStops(chat.id)) {
+        const body: ManagedBotAwayStop = { thread: stop.jobId, over: stop.over, messages: listSentManagedBotChatMessages(chat.id, STOPS_SENT) };
+        const answer = await deps.toHost(chat.hostId, 'POST', `${TURNS}/stop`, body).catch(() => null);
+        if (answer === null || answer === 'away' || answer.status >= 500) {
+          for (const message of open) if (message.status === 'waiting') driver.wait(message, 'host-offline');
+          return AWAY_MS;
+        }
+        dropManagedBotHostStop(stop);
+      }
+      if (open.length === 0) return null;
+      const withAgent = open.filter(({ status }) => status !== 'waiting');
+      return withAgent.length > 0 ? advance(chat, bot, withAgent) : handOver(chat, bot, open[0]!);
+    },
+
+    /** Sends a waiting message into the turn that runs. False when it still waits. */
+    steer: async (chat: ManagedBotChatRecord, bot: ManagedBotProfile, message: ManagedBotChatMessageRecord): Promise<boolean> => await give(chat, bot, message, true) === 'given',
+  };
+}
+
+export const defaultManagedBotHostRequest: ManagedBotHostRequest = async (hostId, method, path, body) => {
+  try {
+    return await linkFetch(hostId, path, { method, body, actor: 'operator', signal: AbortSignal.timeout(method === 'GET' ? ASK_TIMEOUT_MS : SEND_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof LinkUnavailableError) return 'away';
+    throw error;
+  }
+};

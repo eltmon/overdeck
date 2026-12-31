@@ -95,16 +95,18 @@ function useSettled<T>(value: T, ms: number): T {
 export interface ManagedBotFormProps {
   /** Null creates a bot. */
   bot: ManagedBotEntry | null;
+  /** What a new bot starts with, instead of a blank form. */
+  start?: Partial<Pick<FormState, 'name' | 'projects' | 'model' | 'harness'>>;
   onClose: () => void;
   onSaved: (bot: ManagedBotEntry) => void;
   /** Open the form again with the bot's current values. */
   onReload: () => void;
 }
 
-export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFormProps) {
+export function ManagedBotForm({ bot, start, onClose, onSaved, onReload }: ManagedBotFormProps) {
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [form, setForm] = useState<FormState>(() => stateOf(bot));
+  const [form, setForm] = useState<FormState>(() => ({ ...stateOf(bot), ...start }));
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<ManagedBotFailure | null>(null);
   const { groups, harnessPolicy } = useAvailableModels();

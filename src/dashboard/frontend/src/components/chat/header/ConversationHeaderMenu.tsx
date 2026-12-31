@@ -28,6 +28,7 @@ import { useAcceptanceProject } from '../../factory-results';
 import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
 import { useSharedProjectKeys } from '../../team-social/teamSocialApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { BotMenuItems } from '../../bots/chats-ask';
 import { ArchMapMenuItem } from '../../arch-map/ArchMapMenuItem';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -457,6 +458,7 @@ export function ConversationHeaderMenu({
             Continue on another device
           </MenuItemButton>
         )}
+        <BotMenuItems conversation={conversation} onDone={onClose} />
         <ShareConversationMenuItem conversation={conversation} onDone={onClose} />
         {conversation.handoffDocPath && (
           <MenuItemButton

@@ -13,6 +13,10 @@ export type ManagedBotChatKind = "home" | "side"
 export const MANAGED_BOT_CHAT_TITLE_MAX = 80
 /** How many messages may wait in one chat. */
 export const MANAGED_BOT_CHAT_MAX_WAITING = 20
+export const MANAGED_BOT_CHAT_MAX_FILES = 5
+/** All files of one message. As base64 they still fit into one request to a linked computer. */
+export const MANAGED_BOT_CHAT_FILES_MAX_BYTES = 20 * 1024 * 1024
+export const MANAGED_BOT_CHAT_FILE_NAME_MAX = 200
 
 /**
  * What became of a message a person sent.

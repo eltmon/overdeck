@@ -31,7 +31,7 @@ export type ManagedBotFailure = Omit<ManagedBotError, 'code'> & { code: string }
 export type ManagedBotAnswer<T> = { ok: true; value: T } | { ok: false; failure: ManagedBotFailure };
 export type ManagedBotAction = 'pause' | 'resume' | 'archive' | 'restore';
 
-async function answerOf<T>(response: Response, key: string): Promise<ManagedBotAnswer<T>> {
+export async function answerOf<T>(response: Response, key: string): Promise<ManagedBotAnswer<T>> {
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
   if (response.ok && body?.[key]) return { ok: true, value: body[key] as T };
   return {
@@ -40,7 +40,7 @@ async function answerOf<T>(response: Response, key: string): Promise<ManagedBotA
   };
 }
 
-const unreachable: ManagedBotAnswer<never> = { ok: false, failure: { code: 'unreachable', error: UNREACHABLE } };
+export const unreachable: ManagedBotAnswer<never> = { ok: false, failure: { code: 'unreachable', error: UNREACHABLE } };
 
 export async function loadBotDirectory(): Promise<BotDirectory> {
   const response = await fetch('/api/managed-bots').catch(() => null);
