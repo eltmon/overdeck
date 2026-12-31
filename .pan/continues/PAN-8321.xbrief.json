@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T14:59:34.921Z",
+  "updated": "2026-12-31T15:00:09.619Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -15,14 +15,35 @@
       "claimedAt": "2026-12-31T14:54:23.414Z"
     },
     "install-agy": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8321",
-      "claimedAt": "2026-12-31T14:57:35.604Z"
+      "claimedAt": "2026-12-31T14:57:35.604Z",
+      "doneAt": "2026-12-31T15:00:09.619Z"
     },
     "one-sign-in": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8321",
       "claimedAt": "2026-12-31T14:59:34.921Z"
+    },
+    "install-agy.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T15:00:09.619Z"
+    },
+    "install-agy.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T15:00:09.619Z"
+    },
+    "install-agy.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T15:00:09.619Z"
+    },
+    "install-agy.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T15:00:09.619Z"
+    },
+    "install-agy.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T15:00:09.619Z"
     }
   }
 }
