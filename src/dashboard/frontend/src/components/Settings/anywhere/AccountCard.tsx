@@ -159,7 +159,7 @@ export function AccountCard() {
               {account.tokenRejected && (
                 <p className="text-xs text-muted-foreground">overdeck.ai rejected this machine&apos;s sign-in.</p>
               )}
-              {account.lapsedAt !== null && (
+              {account.lapsedAt != null && (
                 <p className="text-xs text-muted-foreground">
                   Your Anywhere plan ended on {new Date(account.lapsedAt).toISOString().slice(0, 10)}.
                 </p>
@@ -170,7 +170,7 @@ export function AccountCard() {
               {account.manageUrl && (
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
                   <AccountLink testId="account-manage" href={account.manageUrl}>Manage account</AccountLink>
-                  {account.lapsedAt !== null && <AccountLink href={plansUrl(account.manageUrl)}>Manage billing</AccountLink>}
+                  {account.lapsedAt != null && <AccountLink href={plansUrl(account.manageUrl)}>Manage billing</AccountLink>}
                   {account.plan === 'free' && <AccountLink href={plansUrl(account.manageUrl)}>See plans</AccountLink>}
                 </div>
               )}
