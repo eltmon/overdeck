@@ -5,7 +5,7 @@
  * PAN-8132: with the real Claude Code, from the first message of a new user to a resume. Only the
  * API behind it is a stand-in (`stand-in-api.mjs`).
  * PAN-8238: files attached to a message reach that API as they are, and an install of Claude Code
- * that is cut off is offered again.
+ * that is cut off is done again.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -90,8 +90,8 @@ const registry = () => Object.fromEntries([
   'HKCU\\Software\\GitForWindows', 'HKLM\\SOFTWARE\\GitForWindows',
 ].map((key) => [key, spawnSync('reg.exe', ['query', key, '/s'], { encoding: 'utf8' }).stdout.trim()]));
 
-/** Press the install button, and return the process id of the npm that it starts. */
-async function installWatched() {
+/** Do what makes Overdeck install Claude Code, and return the process id of its npm. */
+async function catchNpm(startInstall) {
   // PowerShell needs a second to start, so it looks for npm before there is one.
   const look = spawn('powershell.exe', ['-NoProfile', '-Command',
     "'ready'; do { $npm = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'node.exe' -and $_.CommandLine -like '*npm-cli.js*install*' } } until ($npm); @($npm)[0].ProcessId",
@@ -100,10 +100,10 @@ async function installWatched() {
   look.stdout.setEncoding('utf8').on('data', (chunk) => { printed += chunk; });
   try {
     await until('PowerShell', 60_000, () => printed.includes('ready'));
-    await request('POST', '/api/prereqs/installs/claude');
-    const deadline = Date.now() + 60_000;
+    startInstall();
+    const deadline = Date.now() + 5 * 60_000;
     while (!/\d+\s/.test(printed)) {
-      if (Date.now() > deadline) throw new Error('no npm was seen after the button');
+      if (Date.now() > deadline) throw new Error('no npm was seen');
       await sleep(10);
     }
     return /\d+/.exec(printed)[0];
@@ -177,11 +177,11 @@ async function showsPicture({ path, bytes }) {
   if (response.status !== 200 || type !== 'image/png') throw new Error(`the picture came with ${response.status} and ${type}`);
   if (!bytes.equals(Buffer.from(await response.arrayBuffer()))) throw new Error('the picture has other bytes');
 }
-/** Wait until the row says that its message is kept until `blocker` is gone. */
-const waitsFor = (blocker, ms) => until(`the row that waits for ${blocker}`, ms, async () => {
-  const conv = await row();
-  if (conv.spawnError) throw new Error(conv.spawnError);
-  return conv.setupWait?.blocker === blocker && `waits for ${blocker}${conv.setupWait.agent ? ` of ${conv.setupWait.agent}` : ''}`;
+/** Wait until the row keeps its message and says one of these lines. */
+const waitsFor = (lines, ms) => until(`the row that says ${lines}`, ms, async () => {
+  const { startWait, spawnError } = await row();
+  if (spawnError || startWait?.state === 'failed') throw new Error(JSON.stringify({ startWait, spawnError }));
+  return startWait && lines.test(startWait.line) && `"${startWait.line}"${startWait.action ? `, ${JSON.stringify(startWait.action)}` : ''}`;
 });
 const claudeHome = join(homedir(), '.claude');
 const claudeSettings = join(claudeHome, 'settings.json');
@@ -260,7 +260,7 @@ try {
     const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message', draftId, attachments: [picture.path, note.path] }));
     name = created.name;
     if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
-    return `${name} ${await waitsFor('tools', 20_000)}`;
+    return `${name} ${await waitsFor(/^(Installing Claude Code|Setting up Overdeck)/, 20_000)}`;
   });
 
   await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', async () => {
@@ -307,13 +307,30 @@ try {
     }
   });
 
-  await step('an install that ends in the middle, with the app, leaves a Claude Code that is offered again', async () => {
+  const claudeInstalls = async () => {
+    await until('the end of the install', 6 * 60_000, async () => {
+      const { job } = JSON.parse(await request('GET', '/api/prereqs/installs')).targets.claude;
+      return ['succeeded', 'failed'].includes(job.state) && job;
+    }).then((job) => { if (job.state !== 'succeeded') throw new Error(JSON.stringify(job)); });
+    const said = await waitsFor(/signed in$/, 60_000);
+    if (!said.includes('"kind":"sign-in","terminal":"claude"')) throw new Error(`no button for the sign-in: ${said}`);
+    return said;
+  };
+  await step('Claude Code installs by itself, and then the message waits for the sign-in', claudeInstalls);
+
+  await step('an install that ends in the middle, with the app, is done again at the next start', async () => {
     const npmPackage = join(homedir(), '.local', 'node_modules', '@anthropic-ai', 'claude-code');
     const program = join(npmPackage, 'bin', 'claude.exe');
     const size = () => statSync(program, { throwIfNoEntry: false })?.size;
-    await waitsFor('coding-agent', 60_000);
-    for (let attempt = 1; ; attempt += 1) {
-      const npm = await installWatched();
+    // Without /T: the tree of the app includes the Herdr server.
+    const endApp = () => spawnSync('taskkill', ['/F', '/IM', basename(app)]);
+    const appIsGone = () => until('the end of the app', 30_000, () => pidsOf(basename(app)).length === 0);
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      endApp();
+      await appIsGone();
+      rmSync(npmPackage, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+      // The app installs Claude Code for the kept message. The cut can come before the start is through.
+      const npm = await catchNpm(() => { startApp().catch(() => undefined); });
       // npm first puts a small text file at `claude.exe`. Do nothing slow until npm is ended.
       const deadline = Date.now() + 6 * 60_000;
       while (size() === undefined) {
@@ -322,30 +339,15 @@ try {
       }
       const seen = size();
       spawnSync('taskkill', ['/F', '/T', '/PID', npm]);
-      // Without /T: the tree of the app includes the Herdr server.
-      spawnSync('taskkill', ['/F', '/IM', basename(app)]);
-      await until('the end of the app', 30_000, () => pidsOf(basename(app)).length === 0);
+      endApp();
+      await appIsGone();
       const answer = spawnSync(program, ['--version'], { encoding: 'utf8', windowsHide: true });
-      if (answer.status !== 0) {
-        await startApp();
-        // The row still says what it said before the cut. The dashboard looks again every 3 s, so by then it is a new answer.
-        await sleep(15_000);
-        return `cut ${attempt}: ${seen} bytes, --version: ${answer.error?.code ?? `exit ${answer.status}`}; the row ${await waitsFor('coding-agent', 1_000)}`;
-      }
-      if (attempt === 3) throw new Error(`each of the ${attempt} cuts came too late: ${program} answers ${answer.stdout.trim()}`);
-      rmSync(npmPackage, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+      if (answer.status === 0) continue;
       await startApp();
+      const said = await waitsFor(/^(I|Still i)nstalling Claude Code/, 30_000);
+      return `cut ${attempt}: ${seen} bytes, --version: ${answer.error?.code ?? `exit ${answer.status}`}; then ${said}, then ${await claudeInstalls()}`;
     }
-  });
-
-  await step('then the message waits for Claude Code, and one button installs it', async () => {
-    const first = await waitsFor('coding-agent', 60_000);
-    await request('POST', '/api/prereqs/installs/claude');
-    await until('the end of the install', 6 * 60_000, async () => {
-      const { job } = JSON.parse(await request('GET', '/api/prereqs/installs')).targets.claude;
-      return ['succeeded', 'failed'].includes(job.state) && job;
-    }).then((job) => { if (job.state !== 'succeeded') throw new Error(JSON.stringify(job)); });
-    return `${first}, then ${await waitsFor('sign-in', 60_000)}`;
+    throw new Error(`each of the three cuts came too late: ${program} starts`);
   });
 
   await step('the sign-in button opens the login of Claude Code in a terminal', async () => {
@@ -368,8 +370,8 @@ try {
     writeFileSync(claudeSettings, `${JSON.stringify(settings, null, 2)}\n`);
     await herdr.call('pane.close', { pane_id: signInPane });
     await reply('first message', 150_000);
-    const { setupWait, spawnError } = await row();
-    if (setupWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ setupWait, spawnError })}`);
+    const { startWait, spawnError } = await row();
+    if (startWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ startWait, spawnError })}`);
     const sent = readFileSync(join(claudeHome, transcripts()[0]), 'utf8').split('\n')
       .filter((line) => line.includes('mock-reply:first message') && JSON.parse(line).type === 'assistant').length;
     if (sent !== 1) throw new Error(`the message was answered ${sent} times`);

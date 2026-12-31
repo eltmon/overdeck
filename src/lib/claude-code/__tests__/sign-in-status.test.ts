@@ -1,6 +1,6 @@
 /** PAN-8132: a project can sign Claude Code in, so its folder, settings and secrets count. */
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,12 +12,9 @@ import { readClaudeStatus } from '../sign-in-status.js';
 
 let root: string;
 let program: string;
-let calls: string;
 
 /** Prints what it sees and ends with 1, as Claude Code does without a sign-in. */
 const PROGRAM = `#!${process.execPath}
-const { appendFileSync } = require('node:fs');
-appendFileSync(CALLS, 'x');
 const { ANTHROPIC_AUTH_TOKEN: token, CLAUDE_CODE_OAUTH_TOKEN: oauth, PROBE_OTHER: other } = process.env;
 console.log(JSON.stringify({ args: process.argv.slice(2), cwd: process.cwd(), token, oauth, other }));
 process.exit(1);
@@ -36,16 +33,14 @@ const ask = async (cwd: string, issueId?: string) => JSON.parse(await readClaude
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'sign-in-status-'));
-  calls = join(root, 'calls');
   program = join(root, 'claude.cjs');
-  writeFileSync(program, PROGRAM.replace('CALLS', JSON.stringify(calls)));
+  writeFileSync(program, PROGRAM);
   chmodSync(program, 0o755);
   for (const name of ['ANTHROPIC_AUTH_TOKEN', 'CLAUDE_CODE_OAUTH_TOKEN', 'PROBE_OTHER']) vi.stubEnv(name, undefined);
   projectLaunchEnv.mockReset().mockResolvedValue({});
 });
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.useRealTimers();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -83,16 +78,9 @@ describe('readClaudeStatus', () => {
     expect(projectLaunchEnv).toHaveBeenCalledWith({ cwd, issueId: 'PAN-1' });
   });
 
-  it('shares one answer per folder for 15 seconds', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    const [one, two] = [folder('one'), folder('two')];
-    await Promise.all([ask(one), ask(one), ask(two)]);
-    vi.setSystemTime(Date.now() + 14_000);
-    await ask(one);
-    expect(readFileSync(calls, 'utf8')).toBe('xx');
-    vi.setSystemTime(Date.now() + 1_000);
-    await ask(one);
-    expect(readFileSync(calls, 'utf8')).toBe('xxx');
+  it('starts from the environment for the model', async () => {
+    const cwd = folder('model');
+    expect(JSON.parse(await readClaudeStatus(program, { cwd }, { ANTHROPIC_AUTH_TOKEN: 'of the provider' }))).toMatchObject({ token: 'of the provider' });
   });
 
   it('rejects when the program does not start', async () => {

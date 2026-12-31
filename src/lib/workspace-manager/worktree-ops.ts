@@ -414,9 +414,9 @@ export function copyProjectTemplateDirs(
  *    via `claude.permissionMode` / `--yolo`, so this is a pre-acknowledgement
  *    of a choice already made, not a silent escalation.
  *
- * 3. **Global** `hasCompletedOnboarding = true`, only when the key is absent —
- *    skips the theme picker of a new profile. Its `❯` looks like the prompt,
- *    so the first message would be typed into it (PAN-8132).
+ * 3. **Global** `hasCompletedOnboarding = true` — skips the theme picker of a
+ *    new profile. Its `❯` looks like the prompt, so the first message would be
+ *    typed into it (PAN-8132, PAN-8169).
  *
  * The field name (`bypassPermissionsModeAccepted`) comes straight from the
  * Claude Code binary — strings(claude.exe) confirms it as the persistence
@@ -557,7 +557,7 @@ let trustCache: {
   readonly mtimeMs: number;
   readonly size: number;
   readonly bypassAccepted: boolean;
-  readonly onboardingSet: boolean;
+  readonly onboarded: boolean;
   readonly trusted: ReadonlySet<string>;
 } | null = null;
 
@@ -567,7 +567,7 @@ function isTrustCached(claudeJsonPath: string, dirPath: string): boolean {
   return stats.mtimeMs === trustCache.mtimeMs
     && stats.size === trustCache.size
     && trustCache.bypassAccepted
-    && trustCache.onboardingSet
+    && trustCache.onboarded
     && trustCache.trusted.has(dirPath);
 }
 
@@ -582,7 +582,7 @@ function rememberTrust(claudeJsonPath: string, data: ClaudeJsonTrust): void {
     mtimeMs: stats.mtimeMs,
     size: stats.size,
     bypassAccepted: data.bypassPermissionsModeAccepted === true,
-    onboardingSet: data.hasCompletedOnboarding !== undefined,
+    onboarded: data.hasCompletedOnboarding === true,
     trusted,
   };
 }
@@ -598,7 +598,8 @@ function writeTrustUnderLock(claudeJsonPath: string, dirPath: string): void {
     dirty = true;
   }
 
-  if (data.hasCompletedOnboarding === undefined) {
+  // PAN-8169: without it the first interactive start waits at the theme picker.
+  if (data.hasCompletedOnboarding !== true) {
     data.hasCompletedOnboarding = true;
     dirty = true;
   }

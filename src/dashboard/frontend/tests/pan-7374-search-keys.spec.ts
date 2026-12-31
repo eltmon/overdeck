@@ -24,7 +24,7 @@ const NOW = Date.now();
 const ISSUE_ID = 'PAN-9131';
 const PALETTE_CHUNK = '**/assets/CommandPalette-*.js';
 const ENTRY_SCRIPT = '**/assets/index-*.js';
-const SEARCH_PLACEHOLDER = 'Search commands, issues, conversations, memory…';
+const SEARCH_PLACEHOLDER = 'Search Overdeck';
 
 function buildSnapshot(): DashboardSnapshot {
   return {
@@ -87,7 +87,7 @@ async function holdRequests(page: Page, pattern: string): Promise<{ release: () 
 }
 
 const composer = (page: Page) => page.getByTestId('home-composer-input');
-const palette = (page: Page) => page.getByRole('dialog', { name: 'Command palette' });
+const palette = (page: Page) => page.getByRole('dialog', { name: 'Search' });
 const searchInput = (page: Page) => page.getByPlaceholder(SEARCH_PLACEHOLDER);
 const selectedRow = (page: Page) => page.locator('[cmdk-item][data-selected="true"]');
 

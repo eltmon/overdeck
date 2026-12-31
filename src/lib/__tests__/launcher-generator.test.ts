@@ -950,14 +950,17 @@ describe('generateLauncherScript', () => {
           all|*":\\$_op_pr_common:"*) echo "Overdeck refused gh pr create: push_policy does not let agents push this repository. Commit locally, close items with pan task done, and finish with pan done <issue>." >&2; exit 1 ;;
         esac
       fi
-      if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
-        _oga_hit="\\$(GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
+      _overdeck_gh_alias_hit() {
+        GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
           case "\\$_oga_line" in "co: pr checkout"|" "*) continue ;; esac
           set -f; set -- \\\${_oga_line%%:*}
           case "\\$*" in
             "\\$_overdeck_gh_cmd"|"\\$_overdeck_gh_cmd \\$_overdeck_gh_sub"|"\\$_overdeck_gh_cmd \\$_overdeck_gh_sub "*) printf '%s' "\\$*"; break ;;
           esac
-        done)"
+        done
+      }
+      if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
+        _oga_hit="\\$(_overdeck_gh_alias_hit)"
         if [ -n "\\$_oga_hit" ]; then
           echo "Overdeck refused gh: '\\$_oga_hit' is a gh alias, and an alias can hide a command agents may not run. Run the command it stands for (see: gh alias list)." >&2
           exit 1
@@ -1890,14 +1893,17 @@ describe('generateLauncherScript', () => {
         esac
       }
       if [ "\\$OVERDECK_GH_METERED" != "1" ]; then _overdeck_gh_check_review_read "\\$@"; fi
-      if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
-        _oga_hit="\\$(GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
+      _overdeck_gh_alias_hit() {
+        GH_NO_UPDATE_NOTIFIER=1 "\\$_OVERDECK_REAL_GH" alias list </dev/null 2>/dev/null | tr -d '\\042\\047\\134' | while IFS= read -r _oga_line; do
           case "\\$_oga_line" in "co: pr checkout"|" "*) continue ;; esac
           set -f; set -- \\\${_oga_line%%:*}
           case "\\$*" in
             "\\$_overdeck_gh_cmd"|"\\$_overdeck_gh_cmd \\$_overdeck_gh_sub"|"\\$_overdeck_gh_cmd \\$_overdeck_gh_sub "*) printf '%s' "\\$*"; break ;;
           esac
-        done)"
+        done
+      }
+      if [ -n "\\$_overdeck_gh_cmd" ] && [ "\\$_overdeck_gh_cmd" != api ]; then
+        _oga_hit="\\$(_overdeck_gh_alias_hit)"
         if [ -n "\\$_oga_hit" ]; then
           echo "Overdeck refused gh: '\\$_oga_hit' is a gh alias, and an alias can hide a command agents may not run. Run the command it stands for (see: gh alias list)." >&2
           exit 1

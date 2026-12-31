@@ -1,4 +1,4 @@
-/** Opens a terminal session in its own window. A leaf module, so a chat notice can use it without the terminal panel (PAN-8132). */
+/** Opens a terminal session in a window of its own. It is no part of TerminalPanel, so a small button needs no panel. */
 export function popoutTerminal(sessionName: string, title: string): void {
   const bridge = window.overdeckBridge;
   if (bridge?.isDesktopApp?.()) {

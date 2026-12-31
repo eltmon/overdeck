@@ -179,6 +179,7 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `skill_overrides` text');
   // PAN-4499: the kickoff a held handoff has not sent yet; non-null means held.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `held_kickoff` text');
+  runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `awaiting_start` text'); // PAN-8169: NULL, 'waiting', 'failed' or an attempt token (kept-start.ts).
   // PAN-3822: pull requests linked to conversations (branch-detected by the
   // pull-request sync sweep). Mirrors the init migration for existing DBs.
   runSchemaTopUp(db, 'CREATE TABLE IF NOT EXISTS `conversation_pull_requests` (`conversation_id` text NOT NULL, `host` text NOT NULL, `repository` text NOT NULL, `number` integer NOT NULL, `url` text NOT NULL, `source` text NOT NULL, `linked_at` integer NOT NULL, `dismissed_at` integer, `snapshot_json` text, PRIMARY KEY(`conversation_id`, `host`, `repository`, `number`), FOREIGN KEY (`conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE cascade)');
@@ -232,8 +233,8 @@ function ensureRuntimeIndexesSync(db: SqliteDatabase): void {
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `started_by_environment_id` text');
   // PAN-5673: when the operator stopped the conversation on purpose (epoch ms); null = not stopped on purpose.
   runSchemaTopUp(db, 'ALTER TABLE `conversations` ADD COLUMN `stopped_on_purpose_at` integer');
-  // PAN-5849: who started the row. PAN-7135: when the operator last looked at it. PAN-8132: a message that waits for setup.
-  for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS, 'ALTER TABLE `conversations` ADD COLUMN `setup_wait` text']) runSchemaTopUp(db, sql);
+  // PAN-5849: who started the row. PAN-7135: when the operator last looked at it.
+  for (const sql of [...CONVERSATION_STARTED_BY_TOP_UPS, ...CONVERSATION_READ_STATE_TOP_UPS]) runSchemaTopUp(db, sql);
   ensureConversationRowsToken(db); // PAN-7189: last, after every column top-up.
 }
 

@@ -96,14 +96,15 @@ order:
 1. The app starts, and its health route answers.
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
-   conversation keeps the message and waits for the tools. The app gets Git,
-   Node.js and Herdr by itself and names each with its size. The Claude Code hooks
-   are registered with that Node.js, and `herdr.exe` does not carry the mark of a
-   file from the internet.
-3. The conversation then waits for Claude Code. The install route starts, and the
-   script ends npm and the app while npm's text file still stands at `claude.exe`.
-   After a new start of the app, the conversation still waits for Claude Code, and
-   the same route installs it. The script fails if three cuts come too late.
+   conversation keeps the message and says what Overdeck installs (PAN-8169). The
+   app gets Git, Node.js and Herdr by itself and names each with its size. The
+   Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
+   carry the mark of a file from the internet.
+3. Claude Code installs by itself too, because a message needs it. The script then
+   ends the app, removes Claude Code and starts the app. When Claude Code installs
+   again, the script ends npm and the app while npm's text file still stands at
+   `claude.exe`. After one more start of the app, the conversation says that Claude
+   Code installs, and it does. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
    `~/.claude/settings.json` instead, and the kept message is answered once. The

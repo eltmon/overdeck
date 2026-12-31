@@ -3,7 +3,7 @@
  * list, its rows and their mutations. ConversationList re-exports it for its
  * existing importers.
  */
-import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
+import type { ConversationChangeTotals, ConversationStartWait, LinkedConversationFields, PullRequestLink, WorkedIssue } from '@overdeck/contracts';
 import type { ContextUsage } from '../chat/chat-types';
 
 /** PAN-4650 D-4650-3: the fields a linked row (owned by another machine) carries. */
@@ -15,13 +15,6 @@ type LinkedRowFields = Partial<Omit<LinkedConversationFields, 'origin'>> & {
   /** Where the owner pulled this conversation from (finds a released copy's continuation). */
   pulledFrom?: { environmentId: string; nativeSessionId: string } | null;
 };
-
-/** PAN-8132: what a conversation waits for before it starts (`conversation-setup-store.ts` on the server). */
-export interface SetupWait {
-  blocker: 'tools' | 'coding-agent' | 'sign-in';
-  agent: 'claude' | 'codex' | 'pi' | 'opencode' | null;
-  since: string;
-}
 
 export interface Conversation extends LinkedRowFields {
   id: number;
@@ -73,10 +66,8 @@ export interface Conversation extends LinkedRowFields {
   forkError?: string | null;
   /** Error message when background spawn failed (quota, auth, etc.). Null = spawned OK. */
   spawnError?: string | null;
-  /** PAN-8132: the first message is kept until this is out of the way. Absent when nothing is. */
-  setupWait?: SetupWait;
-  /** PAN-8132: setup is done and the session is on its way up, however old the row is. */
-  startingAfterSetup?: boolean;
+  /** PAN-8169: what a conversation that has not started yet waits for. Null or absent: it does not wait. */
+  startWait?: ConversationStartWait | null;
   /** True when a Overdeck-native compaction is actively running for this conversation. */
   compacting?: boolean;
   /** Delivery method: auto (try channels, fallback tmux), channels (strict), tmux (always tmux). */

@@ -7,10 +7,11 @@ import { access, constants, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 
-import { npmProgramPath } from './harness-binary.js';
+import { harnessBinaryName, npmProgramPath, resolveHarnessBinary } from './harness-binary.js';
 import { ensureManagedTool, managedToolUsable } from './managed-tools/install.js';
 import { runPiped } from './piped-run.js';
 import { programStarts } from './program-starts.js';
+import type { RuntimeName } from './runtimes/types.js';
 
 /** Catalog id (and command) → npm package. */
 export const CODING_AGENT_PACKAGES = {
@@ -20,6 +21,16 @@ export const CODING_AGENT_PACKAGES = {
   opencode: 'opencode-ai',
 } as const;
 export type InstallableCodingAgent = keyof typeof CODING_AGENT_PACKAGES;
+
+/**
+ * The program of a harness, or null when it is not installed. One that does not start counts as not
+ * installed only when Overdeck can install it again (PAN-8238).
+ */
+export async function installedHarnessProgram(harness: RuntimeName): Promise<string | null> {
+  const path = await resolveHarnessBinary(harness);
+  if (!path || !Object.hasOwn(CODING_AGENT_PACKAGES, harnessBinaryName(harness))) return path;
+  return await programStarts(path) ? path : null;
+}
 
 const TIMEOUT_MS = 15 * 60_000;
 

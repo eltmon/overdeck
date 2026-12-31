@@ -1,4 +1,5 @@
 import { openSettingsSection } from '../lib/settingsSection';
+import styles from './CommandPalette.module.css';
 
 /** Whether meaning-based conversation search ran for this query (PAN-5850). */
 export type PaletteSemanticStatus =
@@ -16,7 +17,11 @@ function noticeText(status: PaletteSemanticStatus | undefined): string | null {
 }
 
 /** The one line above the results of the search window: why meaning-based search did not run, or the offer to set it up (PAN-8159). */
-export function PaletteSemanticNotice({ status, onClose }: { status: PaletteSemanticStatus | undefined; onClose: () => void }) {
+export function PaletteSemanticNotice({ status, onClose, onKeyDown }: {
+  status: PaletteSemanticStatus | undefined;
+  onClose: () => void;
+  onKeyDown: React.KeyboardEventHandler<HTMLButtonElement>;
+}) {
   if (status?.state === 'off' && status.reason === 'no-key') {
     const setUp = () => {
       onClose();
@@ -24,15 +29,9 @@ export function PaletteSemanticNotice({ status, onClose }: { status: PaletteSema
       setTimeout(() => openSettingsSection('conversation-search'), 50);
     };
     return (
-      <div data-testid="palette-search-offer" className="text-xs text-muted-foreground px-4 py-2">
+      <div data-testid="palette-search-offer" className={styles.status}>
         Overdeck can also search inside conversations, with an OpenAI key.{' '}
-        <button
-          type="button"
-          onClick={setUp}
-          // cmdk opens the selected row on Enter, wherever the focus is.
-          onKeyDown={(e) => { if (e.key === 'Enter') e.stopPropagation(); }}
-          className="underline underline-offset-2 hover:text-foreground"
-        >
+        <button type="button" onClick={setUp} onKeyDown={onKeyDown}>
           Set it up
         </button>
       </div>
@@ -40,7 +39,7 @@ export function PaletteSemanticNotice({ status, onClose }: { status: PaletteSema
   }
   const text = noticeText(status);
   return text && (
-    <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
+    <div role="status" data-testid="palette-semantic-notice" className={styles.status}>
       {text}
     </div>
   );

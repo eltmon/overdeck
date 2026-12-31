@@ -30,8 +30,6 @@ import { listPullRequestLinksForConversations } from './conversation-pull-reques
 import { canBeUnread, listReadMarks, newestAfter, READ_FIELDS, transcriptNewsAt, unreadFields } from './conversation-read-state.js';
 import { NOT_WORKING, readConversationWork } from './conversation-working.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
-import { listSetupWaits } from './conversation-setup-store.js';
-import { isStartingAfterSetup } from './conversation-setup-wait.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
 import { readWorkedIssues, type WorkedIssuesByConversation } from './worked-issues.js';
 import { loadVaultContinuityLookup, vaultContinuityFor, type ConversationContinuityInput } from './conversation-vault-continuity.js';
@@ -49,6 +47,7 @@ import {
   resolveSessionFile,
 } from './conversation-reads.js';
 import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
+import { readStartWait } from './start-wait-registry.js';
 
 const CONVERSATION_LIST_ENRICHMENT_CONCURRENCY = 8;
 
@@ -203,7 +202,7 @@ export type EnrichedListRow = Record<string, unknown> & ConversationContinuityIn
  * once; a row that has ended since never reads as live; a starting row whose
  * SessionStart hook has written `ready.json` reads as live at once. PAN-7135:
  * `unread` compares the build's news with the read time of now, so a mark that was
- * just written shows at once. Three synchronous queries, plus one parallel stat per
+ * just written shows at once. Two synchronous queries, plus one parallel stat per
  * starting row.
  */
 export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
@@ -213,12 +212,14 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
   const readMarks = listReadMarks(current.map((conv) => conv.name));
   const rows = current.map((conv): EnrichedListRow => {
     const enriched = enrichedByName.get(conv.name);
-    if (!enriched) return { ...unenrichedListRow(conv, favorites.has(conv.name)), ...unreadFields(conv, readMarks.get(conv.name), null) };
+    const startWait = readStartWait(conv); // PAN-8169
+    if (!enriched) return { ...unenrichedListRow(conv, favorites.has(conv.name)), startWait, ...unreadFields(conv, readMarks.get(conv.name), null) };
     const { newsAtMs, ...built } = enriched as EnrichedListRow & { newsAtMs?: number | null; approvalWaitingSince?: string };
     const ended = conv.status !== 'active' || conv.endedAt !== null;
     return {
       ...built,
       ...conv,
+      startWait,
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
@@ -229,13 +230,7 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
     } as EnrichedListRow;
   });
   const started = await startedSinceBuild(rows);
-  const setupWaits = listSetupWaits(); // PAN-8132: what a conversation waits for, never the kept text
-  return rows.map((row) => ({
-    ...row,
-    ...(started.has(row.name) ? { sessionAlive: true } : {}),
-    ...(setupWaits.has(row.name) ? { setupWait: setupWaits.get(row.name) } : {}),
-    ...(isStartingAfterSetup(row.name) ? { startingAfterSetup: true } : {}),
-  }));
+  return started.size === 0 ? rows : rows.map((row) => (started.has(row.name) ? { ...row, sessionAlive: true } : row));
 }
 
 /** How long after creation a row without a live session is still starting (the panel's spawn window). */
@@ -248,7 +243,7 @@ const SPAWN_WINDOW_MS = 10 * 60_000;
  */
 async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.now()): Promise<Set<string>> {
   const starting = rows.filter((row) => {
-    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError) return false;
+    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError || row.awaitingStart) return false;
     const createdMs = Date.parse(String(row.createdAt));
     return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_WINDOW_MS;
   });
