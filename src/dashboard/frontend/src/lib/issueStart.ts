@@ -52,7 +52,7 @@ export const startIssueKey = (issueId: string) => ['start-issue', issueId.toUppe
 const askingKey = (issueId: string) => ['start-issue-asking', issueId.toUpperCase()] as const;
 
 /** This tab starts the issue: it reads or asks what the issue waits for, or it has sent the start. */
-export function useStartSending(issueId: string): boolean {
+function useStartSending(issueId: string): boolean {
   const asking = useIsMutating({ mutationKey: askingKey(issueId), exact: true }) > 0;
   return useIsMutating({ mutationKey: startIssueKey(issueId), exact: true }) > 0 || asking;
 }

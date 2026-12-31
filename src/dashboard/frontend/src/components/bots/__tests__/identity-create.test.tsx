@@ -255,6 +255,7 @@ describe('create.ac2', () => {
     expect(save).toBeDisabled();
     await waitFor(() => expect(preview).toHaveTextContent(/HarnessCodex.*Modelgpt-/));
     expect(within(form).getByRole('button', { name: /^Harness Codex/ })).toBeInTheDocument();
+    expect(within(form).getByRole('group', { name: 'Harness' })).toHaveAccessibleDescription('For now only Claude Code can answer in chats. This bot can be saved, but it does not answer yet.');
     fireEvent.click(save);
     await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
 

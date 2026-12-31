@@ -925,19 +925,42 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
   });
 
-  it('lists Open Work: Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+  it.each(['loop', 'needs you', 'home'])('lists Open Home first for the query %s, and opens Home (PAN-8037)', async (query) => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
 
-    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'loop');
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
 
-    const option = document.querySelector('[role="option"][data-value="open-loop"]');
-    expect(option).not.toBeNull();
-    expect(option?.textContent).toContain('Open Work: Loop');
-    const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
-    if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const option = document.querySelector('[role="option"][data-value="open-home"]');
+    expect(option?.textContent).toContain('Open Home');
+    for (const other of ['pan-flywheel', 'open-kanban']) {
+      const row = document.querySelector(`[role="option"][data-value="${other}"]`);
+      if (row) expect(option!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(/Work: Loop/)).toBeNull();
     await user.click(option as Element);
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('loop'));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('home'));
+  });
+
+  it.each(['pull requests', 'prs', 'merge', 'ready to merge'])('leads the query %s to Work, Merge, and not to the Board (PAN-8037)', async (query) => {
+    const user = userEvent.setup();
+    const { onNavigate } = renderPalette();
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
+    expect(document.querySelector('[role="option"][data-value="open-kanban"]')).toBeNull();
+    const option = document.querySelector('[role="option"][data-value="open-merge"]');
+    expect(option?.textContent).toContain('Open Work: Merge');
+    await user.click(option as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('awaiting-merge'));
+  });
+
+  it.each(['merge', 'prs', 'pull requests'])('selects Work, Merge first for "%s", above hits inside a word and Gather PRs (PAN-8037)', async (query) => {
+    const user = userEvent.setup();
+    renderPalette();
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
+    expect(document.querySelector('[role="option"]')).toHaveAttribute('data-value', 'open-merge');
+    expect(getOptionByValue('open-merge')).toHaveAttribute('aria-selected', 'true');
+    // Nothing is lost: it only stands lower.
+    expect(getOptionByValue(query === 'merge' ? 'emergency-stop' : 'gather-prs')).toBeInTheDocument();
   });
 
   it('shows Context navigation and opens the Context page', async () => {

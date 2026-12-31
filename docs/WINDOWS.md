@@ -71,6 +71,11 @@ The same run also showed:
   only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
   behind it (`npmProgramPath`). The npm packages of the other coding agents bring
   no `.exe`, so the app does not offer to install them on Windows.
+- A coding agent counts as installed when it starts with `--version`
+  (`src/lib/program-starts.ts`), before a conversation and after an install. A
+  file at its place proves nothing: npm first puts a text file of about 1 kB at
+  `claude.exe`, and Windows has no exec bit. A program that gives no answer within
+  20 s counts as installed, because Defender can slow a first start down.
 - The launcher is a bash script, and bash splits `PATH` at the colon of `C:`
   too. `bashPathEntry` writes a folder as `/c/Users/...` in the three lines that
   extend `PATH`. Every other path in the launcher stays a Windows path.
@@ -90,32 +95,65 @@ The script presses no button. It uses the routes behind the buttons, in this
 order:
 
 1. The app starts, and its health route answers.
-2. A message is sent at once, without a project. The conversation keeps it and
-   says what Overdeck installs (PAN-8169). The app gets Git, Node.js and Herdr by itself and names
-   each with its size. The Claude Code hooks are registered with that Node.js, and
-   `herdr.exe` does not carry the mark of a file from the internet.
-3. Claude Code installs by itself too, because a message needs it.
+2. A picture and a text file are uploaded, and a message with both is sent at
+   once, without a project. Both names have a space and an umlaut. The
+   conversation keeps the message and says what Overdeck installs (PAN-8169). The
+   app gets Git, Node.js and Herdr by itself and names each with its size. The
+   Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
+   carry the mark of a file from the internet.
+3. Claude Code installs by itself too, because a message needs it. The app is
+   still in its first start, and the script closes it twice with a close request
+   (PAN-8228). First it closes the dialog "Overdeck on Windows" and then asks the
+   window. Then it starts the app as at a first start again and asks the window
+   while the dialog is open and the window is disabled. Next it removes Claude
+   Code and starts the app. When Claude Code installs again, the script ends npm
+   and the app while npm's text file still stands at `claude.exe`. After one more
+   start of the app, the conversation says that Claude Code installs, and it
+   does. The script fails if three cuts come too late.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
-   `~/.claude/settings.json` instead, and the kept message is answered once.
-5. A second message is answered. A command of the agent runs without a prompt,
-   through the real hook. A question of the agent is pending in the dashboard, is
-   answered there, and the agent gets the answer. A second question is read and
-   answered through the agent route.
-6. Stop ends the agent. Resume continues the same transcript.
+   `~/.claude/settings.json` instead, and the kept message is answered once. The
+   stand-in API got the exact bytes of the picture and the words of the text file,
+   and the page can show the picture.
+5. A second message with another picture is answered, and that picture arrives
+   too. A command of the agent runs without a prompt, through the real hook. A
+   question of the agent is pending in the dashboard, is answered there, and the
+   agent gets the answer. A second question is read and answered through the agent
+   route.
+6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
 7. No tool opened a window. CLIProxy is not on the disk, because no model needed
    it. The registry has no key of Git for Windows, and `PATH` is as before. No
    page and no log says that something is missing.
-8. The app ends. Herdr and the agent live on. The script asks the window to
-   close first and kills the app when a dialog waits in front of it.
+8. The app ends. Herdr and the agent live on. The script closes every open
+   dialog of the app and asks the window to close.
+
+In step 3 and step 8 the app has 10 s to end after the close request. A later end
+fails the trial, and no close step kills the app.
 
 All steps passed for both users in
-[run 52879582989](https://github.com/eltmon/overdeck/actions/runs/52879582989) of
+[run 52889027394](https://github.com/eltmon/overdeck/actions/runs/52889027394) of
+2026-12-31. The install was cut off while `claude.exe` had 1078 bytes, and
+`claude.exe --version` could not be started.
+
+The closes of the first start passed for both users in
+[run 52945303440](https://github.com/eltmon/overdeck/actions/runs/52945303440) of
+2026-12-31. The app ended this long after the close request:
+
+| Close request | runner | `Jörg Test` |
+| --- | --- | --- |
+| after the dialog of the first start | 0.4 s | 0.4 s |
+| with that dialog open | 0.4 s | 0.3 s |
+| at the end of the conversation | 0.4 s | 0.4 s |
+
+Before attachments were repaired (#8238), the upload of the first message failed
+for both users with `500 {"error":"Invalid attachment path"}`, in
+[run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
 2026-12-31.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
-network folder (`isInsideFolder` in `src/lib/overdeck/cwd-containment.ts`).
+network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
+of attachments and of changed files use the same function.
 
 ## What is missing
 

@@ -9,6 +9,7 @@
  *   a refused question  the question as text, as a model does when the tool is denied
  *   the operator's answer to that question   `mock-reply:answered`
  *   everything else     `mock-reply:<text>`
+ * Lines at the start that attach a file (`@<path>`) are not part of that text (PAN-8238).
  */
 import { createServer } from 'node:http';
 
@@ -34,7 +35,7 @@ export function answerTo({ messages = [], tools = [] }) {
     return text(`mock-reply:${result.is_error ? 'refused' : 'done'} ${output}`);
   }
 
-  const said = blocks.filter(({ type, text: value }) => type === 'text' && !isNote(value)).at(-1)?.text.trim() ?? '';
+  const said = blocks.filter(({ type, text: value }) => type === 'text' && !isNote(value)).at(-1)?.text.trim().replace(/^(?:@.*(?:\r?\n|$))+/, '').trim() ?? '';
   const call = (name, input) => (tools.some((tool) => tool.name === name)
     ? [{ type: 'tool_use', id: `toolu_${name}_${messages.length}`, name, input }]
     : text(`mock-reply:no tool ${name}`));
@@ -57,7 +58,7 @@ function* events(message) {
   yield { type: 'message_stop' };
 }
 
-async function handle(request, response) {
+async function handle(request, response, received) {
   const send = (status, body) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   const { pathname } = new URL(request.url, 'http://stand-in');
   let raw = '';
@@ -67,6 +68,7 @@ async function handle(request, response) {
   if (pathname !== '/v1/messages') return send(404, { type: 'error', error: { type: 'not_found_error', message: pathname } });
 
   const body = JSON.parse(raw);
+  received.push(...(body.messages ?? []).filter(({ role }) => role === 'user').flatMap(blocksOf));
   const content = answerTo(body);
   const message = {
     id: `msg_${Date.now()}`, type: 'message', role: 'assistant', model: body.model, content,
@@ -78,15 +80,19 @@ async function handle(request, response) {
   return response.end();
 }
 
-/** Listens on this computer only; port 0 takes a free one. */
+/**
+ * Listens on this computer only; port 0 takes a free one. `received` grows with the content
+ * blocks of the user in every request, so it shows what the agent could read of a file.
+ */
 export async function startStandInApi(port = 0) {
+  const received = [];
   const server = createServer((request, response) => {
-    handle(request, response).catch((error) => {
+    handle(request, response, received).catch((error) => {
       console.error(`stand-in API: ${error.stack}`);
       if (!response.headersSent) response.writeHead(500);
       response.end();
     });
   });
   await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
-  return { url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+  return { url: `http://127.0.0.1:${server.address().port}`, received, close: () => server.close() };
 }

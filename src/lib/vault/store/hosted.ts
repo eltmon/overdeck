@@ -44,13 +44,8 @@ export function isHostedBackend(backend: string): boolean {
 }
 
 /** `${OVERDECK_HOME}/vault/hosted`. */
-export function hostedVaultDir(): string {
+function hostedVaultDir(): string {
   return join(vaultDir(), 'hosted');
-}
-
-/** Whether this computer has a usable mirror, of whichever account. */
-export async function hostedMirrorExists(): Promise<boolean> {
-  return (await new HostedMirror(hostedVaultDir()).readState()) !== null;
 }
 
 /** For tests; production uses the defaults. */
@@ -197,25 +192,23 @@ export class HostedVaultStore implements VaultStore {
   private async pull(fromZero = false): Promise<void> {
     const state = fromZero ? null : await this.mirrorState();
     let { vaultId, seq } = state ?? { vaultId: null, seq: 0 };
-    let isNew = state === null;
-    if (isNew) await this.mirror.startNext();
+    let folder = state?.refs ?? null;
     for (;;) {
       await this.mirror.keepLock();
       const page = await this.client.pull(seq, vaultId);
-      if (page.reset) {
-        isNew = true;
+      if (folder === null || page.reset) {
         seq = 0;
-        await this.mirror.startNext();
+        // Only now, so that a refused or offline join leaves no folder.
+        folder = await this.mirror.startNext();
       }
-      const refs = page.refs.map(({ name, value }) => ({ name, value: Buffer.from(value, 'base64') }));
-      await (isNew ? this.mirror.writeNext(refs) : this.mirror.writeRefs(refs));
+      await this.mirror.writeRefs(folder, page.refs.map(({ name, value }) => ({ name, value: Buffer.from(value, 'base64') })));
       vaultId = page.vaultId;
       seq = page.refs.at(-1)?.seq ?? seq;
       if (!page.more) break;
     }
-    const next = { githubId: this.githubId, vaultId, seq };
-    if (isNew) await this.mirror.finishNext(next);
-    else if (seq !== state!.seq) await this.mirror.writeState(next);
+    const next = { githubId: this.githubId, vaultId, seq, refs: folder };
+    if (folder !== state?.refs) await this.mirror.finishNext(next);
+    else if (seq !== state.seq) await this.mirror.writeState(next);
   }
 
   /** Under the lock, so that no pull of this computer comes between the commit and its entry in the mirror. */
@@ -230,16 +223,20 @@ export class HostedVaultStore implements VaultStore {
     }
     if (result === null) throw new Error('vault.overdeck.ai did not commit the last part of a batch');
     const state = await this.mirrorState();
-    if (state === null || state.vaultId === null || state.seq !== result.prevSeq) {
-      // Others wrote too, or this write made the vault. The commit is known to have landed, so a failure
-      // here must not make the caller write it again; the next refresh pulls the rest.
-      await this.pull().catch((error: unknown) => {
-        if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
-      });
-      return 'ok';
+    // Without a state the refs that are there can be of another account, so they get nothing.
+    if (state !== null) {
+      // Before the pull: one that fails later may already have brought a newer value of the same ref.
+      await this.mirror.writeRefs(state.refs, ops.flatMap(({ name, value }) => (value === undefined ? [] : [{ name, value }])));
+      if (state.vaultId !== null && state.seq === result.prevSeq) {
+        await this.mirror.writeState({ ...state, seq: result.seq });
+        return 'ok';
+      }
     }
-    await this.mirror.writeRefs(ops.flatMap(({ name, value }) => (value === undefined ? [] : [{ name, value }])));
-    await this.mirror.writeState({ ...state, seq: result.seq });
+    // Others wrote too, or this write made the vault. The commit is known to have landed, so a failure
+    // here must not make the caller write it again; the next refresh pulls the rest.
+    await this.pull().catch((error: unknown) => {
+      if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
+    });
     return 'ok';
   }
 

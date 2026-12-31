@@ -224,6 +224,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
       title: `Rebuild ${name} from current main?`,
       message: `Discards this batch and re-merges ${projectName}'s ready features onto a fresh branch off current main. Any UAT you already did against ${name} no longer applies.`,
       confirmLabel: 'Rebuild batch',
+      focusCancel: true,
     });
     if (ok) rebuild.mutate();
   };
@@ -238,6 +239,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
       title: `Ship version ${v} for ${name}?`,
       message: `Runs this project's configured version-string propagation for ${v}, verifies every declared target, commits only declared paths, and pushes the configured repositories. This does not publish packages, deploy, tag, or submit an app store build.`,
       confirmLabel: `Ship version ${v}`,
+      focusCancel: true,
     });
     if (ok) ship.mutate(v);
   };

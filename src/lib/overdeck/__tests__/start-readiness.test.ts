@@ -208,6 +208,42 @@ describe('an unclear answer starts the conversation', () => {
   });
 });
 
+describe('a coding agent that is there but does not start (PAN-8238)', () => {
+  let home: string;
+  const real = { HOME: process.env.HOME, PATH: process.env.PATH };
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'start-ready-'));
+    mkdirSync(join(home, 'bin'));
+    process.env.HOME = home;
+    process.env.PATH = `${join(home, 'bin')}:/usr/bin:/bin`;
+  });
+  afterEach(() => {
+    process.env.HOME = real.HOME;
+    process.env.PATH = real.PATH;
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  const program = (name: string, script: string) => writeFileSync(join(home, 'bin', name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+  const check = (harness: RuntimeName, installer = fakeInstaller()) =>
+    checkStartReadiness({ harness, model: null, cwd: home }, makeDeps({ installer, agentInstalled: hostStartReadinessDeps(installer).agentInstalled }));
+
+  it('is installed again, and the conversation starts once it answers', async () => {
+    program('claude', 'exit 1');
+    const installer = fakeInstaller();
+    expect(waitOf(await check('claude-code', installer))?.line).toBe('Installing Claude Code, about 2 minutes');
+    expect(installer.start.mock.calls).toEqual([['claude', 'boot']]);
+
+    program('claude', 'echo 2.1.358');
+    expect(await check('claude-code')).toEqual({ ready: true });
+  });
+
+  it('holds nothing when Overdeck could not install it', async () => {
+    program('grok', 'exit 1');
+    expect(await check('grok')).toEqual({ ready: true });
+  });
+});
+
 describe('the sign-in of Claude Code', () => {
   let home: string;
   const real = { HOME: process.env.HOME, PATH: process.env.PATH };

@@ -163,6 +163,8 @@ const KNOWN_CALL_SITES = new Set([
  * - `system`: Overdeck itself, with a text of its own.
  * - `gated`: other people too, and their words wait at the approval gate first.
  * - `not-held`: other people too, and it does not wait on purpose. A webhook runs what its owner set up (PAN-7881 D-6).
+ *   A chat with a managed bot takes the words of a person whom the operator let ask it. The bot can only read its folder
+ *   and answer, and every other step waits for the operator (PAN-8188, docs/managed-bots/authority.md).
  * - `open: <issue>`: other people, machines or apps too, and nothing waits yet. The issue closes it.
  *
  * For a new line, follow its callers. If a guest, a member, a machine or an app can reach it, it is open.
@@ -177,7 +179,7 @@ const DOORS = new Map<string, string>([
   ['lib/council/run.ts|import { startWorker as startRegisteredWorker } from \'../agents/worker/start.js\';', 'owner'],
   ['lib/council/run.ts|startWorker?: typeof startRegisteredWorker;', 'owner'],
   ['lib/overdeck/conversation-compact-send.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {}, origin: \'typed\' }),', 'owner'],
-  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true });', 'system'],
+  ['dashboard/server/routes/self-workers.ts|const { id } = await (deps.startChromeHelper ?? startWorker)({ ...parsed.value, parentId, chrome: true, delegationId });', 'system'],
   ['dashboard/server/services/pull-request-watch-notifier.ts|const response = await handleConversationMessage(', 'system'],
   ['dashboard/server/services/usage-limit-hold.ts|await handleConversationMessage(name, { message: text }, { resolveSessionFile, generateAiTitle: async () => {} }),', 'system'],
   ['lib/cloister/merged-docker-cleanup-worker.ts|if (nextEligibleEntry()) startWorker();', 'system'],
@@ -204,6 +206,8 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: \'steer\' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'not-held'],
   ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
   ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
   ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],
@@ -216,6 +220,7 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/routes/machines-work.ts|create: async (body) => readJsonResponse(await handleConversationCreate(body, {', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|spawn: spawnIssueAgentForRoute,', 'open: PAN-7886'],
   ['dashboard/server/routes/machines-work.ts|start: startWorker,', 'open: PAN-7886'],
+  ['dashboard/server/routes/workers.ts|const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body, startWorker, tokenActor(credential));', 'open: PAN-7886'],
   ['dashboard/server/routes/workers.ts|start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,', 'open: PAN-7886'],
   ['dashboard/server/services/bot-tasks.ts|const outcome = await deps.messageAgent(task.senderId, message, BOT_TASK_REPORT_CALLER);', 'open: PAN-7886'],
   ['dashboard/server/services/conversation-message-door.ts|handleConversationMessage(name, body, {', 'open: PAN-7886'],

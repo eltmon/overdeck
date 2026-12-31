@@ -1,6 +1,6 @@
 /**
- * The Work destination (PAN-6510): one page with Board, List, Loop, Analytics and Feedback tabs over
- * WorkIssues (Board and List are its two layouts, PAN-8035), LoopPage, MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
+ * The Work destination (PAN-6510): one page with Board, List, Merge, Analytics and Feedback tabs over
+ * WorkIssues (Board and List are its two layouts, PAN-8035), WorkMerge (PAN-8036), MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
  * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
  * same project and query, and a filter is never active without the filter indicator saying so.
  *
@@ -45,7 +45,7 @@ import {
 } from '../lib/work/workRoute';
 
 const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
-const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
+const WorkMerge = lazy(() => import('../components/work/merge/WorkMerge').then((m) => ({ default: m.WorkMerge })));
 const FeedbackView = lazy(() => import('../components/feedback/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 
 export interface WorkViewProps {
@@ -53,6 +53,8 @@ export interface WorkViewProps {
   onTabChange: (tab: Tab) => void;
   onSearchOpen: () => void;
   onOpenIssue: (issueId: string) => void;
+  /** The name of a project on the merge train opens that project. */
+  onOpenProject: (deckKey: string) => void;
   onOpenSettings: () => void;
   keyboardShortcutsDisabled?: boolean;
 }
@@ -88,6 +90,7 @@ export function WorkView({
   onTabChange,
   onSearchOpen,
   onOpenIssue,
+  onOpenProject,
   onOpenSettings,
   keyboardShortcutsDisabled = false,
 }: WorkViewProps) {
@@ -132,23 +135,30 @@ export function WorkView({
     if (window.location.pathname.startsWith('/work/')) rememberWorkUrl(`${window.location.pathname}${window.location.search}`);
   }, [view, project, query, drawerIssueId]);
 
-  // D-6: when the issue drawer closes, focus the closed issue's row or card in the visible view.
+  // D-6: when the issue drawer closes, focus the closed issue's row or card in the visible view. Merge shows an issue in
+  // several parts, so the place that opened it, which has the focus back by now, goes before the first row (PAN-8036).
   const lastDrawerIssue = useRef<string | null>(null);
+  const openedIssue = useRef<string | null>(null);
   useEffect(() => {
     if (drawerIssueId) {
       lastDrawerIssue.current = drawerIssueId;
+      openedIssue.current ??= drawerIssueId;
       return;
     }
     const closed = lastDrawerIssue.current;
     lastDrawerIssue.current = null;
+    const opened = openedIssue.current;
+    openedIssue.current = null;
     if (!closed) return;
     const frame = window.requestAnimationFrame(() => {
       const id = escapeAttr(closed);
-      const target = document.getElementById('work-panel')
-        ?.querySelector<HTMLElement>(`[data-issue-id="${id}"], [data-issue="${id}"]`);
+      const rows = `[data-issue-id="${id}"], [data-issue="${id}"]`;
+      const panel = document.getElementById('work-panel');
+      const opener = opened === closed && panel?.contains(document.activeElement) ? document.activeElement : null;
+      const target = opener ? opener.closest<HTMLElement>(rows) : panel?.querySelector<HTMLElement>(rows);
       if (!target) return;
       if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      target.focus();
+      target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [drawerIssueId]);
@@ -163,7 +173,7 @@ export function WorkView({
     if (!current || target.getAttribute('role') !== 'tab') return;
     const next = tabForKey(event.key, current, visibleViews);
     if (!next) return;
-    // D-16: the Board, List and Loop key handlers skip events already handled here.
+    // D-16: the Board and List key handlers skip events already handled here.
     event.preventDefault();
     selectView(next);
     document.getElementById(`work-tab-${next}`)?.focus();
@@ -197,12 +207,8 @@ export function WorkView({
         onOpenIssue={onOpenIssue}
       />
     );
-  } else if (view === 'loop') {
-    panel = (
-      <div className="h-full w-full overflow-hidden">
-        <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} project={project} query={query} />
-      </div>
-    );
+  } else if (view === 'merge') {
+    panel = <WorkMerge project={project} query={query} onOpenProject={onOpenProject} />;
   } else if (view === 'feedback') {
     if (feedbackProjects.length > 0) {
       panel = (

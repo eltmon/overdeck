@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
@@ -10,6 +10,7 @@ import { TrackerButton } from '../issue-link/TrackerButton';
 import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
 import { useDrawerData } from './useDrawerData';
+import { useDrawerKeys } from './useDrawerKeys';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
 import { IssueProjectNotice } from '../issue-view/IssueProjectNotice';
@@ -36,6 +37,9 @@ export function IssueDrawer() {
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
+  const panelRef = useRef<HTMLElement>(null);
+  useDrawerKeys(panelRef, drawer.issueId);
+  const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
   const { state: projectState } = useIssueProject(drawer.issueId);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
@@ -108,17 +112,21 @@ export function IssueDrawer() {
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
           becomes the containing block of every position:fixed descendant (PAN-6321).
           The drawer scrolls as a whole when an open question leaves no room for the message box, as the page does (PAN-8026).
-          In a narrow window it is the one scroller (PAN-8083), without
+          With `whole-scroll:` it is the one scroller, in a narrow window (PAN-8083) and beside a long question (PAN-8265), without
           scroll anchoring: the browser holds on to something below a tab that is still loading and drags the view to the end. */}
       <aside
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
         data-issue-scroller=""
-        className={cn(DRAWER_PANEL_CLASS, 'origin-right max-sm:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
+        className={cn(DRAWER_PANEL_CLASS, 'origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
         onClick={(event) => event.stopPropagation()}
       >
+        {/* PAN-8265: the ✕ stands here between the header and the row of tabs. Sticky, not fixed: over a fixed button the wheel
+            does not scroll the drawer. */}
+        <div ref={setCloseSlot} data-close-slot="" className="sticky top-0 z-40 hidden h-0 shrink-0 whole-scroll:block" />
         {/* PAN-7978: the key drops pending and failed actions of the issue before. */}
         <IssueView key={drawer.issueId} issueId={drawer.issueId} density="console" className="contents">
         {/* No z-* class on the header or the strip: a z-index would make each
@@ -183,7 +191,7 @@ export function IssueDrawer() {
           focusAgentId={drawer.agentId}
           onSelectTab={(tab: IssueDetailTabId) => setDrawerTab(tab)}
           tasksBadge={taskBadge(tasks)}
-          rowEnd={<RowCloseButton onClose={closeIssue} />}
+          rowEnd={<RowCloseButton onClose={closeIssue} gapSlot={closeSlot} />}
         />
         </IssueView>
       </aside>

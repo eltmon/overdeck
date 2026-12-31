@@ -77,6 +77,7 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { managedBotChatResume } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -178,8 +179,9 @@ await initTrackerConfigCache().catch(err => {
 try {
   const overdeckDbPath = getOverdeckDatabasePath();
   if (!existsSync(overdeckDbPath)) {
+    const startedAt = performance.now();
     createOverdeckDatabase({ dbPath: overdeckDbPath });
-    console.log(`[overdeck] Created overdeck.db at ${overdeckDbPath}`);
+    console.log(`[boot-timing] overdeck.db created in ${Math.round(performance.now() - startedAt)}ms at ${overdeckDbPath}`);
   }
 } catch (err) {
   // Non-fatal: dashboard continues with whatever data is in overdeck.db.
@@ -241,6 +243,7 @@ if (typeof Bun !== 'undefined') {
 }
 await whenDashboardListening();
 await networkBoot.ready; // PAN-7396: every poller and the Deacon start with the data mode known
+if (!isPeerDashboardProcess()) void import('../../lib/fleet/client-send.js').then((m) => m.resumeClientRuns()).catch((err) => console.warn('[a2a] open runs not resumed:', err instanceof Error ? err.message : err)); // PAN-8205
 void startAnywhere({ primary: hostsMachineLinks(), startGate: startApprovalGate }).catch((err) => console.warn('[anywhere] boot failed (non-fatal):', err)); // PAN-4645 D-4645-21
 if (hostsMachineLinks()) void getShareManager().resume().catch((err) => console.warn('[share] re-park failed (non-fatal):', err)); // PAN-4479 D-3
 if (hostsMachineLinks()) void fleetUpdateService().boot().catch((err) => console.warn('[fleet-update] boot failed (non-fatal):', err)); // PAN-4654 D-4
@@ -363,8 +366,8 @@ setAgentStatusChangedNotifier((state, previousStatus, hasLiveTmuxSession) => {
 console.log('[overdeck] Agent stopped/status notifiers → domain events wired');
 
 // PAN-3917: the deacon's 1h merge-ready staleness reminder is gone — deacon-lite
-// runs four routines (FR-11) and this is not one of them. The Awaiting Merge
-// list is derived on read, so it has nothing to be reminded about.
+// runs four routines (FR-11) and this is not one of them. The list in Work,
+// Merge is derived on read, so it has nothing to be reminded about.
 
 // Start background conversation lifecycle polling (10s interval)
 // PAN-3931: a peer dashboard writes no conversation rows — the primary owns them.
@@ -628,6 +631,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
   stopKeptStartService();
+  managedBotChatResume.stop();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -797,6 +801,9 @@ if (startOutOfBandMergePatrol()) {
 
 // PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
 startKeptStartService();
+
+// PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
+if (!isPeerDashboard) managedBotChatResume.start();
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

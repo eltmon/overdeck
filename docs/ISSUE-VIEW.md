@@ -15,7 +15,7 @@ The kit currently owns these reusable pieces:
 - Registered workers (`pan worker run`, role `worker`, PAN-3920) appear in the issue's agent list and in the Command Deck issue tree and the conversation header's agent menu as `work`-type rows labeled **Worker &lt;n&gt;**, one per `agent-<issue>-worker-<n>` state directory. Their transcript resolves from the worker's own working directory (`.swarm/worker-<n>` or the workspace).
 - `ActiveAgentPanel` renders selected-agent metadata plus resume and message actions; the rich transcript stays in the Session surface. The issue view no longer mounts it (PAN-6327 D-9).
 - `IssueMessageDock` is the message box at the bottom of every tab that has no input of its own, and `SessionBox` in it uses the transcript's `ComposerFooter`, so one conversation never has two mounted composers (see [The message box](#the-message-box-pan-8026)). `TellComposer` is the message form of `ActiveAgentPanel`.
-- `IssueTopBand` is the top of the drawer and of the full page: the sentence with the one button, and below them the question cards (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar and both Home modes render it, and its body, `DecisionAnswer`, is also in the Loop and on the Board.
+- `IssueTopBand` is the top of the drawer and of the full page: the sentence with the one button, and below them the question cards (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar and both Home modes render it, and its body, `DecisionAnswer`, is also on the Board.
 - `IssueText` shows the issue's own text, folded above 480 px on the Overview. `WorkStory` tells what a session did in sentences: with a limit it is **Latest** on the Overview, without one it is **Short** on the Conversation tab. Both read `useSessionMessages`.
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
@@ -50,7 +50,13 @@ The Issues list of the left column (`src/dashboard/frontend/src/components/Comma
 
 Every row shows one dot, the title and the spend, then the issue ID, the state in words and two times (`IssueStateLine`). The dot (`IssueRowDot`) is amber when a person is needed, blue while an agent works, green when the issue is merged with nothing to do, else a hollow ring. It reads `lib/issueListFacts.ts`, the same facts as the tab and the filters.
 
-An unfolded row has only the issue's agents and conversations, and **Full page** (PAN-8031). `ExpandableSessionNode` renders each agent, `ReviewGroup` puts the reviewers under their review, and the conversations follow with the one that builds the issue. An issue without any says "No agents or conversations yet." The row has no button that starts, merges or cleans up something, and it reads nothing for itself. The right-click menus of the row and of its agents stay. Everything else that the row had is in the issue:
+A row keeps its own height while data is read (PAN-8276), so that the rows below it do not move under the pointer. Data is read until the agents, the conversations and the states of the issue are there. `IssueStateLine` takes this as `reading` (the left list, Work and Board; the phone passes nothing), and `useKeptLines` keeps the number of lines the line was first shown with. A line of one line stays one line: words that come later are cut, never a time, and the hover text and the card have all of them. If the ID and the words would get less than 96 px, as in a list 200 px wide, the times still go to the next line. The hold ends when the words change after everything was read, for example from "In review" to "Changes requested", or when the width changes by more than 20 px. From then on the line may take two lines. A line that is first shown when all is known has no hold. The spend has `line-height: 1`, so a title line with it is as high as one without. On the Board, the cards of the strip above the columns cut their words to one line and always have two lines for their sentence, so the columns below keep their place too.
+
+An unfolded row has only the issue's agents and conversations, and **Full page** (PAN-8031). `ExpandableSessionNode` renders each agent, `ReviewGroup` puts the reviewers under their review, and the conversations follow with the one that builds the issue. An issue without any says "No agents or conversations yet."
+
+`UnfoldedPart` draws what stands under the row, and keeps its room while the agents and the conversations are read (PAN-8276). It is as high as it was when this browser last showed it, and at least one line: invisible rows of the real classes stand in the same grid cell. This browser remembers the number of agent rows and conversation rows, and the height and width of the rows, in `localStorage['mc-feature-room:<issueId>']`, for example `3,1,188.2,199`. The height counts where the list is within 20 px of that width, because a narrow list wraps an agent's words; to learn it on a first visit, the rows behind the one line are drawn once, unseen. What is known shows at once, so agents do not wait for the conversations; while nothing is known the part says "Reading agents and conversations", and "No agents or conversations yet." waits for both answers. What needs more room than there is, on a first visit or when the issue has more agents since, comes as one line such as "4 agents and 1 conversation", with the arrow of the agent rows in front of it; a press on it shows them all, and a press with the keyboard puts the focus on the first row. These texts stay on one line in every width. The room is kept until the row is folded or that line is pressed. An agent that starts later is added as before.
+
+The row has no button that starts, merges or cleans up something, and it reads nothing for itself. The right-click menus of the row and of its agents stay. Everything else that the row had is in the issue:
 
 | The row had | Where it is now |
 | --- | --- |
@@ -104,7 +110,7 @@ An unfolded row has only the issue's agents and conversations, and **Full page**
 | In progress in &lt;tracker&gt;; In review in &lt;tracker&gt; | the word | No Overdeck agent works on it. Ask who does before you start one. |
 | Not started | the word | It has no plan yet. An agent plans it first. |
 
-- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home, Backlog and Loop say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
+- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home and Backlog say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
@@ -118,7 +124,7 @@ An unfolded row has only the issue's agents and conversations, and **Full page**
 
 | Component (`components/issue-times/`) | Shows | Used by |
 | --- | --- | --- |
-| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get the room that is left | left list, Work, Board, phone list |
+| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get only the room that the whole state leaves, and are left out with their dot when less than a readable part fits | left list, Work, Board, phone list |
 | `IssueCellTimes` | the same two times as cells of a table | Home, Backlog |
 | `StateTimeText` | the time in the state, in the strong weight (`--thread-strong-weight`) and `text-foreground` when it is more than twice the usual | all of them, the header badge |
 | `IssueTimes` (`IssueTimesBar`, `IssueTimesTable`) | the bar, the sentence on the longest step and, with `table`, the table | hover card (no table), Overview, phone sheet |
@@ -168,6 +174,26 @@ Old values of `phase` still work: `ship` gives `review`, `work` gives `building`
 
 Tests: `lib/work/workIssues.test.ts` (a case for each line of the table), `components/work/WorkIssues.test.tsx` (the same issues in both layouts for each filter) and the browser check `tests/pan-8035-work-layouts.spec.ts`.
 
+### Work, Merge (PAN-8036)
+
+Merge (`/work/merge`, Tab id `awaiting-merge`) is the third view of Work. It shows everything about merging in one place. `WorkMerge` (`components/work/merge/WorkMerge.tsx`) has these parts, in this order:
+
+| Part | Component | Which issues |
+| --- | --- | --- |
+| Ready to merge | `ReadyRow` | derived `ready` |
+| Merge train | `MergeTrainSection` | the board of the train, per project; see [MERGE-TRAIN.md](MERGE-TRAIN.md) |
+| Blocked | `BlockedRow` | failed checks or a merge conflict |
+| Merge policy | `MergePolicySection` | every issue in flight, with Auto or Hold |
+| Not ready, merge anyway | `ForceRow` | an open pull request that is not ready; folded |
+
+`MergeRow` is the shared frame of the three rows; `buttons.ts` has their buttons. For a project with acceptance checks it also has the collapsed summary of the results (PAN-8037, `useAcceptanceRows`). The project of Work narrows all parts. The search narrows all but the merge train, which says so. `/awaiting-merge` leads here (`LEGACY_WORK_PATHS`).
+
+**Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. Each asks to type its name first, like **Reset to Todo** and **Cancel issue**. In the menus of an issue with an open pull request that is not ready to merge, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
+
+**When it merges.** The Overview of an issue in flight has the same Auto and Hold (`issue-detail/WhenItMerges.tsx`), above **Workspace**. An open issue has it before there is a pull request too: `GET /api/merge-train/auto-merge` reports every open issue the dashboard shows, except one that stays on this computer. When Overdeck holds no tracker row of the issue, the rule is unknown and no button is pressed; a press on a button that is not pressed always writes its rule, never `default`.
+
+Tests: `components/work/merge/*.test.tsx` and the browser check `tests/pan-8036-work-merge.spec.ts`.
+
 ### What a session row says
 
 An agent's row under an issue has two lines: the name, marks and cost, then what the session does now, when it was last heard and its model. The words come from one function, `sessionActivityWords` (`lib/sessionActivityWords.ts`, PAN-7454). `AgentStepRow` (left column and cockpit) and `IssueSessionList` (the Conversation tab) both call it, so they always agree. The first match wins:
@@ -200,7 +226,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | --- | --- | --- |
 | Frame | `IssueDrawer`: scrim and a 980px slide-over | `Stage/cockpit/IssueMissionControl.tsx`: the Command Deck centre pane, route `/command-deck/:project/:issue` |
 | `IssueDetail` density | `drawer` | `page` |
-| Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button, which in a narrow window has a second one at the end of the row of tabs while it is scrolled out of sight (PAN-8234) | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
+| Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button, which has a second one while it is scrolled out of sight, at the top of the drawer or at the end of the row of tabs (PAN-8234, PAN-8265) | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
 | Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
 | Overview footer | none | the launch composition |
 | Opens with | a click on an issue anywhere | **Full page** in the drawer or the left column, and the address `/issues/<ID>` on a desktop |
@@ -215,7 +241,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | `/workspace/<id>` of an issue's workspace | `/issues/<ID>?tab=repositories`. `WorkspaceRoute` replaces the entry once the registry has named the issue |
 | `/workspace/<id>?view=tools` of an issue's workspace | `/issues/<ID>?tab=folder`, in the same way (PAN-8030) |
 | `/workspace/<id>` of any other workspace | the workspace view |
-| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>`, whatever Home mode the browser remembers (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a project: the drawer over the page that was open last. Until the project is known: see below the table (PAN-8168) |
+| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>` (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a project: the drawer over the page that was open last. Until the project is known: see below the table (PAN-8168) |
 | `/issues/<ID>?tab=repositories`, `?tab=gather` or `?tab=folder` | the full page at `/command-deck/<project>/<ID>?tab=…`. Without a known project: the drawer over the page that was open last, which is All workspaces after a `/workspace/…` address |
 
 **While the project list is not read (PAN-8168).** The address needs the project of the issue. `useIssueProject(issueId)` (`components/issue-view/useIssueProject.ts`) says what is known about it, and the address, the drawer and the top band read it:
@@ -235,19 +261,33 @@ All these rewrites replace the history entry, so Back does not return to the old
 
 **Four parts, the same in both shells (PAN-8026).** 1. The header and the row of steps. 2. The top band: one plain sentence with the one button that comes next, and below them the cards of what waits. 3. The tabs and the body of the tab. 4. The message box. `IssueDetail` renders parts 2 to 4 for `drawer` and `page`, so the two sizes cannot differ. The one exception is the tab **Folder**, which only the full page has (see [Folder tab](#folder-tab)). `issue-view/sameTop.test.tsx` compares them for every state, and `tests/pan-8026-issue-top.spec.ts` does it in a browser at 1440 and 390 px.
 
-**One scroller in a narrow window (PAN-8083).** Below 640 px (`max-sm`) only the shell scrolls, the drawer or the full page, with and without a question. The body of the tab is as high as its content, so every tab is read in the same way. The row of tabs stays at the top of the shell, and the message box stays at its bottom, inside the window, because the tabs above it can be long. The card of a question has no scroller of its own there, so the wheel and a finger do not stop inside it. Inner boxes that have a limit keep it: the transcript, the list of sessions, the diff, the plan map and the terminal. What `scrollIntoView` or the keyboard focus brings into view stays clear of the row and the box, by a scroll margin on the top band and the body (`issue-detail/clearOfSticky.ts`); a scroll padding on the shell would also cover the box, and typing there would scroll the issue. From 640 px on nothing of this applies: the body of the tab is the scroller. `tests/pan-8083-narrow-issue.spec.ts` reads every tab to its last line in a browser.
+**One scroller for the whole issue (PAN-8083, PAN-8265).** Below 640 px only the shell scrolls, the drawer or the full page, with and without a question. From 640 px on it does so while a waiting card leaves the tab less than 360 px. The body of the tab is as high as its content, so every tab is read in the same way. The row of tabs stays at the top of the shell, and the message box stays at its bottom, inside the window, because the tabs above it can be long. The card of a question has no scroller of its own there, so the wheel and a finger do not stop inside it. Inner boxes that have a limit keep it: the transcript, the list of sessions, the diff, the plan map and the terminal. What `scrollIntoView` or the keyboard focus brings into view stays clear of the row and the box, by a scroll margin on the top band and the body (`issue-detail/clearOfSticky.ts`); a scroll padding on the shell would also cover the box, and typing there would scroll the issue. With enough room from 640 px on nothing of this applies: the body of the tab is the scroller, and the card has at most half of the window. `tests/pan-8083-narrow-issue.spec.ts` reads every tab to its last line in a browser.
 
-**A press on a tab shows its start (PAN-8083).** There, a press that opens a tab, or a view inside a tab, can leave the start of the new content above the row of tabs, or less than 200 px of it in sight. Then `showTabStart` (`issue-detail/showTabStart.ts`) scrolls it to the row. A tab that is still loading can be too short to reach the row; it follows the tab while it grows, until it is there, the person touches the page, or 5 s pass. The shell has no scroll anchoring there, or the browser holds on to something below a loading tab and drags the view to the end; so content that arrives never changes the scroll position. Every such press in `IssueDetail` goes through `selectTab`: the tabs, the views, **Why it waits**, the steps and **Gather PRs**. Nothing else moves the page: not the opening of the issue, a tab that the state chooses, or a question that arrives.
+**When a wide window scrolls as a whole (PAN-8265).** `followQuestionRoom` (`issue-detail/followQuestionRoom.ts`) measures while a card waits, on every tab. When the tab would get less than 360 px, it sets the attribute `data-whole-scroll` on the shell, so a low window counts too. The Tailwind variant `whole-scroll:` (`tailwind.config.js`) is true below 640 px or inside a shell with that attribute; every class of this layout uses it, so there is one layout and not a copy for wide windows. `max-sm:` stays for what is about width or touch.
 
-**The ✕ stays in reach (PAN-8234).** In a narrow window the header of the drawer scrolls away with its ✕. While no part of that ✕ is in sight, a second one of 44 x 44 px stands at the end of the row of tabs (`drawer/RowCloseButton.tsx`, with `issue-detail/useOutOfSight.ts`). It has the same name, `Close issue drawer`, and does the same. While it is not needed it is not on the page, so there are never two buttons with that name. Its place in the last line of the row is always kept free, or the tabs and the content would jump when it appears. `IssueDetail` takes such controls as `rowEnd`. They stand beside the `tablist`, which may hold only tabs. The full page has no ✕.
+- **It does not jump.** What counts is the room that the layout without the attribute gives, also while the attribute is there: the card at most half of the window high, and the row of tabs without the places at its end.
+- **No other layout shows for a moment.** The code sets the attribute itself, before the browser paints, and React does not render the issue again for it.
+- **The issue starts at its top.** When the attribute goes from 640 px on, the shell goes to its top first. The box of the full page keeps its old scroll position while it does not scroll, and the next question would open in the middle.
+- **Order of classes:** `sm:hidden` wins over `whole-scroll:`. A part that shows only in this layout is `hidden whole-scroll:flex`.
 
-**The transcript beside a question (PAN-8234).** A pane of 400 px leaves only about 110 px for the transcript, after the agent's header, the facts and the input, and the question card above takes none of that room back. So while a card waits, the body of the Conversation tab (all three views) is at least as high as the shell without the row of tabs and the message box (`issue-detail/followTabRoom.ts` sets `--tab-room`), and the pane in it is at least 540 px, for short windows and long lists of sessions. At the end of the scroll the card is then above the window. **Question** at the end of the row of tabs (`issue-detail/QuestionButton.tsx`) shows while the card is out of sight above, on every tab and in both shells. A press scrolls back to the card and puts the focus on it, never on an answer. Folding the card to one line was measured too: it saves a scroll but gives the transcript no height. Without a waiting card the pane stays at 400 px, so the input of the conversation is in the window when the issue opens. From 640 px on nothing of this applies.
+`tests/pan-8265-long-question.spec.ts` compares the transcript and the terminal with and without a long question from 700 to 1440 px.
+
+**A press on a tab shows its start (PAN-8083).** While the whole issue scrolls, a press that opens a tab, or a view inside a tab, can leave the start of the new content above the row of tabs, or less than 200 px of it in sight. Then `showTabStart` (`issue-detail/showTabStart.ts`) scrolls it to the row. A tab that is still loading can be too short to reach the row; it follows the tab while it grows, until it is there, the person touches the page, or 5 s pass. The shell has no scroll anchoring there, or the browser holds on to something below a loading tab and drags the view to the end; so content that arrives never changes the scroll position. Every such press in `IssueDetail` goes through `selectTab`: the tabs, the views, **Why it waits**, the steps and **Gather PRs**. Nothing else moves the page: not the opening of the issue, a tab that the state chooses, or a question that arrives.
+
+**The ✕ stays in reach (PAN-8234, PAN-8265).** While the whole issue scrolls, the header of the drawer scrolls away with its ✕. While no part of that ✕ is in sight, a second one stands in its place (`drawer/RowCloseButton.tsx`). It has the same name, `Close issue drawer`, and does the same. Two hooks decide where, from what is in sight:
+
+- **At the end of the row of tabs** while its place there is in sight (`issue-detail/usePlaceInSight.ts`). It is 44 px wide and 44 px high, or 34 px high from 640 px on. What the message box covers does not count as in sight.
+- **At the top right of the drawer** otherwise, 44 x 44 px, because a long card can be higher than the window: then the header is above it and the row still below. It stands in `[data-close-slot]`, a sticky box without height at the start of the drawer. A fixed button would not do: the wheel over it does not scroll the drawer.
+
+While it is not needed it is not on the page, so there are never two buttons with that name in sight, and at each point of the scroll there is one. Its place in the last line of the row is kept free for as long as the whole issue scrolls, or the tabs and the content would jump when it appears. The ✕ and **Question** stand on the line of the names of the tabs: in a narrow window the place to touch is 44 px high and a tab 34 px, and a padding at the top takes the words down. `IssueDetail` takes such controls as `rowEnd`. They stand beside the `tablist`, which may hold only tabs. The full page has no ✕.
+
+**The transcript beside a question (PAN-8234).** A pane of 400 px leaves only about 110 px for the transcript, after the agent's header, the facts and the input, and the question card above takes none of that room back. So while a card waits and the whole issue scrolls, the body of the Conversation tab (all three views) is at least as high as the shell without the row of tabs and the message box (`issue-detail/followTabRoom.ts` sets `--tab-room`), and the pane in it is at least 540 px, for short windows and long lists of sessions. At the end of the scroll the card is then above the window. **Question** at the end of the row of tabs (`issue-detail/QuestionButton.tsx`) shows while the card is out of sight above, on every tab and in both shells. A press scrolls back to the card and puts the focus on it, never on an answer. Folding the card to one line was measured too: it saves a scroll but gives the transcript no height. Without a waiting card the pane stays at 400 px, so the input of the conversation is in the window when the issue opens.
 
 The header has no next step of its own: the band has it. The **Actions** menu lists every action, also those that were an outlined second button before.
 
 ### A click on an issue (PAN-8027)
 
-Every click on an issue opens the drawer over the current page, in both modes. No view does it on its own; all use one door, `openIssueFromClick(issueId, { tab, agentId, trackerUrl })` in `lib/openIssue.ts`:
+Every click on an issue opens the drawer over the current page. No view does it on its own; all use one door, `openIssueFromClick(issueId, { tab, agentId, trackerUrl })` in `lib/openIssue.ts`:
 
 | Use | For |
 | --- | --- |
@@ -352,7 +392,28 @@ A registry action is rendered by `IssueActionMenu mode="next-step"` with `trigge
 
 **After an answer** the sentence is "Sending your answer…", then "Your answer was sent", until the state no longer asks (`useSentAnswer`). An answer that did not arrive brings the card back.
 
-**A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
+**A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. Home (`useHomePopupHold`, PAN-8037) holds them for every row it will show, also for one that waits for its place, and for 5 s for one that the page knows before the server's list has it; while it reads what needs the person, it holds all. A popup opens one render after its question is known, so that a card can claim it first. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
+
+### The keys of Home and the drawer (PAN-8037)
+
+Home and the issue drawer take the same keys. Each key presses the button that a mouse would press; the modules are in [Answer keys](DASHBOARD-ARCHITECTURE.md#answer-keys-pan-8037).
+
+| Key | Home, on the selected row | The drawer |
+| --- | --- | --- |
+| `↓` `↑`, `J` `K` | select the next or previous row; `↓` also selects the first row from the empty message box | scroll |
+| `1`–`9` | pick an answer | the same |
+| Enter | send a complete answer, else open the row | send a complete answer |
+| `A` | approve the plan, allow the request once, or confirm a careful answer | the same |
+| `R` | go to the text field; Escape leaves it | the same |
+| `S` | start the issue, or ask how to plan it | the same |
+| Escape | end the selection | close the drawer |
+
+- **Which question a key answers.** In the drawer, and in a row with several questions, it is the one that has the focus, else the first without an answer.
+- **The next row.** After an answer it is the next row of the same section without an answer, else the last such row before it, else none. A row whose issue has another question stays selected. When a question goes away while the person writes a reply to it, no row is selected, so the next letters press no key on another question.
+- **While Home holds its rows** ([PAN-8285](#rows-keep-their-places-while-a-page-reads-pan-8285)), the row with the focus counts as in use: the list stays held, and news waits behind **n changes · Show**. When another row of the same issue takes the place of the selected one, the selection stays there, for example when its question becomes known. After an answer or a start it goes to the next row, although the answered row keeps its place. A row of an issue that has left its group (`moved:<ID>`) takes only Enter. The keys reach only rows that are drawn; **Show** brings the others.
+- **A digit never sends** an answer that a click would send at once: it moves the focus to the choice, and Enter sends it. A held key does nothing again, except moving.
+- **A refused answer** comes back to its row with the reason and the text. The selection stays where the person is.
+- **A mouse click selects nothing.** Without a selected row, letters go to the message box, `?` too. No key merges.
 
 ### Why it waits, and Plan ahead (PAN-8032)
 
@@ -397,7 +458,7 @@ All writes go through `components/backlog/pickupWrites.ts` (`writePickupLabels`,
 | any tab without a session; any other tab, and Short, with an ended one | the first-message box: a message starts a conversation about the issue, in the issue's workspace when it has one |
 | the session runs on another machine | the line "It runs on another machine." and **Open** |
 
-Drafts belong to the conversation, so a text that you typed is still there on the next tab. A failed message stays above the box with its reason, **Copy** and **Discard** (`chat/FailedMessages.tsx`). **Resend** is there only when a second try is safe and can succeed: not when the server refused the message for good, and not when nobody knows whether an agent got it, because a second one could arrive too (`lib/composerSend.ts`). Opening an issue never moves the focus into the box. In a narrow window the box stays at the bottom of the shell while the issue above it scrolls (see [One view, two shells](#one-view-two-shells-pan-5246)).
+Drafts belong to the conversation, so a text that you typed is still there on the next tab. A failed message stays above the box with its reason, **Copy** and **Discard** (`chat/FailedMessages.tsx`). **Resend** is there only when a second try is safe and can succeed: not when the server refused the message for good, and not when nobody knows whether an agent got it, because a second one could arrive too (`lib/composerSend.ts`). Opening an issue never moves the focus into the box. While the whole issue scrolls, the box stays at the bottom of the shell (see [One view, two shells](#one-view-two-shells-pan-5246)), and its divider lets it take at most 70 % of the shell, not of the issue, which is higher.
 
 ### Opening tab (PAN-6326)
 
@@ -472,7 +533,7 @@ The Stage issue tab ignores, and does not write, a `?tab=` that belongs to anoth
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). `DrawerActivityPanel` reads the issue's stored timeline, `GET /api/issues/:id/activity` (7 days, PAN-6732), not the browser's recent-activity cache. The lines that start with `Review route:`, and the verdict lines of those reviews, have no 7-day limit (PAN-7867). A line from another day shows its date before the time. A start or resume that an integration launched and that failed has an error line `<ID> did not start: <reason>` there, with secrets removed (PAN-7877).
 - **Decisions tab** — `DeftDecisionsTab`, listed only for a Deft issue; `tab="decisions"` renders it for any issue, in either shell.
 - **Skills tab** — `IssueSkillsTabPanel` is mounted only while the tab is selected, so opening the drawer fetches nothing. The tab badge reads the react-query cache (`useIssueSkillOverrideCount`) and never fetches. The tab hides itself for an issue that no registered project owns.
-- **Overview tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a line with the assignee and **Part of** for each kept epic that lists the issue; **The issue** (`IssueText`: the text of the issue, in every state; more than 480 px folds with **Show all**); **Why it waits** (see [below](#why-it-waits-and-plan-ahead-pan-8032)); **Latest** (`LatestWork`: how long the agent has worked, the five newest entries of the session that the Conversation tab shows, newest first, **The whole story**, which opens Short, and the issue's open browser pages; without a session "Nothing has happened yet. What the agents do shows up here."); a Time section (`IssueTimes` with its table, `drawer-details-time`; see [The words and the times](#the-words-and-the-times-pan-7616-pan-8028)); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. The right column is three headed sections, then a link to the Skills tab (PAN-6327 D-10): **Verification** (the gates as rows, with **Open checks**, which opens Changes › Checks) and **Workspace** (the path and open-in picker, the no-workspace line, for a gathered issue with one repository the note **Gathered from an existing PR** with its branch, **Add repository**, **Gather PRs from other projects**, which selects `gather`, **Folder**, which opens the tab Folder, when the issue has a workspace). **Test stack** (`UatEnvironmentPanel`, PAN-8031) has the app link, or **Start and open the app** while the stack is stopped, the API link and a link for every other service of the workspace (under the same rule as the API link), the services with the reason of a broken stack, and every action once (`allUatActions`): logs, start, restart, rebuild, stop, state folder, stack name, **Rebuild & start** while the issue's action list offers it (PAN-8084), and **Remove workspace** last. Its question (`removeWorkspaceQuestion`) names the folder, the agents that run now, and the order: the server looks for unsaved work before it ends anything, and once more after the agents ended (see [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#before-a-workspace-is-deleted-pan-7304)). A refusal (409) is a toast with the server's text that stays until it is closed. While an action runs, all of them wait. The part is absent without a workspace or a stack. The Active agent card is gone (D-9): its facts are in the pipeline table and the conversation header, its message box is the one at the bottom of the tab, and its Resume is the **Resume** action in the Actions menu. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to wait for, so the Create PR link and **Why it waits** are hidden (PAN-5310).
+- **Overview tab** (id `overview`) — `IssueDrawerDetails`. The two-column layout switches by container width (not viewport width): a `@container` wrapper with a child grid at `@[900px]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]`. Left column, in order: a line with the assignee and **Part of** for each kept epic that lists the issue; **The issue** (`IssueText`: the text of the issue, in every state; more than 480 px folds with **Show all**); **Why it waits** (see [below](#why-it-waits-and-plan-ahead-pan-8032)); **Latest** (`LatestWork`: how long the agent has worked, the five newest entries of the session that the Conversation tab shows, newest first, **The whole story**, which opens Short, and the issue's open browser pages; without a session "Nothing has happened yet. What the agents do shows up here."); a Time section (`IssueTimes` with its table, `drawer-details-time`; see [The words and the times](#the-words-and-the-times-pan-7616-pan-8028)); the pipeline as a table (phase, agent with a model/harness line, outcome with a live duration, a per-agent cost column, a Total row, Open conversation), with `DeftSubagentRows` and a cost-breakdown disclosure (`CostsTab`) under it; the review specialists; the Deft panels (`DeftGatesPanel`, `DeftReviewCyclePanel`); a Ship section (`ShipProgress`, the PR diff size and merge commit, or a **Create PR** compare link while no pull request exists and the tracker is GitHub, `DeftDeliveryChip`); linked conversations (only with a PR); and live activity with a link to the Activity tab. The right column is these headed sections, then a link to the Skills tab (PAN-6327 D-10): **Verification** (the gates as rows, with **Open checks**, which opens Changes › Checks), **When it merges** while the issue is in flight (`WhenItMerges`, PAN-8036: Auto or Hold) and **Workspace** (the path and open-in picker, the no-workspace line, for a gathered issue with one repository the note **Gathered from an existing PR** with its branch, **Add repository**, **Gather PRs from other projects**, which selects `gather`, **Folder**, which opens the tab Folder, when the issue has a workspace). **Test stack** (`UatEnvironmentPanel`, PAN-8031) has the app link, or **Start and open the app** while the stack is stopped, the API link and a link for every other service of the workspace (under the same rule as the API link), the services with the reason of a broken stack, and every action once (`allUatActions`): logs, start, restart, rebuild, stop, state folder, stack name, **Rebuild & start** while the issue's action list offers it (PAN-8084), and **Remove workspace** last. Its question (`removeWorkspaceQuestion`) names the folder, the agents that run now, and the order: the server looks for unsaved work before it ends anything, and once more after the agents ended (see [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#before-a-workspace-is-deleted-pan-7304)). A refusal (409) is a toast with the server's text that stays until it is closed. While an action runs, all of them wait. The part is absent without a workspace or a stack. The Active agent card is gone (D-9): its facts are in the pipeline table and the conversation header, its message box is the one at the bottom of the tab, and its Resume is the **Resume** action in the Actions menu. In the Stage tab the launch composition (Launch, Agents, Quick tools, Conversation timeline) is the last block, spanning both columns (`detailsFooter`); the drawer has none. A closed issue (by derived state or by the tracker row) has nothing left to open a PR for or to wait for, so the Create PR link and **Why it waits** are hidden (PAN-5310).
 - A phase with a live backend pane and no agent record (D-13) renders as live in the pipeline strip and has a row in the Overview pipeline table showing the pane's model and harness; its conversation is not opened from the issue view.
 
 Conversation, Short and Terminal are view modes of one agent-session surface, switched with the shared segmented `components/shared/ViewToggle.tsx` control. Short renders `WorkStory` in the place of the transcript. `IssueDetail` owns the selected-agent state.
@@ -639,7 +700,9 @@ items of `PlanAheadItems` (PAN-8032). `recover` folded into `lifecycle` and
 
 **Primaries render once.** An enabled phase primary appears under **Next step**
 and is left out of its own group and out of Danger. **Danger** stays a collapsed
-disclosure and is absent entirely when nothing in it is enabled. Session
+disclosure and is absent entirely when nothing in it is enabled. While a pull
+request of the issue is open and not ready to merge, it ends with **Force approve…** and **Force merge…**
+(`ForceItems`, PAN-8036). Session
 utilities (Open State Dir, View JSONL) sit behind a collapsed **Debug**
 disclosure rather than an always-open "This session" section.
 
@@ -736,7 +799,7 @@ The server honors `clearGates` only for a trusted operator-origin request. It cl
 
 ## What Home says about an issue
 
-`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Both Home modes, the Board's Needs-you strip and the Loop read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
+`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Home (`pages/HomePage.tsx`, one page for everybody since PAN-8034) and the Board's Needs-you strip read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
 
 The title is the word of `issueStateWords`, except for a start, which answers a press of the button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
 
@@ -749,7 +812,7 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 | Planned | Planned, not started | Start work |
 | Working, with or without an agent | Building | none |
 | Question or permission prompt | the word of its state, or Needs you | Answer |
-| Stuck | the word of its state | Get it unstuck |
+| Stuck | the word of its state | Recover agent |
 | Checking | In review; Approved, 2 tests left | none |
 | Changes requested | Changes requested | Tell the agent to fix them |
 | Ready to merge | Approved, waits for the merge | Merge to main |
@@ -757,8 +820,11 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 | Parked | Parked | Start anyway; Plan and start… without a plan (each asks once) |
 | Vetoed, epic | Not started; Planned, not started when it has a plan; Parked | none; the sentence says why |
 
-- A button that needs an agent (Get it unstuck, Tell the agent to fix them) is absent when there is none; the sentence then says that no agent is there.
+- A button that needs an agent (Recover agent, Tell the agent to fix them) is absent when there is none; the sentence then says that no agent is there.
 - Not ready, not released, an objection and a busy zone limit only automatic pickup, so Start stays.
+- The buttons have one name everywhere: "Recover agent" and "Tell the agent to fix them" come from `RECOVER_LABEL` and `FIX_FINDINGS_LABEL` in `lib/simple/strings.ts`, on Home, in the strip and at the top of the drawer.
+- "Show agents and cost" adds two cells to the rows of Home and changes no row, word or button.
+- While Home reads, its rows [keep their places](#rows-keep-their-places-while-a-page-reads-pan-8285).
 
 Change the table and `lib/__tests__/simple-derive.test.ts` together. `tests/pan-8033-issue-address.spec.ts` walks the functions of an issue from its address, and `tests/pan-8025-start-and-merge.spec.ts` checks the outcomes of a start and a merge in every place.
 
@@ -777,7 +843,7 @@ Once a work agent exists, a planner that stays idle after finalize is neither a 
 
 ### Start
 
-Every button that starts or plans an issue goes through `lib/issueStart.ts`, so each says the same about the same answer of the server (PAN-8025). It covers both Home lists, the drawer, the issue tab, the Actions menu, the Board, the Needs-you rows, the activity feed, the Loop, the backlog, the Start an issue dialog and the Flywheel's cards. Resume, Restart and Recover, which continue something that ran before, keep their own way.
+Every button that starts or plans an issue goes through `lib/issueStart.ts`, so each says the same about the same answer of the server (PAN-8025). It covers both Home lists, the drawer, the issue tab, the Actions menu, the Board, the Needs-you rows, the activity feed, the backlog, the Start an issue dialog and the Flywheel's cards. Resume, Restart and Recover, which continue something that ran before, keep their own way.
 
 `requestIssueStart(deps, issueId, { model?, harness? })` is what a button calls. It reads the issue at the press and decides in this order:
 
@@ -827,7 +893,9 @@ Every other surface takes its actions from `useIssueActions`. There, the derived
 
 ### Merge
 
-`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Awaiting Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?`, sends `POST /api/issues/:id/merge` only after **Merge to main**, and says in one toast per issue that the merge has started, or `<ID> was not merged` with the server's reason.
+`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?` and sends `POST /api/issues/:id/merge` only after **Merge to main**. When the issue has more than one pull request, the question names each. One toast per issue then says that the merge has started, or `<ID> was not merged` with the server's reason.
+
+A question that merges, approves, rebuilds a batch or ships a version opens with the focus on **Cancel** (`focusCancel` of `useConfirm`), and `DialogProvider` ignores the repeat of a held Enter in every question (PAN-8036).
 
 Merges that say something else keep their own question: a train car, merge alone, a batch, a strike with its Retry, force merge and an edit workspace. A merge by the Flywheel, auto-merge or the merge train asks nothing.
 
@@ -844,3 +912,74 @@ A failed start leaves no trace in git, the tracker or a pane, and it can happen 
 - An answer of 400 or above from `POST /api/agents` is recorded as `failed`. A 409 is not: it asks the person who clicked something, or says that a start already runs. A refusal of `start-planning` shows only in the tab that asked.
 
 A start that was accepted runs to its end when the browser that asked for it reloads or leaves. `lib/simple/startProblem.ts` turns the raw reason into a plain sentence and a next step; the raw text stays behind **Read the report**.
+
+## Rows keep their places while a page reads (PAN-8285)
+
+The sources of a page answer one after another, and each can put an issue into another group. So that no answer moves
+a row under the pointer, Home, Backlog and Project Home hold their rows until everything is read. `lib/listPlaces.ts`
+keeps the places, `lib/useListHold.ts` says how long they are held, and `shared/ListChanges.tsx` is the button. The
+issue table uses them through `CommandDeck/useHeldLanes.ts`, Home through `components/home/useHomePlaces.tsx`. **A new
+list with groups uses the same module.**
+
+- **The places.** While a page reads, a row stands where this browser last showed it. On a first visit the first places
+  that were drawn are kept, and what is known later joins only below all other rows. The browser keeps the places of the
+  8 lists it used last in `localStorage['overdeck.list-places']`, and writes them when everything is read. Rows that
+  wrap have their height there too, for a window of the same width within 20 px.
+- **The step.** The true groups show in one step, when everything is read and nobody is about to click: no mouse moved
+  over the list in the last 60 s, and no element in it has the focus of the keyboard. A source that is silent for 10 s
+  is not waited for. What the person asks for (the button, a filter, a sort, a press on a count) ends the hold at once.
+  After the step the list is live, and news moves a row as before.
+- **"3 changes · Show"** floats at the bottom of the list and takes no room. While the page reads, it counts what is known
+  and drawn nowhere; after that, also each row that is not in its own group. At 0 it is not there.
+- **What a held row says.** Its true word, never that of the group it stands in, and no button of that group. An issue
+  that runs already has no **Start** in the backlog, and Home offers only **Open**.
+- **The counts** come from what is drawn, so no issue counts twice. "–" means that a group has only empty places: rows
+  stood there, and nobody knows yet whether they still do.
+- **A known question is never hidden.** As soon as what needs the person is read, "Needs you" of Home says its true
+  number, in the section and in the status line, and the other groups leave out those issues. What has no place yet is
+  one line in the empty room, or over the subtitle when there is none: "2 questions wait for you · Show"
+  (`needsYou/WaitingLine.tsx`). A press does the same as the button. The empty panel of Project Home has it too.
+- **The line of the merge train** stands between the lanes and the backlog of Project Home, so the page waits for its
+  read as well, and its place and height are remembered (`below` of `useHeldLanes`).
+- **What is being read.** Use `liveSnapshot` of `lib/connectionState.ts`: `bootstrapComplete` is also true for the states
+  of the browser's cache.
+- **What still moves rows:** a notice above the page, the set-up card and the memory alert of Home, the line about
+  tickets that are being read, and a stored column sort whose values arrive.
+
+`tests/pan-8285-home-rows-stay.spec.ts` and `tests/pan-8285-backlog-rows-stay.spec.ts` let each answer come last and
+compare the tops of all rows, at most 0.5 px. Pictures: `docs/screenshots/pan-8285/`.
+
+## Backlog: one head, three parts (PAN-8038)
+
+Order books are a part of Backlog. The three parts share one head, `components/backlog/page/BacklogHead.tsx`: the
+title "Backlog", the parts, then what belongs to the open part. The title and the parts stand at the same place on
+each.
+
+| Part | Address | Page |
+| --- | --- | --- |
+| What starts next | `/backlog` | `BacklogSequencerPage.tsx` |
+| Forecast | `/backlog?view=forecast` | the same page |
+| Order books | `/backlog/orders` | `OrderBookPage.tsx` |
+
+- **What a change of part carries.** `openBacklogPart` (`components/backlog/backlogMapAddress.ts`) adds a history
+  entry with `project` and nothing else: `all`, `book` and `map` belong to one part. From All projects the project of
+  the open book is carried. Each part keeps its own project choice, and only Order books shows all projects. A press on
+  the open part does nothing, except List over the full map, which it closes. The head names its own part, because the
+  address under an open issue drawer can be the issue's. The left menu's **Backlog** asks the head that is on the page
+  (`openBacklogFromMenu`), so it takes the same project as the head's buttons.
+- **The focus.** Order books is another page than the other two parts, so the pressed button is gone after a change to
+  or from it. A press on a head button marks the part, and its button takes the focus when the head of that part shows.
+  A load and Back mark nothing.
+- **The old address.** `normalizeCurrentRoute` rewrites `/orders` in place, with its whole query and hash. The links to
+  a book (`orderBooksHref`, `components/orders/projectScope.ts`) are plain links that load the page, which reads its
+  address only when it opens.
+- **The left menu** has one entry **Backlog**, marked in all three parts. Order books reads neither the forecast nor the
+  state of the sequencer.
+- **Touch.** Where a finger can touch (`any-pointer: coarse`; a laptop with a touch screen reports `hover: hover` and
+  still sends taps), no action of a row lies on its title. One button "⋯" opens a menu with the same actions, because
+  a tap sends the hover first and the click of the same tap would hit a button drawn over the title (#7133).
+- **The issues in Order books** are links to the drawer in the rows of a book, in Add issues and in the box of problems.
+  An ID in a problem of the whole book is the ID of the book and stays text; the IDs in **Choose homes** stay text,
+  because a dialog covers the drawer.
+- **Membership.** A write marks the reads of the other views as old (`useOrderBooks.ts`), so no view shows the old
+  membership (#5919).

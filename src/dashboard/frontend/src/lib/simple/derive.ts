@@ -1,10 +1,9 @@
 /**
- * PAN-2908 · C-SIMPLE — per-issue derivation for simple mode.
+ * PAN-2908 · C-SIMPLE — per-issue derivation in plain words.
  *
  * Pure functions joining Issue × AgentSnapshot[] × DerivedIssueState into
  * the five user-facing states. Pages compose these; tests cover them without
- * rendering anything. Advanced-mode derivations (drawer/cockpit) stay
- * untouched — this is the simple-mode projection only.
+ * rendering anything.
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
@@ -23,7 +22,7 @@ export interface SimpleIssueDerivation {
   display: UserFacingDisplay;
   /** The agent the UI talks to (running work > plan > review > test > ship, else newest). */
   primaryAgent: AgentSnapshot | undefined;
-  /** An agent is in a problem status — "Get it unstuck" recovers the agent. */
+  /** An agent is in a problem status — "Recover agent" recovers the agent. */
   agentStuck: boolean;
   /** The derived issue state raised an attention signal (stuck / api-error). */
   reviewStuck: boolean;
@@ -31,7 +30,6 @@ export interface SimpleIssueDerivation {
   stuckReason: string | null;
   agents: AgentSnapshot[];
   taskProgress: { completed: number; total: number } | null;
-  costSoFar: number | null;
   prUrl: string | null;
   /** Plain-English expectation: elapsed + rough time-to-go from task progress. */
   expectation: string | null;
@@ -98,7 +96,7 @@ export function hasPendingInput(agent: AgentSnapshot): boolean {
  * True when the agent's only pending signal is `agentTurnEnded` — it stopped
  * talking, it did not ask anything. An idle plan agent always trips this once
  * planning finishes (agent-enrichment.ts adds the kind for interactive roles),
- * so simple mode must not read it as an open question. Unknown/absent kinds
+ * so Home must not read it as an open question. Unknown/absent kinds
  * stay conservative and report false.
  *
  * PAN-4371 — a confident Jev turn-end reading of `asks_operator` overrides
@@ -238,7 +236,6 @@ export function deriveSimpleIssue(
     : pending ? { phase: 'preparing' as const, step }
       : problem && (planReadyToStart || pipelineState !== 'planning_active') ? { phase: 'failed' as const, step, problem } : undefined;
 
-  const costs = agents.map((a) => a.costSoFar).filter((c): c is number => typeof c === 'number');
   const lastAgentActivity = agents
     .map((a) => a.lastActivity)
     .filter((t): t is string => !!t)
@@ -267,7 +264,6 @@ export function deriveSimpleIssue(
     stuckReason: stuck ? agentStoppedReason(stuck === 'api-error' ? 'api-error' : 'stuck') : null,
     agents,
     taskProgress: issue.taskCounts ?? null,
-    costSoFar: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null,
     expectation: deriveExpectation(primaryAgent, issue.taskCounts ?? null),
     prUrl: derived?.pr?.url ?? null,
     activityAt: lastAgentActivity ?? null,

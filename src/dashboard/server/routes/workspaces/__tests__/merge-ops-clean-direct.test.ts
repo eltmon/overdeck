@@ -43,6 +43,8 @@ const mocks = vi.hoisted(() => ({
   reportCommitStatus: vi.fn(async (..._args: unknown[]) => undefined),
   carryApproval: vi.fn(async (..._args: unknown[]) => true),
   redMainHold: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
+  /** PAN-8279: nothing to set aside, unless a test says otherwise. The real one is in workspace-notes.test.ts. */
+  setNotesAside: vi.fn(async (..._args: unknown[]): Promise<(() => Promise<void>) | null> => null),
   workflowFilesRefused: vi.fn(async (..._args: unknown[]): Promise<string[] | null> => null),
   getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({
     green: mocks.ciGreen,
@@ -241,6 +243,7 @@ vi.mock('../merge-strike.js', async (importOriginal) => {
   };
 });
 
+vi.mock('../workspace-notes.js', () => ({ setNotesAside: (...args: unknown[]) => mocks.setNotesAside(...args) }));
 vi.mock('../../specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
 vi.mock('../../../services/merge-queue-service.js', () => ({
   setMergeQueueAdvanceHandler: vi.fn(),
@@ -1183,6 +1186,68 @@ describe('triggerMerge verifies, stamps and merges one SHA (PAN-5773)', () => {
       expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('triggerMerge sets planning notes aside (PAN-8279)', () => {
+  const NOTES = '9'.repeat(40);
+  const putBack = vi.fn(async () => { mocks.exec.mockImplementation(gitHeads(NOTES)); });
+  const pushes = () => [
+    ...mocks.exec.mock.calls.map(([command]) => command),
+    ...mocks.execFile.mock.calls.map(([file, args]) => `${file} ${args.join(' ')}`),
+  ].filter(command => /git push\b/.test(command));
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.derivedState = 'ready';
+    mocks.mergeRun = null;
+    mocks.ciGreen = false;
+    mocks.getCurrentMerge.mockReturnValue(null);
+    mocks.mergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    mocks.getPullRequestState.mockResolvedValue(pullRequestState());
+    mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+    // The workspace is ahead by notes until they are set aside.
+    mocks.exec.mockImplementation(gitHeads(NOTES));
+    mocks.setNotesAside.mockImplementation(async () => {
+      mocks.exec.mockImplementation(gitHeads(HEAD_SHA));
+      return putBack;
+    });
+    mocks.execFile.mockImplementation(async (file, args) => (file === 'gh' && args[0] === 'pr' && args[1] === 'list'
+      ? { stdout: JSON.stringify([{ url: PR_URL, state: 'OPEN', isCrossRepository: false }]), stderr: '' }
+      : { stdout: '', stderr: '' }));
+  });
+  afterEach(() => { mocks.setNotesAside.mockReset().mockResolvedValue(null); });
+
+  it.each([
+    { kind: 'a manual merge', request: undefined },
+    { kind: 'an automatic merge', request: { kind: 'normal' as const, expectedHeadSha: HEAD_SHA } },
+  ])('merges the PR head when only notes are ahead: $kind', async ({ request }) => {
+    const result = await triggerMerge('PAN-3110', request);
+
+    expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+    expect(mocks.setNotesAside).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      issueId: 'PAN-3110', dir: '/workspace/feature-pan-3110', branch: 'feature/pan-3110', targetBranch: 'main', prHead: HEAD_SHA,
+    }));
+    expect(mocks.runVerificationForIssue).toHaveBeenCalledOnce();
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+    expect(pushes()).toEqual([]);
+    expect(putBack).toHaveBeenCalledOnce();
+    expect(putBack.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.mergeReviewArtifact.mock.invocationCallOrder[0]!);
+    expect(putBack.mock.invocationCallOrder[0]).toBeLessThan(mocks.postMergeLifecycle.mock.invocationCallOrder[0]!);
+  });
+
+  it('puts the notes back after a refusal', async () => {
+    mocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'failed', failedCheck: 'typecheck' }));
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: false });
+    expect(putBack).toHaveBeenCalledOnce();
+    expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+  });
+
+  it('puts the notes back after an error', async () => {
+    mocks.runVerificationForIssue.mockImplementation(() => { throw new Error('the worker is gone'); });
+    await expect(triggerMerge('PAN-3110')).resolves.toMatchObject({ success: false, error: 'the worker is gone' });
+    expect(putBack).toHaveBeenCalledOnce();
   });
 });
 

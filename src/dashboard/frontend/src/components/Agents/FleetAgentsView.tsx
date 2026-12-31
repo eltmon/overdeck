@@ -2,13 +2,13 @@
  * The Agents page shell (PAN-4197 WI-6). `/agents` opens the Live view — what
  * is running, what needs the operator, what waits in the pipeline — and
  * `/agents?view=history` opens the Agents Directory (History), where finished
- * agents live. `?view=directory` is the old name for History; any other
- * `view` value opens Live. The Grid, Table and Timeline views are gone (D2).
+ * agents live. `?view=log` opens the delegation log (PAN-8211). `?view=directory`
+ * is the old name for History; any other `view` value opens Live. The Grid, Table and Timeline views are gone (D2).
  *
  * The header shows the Live view's section counts in the state-glyph
  * vocabulary (zero counts dimmed; a nonzero "need you" is the loudest thing on
- * the bar and scrolls to its section), the preview toggle, one link to the
- * other view, and Start agent when the page can navigate to the issues board.
+ * the bar and scrolls to its section), the three views with the open one marked,
+ * the preview toggle, and Start agent when the page can navigate to the issues board.
  */
 import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { PanelRightClose, PanelRightOpen } from 'lucide-react';
@@ -18,22 +18,37 @@ import Button from '../primitives/Button';
 import TopBar from '../primitives/TopBar';
 import { openInApp } from '../analytics/AppLink';
 import { AgentsDirectory } from './directory/AgentsDirectory';
+import { ViewLog } from './directory/log-view';
 import { GLYPH_FONT, LIVE_GLYPH } from './live/LiveAgentRow';
 import { LiveAgentsView, type LiveCounts } from './live/LiveAgentsView';
 
-type AgentsViewMode = 'live' | 'history';
+type AgentsViewMode = 'live' | 'history' | 'log';
+
+const VIEW_LABEL: Record<AgentsViewMode, string> = { live: 'Live', history: 'History', log: 'Delegations' };
+const VIEWS = Object.keys(VIEW_LABEL) as AgentsViewMode[];
+
+/**
+ * The views stand at the right, so that counts that arrive do not move them. On a phone the bar has two lines, with
+ * the counts in the first one, and the line of `before` is where it breaks.
+ */
+const BAR = cn(
+  'sm:[&>[data-component=top-bar-segmented-control]]:ml-auto sm:[&>[data-component=top-bar-actions]]:ml-0',
+  "max-sm:h-auto max-sm:flex-wrap max-sm:gap-y-0 max-sm:pt-2 max-sm:before:order-1 max-sm:before:w-full max-sm:before:content-['']",
+  'max-sm:[&>[data-component=top-bar-breadcrumb]]:min-h-[18px] max-sm:[&>[data-component=top-bar-segmented-control]]:order-2 max-sm:[&>[data-component=top-bar-actions]]:order-2',
+);
 
 function readViewMode(): AgentsViewMode {
   if (typeof window === 'undefined') return 'live';
   const view = new URLSearchParams(window.location.search).get('view');
+  if (view === 'log') return 'log';
   return view === 'history' || view === 'directory' ? 'history' : 'live';
 }
 
 function viewHref(view: AgentsViewMode): string {
-  if (typeof window === 'undefined') return view === 'history' ? '/agents?view=history' : '/agents';
+  if (typeof window === 'undefined') return view === 'live' ? '/agents' : `/agents?view=${view}`;
   const url = new URL(window.location.href);
-  if (view === 'history') url.searchParams.set('view', 'history');
-  else url.searchParams.delete('view');
+  if (view === 'live') url.searchParams.delete('view');
+  else url.searchParams.set('view', view);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
@@ -99,10 +114,9 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
   }, []);
   const showHistory = useCallback(() => showView('history'), [showView]);
 
-  const other: AgentsViewMode = viewMode === 'live' ? 'history' : 'live';
-  const onSwitchClick = (event: MouseEvent<HTMLAnchorElement>) => {
+  const onSwitchClick = (event: MouseEvent<HTMLAnchorElement>, view: AgentsViewMode) => {
     event.preventDefault();
-    showView(other);
+    showView(view);
   };
 
   const meta = viewMode === 'live' && counts && <LiveCountLine counts={counts} />;
@@ -113,6 +127,26 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
       <TopBar
         breadcrumb="Eltmon / Agents"
         meta={meta || undefined}
+        className={BAR}
+        segmentedControl={
+          <nav aria-label="Agents views" className="flex items-stretch gap-4">
+            {VIEWS.map((view) => (
+              <a
+                key={view}
+                href={viewHref(view)}
+                aria-current={view === viewMode ? 'page' : undefined}
+                data-testid={`agents-view-link-${view}`}
+                onClick={(event) => onSwitchClick(event, view)}
+                className={cn(
+                  'inline-flex h-8 items-center whitespace-nowrap border-b-2 text-[12px] hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring max-sm:h-11',
+                  view === viewMode ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground',
+                )}
+              >
+                {VIEW_LABEL[view]}
+              </a>
+            ))}
+          </nav>
+        }
         actions={
           <div className="flex items-center gap-3">
             {viewMode === 'live' && (
@@ -128,14 +162,6 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
                 <PreviewIcon aria-hidden="true" className="h-4 w-4" />
               </button>
             )}
-            <a
-              href={viewHref(other)}
-              data-testid="agents-view-link"
-              onClick={onSwitchClick}
-              className="whitespace-nowrap text-[12px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-            >
-              {other === 'history' ? 'History' : 'Live'}
-            </a>
             {onNavigateToIssues && (
               <Button size="sm" variant="ghost" className="shrink-0 whitespace-nowrap" onClick={onNavigateToIssues}>
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="mr-[6px]"><path d="M5 4 19 12 5 20Z" fill="currentColor" /></svg>
@@ -155,7 +181,7 @@ export function FleetAgentsView({ onNavigateToIssues }: { onNavigateToIssues?: (
               onPreviewHiddenChange={setPreviewHidden}
             />
           )
-          : <AgentsDirectory />}
+          : viewMode === 'log' ? <ViewLog /> : <AgentsDirectory />}
       </div>
     </section>
   );

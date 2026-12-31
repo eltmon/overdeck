@@ -26,7 +26,6 @@ src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/useMcpSignInNotifications.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
 src/App/hooks/usePendingInputDialogs.board-hold.test.tsx
-src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-notify.test.tsx
 src/App/hooks/usePermissionNotifications.test.tsx
@@ -258,10 +257,6 @@ src/components/home/sheet/__tests__/ShowMore.test.tsx
 src/components/home/sheet/__tests__/StatusLine.test.tsx
 src/components/knowledge/FeatureRegistrySection.test.tsx
 src/components/knowledge/KnowledgePage.test.tsx
-src/components/loop/__tests__/LoopIssuesColumn.test.tsx
-src/components/loop/__tests__/LoopPage.test.tsx
-src/components/loop/__tests__/LoopPrsColumn.test.tsx
-src/components/loop/__tests__/LoopQueueColumn.test.tsx
 src/components/merge-train/train/__tests__/MergeTrainLine.test.tsx
 src/components/needsYou/__tests__/AgentQuestionCard.test.tsx
 src/components/needsYou/__tests__/answerDrafts.test.tsx
@@ -823,7 +818,6 @@ src/components/AutoMergeToggle.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview-merge-train.test.tsx
 src/components/CommandDeck/__tests__/ProjectSettingsDisclosure.test.tsx
 src/components/CommandDeck/__tests__/ProjectOverview.test.tsx
-src/components/AwaitingMergePage.test.tsx
 src/components/CommandDeck/__tests__/ConversationList.unread.test.tsx
 src/components/flywheel/__tests__/FlywheelHeadlineStrip.test.tsx
 src/components/issue-view/useIssueView.test.tsx
@@ -1101,9 +1095,7 @@ src/lib/__tests__/wsTransport-silent-reconnect.test.ts
 src/lib/decisionContext.test.ts
 src/lib/desktopWebLinks.test.tsx
 src/lib/markup/__tests__/markup.test.ts
-src/lib/loop/__tests__/groups.test.ts
 src/lib/loop/__tests__/loopPopupHold.test.ts
-src/lib/loop/__tests__/useLoopStart.test.tsx
 src/lib/pipeline-state.test.ts
 src/lib/browserDevServers.test.ts
 src/lib/browserFloatingStore.test.ts

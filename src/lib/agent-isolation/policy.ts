@@ -41,6 +41,10 @@ export interface IsolationPolicyInput {
   overdeckHome: string;
   homeDir: string;
   workspace: string;
+  /** The workspace as it was given, and where it really is. */
+  workspaces: string[];
+  /** The files that were sent to this session. */
+  attachmentsDir: string;
   /** The workspace root and each child repo root (polyrepo); each `<root>/.git` pointer file is write-denied. */
   repoRoots: string[];
   /** The git dirs of every repo root. */
@@ -96,6 +100,14 @@ export interface IsolationPolicy {
   createBeforeLaunch: PlaceholderFile[];
   /** Unix sockets are denied unless Docker access is allowed (then only the masks apply). */
   allowAllUnixSockets: boolean;
+  /** The hosts a sandboxed command may reach. */
+  allowedDomains: string[];
+  /** The only built-in tools of Claude Code the session has (`--tools`); null for all of them. */
+  builtInTools: string[] | null;
+  /** Tools of Claude Code that are denied altogether. */
+  deniedTools: string[];
+  /** When set, the file tools read nothing outside these directories (PAN-8188). */
+  readOnlyWithin: string[] | null;
 }
 
 /** The operator secret set inside `<OVERDECK_HOME>` (D-8 read deny). */
@@ -117,6 +129,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
   'agent-tokens',
   // Files of chat messages, some of which wait for the owner's yes (PAN-7891).
   'chat-files',
+  'managed-bot-files',
   // Overdeck state: agents reach it through the dashboard API with their scoped token, never the file.
   ...[OVERDECK_DB_FILENAME, LEGACY_DB_FILENAME, 'cache.db'].flatMap((db) => [db, `${db}-wal`, `${db}-shm`]),
 ];
@@ -149,6 +162,8 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   join('conversations', 'embeddings.db*'),
   'archived-transcripts',
   'antigravity',
+  // The approved external agents, and the conversations with them (PAN-8205).
+  'a2a',
 ];
 
 /** Whether `path` is, or is inside, an entry of the two lists above. An entry ending in `*` matches names by prefix. */
@@ -385,6 +400,48 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
       ...commonDirs.map((dir) => ({ path: join(dir, 'commondir'), content: '.' })),
     ],
     allowAllUnixSockets: input.allowDocker,
+    allowedDomains: ['*'],
+    builtInTools: null,
+    deniedTools: [],
+    readOnlyWithin: null,
+  };
+}
+
+/**
+ * All that a managed bot has of Claude Code itself; the rest is the `overdeck` MCP server. The sandbox holds
+ * Bash commands only: other built-in tools start cloud sessions, write to other sessions or schedule work.
+ * So this names what is allowed, and a tool that a later version adds is closed until somebody adds it here.
+ */
+export const DELEGATED_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep'];
+
+/** The second layer, for a tool that is there in spite of `--tools`. Not complete, and it need not be. */
+export const DELEGATED_DENIED_TOOLS: readonly string[] = [
+  'Bash', 'BashOutput', 'Monitor', 'PowerShell', 'WebFetch', 'WebSearch',
+  'Agent', 'Task', 'Workflow', 'Skill', 'SendMessage', 'RemoteTrigger', 'PushNotification', 'CronCreate', 'ScheduleWakeup', 'EnterWorktree',
+  'Edit', 'Write', 'NotebookEdit',
+];
+
+/**
+ * PAN-8187: the policy of a session that works on a job of a managed bot. Everything outside its own
+ * cache goes through the broker (`authority-effects.ts`), so it gets three tools that read, no shell, no
+ * network and no writable workspace. The operator's `allow_docker` and `allow_write` do not apply: they were given to
+ * the operator's own agents, and a teammate can ask a bot.
+ *
+ * PAN-8188: the three tools read its working directory and its attachments, and nothing beside them. Its Claude project
+ * directory is not among them: Claude Code keeps the transcript of every session with the same working directory there,
+ * so those of the operator, of other people's chats, and of the session an invitation has replaced.
+ */
+export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): IsolationPolicy {
+  const policy = buildIsolationPolicy({ ...input, allowDocker: false, extraAllowWrite: [], ownClaudeProjectDirs: [] });
+  return {
+    ...policy,
+    allowWrite: [input.agentCacheDir],
+    denyWrite: unique([...policy.denyWrite, input.workspace]),
+    allowedDomains: [],
+    builtInTools: [...DELEGATED_TOOLS],
+    deniedTools: [...DELEGATED_DENIED_TOOLS],
+    // Whoever may ask the bot would otherwise read what the operator's account can read.
+    readOnlyWithin: unique([...input.workspaces, input.attachmentsDir]),
   };
 }
 

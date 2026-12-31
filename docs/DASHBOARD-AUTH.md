@@ -1197,7 +1197,7 @@ CSRF token and a refreshed `overdeck_device` cookie, never the root
 record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
 
 **The fence.** `team-member-fence.ts` lists the HTTP member routes
-(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521). The remote request gate refuses a member credential on
+(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521, three from PAN-8187). The remote request gate refuses a member credential on
 every other route with **403**
 `{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
 and passes it on a member route without a scope check;

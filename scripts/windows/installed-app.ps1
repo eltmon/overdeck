@@ -31,8 +31,13 @@ $null = $install.Handle
 $clock = [Diagnostics.Stopwatch]::StartNew()
 while (-not $install.WaitForExit(30000)) {
   $size = foreach ($dir in $env:TEMP, "$env:LOCALAPPDATA\Programs") {
-    $files = if (Test-Path $dir) { Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum }
-    "$dir $($files.Count) files, $([int]($files.Sum / 1MB)) MB"
+    # The installer deletes files meanwhile, and that can end Get-ChildItem in spite of SilentlyContinue.
+    try {
+      $files = if (Test-Path $dir) { Get-ChildItem $dir -Recurse -File -Force -ErrorAction SilentlyContinue | Measure-Object Length -Sum }
+      "$dir $($files.Count) files, $([int]($files.Sum / 1MB)) MB"
+    } catch {
+      "$dir not counted: $_"
+    }
   }
   "installing for $([int]$clock.Elapsed.TotalSeconds) s: $($size -join '; ')"
   if ($clock.Elapsed.TotalMinutes -gt 15) { throw 'the installer did not end within 15 minutes' }

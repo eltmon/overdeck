@@ -23,7 +23,7 @@ import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { targetHostLabel } from '../../lib/needsYouTarget';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
-import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -58,7 +58,7 @@ const STYLE_CLASS = {
 
 const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
   continue: 'Let agent continue',
-  recover: 'Recover agent',
+  recover: RECOVER_LABEL,
   conversation: 'Open conversation',
   fixFindings: FIX_FINDINGS_LABEL,
 };
@@ -89,12 +89,14 @@ function WaitSentence({ constraint }: { constraint: PickupConstraint }) {
   return waitSentence(constraint, wordFor);
 }
 
-export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview }: {
+export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenOverview, keyHints = false }: {
   issueId: string;
   agents: Agent[];
   onOpenAgentConversation: (agentId: string) => void;
   /** Opens the Overview, which has "Why it waits". */
   onOpenOverview: () => void;
+  /** Shows the keys of the answers. Only the drawer has them (PAN-8037). */
+  keyHints?: boolean;
 }) {
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
@@ -318,10 +320,10 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
       {/* PAN-8234: "Question" in the row of tabs moves the focus here. */}
       <div data-section="NeedsYouSlot" className="outline-none">
         {cards.length > 0 ? (
-          // PAN-8083: a narrow window scrolls the whole issue; a scroller in the card would stop the wheel and a finger.
-          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto max-sm:max-h-none max-sm:overflow-visible">
+          // PAN-8083: while the whole issue scrolls, a scroller in the card would stop the wheel and a finger.
+          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto whole-scroll:max-h-none whole-scroll:overflow-visible">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
-            {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
+            {cards.map((item) => <QuestionCard key={item.key} item={item} keyHints={keyHints} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>
         ) : null}
       </div>

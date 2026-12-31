@@ -1,7 +1,7 @@
 /**
  * Phone-width regression spec for Home (PAN-5976). Measures real layout at
- * 320, 360 and 390px wide: the text box, the Simple | Advanced mode toggle,
- * the project chip row, and that no toolbar text is visibly clipped (the
+ * 320, 360 and 390px wide: the text box, the button "Show agents and cost"
+ * (PAN-8034), the project chip row, and that no toolbar text is visibly clipped (the
  * Thinking and Send-mode compact labels used to truncate to "hi…"/"nor…"
  * below about 430px — see pan-6168-home-composer-row.spec.ts for the general
  * composer-row toolbar spec this one complements).
@@ -38,14 +38,12 @@ const PREREQUISITES = {
 
 const FABLE_MODEL = { id: 'claude-fable-5', name: 'Claude Fable 5 (1M context)', costPer1MTokens: 30 };
 
-type Mode = 'simple' | 'advanced';
-
-async function installFixtures(page: Page, mode: Mode): Promise<void> {
-  await page.addInitScript((uiMode) => {
-    localStorage.setItem('overdeck:ui-mode', uiMode);
+async function installFixtures(page: Page, columns: boolean): Promise<void> {
+  await page.addInitScript((shown) => {
+    if (shown) localStorage.setItem('overdeck:home-agents-and-cost', '1');
     // Measure the composer's full-width layout with the activity feed dismissed.
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  }, mode);
+  }, columns);
 
   const project = { key: 'overdeck', name: 'overdeck', path: '/home/user/Projects/overdeck' };
 
@@ -69,8 +67,8 @@ async function installFixtures(page: Page, mode: Mode): Promise<void> {
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
-async function openHome(page: Page, mode: Mode): Promise<Locator> {
-  await installFixtures(page, mode);
+async function openHome(page: Page, columns: boolean): Promise<Locator> {
+  await installFixtures(page, columns);
   await page.goto(`${dashboard.baseUrl}/`);
   await expect(page.getByRole('heading', { level: 1, name: 'How can I help you?' })).toBeVisible({ timeout: 20_000 });
   const card = page.getByTestId('home-composer-card');
@@ -140,19 +138,19 @@ test.afterAll(async () => {
 });
 
 test.describe('PAN-5976 Home phone-width layout', () => {
-  const phoneCases: Array<{ mode: Mode; width: number; height: number }> = [
-    { mode: 'advanced', width: 390, height: 844 },
-    { mode: 'simple', width: 390, height: 844 },
-    { mode: 'advanced', width: 360, height: 800 },
-    { mode: 'advanced', width: 320, height: 640 },
+  const phoneCases: Array<{ columns: boolean; width: number; height: number }> = [
+    { columns: true, width: 390, height: 844 },
+    { columns: false, width: 390, height: 844 },
+    { columns: true, width: 360, height: 800 },
+    { columns: true, width: 320, height: 640 },
   ];
 
-  for (const { mode, width, height } of phoneCases) {
-    test(`${mode} at ${width}x${height} keeps the text box, mode toggle, chip row and toolbar uncramped`, async ({ browser }) => {
+  for (const { columns, width, height } of phoneCases) {
+    test(`${columns ? 'with' : 'without'} the agents and the cost at ${width}x${height} keeps the text box, the button of the columns, chip row and toolbar uncramped`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height }, isMobile: true, deviceScaleFactor: 2, hasTouch: true });
       try {
         const page = await context.newPage();
-        const card = await openHome(page, mode);
+        const card = await openHome(page, columns);
         await assertPreconditions(card, width);
 
         const toolbar = card.getByTestId('home-composer-toolbar');
@@ -166,16 +164,14 @@ test.describe('PAN-5976 Home phone-width layout', () => {
         const textBoxBox = await box(textBox);
         expect(textBoxBox.width).toBeGreaterThanOrEqual(cardWidth - 32);
 
-        // FR-2: Simple and Advanced each fit inside the viewport, and the
-        // document has no horizontal overflow.
-        for (const label of ['Simple', 'Advanced'] as const) {
-          const button = page.getByRole('button', { name: label, exact: true });
-          const { scrollWidth, clientWidth } = await button.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
-          expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-          const buttonBox = await box(button);
-          expect(buttonBox.x).toBeGreaterThanOrEqual(0);
-          expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(width);
-        }
+        // FR-2: the button fits inside the viewport, and the document has no
+        // horizontal overflow.
+        const button = page.getByRole('button', { name: `${columns ? 'Hide' : 'Show'} agents and cost`, exact: true });
+        const { scrollWidth, clientWidth } = await button.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+        expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+        const columnsBox = await box(button);
+        expect(columnsBox.x).toBeGreaterThanOrEqual(0);
+        expect(columnsBox.x + columnsBox.width).toBeLessThanOrEqual(width);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
         // FR-3: the project chip sits on its own row under the text box.
@@ -212,18 +208,18 @@ test.describe('PAN-5976 Home phone-width layout', () => {
         }
         expect(arrowRight).toBeLessThanOrEqual(boxes.toolbar.x + boxes.toolbar.width);
 
-        await screenshot(test.info(), card, `${mode}-${width}`);
+        await screenshot(test.info(), card, `${columns ? 'columns' : 'plain'}-${width}`);
       } finally {
         await closeContextQuietly(context);
       }
     });
   }
 
-  test('advanced at 360x800 without the pickers-row classes clips the toolbar text', async ({ browser }) => {
+  test('at 360x800 without the pickers-row classes clips the toolbar text', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 360, height: 800 }, isMobile: true, deviceScaleFactor: 2, hasTouch: true });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'advanced');
+      const card = await openHome(page, false);
       await assertPreconditions(card, 360);
 
       const toolbar = card.getByTestId('home-composer-toolbar');

@@ -1,6 +1,6 @@
 /**
- * PAN-6511 (WI-4, D-4) — the Board's decision card. It reuses the same
- * per-kind answer body the Loop's Queue column reuses
+ * PAN-6511 (WI-4, D-4) — the Board's decision card. It uses the
+ * per-kind answer body of the other cards
  * (`components/needsYou/DecisionAnswer.tsx`), rendered standalone for the
  * Needs-you strip. It holds no popup state of its own: the strip owns the
  * board hold that keeps the app-wide modals closed while this card answers
@@ -12,9 +12,9 @@ import type { KeyboardEvent } from 'react';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { Decision } from '../../lib/useDecisions';
 import { IssueNameLink, IssueOpener } from '../issue-link/IssueOpener';
-import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsYou/DecisionAnswer';
+import { DecisionAnswer, queueItemKind, type AnswerItemKind } from '../needsYou/DecisionAnswer';
 
-const WORD: Record<Exclude<LoopQueueItemKind, 'open'>, string> = {
+const WORD: Record<Exclude<AnswerItemKind, 'open'>, string> = {
   question: 'Question',
   plan: 'Plan approval',
   permission: 'Permission',

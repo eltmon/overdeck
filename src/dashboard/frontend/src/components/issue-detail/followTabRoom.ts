@@ -1,8 +1,8 @@
 /**
- * PAN-8234 — in a narrow window the body of the Conversation tab is as high as the room that the shell has for it,
+ * PAN-8234 — while the whole issue scrolls, the body of the Conversation tab is as high as the room that the shell has for it,
  * without the row of tabs and the message box, while a question card is open above. The card stands outside the window
  * then, and the transcript gets the room. `--tab-room` on the body says how high that is; the classes of `IssueDetail`
- * use it below 640 px only.
+ * use it only with `whole-scroll:`.
  */
 export function followTabRoom(body: HTMLElement): () => void {
   const shell = body.closest<HTMLElement>('[data-issue-scroller]');

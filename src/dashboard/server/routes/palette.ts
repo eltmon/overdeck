@@ -23,6 +23,7 @@ import { runMemoryFtsStatement } from '../../../lib/memory/fts-db.js';
 import { buildMatchQuery } from '../../../lib/memory/search.js';
 import type { ConversationBatchLookupRow } from '../../../lib/overdeck/conversation-batch-lookup.js';
 import { resolveConversationsForTranscripts } from '../../../lib/overdeck/conversation-transcript-lookup.js';
+import { isManagedBotConversationName } from '../../../lib/overdeck/conversations.js';
 import { searchConversationTitles, type TitleSearchMatch } from '../../../lib/overdeck/conversation-title-search.js';
 import type { ConversationStartedBy } from '../../../lib/overdeck/conversation-started-by.js';
 import type { ConversationSearchHit } from '../../../lib/conversation-search/ranker.js';
@@ -33,7 +34,8 @@ import { getConversationSearchStatus } from '../services/conversation-search-sta
 import { harnessOfTranscriptPath } from '../../../lib/conversation-search/transcript-paths.js';
 import type { ConversationSemanticStatus } from '../../../lib/conversation-search/ranker.js';
 import { toConversationIndexState, type ConversationIndexState } from '../../../lib/conversation-search/index-state.js';
-import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
+import { isManagedBotSession, mayOpenManagedBotSessions } from '../managed-bot-chat-fence.js';
+import { rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
 
 // ─── Pan command catalog ──────────────────────────────────────────────────────
@@ -449,6 +451,7 @@ async function searchConversations(
   signal?: AbortSignal,
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
+  isHidden: (conversation: string) => boolean = isManagedBotConversationName,
 ): Promise<ConversationSearchAnswer> {
   const [{ hits, semantic, capped }, foundTitles] = await Promise.all([
     searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal }),
@@ -466,7 +469,11 @@ async function searchConversations(
   const facts = new Map<string, ConversationFacts>();
   for (const row of resolved.values()) facts.set(row.name, row);
   for (const match of titleMatches) facts.set(match.conversationId, match);
-  const kept = filterByOrigin(hits, titleMatches, routeable, origin);
+  // PAN-8188: what was said in a chat with a managed bot is found there, not here.
+  const kept = filterByOrigin(
+    hits.filter((hit) => !isHidden(routeable(hit.parentSessionId ?? hit.sessionId).name)),
+    titleMatches.filter((match) => !isHidden(match.conversationId)), routeable, origin,
+  );
   const projectDirs = registeredProjectDirs();
   const { rows, total } = groupConversationHits({
     hits: kept.hits,
@@ -578,6 +585,7 @@ export async function runPaletteSearch(
   signal?: AbortSignal,
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
+  isHidden?: (conversation: string) => boolean,
 ) {
   if (rawQuery.length === 0) return emptyPaletteSearch();
 
@@ -596,7 +604,7 @@ export async function runPaletteSearch(
   const perProject = Math.max(5, Math.ceil((limit * 2) / Math.max(1, projects.length)));
   const [nested, { rows: conversations, semantic: conversationSemantic, total: conversationsTotal, totalCapped: conversationsTotalCapped }] = await Promise.all([
     Promise.all(projects.map((projectId) => searchProjectMemory(projectId, matchQuery, perProject))),
-    searchConversations(rawQuery, matchQuery, limit, signal, sort, origin),
+    searchConversations(rawQuery, matchQuery, limit, signal, sort, origin, isHidden),
   ]);
   signal?.throwIfAborted();
 
@@ -644,11 +652,14 @@ const getPaletteSearchRoute = HttpRouter.add(
     const originParam = url.searchParams.get('origin');
     const origin: PaletteConversationOrigin = originParam === 'mine' || originParam === 'agents' ? originParam : 'all';
 
+    const credential = resolveRequestCredential(request);
+    const isHidden = credential && mayOpenManagedBotSessions(credential) ? isManagedBotConversationName : isManagedBotSession;
+
     // The signal aborts when NodeHttpServer interrupts this request fiber on
     // client disconnect (PAN-5447), so superseded searches stop early.
     return yield* Effect.promise(async (signal) => {
       try {
-        const data = await runPaletteSearch(rawQuery, limit, signal, sort, origin);
+        const data = await runPaletteSearch(rawQuery, limit, signal, sort, origin, isHidden);
         return jsonResponse(data);
       } catch (err) {
         if (signal.aborted) return jsonResponse({ error: 'palette search aborted' }, { status: 499 });

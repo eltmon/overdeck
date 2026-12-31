@@ -11,6 +11,9 @@ import { resetComposerStore } from '../../lib/composerStore'
 import { resetFirstMessageDrafts } from '../../lib/firstMessageDraft'
 import { FakeUploadXhr } from '../../test-utils/fakeUploadXhr'
 import { writeInEditor } from '../../test-utils/promptEditor'
+import { useConnectionState } from '../../lib/connectionState'
+import { writePlaces } from '../../lib/listPlaces'
+import { useNeedsYouPush } from '../../lib/needsYouPush'
 import { useDashboardStore } from '../../lib/store'
 import { usePanesStore } from '../../lib/panesStore'
 import { useStartIssueDialogStore } from './HomePane/startIssueDialogStore'
@@ -148,11 +151,17 @@ beforeEach(() => {
   installFetch()
   mocks.useAgentsWorking.mockReturnValue(agents())
   mocks.useNeedsYouByProject.mockReturnValue({ here: [], outside: 0 })
-  useDashboardStore.setState({ derivedIssueStateByIssueId: {} })
+  // The store and the needs-you list are read; else the page holds its rows (PAN-8285).
+  useDashboardStore.setState({ derivedIssueStateByIssueId: {}, bootstrapComplete: true })
+  useConnectionState.setState({ liveSnapshot: true })
+  useNeedsYouPush.setState({ pushed: true, list: { items: [], at: 0 } })
 })
 
 afterEach(() => {
   cleanup()
+  useDashboardStore.setState({ bootstrapComplete: false })
+  useConnectionState.setState({ liveSnapshot: false })
+  useNeedsYouPush.setState({ pushed: false, list: null })
   resetFirstMessageDrafts()
   resetComposerStore()
   vi.unstubAllGlobals()
@@ -502,7 +511,7 @@ describe('ProjectHome', () => {
     expect(screen.getByRole('group', { name: 'Project facts' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Recent changes on main' })).toBeInTheDocument()
     const pipeline = screen.getByRole('region', { name: 'Pipeline' })
-    expect(pipeline).toHaveTextContent('No issues in flight.')
+    expect(await within(pipeline).findByText(/No issues in flight/)).toBeInTheDocument()
     expect(await within(pipeline).findByTestId('backlog-panel')).toBeInTheDocument()
     expect(screen.getByTestId('merge-train-line')).toBeInTheDocument()
     expect(screen.queryByTestId('merge-train')).toBeNull()
@@ -678,5 +687,69 @@ describe('ProjectHome', () => {
     expect(fact).toHaveTextContent('$0.00 today')
     expect(fact.textContent).not.toMatch(/unavailable/i)
     expect(fact.textContent).not.toContain('—')
+  })
+
+  describe('while the page reads (PAN-8285)', () => {
+    const item = (key: string, ask: string): NeedsYouItem => ({ key, kind: 'decision', title: key, ask, open: vi.fn() })
+    const page = () => <ProjectHome projectName="Overdeck" projectKey="overdeck" features={[feature('PAN-1'), feature('PAN-2')]} onSelectFeature={vi.fn()} api={api()} />
+    const remember = (above: { key: string; height?: number }[], lanes: Record<string, string[]>) => writePlaces('project:overdeck', [
+      { group: 'above', rows: above }, ...Object.entries(lanes).map(([group, keys]) => ({ group, rows: keys.map((key) => ({ key })) })),
+    ], window.innerWidth)
+    const say = (...here: NeedsYouItem[]) => mocks.useNeedsYouByProject.mockReturnValue({ here, outside: 0 })
+    const live = (value: boolean) => act(() => useConnectionState.setState({ liveSnapshot: value }))
+    const panel = () => screen.queryByRole('region', { name: 'Needs you' })
+    const review = () => screen.getByRole('button', { name: /^In review/ }).querySelector('[data-fact-value]')
+
+    beforeEach(() => {
+      useDashboardStore.setState({ derivedIssueStateByIssueId: {
+        'PAN-1': { issueId: 'PAN-1', state: 'working', agentLive: true }, 'PAN-2': { issueId: 'PAN-2', state: 'in-review' },
+      } } as unknown as Parameters<typeof useDashboardStore.setState>[0])
+    })
+
+    it('the summary, the In review fact and the lane header show one number, and each issue counts once', async () => {
+      remember([{ key: 'needs:0' }], { review: ['PAN-1', 'PAN-2'] })
+      live(false)
+      render(page())
+      expect(await screen.findByTestId('backlog-panel')).toBeInTheDocument()
+      expect(screen.getByTestId('pipeline-summary')).toHaveTextContent(/^2 in review$/)
+      expect(review()).toHaveTextContent('2')
+      expect(document.querySelector('[data-phase-group="review"]')).toHaveTextContent('In review · 2')
+      expect(screen.getAllByTestId('pipeline-row').map((row) => row.dataset.issueId)).toEqual(['PAN-1', 'PAN-2'])
+      live(true)
+      await waitFor(() => expect(screen.getByTestId('pipeline-summary')).toHaveTextContent(/^1 building · 1 in review$/))
+      expect(review()).toHaveTextContent('1')
+    })
+
+    it('a Needs you panel with another number of rows is a change, and comes with the step', async () => {
+      remember([{ key: 'needs:1', height: 90 }], { building: ['PAN-1'], review: ['PAN-2'] })
+      live(false)
+      say(item('decision:a', 'Release today?'), item('decision:b', 'Raise the limit?'))
+      render(page())
+      expect(panel()).toBeNull()
+      expect(document.querySelector<HTMLElement>('[data-place="needs:1"]')!.style.minHeight).toBe('90px')
+      expect(await screen.findByTestId('list-changes')).toHaveTextContent('1 change · Show')
+      fireEvent.click(screen.getByTestId('list-changes'))
+      expect(panel()).toHaveTextContent('Raise the limit?')
+      expect(document.querySelector('[data-place]')).toHaveAttribute('data-place', 'needs:2')
+    })
+
+    it('a panel that is drawn keeps its rows when another one comes', async () => {
+      remember([{ key: 'needs:1', height: 90 }], { building: ['PAN-1'], review: ['PAN-2'] })
+      live(false)
+      say(item('decision:a', 'Release today?'))
+      const view = render(page())
+      const drawn = panel()
+      expect(drawn).toHaveTextContent('Release today?')
+      say(item('decision:b', 'Raise the limit?'), item('decision:a', 'Release today?'))
+      view.rerender(page())
+      expect(panel()).toBe(drawn)
+      expect(drawn).not.toHaveTextContent('Raise the limit?')
+      expect(await screen.findByTestId('list-changes')).toHaveTextContent('1 change · Show')
+      // The fact asks for the panel, so it shows what is known now.
+      vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+      fireEvent.click(screen.getByRole('button', { name: /^Needs you/ }))
+      expect(panel()).toBe(drawn)
+      expect(drawn).toHaveTextContent('Raise the limit?')
+    })
   })
 })

@@ -197,6 +197,27 @@ When work that somebody else started stops at a question or a permission request
 
 Who started the work counts, not who wrote last. If you started it, its questions show in Linear, GitHub and Jira as before.
 
+## Steps of a managed bot
+
+A [managed bot](/configuration/bots#managed-bots) that works for somebody else asks you before each sensitive step. These steps are not in the list **To approve**. They are on the page **Bots** under **Requests and approvals**, and Needs you says that a bot waits, without the step itself.
+
+**Before you start:** you have a managed bot, and you [let somebody ask it](/configuration/bots#who-may-ask-it-and-who-approves). A bot can do two things for them now: answer in the thread, and end the work. Every other step is refused until Overdeck can do it safely.
+
+An example. Ada may ask `Release Echo`, but you did not let the bot answer her by itself:
+
+1. The bot wants to answer. The page shows the step `reply`, the whole text, who asked and how, the bots in between, the access you gave, and until when the step is open.
+2. Read the text, then click **Approve once**. The bot sends exactly this text, one time. The next answer waits again.
+3. Or click **Deny**. Ada reads only "The bot could not do one step, because it was not allowed." She does not see the text or the reason.
+
+| You see | What it means, and what to do |
+| --- | --- |
+| The access behind it was taken away | You ended the person's access while the step waited. Nothing ran. Let them ask again if you want it. |
+| The target has changed since the bot asked | For example, there is a new commit. Nothing ran. The bot has to ask again, and you see the new version. |
+| Its time was over | A step waits for one hour. The bot has to ask again. |
+| Overdeck does not know whether it happened | Overdeck stopped while the step ran. Check the target yourself. The step never runs a second time. |
+
+To end it, click **Take away access** on the step, or **Take away** beside the person. **Record** keeps who asked, what you decided and what happened, without texts and targets.
+
 ## Notifications
 
 Each new entry notifies you once, on every device with [notifications](/configuration/push-notifications) on. The title is "Approval · a message", without a name. A tap opens the entry.
@@ -218,7 +239,7 @@ An Overdeck app from before this version shows the notification too, but does no
 
 ## Who can decide
 
-Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change [automatic approval](#approve-automatically-after-a-countdown). There is no command and no MCP tool for it.
+Only you, from your own sign-in: the dashboard in your browser, a paired device or a paired phone. The same is true for the [steps of a managed bot](#steps-of-a-managed-bot). An agent's token, the internal token, a linked machine and a connected app can neither read the list nor decide, and neither can they switch on or change [automatic approval](#approve-automatically-after-a-countdown). There is no command and no MCP tool for it.
 
 This keeps agents out that work through Overdeck. It is not a wall against every program on the computer: with [agent isolation](/configuration/agent-isolation) off, a process that runs as your own user can read Overdeck's database and the files that wait.
 

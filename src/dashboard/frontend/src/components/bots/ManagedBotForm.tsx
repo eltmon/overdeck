@@ -13,6 +13,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  canRunManagedBot,
   EFFORT_LEVELS,
   type EffortLevel,
   MANAGED_BOT_AVATARS,
@@ -95,16 +96,18 @@ function useSettled<T>(value: T, ms: number): T {
 export interface ManagedBotFormProps {
   /** Null creates a bot. */
   bot: ManagedBotEntry | null;
+  /** What a new bot starts with, instead of a blank form. */
+  start?: Partial<Pick<FormState, 'name' | 'projects' | 'model' | 'harness'>>;
   onClose: () => void;
   onSaved: (bot: ManagedBotEntry) => void;
   /** Open the form again with the bot's current values. */
   onReload: () => void;
 }
 
-export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFormProps) {
+export function ManagedBotForm({ bot, start, onClose, onSaved, onReload }: ManagedBotFormProps) {
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const [form, setForm] = useState<FormState>(() => stateOf(bot));
+  const [form, setForm] = useState<FormState>(() => ({ ...stateOf(bot), ...start }));
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<ManagedBotFailure | null>(null);
   const { groups, harnessPolicy } = useAvailableModels();
@@ -282,12 +285,13 @@ export function ManagedBotForm({ bot, onClose, onSaved, onReload }: ManagedBotFo
             <ModelSelect labelId={`${id}-model`} label="Model" groups={groups} value={model} selectedHarness={harness as Harness | undefined} onChange={(next, row) => update({ model: next, harness: row?.harness })} />
             {errorLine('model')}
           </fieldset>
-          <fieldset className={formStyles.field} disabled={saving} data-field="harness" aria-labelledby={`${id}-harness`} aria-describedby={fieldError('harness') === null ? undefined : `${id}-harness-error`}>
+          <fieldset className={formStyles.field} disabled={saving} data-field="harness" aria-labelledby={`${id}-harness`} aria-describedby={fieldError('harness') === null ? `${id}-harness-hint` : `${id}-harness-error`}>
             <span id={`${id}-harness`} className={formStyles.label}>Harness</span>
             {harness === undefined
               ? <p className={formStyles.hint}>Set by the model.</p>
               : <HarnessSelect labelId={`${id}-harness`} value={harness as Harness} modelId={model} harnessPolicy={harnessPolicy} onChange={(next) => { if (next !== harness || planned === null) update({ harness: next }); }} />}
             {errorLine('harness')}
+            <p id={`${id}-harness-hint`} className={formStyles.hint}>For now only Claude Code can answer in chats.{harness === undefined || canRunManagedBot(harness) ? '' : ' This bot can be saved, but it does not answer yet.'}</p>
           </fieldset>
           <div className={formStyles.field}>
             <label className={formStyles.label} htmlFor={`${id}-effort`}>Effort</label>

@@ -16,7 +16,9 @@
  *   HEAD --not origin/<target> <merged PR head>` is empty. The local feature
  *   branch does not count as holding a commit, since a commit made on it after
  *   the merge was never reviewed. The merged head is fetched first when it is
- *   missing locally;
+ *   missing locally. A commit that changes only planning notes does not count
+ *   (PAN-8279, `pathsNeedingReview`): the merge door leaves such commits in
+ *   the workspace;
  * - a member worktree never outlives the home: a missing home with a member
  *   left behind is refused.
  * Every failure, a thrown membership read included, is a refusal with a reason.
@@ -38,6 +40,7 @@ import { rmdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from '../cloister/bookkeeping-paths.js';
 import { verifyEveryMemberPr } from '../cloister/merge-completeness.js';
 import { workspaceRootGitEnv } from '../git/trusted-git-env.js';
 import { cleanRemovalEnv, worktreeAdminDir } from '../git/worktree-admin.js';
@@ -47,6 +50,8 @@ import { hasRegisteredMembers, resolveIssueMembers } from './issue-members.js';
 
 const execFileAsync = promisify(execFile);
 const GIT_TIMEOUT_MS = 30_000;
+/** `ls-tree -r` of a large repository is far past the 1 MiB default. */
+const GIT_MAX_BUFFER = 256 * 1024 * 1024;
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
 export type SpanningTeardownGate =
@@ -73,6 +78,17 @@ function lines(stdout: string): string[] {
   return stdout.split('\n').map((line) => line.trim()).filter(Boolean);
 }
 
+/** PAN-8279: true for a commit with one parent whose own change is only planning notes, which need no review. */
+async function isPlanningNote(git: (args: string[]) => Promise<string>, commit: string): Promise<boolean> {
+  const parents = (await git(['rev-list', '--parents', '-n', '1', commit])).trim().split(/\s+/).slice(1);
+  if (parents.length !== 1) return false;
+  const touched = parseRawDiffZ(await git(['diff-tree', '-r', '-z', '--raw', '--no-renames', '--ignore-submodules=none', parents[0]!, commit]));
+  if (touched.length === 0 || pathsNeedingReview(touched).length > 0) return false;
+  // Submodule pointers are read from the trees too, as the merge door does: no ignore setting hides one there.
+  const links = async (tree: string) => parseGitlinks(await git(['ls-tree', '-r', '-z', tree]));
+  return changedGitlinks(await links(parents[0]!), await links(commit)).length === 0;
+}
+
 /** Why `dir`'s HEAD holds a commit outside the merged change, or null. Throws when git cannot tell. */
 async function commitsOutsideMergedChange(
   issueId: string,
@@ -85,12 +101,15 @@ async function commitsOutsideMergedChange(
     return `cannot tell which commits ${where} merged: the forge reported no head commit for its merged PR`;
   }
   const env = await workspaceRootGitEnv(issueId, { repoKey: root.key, dir: root.dir });
-  const git = async (args: string[]): Promise<string> => (await execFileAsync('git', ['--no-optional-locks', ...args], {
-    cwd: root.dir, env, encoding: 'utf8', timeout: GIT_TIMEOUT_MS,
+  const git = async (args: string[]): Promise<string> => (await execFileAsync('git', ['--no-optional-locks', '--no-replace-objects', ...args], {
+    cwd: root.dir, env, encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER,
   })).stdout;
   const present = await git(['cat-file', '-e', `${mergedHead}^{commit}`]).then(() => true, () => false);
   if (!present) await git(['fetch', '--no-tags', '--quiet', 'origin', mergedHead]);
-  const commits = lines(await git(['rev-list', 'HEAD', '--not', `refs/remotes/origin/${targetBranch}`, mergedHead]));
+  const commits: string[] = [];
+  for (const commit of lines(await git(['rev-list', 'HEAD', '--not', `refs/remotes/origin/${targetBranch}`, mergedHead]))) {
+    if (!await isPlanningNote(git, commit)) commits.push(commit);
+  }
   if (commits.length === 0) return null;
   const shown = commits.slice(0, 5).map((sha) => sha.slice(0, 12)).join(', ');
   return `${where} holds ${commits.length} commit(s) outside its merged PR (head ${mergedHead.slice(0, 12)}) and origin/${targetBranch}: ${shown}`;

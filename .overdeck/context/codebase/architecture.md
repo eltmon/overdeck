@@ -179,8 +179,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 - `vault/` (PAN-2609) — Session Vault: encrypted off-machine transcript storage. Standalone
   (Node built-ins + sibling modules only; `tests/unit/lib/vault/import-graph.test.ts`).
   `store/types.ts` is the `VaultStore` contract (immutable objects + CAS refs; reserved
-  slot `keywrap/v1` for the PAN-4328 passphrase-wrapped key), with `store/dir.ts` and
-  `store/git.ts` backends and a shared contract suite under `tests/unit/lib/vault/store/`.
+  slot `keywrap/v1` for the PAN-4328 passphrase-wrapped key), with `store/dir.ts`,
+  `store/git.ts` and `store/hosted.ts` (`overdeck://vault`, PAN-4297: reads a local mirror of all refs,
+  `hosted-mirror.ts`) backends and a shared contract suite under `tests/unit/lib/vault/store/`.
   `identity.ts` owns the key and the 24-word phrase. CLI verbs: `src/cli/commands/vault/`.
 - `memory/facts/` (PAN-3957) — curated memory facts: `store.ts` (one `<id>.md` per fact; project store
   `<planHome>/.overdeck/memory/`, operator store `~/.overdeck/context/memory/`, machine store

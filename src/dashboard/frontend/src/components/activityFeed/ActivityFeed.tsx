@@ -16,7 +16,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
 import { isRealProjectKey } from '../CommandDeck/projectsData';
 import { useProjectScope } from '../frame/deck/useProjectScope';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import { ConversationFeedCard } from '../sessionFeed/ConversationFeedCard';
 import { useStandingOf, type StandingOf } from '../issue-times/useWordsOf';
 import { GauntletRunFeedCard } from '../sessionFeed/GauntletRunFeedCard';

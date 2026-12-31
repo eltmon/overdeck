@@ -39,7 +39,7 @@ import {
 import { DragOverlayCard } from './KanbanBoard/cards';
 import { ColumnContent } from './KanbanBoard/columns';
 import { NeedsYouStrip } from './KanbanBoard/NeedsYouStrip';
-import { useStandingOf } from './issue-times/useWordsOf';
+import { useStandingOf, useStandingsReading } from './issue-times/useWordsOf';
 import { BoardColumnNav } from './KanbanBoard/BoardColumnNav';
 import { useDragDrop } from './KanbanBoard/hooks/useDragDrop';
 import { DoneMore } from './work/DoneMore';
@@ -106,6 +106,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
   const boardRef = useRef<HTMLDivElement>(null); // PAN-7061: scroll target for BoardColumnNav
 
   const standingOf = useStandingOf();
+  const standingsReading = useStandingsReading();
   // Rally feature expand/collapse state (lifted from ColumnContent for expand/collapse all)
   const [collapsedFeatures, setCollapsedFeatures] = useState<Set<string>>(new Set());
 
@@ -563,6 +564,7 @@ export function KanbanBoard({ groups, filters = NO_WORK_FILTERS, selectedIssue: 
                   <ColumnContent
                     issues={column.issues}
                     standingOf={standingOf}
+                    standingsReading={standingsReading}
                     issueWorkAgentsById={issueWorkAgentsById}
                     agents={agents}
                     specialists={specialists}

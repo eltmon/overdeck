@@ -1,7 +1,7 @@
 /**
- * The shared Work route model (PAN-6510). Board, List, Loop, Analytics and Feedback (PAN-6522) are
+ * The shared Work route model (PAN-6510). Board, List, Merge (PAN-8036), Analytics and Feedback (PAN-6522) are
  * the views of one Work destination at `/work/<view>`; they keep their Tab ids (`kanban`,
- * `pipeline`, `loop`, `metrics`, `feedback`). The URL is the only state: `project` (a registered project key), `q` (search text)
+ * `pipeline`, `awaiting-merge`, `metrics`, `feedback`). The URL is the only state: `project` (a registered project key), `q` (search text)
  * and the issue drawer's `issue`, `tab` and `agent` are the shared Work parameters every view
  * reads. The filters of Board and List (`workFilters.ts`, PAN-8035) are shared too, so they stay on a
  * change of the tab. Moving between work tabs keeps them; entering Work from elsewhere restores only
@@ -16,20 +16,20 @@ import type { Tab } from '../../components/Header';
 import { isExperimentalTab } from '../experimentalFeatures';
 import { NO_WORK_FILTERS, WORK_FILTER_PARAMS, readWorkFilters, writeWorkFilters, type WorkFilters, type WorkShow } from './workFilters';
 
-export type WorkView = 'board' | 'list' | 'loop' | 'analytics' | 'feedback';
-export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'loop' | 'metrics' | 'feedback'>;
-export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'loop', 'analytics', 'feedback'];
-export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', loop: 'loop', analytics: 'metrics', feedback: 'feedback' };
-export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', loop: 'loop', metrics: 'analytics', feedback: 'feedback' };
-export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', loop: 'Loop', analytics: 'Analytics', feedback: 'Feedback' };
-export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/loop': 'loop', '/metrics': 'analytics' };
+export type WorkView = 'board' | 'list' | 'merge' | 'analytics' | 'feedback';
+export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'awaiting-merge' | 'metrics' | 'feedback'>;
+export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'merge', 'analytics', 'feedback'];
+export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', merge: 'awaiting-merge', analytics: 'metrics', feedback: 'feedback' };
+export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', 'awaiting-merge': 'merge', metrics: 'analytics', feedback: 'feedback' };
+export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', merge: 'Merge', analytics: 'Analytics', feedback: 'Feedback' };
+export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/awaiting-merge': 'merge', '/metrics': 'analytics' };
 export const SHARED_WORK_PARAMS = ['project', 'q', ...WORK_FILTER_PARAMS, 'issue', 'tab', 'agent'] as const;
 export const WORK_ROUTE_EVENT = 'overdeck:work-route';
 export const LAST_WORK_URL_KEY = 'overdeck:last-work-url';
 
 export interface WorkRoute { project: string | null; query: string }
 
-const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'loop', 'metrics', 'feedback']);
+const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'awaiting-merge', 'metrics', 'feedback']);
 /** The parameters a Work URL keeps when Work is entered from outside (D-5). */
 const RESTORED_WORK_PARAMS = ['project', 'q'] as const;
 

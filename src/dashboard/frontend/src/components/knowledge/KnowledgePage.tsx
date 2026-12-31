@@ -4,6 +4,7 @@ import { AlertCircle, BookOpen, Download, Loader2 } from 'lucide-react';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { fetchProjects } from '../CommandDeck/projectsData';
 import { FeatureRegistrySection } from './FeatureRegistrySection';
+import { MemoryActivitySection } from './MemoryActivitySection';
 import { MemoryFactsSection } from './MemoryFactsSection';
 
 export interface KnowledgeViewerStatus {
@@ -286,6 +287,7 @@ export function KnowledgePage({ projectKey }: KnowledgePageProps) {
         )}
 
         <MemoryFactsSection projectKey={activeProjectKey} />
+        <MemoryActivitySection />
         <FeatureRegistrySection />
       </div>
     </main>

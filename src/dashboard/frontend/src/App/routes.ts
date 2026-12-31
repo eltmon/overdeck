@@ -1,18 +1,19 @@
 import { phoneIssueSheetPath } from '@overdeck/contracts';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
+import { ORDER_BOOKS_PATH } from '../components/orders/projectScope';
+import { loopRedirect } from '../lib/homeRoute';
 import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
 
 export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
 
 export const TAB_PATHS: Record<Tab, string> = {
   home: '/',
-  loop: '/work/loop',
   pipeline: '/work/list',
   kanban: '/work/board',
   'command-deck': '/command-deck',
   agents: '/agents',
-  orders: '/orders',
+  orders: ORDER_BOOKS_PATH,
   flywheel: '/flywheel',
   backlog: '/backlog',
   resources: '/resources',
@@ -30,7 +31,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   'god-view': '/god-view',
   deacon: '/deacon',
   sessions: '/sessions',
-  'awaiting-merge': '/awaiting-merge',
+  'awaiting-merge': '/work/merge',
   'workspace-new': '/workspaces/new',
   workspaces: '/workspaces',
   'project-new': '/projects/new',
@@ -45,6 +46,9 @@ const PATH_TO_TAB: Record<string, Tab> = {
     Object.entries(TAB_PATHS).map(([tab, path]) => [path, tab as Tab])
   ) as Record<string, Tab>,
 };
+
+/** Where Order books stood before it became a part of Backlog (PAN-8038). */
+const LEGACY_ORDER_BOOKS_PATH = '/orders';
 
 export function getLastTab(): Tab | null {
   if (typeof window === 'undefined') return null;
@@ -62,10 +66,10 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Pipeline when there
-  // is no prior tab. While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
+  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Home when there
+  // is no prior tab (PAN-8034). While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
   if (path.startsWith('/issues/')) {
-    return getLastTab() ?? 'pipeline';
+    return getLastTab() ?? 'home';
   }
   // Cockpit deep-link: /command-deck/<project>/<issue> (PAN-2005). The bare
   // /command-deck is matched by PATH_TO_TAB below; the nested form needs the prefix.
@@ -76,7 +80,9 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/epics/')) return 'epic';
   const tab = PATH_TO_TAB[path];
   if (tab) return tab;
-  // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
+  // PAN-8038: the old address of Order books, read before it is rewritten.
+  if (path === LEGACY_ORDER_BOOKS_PATH) return 'orders';
+  // PAN-6510: a legacy Work path (/board, /pipeline, /awaiting-merge, /metrics, /work) still names its view.
   if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
   return 'home';
 }
@@ -225,12 +231,6 @@ export function serializeConversationViewModes(viewModes: ConversationViewModeMa
     .join(',');
 }
 
-export function normalizeLegacyAwaitingMergeRoute(_path = window.location.pathname, _search = window.location.search): string | null {
-  // Awaiting Merge is its own dedicated page again — no redirect to /pipeline.
-  // Kept as a stub so existing imports/tests still resolve.
-  return null;
-}
-
 /** Retired page paths and where they live now (PAN-6056: the Costs page folded into Usage). */
 export const LEGACY_REDIRECTS: Record<string, string> = {
   '/costs': '/usage?metric=cost',
@@ -239,9 +239,20 @@ export const LEGACY_REDIRECTS: Record<string, string> = {
 /** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
   const { pathname, search, hash } = window.location;
+  // PAN-8037: Loop ended. Its questions are on Home, so its two addresses lead there and keep the project.
+  const home = loopRedirect(pathname, search);
+  if (home) {
+    window.history.replaceState(window.history.state, '', home);
+    return;
+  }
   const target = LEGACY_REDIRECTS[pathname];
   if (target) {
     window.history.replaceState(window.history.state, '', target);
+    return;
+  }
+  // PAN-8038: Order books moved under Backlog. Its links carry the book in the query, so the query and hash come along.
+  if (pathname === LEGACY_ORDER_BOOKS_PATH) {
+    window.history.replaceState(window.history.state, '', `${ORDER_BOOKS_PATH}${search}${hash}`);
     return;
   }
   // PAN-8029: the page of a ticket by its key is now the issue with its gather panel open.
@@ -250,7 +261,7 @@ export function normalizeCurrentRoute() {
     window.history.replaceState(window.history.state, '', `/issues/${encodeURIComponent(ticket.toUpperCase())}?tab=gather`);
     return;
   }
-  // PAN-6510: the old Board, Pipeline, Loop and Metrics paths now live under /work/<view>.
+  // PAN-6510: the old Board, Pipeline and Metrics paths, and Awaiting Merge (PAN-8036), now live under /work/<view>.
   const workUrl = normalizeLegacyWorkUrl(pathname, search, hash);
   if (workUrl) window.history.replaceState(window.history.state, '', workUrl);
 }

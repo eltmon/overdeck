@@ -693,8 +693,8 @@ main's CI treat a commit without a decisive run as "keep looking," not
 #### CI job layout and runner cost (PAN-6765, PAN-7199, PAN-7336)
 
 At most 40 jobs run at once (measured on 2026-12-24; macOS has its own limit). A
-full `CI` run has about 20 jobs and takes about 115 runner minutes, so two or
-three runs at a time fill the limit and every further job waits. A run works in
+full `CI` run has about 29 jobs and takes about 190 runner minutes, so two runs
+at a time fill the limit and every further job waits. A run works in
 two stages:
 
 1. **`dist` builds once.** It runs `npm run build` without the frontend's type
@@ -708,7 +708,9 @@ two stages:
 2. **Every other job needs `dist`** and unpacks its output with
    `.github/actions/restore-build` instead of building again. Add a job that
    needs built files the same way. `clean-install` builds by itself, because
-   the clean build is what it tests.
+   the clean build is what it tests. The action decompresses the archive to a
+   file before `tar` reads it: macOS `tar` runs `zstd` through a pipe that it
+   closes early, and `zstd` then failed at random (PAN-8266).
 
 `build (22)` is a required check on main. It keeps the type check and the CLI
 smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
@@ -731,8 +733,12 @@ check passed and said "false"; any other skip is red.
 the browser specs and the Anywhere AC-1 two-machine test. `test-frontend (N/3)` runs every
 frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
 three shards; the first also runs the desktop suite and the resource-discovery
-benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
-how the Playwright shards are balanced, "Frontend Playwright specs in CI".
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI".
+
+`test-e2e-shard` runs the frontend Playwright specs in six parts. Its matrix is
+the only place with the number. Measure the specs again when a part takes more
+than 12 minutes; the limit of a part is 20 minutes. See
+[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -1328,6 +1334,16 @@ same-prefix test check that failed with it (`test-…`, `test (…)`,
 `test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
 its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
 re-run went green.
+
+A job that reaches its `timeout-minutes` ends `CANCELLED` too, so it gives no
+verdict on the code. After a red result, `test` says which job that was
+(`scripts/ci/cut-off-jobs.mjs`, PAN-8304): in its log, as an error annotation and
+in the summary of the run, for example
+`test-e2e-shard (3/6): cut off after 20 minutes, 340 of 347 tests had passed, no
+test had failed`. A job without a readable test total, such as `test-shard`, gets
+the sentence up to the minutes. The annotation of GitHub tells a limit from a
+newer push, so `test` says nothing about a job that a newer push cancelled. The
+step does not change the result of `test`.
 
 ### Verification survives a dashboard restart (PAN-4532)
 
@@ -3089,6 +3105,8 @@ Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, whi
 
 None of them has `continue-on-error`. A failing one blocks merge through the merge gate's any-failing-check rule (`cloister/pr-facts.ts` marks the PR failed when a completed check concludes anything other than SUCCESS, NEUTRAL or SKIPPED). A job that its `if:` skips reports SKIPPED, which counts as passing, so the macOS filter never strands a PR. `main` has no GitHub branch protection; this rule is what makes the jobs required.
 
+Each of `bare-host-linux`, `bare-host-macos` and the release workflow's `bare-host-macos` uploads its logs as an artifact. `home/.overdeck/logs/dashboard.log` in it is the log of the server that `pan up` started. `server.log` is the second start: the smoke starts that server itself, a few minutes later, on the same home. For a slow or failed first start, read `dashboard.log`.
+
 ### Clean-machine check (PAN-8103)
 
 `clean-machine-linux` runs `scripts/clean-machine-smoke.sh` on every PR and every CI-triggering push to `main`, in two containers without `git`, `jq`, `tmux`, `curl` and `sudo`. The `npx` case starts the packed `@overdeck/core` in `node:22-slim`; the `desktop` case starts the server as the desktop app does in `debian:12-slim`, where no `node` is on `PATH`. Overdeck must get its tools by itself ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Then the first conversation is created over HTTP, and its text must reach a fake `claude` that runs the registered `SessionStart` hooks. It blocks merge in the same way as the bare-host checks. Run it locally with a tarball from `npm pack`; it needs Docker.
@@ -4523,9 +4541,9 @@ One piece of stored pipeline state came back, and it is not a status.
 | `review.skipped-merged` | `cloister/review-merged-skip.ts` `recordReviewSkippedAsMerged`, when the review-request door's dispatch was refused because the branch's PR is merged and the branch carries no open follow-up PR (PAN-5851); the owed dispatch is cleared (`data.reason`). Terminal: no deacon-lite routine re-requests it |
 | `review.dispatch-failed` | `cloister/review-dispatch-failure.ts` `recordReviewDispatchFailure`, when the terminal backend rejected a review kickoff outright (`invalid_request`, e.g. a lone surrogate on the wire); the issue needs you (`data.reviewer`, `data.error`) — there was never a reviewer to recover, so no deacon-lite routine re-dispatches it. Also `recordReviewPipelineFailure` (source `request-review`, PAN-5619), when the background review-request pipeline (verify, push, dispatch) throws (`data.error`, `data.head`); deacon-lite re-requests it once, and a second failure with the same error at the same head needs you and is not retried. With `data.noAnswer` (PAN-7593: the forge did not answer the push or the look for the pull request) it is retried each time, and `data.nextTryAt` says about when; nobody has to act, so it never needs you. Also `conflict-gate.ts` (source `conflict-gate`, PAN-5619), when a confirmed conflict has no resolver because the workspace has no xBRIEF; never retried |
 | `merge.attempted` | the MERGE door in `routes/workspaces/merge-ops.ts`, once the merge holds the project's merge slot |
-| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file), and `journalQueueDrop` for a dropped queue entry |
+| `merge.failed` | merge-ops' own `setStatus`, the single funnel every failing exit of `triggerMerge` passes through (`data.reason`, `head`, `prUrl`; `refusal: 'workflow-files'` with `files` when GitHub does not let Overdeck write a workflow file, `refusal: 'unreviewed-workspace'` when the workspace is not at the reviewed head, PAN-8279), and `journalQueueDrop` for a dropped queue entry |
 | `merge.retrying` | `cloister/merge-retry.ts`, once per wait for a reason that passes by itself (`data.passing`, `since`, `where`); `settled: true` ends the wait when the gate answered. Notifies nobody (PAN-7580) |
-| `merge.repair-requested` | `cloister/merge-refusal-repair.ts`, when the agent was asked to merge `main` because of a workflow file, once per head (`data.head`, `agentId`). Notifies nobody |
+| `merge.repair-requested` | `cloister/merge-refusal-repair.ts`, when the agent was asked to merge `main` because of a workflow file, or to settle a workspace that is not at the reviewed head (PAN-8279), once per head (`data.head`, `agentId`). Notifies nobody |
 | `merge.refusal-escalated` | the same module, once per refusal that needs a person: no agent can be reached, or nothing moved for 45 minutes (`data.head`, `reason`). See [When GitHub refuses a merge](MERGE-WORKFLOW.md#when-github-refuses-a-merge-pan-7580) |
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" (for a non-GitHub-tracked issue merged by hand, the lifecycle is started by the out-of-band merge sweep, PAN-5967). `data.checksPassedAt` (epoch ms, PAN-7616) is when the last check of the merged head ended; it is left out when the check rows could not be read, and it never holds up the merge. The step times of an issue read it ([Issue times](DASHBOARD-ARCHITECTURE.md#issue-times-pan-7616)) |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |

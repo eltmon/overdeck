@@ -9,6 +9,7 @@ import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { compactConversationNative, shouldInterceptManualCompact } from '../../dashboard/server/services/conversation-compaction.js';
 import { watchForEatenConversationMessage } from '../../dashboard/server/services/conversation-eaten-message-watcher.js';
 import { modelSupportsImages } from '../model-capabilities.js';
+import { forwardSlashes, relativeInside } from '../projects/path-containment.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { waitForManagedKimiSessionId } from '../runtimes/kimi-context-envelope.js';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -291,7 +292,7 @@ export async function storeAttachmentUpload(
     console.error('[conversations] Failed to resolve attachment path:', err);
     return jsonResponse({ error: 'Attachment directory is misconfigured' }, { status: 500 });
   }
-  if (!resolvedDir.startsWith(`${attachmentsRoot}/`)) {
+  if (!relativeInside(attachmentsRoot, resolvedDir)) {
     return jsonResponse({ error: 'Invalid attachment path' }, { status: 500 });
   }
 
@@ -313,7 +314,7 @@ export async function storeAttachmentUpload(
     throw err;
   }
 
-  return jsonResponse({ path });
+  return jsonResponse({ path: forwardSlashes(path) });
 }
 
 export function checkConversationUploadRateLimit(remoteAddress: string): boolean {

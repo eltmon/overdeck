@@ -82,6 +82,8 @@ const CREATE_TABLES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bots_host_handle` ON `managed_bots` (`host_id`, `handle`)',
   'CREATE TABLE IF NOT EXISTS `managed_bot_projects` (`bot_id` text NOT NULL, `project_key` text NOT NULL, `host_local` integer NOT NULL, PRIMARY KEY (`bot_id`, `project_key`))',
   'CREATE TABLE IF NOT EXISTS `managed_bot_operations` (`host_id` text NOT NULL, `scope` text NOT NULL, `operation_id` text NOT NULL, `action` text NOT NULL, `fingerprint` text NOT NULL, `bot_id` text NOT NULL, `created_at` integer NOT NULL, PRIMARY KEY (`host_id`, `scope`, `operation_id`))',
+  // PAN-8188: bots of linked computers that work here. Their profile is a copy, and the row here is not in any list.
+  'CREATE TABLE IF NOT EXISTS `managed_bot_mirrors` (`bot_id` text PRIMARY KEY NOT NULL, `environment_id` text NOT NULL)',
 ].join(';\n');
 
 const tableReady = new WeakSet<SqliteDatabase>();
@@ -262,10 +264,41 @@ export function getManagedBot(id: string): ManagedBotProfile | null {
   return row ? fromRow(db, row) : null;
 }
 
-/** Every managed bot, archived ones included, by name and then age. */
+/** The linked computer that keeps this bot, when only a copy of it is here (PAN-8188). */
+export function managedBotMirrorOf(id: string): string | null {
+  return database().prepare('SELECT environment_id FROM managed_bot_mirrors WHERE bot_id = ?').get<{ environment_id: string }>(id)?.environment_id ?? null;
+}
+
+/**
+ * Takes over what a linked computer says about its own bot, so that a job of it can run here. False when a bot with
+ * this id belongs to somebody else. It cannot take a handle or show up in a list, and a pause made here stays.
+ */
+export function mirrorManagedBot(bot: Pick<NewManagedBot, 'id' | 'hostId' | 'hostLabel' | 'name' | 'purpose' | 'runtime' | 'projects' | 'skills'>, environmentId: string, nowMs: number): boolean {
+  const db = database();
+  return db.transaction((): boolean => {
+    if (selectBot(db, bot.id) && managedBotMirrorOf(bot.id) !== environmentId) return false;
+    db.prepare(`
+      INSERT INTO managed_bots (id, owner_id, host_id, host_label, handle, name, purpose, avatar, harness, model, effort, skills, revision, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'bot', ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET name = excluded.name, purpose = excluded.purpose, harness = excluded.harness, model = excluded.model,
+        effort = excluded.effort, skills = excluded.skills, updated_at = excluded.updated_at
+    `).run(
+      // No handle of a bot here can contain an @.
+      bot.id, `operator:${environmentId}`, bot.hostId, bot.hostLabel, `@${bot.id}`, bot.name, bot.purpose,
+      bot.runtime.harness, bot.runtime.model, bot.runtime.effort, JSON.stringify(bot.skills), nowMs, nowMs,
+    );
+    db.prepare('INSERT INTO managed_bot_mirrors (bot_id, environment_id) VALUES (?, ?) ON CONFLICT (bot_id) DO NOTHING').run(bot.id, environmentId);
+    // One thread names one project; the other threads keep theirs.
+    const insert = db.prepare('INSERT INTO managed_bot_projects (bot_id, project_key, host_local) VALUES (?, ?, 1) ON CONFLICT (bot_id, project_key) DO NOTHING');
+    for (const project of bot.projects) insert.run(bot.id, project);
+    return true;
+  })();
+}
+
+/** Every managed bot of this Overdeck, archived ones included, by name and then age. */
 export function listManagedBots(): ManagedBotProfile[] {
   const db = database();
-  return db.prepare('SELECT * FROM managed_bots ORDER BY name COLLATE NOCASE, created_at, id').all<ManagedBotRow>()
+  return db.prepare('SELECT * FROM managed_bots WHERE id NOT IN (SELECT bot_id FROM managed_bot_mirrors) ORDER BY name COLLATE NOCASE, created_at, id').all<ManagedBotRow>()
     .map((row) => fromRow(db, row));
 }
 

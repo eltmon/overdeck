@@ -25,6 +25,7 @@ import type { UncommittedFile } from '@overdeck/contracts';
 
 import { backgroundExecFile } from '../background-exec.js';
 import { gitEnvForFolder } from '../git/folder-git.js';
+import { relativeInside } from '../projects/path-containment.js';
 import { editEntryPath, hasEditText } from './conversation-change-edit-entry.js';
 import { readRepoState, type RepoState } from './conversation-change-repo-state.js';
 import type { ConversationDiffParseResult } from './conversation-diffs.js';
@@ -142,7 +143,8 @@ function repoRelativeMapper(repoRoot: string, realRoot: string, realDirs: Readon
   return (absPath) => {
     for (const root of [realRoot, repoRoot]) {
       for (const candidate of [join(realDirs.get(dirname(absPath)) ?? dirname(absPath), basename(absPath)), absPath]) {
-        if (candidate.startsWith(root + '/')) return candidate.slice(root.length + 1);
+        const inside = relativeInside(root, candidate);
+        if (inside) return inside;
       }
     }
     return null;

@@ -16,6 +16,7 @@ import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap
 import { resolveRequestCredential } from './dashboard-auth.js';
 import { ANTIGRAVITY_LINKED_SIGN_IN_CODE, linkedConversationRefusal } from '../../../lib/antigravity-link-guard.js';
 import { isolatedCallerOf, stripPendingQuestionForIsolated } from '../isolated-agent-fence.js';
+import { mayOpenManagedBotSessions, withoutManagedBotSessions } from '../managed-bot-chat-fence.js';
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
@@ -211,7 +212,8 @@ const getConversationsRoute = HttpRouter.add(
     // PAN-6231: the list rows carry each conversation's pending AskUserQuestion/approval text. An
     // isolated agent may list conversations (for its own tooling) but must not read that content
     // for conversations that are not its own, so it is stripped from every row here.
-    const stripPending = isolatedCallerOf(resolveRequestCredential(request)) !== null;
+    const credential = resolveRequestCredential(request);
+    const stripPending = isolatedCallerOf(credential) !== null;
     return yield* Effect.promise(async () => {
       try {
         const url = new URL(request.url, 'http://localhost');
@@ -222,15 +224,15 @@ const getConversationsRoute = HttpRouter.add(
         const at = Date.now();
         const enriched = await getMergedConversationList(limit, offset, url.searchParams);
         // PAN-7177: a page that sends the mark of the list it holds gets only what changed since. The plain list only,
-        // and never for an isolated agent, whose rows differ.
+        // and never for an isolated agent or for a caller who does not see the sessions of managed bots, whose rows differ.
         const mark = getHeader(request, LIST_MARK_HEADER);
-        const isPlainList = url.search === '' && !stripPending;
+        const isPlainList = url.search === '' && !stripPending && (credential === null || mayOpenManagedBotSessions(credential));
         if (isPlainList) servedPageAnswer('conversations', () => enriched, at);
         if (mark && isPlainList) {
           const answer = conversationListSince(enriched as readonly Record<string, unknown>[], mark);
           return jsonResponse(answer.delta ?? enriched, answer.mark ? { headers: { [LIST_MARK_HEADER]: answer.mark } } : undefined);
         }
-        return jsonResponse(stripPendingQuestionForIsolated(enriched, stripPending));
+        return jsonResponse(stripPendingQuestionForIsolated(withoutManagedBotSessions(enriched, credential), stripPending));
       } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error('[conversations] list conversations failed:', msg);
@@ -272,7 +274,8 @@ const getArchivedConversationsRoute = HttpRouter.add(
     const url = new URL(request.url, 'http://localhost');
     return yield* Effect.promise(async () => {
       const response = await handleArchivedConversationsList(parseArchivedConversationListOptions(url.searchParams));
-      return jsonResponse(response.body, response.status === undefined ? undefined : { status: response.status });
+      const body = Array.isArray(response.body) ? withoutManagedBotSessions(response.body, resolveRequestCredential(request)) : response.body;
+      return jsonResponse(body, response.status === undefined ? undefined : { status: response.status });
     });
   }),
 );
