@@ -47,6 +47,7 @@ import {
   recordBridgePoolRefusal,
 } from '../docker-bridge-pool.js';
 import { listLiveAgentPanes, type LiveAgentPane } from '../terminal-backends/inventory.js';
+import { invalidateLiveAgentInventoryCache } from '../terminal-backends/inventory-cache.js';
 import { type DockerNetworkRow, listDockerNetworkRows } from './orphan-networks.js';
 import { hasIssueToken, tryComposeProjectNameForWorkspace } from './stack-health.js';
 import { isStackPinned, workspacePathForIssue } from './stack-idle-config.js';
@@ -91,7 +92,8 @@ export interface EvictionDeps {
   /** Throws when docker cannot be read. */
   listNetworkRows: () => Promise<DockerNetworkRow[]>;
   readFinishedAt: (ids: readonly string[]) => Promise<Map<string, number> | null>;
-  listLiveAgentPanes: () => Promise<readonly EvictionPane[] | null>;
+  /** `fresh` reads the backend, not the 2.5 s cache: an agent can start to work in between. */
+  listLiveAgentPanes: (options?: { fresh?: boolean }) => Promise<readonly EvictionPane[] | null>;
   readMergeSlotHolders: () => ReadonlySet<string> | null;
   /** null when the journal exists but cannot be read. */
   readJournal: (workspacePath: string) => PipelineJournalEntry[] | null;
@@ -112,7 +114,10 @@ function defaultDeps(): EvictionDeps {
     listContainers: () => listComposeContainers({ all: true }),
     listNetworkRows: listDockerNetworkRows,
     readFinishedAt: readContainersFinishedAt,
-    listLiveAgentPanes,
+    listLiveAgentPanes: (options) => {
+      if (options?.fresh) invalidateLiveAgentInventoryCache();
+      return listLiveAgentPanes();
+    },
     readMergeSlotHolders,
     readJournal: (workspacePath) => tryReadPipelineJournal(workspacePath),
     workspacePathForIssue,
@@ -220,7 +225,7 @@ async function recheckVictim(candidate: EvictionCandidate, d: EvictionDeps): Pro
   const own = containers.filter((container) => container.composeProject === candidate.composeProject);
   if (own.length === 0) return 'no containers left';
   if (own.some((container) => ACTIVE_CONTAINER_STATES.has(container.state))) return 'a container is running';
-  const live = await d.listLiveAgentPanes();
+  const live = await d.listLiveAgentPanes({ fresh: true });
   if (live === null) return 'agent panes unreadable';
   if (agentKeepsStack(live, candidate.issueId)) return 'an agent is working';
   return null;

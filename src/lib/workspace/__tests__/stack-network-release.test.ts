@@ -54,6 +54,12 @@ describe('releaseStackNetworks (PAN-8174)', () => {
     expect(d.removeNetworks).not.toHaveBeenCalled();
   });
 
+  it('is incomplete when the down worked and the containers cannot be listed, because the stack is gone', async () => {
+    const d = deps({ listContainers: vi.fn(async () => null) });
+    expect(await releaseStackNetworks(PROJECT, [DEVNET], d)).toEqual({ kind: 'incomplete', removed: [], remaining: [DEVNET], error: 'the containers could not be listed' });
+    expect(d.removeNetworks).not.toHaveBeenCalled();
+  });
+
   it('is incomplete when a network stays or the networks could not be listed', async () => {
     const remains = deps({ removeNetworks: vi.fn(async () => ({ removed: [], remaining: [DEVNET], steps: [] })) });
     expect(await releaseStackNetworks(PROJECT, [DEVNET], remains)).toEqual({ kind: 'incomplete', removed: [], remaining: [DEVNET], error: `network ${DEVNET} remains` });

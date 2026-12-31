@@ -59,9 +59,12 @@ export async function releaseStackNetworks(
   const d = resolveDeps(deps);
   const down = await d.composeDown(project);
   const containers = await d.listContainers();
+  if (containers === null && down.ok) {
+    // The `down` took the containers away, so the caller has to know that the stack is gone.
+    return { kind: 'incomplete', removed: [], remaining: [...networks], error: 'the containers could not be listed' };
+  }
   if (containers === null || isActive(containers, project)) {
-    const why = containers === null ? 'the containers could not be listed' : 'a container is still in use';
-    return { kind: 'kept', error: down.ok ? why : down.error };
+    return { kind: 'kept', error: down.ok ? 'a container is still in use' : down.error };
   }
   // Also after a `down` that failed: the proxy on the network is enough to make it fail.
   const { removed, remaining, unlisted } = await d.removeNetworks(project, { alsoNamed: networks });

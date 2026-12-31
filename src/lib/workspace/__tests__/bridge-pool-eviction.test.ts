@@ -323,6 +323,8 @@ describe('evictIdleStackForBridgeNetwork (PAN-6752)', () => {
       kind: 'none', reason: 'all-skipped', detail: expect.stringContaining('an agent is working'),
     });
     expect(d.releaseNetworks).not.toHaveBeenCalled();
+    // The check in the lock asks the backend, not the short cache.
+    expect(listLiveAgentPanes.mock.calls).toEqual([[], [{ fresh: true }]]);
   });
 
   it('reports a remaining network as not freed and tries no second candidate', async () => {
