@@ -3,8 +3,8 @@
  *
  * Every call asks who the caller is and what they may do at the bot now (`authority-admission.ts`):
  *
- * - The person an item is for, and the operator, read and change it. The session of a bot does so for the items of its own
- *   chat, and for those its own job filed.
+ * - The person an item is for, and the operator, read and change it. The session of a bot does so for the items its own job
+ *   filed, and for those of a chat in which that person is alone: others in a chat could ask it what the items say.
  * - A reporting destination reads the state and the summary somebody wrote for it, and nothing else. It needs an access of
  *   its own at the bot, and loses the item with it. Only a person adds one, never the bot.
  * - Everybody else gets the answer for an item that does not exist.
@@ -46,7 +46,7 @@ import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
 import { resolveConversationPullRequestRepos } from '../../../../lib/overdeck/conversation-pull-request-commands.js';
 import { getManagedBotJob, liveManagedBotGrant, managedBotJobAccess, managedBotJobChain } from '../../../../lib/overdeck/managed-bot-authority-records.js';
-import { getManagedBotChat, managedBotChatMembership, managedBotChatOfJob } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { getManagedBotChat, listManagedBotChatMembers, managedBotChatMembership, managedBotChatOfJob, type ManagedBotChatRecord } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import {
   addManagedBotItemLink,
   changeManagedBotItem,
@@ -68,6 +68,7 @@ import {
 import { getManagedBot, managedBotMirrorOf, type ManagedBotOperation } from '../../../../lib/overdeck/managed-bot-records.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { redactSensitiveText } from '../../../../lib/secret-redaction.js';
+import { isPersonCredential } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { chatThreadRequester, type ChatThreadRecord } from '../chat-threads.js';
 import { type ManagedBotAdmission, type ManagedBotCaller, managedBotRefusals as refusals, objectWith } from './authority-admission.js';
@@ -127,10 +128,13 @@ const COMMIT = /^[0-9a-f]{40}$/;
 /** From 8 characters on, printable, without a space. */
 const EVENT = /^[\x21-\x7e]{1,200}$/;
 
+export const isManagedBotChatOfOne = (chatId: string): boolean => listManagedBotChatMembers(chatId).length === 1;
+
 export const UNKNOWN_ITEM = answer(404, 'unknown-item', 'There is no such item.');
 const UNKNOWN_BOT = answer(404, 'unknown-bot', 'There is no such bot.');
 const NOT_IN_PROJECT = answer(409, 'link-not-in-project', 'This is not in the project of the item, so it was not linked.');
 const TOO_MANY = answer(409, 'too-many-links', `An item can have ${MANAGED_BOT_ITEM_MAX_LINKS} of these.`);
+const LINK_STAYS = answer(403, 'link-stays', 'Only the operator can take away the issue or the pull request of an item, because it is done only when that is.');
 const LOOKS_LIKE_A_CREDENTIAL = answer(400, 'looks-like-a-credential', 'This looks like it holds a password, a token or a key, so it was not saved.');
 
 const isAnswer = (value: object): value is ManagedBotAnswer => 'status' in value && 'body' in value;
@@ -166,12 +170,18 @@ export function commitmentsManagedBotItems(
     return access.ok && access.job.mode === 'brokered' ? caller : null;
   }
 
+  /** The chat of the job, when nobody but its owner is in it. */
+  function privateChatOf(jobId: string): ManagedBotChatRecord | null {
+    const chat = managedBotChatOfJob(jobId);
+    return chat && isManagedBotChatOfOne(chat.id) ? chat : null;
+  }
+
   /** How much of the item the caller may read now. */
   function reach(caller: ManagedBotCaller, item: ManagedBotItemRecord, bot: ManagedBotProfile): { detail: 'full' } | { detail: 'summary'; summary: string } | null {
     if (caller.parentJobId !== null) {
       const job = getManagedBotJob(caller.parentJobId);
       if (!job || job.botId !== item.assigneeBotId || job.projectKey !== item.projectKey) return null;
-      const isOwn = item.jobId === job.jobId || (item.chatId !== null && managedBotChatOfJob(job.jobId)?.id === item.chatId);
+      const isOwn = item.jobId === job.jobId || (item.chatId !== null && privateChatOf(job.jobId)?.id === item.chatId);
       return isOwn && isSamePrincipal(job.principal, item.owner) ? { detail: 'full' } : null;
     }
     if (!admission.rightsAt(caller, item.botId).includes('view') || !mayUseManagedBotProject(caller, bot, item.projectKey, deps.now())) return null;
@@ -350,7 +360,7 @@ export function commitmentsManagedBotItems(
       const bot = query.get('bot');
       const job = caller.parentJobId === null ? null : getManagedBotJob(caller.parentJobId);
       const found = job
-        ? listManagedBotItemsOfJob(job.botId, job.jobId, managedBotChatOfJob(job.jobId)?.id ?? null, ITEMS_SHOWN)
+        ? listManagedBotItemsOfJob(job.botId, job.jobId, privateChatOf(job.jobId)?.id ?? null, ITEMS_SHOWN)
         : listManagedBotItems(caller.own === null ? caller.principal : null, ITEMS_SHOWN);
       const readable = found.filter((item) => bot === null || item.botId === bot || item.assigneeBotId === bot).flatMap((item) => accessOf(caller, item) ?? []);
       return { status: 200, body: { items: await Promise.all(readable.map(view)) } };
@@ -415,7 +425,12 @@ export function commitmentsManagedBotItems(
           const { action: _action, version: _version, operationId: _operationId, ...named } = input;
           if (Object.keys(named).length === 0 || !objectWith(named, ['title', 'urgent', 'dueAt', 'issue', 'pullRequest'])) return refusals.badRequest('an edit names at least one of: title, urgent, dueAt, issue, pullRequest');
           const patch = await fieldsFrom(named, item.projectKey);
-          return isAnswer(patch) ? patch : write(() => ({ action, patch }));
+          if (isAnswer(patch)) return patch;
+          return write((now) => {
+            const drops = (patch.issueId !== undefined && now.issueId !== null && patch.issueId !== now.issueId)
+              || (patch.pullRequest !== undefined && now.pullRequest !== null && patch.pullRequest?.url !== now.pullRequest.url);
+            return drops && !isPersonCredential(credential) ? { refusal: LINK_STAYS } : { action, patch };
+          });
         }
         case 'link': {
           const { worker, evidence } = input;
