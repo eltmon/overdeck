@@ -27,7 +27,7 @@ vi.mock('../../antigravity-auth.js', async (importOriginal) => {
   };
 });
 
-import { withAgyCliLock } from '../../antigravity-auth.js';
+import { agyCommandEnv, withAgyCliLock } from '../../antigravity-auth.js';
 import { ANTIGRAVITY_NO_LIMITS, antigravityCollector, parseAntigravityUsage } from '../antigravity.js';
 import { fakeContext } from './helpers/collector-context.js';
 
@@ -128,8 +128,8 @@ describe('antigravityCollector (PAN-6434 D9)', () => {
     const [account] = await antigravityCollector.collect(ctx);
     expect(account).toMatchObject({ key: 'antigravity:native', label: 'Antigravity sign-in', status: 'ok', source: 'cli' });
     expect(account?.windows.map((window) => window.id)).toEqual(['weekly', 'session', 'pool:claude-gpt-weekly', 'pool:claude-gpt-5h']);
-    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['login', '--status']);
-    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['usage', '--json']);
+    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['login', '--status'], await agyCommandEnv());
+    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['usage', '--json'], await agyCommandEnv());
   });
 
   it('shows the no-plan-limits row on the API key and never runs agy usage', async () => {
@@ -139,14 +139,14 @@ describe('antigravityCollector (PAN-6434 D9)', () => {
     expect(await antigravityCollector.collect(ctx)).toEqual([
       expect.objectContaining({ key: 'antigravity:native', label: 'Antigravity', status: 'unavailable', error: ANTIGRAVITY_NO_LIMITS }),
     ]);
-    expect(ctx.execFile).not.toHaveBeenCalledWith(AGY, ['usage', '--json']);
+    expect(ctx.execFile).not.toHaveBeenCalledWith(AGY, ['usage', '--json'], expect.anything());
   });
 
   it('shows the no-plan-limits row when agy is signed out and a key is set', async () => {
     state.apiKeys = { google: 'test-gemini-key' };
     const ctx = fakeContext({ resolveBinary: vi.fn(async () => AGY), execFile: agyExec(1) });
     expect(await antigravityCollector.collect(ctx)).toEqual([expect.objectContaining({ status: 'unavailable', error: ANTIGRAVITY_NO_LIMITS })]);
-    expect(ctx.execFile).not.toHaveBeenCalledWith(AGY, ['usage', '--json']);
+    expect(ctx.execFile).not.toHaveBeenCalledWith(AGY, ['usage', '--json'], expect.anything());
   });
 
   it('shows the no-plan-limits row when no credential is ready', async () => {
@@ -187,6 +187,6 @@ describe('antigravityCollector (PAN-6434 D9)', () => {
     release();
     await held;
     await collecting;
-    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['login', '--status']);
+    expect(ctx.execFile).toHaveBeenCalledWith(AGY, ['login', '--status'], await agyCommandEnv());
   });
 });

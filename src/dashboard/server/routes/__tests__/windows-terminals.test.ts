@@ -102,6 +102,15 @@ describe('terminals on Windows (PAN-8132)', () => {
     expect(consumeReauthTerminalToken(opened.sessionName, 'guess')).toBe(false);
   });
 
+  it('the sign-in of agy runs in Git Bash with a bash path (PAN-8321)', async () => {
+    const program = 'C:\\Users\\Jörg Test\\.local\\bin\\agy.exe';
+    const opened = await openSetupTerminal('agy', { resolve: async () => program, platform: 'win32', headless: () => false });
+    expect(opened).toHaveProperty('sessionName');
+    expect(herdr.typed).toHaveLength(1);
+    expect(herdr.typed[0]).toContain("/c/Users/Jörg Test/.local/bin/agy.exe'\\'' login;");
+    expect(herdr.typed[0]).not.toContain('HOME=');
+  });
+
   it('opens a shell in a Windows folder, and closing it twice succeeds', async () => {
     const opened = await send('POST', '/api/terminals', { cwd: FOLDER, command: 'git status' });
     expect(opened).toMatchObject({ status: 200, body: { cwd: FOLDER, commandSent: true } });
