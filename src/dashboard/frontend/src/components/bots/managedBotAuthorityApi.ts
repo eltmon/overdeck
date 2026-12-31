@@ -25,9 +25,10 @@ async function loadAuthority(): Promise<ManagedBotAuthorityOverview | null> {
   return body;
 }
 
-export function useManagedBotAuthority() {
+/** `load: false` reads what the section on the same page has loaded, and asks for nothing itself. */
+export function useManagedBotAuthority({ load = true }: { load?: boolean } = {}) {
   // `networkMode`: as the list of bots, a browser without a network must say that it cannot reach Overdeck.
-  return useQuery({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY, queryFn: loadAuthority, refetchInterval: 5000, retry: false, networkMode: 'always' });
+  return useQuery({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY, queryFn: loadAuthority, enabled: load, refetchInterval: 5000, retry: false, networkMode: 'always' });
 }
 
 async function send<T>(path: string, body: Record<string, unknown>, key: string): Promise<AuthorityAnswer<T>> {

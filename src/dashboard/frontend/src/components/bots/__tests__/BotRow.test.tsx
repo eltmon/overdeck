@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -48,6 +48,7 @@ import type { BotTaskRow } from '../botTasksApi';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
 import { _resetBotsFlowStoreForTests, DENIED_ANNOUNCEMENT, MACHINE_AFTER, useBotsFlowStore, type Flow } from '../botsFlowStore';
+import { MANAGED_BOT_AUTHORITY_QUERY_KEY } from '../managedBotAuthorityApi';
 
 const FACTS: MachineFacts = { signedIn: true, canSignIn: true, manageUrl: null, relayAddon: 'yes', publicMcp: null, relay: null };
 const EMPTY: BotRowGroup = { connections: [], pending: [] };
@@ -291,6 +292,15 @@ describe('BotRow', () => {
     await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(api.revokeMcpSignIn).toHaveBeenCalledWith('fam-1'));
+  });
+
+  it('Manage names the managed bots that a sign-in may ask, from what the page has loaded (PAN-8187)', async () => {
+    const { queryClient } = renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+    expect(screen.queryByText(/^May ask/)).toBeNull();
+    const grant = { id: 'mbg_1', botId: 'mb_ops', principal: { kind: 'bot', id: signIn.clientId, label: 'ChatGPT' }, rights: ['request'], projects: null, createdAt: signIn.createdAt, expiresAt: null, revokedAt: null };
+    act(() => queryClient.setQueryData(MANAGED_BOT_AUTHORITY_QUERY_KEY, { bots: [{ id: 'mb_ops', name: 'Ops', status: 'active', projects: [] }], waiting: [], grants: [grant], receipts: [], mayAdminister: true }));
+    expect(await screen.findByText('May ask Ops')).toBeInTheDocument();
   });
 
   it('failed: shows a cross on the failed step, the error, what stays on, and Try again', async () => {

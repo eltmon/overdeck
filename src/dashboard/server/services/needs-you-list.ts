@@ -3,7 +3,8 @@
  *
  * `buildNeedsYouList` in the contracts owns the rules; this module gives it what it needs. Eleven of the
  * sources are the watched feeds of `needs-you-state.ts`. The others are read here: agents and issue
- * states, the Flywheel's requests, the Activity rows that need a person, and five status answers.
+ * states, the Flywheel's requests, the Activity rows that need a person, managed bots with a step to
+ * approve (PAN-8187, the bot's name only), and five status answers.
  * They are a set of their own, because a feed that does not answer sends every page back to polling,
  * and one of these must never do that.
  *

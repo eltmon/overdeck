@@ -359,7 +359,7 @@ function ApprovalPanel({ platform, pending, forbidden }: { platform: BotPlatform
 
 /** Which managed bots this connected bot may ask for work. Being connected alone allows none. */
 function MayAskBots({ clientId }: { clientId: string }) {
-  const { data } = useManagedBotAuthority();
+  const { data } = useManagedBotAuthority({ load: false });
   const names = data?.grants.filter(({ principal }) => principal.kind === 'bot' && principal.id === clientId)
     .map(({ botId }) => data.bots.find((bot) => bot.id === botId)?.name ?? botId);
   return names?.length ? <span className="block text-xs text-muted-foreground">May ask {names.join(', ')}</span> : null;
