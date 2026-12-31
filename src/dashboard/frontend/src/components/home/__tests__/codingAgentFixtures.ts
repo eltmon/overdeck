@@ -19,7 +19,7 @@ const AGENT_META: Record<AgentId, { harness: string; label: string; shortLabel: 
   codex: { harness: 'codex', label: 'Codex', shortLabel: 'Codex' },
   pi: { harness: 'pi', label: 'Pi', shortLabel: 'Pi' },
   opencode: { harness: 'opencode', label: 'OpenCode', shortLabel: 'OpenCode' },
-  agy: { harness: 'antigravity', label: 'Antigravity', shortLabel: 'Antigravity' },
+  agy: { harness: 'antigravity', label: 'Google Antigravity', shortLabel: 'Google Antigravity' },
 };
 
 const SIGN_IN_COMMANDS: Record<AgentId, string[]> = {

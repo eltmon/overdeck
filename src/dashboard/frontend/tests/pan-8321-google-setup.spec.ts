@@ -16,7 +16,7 @@ test.setTimeout(120_000);
 
 const AGENTS = [
   ['claude', 'claude-code', 'Claude'], ['codex', 'codex', 'Codex'], ['pi', 'pi', 'Pi'],
-  ['opencode', 'opencode', 'OpenCode'], ['agy', 'antigravity', 'Antigravity'],
+  ['opencode', 'opencode', 'OpenCode'], ['agy', 'antigravity', 'Google Antigravity'],
 ] as const;
 const TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'] as const;
 const STARTED = '2026-12-31T10:00:00.000Z';
@@ -83,14 +83,15 @@ async function openHome(page: Page, baseUrl: string, server: { google: Google; t
 }
 
 /** The stubs that Settings needs: a system that has no agy until the install has ended. */
-async function openGoogleSettings(page: Page, baseUrl: string, server: { installed: boolean; targets: SetupInstallTargets }) {
+async function openGoogleSettings(page: Page, baseUrl: string, server: { installed: boolean; signedIn: boolean; targets: SetupInstallTargets }) {
   await page.route(/\/api\/prereqs\//, (route) => route.request().method() === 'GET'
     ? route.fulfill({ json: { starting: false, targets: server.targets } })
     : route.abort());
   await page.route('**/api/settings/antigravity-auth', (route) => route.fulfill({
     json: {
-      installed: server.installed, signedIn: false, setting: 'auto', method: null, ready: false,
-      error: server.installed ? 'Antigravity needs a Google sign-in.' : 'agy is not installed', keyringUnavailable: null, autoFallback: null,
+      installed: server.installed, signedIn: server.signedIn, setting: 'auto', method: server.signedIn ? 'google-sign-in' : null, ready: server.signedIn,
+      error: server.signedIn ? null : server.installed ? 'Antigravity needs a Google sign-in.' : 'agy is not installed',
+      keyringUnavailable: null, autoFallback: null,
     },
   }));
   await page.goto(`${baseUrl}/settings#providers`);
@@ -100,11 +101,20 @@ async function openGoogleSettings(page: Page, baseUrl: string, server: { install
 
 const MESSAGE = 'Make a page with the opening hours of my bakery';
 const WAITS: Array<{ state: string; button: string | null; wait: ConversationStartWait }> = [
-  { state: 'conversation-installing', button: null, wait: { state: 'working', line: 'Installing Antigravity, about 2 minutes', action: null } },
-  { state: 'conversation-set-up', button: 'Set up', wait: { state: 'needs-you', line: 'Antigravity is not installed yet', action: { kind: 'tool', id: 'agy' } } },
+  { state: 'conversation-installing', button: null, wait: { state: 'working', line: "Installing Google Antigravity, about 2 minutes. It is Google's program.", action: null } },
   {
-    state: 'conversation-sign-in', button: 'Sign in to Antigravity',
-    wait: { state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'agy', label: 'Sign in to Antigravity' } },
+    state: 'conversation-set-up', button: 'Set up',
+    wait: {
+      state: 'needs-you', line: "Google Antigravity is not installed yet. It is Google's program, and Overdeck installs it for you.",
+      action: { kind: 'tool', id: 'agy' },
+    },
+  },
+  {
+    state: 'conversation-sign-in', button: 'Sign in with Google',
+    wait: {
+      state: 'needs-you', line: "Google Antigravity is Google's program. Your message goes out as soon as you are signed in with your Google account.",
+      action: { kind: 'sign-in', terminal: 'agy', label: 'Sign in with Google' },
+    },
   },
 ];
 
@@ -198,7 +208,7 @@ for (const width of [1440, 390]) {
     });
 
     test('Settings offers the program where the sign-in is', async ({ page }, info) => {
-      const server = { installed: false, targets: targets() };
+      const server = { installed: false, signedIn: false, targets: targets() };
       const google = await openGoogleSettings(page, dashboard.baseUrl, server);
       const panel = google.getByTestId('antigravity-auth-panel');
       const row = panel.locator('[data-setup-row="install-agy"]');
@@ -210,9 +220,19 @@ for (const width of [1440, 390]) {
       server.targets.agy.job = { state: 'succeeded', trigger: 'button', startedAt: STARTED, finishedAt: STARTED };
       await page.reload();
       await page.getByRole('button', { name: 'Expand Google details' }).click({ timeout: 20_000 });
-      await expect(panel).toContainText('Antigravity: not signed in');
-      await expect(row).toHaveCount(0);
+      const signIn = panel.locator('[data-setup-row="sign-in"]');
+      await expect(signIn).toContainText('Continue with Google');
+      await expect(signIn).toContainText('18 or older, not in every country');
+      await expect(signIn.getByRole('button', { name: 'Sign in' })).toBeVisible();
+      await expect(panel).not.toContainText(/not signed in|no credential|needs a Google sign-in/);
       await google.screenshot({ path: info.outputPath(`${width}-settings-sign-in.png`), animations: 'disabled' });
+
+      server.signedIn = true;
+      await page.reload();
+      await page.getByRole('button', { name: 'Expand Google details' }).click({ timeout: 20_000 });
+      await expect(signIn).toContainText('Signed in with Google');
+      await expect(signIn.getByRole('button')).toHaveCount(0);
+      await google.screenshot({ path: info.outputPath(`${width}-settings-signed-in.png`), animations: 'disabled' });
     });
 
     for (const { state, button, wait } of WAITS) {

@@ -82,7 +82,8 @@ function RowIcon({ row, running }: { row: SetUpRowData; running: boolean }) {
 
 const BUTTON = 'px-2.5 py-1 text-xs font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 shrink-0';
 
-export function SetUpRow({ row, strings }: { row: SetUpRowData; strings: SetUpRowStrings }) {
+/** `onSignIn`: a caller with a sign-in route of its own opens the window itself. */
+export function SetUpRow({ row, strings, onSignIn }: { row: SetUpRowData; strings: SetUpRowStrings; onSignIn?: () => void }) {
   const installs = useSetupInstalls();
   const terminals = useSetupTerminals();
 
@@ -97,7 +98,7 @@ export function SetUpRow({ row, strings }: { row: SetUpRowData; strings: SetUpRo
       kind: 'button',
       label: strings[action.button],
       ...(error ? { message: strings.openFailed + error } : {}),
-      onClick: () => terminals.open(action.terminal, row.label),
+      onClick: onSignIn ?? (() => terminals.open(action.terminal, row.label)),
     };
   };
   const view: RowView = row.done || !row.action ? { kind: 'quiet' } : viewOf(row.action);

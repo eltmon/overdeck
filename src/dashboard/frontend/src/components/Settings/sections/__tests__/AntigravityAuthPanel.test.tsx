@@ -75,18 +75,20 @@ const calls = (path: string, method: string) =>
 describe('AntigravityAuthPanel (PAN-6434)', () => {
   it('shows a Google sign-in and offers Sign out', async () => {
     renderPanel();
-    expect(await screen.findByText('Antigravity: signed in with Google')).toBeInTheDocument();
+    expect(await screen.findByText('Signed in with Google')).toBeInTheDocument();
     expect(screen.getByText('Uses: Google sign-in')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
   });
 
-  it('opens the sign-in terminal from Sign in with Google', async () => {
+  it('opens the sign-in terminal from the row, which alone says that nobody is signed in (PAN-8321)', async () => {
     status = SIGNED_OUT;
     renderPanel();
-    expect(await screen.findByText('Antigravity: not signed in')).toBeInTheDocument();
-    expect(screen.getByText(SIGNED_OUT.error!)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google (Antigravity)' }));
+    expect(await screen.findByText('Continue with Google')).toBeInTheDocument();
+    expect(screen.getByText('May also work without paying. 18 or older, not in every country')).toBeInTheDocument();
+    expect(screen.queryByText(/not signed in|^Uses:|no credential/)).toBeNull();
+    expect(screen.queryByText(SIGNED_OUT.error!)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(popoutTerminal).toHaveBeenCalledWith('reauth-agy', 'Antigravity sign-in'));
     expect(calls('/sign-in', 'POST')).toHaveLength(1);
   });
@@ -95,14 +97,13 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     status = SIGNED_OUT;
     renderPanel();
-    await screen.findByText('Antigravity: not signed in');
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in with Google (Antigravity)' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
     await waitFor(() => expect(popoutTerminal).toHaveBeenCalled());
     const before = calls('', 'GET').length;
     status = SIGNED_IN;
     await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS + 100); });
     await waitFor(() => expect(calls('', 'GET').length).toBeGreaterThan(before));
-    expect(await screen.findByText('Antigravity: signed in with Google')).toBeInTheDocument();
+    expect(await screen.findByText('Signed in with Google')).toBeInTheDocument();
     const settled = calls('', 'GET').length;
     await act(async () => { await vi.advanceTimersByTimeAsync(SIGN_IN_POLL_MS * 3); });
     expect(calls('', 'GET').length).toBe(settled);
@@ -110,7 +111,7 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
 
   it('saves the credential choice through PUT /mode', async () => {
     renderPanel();
-    await screen.findByText('Antigravity: signed in with Google');
+    await screen.findByText('Signed in with Google');
     fireEvent.change(screen.getByRole('combobox', { name: 'Antigravity credential' }), { target: { value: 'api-key' } });
     await waitFor(() => expect(calls('/mode', 'PUT')).toHaveLength(1));
     expect(JSON.parse(String((calls('/mode', 'PUT')[0]![1] as RequestInit).body))).toEqual({ mode: 'api-key' });
@@ -119,21 +120,21 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
 
   it('signs out only after the confirmation and shows the signed-out state', async () => {
     renderPanel();
-    await screen.findByText('Antigravity: signed in with Google');
+    await screen.findByText('Signed in with Google');
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/also signs out your own agy CLI/)).toBeInTheDocument();
     expect(calls('/sign-out', 'POST')).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(calls('/sign-out', 'POST')).toHaveLength(1));
-    expect(await screen.findByText('Antigravity: not signed in')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('asks to turn on the Google provider while it is off', async () => {
     renderPanel(false);
     expect(screen.getByText('Turn on the Google provider to use Antigravity models. No API key is needed with Google sign-in.')).toBeInTheDocument();
-    await screen.findByText('Antigravity: signed in with Google');
+    await screen.findByText('Signed in with Google');
   });
 
   it('installs from Settings, then offers the sign-in (PAN-8321)', async () => {
@@ -146,7 +147,7 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
     renderPanel();
     expect(await screen.findByText('Continue with Google')).toBeInTheDocument();
     expect(screen.queryByText(/agy is not installed/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     expect(await screen.findByText('Installing…')).toBeInTheDocument();
     expect(fetchMock.mock.calls.filter(([url, init]) => url === '/api/prereqs/installs/agy' && init?.method === 'POST')).toHaveLength(1);
@@ -154,20 +155,25 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
     status = SIGNED_OUT;
     agyJob = { state: 'succeeded', ...started, finishedAt: started.startedAt };
     await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
-    expect(await screen.findByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeInTheDocument();
-    expect(screen.queryByText('Continue with Google')).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByText('Continue with Google')).toBeInTheDocument();
   });
 
-  it('shows the keyring-timeout status and warning instead of "not signed in" (ac1)', async () => {
+  it('still names a missing credential that is not the sign-in (PAN-8321)', async () => {
+    status = { ...SIGNED_OUT, setting: 'api-key', error: 'Antigravity is set to the Gemini API key, but no key is saved.' };
+    renderPanel();
+    expect(await screen.findByText(status.error!)).toBeInTheDocument();
+  });
+
+  it('shows the keyring timeout once, without the message of the resolver (ac1)', async () => {
     status = {
-      installed: true, signedIn: false, setting: 'auto', method: null, ready: false, error: null,
+      installed: true, signedIn: false, setting: 'auto', method: null, ready: false, error: 'agy could not reach the system keyring',
       keyringUnavailable: { recordedAt: '2026-01-01T09:02:00.000Z', retryAt: '2026-01-01T10:02:00.000Z' },
       autoFallback: null,
     };
     renderPanel();
-    expect(await screen.findByText('Antigravity: agy could not reach the system keyring')).toBeInTheDocument();
-    expect(screen.queryByText('Antigravity: not signed in')).toBeNull();
-    expect(screen.getByText(/agy recorded a keyring timeout at/)).toBeInTheDocument();
+    expect(await screen.findByText(/agy recorded a keyring timeout at/)).toBeInTheDocument();
+    expect(screen.queryByText('agy could not reach the system keyring')).toBeNull();
     expect(screen.getByText(/Unlock the keyring; agy tries it again after that time\./)).toBeInTheDocument();
   });
 

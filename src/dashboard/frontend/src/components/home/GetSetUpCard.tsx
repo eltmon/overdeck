@@ -38,6 +38,11 @@ export const GOOGLE_INSTALL_ROW: SetUpRowData = {
   id: 'install-agy', done: false, tone: 'info', label: S.googleAccount, note: S.googleAccountNote, action: toolAction('agy'),
 };
 
+/** The same row once the program is there, for Settings. */
+export const GOOGLE_SIGN_IN_ROW: SetUpRowData = {
+  id: 'sign-in', done: false, label: S.googleAccount, note: S.googleAccountNote, action: { kind: 'terminal', terminal: 'agy', button: 'signIn' },
+};
+
 const isSetupTerminal = (id: string): id is SetupTerminal => ['claude', 'codex', 'grok', 'agy', 'pi'].includes(id);
 
 /** PAN-6202: the sign-in row (for the sign-in harness) and the coding-agent rows. */

@@ -260,7 +260,7 @@ try {
     name = created.name;
     if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
     // The dashboard may still get Git, tmux and Herdr.
-    return waitsFor('"Sign in to Antigravity"', 6 * 60_000, ({ action }) => action?.kind === 'sign-in' && action.terminal === 'agy' && action.label === 'Sign in to Antigravity');
+    return waitsFor('"Sign in with Google"', 6 * 60_000, ({ action }) => action?.kind === 'sign-in' && action.terminal === 'agy' && action.label === 'Sign in with Google');
   });
 
   await step("the sign-in button opens a terminal with Google's address", async () => {

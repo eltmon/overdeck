@@ -1200,9 +1200,9 @@ missing a credential, or `<version>, auth <method>`.
 
 1. **Google sign-in.** `agy`'s own Google login, which runs on your Google AI
    plan quota instead of per-token billing. Sign in from **Settings → Providers → Google**
-   (the Antigravity panel's **Sign in with Google (Antigravity)** opens a
-   terminal running `agy login`; `--no-browser` on a headless host). On Home the
-   button **Sign in** opens the same terminal. You can also run `agy login`
+   (**Sign in** beside **Continue with Google** opens a
+   terminal running `agy login`; `--no-browser` on a headless host). The same row on Home and
+   **Sign in with Google** in a conversation that waits for its start open the same terminal. You can also run `agy login`
    yourself, except on Linux without a keyring: see Google sign-in details.
    Overdeck checks the sign-in with `agy login --status`, which asks Google, so
    without a network it counts as signed out.
@@ -1245,10 +1245,10 @@ Turn on the Google provider in **Settings → Providers** to use Antigravity
 models; no API key is needed with Google sign-in. While the provider is off,
 Overdeck substitutes another model for Gemini IDs.
 
-**Settings → Providers → Google.** The expanded Google row shows the Antigravity panel: whether
-`agy` is signed in with Google, which credential launches use, the
-**Antigravity credential** select, **Sign in with Google (Antigravity)** and
-**Sign out**. While `agy` is missing, the panel offers to set it up instead.
+**Settings → Providers → Google.** The expanded Google row shows the Google Antigravity panel: the row
+**Continue with Google**, which sets `agy` up, then signs in, then says **Signed in with Google**;
+which credential launches use, when there is one; the **Antigravity credential** select; and
+**Sign out**.
 Sign out runs `agy logout`, which is machine-wide: it also signs
 out your own `agy` CLI (not on Linux without a keyring, where the sign-in of
 Overdeck is a file of its own), and Antigravity conversations that use Google sign-in
@@ -1274,7 +1274,7 @@ marker under its own `~/.gemini` (on Linux in `~/.overdeck/antigravity`) and bac
 Google sign-in, a launch or a Settings → Providers → Google check while the marker is
 active fails with: "agy could not reach the system keyring at `<HH:MM>`, so it
 reads no Google sign-in until `<HH:MM>`. Unlock the keyring; agy tries it again
-after that time." The Antigravity panel shows this in place of "not signed in"
+after that time." The Google Antigravity panel shows both times
 while the marker is active. In automatic mode Overdeck falls back to Agent
 Platform when it is configured, else the launch fails with the same message.
 After a fallback the panel's "Uses:" line says

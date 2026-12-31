@@ -222,7 +222,7 @@ describe('GetSetUpCard', () => {
       expect(await findRow('Signed in with Google')).not.toHaveTextContent('18 or older');
       cleanup();
       renderCard(signedIn('Gemini API key'));
-      expect(await screen.findByText('Antigravity is signed in')).toBeInTheDocument();
+      expect(await screen.findByText('Google Antigravity is signed in')).toBeInTheDocument();
       expect(screen.queryByText('Signed in with Google')).not.toBeInTheDocument();
     });
 
