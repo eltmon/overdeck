@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8336",
   "created": "2026-12-31T15:55:43.063Z",
-  "updated": "2026-12-31T15:55:43.063Z",
+  "updated": "2026-12-31T16:06:12.256Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "raise-yaml-ws": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8336",
-      "claimedAt": "2026-12-31T15:55:43.063Z"
+      "claimedAt": "2026-12-31T15:55:43.063Z",
+      "doneAt": "2026-12-31T16:06:12.256Z"
+    },
+    "raise-yaml-ws.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:06:12.256Z"
+    },
+    "raise-yaml-ws.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:06:12.256Z"
+    },
+    "raise-yaml-ws.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:06:12.256Z"
+    },
+    "raise-yaml-ws.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:06:12.256Z"
     }
   }
 }
