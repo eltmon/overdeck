@@ -323,7 +323,7 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
     expect(listed).not.toContain('PAN-11');
   });
 
-  it('starts a book item once its open prerequisite is merged (PAN-7353)', async () => {
+  it('starts a book item once its open prerequisite has landed (PAN-7353, PAN-8314)', async () => {
     writeSequence(projectRoot, ['PAN-2'], {});
     writeBook(projectRoot, [{ issue: 'PAN-2', order: 1, prereqs: ['PAN-9'] }]);
     planned(projectRoot, 'PAN-2');
@@ -336,9 +336,12 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
 
     expect(await started()).not.toContain('PAN-2');
 
-    mocks.peekMergeLanding.mockReturnValue({ state: 'merged' });
+    // PAN-8314: the merge needs a green main too.
+    setBlockerLandingSource(async () => new Map([['PAN-9', { state: 'main-checking' }]]));
+    expect(await started()).not.toContain('PAN-2');
+    setBlockerLandingSource(async () => new Map([['PAN-9', { state: 'landed' }]]));
     expect(await started()).toContain('PAN-2');
-    expect(mocks.peekMergeLanding).toHaveBeenCalledWith('PAN-9');
+    expect(mocks.peekMergeLanding).not.toHaveBeenCalled();
   });
 
   it('answers 404 for an unknown project', async () => {

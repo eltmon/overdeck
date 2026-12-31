@@ -28,6 +28,7 @@ import {
 } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import { orderBooksOverview, wantsAllProjects } from '../services/order-books-overview.js';
+import { fallbackPhase, withPrerequisiteLandings, type PrerequisiteLandings } from '../services/order-prerequisite-waits.js';
 import { createFullyPolled, liveOrderIssueStates, type OrderIssueStates } from '../services/order-issue-states.js';
 import {
   addItems,
@@ -381,13 +382,9 @@ function lookUpAddedIssues(
   return lookUpOrderIssues(issueIds, { canLookUp: canLookUpWith(sources), lane: 'foreground' });
 }
 
-/** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
-function fallbackPhase(book: OrderBook): OrderBookPhaseView {
-  return {
-    phase: book.status === 'complete' ? 'archived' : book.status === 'draft' ? 'draft' : 'queued',
-    queuePosition: null,
-    finished: false,
-  };
+/** PAN-8314: the seams of the landings. A test that injects `issueLookup` asks no dashboard for the landing of a prerequisite. */
+function spanningFor(deps: OrdersRouteDeps): SpanningLandingDeps {
+  return { ...(deps.issueLookup ? { blockerLandings: async () => new Map() } : {}), ...deps.spanning };
 }
 
 function enrichBook(
@@ -443,7 +440,7 @@ function enrichBook(
 /** PAN-6944: the merge proof a one-book read needs: this book and every book its phase depends on. */
 async function singleBookLandings(book: OrderBook, deps: OrdersRouteDeps, projectKey?: string): Promise<SpanningLandings> {
   const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
-  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, { waitMs: READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, ...deps.spanning });
+  return readBookSpanningLandings([book, ...listBooks(stateRoot)], deps.issueLookup ?? liveOrderIssueLookup, { waitMs: READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, ...spanningFor(deps) });
 }
 
 /**
@@ -457,9 +454,9 @@ async function enrichedBook(
   snapshot?: OrdersReadSnapshot,
   projectKey?: string,
   sources?: OrderIssueSources,
-): Promise<ReturnType<typeof enrichBook> & { projectName?: string | null }> {
+): Promise<ReturnType<typeof enrichBook> & PrerequisiteLandings & { projectName?: string | null }> {
   const landings = snapshot?.landings ?? await singleBookLandings(book, deps, projectKey);
-  const enriched = enrichBook(book, deps, snapshot, projectKey, undefined, sources, landings);
+  const enriched = await withPrerequisiteLandings(enrichBook(book, deps, snapshot, projectKey, undefined, sources, landings), spanningFor(deps).blockerLandings);
   return enriched.project === undefined ? enriched : { ...enriched, projectName: await projectNameForKey(enriched.project) };
 }
 
@@ -508,17 +505,18 @@ export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: 
     await backfillFor(deps, sources)(listBooks(stateRoot));
     const waitMs = Math.max(READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, READ_LIMIT_MS - (performance.now() - startedAt));
     const built = buildOrdersReadSnapshot(deps, projectKey, sources);
-    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, { waitMs, ...deps.spanning }) };
+    const snapshot = { ...built, landings: await readBookSpanningLandings(built.books, built.issueLookup, { waitMs, ...spanningFor(deps) }) };
     const phases = bookPhases(snapshot.books, snapshot.issueLookup, snapshot.landings);
-    if (snapshot.project === undefined) {
-      return { books: snapshot.books.map((book) => scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope)) };
-    }
+    const { blockerLandings } = spanningFor(deps);
+    const books = await Promise.all(snapshot.books.map(async (book) =>
+      scopeOrderBookRead(await withPrerequisiteLandings(enrichBook(book, deps, snapshot, undefined, phases), blockerLandings), scope)));
+    if (snapshot.project === undefined) return { books };
     // PAN-6230 FR-3: one registry read names the project for the snapshot and every book.
     const projectName = (await projectNameMap()).get(snapshot.project) ?? null;
     return {
       project: snapshot.project,
       projectName,
-      books: snapshot.books.map((book) => ({ ...scopeOrderBookRead(enrichBook(book, deps, snapshot, undefined, phases), scope), projectName })),
+      books: books.map((book) => ({ ...book, projectName })),
     };
   });
 }
