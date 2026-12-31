@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8211",
   "created": "2026-12-31T10:47:40.348Z",
-  "updated": "2026-12-31T11:04:27.126Z",
+  "updated": "2026-12-31T11:04:27.683Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "query.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T11:04:27.126Z"
+    },
+    "view": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8211",
+      "claimedAt": "2026-12-31T11:04:27.683Z"
     }
   }
 }
