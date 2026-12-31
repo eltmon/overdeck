@@ -3,7 +3,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import {
@@ -15,8 +15,10 @@ import {
 import { scanCodexAuthFailures } from '../../../lib/codex/auth-failure-scan.js';
 import { FsError } from '../../../lib/errors.js';
 import { bridgeCodexAuthToCliproxy, getCliproxyAuthDir } from '../../../lib/cliproxy.js';
-import { createSession, sessionExists, listSessionNames } from '../../../lib/tmux.js';
+import { dashboardTerminalExists, listDashboardTerminals, openDashboardTerminal } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { getDashboardApiUrl } from '../../../lib/config.js';
+import { resolveExecutable } from '../../../lib/harness-binary.js';
+import { claudeProgramEnv } from '../../../lib/windows/git-bash.js';
 import { validateOrigin } from './origin-validation.js';
 
 // ─── Re-auth session registry ──────────────────────────────────────────────────
@@ -46,11 +48,11 @@ function rejectInvalidOrigin(request: HttpServerRequest.HttpServerRequest): Retu
   return null;
 }
 
-// macOS always has a GUI browser reachable via `open` — DISPLAY/WAYLAND_DISPLAY
-// are X11/Wayland variables that never exist on darwin, so checking them alone
+// macOS and Windows always have a GUI browser — DISPLAY/WAYLAND_DISPLAY are
+// X11/Wayland variables that never exist there, so checking them alone
 // misclassified every Mac as headless and forced the manual device-code flow.
 function isHeadlessHost(): boolean {
-  return process.platform !== 'darwin' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
+  return process.platform !== 'darwin' && process.platform !== 'win32' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
 }
 
 function generateReauthSession(
@@ -172,11 +174,18 @@ const getCodexAuthRoute = HttpRouter.add(
 
 async function getExistingLiveReauthSession(): Promise<{ sessionName: string; session: ReauthSession } | null> {
   cleanupExpiredReauthSessions();
-  const sessions = await Effect.runPromise(listSessionNames());
+  const sessions = await listDashboardTerminals('reauth-');
   for (const [sessionName, session] of reauthSessions.entries()) {
     if (session.purpose === 'codex-reauth' && sessions.includes(sessionName)) return { sessionName, session };
   }
   return null;
+}
+
+/** On Windows npm installs into a folder that no PATH holds, so the folder of the found `claude.exe` goes first. */
+async function signInPath(): Promise<string> {
+  const path = process.env.PATH || '';
+  const claude = process.platform === 'win32' ? await resolveExecutable('claude') : null;
+  return claude ? `${win32.dirname(claude)};${path}` : path;
 }
 
 /**
@@ -190,7 +199,8 @@ export async function startAuthTerminal(command: string): Promise<{ sessionName:
   cleanupExpiredReauthSessions();
   const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in');
   try {
-    await Effect.runPromise(createSession(sessionName, homedir(), command, { env: { PATH: process.env.PATH || '' } }));
+    const env = { PATH: await signInPath(), ...(await claudeProgramEnv()) };
+    await openDashboardTerminal({ name: sessionName, cwd: homedir(), command, env });
   } catch (err) {
     reauthSessions.delete(sessionName);
     throw err;
@@ -227,9 +237,8 @@ const postCodexReauthRoute = HttpRouter.add(
       const headless = isHeadlessHost();
       const command = headless ? 'codex login --device-auth' : 'codex login';
 
-      yield* createSession(sessionName, homedir(), command, {
-        env: { PATH: process.env.PATH || '' },
-      });
+      const env = { PATH: process.env.PATH || '' };
+      yield* Effect.promise(() => openDashboardTerminal({ name: sessionName, cwd: homedir(), command, env }));
 
       return jsonResponse(
         { sessionName, statusToken, headless },
@@ -259,8 +268,8 @@ const postCodexReauthStatusRoute = HttpRouter.add(
         return jsonResponse({ completed: true, success: false, error: 'Re-auth session expired or invalid' });
       }
 
-      // Not an agent check (PAN-5652): the re-auth login runs in its own tmux session.
-      const exists = yield* sessionExists(sessionName);
+      // Not an agent check (PAN-5652): the re-auth login runs in its own terminal.
+      const exists = yield* Effect.promise(() => dashboardTerminalExists(sessionName));
       if (exists) {
         return jsonResponse({ completed: false });
       }

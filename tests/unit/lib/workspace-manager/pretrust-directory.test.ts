@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, win32 } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +18,7 @@ vi.mock('fs', async (importOriginal) => {
   };
 });
 
-import { claudeTrustTargets, preTrustDirectory } from '../../../../src/lib/workspace-manager/worktree-ops.js';
+import { checkoutToTrust, claudeTrustTargets, preTrustDirectory } from '../../../../src/lib/workspace-manager/worktree-ops.js';
 
 /**
  * PAN-3905: preTrustDirectory read-modify-writes ~/.claude.json, which Claude
@@ -177,6 +177,39 @@ describe('preTrustDirectory (PAN-3905)', () => {
       rmdirSync(lockDir);
     }
     expect(statSync(claudeJsonPath).mtimeMs).toBe(mtimeMs);
+  });
+
+  it('writes a Windows folder with forward slashes, as Claude Code looks it up', async () => {
+    const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+    try {
+      await preTrustDirectory('C:\\Users\\me\\my work');
+    } finally {
+      platform.mockRestore();
+    }
+    expect(Object.keys(readClaudeJson().projects)).toEqual(['C:/Users/me/my work']);
+  });
+});
+
+describe('checkoutToTrust (PAN-8132)', () => {
+  const HOME = 'C:\\Users\\me';
+
+  it.each([
+    ['C:/x/.git', 'C:\\x'],
+    ['C:\\x\\.git', 'C:\\x'],
+    ['C:/x/repo.git', null],
+    ['C:/.git', null],
+    ['C:/Users/me/.git', null],
+  ])('on Windows: %s gives %s', (commonDir, root) => {
+    expect(checkoutToTrust(commonDir, HOME, win32)).toBe(root);
+  });
+
+  it.each([
+    ['/work/x/.git', '/work/x'],
+    ['/work/x.git', null],
+    ['/.git', null],
+    ['/home/me/.git', null],
+  ])('elsewhere: %s gives %s', (commonDir, root) => {
+    expect(checkoutToTrust(commonDir, '/home/me')).toBe(root);
   });
 });
 

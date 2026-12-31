@@ -2920,6 +2920,10 @@ start; an unclear or failed probe launches. A missing agent that Overdeck can in
 metered connection, and where automatic installs are off, the person gets the Install button instead.
 An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
 gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
+A project can sign Claude Code in by itself, with Bedrock, a gateway token or a key in its Claude settings or with its
+`secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the
+sign-in variables of those settings (`src/lib/claude-code/sign-in-status.ts`, PAN-8132). While npm installs an agent,
+its program counts as missing, because npm puts a placeholder at its place first.
 
 **Driver.** `src/lib/overdeck/kept-start-driver.ts` runs in the dashboard process
 (`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
@@ -2944,6 +2948,11 @@ At boot the driver takes over every attempt token that another process left, and
 **Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
 `/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
 to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
+
+**A resume keeps no message (PAN-8132).** Herdr starts again beside Overdeck after a restart of the computer. So
+`POST /api/conversations/:name/resume` of a conversation that has started before waits up to 60 seconds for the tools,
+and then answers 409 with `code: 'setup-needed'`. A missing coding agent answers 409 at once
+(`src/lib/overdeck/conversation-resume-setup.ts`).
 
 ## Codex sign-in failures (PAN-5633)
 

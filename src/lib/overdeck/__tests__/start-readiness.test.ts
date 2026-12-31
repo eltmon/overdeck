@@ -72,7 +72,7 @@ function makeDeps(overrides: Partial<StartReadinessDeps> = {}): StartReadinessDe
   };
 }
 
-const CLAUDE = { harness: 'claude-code', model: 'claude-opus-5-6' } as const;
+const CLAUDE = { harness: 'claude-code', model: 'claude-opus-5-6', cwd: tmpdir() } as const;
 const waitOf = (result: StartReadiness) => (result.ready ? null : result.wait);
 const missingAgent = { agentInstalled: async () => false };
 const missingTools = { toolsInstalled: async () => false };
@@ -80,7 +80,7 @@ const missingTools = { toolsInstalled: async () => false };
 describe('a missing coding agent', () => {
   it.each(Object.entries(HARNESSES) as [RuntimeName, (typeof HARNESSES)[RuntimeName]][])('%s: says it and offers the way to get it', async (harness, { id, label, installs }) => {
     const installer = fakeInstaller();
-    const wait = waitOf(await checkStartReadiness({ harness, model: null }, makeDeps({ ...missingAgent, installer })));
+    const wait = waitOf(await checkStartReadiness({ harness, model: null, cwd: tmpdir() }, makeDeps({ ...missingAgent, installer })));
     if (installs) {
       expect(wait).toEqual({ state: 'working', line: `Installing ${label}, about 2 minutes`, action: null });
       expect(installer.start.mock.calls).toEqual([[id, 'boot']]);
@@ -88,6 +88,11 @@ describe('a missing coding agent', () => {
       expect(wait).toEqual({ state: 'needs-you', line: `${label} is not installed yet`, action: { kind: 'tool', id } });
       expect(installer.start).not.toHaveBeenCalled();
     }
+  });
+
+  it('waits for the end of an install, because npm puts a placeholder in place of the program first (PAN-8132)', async () => {
+    const deps = makeDeps({ installer: fakeInstaller({ claude: running() }) });
+    expect(waitOf(await checkStartReadiness(CLAUDE, deps))).toEqual({ state: 'working', line: 'Installing Claude Code, about 2 minutes', action: null });
   });
 
   it.each([
@@ -166,7 +171,7 @@ describe('credentials', () => {
     ['grok', 'grok', 'Sign in to Grok Build'],
     ['antigravity', 'agy', 'Sign in to Antigravity'],
   ] as const)('%s signed out: offers the sign-in', async (harness, terminal, label) => {
-    const wait = waitOf(await checkStartReadiness({ harness, model: null }, makeDeps({ signInGap: async () => ({ kind: 'sign-in' }) })));
+    const wait = waitOf(await checkStartReadiness({ harness, model: null, cwd: tmpdir() }, makeDeps({ signInGap: async () => ({ kind: 'sign-in' }) })));
     expect(wait).toEqual({
       state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal, label },
     });
@@ -245,7 +250,7 @@ describe('the sign-in of Claude Code', () => {
   describe('that runs an OpenAI model', () => {
     const checkGpt = (harness: RuntimeName, overrides: Partial<StartReadinessDeps> = {}) => {
       const { providerGap, signInGap } = hostStartReadinessDeps(fakeInstaller());
-      return checkStartReadiness({ harness, model: 'gpt-6.1-terra' }, makeDeps({ providerGap, signInGap, ...overrides }));
+      return checkStartReadiness({ harness, model: 'gpt-6.1-terra', cwd: tmpdir() }, makeDeps({ providerGap, signInGap, ...overrides }));
     };
 
     it.each(['claude-code', 'ohmypi', 'codex'] as const)('asks for the sign-in of Codex under %s', async (harness) => {
