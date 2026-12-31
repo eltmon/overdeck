@@ -508,6 +508,14 @@ test('at 390 px the close button stays at the top right of the drawer in each st
   }
 });
 
+test('at 390 px the issue on the card "To approve" is high enough for a finger', async ({ page }) => {
+  await open(page, { path: '/resources' }, 390);
+  await page.getByTestId('to-approve-indicator').click();
+  const issue = page.getByTestId('to-approve-card').getByRole('link', { name: /PAN-106/ }).first();
+  await expect(issue).toBeVisible();
+  expect((await issue.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test('"pop into dock" on the hover card docks the issue and opens nothing', async ({ page }) => {
   await open(page, { path: '/work/board' }, 1440);
   const card = page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106'));

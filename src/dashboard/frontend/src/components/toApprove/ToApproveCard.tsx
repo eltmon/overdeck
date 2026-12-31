@@ -64,7 +64,7 @@ function TargetIssue({ issueId, title, url }: { issueId: string; title: string |
   if (drawer) {
     return (
       <>
-        <IssueOpener issueId={issueId} trackerUrl={url ?? undefined} className="break-words text-foreground">{text}</IssueOpener>
+        <IssueOpener issueId={issueId} trackerUrl={url ?? undefined} className="text-foreground [overflow-wrap:anywhere] max-sm:inline-flex max-sm:min-h-touch max-sm:items-center">{text}</IssueOpener>
         <TrackerButton issueId={issueId} url={url} className="mx-1 align-middle" />
       </>
     );
