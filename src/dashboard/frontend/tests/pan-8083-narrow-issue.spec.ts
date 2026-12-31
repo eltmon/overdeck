@@ -728,6 +728,9 @@ for (const size of ['drawer', 'page'] as const) {
     await loaded(page, size, 'Conversation');
     await expect(questionButton(page, size)).toHaveCount(0);
     expect(await body(page, size).locator('[data-section="DrawerAgentSession"]').evaluate((element) => getComputedStyle(element).minHeight)).toBe('0px');
+    await innerBoxesToEnd(page, size);
+    await expect(questionButton(page, size), 'after a scroll').toHaveCount(0);
+    await expect(closeButtons(page), 'only the ✕ of the drawer').toHaveCount(size === 'drawer' ? 1 : 0);
   });
 }
 
@@ -740,6 +743,17 @@ for (const theme of ['light', 'dark'] as const) {
       await questionButton(page, size).click();
       await expect(questionButton(page, size)).toHaveCount(0);
       await picture(page, `${size}-question-390-${theme}`, PICTURES_8234, 'PAN_8234_WRITE');
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures of a question at 1440 px, ${theme}`, async ({ page }) => {
+    for (const size of ['drawer', 'page'] as const) {
+      await open(page, size, { width: 1440, theme, tab: 'session' });
+      await loaded(page, size, 'Conversation');
+      await picture(page, `${size}-conversation-1440-${theme}`, PICTURES_8234, 'PAN_8234_WRITE');
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     }
   });
