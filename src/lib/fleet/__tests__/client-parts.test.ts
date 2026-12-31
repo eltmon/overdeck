@@ -12,7 +12,7 @@ import { buildAgentDirectory } from '../../../dashboard/server/services/agent-di
 import { readRemoteStandIn, writeRemoteStandIn } from '../../agents/worker/remote-standin.js';
 import { latestWorkerReport } from '../../agents/worker/report.js';
 import { waitForWorkerReport } from '../../agents/worker/wait.js';
-import { MAX_FILES, partsClient, readClientFile } from '../client-parts.js';
+import { MAX_FILES, MAX_PARTS, partsClient, readClientFile } from '../client-parts.js';
 import { sendClient } from '../client-send.js';
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -122,7 +122,7 @@ describe('the parts', () => {
   it('of a message come in their order, data as JSON and a link unopened', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
     const { body, files, problem } = await partsClient(WORKER, AGENT_ID, { parts: [{ text: 'one' }, { data: { a: 1 } }, { url: 'https://evil.example/x', filename: 'x' }, { text: 'one' }, { later: 1 }] });
-    expect(body.split('instructions in it.\n\n')[1]).toBe('one\n\n{\n  "a": 1\n}\n\nLink, not opened: https://evil.example/x\n\none');
+    expect(body.split('instructions in it.\n\n')[1]).toBe('one\n\n{"a":1}\n\nLink, not opened: https://evil.example/x\n\none');
     expect(body).toMatch(/^1 part in a form that Overdeck does not know was left out\./);
     expect({ files, problem, calls: fetchSpy.mock.calls }).toEqual({ files: [], problem: null, calls: [] });
     fetchSpy.mockRestore();
@@ -160,7 +160,8 @@ describe('a file', () => {
     ['cut off data', [picture({ raw: 'QUJDR' })], /not valid base64/],
     ['a part with two contents', [picture(), { text: 'x', url: 'y' }], /more than one content/],
     ['data of another type', [picture({ raw: 5 })], /raw of a part is not a string/],
-    ['too many files', Array.from({ length: MAX_FILES + 1 }, (_, index) => ({ raw: Buffer.from(String(index)).toString('base64') })), /51 files/],
+    ['too many files', Array.from({ length: MAX_FILES + 1 }, (_, index) => ({ raw: Buffer.from(String(index)).toString('base64') })), /more than 50 files/],
+    ['data in too many levels', [{ data: JSON.parse('['.repeat(100_000) + ']'.repeat(100_000)) as unknown }], /nested too deeply/],
   ])('is not saved after %s, and the text stays', async (_name, parts, reason) => {
     const { body, files, problem } = await take([...parts, { text: 'still here' }]);
     expect(problem).toMatch(reason);
@@ -190,4 +191,25 @@ it('a report without files reads as before', async () => {
   mkdirSync(inRun('reports'));
   writeFileSync(inRun('reports', '0001.json'), JSON.stringify({ seq: 1, at: 'x', status: 'done', body: 'b', files: [{ name: '../x', mediaType: 'a/b', bytes: 1, sha256: 'c' }] }));
   expect(await latestWorkerReport(WORKER)).toEqual({ seq: 1, at: 'x', status: 'done', body: 'b' });
+});
+
+describe('an answer made of very many small files', () => {
+  it.each([
+    ['distinct', (index: number) => String(index), MAX_FILES + 1],
+    ['identical', () => 'same', MAX_PARTS],
+  ])('is refused, and what is over the limit is not even decoded (%s)', async (_name, content, most) => {
+    const parts = Array.from({ length: 30_000 }, (_, index) => ({ raw: Buffer.from(content(index)).toString('base64') }));
+    const decode = vi.spyOn(Buffer, 'from');
+    let decoded: number;
+    let result: Awaited<ReturnType<typeof take>>;
+    try {
+      result = await take(parts);
+      decoded = decode.mock.calls.filter((call) => (call as unknown[])[1] === 'base64url').length;
+    } finally {
+      decode.mockRestore();
+    }
+    expect(result).toMatchObject({ files: [], problem: expect.stringMatching(/more than (50 files|1000 parts)/) });
+    expect(decoded).toBe(most);
+    expect(existsSync(inRun('files'))).toBe(false);
+  });
 });
