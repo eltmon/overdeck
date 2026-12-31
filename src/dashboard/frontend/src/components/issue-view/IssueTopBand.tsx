@@ -20,10 +20,9 @@ import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '
 import { deriveIssueActionPhase, hasLiveAgent } from '../../lib/issueActions';
 import { isSamePage, trackerIssueUrl } from '../../lib/issueLinks';
 import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
-import { itemsOfIssue, withPutAside } from '../../lib/needsYou/itemsOfIssue';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { targetHostLabel } from '../../lib/needsYouTarget';
-import { useNeedsYou, type NeedsYouItem } from '../../lib/selectors/needsYou';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
@@ -38,7 +37,6 @@ import { CLEAR_OF_STICKY_CLASS } from '../issue-detail/clearOfSticky';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
-import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
 import { QuestionCard } from '../needsYou/QuestionCard';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { bandSteps, type AgentStep, type BandQuestion, type BandStep } from './bandSteps';
@@ -46,6 +44,7 @@ import { NO_SPECIFIC_REASON } from './derivations';
 import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
 import { recordStatusBeside, useIssueProject } from './useIssueProject';
+import { useAnswerCards } from './useAnswerCards';
 import { useIssueRecord } from './useIssueRecord';
 import { useIssueView } from './useIssueView';
 import { useSentAnswer } from './useSentAnswer';
@@ -100,7 +99,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
     || (derived?.state === 'working' && derived.agentLive === true);
-  const cards = itemsOfIssue(withPutAside(useNeedsYou()), issueId).filter(isAnsweredOnCard);
+  const cards = useAnswerCards(issueId);
   // PAN-8089: every other card only names the issue.
   const agentCard = cards.some(({ subjects }) => subjects?.some(({ source }) => source === 'agent'));
   const stateWords = useIssueNarrative(issueId, workRunning, agentCard);
@@ -316,7 +315,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
         {stage !== 'finished' && pickup.facts.blocksMain ? <p>Its pull request merges on its own, without waiting for a batch.</p> : null}
         {reason && reason !== NO_SPECIFIC_REASON && unsaid(reason) ? <p data-section="IssueBlockerSpotlight">{reason}</p> : null}
       </div>
-      <div data-section="NeedsYouSlot">
+      {/* PAN-8234: "Question" in the row of tabs moves the focus here. */}
+      <div data-section="NeedsYouSlot" className="outline-none">
         {cards.length > 0 ? (
           // PAN-8083: a narrow window scrolls the whole issue; a scroller in the card would stop the wheel and a finger.
           <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto max-sm:max-h-none max-sm:overflow-visible">
