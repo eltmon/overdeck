@@ -21,7 +21,7 @@ const PHONE = { width: 390, height: 844 };
 
 const TEXT = [
   'Show everything', 'What would you like to make?', 'Say it in your own words', 'Send',
-  'A small game', 'A web page', 'I need help', 'You need a Claude, ChatGPT or Google account. We ask for it next.',
+  'A small game', 'A web page', 'I need help', 'You need a Claude account. We ask for it next.',
 ];
 const CONTROLS = [
   'button: Show everything', 'textbox: What would you like to make?', 'button: Send',
@@ -169,7 +169,13 @@ test('"Show everything" counts for every page, a reload, a restart and another b
     await expect(page.locator('html')).not.toHaveAttribute('data-home-view');
   }
 
-  // The way back, from another page.
+  // The way back stands on Home, until there is a project.
+  await third.getByTestId('home-simple-view').click();
+  await expectOnlyTheFirstScreen(third);
+  await third.getByRole('button', { name: 'Show everything' }).click();
+  await expect(third.getByTestId('home-simple-view')).toBeVisible();
+
+  // The other one, from another page.
   await third.goto(`${dashboard.baseUrl}/settings`, { waitUntil: 'domcontentloaded' });
   await third.getByTestId('left-menu-help').click();
   await third.getByRole('menuitem', { name: 'Back to the simple view' }).click();
@@ -235,23 +241,35 @@ test('a call for help gets the four steps, without an AI, and the steps change b
     await page.keyboard.type('Can you help me set you up?');
     await page.keyboard.press('Enter');
 
-    const answer = (parts: string, account: string, button: string) => [
+    const answer = (parts: string, account: string, make: string, ...buttons: string[]) => [
       'Can you help me set you up?', 'Yes. I am already doing it.', "You don't have to install anything. This is where we are:",
       'Overdeck is on this computer', 'Done', 'Overdeck has its parts', parts, 'Sign in to your account', account,
-      'Say what you want to make', 'After that', button,
+      'Say what you want to make', make, ...buttons,
     ];
-    await expect.poll(() => visibleText(page)).toEqual(answer('Waits for the network', 'After that', 'Say what you want to make'));
+    const accountNext = answer('Done', 'Next', 'After that', 'Sign in to Claude', 'Go back');
+    await expect.poll(() => visibleText(page)).toEqual(answer('Waits for the network', 'After that', 'You can do this now', 'Say what you want to make'));
     waiting = false;
-    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(answer('Done', 'Next', 'Choose your account'));
-    expect(await controls(page)).toEqual(['button: Choose your account']);
+    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(accountNext);
+    expect(await controls(page)).toEqual(['button: Sign in to Claude', 'button: Go back']);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
     await shoot(page, `help-${name}`);
 
-    await page.getByRole('button', { name: 'Choose your account' }).click();
-    await expect.poll(() => visibleText(page)).toEqual([...answer('Done', 'Next', 'Choose your account'), 'That did not work. Try again.']);
+    await page.getByRole('button', { name: 'Sign in to Claude' }).click();
+    await expect.poll(() => visibleText(page)).toEqual([...accountNext, 'That did not work. Try again.']);
     expect(windows).toBe(1);
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     expect(await page.evaluate(() => localStorage.getItem('conv-draft:home-composer'))).toBeNull();
+
+    // Back in the browser and "Go back" both lead to the question, and Overdeck stays open.
+    await page.goBack();
+    await expectOnlyTheFirstScreen(page);
+    await page.goForward();
+    await expect.poll(() => visibleText(page)).toEqual(accountNext);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect.poll(() => visibleText(page), { timeout: 30_000 }).toEqual(accountNext);
+    await page.getByRole('button', { name: 'Go back' }).click();
+    await expectOnlyTheFirstScreen(page);
+    await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     await closeContextQuietly(page.context());
   }
   expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
@@ -289,6 +307,7 @@ test('an Overdeck with a project never shows it', async ({ browser }) => {
   const page = await open(browser, dashboard);
   await expect(frame(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('[data-component="simple-home"]')).toHaveCount(0);
+  await expect(page.getByTestId('home-simple-view')).toHaveCount(0);
   await page.getByTestId('left-menu-help').click();
   await expect(page.getByTestId('left-column-shortcuts')).toBeVisible();
   await expect(page.getByTestId('left-menu-simple-view')).toHaveCount(0);

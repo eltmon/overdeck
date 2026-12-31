@@ -53,6 +53,7 @@ import { HomeReadySection } from '../components/home/sections/HomeReadySection';
 import { HomeWorkingSection } from '../components/home/sections/HomeWorkingSection';
 import { HomeFinishedSection } from '../components/home/sections/HomeFinishedSection';
 import { HomeFreshInstall } from '../components/home/sections/HomeFreshInstall';
+import { BackToSimpleView } from '../components/home/simple/BackToSimpleView';
 import { SimpleHome } from '../components/home/simple/SimpleHome';
 
 const S = SIMPLE_STRINGS.home;
@@ -157,6 +158,7 @@ function FullHome({ onOpenSettings }: HomePageProps) {
               />
             )}
             <HomeColumnsButton />
+            {noProjects && <BackToSimpleView />}
           </>
         )}>
           {fresh && noProjects ? (
