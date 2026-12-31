@@ -17,7 +17,7 @@
  * reinstalled (doctor warns instead).
  */
 
-import { compareSemver, extractSemver } from './binary.js';
+import { compareSemver, extractSemver } from '../semver-text.js';
 import { defaultHerdrExec, type HerdrExec } from './status.js';
 
 export type HerdrIntegrationTarget = 'pi' | 'omp' | 'claude' | 'codex' | 'kimi' | 'opencode' | 'hermes';

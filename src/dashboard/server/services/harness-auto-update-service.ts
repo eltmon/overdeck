@@ -25,7 +25,7 @@ import { findBlockedModel } from '../../../lib/fleet/harness-floors.js';
 import { describeUpdateFailure, type UpdateFailureSummary } from '../../../lib/fleet/harness-update-output.js';
 import { runQueuedUpdateCommand, type UpdateCommandResult } from '../../../lib/fleet/harness-update-runner.js';
 import { detectHarnessClis, type InstalledHarnessCli, parseCliVersion, readCliVersion } from '../../../lib/fleet/harness-versions.js';
-import { compareSemver } from '../../../lib/herdr-setup/binary.js';
+import { compareSemver } from '../../../lib/semver-text.js';
 import { UPDATE_TIMEOUT_MS } from './fleet-update-service.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { firstDelayMs, forgetStart, keepStart, keptStart } from './kept-starts.js';

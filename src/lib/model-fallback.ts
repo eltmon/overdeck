@@ -8,12 +8,13 @@
 
 import { ModelId, AnthropicModel } from './settings.js';
 import { resolveModelId, MODEL_CAPABILITIES, MODEL_DEPRECATIONS } from './model-capabilities.js';
+import { isGatewayModel } from './fleet/gateway-model-id.js';
 import type { SubscriptionPlan } from './subscription-types.js';
 
 /**
  * AI model provider types
  */
-export type ModelProvider = 'anthropic' | 'openai' | 'google' | 'kimi' | 'minimax' | 'openrouter' | 'zai' | 'mimo' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama';
+export type ModelProvider = 'anthropic' | 'openai' | 'google' | 'kimi' | 'minimax' | 'openrouter' | 'zai' | 'mimo' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama' | 'custom';
 
 /**
  * Map of model ID to provider
@@ -370,13 +371,14 @@ const TIER_RANK: Record<SubscriptionPlan, number> = {
 const GROQ_SLASH_MODEL_IDS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3.8-27b']);
 
 export function isOpenRouterModel(modelId: string): boolean {
-  return modelId.includes('/') && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/') && !modelId.startsWith('kimi-code/');
+  return modelId.includes('/') && !isGatewayModel(modelId) && modelId !== 'qwen/qwen3.6-plus' && !GROQ_SLASH_MODEL_IDS.has(modelId) && !modelId.startsWith('opencode/') && !modelId.startsWith('opencode-go/') && !modelId.startsWith('grok/') && !modelId.startsWith('kimi-code/');
 }
 
 /**
  * Get the provider for a model ID
  */
 export function getModelProvider(modelId: ModelId | string): ModelProvider {
+  if (isGatewayModel(modelId)) return 'custom';
   // Before the OpenRouter check: an Ollama tag may contain '/' (hf.co/... pulls).
   if (modelId.startsWith('ollama:')) return 'ollama';
   if (modelId.startsWith('opencode/')) return 'opencode';
@@ -496,6 +498,9 @@ function applyTierAwareFallbackSync(
     if (!isProviderEnabled(provider, enabledProviders)) throw new Error('Meta (Muse) is disabled; enable it in Settings before selecting a Muse model');
     return modelId;
   }
+
+  // PAN-8204: a gateway's model runs roles and workers on Pi or oh-my-pi; nothing may take its place.
+  if (provider === 'custom') throw new Error(`${modelId} runs on a custom gateway, which background work cannot use. Choose another model for it.`);
 
   // Case 1: Provider disabled — use Anthropic equivalent if available
   if (!isProviderEnabled(provider, enabledProviders)) {

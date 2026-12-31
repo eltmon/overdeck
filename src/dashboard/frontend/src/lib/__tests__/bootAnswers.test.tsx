@@ -58,6 +58,8 @@ describe('boot answers', () => {
   });
 
   it('answers a mounted reader and one that mounts later, without a request of their own', async () => {
+    // Read 45 s ago by the server: the date is the arrival, so the later reader does not find it stale (PAN-8290).
+    answers[STATUS] = () => Response.json({ revision: 1, feeds: { deaconPause: { paused: true } }, ages: { deaconPause: 45_000 }, unanswered: [] });
     await boot();
     const first = readers();
     await settledWith(first, { paused: true }, [{ id: 'r1' }]);

@@ -451,6 +451,8 @@ The CLI and a peer dashboard hold nothing.
 - `confirmedAt` can be 30 minutes or 6 hours old for a repository in which nothing goes on. That is its pace, not a fault.
 - `current()` is false until the first answer after a start, and in the deacon also while its copy is too old.
 - `checksRead: false` on a pull request means that nobody read its checks. Its `checks: 'pending'` says nothing then.
+- `referenceLines` on a pull request are the lines of its text that can name a ticket, such as `Closes #12` (`referenceLinesOf`, PAN-8314). They cost no request: webhooks and REST rows bring the text anyway, and the pulse asks for it only on the newest finished pull requests, which it lists already. The rest of the text is not kept. Null means that the lines are too long to keep, absent that no answer had the text yet. Both mean "not known".
+- **Whether main is green for a merge** (PAN-8314): `blocker-landings.ts` uses `ciViewOf(repository, branch, undefined, null)` (`github-wait/sources.ts`), which answers from memory without a request. `defaultBranch().checks` is no substitute, because the pulse counts advisory checks in it. See [BACKLOG-SEQUENCING.md](BACKLOG-SEQUENCING.md#when-a-blocker-releases-its-dependents).
 - `refresh()` asks for a pulse, `hold(repository)` keeps a repository in the waited-on cadence, `onChange` reports changed repositories.
 - The function itself returns null in a process without a provider and in `off` mode.
 

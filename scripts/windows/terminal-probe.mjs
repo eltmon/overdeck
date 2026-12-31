@@ -1,5 +1,5 @@
 /**
- * Seven questions about Herdr on Windows, asked of a real server (PAN-531).
+ * Nine questions about Herdr and Git Bash on Windows, asked of a real server (PAN-531, PAN-8132).
  *
  *   node --import tsx scripts/windows/terminal-probe.mjs <herdr.exe> <claude.exe> <output folder>
  *
@@ -56,6 +56,7 @@ const { herdrEndpoint, herdrSessionName, herdrSocketPath } = await import('../..
 const { connectHerdrSocket, probeHerdrServer } = await import('../../src/lib/herdr-setup/server-probe.ts');
 const { generateLauncherScript } = await import('../../src/lib/launcher-generator.ts');
 const { harnessPathExport } = await import('../../src/lib/harness-binary.ts');
+const { ARG_REWRITING_VARIABLE, findGitBash } = await import('../../src/lib/windows/git-bash.ts');
 const { pasteAndSubmitHerdrPane } = await import('../../src/lib/terminal-backends/herdr-submit.ts');
 
 const session = herdrSessionName();
@@ -153,7 +154,7 @@ const contextFile = join(work, 'context of the probe.md');
 writeFileSync(contextFile, 'The context of the probe.\n');
 let launched = 0;
 /** Start the stand-in with the launcher that `spawnConversationSession` writes for a conversation without a model. */
-async function startStandIn(resume, id) {
+async function startStandIn(resume, id, prompt = '') {
   launched += 1;
   const name = `od-probe-${launched}`;
   const launcher = join(work, `launcher ${launched}.sh`);
@@ -162,7 +163,7 @@ async function startStandIn(resume, id) {
     managedStateKey: name, ghShim: { id: name, denyGrantLabels: false }, gitGuardMode: 'default', overdeckEnv: { agentId: name },
     extraEnvExports: [harnessPathExport(claude), `export OVERDECK_CONVERSATION=${JSON.stringify(name)}`],
     trapHup: true, baseCommand: 'claude --dangerously-skip-permissions', appendSystemPromptFiles: [contextFile],
-    ...(resume ? { resumeSessionId: id } : { sessionId: id }), extraArgs: '--effort "high"',
+    ...(resume ? { resumeSessionId: id } : { sessionId: id }), extraArgs: `--effort "high" ${prompt}`.trim(),
     keepAlive: false, execConversationHarness: true,
   }));
   const before = starts().length;
@@ -298,6 +299,30 @@ try {
     return 'taskkill /T /F on the shell of the pane';
   });
 
+  let settings = null;
+  await ask(8, 'The argument /review reaches the agent unchanged, and every path of the launch is a Windows path', async () => {
+    const { paneId, args } = await startStandIn(false, randomUUID(), "'/review'");
+    await closePane(paneId);
+    if (args.at(-1) !== '/review') throw new Error(`the last argument is ${args.at(-1)}`);
+    const rewritten = args.filter((arg) => /^\/[a-z]\//.test(arg));
+    if (windows && rewritten.length > 0) throw new Error(`not a Windows path: ${rewritten.join(', ')}`);
+    const at = args.indexOf('--settings');
+    settings = at < 0 ? {} : JSON.parse(args[at + 1]);
+    return `claude ${args.join(' ')}`;
+  });
+
+  await ask(9, 'With the settings of the launch, a Git Bash below the agent rewrites /review; with * it does not', async () => {
+    if (!windows) return 'only Git Bash rewrites arguments';
+    if (settings?.env?.[ARG_REWRITING_VARIABLE] !== '') throw new Error(`the launch passes the settings ${JSON.stringify(settings)}`);
+    const bash = await findGitBash();
+    const seen = (value) => spawnSync(bash, ['-c', 'node -p "process.argv[1]" /review'], {
+      encoding: 'utf8', env: { ...process.env, [ARG_REWRITING_VARIABLE]: value },
+    }).stdout.trim();
+    const [on, off] = [seen(settings.env[ARG_REWRITING_VARIABLE]), seen('*')];
+    if (!/^[A-Z]:[\\/].*review$/i.test(on) || off !== '/review') throw new Error(`empty gives ${on}, * gives ${off}`);
+    return `empty gives ${on}, * gives ${off}`;
+  });
+
   note(`terminal sizes: ${sizes.join(', ')}`);
   await ask('restart', 'After a crash the marker file stays, and Overdeck starts a new server all the same', async () => {
     await stopServer();
@@ -314,7 +339,7 @@ try {
 }
 
 if (existsSync(serverLog)) copyFileSync(serverLog, join(out, 'herdr-server.log'));
-answers.sort((a, b) => (Number(a.number) || 8) - (Number(b.number) || 8));
+answers.sort((a, b) => (Number(a.number) || 10) - (Number(b.number) || 10));
 const table = ['| | Question | Answer | Detail |', '| --- | --- | --- | --- |',
   ...answers.map((row) => `| ${row.number} | ${row.question} | ${row.answer}${row.ok ? '' : ' (failed)'} | ${row.detail.replaceAll('|', '/')} |`),
   '', ...notes.map((line) => `- ${line}`), ''].join('\n');

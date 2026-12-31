@@ -29,6 +29,8 @@ const FENCED_FOR_ISOLATED_TOOLS = [
   'set_skill_pack',
   // PAN-6363 D-4: a bot task is an outbound data channel; the fence refuses an isolated sender.
   'send_bot_task',
+  // PAN-8186: the bot directory is not on the isolated read allow-list.
+  'list_bots',
 ];
 
 const agentProbe: OverdeckTool = {
@@ -47,7 +49,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
   it('a read:state-only token sees list_machines, the order-book read tools and list_skill_packs', async () => {
     const client = await connectClient(fakeApi({}), ['read:state']);
     const { tools } = await client.listTools();
-    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
+    expect(tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs', 'list_agents']);
   });
 
   it('read:state, read:conversations and operate see every tool but the approve tools', async () => {
@@ -71,7 +73,7 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
     const client = await connectClient(fakeApi({}), ['read:state'], true);
     const { tools } = await client.listTools();
     const names = tools.map((tool) => tool.name);
-    expect(names).toEqual(ALL_TOOLS.filter((tool) => tool.scope === 'read:state' && tool.audience !== 'bot').map((tool) => tool.name));
+    expect(names).toEqual(ALL_TOOLS.filter((tool) => tool.scope === 'read:state' && (tool.audience === 'any' || tool.audience === 'agent')).map((tool) => tool.name));
     expect(names).toContain('list_machines');
     expect(names).toContain('wait_job');
     expect(names).toContain('secret_wait');
@@ -158,5 +160,25 @@ describe('MCP tool visibility (PAN-4927 W-MCP1)', () => {
     const names = tools.map((tool) => tool.name);
     expect(names).toContain('search_conversations');
     expect(names).toContain('list_pending_input');
+  });
+
+  it('the session of a managed bot sees its own tools and no other, and nobody else sees them (PAN-8189)', async () => {
+    const own = ['list_bot_abilities', 'read_bot_skill', 'use_connected_tool', 'suggest_bot_note', 'list_bot_items', 'add_bot_item', 'update_bot_item'];
+    const refusal = { status: 'refused', effect: { status: 'refused', code: 'tool-not-allowed' }, reason: 'The person who runs you can allow it on the Bots page.' };
+    const api = fakeApi({ 'POST /api/managed-bots/effects': { status: 403, json: refusal } });
+    const session = await connectClient(api, AGENT_TOKEN_SCOPES.work, true, undefined, true, false, true);
+    expect((await session.listTools()).tools.map((tool) => tool.name)).toEqual(own);
+    expect(resultText(await callTool(session, 'delegate_task', { task: 'x' }))).toBe('Unknown tool delegate_task');
+    expect(api.calls).toEqual([]);
+
+    const refused = await callTool(session, 'use_connected_tool', { tool: 'mbt_1', operationId: 'operation-1' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain('on the Bots page');
+    expect(api.calls).toEqual([{ method: 'POST', path: '/api/managed-bots/effects', body: { action: 'tool.call', resource: 'mbt_1', args: {}, operationId: 'operation-1' } }]);
+
+    for (const other of [await connectClient(api, AGENT_TOKEN_SCOPES.work, true), await connectClient(api, ['read:state', 'tell'], false, undefined, false, true)]) {
+      const names = (await other.listTools()).tools.map((tool) => tool.name);
+      for (const name of own) expect(names).not.toContain(name);
+    }
   });
 });

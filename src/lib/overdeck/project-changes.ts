@@ -1,5 +1,5 @@
 /**
- * Recent commits on a project's default branch and who made them
+ * The commits that landed on a project's default branch and who made them
  * (PAN-5288 WI-4, PRD §6.7). Serves `GET /api/projects/:projectKey/changes`,
  * and scope `main` of the conversation changes API reuses
  * {@link listBranchCommits} and {@link byForAttribution}.
@@ -17,6 +17,7 @@ import { promisify } from 'node:util';
 import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts';
 
 import { hostGitEnv } from '../git/folder-git.js';
+import { landedCommits, landedLogArgs } from '../git/landed-commits.js';
 import { resolveDefaultBranchForRepo } from '../project-repos.js';
 import { getProjectSync } from '../projects.js';
 import { getConversationByTmuxSession } from './conversations.js';
@@ -71,22 +72,17 @@ export function byForAttribution(attribution: CommitAttribution): ProjectCommit[
   return { kind: 'agent', id: value, title: issue ? issue.toUpperCase() : value };
 }
 
-/** First-parent commits on `ref` since `sinceIso`, newest first, at most `maxCount`, with their attribution. */
-export async function listBranchCommits(
-  repoPath: string,
-  ref: string,
-  sinceIso: string,
-  maxCount: number,
-): Promise<Array<{ sha: string; subject: string; authoredAt: string; attribution: CommitAttribution }>> {
-  const format = [
-    '%H', '%s', '%aI',
-    '%(trailers:key=Overdeck-Conversation,valueonly,separator=%x1d)',
-    '%(trailers:key=Overdeck-Agent,valueonly,separator=%x1d)',
-    '%B',
-  ].join('%x1f') + '%x1e';
-  const out = await git(repoPath, [
-    'log', '--first-parent', '--no-color', `--max-count=${maxCount}`, `--since=${sinceIso}`, `--format=${format}`, ref, '--',
-  ]);
+type BranchCommit = { sha: string; subject: string; authoredAt: string; attribution: CommitAttribution };
+
+const COMMIT_FORMAT = [
+  '%H', '%s', '%aI',
+  '%(trailers:key=Overdeck-Conversation,valueonly,separator=%x1d)',
+  '%(trailers:key=Overdeck-Agent,valueonly,separator=%x1d)',
+  '%B',
+].join('%x1f') + '%x1e';
+
+/** The commits of a `git log --format=${COMMIT_FORMAT}` output, in its order. */
+function parseCommits(out: string): BranchCommit[] {
   const values = (raw: string): string[] => raw.split('\x1d').map((v) => v.trim()).filter((v) => v !== '');
   return out
     .split('\x1e')
@@ -105,6 +101,35 @@ export async function listBranchCommits(
         }),
       };
     });
+}
+
+/** First-parent commits on `ref` since `sinceIso`, newest first, at most `maxCount`, with their attribution. */
+export async function listBranchCommits(
+  repoPath: string,
+  ref: string,
+  sinceIso: string,
+  maxCount: number,
+): Promise<BranchCommit[]> {
+  return parseCommits(await git(repoPath, [
+    'log', '--first-parent', '--no-color', `--max-count=${maxCount}`, `--since=${sinceIso}`, `--format=${COMMIT_FORMAT}`, ref, '--',
+  ]));
+}
+
+/** The commits that landed on `branch` since `sinceIso` (PAN-7629), newest first, at most `maxCount`. */
+async function listLandedCommits(
+  repoPath: string,
+  ref: string,
+  branch: string,
+  sinceIso: string,
+  maxCount: number,
+): Promise<BranchCommit[]> {
+  // The cap applies after the walk: the raw log also holds the inner commits of merged pull requests.
+  const landed = landedCommits(await git(repoPath, landedLogArgs(ref, sinceIso)), branch).slice(0, maxCount);
+  // `git log` without a revision would read HEAD.
+  if (landed.length === 0) return [];
+  return parseCommits(await git(repoPath, [
+    'log', '--no-walk=unsorted', '--no-color', `--format=${COMMIT_FORMAT}`, ...landed.map((commit) => commit.sha), '--',
+  ]));
 }
 
 /** The `since` query value (A-D14): `<n>d`, `<n>h`, any `Date.parse` value, or null (7 days); at most 90 days back. */
@@ -147,7 +172,7 @@ export async function getProjectChanges(
     : (await verifiesAsCommit(project.path, branch)) ? branch : null;
   if (!ref) return { status: 200, body: { projectKey, branch, commits: [] } };
 
-  const commits = await listBranchCommits(project.path, ref, opts.sinceIso, MAX_PROJECT_COMMITS);
+  const commits = await listLandedCommits(project.path, ref, branch, opts.sinceIso, MAX_PROJECT_COMMITS);
   return {
     status: 200,
     body: {

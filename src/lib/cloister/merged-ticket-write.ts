@@ -1,6 +1,7 @@
 /**
  * PAN-7541: the labels of the step after a merge in one write, for an ordinary GitHub ticket: `merged`, `verifying-on-main`,
- * the workflow labels off, and reopened when GitHub closed it with the merge.
+ * the workflow labels off, and reopened when GitHub closed it with the merge. The older single steps of the step after a
+ * merge reopen by the same rule, with `reopenAfterMerge` (PAN-7618).
  *
  * The rule for a failure is that of the step: only a label of `change` that cannot be set fails it. The rest is a warning.
  */
@@ -43,4 +44,11 @@ export async function writeMergedTicket(
   for (const [part, why] of written.failed) console.warn(`[merge-agent] ${issueId}: ${part} failed (non-fatal): ${why}`);
   if (!written.failed.has(MERGED_LABELS.add.name)) onMerged(`Applied '${MERGED_LABELS.add.name}' label on GitHub #${number}`);
   return true;
+}
+
+/** Reopens the ticket only when a merge closed it, and writes nothing else. Never rejects: it warns. */
+export async function reopenAfterMerge({ issueId, owner, repo, number }: MergedTicket, write: typeof writeIssueState = writeIssueState): Promise<void> {
+  const written = await write({ owner, repo, number, add: [], remove: [], reopen: true });
+  const why = written.read ? written.failed.get('reopen') : written.why;
+  if (why !== undefined) console.warn(`[merge-agent] ${issueId} was not reopened: ${why}`);
 }

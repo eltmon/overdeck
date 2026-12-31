@@ -15,7 +15,7 @@ import { useEffect, useRef, type FormEvent } from 'react';
 
 import { openSettingsSection } from '../../lib/settingsSection';
 import { SignInArea } from '../Settings/anywhere/AccountCard';
-import type { AccountView } from '../Settings/anywhere/accountApi';
+import { type AccountView, plansUrl } from '../Settings/anywhere/accountApi';
 import { BOT_PLATFORMS, type BotPlatform } from '../Settings/anywhere/botSnippets';
 import { SettingsPath } from '../settings-path/SettingsPath';
 import { Modal } from '../shared/Modal';
@@ -149,7 +149,7 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
             </button>
           )}
           {facts.manageUrl && (
-            <a ref={primaryRef} href={facts.manageUrl} target="_blank" rel="noreferrer" className={formStyles.primaryButton}>
+            <a ref={primaryRef} href={plansUrl(facts.manageUrl)} target="_blank" rel="noreferrer" className={formStyles.primaryButton}>
               See the add-on
             </a>
           )}

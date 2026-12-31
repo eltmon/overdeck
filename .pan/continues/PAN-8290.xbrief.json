@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-8290",
+  "created": "2026-12-31T08:54:08.271Z",
+  "updated": "2026-12-31T08:55:44.969Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "order-shared-answers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8290",
+      "claimedAt": "2026-12-31T08:54:08.271Z",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    },
+    "order-shared-answers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    },
+    "order-shared-answers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    },
+    "order-shared-answers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    },
+    "order-shared-answers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    },
+    "order-shared-answers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:55:44.968Z"
+    }
+  }
+}

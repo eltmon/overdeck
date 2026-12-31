@@ -1,0 +1,86 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T19:40:00Z",
+    "updated": "2026-12-31T19:32:32.579Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8355"
+  },
+  "plan": {
+    "id": "pan-8355",
+    "title": "Measure the kept height of an issue row again when a web font arrives",
+    "status": "running",
+    "uid": "7b3d6a10-8355-4c55-9d21-2f0c8a1e8355",
+    "created": "2026-12-31T19:40:00Z",
+    "updated": "2026-12-31T19:32:32.579Z",
+    "narratives": {
+      "Problem": "useKeptLines keeps the pixel height of a two-line row as it was first measured. A web font that arrives later changes the line heights by fractions of a pixel, and min-height keeps the substitute font's height.",
+      "Proposal": "In useKeptLines listen to document.fonts 'loadingdone' (document.fonts.ready can resolve before a font load starts). For a row held by a pixel height, clear it and observe the element again, so the ResizeObserver reports the new natural height before the next paint and no size is read by hand. Decision: a row keeps its number of lines; if the new natural height is one line, the old pixel height stays. One-line holds have no pixel value and need nothing.",
+      "NonGoals": "No change to when a hold begins or ends, to the words, or to the existing browser tests."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "font-remeasure",
+        "title": "Measure a kept row height again when a web font arrives",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/issue-times/useKeptLines.ts measure the kept height again on document.fonts loadingdone. Add unit tests, add a browser test to tests/pan-7647-issue-times-old-list.spec.ts that holds the font back, and say it in docs/ISSUE-VIEW.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8355",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.ts",
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.test.tsx",
+            "src/dashboard/frontend/tests/pan-7647-issue-times-old-list.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8355.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/components/issue-times/useKeptLines.test.tsx"
+          ],
+          "expected_outputs": [
+            "useKeptLines.test.tsx reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "font-remeasure.ac1",
+            "title": "Given a two-line row held while a web font is still loading, when the font arrives, the row is as high as a row drawn with the font from the start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "font-remeasure.ac2",
+            "title": "Given a browser that holds the Geist Mono font back, the new test in pan-7647 shows rows with the same height as a load with the font at once (it fails without the change)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "font-remeasure.ac3",
+            "title": "Given 20 repeats (--repeat-each=20), the PAN-7647 tests show a passing result, and the PAN-8276 tests show a passing result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8355-measure-the-kept-height-of-an-issue-row-again-when-a-web-font-arrives.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

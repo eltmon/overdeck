@@ -98,7 +98,7 @@ describe('worker work door (D-4651-3)', () => {
       gitOrigin: 'github.com/eltmon/overdeck', issueId: 'PAN-9', prompt: 'x', readOnly: true,
     }, doorDeps(realStart)));
     const id = (started.body as { id: string }).id;
-    const stop = vi.fn(async () => undefined);
+    const stop = vi.fn(async () => true);
     const deps = { readFacts: readWorkerFacts, stop } as unknown as WorkerFollowDeps;
     expect(readJsonResponse(await handleWorkerStop(id, machine('env-other'), deps))).toMatchObject({ status: 403, body: { code: 'agent-fenced' } });
     expect(stop).not.toHaveBeenCalled();

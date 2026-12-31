@@ -22,7 +22,7 @@
  *
  * The owner is the authority (NFR-3): this service writes only the stand-in.
  */
-import { isAlive, isConfirmedDead } from '../../../lib/agents/liveness.js';
+import { defaultParentGone } from '../../../lib/agents/worker/parent-gone.js';
 import type { WorkerReport } from '../../../lib/agents/worker/report.js';
 import { WAIT_STARTUP_GRACE_MS } from '../../../lib/agents/worker/wait.js';
 import {
@@ -33,7 +33,6 @@ import {
   writeRemoteStandIn,
 } from '../../../lib/agents/worker/remote-standin.js';
 import { linkFetch } from '../../../lib/anywhere/link-client.js';
-import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 
 export const FOLLOW_POLL_MS = 5_000;
 export const FOLLOW_BACKOFF_START_MS = 1_000;
@@ -96,7 +95,8 @@ export class RemoteWorkerFollower {
   async start(): Promise<void> {
     this.stopped = false;
     for (const { localId, standIn } of await this.deps.list()) {
-      if (standIn.state === 'running') this.track(localId);
+      // An external A2A agent is followed by `fleet/client-send.ts`; there is no machine to ask.
+      if (standIn.state === 'running' && !standIn.a2a) this.track(localId);
     }
   }
 
@@ -203,16 +203,6 @@ export class RemoteWorkerFollower {
     else entry.parentDeadPolls = 0;
     return entry.parentDeadPolls >= 2;
   }
-}
-
-/** Agent parents by the liveness oracle, conversation parents by their row; anything else never cascades. */
-export async function defaultParentGone(parentId: string): Promise<boolean | null> {
-  if (parentId.startsWith('agent-')) return isConfirmedDead(await isAlive(parentId));
-  if (parentId.startsWith('conv-')) {
-    const conversation = getConversationByTmuxSession(parentId);
-    return conversation ? conversation.archivedAt !== null || conversation.status === 'ended' : false;
-  }
-  return null;
 }
 
 export const defaultRemoteWorkerFollowerDeps = (isOnline: (environmentId: string) => boolean): RemoteWorkerFollowerDeps => ({

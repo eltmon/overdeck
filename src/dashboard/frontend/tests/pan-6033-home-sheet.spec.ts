@@ -1,5 +1,5 @@
 /**
- * Home one-sheet layout fits a 390 px phone in both modes (PAN-6033 NFR-2).
+ * Home one-sheet layout fits a 390 px phone, with and without the agents and the cost (PAN-6033 NFR-2, PAN-8034).
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011), as pan-4523-river-bands.spec.ts
@@ -12,7 +12,7 @@
  * replaces it.
  *
  * Set PAN_6033_SCREENSHOTS=<dir> to also save a full-page screenshot of each
- * mode (used for visual review; nothing is written by default).
+ * form (used for visual review; nothing is written by default).
  */
 
 import path from 'node:path';
@@ -87,13 +87,13 @@ const PREREQUISITES = {
   memory: { availableGb: 31.2, warnGb: 4, low: false },
 };
 
-async function installFixtures(page: Page, mode: 'simple' | 'advanced', theme: 'light' | 'dark'): Promise<void> {
+async function installFixtures(page: Page, columns: boolean, theme: 'light' | 'dark'): Promise<void> {
   const cacheEntry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
-  await page.addInitScript(({ entry, uiMode, uiTheme }) => {
+  await page.addInitScript(({ entry, shown, uiTheme }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
-    localStorage.setItem('overdeck:ui-mode', uiMode);
+    if (shown) localStorage.setItem('overdeck:home-agents-and-cost', '1');
     localStorage.setItem('overdeck.ui.theme', uiTheme);
-  }, { entry: cacheEntry, uiMode: mode, uiTheme: theme });
+  }, { entry: cacheEntry, shown: columns, uiTheme: theme });
 
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
@@ -109,8 +109,8 @@ async function installFixtures(page: Page, mode: 'simple' | 'advanced', theme: '
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
-async function openHome(page: Page, mode: 'simple' | 'advanced', theme: 'light' | 'dark' = 'light'): Promise<void> {
-  await installFixtures(page, mode, theme);
+async function openHome(page: Page, columns: boolean, theme: 'light' | 'dark' = 'light'): Promise<void> {
+  await installFixtures(page, columns, theme);
   await page.goto(`${dashboard.baseUrl}/`);
   await expect(page.getByRole('heading', { level: 1, name: 'How can I help you?' })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('home-setup-strip')).toBeVisible({ timeout: 10_000 });
@@ -136,24 +136,17 @@ test.afterAll(async () => {
 });
 
 test.describe('PAN-6033 Home sheet at 390 px', () => {
-  test('Simple mode has no horizontal scroll', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const page = await context.newPage();
-    await openHome(page, 'simple');
-    await expect(page.locator('#home-needs')).toBeVisible();
-    expect(await scrollWidth(page)).toBeLessThanOrEqual(390);
-    await screenshot(page, 'simple-390-light');
-    await context.close();
-  });
-
-  test('Advanced mode has no horizontal scroll and shows the alert and the projects', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-    const page = await context.newPage();
-    await openHome(page, 'advanced');
-    await expect(page.getByTestId('home-memory-failure')).toBeVisible();
-    await expect(page.getByTestId('home-projects')).toBeVisible();
-    expect(await scrollWidth(page)).toBeLessThanOrEqual(390);
-    await screenshot(page, 'advanced-390-light');
-    await context.close();
-  });
+  for (const columns of [false, true]) {
+    test(`${columns ? 'with' : 'without'} the agents and the cost: no horizontal scroll, and the alert is there`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      const page = await context.newPage();
+      await openHome(page, columns);
+      await expect(page.locator('#home-needs')).toBeVisible();
+      await expect(page.getByTestId('home-memory-failure')).toBeVisible();
+      await expect(page.getByTestId('home-row-agent')).toHaveCount(columns ? 5 : 0);
+      expect(await scrollWidth(page)).toBeLessThanOrEqual(390);
+      await screenshot(page, `${columns ? 'columns' : 'plain'}-390-light`);
+      await context.close();
+    });
+  }
 });

@@ -6,7 +6,9 @@
  * (`orderPinnedHomes`), else the project that runs its work (`orderWorkProjectOf`). When the caller
  * cannot read that project, the item is returned as a bounded summary only, `{ issue, status,
  * waitingReason }`, and every per-issue side channel is dropped for it: its readiness (`hasPrd`),
- * its validation findings, its progress row, its prerequisite edges and its brief lines.
+ * its validation findings, its progress row, its prerequisite edges and its brief lines. A prerequisite
+ * that the caller cannot read, in the book or outside it, keeps the state of its landing but not the
+ * reason, which names branches and pull requests (PAN-8314).
  *
  * Who is restricted: an isolated agent token (`isolatedCallerOf`, so only while isolation is on),
  * the same callers the isolated-agent fence holds to their own issue. Such a caller reads the
@@ -19,6 +21,7 @@
 import type { OrderBook, OrderBookItem } from '@overdeck/contracts';
 
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
+import type { BlockerLanding } from '../../lib/orders/blocker-landing.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey, type OrderReleaseState } from '../../lib/orders/eligibility.js';
 import { orderWorkProjectOf } from '../../lib/orders/issue-sources.js';
 import type { OrderBookFinding, OrderBookProgress } from '../../lib/orders/types.js';
@@ -119,6 +122,8 @@ interface ScopableBook {
   prerequisiteTerminal: Record<string, boolean>;
   /** PAN-6944: cached release evidence by `releasePrereqKey`, present only when an item waits on a release. */
   releaseStates?: Record<string, OrderReleaseState>;
+  /** PAN-8314: the landing of each prerequisite that has one, by upper-case id. */
+  prerequisiteLandings?: Record<string, BlockerLanding>;
 }
 
 /** A release state without the reader's own words, which can carry git stderr or a checkout path. */
@@ -126,6 +131,19 @@ function boundedReleaseState(state: OrderReleaseState): OrderReleaseState {
   if (state.state === 'error') return { state: 'error', reason: 'the read failed' };
   if (state.state === 'refused') return { state: 'refused', reason: 'the evidence is not trusted' };
   return state.state === 'waiting' ? { state: 'waiting' } : state;
+}
+
+/** The landings that `prereqs` name, without the reason of a prerequisite the scope cannot read. */
+function boundedLandings(
+  landings: Record<string, BlockerLanding>,
+  prereqs: ReadonlySet<string>,
+  scope: OrderReadScope,
+  deps?: Pick<OrderReadScopeDeps, 'workProjectOf'>,
+): Record<string, BlockerLanding> {
+  const hidden = hiddenOrderIssues([...prereqs].map((issue) => ({ issue })), scope, deps);
+  return Object.fromEntries(Object.entries(landings)
+    .filter(([issue]) => prereqs.has(issue))
+    .map(([issue, landing]) => [issue, landing.state === 'more-to-land' && hidden.has(issue) ? { ...landing, why: 'more of it has to land' } : landing]));
 }
 
 /** Why an open hidden item is not starting, from the same rule dispatch uses; null when nothing holds it. */
@@ -165,12 +183,15 @@ export function scopeOrderBookRead<T extends ScopableBook & OrderBook>(
   scope: OrderReadScope | null | undefined,
   deps?: Pick<OrderReadScopeDeps, 'workProjectOf'>,
 ): T | (Omit<T, 'items'> & { items: Array<OrderBookItem | OrderItemSummary> }) {
+  if (!scope) return book;
   const hidden = hiddenOrderIssues(book.items, scope, deps);
-  if (hidden.size === 0) return book;
   const isHidden = (issue: string) => hidden.has(issue.toUpperCase());
   const visibleItems = book.items.filter((item) => !isHidden(item.issue));
   // A visible item's prerequisite that is hidden still shows as terminal or not, nothing more.
   const visiblePrereqs = new Set(visibleItems.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())));
+  // A visible item can wait for an issue outside the book that the caller cannot read.
+  const prerequisiteLandings = book.prerequisiteLandings ? { prerequisiteLandings: boundedLandings(book.prerequisiteLandings, visiblePrereqs, scope, deps) } : {};
+  if (hidden.size === 0) return book.prerequisiteLandings ? { ...book, ...prerequisiteLandings } : book;
   // Release evidence only for triples a visible item waits on: a hidden item's producer, tag and read error stay hidden.
   const visibleReleases = new Set(visibleItems.flatMap((item) => (item.releasePrereqs ?? []).map(releasePrereqKey)));
   return {
@@ -187,6 +208,7 @@ export function scopeOrderBookRead<T extends ScopableBook & OrderBook>(
     ...(book.releaseStates
       ? { releaseStates: Object.fromEntries(Object.entries(book.releaseStates).filter(([key]) => visibleReleases.has(key))) }
       : {}),
+    ...prerequisiteLandings,
   };
 }
 

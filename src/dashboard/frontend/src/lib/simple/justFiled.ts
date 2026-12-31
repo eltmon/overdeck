@@ -1,6 +1,6 @@
 /**
  * PAN-6033 · Just filed — freshly created issues, one click from planning.
- * Shared by Simple and Advanced Home (moved out of SimpleHomePage.tsx).
+ * The "Just filed" group of Home.
  */
 import type { SimpleIssueDerivation } from './derive';
 

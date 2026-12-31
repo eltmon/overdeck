@@ -246,6 +246,23 @@ it('keeps nothing for a closed issue, and says so at once', async () => {
   expect(comments.get(1)).toContain('this issue is closed');
 });
 
+it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+  await send(comment('@overdeck-agent use SQLite'));
+  expect((await approval.switchOn()).status).toBe(200);
+  await settle();
+  expect(comments.get(1)).toContain('- mia: Your message goes on in 30 seconds unless Eddy stops it. No model has read it.');
+  await approval.pass(29);
+  expect(launch).not.toHaveBeenCalled();
+  await approval.pass(31);
+  await settle();
+  expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
+  expect(message).toHaveBeenCalledOnce();
+  const [, sent] = message.mock.calls[0]!;
+  expect(sent).toContain('GitHub user 2 ("mia"), let through automatically by a rule of the owner, who may not have read it, commented on the GitHub issue of WEB-42.');
+  expect(sent).not.toContain('approved by the owner');
+  expect(comments.get(1)).toContain('- mia: Your message went on automatically. Overdeck works on it now.');
+});
+
 it('sends the edited text', async () => {
   await send(comment('@overdeck-agent use SQLite'));
   // Never read for a command again: this one starts.

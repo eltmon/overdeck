@@ -20,6 +20,7 @@
  *  - blocks-main — must land to green main (`blocks-main` label).
  *  - pickup gate — operator override stored in sequence.md: `auto` | `promote` | `vetoed`.
  */
+import { blockerClauses, type BlockerLanding } from '../orders/blocker-landing.js';
 import { scopesOverlap } from '../xbrief/dag.js';
 import { epicMembers } from './sequence-canonical.js';
 import { ENFORCE_CONFIDENCE, compareIssueIds, isEnforcedEdge } from './types.js';
@@ -90,6 +91,8 @@ export interface ClassifyLookups {
   isClosed?: (issueId: string) => boolean;
   /** PAN-6395 D-2: PR merged or issue closed. Default: isClosed. */
   hasLanded?: (issueId: string) => boolean;
+  /** PAN-8314: whether a blocker that is merged releases its dependents. Default, and null: only its close does. */
+  landingOf?: (issueId: string) => BlockerLanding | null;
   /** PAN-6395 D-1: the plan's top-level files_scope. Default: null. */
   planFilesScope?: (issueId: string) => { paths: string[]; complete: boolean } | null;
   /** PAN-6395 D-15, D-19: a work agent or an open PR exists, not only a workspace. Default: isInPipeline. */
@@ -172,6 +175,11 @@ function inFlightNodes(ix: PickupIndex): Set<string> {
   return new Set([...ix.nodes.keys()].filter((id) => isInFlightForPickup(id, ix.lk)));
 }
 
+/** The forecast assumes that work in flight lands first, and so does a merged issue that only waits for main (PAN-8314). */
+function landsFirst(ix: PickupIndex, inFlight: ReadonlySet<string>, blocker: string): boolean {
+  return inFlight.has(blocker) || (ix.lk.landingOf?.(blocker)?.state.startsWith('main-') ?? false);
+}
+
 /**
  * Batch the pickup queue into waves of up to `n` (PAN-6395 FR-13): a wave never
  * holds an issue with an unplaced blocker, nor two zone-mates, and wave 1 never
@@ -200,9 +208,9 @@ export function computeWaves(
     for (const item of queue) {
       if (placed.has(item.issue)) continue;
       const blockers = blockersOf(ix, item.issue).blockers
-        .filter((blocker) => !placed.has(blocker) && !(k > 1 && inFlight.has(blocker)));
+        .filter((blocker) => !placed.has(blocker) && !(k > 1 && landsFirst(ix, inFlight, blocker)));
       if (blockers.length > 0) {
-        if (!first.has(item.issue)) first.set(item.issue, { kind: 'blocked-by', blockers });
+        if (!first.has(item.issue)) first.set(item.issue, blockedBy(ix, blockers));
         continue;
       }
       const zones = zonesOf(ix, ix.nodes.get(item.issue)!);
@@ -260,7 +268,7 @@ export function computeLanes(
   for (const [zone, issue] of holdersOf(ix, order)) zoneEnds.set(zone, { end: 0, issue });
   for (const item of backlogQueue(ix, order, autoPickupBacklog, activeBookMembership)) {
     const blockers = blockersOf(ix, item.issue).blockers;
-    if (blockers.some((blocker) => !endOf.has(blocker) && !inFlight.has(blocker))) continue;
+    if (blockers.some((blocker) => !endOf.has(blocker) && !landsFirst(ix, inFlight, blocker))) continue;
     const depEnd = Math.max(0, ...blockers.map((blocker) => endOf.get(blocker) ?? 0));
     const zones = zonesOf(ix, ix.nodes.get(item.issue)!);
     let zoneEnd = 0;
@@ -278,7 +286,7 @@ export function computeLanes(
     let waitReason: WaitReason | undefined;
     if (start > free[li]!) {
       waitReason = depEnd >= zoneEnd || !zoneSetter
-        ? { kind: 'blocked-by', blockers: blockers.filter((blocker) => (endOf.get(blocker) ?? 0) === depEnd) }
+        ? blockedBy(ix, blockers.filter((blocker) => (endOf.get(blocker) ?? 0) === depEnd))
         : { kind: 'zone-busy', zone: zoneSetter.zone, zoneTitle: zoneTitle(ix, zoneSetter.zone), holder: zoneSetter.issue };
     }
     const end = start + effortOf(item.size);
@@ -481,18 +489,23 @@ function stateOf(ix: PickupIndex, node: SequenceNode): PipelineState {
   return state;
 }
 
-/** A blocker is unsatisfied when it is a node the tracker does not report closed (M-1). */
+/** A blocker is unsatisfied when it is a node that is neither closed nor merged with a green main (PAN-8314). */
 function isUnsatisfied(ix: PickupIndex, blocker: string): boolean {
-  return ix.nodes.has(blocker) && !closedOf(ix.lk, blocker);
+  return ix.nodes.has(blocker) && !closedOf(ix.lk, blocker) && ix.lk.landingOf?.(blocker)?.state !== 'landed';
 }
 
-function blockersOf(ix: PickupIndex, issue: string): BlockerReport {
+/** Every enforced blocker of `issue` and of the epics around it, satisfied or not. */
+function rawBlockersOf(ix: PickupIndex, issue: string): Set<string> {
   const raw = new Set<string>();
   for (const target of [issue, ...(ix.ancestors.get(issue) ?? [])]) {
     for (const from of ix.directBlockers.get(target) ?? []) raw.add(from);
   }
   raw.delete(issue);
-  const blockers = [...raw].filter((blocker) => isUnsatisfied(ix, blocker)).sort(compareIssueIds);
+  return raw;
+}
+
+function blockersOf(ix: PickupIndex, issue: string): BlockerReport {
+  const blockers = [...rawBlockersOf(ix, issue)].filter((blocker) => isUnsatisfied(ix, blocker)).sort(compareIssueIds);
   const stalled: BlockerReport['stalled'] = [];
   for (const blocker of blockers) {
     const state = stateOf(ix, ix.nodes.get(blocker)!);
@@ -657,7 +670,7 @@ export function zoneHolders(doc: PickupDoc, lk: ClassifyLookups): Map<string, st
 
 /** Why a candidate is not startable (D-6). */
 export type WaitReason =
-  | { kind: 'blocked-by'; blockers: string[]; stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }> }
+  | { kind: 'blocked-by'; blockers: string[]; stalled?: BlockerReport['stalled']; landings?: Record<string, BlockerLanding> }
   | { kind: 'zone-busy'; zone: string; zoneTitle: string; holder: string }
   | { kind: 'no-slot' };
 
@@ -712,9 +725,23 @@ function backlogQueue(
   return queue;
 }
 
-function blockedReason(report: BlockerReport): WaitReason | null {
-  if (report.blockers.length === 0) return null;
-  return { kind: 'blocked-by', blockers: report.blockers, ...(report.stalled.length > 0 ? { stalled: report.stalled } : {}) };
+function blockedReason(ix: PickupIndex, report: BlockerReport): WaitReason | null {
+  return report.blockers.length === 0 ? null : blockedBy(ix, report.blockers, report.stalled);
+}
+
+/** The landings of the listed blockers that have one. */
+function landingsOf(ix: PickupIndex, blockers: readonly string[]): Record<string, BlockerLanding> {
+  return Object.fromEntries(blockers.flatMap((blocker) => {
+    const landing = ix.lk.landingOf?.(blocker);
+    return landing ? [[blocker, landing] as const] : [];
+  }));
+}
+
+function blockedBy(ix: PickupIndex, blockers: string[], stalled: BlockerReport['stalled'] = []): WaitReason {
+  const landings = landingsOf(ix, blockers);
+  return {
+    kind: 'blocked-by', blockers, ...(stalled.length > 0 ? { stalled } : {}), ...(Object.keys(landings).length > 0 ? { landings } : {}),
+  };
 }
 
 function zoneTitle(ix: PickupIndex, zone: string): string {
@@ -746,7 +773,7 @@ function selectFrom(ix: PickupIndex, order: readonly string[], input: SelectStar
   for (const { issue, source } of candidates) {
     if (source === 'book' && !input.book!.allows(issue, selection.start.map((entry) => entry.issue))) continue;
     const node = ix.nodes.get(issue);
-    const blocked = node ? blockedReason(blockersOf(ix, issue)) : null;
+    const blocked = node ? blockedReason(ix, blockersOf(ix, issue)) : null;
     if (blocked) {
       selection.waiting.push({ issue, reason: blocked });
       continue;
@@ -829,6 +856,10 @@ export interface NodePickupDetails {
   frees: string[];
   /** PAN-6396: the open enforced blockers, an epic's included, also for an issue that is not pickable yet. */
   blockers: string[];
+  /** PAN-8314: the landings of those blockers, for the ones that have one. */
+  landings: Record<string, BlockerLanding>;
+  /** PAN-8314: its blockers, satisfied or not, whose merge was taken back. An issue that started goes on. */
+  takenBack: string[];
   /** PAN-6396: its effective zones that another issue holds or takes first. */
   heldZones: Array<{ zone: string; holder: string }>;
 }
@@ -855,21 +886,26 @@ export function nodePickupDetails(input: SelectStartableInput, selection: StartS
     if (node) for (const { zone } of zonesOf(ix, node)) if (!holders.has(zone)) holders.set(zone, issue);
   }
   const freesOf = freedByLanding(ix, order, line, input.book?.items ?? []);
-  return new Map(input.doc.nodes.map((node) => [node.issue, {
-    effectiveZones: zonesOf(ix, node),
-    suggestedZones: suggestedOf(ix, node),
-    verdict: verdictOf(node, input, sel),
-    place: placeOf.get(node.issue) ?? null,
-    line: lineOf.get(node.issue) ?? null,
-    wait: waitOf.get(node.issue) ?? null,
-    bookHeld: sel.book.has(node.issue) && !lineOf.has(node.issue) && !waitOf.has(node.issue),
-    frees: freesOf.get(node.issue) ?? [],
-    blockers: blockersOf(ix, node.issue).blockers,
-    heldZones: zonesOf(ix, node).flatMap(({ zone }) => {
-      const holder = holders.get(zone);
-      return holder !== undefined && holder !== node.issue ? [{ zone, holder }] : [];
-    }),
-  }]));
+  return new Map(input.doc.nodes.map((node): [string, NodePickupDetails] => {
+    const { blockers } = blockersOf(ix, node.issue);
+    return [node.issue, {
+      effectiveZones: zonesOf(ix, node),
+      suggestedZones: suggestedOf(ix, node),
+      verdict: verdictOf(node, input, sel),
+      place: placeOf.get(node.issue) ?? null,
+      line: lineOf.get(node.issue) ?? null,
+      wait: waitOf.get(node.issue) ?? null,
+      bookHeld: sel.book.has(node.issue) && !lineOf.has(node.issue) && !waitOf.has(node.issue),
+      frees: freesOf.get(node.issue) ?? [],
+      blockers,
+      landings: landingsOf(ix, blockers),
+      takenBack: [...rawBlockersOf(ix, node.issue)].filter((blocker) => ix.lk.landingOf?.(blocker)?.state === 'taken-back').sort(compareIssueIds),
+      heldZones: zonesOf(ix, node).flatMap(({ zone }) => {
+        const holder = holders.get(zone);
+        return holder !== undefined && holder !== node.issue ? [{ zone, holder }] : [];
+      }),
+    }];
+  }));
 }
 
 /**
@@ -915,7 +951,7 @@ export function pickupConstraint(issue: string, input: Pick<SelectStartableInput
   const ix = buildIndex(input.doc, input.lk);
   const node = ix.nodes.get(issue);
   if (!node) return null;
-  const blocked = blockedReason(blockersOf(ix, issue));
+  const blocked = blockedReason(ix, blockersOf(ix, issue));
   if (blocked) return blocked;
   const zones = zonesOf(ix, node);
   if (zones.length === 0) return null;
@@ -925,17 +961,12 @@ export function pickupConstraint(issue: string, input: Pick<SelectStartableInput
   return { kind: 'zone-busy', zone: busy.zone, zoneTitle: zoneTitle(ix, busy.zone), holder: held.get(busy.zone)! };
 }
 
-function listIssues(ids: readonly string[]): string {
-  if (ids.length <= 1) return ids[0] ?? '';
-  return `${ids.slice(0, -1).join(', ')} and ${ids[ids.length - 1]}`;
-}
-
 /** D-5: the one sentence for a wait reason. The frontend's pickupStatus.ts repeats these words. */
 export function describeWaitReason(reason: WaitReason): string {
   switch (reason.kind) {
     case 'blocked-by': {
       const stalled = (reason.stalled ?? []).map((entry) => `, and ${entry.issue} is ${entry.state}`).join('');
-      return `Not startable yet: ${listIssues(reason.blockers)} must land first${stalled}.`;
+      return `Not startable yet: ${blockerClauses(reason.blockers, reason.landings ?? {})}${stalled}.`;
     }
     case 'zone-busy':
       return `Not startable yet: ${reason.holder} is working in ${reason.zoneTitle}. It starts when ${reason.holder} lands.`;

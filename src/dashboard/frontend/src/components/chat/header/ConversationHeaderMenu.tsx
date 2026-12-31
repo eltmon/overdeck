@@ -28,6 +28,7 @@ import { useAcceptanceProject } from '../../factory-results';
 import { useFeedbackEnabledProjects } from '../../feedback/feedbackApi';
 import { useSharedProjectKeys } from '../../team-social/teamSocialApi';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
+import { BotMenuItems } from '../../bots/chats-ask';
 import { ArchMapMenuItem } from '../../arch-map/ArchMapMenuItem';
 
 type DeliveryMethod = 'auto' | 'channels' | 'tmux';
@@ -425,6 +426,7 @@ export function ConversationHeaderMenu({
             Hand off to new conversation
           </MenuItemButton>
         )}
+        <BotMenuItems conversation={conversation} onDone={onClose} />
         {conversation.claudeSessionId && conversation.harness !== 'pi' && (
           <MenuItemButton
             onClick={() => { convMutations.openForkModal(conversation); onClose(); }}

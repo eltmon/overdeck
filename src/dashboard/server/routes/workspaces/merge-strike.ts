@@ -111,7 +111,7 @@ export function mergeVerificationOptions(
 
 /**
  * PAN-3120: resume the work agent for a merge-requested rebase and narrate it to
- * the operator (Awaiting Merge tracker + ship log), so a scheduler-yielded agent
+ * the operator (the merge steps in Work, Merge + ship log), so a scheduler-yielded agent
  * shows as "Preparing work agent" rather than a silent step or a dead end.
  * Status writes go through the caller's `setStatus` to keep this module free of
  * the workspaces-route import cycle.

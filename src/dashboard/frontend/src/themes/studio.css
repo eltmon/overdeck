@@ -446,7 +446,8 @@
   --chrome-border: #e8c9d6;
   --chrome-mark: #9c2153;
   --radius: 12px;
-  --badge-radius: 999px;
+  /* The badge-bg rule also rounds tinted panels: the card radius keeps a badge a pill and a card a card. */
+  --badge-radius: var(--radius);
   --selection-rail-width: 0px;
   --font-sans: "DM Sans", system-ui, sans-serif;
   --font-display: "Geist Variable", system-ui, sans-serif;

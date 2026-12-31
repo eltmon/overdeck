@@ -79,7 +79,7 @@ export function ToApproveIndicator() {
         >
           <div className="px-1 pt-0.5">
             <h2 className="eyebrow">To approve</h2>
-            <p className="text-xs text-muted-foreground">Messages of other people. No model reads one before you approve it.</p>
+            <p className="text-xs text-muted-foreground">Messages of other people, and what Overdeck wants to send. No model reads a message before you approve it or its countdown ends.</p>
           </div>
           <ToApproveList feed={feed} />
         </div>

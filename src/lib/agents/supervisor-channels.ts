@@ -15,7 +15,7 @@ import { getOverdeckHome, packageRoot } from '../paths.js';
 import { getProviderForModel } from '../providers.js';
 import { writePtyToken } from '../pty-token.js';
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
-import { capturePane, sendRawKeystroke } from '../tmux.js';
+import { resolveAgentPaneIo } from '../terminal-backends/agent-pane-io.js';
 import {
   getAgentDir,
   getAgentState,
@@ -381,10 +381,10 @@ export async function writeChannelsBridgeMcpConfig(
  * binary takes a non-interactive code path), and the launch must not block
  * forever.
  *
- * Uses sendRawKeystroke intentionally: sendKeys' load-buffer +
- * paste-buffer machinery is for typing message bodies, not for a single
- * Enter on a TUI prompt where mistimed paste can fire before the dialog
- * accepts input.
+ * Reads and presses through the pane IO, Herdr or tmux, with a single key and
+ * not the message path: a mistimed paste can fire before the dialog accepts
+ * input. The pane IO is resolved on every poll until the dialog shows, because
+ * Herdr may not hold the pane at the first poll (PAN-8345).
  *
  * Once the dialog is detected we send Enter and KEEP checking — a single
  * keystroke can be dropped if the TUI is still mid-render, which left the
@@ -400,24 +400,25 @@ export async function dismissDevChannelsDialog(agentId: string): Promise<void> {
   const start = Date.now();
   while (Date.now() - start < TIMEOUT_MS) {
     try {
-      const pane = await capturePane(agentId, 50);
+      const io = await resolveAgentPaneIo(agentId);
+      const pane = await io.read(50);
       if (pane.includes(NEEDLE)) {
         // Dialog is up. Send Enter, then keep re-sending until the needle
         // clears — the first keystroke can land before the TUI is ready to
         // accept it, leaving the dialog stuck on screen.
         const dismissStart = Date.now();
         while (Date.now() - dismissStart < DISMISS_BUDGET_MS) {
-          await Effect.runPromise(sendRawKeystroke(agentId, 'C-m', 'channels:dismiss-dev-dialog'));
+          await io.sendKey('Enter', 'channels:dismiss-dev-dialog');
           await new Promise((r) => setTimeout(r, RESEND_INTERVAL_MS));
-          const after = await capturePane(agentId, 50).catch(() => '');
+          const after = await io.read(50).catch(() => '');
           if (!after.includes(NEEDLE)) return;
         }
         console.log(`[${agentId}] channels:dismiss:dialog-still-present-after-budget`);
         return;
       }
     } catch {
-      // Capture failures are transient (tmux session not yet visible to
-      // the new pane); keep polling within the budget.
+      // Capture failures are transient (the new pane is not visible to its
+      // backend yet); keep polling within the budget.
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }

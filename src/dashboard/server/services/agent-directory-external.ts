@@ -16,6 +16,10 @@
  * carry no pid, so a registered agent that is still writing is not shown as
  * stopped. Transcript tails are read through a size+mtime cache, so an
  * unchanged transcript costs one `stat` per directory build.
+ *
+ * `listRegisteredSpecialists` (PAN-8207) lists the external A2A agents that can be given work, whether or not one
+ * works now. No request is made for it: an agent answered when it was registered, and it counts as unreachable while
+ * its newest task cannot reach it, for ten minutes after a task that got lost, and while its key is missing.
  */
 import { stat } from 'node:fs/promises';
 
@@ -28,9 +32,13 @@ import {
   type ExternalLiveness,
   type ExternalRegistration,
 } from '../../../lib/agents/external-registry.js';
+import { listRemoteStandIns, type RemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { checkTranscriptPath } from '../../../lib/agents/external-paths.js';
 import { resolveAgentTranscriptCandidate } from '../../../lib/agents/transcript-resolver.js';
 import { withConcurrencyLimit } from '../../../lib/concurrency.js';
+import { listClientAgents } from '../../../lib/fleet/client-register.js';
+import { type A2aAgent, credentialHeaders } from '../../../lib/fleet/client-transport.js';
+import type { TargetCandidate } from '../../../lib/fleet/tags-catalog.js';
 import type { TranscriptCandidate, TranscriptCandidateKind } from '../../../lib/session-history.js';
 
 /** A registration still writing its transcript this recently counts as working when it has no pid. */
@@ -132,4 +140,42 @@ export async function listExternalCandidates(
     registrations.map((registration) => () => externalCandidate(registration, now, sources)),
     EXTERNAL_CONCURRENCY,
   );
+}
+
+export const SPECIALIST_LOST_MS = 10 * 60_000;
+const DID_NOT_REACH: ReadonlySet<unknown> = new Set(['not-delivered', 'unknown-delivery', 'lost']);
+
+function gotLost(run: RemoteStandIn | undefined, now: number): boolean {
+  if (!run?.a2a) return false;
+  if (run.a2a.outcome === null) return run.unreachableSince !== null;
+  return DID_NOT_REACH.has(run.a2a.outcome) && now - Date.parse(run.a2a.endedAt ?? run.createdAt) < SPECIALIST_LOST_MS;
+}
+
+export interface SpecialistSources {
+  listAgents: () => Promise<readonly A2aAgent[]>;
+  listRuns: () => Promise<ReadonlyArray<{ standIn: RemoteStandIn }>>;
+  /** Rejects when its gateway or key is gone. */
+  checkKey: (agent: A2aAgent) => Promise<unknown>;
+}
+
+const defaultSpecialistSources: SpecialistSources = {
+  listAgents: listClientAgents,
+  listRuns: listRemoteStandIns,
+  checkKey: (agent) => credentialHeaders(agent.endpoint, agent),
+};
+
+export async function listRegisteredSpecialists(ownerId: string, now: number, sources: SpecialistSources = defaultSpecialistSources): Promise<TargetCandidate[]> {
+  const agents = await sources.listAgents();
+  if (agents.length === 0) return [];
+  const runs = (await sources.listRuns()).map(({ standIn }) => standIn);
+  return Promise.all(agents.map(async (agent): Promise<TargetCandidate> => {
+    const newest = runs.filter(({ a2a }) => a2a?.agentId === agent.id && a2a.registeredAt === agent.registeredAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const host = agent.id.split('/')[0]!;
+    const hasKey = await sources.checkKey(agent).then(() => true, () => false);
+    return {
+      id: `a2a/${agent.id}`, kind: 'a2a', hostId: host, hostLabel: host, name: agent.id, aliases: [], ownerId, description: null,
+      reachability: !hasKey || gotLost(newest, now) ? 'unreachable' : 'reachable',
+      closed: hasKey ? null : 'The key of its gateway is missing or was changed. The operator must store it again.',
+    };
+  }));
 }

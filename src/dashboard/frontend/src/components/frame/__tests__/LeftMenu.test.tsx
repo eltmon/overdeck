@@ -37,7 +37,7 @@ function renderMenu() {
 }
 
 const ENTRIES = [
-  'Project home', 'Files', 'Work', 'Flywheel', 'Order books', 'Usage', 'More', 'Machines', 'Bots', 'Settings', 'Help',
+  'Project home', 'Files', 'Work', 'Flywheel', 'Backlog', 'Usage', 'More', 'Machines', 'Bots', 'Settings', 'Help',
 ];
 const names = () => screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
 
@@ -84,10 +84,10 @@ describe('LeftMenu (PAN-7480 FR-1)', () => {
 
   it('a narrow entry shows its name in a tooltip on the keyboard focus and on hover; an open one does not', async () => {
     renderMenu();
-    const orders = screen.getByTestId('sidebar-orders');
-    act(() => orders.focus());
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Order books');
-    act(() => orders.blur());
+    const backlog = screen.getByTestId('sidebar-backlog');
+    act(() => backlog.focus());
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Backlog');
+    act(() => backlog.blur());
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 
     const usage = screen.getByTestId('sidebar-usage');
@@ -96,22 +96,22 @@ describe('LeftMenu (PAN-7480 FR-1)', () => {
     fireEvent.pointerLeave(usage);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
-    act(() => orders.focus());
+    act(() => backlog.focus());
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   it('More opens a popup from the icon, and unfolds in place when the names show', () => {
     renderMenu();
     fireEvent.click(screen.getByTestId('left-nav-more'));
-    expect(screen.getByRole('menu', { name: 'More views' })).toContainElement(screen.getByTestId('sidebar-backlog'));
-    fireEvent.click(screen.getByTestId('sidebar-backlog'));
-    expect(onTabChange).toHaveBeenCalledWith('backlog');
-    expect(screen.queryByTestId('sidebar-backlog')).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'More views' })).toContainElement(screen.getByTestId('sidebar-activity'));
+    fireEvent.click(screen.getByTestId('sidebar-activity'));
+    expect(onTabChange).toHaveBeenCalledWith('activity');
+    expect(screen.queryByTestId('sidebar-activity')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
     fireEvent.click(screen.getByTestId('left-nav-more'));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-nav')).toContainElement(screen.getByTestId('sidebar-backlog'));
+    expect(screen.getByTestId('left-nav')).toContainElement(screen.getByTestId('sidebar-activity'));
     expect(screen.getByTestId('left-nav-more')).toHaveAttribute('aria-expanded', 'true');
   });
 

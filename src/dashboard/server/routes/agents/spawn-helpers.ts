@@ -11,10 +11,10 @@ import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
 import {
   saveAgentState,
 } from '../../../../lib/agents.js';
-import { requireIssueProjectRoot } from '../../../../lib/issue-home.js';
-import { assertTicketNotHeld } from '../../../../lib/projects/separate-tickets-hold.js';
+import { assertTicketStartable, requireIssueProjectRoot } from '../../../../lib/issue-home.js';
 import { issueProjectConfig } from '../../../../lib/issue-project-path.js';
 import type { ProjectConfig } from '../../../../lib/projects.js';
+import { plainFolderBuildRefusal } from '../../../../lib/projects/plain-folder.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
 import { requireComposeProjectNameForWorkspace } from '../../../../lib/workspace/stack-health.js';
 import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
@@ -36,7 +36,9 @@ import {
 /** The project that a work agent starts in, or why the ticket has none (PAN-7807). Some callers have no `httpHandler`, so nothing is thrown. */
 export function projectForStart(issueId: string): { projectPath: string; projectConfig: ProjectConfig | null } | { error: string } {
   try {
-    assertTicketNotHeld(issueId); // PAN-8020
+    assertTicketStartable(issueId); // PAN-8020
+    const plainFolder = plainFolderBuildRefusal(issueId); // PAN-8091
+    if (plainFolder) return { error: plainFolder };
     return { projectPath: requireIssueProjectRoot(issueId), projectConfig: issueProjectConfig(issueId) };
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };

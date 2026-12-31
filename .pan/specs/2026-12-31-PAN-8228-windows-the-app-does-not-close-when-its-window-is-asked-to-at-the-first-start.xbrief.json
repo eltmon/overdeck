@@ -1,0 +1,186 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T10:10:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8228: Windows: the app does not close when its window is asked to at the first start",
+    "updated": "2026-12-31T10:06:50.869Z"
+  },
+  "plan": {
+    "id": "pan-8228",
+    "title": "Windows: the app does not close when its window is asked to at the first start",
+    "status": "running",
+    "uid": "5e5684c8-9530-4ba8-93c6-71157e694516",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T10:10:00.000Z",
+    "updated": "2026-12-31T10:06:50.869Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8228",
+        "label": "PAN-8228",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "desktop",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "At the first start on Windows the trial's close request never reached the app, because the open dialog disables the window, and since PAN-8238 the trial does not reach that case at all.",
+      "Proposal": "The trial closes the app twice at its first start, once after its dialog is closed and once with it open, fails when the app needs more than 10 seconds, and the app closes the dialog with its window if the second close fails.",
+      "NonGoals": "- The dialog of the first start must not lose its parent window; the X of the window stays without effect while the dialog is open (PRD D-1).\n- No change to the text, the buttons or the mark of the dialog.\n- No change to the question whether Overdeck starts with the computer.\n- No change to how the app stops its server, or to Linux and macOS.\n- No new workflow file, and windows-conversation does not become a required check.\n- No clicks on the tray or on the X in the trial.\n- Do not touch the operator's Windows computer; the proof is the GitHub job."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The dialog keeps its parent, and only close requests that do not come from the mouse must work while it is open.",
+        "rationale": "PRD D-1 and D-2."
+      },
+      {
+        "summary": "The app changes only when the trial shows that it does not end with the dialog open.",
+        "rationale": "PRD D-3: Electron's source says that it ends, and nobody has observed the opposite."
+      },
+      {
+        "summary": "A close may take at most 10 seconds, and a later end fails the trial.",
+        "rationale": "PRD D-4."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "app-ends-after-dialog",
+          "expected": "After the dialog of the first start is closed, a close request ends the app within a few seconds, and Herdr and its agents live on",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The app ends within a few seconds, and Herdr and its agents live on."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "close-at-first-start",
+            "criterion": "close-at-first-start.ac1"
+          }
+        },
+        {
+          "id": "trial-prints-time",
+          "expected": "packed-app closes the dialog first, then asks the window to close, and prints how long the app takes to end",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`packed-app` closes the dialog first, then asks the window to close, and prints how long the app takes to end."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "close-at-first-start",
+            "criterion": "close-at-first-start.ac1"
+          }
+        },
+        {
+          "id": "closes-with-dialog-open",
+          "expected": "A close request also ends the app while the dialog of the first start is still open",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a user can be stuck with a window that does not close while the dialog is open, that is repaired too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "close-at-first-start",
+            "criterion": "close-at-first-start.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8228-windows-the-app-does-not-close-when-its-window-is-asked-to-at-the-first-start.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "close-at-first-start",
+        "title": "The Windows trial closes the app at its first start, after its dialog and with it open",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T10:10:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8228",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows/first-conversation.mjs",
+            "docs/WINDOWS.md",
+            "docs/DESKTOP-APP.md",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/tests/main-windows-notice.test.ts",
+            "changelog.d/pan-8228.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node --check scripts/windows/first-conversation.mjs",
+            "npx vitest run apps/desktop/tests/main-windows-notice.test.ts",
+            "npm run lint:docs",
+            "gh workflow run windows-conversation.yml --ref feature/pan-8228"
+          ],
+          "expected_outputs": [
+            "node --check prints nothing and exits 0; the script itself runs only on Windows",
+            "main-windows-notice.test.ts passes",
+            "lint:docs exits 0",
+            "both packed-app jobs of the started run are green, and each log prints three lines 'the app ended after <n.n> s'"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8228.md: add the two close steps of the first start, make the last step fail instead of killing the app, run the trial on the branch, and apply the fallback in main.ts only when the step with the open dialog fails. Until then the three files of the fallback (main.ts, its test, the changelog entry) stay unchanged."
+        },
+        "items": [
+          {
+            "id": "close-at-first-start.ac1",
+            "title": "Given the first start of the installed app with the dialog 'Overdeck on Windows' open, when the trial closes the dialog and then asks the window to close, then the app ends within 10 seconds, Herdr still answers, and the step prints the seconds from the request to the end.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-at-first-start.ac2",
+            "title": "Given the dialog 'Overdeck on Windows' is open and the window behind it is disabled, when the window gets a close request, then the app ends within 10 seconds, Herdr still answers, and the step prints the seconds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-at-first-start.ac3",
+            "title": "When the app is still there 10 seconds after a close request, or no window or no first-start dialog was found, each of these steps fails and the trial exits with code 1; no close step kills the app and prints ok.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-at-first-start.ac4",
+            "title": "At the end of the conversation the trial closes every open dialog of the app, asks the window to close, prints the seconds, and fails unless claude.exe still runs and Herdr still answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "close-at-first-start.ac5",
+            "title": "docs/WINDOWS.md shows the two closes of the first start, the limit of 10 seconds and a link to a run of this branch in which both packed-app jobs are green, with its printed times; docs/DESKTOP-APP.md contains what the X of the window and a close request from another program do while the dialog is open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

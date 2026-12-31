@@ -563,6 +563,49 @@ conversation row exists for it); otherwise **404**
 `watch_pull_request`, `list_pull_request_watches`, `unwatch_pull_request` and
 `link_pull_request`.
 
+`POST /api/self/chat-answer-files` (`tell`, PAN-8250) takes `{ message, files }`:
+the id of a message from a connected chat, and at most 40 paths of files for the
+answer to it. Only the token of a conversation may call it (**403**
+`not-a-conversation`). It copies the files at once and answers **200**
+`{ kept: [{ name, size }], refused: [{ name, why }], folders, note }`; every call
+replaces the files of the one before, and an empty list takes all back. A file must
+lie in the conversation's folder, its project or its scratch folder, and may not
+hold a key, a password or a sign-in. For Google Chat it must be a text file that one
+message brings unchanged. A message of another conversation answers
+**404** `unknown-message`; **409** is `answer-made`, `no-files-here` or
+`no-connected-chats`. The MCP tool is `attach_chat_files`. See
+`src/dashboard/server/services/chat-answer-files.ts`.
+
+`POST /api/self/chat-messages` (`tell`, PAN-8348) takes
+`{ text?, files?, replyTo?, place? }`: a message that a conversation prepares for its
+connected Slack channel or Google Chat space. It needs a text of at most 10,000
+characters, or at most 40 paths of files, or both. `replyTo` is the id of an earlier
+chat message, whose thread the message goes into. `place` is the name or the id of a
+connected place, for a conversation that has several. The conversation comes from the
+token, never from the body. The call sends nothing: it answers **200**
+`{ status: "waits", place, service, thread, replaced, kept, refused, folders, note }`,
+where `thread` is `new` or `reply` and `replaced` says that an older message, which
+still waited, was dropped. Only the owner can send it, in "To approve".
+
+| Status | `code` | When |
+| --- | --- | --- |
+| **400** | `bad-body` | Neither text nor files, or a field has the wrong form |
+| **400** | `too-long` | The text has more than 10,000 characters |
+| **403** | `not-a-conversation` | The token belongs to an agent |
+| **403** | `not-an-agent-token` | The credential is no agent token |
+| **404** | `agent-gone` | The conversation of the token does not exist any more |
+| **404** | `unknown-message` | `replyTo` names no earlier message of a place of this conversation |
+| **409** | `no-connected-chats` | No chat is connected on this machine |
+| **409** | `no-connected-place` | The conversation has no connected place |
+| **409** | `choose-place` | It has several and `place` names none of them; the text lists them |
+| **409** | `chat-off` | The service is switched off or not connected |
+| **409** | `no-files-here` | The place refused files before |
+| **409** | `nothing-to-send` | There is no text, and no file could be kept |
+| **409** | `being-sent` | The owner sends the message before this one right now |
+
+The files follow the rules of `chat-answer-files`. The MCP tool is
+`prepare_chat_message`. See `src/dashboard/server/services/chat-prepared-messages.ts`.
+
 Machine-link requests (PAN-4942, W-LINK1) work the same way.
 `POST /api/self/machine-link-requests` (`tell`) takes `{ hint }`: the trimmed
 hint is 1–200 characters with no control characters, else **400** `bad-hint`
@@ -620,11 +663,15 @@ An agent asks the operator a question and carries on
 
 `GET /api/to-approve`, `GET /api/to-approve/:id/files/:n` (a file that came
 with the message, PAN-7891), `POST /api/to-approve/:id/approve`, `POST
-/api/to-approve/:id/decline` and `POST /api/to-approve/notice-seen` need
+/api/to-approve/:id/decline`, `POST /api/to-approve/notice-seen` and the four
+routes of the countdown (PAN-8246: `POST /api/to-approve/:id/automatic`,
+`/:id/hold`, `/:id/answer-first` and `POST /api/to-approve/people`) need
 `approve`, the GETs too, and the handler accepts only a person's own credential:
 the root session, a paired device or a paired phone. Everything else is **403**
 `owner-only`: an approval hands a text of somebody else to a model, and every
-unisolated agent on this machine can read the internal token. The feed
+unisolated agent on this machine can read the internal token. Who may switch on
+a countdown decides about texts that nobody reads first, so those routes have the
+same rule, and the list of the people is only in the feed of the first GET. The feed
 `toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
 boundary against a process of the server's OS user, which can read the database and the files that wait.
 
@@ -1181,7 +1228,7 @@ CSRF token and a refreshed `overdeck_device` cookie, never the root
 record turns `require_token_mint` on (`autoReasons` `team-member`, D-25).
 
 **The fence.** `team-member-fence.ts` lists the HTTP member routes
-(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521). The remote request gate refuses a member credential on
+(`MEMBER_ROUTES`: six from PAN-630, three from PAN-6520, seven from PAN-6521, three from PAN-8187). The remote request gate refuses a member credential on
 every other route with **403**
 `{ "error": "A teammate's access reaches only the shared-project routes", "code": "team-route-not-shared" }`,
 and passes it on a member route without a scope check;

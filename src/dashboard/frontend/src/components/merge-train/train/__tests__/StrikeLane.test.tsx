@@ -102,7 +102,7 @@ describe('StrikeLane', () => {
     expect(screen.queryByTestId('strike-merge-PAN-9')).toBeNull();
     // The number opens the drawer, the arrow unfolds (PAN-8027).
     const unregister = registerDrawerHost();
-    fireEvent.click(screen.getByRole('button', { name: 'PAN-9' }));
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-9' }));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9');
     useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
     unregister();

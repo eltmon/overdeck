@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- PAN-8190 WI-3: clickable mockup of "Items", what the managed bots promised to do, by state. Broadsheet light tokens copied
+     from src/dashboard/frontend/src/index.css. All data is made up. ?state=empty | error | offline. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bot items mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--success:#166534;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:12px 0 0}h2{font-size:15px;font-weight:500;margin:0}p{margin:4px 0 0}.muted{color:var(--muted-foreground);font-size:12px}
+section{margin-top:24px}ul{border:1px solid var(--border);border-radius:var(--radius);margin:8px 0 0;padding:0;list-style:none}li{padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}input,select,textarea{width:100%}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form,.panel{border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-top:8px}label{display:block;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font:12px/1.5 ui-monospace,monospace}
+ins{display:block;color:var(--success);text-decoration:none}del{display:block;color:var(--destructive);text-decoration:none}ins::before{content:"+ "}del::before{content:"− "}.err{color:var(--destructive)}
+.badge{border:1px solid var(--border);border-radius:var(--radius);padding:0 6px;font-size:12px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.b{font-weight:500}
+@media(max-width:560px){main{padding:20px 16px}button,select,input{min-height:44px}}
+</style></head><body><main>
+<button onclick="alert('Bots')">Back to Bots</button><h1 id="h" tabindex="-1">Items</h1>
+<p class="muted">What your bots promised to do. An item gives a bot no permission.</p>
+<p id="error" role="alert" class="err"></p><p id="live" role="status"></p>
+<label>Search<input id="q" type="search" placeholder="Titles, bots, people, issues and reasons"></label><div id="body"></div></main>
+<script>
+const mode=new URLSearchParams(location.search).get('state'),$=(s)=>document.querySelector(s);let q='',open=null;
+const NAMES={'needs-you':'Needs you',working:'Working',waiting:'Waiting',planned:'Planned',done:'Done',canceled:'Canceled'};
+let items=mode==='empty'?[]:[
+ {id:1,t:'Send the March report',s:'needs-you',who:'Ops',for:'Ada',ask:{t:'Which day should it go out?',c:'Finance closes the books on Thursday.',o:[['Friday','It has all the numbers.'],['Monday','People read it at the start of the week.']]},deps:['Question: waits for the operator'],h:['Ops asked: Which day should it go out?','Ops added it']},
+ {id:2,t:'Merge the changelog fix',s:'needs-you',who:'Ops',for:'you',consent:'pull-request.merge',deps:['Approval: waits for the operator','Pull request example/site#7: open, checks green'],pr:'example/site#7 at 4f1c2ab: open',h:['Ops added it']},
+ {id:3,t:'Update the install page',s:'waiting',who:'Docs',for:'Ada',urgent:true,wait:'Waits for example/site#9 at commit 81aa0c2: CI has to pass first. Overdeck looks again on Jan 3 at the latest.',deps:['Pull request example/site#9: open, checks pending'],pr:'example/site#9 at 81aa0c2: open',h:['Docs waits: CI has to pass first','Docs added it']},
+ {id:4,t:'Sort the new issues',s:'planned',who:'Ops',for:'you',deps:[],h:['Ops added it']}];
+const el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e},btn=(t,l,f,c='')=>{const b=el('button',{textContent:t,className:c,onclick:f,type:'button'});b.setAttribute('aria-label',l);return b};
+const say=(t)=>{open=null;draw();$('#live').textContent=t;$('#h').focus()},p=(t,c='')=>el('p',{textContent:t,className:c});
+const move=(i,s,h,t)=>{i.s=s;i.h.unshift(h);say(t)};
+function form(i,k){const f=el('form',{});f.setAttribute('aria-label',`${k}: ${i.t}`);const area=el('textarea',{rows:3}),sel=el('select',{},...['Ops','Docs','You'].filter((n)=>n!==i.who).map((n)=>el('option',{textContent:n})));
+ if(k==='Hand over')f.append(el('label',{textContent:'To'},sel));f.append(el('label',{textContent:k==='Mark done'?'Why is it done although something is not over?':'Text'},area));
+ const go=k==='Write'?[btn('Send to '+i.who,'Send to '+i.who,()=>{i.h.unshift('You wrote: '+area.value);say(i.who+' gets it now.')},'p'),btn('Add as a comment','Add as a comment',()=>{i.h.unshift('You commented: '+area.value);say('Added. The bot is not told.')})]
+  :k==='Hand over'?[btn('Hand over','Hand over',()=>{i.who=sel.value;i.h.unshift('You gave it to '+i.who);say(i.who+' has it now, with its links and comments.')},'p')]:[btn('Mark done','Mark done now',()=>area.value?move(i,'done','You marked it done: '+area.value,'It is done.'):0,'p')];
+ f.append(el('div',{className:'actions'},...go,btn('Close','Close the form',()=>say(''))));setTimeout(()=>(k==='Hand over'?sel:area).focus());return f}
+function row(i){const over=i.s==='done'||i.s==='canceled',k=[el('div',{className:'row'},el('span',{className:'b',textContent:i.t}),...(i.urgent?[el('span',{className:'badge',textContent:'Urgent'})]:[])),p(`${i.who} has it · for ${i.for} · 5 minutes ago`,'muted')];
+ if(i.wait&&!over)k.push(p(i.wait));
+ if(i.ask&&!over)k.push(p('Question: '+i.ask.t,'b'),p(i.ask.c,'muted'),el('div',{className:'actions'},...i.ask.o.map(([o,e])=>btn(o+' · '+e,o,()=>{const a=i.ask;i.ask=null;i.deps=[];move(i,'working',`You answered: ${a.t} ${o}`,`${i.who} gets your answer.`)}))));
+ if(i.consent&&!over)k.push(p(`Approval: ${i.who} wants to do ${i.consent}. An answer here cannot allow it.`),el('div',{className:'actions'},btn('Look and decide','Look at '+i.consent+' and decide',()=>alert('Requests and approvals'))));
+ if(i.deps.length&&!over)k.push(p('Not over yet: '+i.deps.join('; '),'muted'));
+ const more=open?.[0]===i.id;const b=btn(more?'Less':'More','Details of '+i.t,()=>{open=more?null:[i.id];draw()});b.setAttribute('aria-expanded',more);k.push(el('div',{className:'actions'},b));
+ if(more){k.push(...(i.pr?[p('Pull request '+i.pr)]:[]),el('div',{className:'actions'},btn('Open the chat','Open the chat of '+i.t,()=>alert('Chat')),...(over?[]:['Write','Hand over','Mark done'].map((n)=>btn(n,`${n}: ${i.t}`,()=>{if(n==='Mark done'&&!i.deps.length)return move(i,'done','You marked it done','It is done.');open=[i.id,n];draw()}))),...(over?[]:[btn('Cancel item','Cancel '+i.t,()=>{if(confirm('Cancel this item? The bot is told to stop. Its pull request stays open.'))move(i,'canceled','You canceled it','Canceled. Its pull request is still open.')})])));if(open[1])k.push(form(i,open[1]));k.push(p('History','b'),el('ol',{},...i.h.map((h)=>el('li',{textContent:h}))))}
+ return el('li',{},...k)}
+function draw(){$('#body').replaceChildren();$('#error').textContent=mode==='error'?'Could not load the items. Overdeck does not answer.':mode==='offline'?'These items may be old. Overdeck does not answer.':'';if(mode==='error')return;
+ const shown=items.filter((i)=>JSON.stringify(i).toLowerCase().includes(q.toLowerCase()));
+ if(!shown.length)$('#body').append(p(q?'No item matches.':'No items yet. A bot adds one when it promises something that takes longer than one answer.','muted'));
+ for(const [s,n] of Object.entries(NAMES)){const l=shown.filter((i)=>i.s===s);if(!l.length)continue;const u=el('ul',{},...l.map(row));u.setAttribute('aria-label',n);$('#body').append(el('section',{},el('h2',{textContent:`${n} (${l.length})`}),u))}
+ $('#body').append(el('section',{},el('h2',{textContent:'Which bots add items'}),el('label',{},Object.assign(el('input',{type:'checkbox',checked:true}),{style:'width:auto'}),' Ops'),p('Switched off, a bot adds no new items. Its chats, and what needs your approval, stay as they are.','muted')))}
+$('#q').oninput=(e)=>{q=e.target.value;draw()};draw();
+</script></body></html>
