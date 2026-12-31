@@ -708,7 +708,9 @@ two stages:
 2. **Every other job needs `dist`** and unpacks its output with
    `.github/actions/restore-build` instead of building again. Add a job that
    needs built files the same way. `clean-install` builds by itself, because
-   the clean build is what it tests.
+   the clean build is what it tests. The action decompresses the archive to a
+   file before `tar` reads it: macOS `tar` runs `zstd` through a pipe that it
+   closes early, and `zstd` then failed at random (PAN-8266).
 
 `build (22)` is a required check on main. It keeps the type check and the CLI
 smoke, and it runs (and fails) when `dist` failed, so it never disappears as a
