@@ -221,7 +221,9 @@ for (const width of WIDTHS) {
 
     await page.getByTestId('car-cancel-PAN-111').click();
     await page.getByTestId('auto-merge-reschedule-PAN-113').click();
-    await expect.poll(() => sent.splice(0)).toEqual(['DELETE /api/merge-train/auto-merge/PAN-111', 'POST /api/merge-train/auto-merge/schedule {"issueId":"PAN-113","kind":"feature"}']);
+    // Two requests: a look between them must not take the first one away.
+    await expect.poll(() => [...sent]).toEqual(['DELETE /api/merge-train/auto-merge/PAN-111', 'POST /api/merge-train/auto-merge/schedule {"issueId":"PAN-113","kind":"feature"}']);
+    sent.splice(0);
 
     await page.getByTestId('batch-merge-overdeck-otter-1').click();
     await expect(page.getByTestId('batch-merge-confirm-overdeck-otter-1')).toContainText('PAN-102, PAN-114');
