@@ -1,61 +1,74 @@
 {
   "xBRIEFInfo": {
     "version": "0.8",
-    "created": "2026-12-31T19:31:23.469Z",
-    "updated": "2026-12-31T19:31:36.085Z",
-    "author": "overdeck/auto-start",
-    "description": "Auto-synthesized minimal plan for PAN-8355: Issue list: rows keep the height of the substitute font when the web font arrives late, and the browser test turns red by chance",
-    "inspectionPolicy": "never"
+    "created": "2026-12-31T19:40:00Z",
+    "updated": "2026-12-31T19:32:32.579Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8355"
   },
   "plan": {
     "id": "pan-8355",
-    "title": "Issue list: rows keep the height of the substitute font when the web font arrives late, and the browser test turns red by chance",
+    "title": "Measure the kept height of an issue row again when a web font arrives",
     "status": "running",
-    "uid": "ca19936e-d1a1-4577-9d88-df3c31aba9f4",
-    "author": "overdeck/auto-start",
-    "sequence": 3,
-    "created": "2026-12-31T19:31:23.469Z",
-    "updated": "2026-12-31T19:31:36.085Z",
-    "references": [
-      {
-        "uri": "https://github.com/eltmon/overdeck/issues/8355",
-        "label": "PAN-8355",
-        "type": "issue"
-      }
-    ],
-    "tags": [
-      "auto-start",
-      "inline-plan"
-    ],
-    "metadata": {
-      "canonicalFilename": "2026-12-31-PAN-8355-issue-list-rows-keep-the-height-of-the-substitute-font-when-the-web-font-arrives-late-and-the-browser-test-turns-red-by-chance.xbrief.json"
-    },
+    "uid": "7b3d6a10-8355-4c55-9d21-2f0c8a1e8355",
+    "created": "2026-12-31T19:40:00Z",
+    "updated": "2026-12-31T19:32:32.579Z",
     "narratives": {
-      "Problem": "Found on 2026-12-31 by the work on #8321; the cause is proved, the change there did not bring it.\n\n## What happens\n\nWhile the issue list loads, each row keeps the height it had when it was first drawn (`useKeptLines`, from #8276). When a web font (Geist Mono) arrives after that, the row keeps the height of the substitute font. Rows with two lines stay 0.4 to 1.4 px too high.\n\n- For people: hardly visible.\n- For CI: the browser test of #7647 about the issue list turns red by chance, on any pull request and on main. Here 3 of 12 repeats failed. With the font held back on purpose, the same 0.4 px appear on the same two rows as in CI.\n\n## Wanted\n\n- The kept height is measured again once the fonts are there (`document.fonts.ready`), without a visible jump of the list, which was the point of #8276.\n- A browser test that holds the font back on purpose: red before, green after.\n- The existing test stays as strict as it is: no tolerance, no skip, no longer time limit. Run it with `--repeat-each=20`.\n- The tests of #8276 stay green.",
-      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+      "Problem": "useKeptLines keeps the pixel height of a two-line row as it was first measured. A web font that arrives later changes the line heights by fractions of a pixel, and min-height keeps the substitute font's height.",
+      "Proposal": "In useKeptLines listen to document.fonts 'loadingdone' (document.fonts.ready can resolve before a font load starts). For a row held by a pixel height, clear it and observe the element again, so the ResizeObserver reports the new natural height before the next paint and no size is read by hand. Decision: a row keeps its number of lines; if the new natural height is one line, the old pixel height stays. One-line holds have no pixel value and need nothing.",
+      "NonGoals": "No change to when a hold begins or ends, to the words, or to the existing browser tests."
     },
+    "edges": [],
     "items": [
       {
-        "id": "auto-start",
-        "title": "Implement issue",
+        "id": "font-remeasure",
+        "title": "Measure a kept row height again when a web font arrives",
         "status": "pending",
-        "priority": "medium",
-        "created": "2026-12-31T19:31:23.469Z",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/issue-times/useKeptLines.ts measure the kept height again on document.fonts loadingdone. Add unit tests, add a browser test to tests/pan-7647-issue-times-old-list.spec.ts that holds the font back, and say it in docs/ISSUE-VIEW.md."
+        },
         "metadata": {
           "difficulty": "simple",
+          "kind": "frontend",
           "issueLabel": "pan-8355",
           "requiresInspection": false,
-          "inspectionDepth": "fast"
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.ts",
+            "src/dashboard/frontend/src/components/issue-times/useKeptLines.test.tsx",
+            "src/dashboard/frontend/tests/pan-7647-issue-times-old-list.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8355.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/components/issue-times/useKeptLines.test.tsx"
+          ],
+          "expected_outputs": [
+            "useKeptLines.test.tsx reports no failed test"
+          ],
+          "readiness": "ready"
         },
-        "narrative": {
-          "Action": "Found on 2026-12-31 by the work on #8321; the cause is proved, the change there did not bring it.\n\n## What happens\n\nWhile the issue list loads, each row keeps the height it had when it was first drawn (`useKeptLines`, from #8276). When a web font (Geist Mono) arrives after that, the row keeps the height of the substitute font. Rows with two lines stay 0.4 to 1.4 px too high.\n\n- For people: hardly visible.\n- For CI: the browser test of #7647 about the issue list turns red by chance, on any pull request and on main. Here 3 of 12 repeats failed. With the font held back on purpose, the same 0.4 px appear on the same two rows as in CI.\n\n## Wanted\n\n- The kept height is measured again once the fonts are there (`document.fonts.ready`), without a visible jump of the list, which was the point of #8276.\n- A browser test that holds the font back on purpose: red before, green after.\n- The existing test stays as strict as it is: no tolerance, no skip, no longer time limit. Run it with `--repeat-each=20`.\n- The tests of #8276 stay green."
-        },
-        "items": [
+        "subItems": [
           {
-            "id": "auto-start.ac1",
-            "title": "Issue's stated fix implemented with tests",
+            "id": "font-remeasure.ac1",
+            "title": "Given a two-line row held while a web font is still loading, when the font arrives, the row is as high as a row drawn with the font from the start",
             "status": "pending",
-            "created": "2026-12-31T19:31:23.469Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "font-remeasure.ac2",
+            "title": "Given a browser that holds the Geist Mono font back, the new test in pan-7647 shows rows with the same height as a load with the font at once (it fails without the change)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "font-remeasure.ac3",
+            "title": "Given 20 repeats (--repeat-each=20), the PAN-7647 tests show a passing result, and the PAN-8276 tests show a passing result",
+            "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
@@ -63,7 +76,11 @@
         ]
       }
     ],
-    "edges": []
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8355-measure-the-kept-height-of-an-issue-row-again-when-a-web-font-arrives.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
   },
   "status": "active"
 }
