@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8238",
+  "created": "2026-12-31T00:14:40.117Z",
+  "updated": "2026-12-31T00:14:40.118Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "windows-proof-steps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T00:14:40.117Z"
+    }
+  }
+}
