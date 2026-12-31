@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7629",
   "created": "2026-12-31T14:03:48.996Z",
-  "updated": "2026-12-31T14:06:26.111Z",
+  "updated": "2026-12-31T14:06:26.693Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "flywheel-count.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "landed-week": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-7629",
+      "claimedAt": "2026-12-31T14:06:26.693Z"
     }
   }
 }
