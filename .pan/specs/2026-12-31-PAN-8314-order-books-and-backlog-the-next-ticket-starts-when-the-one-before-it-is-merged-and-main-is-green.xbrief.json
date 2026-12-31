@@ -1,0 +1,696 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:31:55.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8314: Order books and Backlog: the next ticket starts when the one before it is merged and main is green",
+    "updated": "2026-12-31T14:38:38.575Z"
+  },
+  "plan": {
+    "id": "pan-8314",
+    "title": "Order books and Backlog: the next ticket starts when the one before it is merged and main is green",
+    "status": "running",
+    "uid": "d1826f44-c20d-4dfa-a8ed-c17d21b7dbde",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T14:31:55.000Z",
+    "updated": "2026-12-31T14:38:38.575Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8314",
+        "label": "PAN-8314",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "order-books",
+      "flywheel",
+      "pickup"
+    ],
+    "narratives": {
+      "Problem": "A ticket that builds on another one starts only after that ticket is closed, 1.5 to 2 hours after its merge, while order books already start on the merge alone.",
+      "Proposal": "The dashboard computes one landing for each blocker (merged, finished, and main green with the merge in it) from facts it already keeps, and every place that decides or shows a start reads it.",
+      "NonGoals": "- No setting, flag or environment variable for this rule.\n- No new request to GitHub, no new GraphQL connection and no git fetch for this rule.\n- No new trigger that starts a ticket when main turns green: the Flywheel tick and the existing automatic start stay the only starters.\n- No change to when a ticket is closed, to the automatic close-out, or to what an order book counts as landed.\n- No change to conflict zones: they still end at the merge.\n- No change for epics, tickets that span repositories, polyrepo projects and tickets reopened after their close-out: they still wait for the close.\n- No CI state for GitLab: backlog pickup there waits for the close, and order books there release on the merge, as today.\n- A started ticket is never stopped, paused or rebased because the merge before it was taken back."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Order books now also wait for a green main; until now the merge alone released.",
+        "rationale": "PRD \"Why it is slow today\" and FR-4: the issue asks for one rule everywhere."
+      },
+      {
+        "summary": "GitLab projects keep both of today's rules.",
+        "rationale": "PRD D-4: no state of a GitLab main exists, so waiting for it would stop those books."
+      },
+      {
+        "summary": "In a repository without any GitHub workflow the merge is enough.",
+        "rationale": "PRD D-3: nothing checks main there, so no green would ever come."
+      },
+      {
+        "summary": "A merge that once had a green main stays satisfied when main turns red later.",
+        "rationale": "PRD D-2: the issue asks for a green commit that contains the merge; a later red belongs to a later change."
+      },
+      {
+        "summary": "The finished rows of the existing pulse request also ask for the body of the pull request.",
+        "rationale": "PRD D-5: \"Part of #n\" is not known locally today; a scalar field adds no request and no point."
+      },
+      {
+        "summary": "A closed ticket stays satisfied after its merge was taken back; only the note appears.",
+        "rationale": "PRD D-9: the issue says that closed is enough."
+      },
+      {
+        "summary": "Nothing new wakes a waiting ticket when main turns green.",
+        "rationale": "PRD D-10: the Flywheel reads the startable list on every tick."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One rule replaces two that are live today. Splitting it would leave pickup, order books, the start door and the pages with different answers between the parts, which is what the issue asks to end. Half of the files are tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "pull request reference lines",
+          "owner": "blocker-landing",
+          "check": "A listing row with the text \"Part of #8314\" gives more-to-land, \"Closes #8314\" gives landed on a green main, and a row without a known text gives no entry"
+        },
+        {
+          "interface": "landing in pickup",
+          "owner": "backlog-pickup",
+          "check": "With an injected landing that goes from main-checking to landed, GET /api/backlog/next moves the dependent from waiting to start; without an entry it stays in waiting"
+        },
+        {
+          "interface": "landing in order books",
+          "owner": "order-books",
+          "check": "With an injected landing that goes from main-checking to landed, the dependent enters orderBook.startable and bookStartRefusal returns null; without an entry both refuse"
+        }
+      ],
+      "expectedBehaviors": [
+        {
+          "id": "merged-and-green-releases",
+          "expected": "A ticket may start when each ticket before it is closed, or merged with a green main that contains the merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when its pull request is merged and main is green for a commit that contains the merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-pickup",
+            "criterion": "backlog-pickup.ac1"
+          }
+        },
+        {
+          "id": "several-pull-requests-wait",
+          "expected": "The first merge of a ticket that lands in several pull requests releases nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "is not satisfied by its first merge. It uses the same facts as the automatic close-out."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "blocker-landing",
+            "criterion": "blocker-landing.ac2"
+          }
+        },
+        {
+          "id": "wait-names-main",
+          "expected": "While main is red, unknown or not checked for the merge, the ticket waits and the sentence says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Not startable yet: PAN-A is merged and main is being checked."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-pickup",
+            "criterion": "backlog-pickup.ac1"
+          }
+        },
+        {
+          "id": "same-rule-everywhere",
+          "expected": "Every place that decides or shows a start gives the same answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same rule holds everywhere: `pan backlog next`, order books, the Flywheel, the automatic start, the Backlog page and `pan orders show`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "order-books",
+            "criterion": "order-books.ac1"
+          }
+        },
+        {
+          "id": "no-new-github-calls",
+          "expected": "The rule causes no request to GitHub",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No new calls to GitHub: use the listing and the state of main that the dashboard already keeps"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "blocker-landing",
+            "criterion": "blocker-landing.ac5"
+          }
+        },
+        {
+          "id": "taken-back-note",
+          "expected": "A started ticket goes on after the merge before it is taken back, and its row says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a ticket that already started goes on; its row says that the one before it was taken back."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "order-books",
+            "criterion": "order-books.ac4"
+          }
+        },
+        {
+          "id": "docs-name-rule",
+          "expected": "The docs name the rule and the operator's decision",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "name the new rule and the operator's decision."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8314-order-books-and-backlog-the-next-ticket-starts-when-the-one-before-it-is-merged-and-main-is-green.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "pr-reference-lines",
+        "title": "Keep the lines of a pull request that name its ticket",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:31:55.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8314",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/issue-pr-reference.ts",
+            "src/lib/github-state/types.ts",
+            "src/lib/github-state/pulse.ts",
+            "src/lib/overdeck/pr-row.ts",
+            "src/lib/overdeck/pr-listing-local.ts",
+            "src/lib/__tests__/issue-pr-reference.test.ts",
+            "src/lib/github-state/__tests__/pulse.test.ts",
+            "src/lib/overdeck/__tests__/pr-listing-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/issue-pr-reference.test.ts src/lib/github-state/__tests__/pulse.test.ts src/lib/overdeck/__tests__/pr-listing-local.test.ts"
+          ],
+          "expected_outputs": [
+            "issue-pr-reference.test.ts, pulse.test.ts and pr-listing-local.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "keep the reference lines of a pull request"
+          ],
+          "interfaces": [
+            {
+              "name": "pull request reference lines",
+              "expects": "GhPrRow.referenceLines is a string when the text is known (empty when it names no ticket), and null or absent when it is not known"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8314.md: keep the reference lines from webhooks, REST rows and the finished rows of the pulse, and add the rule that says whether a text finishes a ticket."
+        },
+        "items": [
+          {
+            "id": "pr-reference-lines.ac1",
+            "title": "Given a body with \"Closes #8314\", `finishesIssue` returns true for PAN-8314 and false for PAN-831; given the plan line together with \"Part of #8314\", it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-reference-lines.ac2",
+            "title": "Given a webhook or REST row with a body, the pull request record stores its reference lines; given a later row without a body, the stored lines survive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-reference-lines.ac3",
+            "title": "The pulse query contains `body` on the rows of `finished:` only, and `estimatedPulseCost` returns the same number as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-reference-lines.ac4",
+            "title": "Given a body whose reference lines exceed 2,000 characters, the record stores null, and `rowFromLocal` returns null for that row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "blocker-landing",
+        "title": "One landing for a blocker, computed in the dashboard and read by every process",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T14:31:55.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8314",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/orders/blocker-landing.ts",
+            "src/lib/orders/blocker-landing-source.ts",
+            "src/dashboard/server/services/blocker-landings.ts",
+            "src/dashboard/server/services/domain-services.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/lib/cloister/close-out-outlook.ts",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/lib/orders/blocker-landing.test.ts",
+            "src/dashboard/server/services/__tests__/blocker-landings.test.ts",
+            "src/lib/cloister/__tests__/close-out-outlook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/blocker-landing.test.ts src/dashboard/server/services/__tests__/blocker-landings.test.ts src/lib/cloister/__tests__/close-out-outlook.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The four named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "backlog-pickup",
+            "order-books"
+          ],
+          "owns": [
+            "decide whether a merged blocker has landed",
+            "the wait texts of a merged blocker"
+          ],
+          "excludes": [
+            "keep the reference lines of a pull request"
+          ],
+          "interfaces": [
+            {
+              "name": "pull request reference lines",
+              "expects": "GhPrRow.referenceLines is a string when the text is known (empty when it names no ticket), and null or absent when it is not known"
+            },
+            {
+              "name": "landing in pickup",
+              "expects": "readBlockerLandings(ids) resolves to a map by upper-case id; no entry means the closed rule; only state landed satisfies a blocker; it never throws"
+            },
+            {
+              "name": "landing in order books",
+              "expects": "readBlockerLandings(ids) resolves to a map by upper-case id; no entry means the closed rule; only state landed satisfies a blocker; it never throws"
+            }
+          ],
+          "parallelSafeReason": "It is the only item of its wave that touches code; the docs item beside it changes other files."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8314.md: add the pure judgement with its texts, the dashboard source, the client for the deacon and the CLI, and the route."
+        },
+        "items": [
+          {
+            "id": "blocker-landing.ac1",
+            "title": "Given a merged pull request that finishes the ticket, the source returns `landed` when a green main commit equals or contains the merge, `main-red` when the red verdict contains it, `main-checking` when no commit with the merge has a verdict, and `main-unknown` without CI state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocker-landing.ac2",
+            "title": "Given a merged pull request plus another open one, a \"Part of\" text, an unmerged pushed branch or a close-out hold, the source returns `more-to-land` with a reason that names the cause",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocker-landing.ac3",
+            "title": "Given a closed ticket without a revert, an epic, a GitLab ticket, a ticket that spans repositories, or no settled listing, the answer contains no entry for that ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocker-landing.ac4",
+            "title": "Given a commit on main that reverts the merge, the source returns `taken-back`, also for a closed ticket; given a later commit that reverts the revert, it returns `landed` again when main is green",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "blocker-landing.ac5",
+            "title": "Given a process without the dashboard source, `readBlockerLandings` calls `GET /api/backlog/blocker-landings`, and it returns an empty map on a timeout, an error or an invalid answer; no code path of the source runs `gh` or `git fetch`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-pickup",
+        "title": "Backlog pickup, the automatic start and the Backlog page use the landing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:31:55.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8314",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/pickup.ts",
+            "src/lib/backlog/lookups.ts",
+            "src/lib/backlog/pickup-input.ts",
+            "src/lib/cloister/autonomous-work-dispatch.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "src/dashboard/frontend/src/components/backlog/sequence.ts",
+            "src/dashboard/frontend/src/components/backlog/pickupStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/rowStatus.ts",
+            "src/dashboard/frontend/src/components/backlog/page/whyNotRunning.ts",
+            "src/lib/backlog/__tests__/pickup-constraints.test.ts",
+            "src/lib/backlog/__tests__/lookups-pickup-facts.test.ts",
+            "src/lib/backlog/__tests__/pickup-input.test.ts",
+            "src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts",
+            "tests/unit/dashboard/routes/backlog-next.test.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/pickupStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/rowStatus.test.ts",
+            "src/dashboard/frontend/src/components/backlog/page/__tests__/whyNotRunning.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/pickup-constraints.test.ts src/lib/backlog/__tests__/lookups-pickup-facts.test.ts src/lib/backlog/__tests__/pickup-input.test.ts src/lib/cloister/__tests__/autonomous-work-dispatch.test.ts tests/unit/dashboard/routes/backlog-next.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/pickupStatus.test.ts src/components/backlog/list/__tests__/rowStatus.test.ts src/components/backlog/page/__tests__/whyNotRunning.test.ts"
+          ],
+          "expected_outputs": [
+            "The five server test files and the three frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ],
+          "excludes": [
+            "decide whether a merged blocker has landed"
+          ],
+          "interfaces": [
+            {
+              "name": "landing in pickup",
+              "expects": "readBlockerLandings(ids) resolves to a map by upper-case id; no entry means the closed rule; only state landed satisfies a blocker; it never throws"
+            }
+          ],
+          "parallelSafeReason": "After blocker-landing it shares no file with order-books; both only read the landing."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8314.md: feed the landing into the pickup lookups, the wait reasons, the refusal of the automatic start and the texts of the Backlog page."
+        },
+        "items": [
+          {
+            "id": "backlog-pickup.ac1",
+            "title": "Given a blocker that is open and `landed`, `GET /api/backlog/next` returns its dependent in `start`; given `main-checking`, it returns the dependent in `waiting` with the sentence \"Not startable yet: PAN-A is merged and main is being checked.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup.ac2",
+            "title": "Given a blocker without a landing (for example no known listing), the dependent waits with \"Not startable yet: PAN-A must land first.\" until the ticket is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup.ac3",
+            "title": "Given a blocker with `main-red`, the automatic start refuses with code `blocked-by-dependency` and a reason that contains \"is merged and main is red\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup.ac4",
+            "title": "Given a blocker with a landing, the backlog row and the \"why it waits\" panel show the word of that landing in place of the state of the blocker; a parked or ruled-out blocker still shows that",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-pickup.ac5",
+            "title": "Given a ticket whose work started and a blocker with `taken-back`, `pickupConstraint` returns null and the panel shows \"PAN-A, which came before it, was taken back.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "order-books",
+        "title": "Order books, the start door and `pan orders show` use the landing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:31:55.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8314",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/orders/resolver.ts",
+            "src/lib/orders/prerequisite-check.ts",
+            "src/dashboard/server/services/order-prerequisite-waits.ts",
+            "src/dashboard/server/routes/orders.ts",
+            "src/dashboard/server/order-read-scope.ts",
+            "src/dashboard/frontend/src/components/orders/types.ts",
+            "src/dashboard/frontend/src/components/orders/itemStatus.ts",
+            "src/dashboard/frontend/src/components/orders/BookIssueList.tsx",
+            "src/cli/commands/orders-edit.ts",
+            "tests/unit/lib/orders/progress-spanning.test.ts",
+            "tests/unit/lib/orders/book-start-door.test.ts",
+            "tests/unit/cli/orders-edit.test.ts",
+            "src/dashboard/server/routes/__tests__/orders.test.ts",
+            "src/dashboard/server/__tests__/route-scopes-orders.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/itemStatus.test.ts",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/orders/progress-spanning.test.ts tests/unit/lib/orders/book-start-door.test.ts tests/unit/cli/orders-edit.test.ts src/dashboard/server/routes/__tests__/orders.test.ts src/dashboard/server/__tests__/route-scopes-orders.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/orders/__tests__/itemStatus.test.ts src/components/orders/__tests__/BookIssueList.test.tsx"
+          ],
+          "expected_outputs": [
+            "The five server test files and the two frontend test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ],
+          "excludes": [
+            "decide whether a merged blocker has landed"
+          ],
+          "interfaces": [
+            {
+              "name": "landing in order books",
+              "expects": "readBlockerLandings(ids) resolves to a map by upper-case id; no entry means the closed rule; only state landed satisfies a blocker; it never throws"
+            }
+          ],
+          "parallelSafeReason": "After blocker-landing it shares no file with backlog-pickup; both only read the landing."
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8314.md: release a prerequisite on its landing, refuse a start with its clause, and show the landing on the order book page and in `pan orders show`."
+        },
+        "items": [
+          {
+            "id": "order-books.ac1",
+            "title": "Given an open prerequisite that is `landed`, its dependent is in `orderBook.startable`; given `main-checking`, `main-red`, `main-unknown`, `more-to-land` or no landing, it is not",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-books.ac2",
+            "title": "Given a prerequisite that the forge reports merged and a landing of `main-checking`, `bookStartRefusal` returns a refusal that contains \"is merged and main is being checked\"; without a landing the refusal says that Overdeck does not know yet whether main is green for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-books.ac3",
+            "title": "Given a GitLab prerequisite with a merged merge request and no other open one, its dependent starts as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-books.ac4",
+            "title": "Given a waiting book item, its row shows \"Waiting for PAN-A (merged, main is being checked)\" once, and `pan orders show` prints the wait on stderr while stdout parses as JSON; given a started item with a taken-back prerequisite, its row shows the note",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-books.ac5",
+            "title": "Given a reader who may not see a prerequisite, the order-book answer contains no `why` text of that prerequisite",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs state the new rule and the operator's decision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:31:55.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8314",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/GITHUB-STATE.md",
+            "docs/FLYWHEEL.md",
+            "configuration/order-books.mdx",
+            "features/backlog-sequencing.mdx",
+            "features/flywheel.mdx",
+            "sync-sources/skills/pan-orders/SKILL.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "changelog.d/pan-8314.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8314.md: replace every sentence that says closed alone, or merged alone, is enough."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "`docs/BACKLOG-SEQUENCING.md` contains the rule (closed, or merged with a green main that contains the merge), the operator's decision of 2026-12-31 and the decision of PAN-6395 it replaces, and the wait sentences",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "`configuration/order-books.mdx` contains the rule and that decision, says that a merge alone releases only for GitLab, and lists what still waits for the close",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given a reader who searches the backlog and Flywheel pages and the skills `pan-orders` and `pan-flywheel` for when a dependent starts, each page shows \"closed, or merged with a green main\"; none says that closed alone or the merge alone is required (GitLab excepted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "`docs/GITHUB-STATE.md` contains the stored reference lines and says that they cost no request; `changelog.d/pan-8314.md` contains an entry that names the earlier start and the green main for order books",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pr-reference-lines",
+        "to": "blocker-landing",
+        "type": "blocks"
+      },
+      {
+        "from": "blocker-landing",
+        "to": "backlog-pickup",
+        "type": "blocks"
+      },
+      {
+        "from": "blocker-landing",
+        "to": "order-books",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

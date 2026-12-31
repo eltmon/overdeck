@@ -215,6 +215,13 @@ describe('POST /api/vault/sessions/by-conversation/:name/settle (PAN-4455)', () 
     expect(handoffMock).toHaveBeenCalledWith('conv-1');
   });
 
+  it('does not hand off the conversation of a managed bot, which would go on without the limits of the bot (PAN-8189)', async () => {
+    const res = await post('/api/vault/sessions/by-conversation/mbot-0123456789abcdef/settle', {}, asRootSession());
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ result: 'managed-bot', error: expect.stringContaining('make one on the other computer') });
+    expect(handoffMock).not.toHaveBeenCalled();
+  });
+
   it('passes a non-200 hand-off outcome through unchanged', async () => {
     handoffMock.mockResolvedValue({ status: 409, body: { result: 'vault-unavailable', state: 'off', error: 'off' } });
     const res = await post(PATH, {}, asRootSession());

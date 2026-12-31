@@ -13,6 +13,7 @@
  * PAN-8187: a session that works on a job of a managed bot is isolated whatever its role and the switch
  * say, with the stricter `buildDelegatedIsolationPolicy`. A harness without an OS sandbox cannot hold it,
  * so that launch is refused. Its job stays `read-only` until the settings are written.
+ * It gets the instructions and notes of its bot here (PAN-8189), at every launch again.
  */
 import { join } from 'node:path';
 
@@ -27,6 +28,7 @@ import { isAgentIsolationActive } from './config.js';
 import { isolationSettingsArg, type LaunchIsolation } from './launcher-lines.js';
 import { overdeckEnvSettings } from '../env-loader.js';
 import { confirmManagedBotBoundary } from '../overdeck/managed-bot-authority-records.js';
+import { writeManagedBotLaunchContext } from '../overdeck/managed-bot-context.js';
 import { managedBotJobOfSession } from '../overdeck/managed-bot-runner.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
@@ -138,6 +140,7 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${id}: ${cleared.warning}`);
   }
 
+  const managedBotContext = managedBot ? await writeManagedBotLaunchContext({ kind: owner.agentKind, id }, Date.now()) : null;
   const settingsFile = written?.settingsFile;
   const command = { ...(settingsFile ? { settingsFile } : {}), ...(policy.builtInTools ? { builtInTools: policy.builtInTools } : {}) };
   if (managedBot) {
@@ -150,6 +153,7 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     isolation: {
       ...command,
       ...(projectInstructionsFile ? { projectInstructionsFile } : {}),
+      ...(managedBotContext ? { managedBotContext } : {}),
       env: {
         [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),

@@ -58,6 +58,7 @@ import { InboxManagedBotChats } from './chats-inbox';
 import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
 import { useBotsAddress } from './managedBotChatsApi';
+import { EditorManagedBotMemory } from './memory-editor';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
 export const FORBIDDEN_NOTICE = 'Only a browser on this machine can connect or manage bots.';
@@ -94,10 +95,11 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
-  const { bot, save } = useBotsAddress();
+  const { bot, save, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
+  if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
   return bot === null ? <ManageBots /> : <InboxManagedBotChats />;
 }
 

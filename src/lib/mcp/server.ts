@@ -70,11 +70,13 @@ export const ALL_TOOLS: readonly OverdeckTool[] = [...READ_TOOLS, ...WRITE_TOOLS
  * The tools a caller may list and call: its scopes cover the tool's scope, agent-only tools need
  * an agent token (PAN-4927 D-14), bot-only tools need a bot caller (PAN-6363 D-11), and a tool
  * marked `fencedForIsolated` is dropped for an isolated caller (PAN-6304) because every route it
- * calls always answers 403 for one.
+ * calls always answers 403 for one. The session of a managed bot gets its own tools and no other (PAN-8189).
  */
-export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent' | 'isolated' | 'isBot'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
+export function visibleTools(ctx: Pick<McpToolContext, 'scopes' | 'isAgent' | 'isolated' | 'isBot' | 'isManagedBot'>, tools: readonly OverdeckTool[] = ALL_TOOLS): OverdeckTool[] {
   return tools.filter((tool) => {
-    const audienceOk = tool.audience === 'any' || (tool.audience === 'agent' ? ctx.isAgent : ctx.isBot === true);
+    const audienceOk = ctx.isManagedBot || tool.audience === 'managed-bot'
+      ? ctx.isManagedBot === true && tool.audience === 'managed-bot'
+      : tool.audience === 'any' || (tool.audience === 'agent' ? ctx.isAgent : ctx.isBot === true);
     return scopeSatisfies(ctx.scopes, tool.scope) && audienceOk && !(tool.fencedForIsolated && ctx.isolated);
   });
 }

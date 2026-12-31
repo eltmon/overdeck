@@ -13,9 +13,9 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
 
 - A chat starts jobs ([Managed bot chats](chats.md)): one job for the session behind it, filed for the owner of
   the chat. A job filed at `POST /api/managed-bots/:id/requests` is kept, and nothing starts it.
-- A bot in a chat has no tool that reaches the broker. The driver of the chats passes the last words of each turn
-  to it as one `reply`.
-- Only `reply` and `finish` have executors. Every other action is refused with `no-executor` until an
+- The driver of the chats passes the last words of each turn to the broker as one `reply`. A bot in a chat reaches the broker itself
+  with `use_connected_tool` (`tool.call`, [Managed bot memory, skills and tools](memory.md)).
+- Only `reply`, `finish` and `tool.call` have executors. Every other action is refused with `no-executor` until an
   issue registers one in `ManagedBotEffectsDeps.executors`.
 - Paired rooms and the A2A boundary (PAN-8205, PAN-8206) must call `admission.request`, and must not keep
   a second rule.

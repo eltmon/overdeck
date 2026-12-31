@@ -10,6 +10,7 @@ import {
   type WaitReason,
 } from '../backlog/pickup.js';
 import { autonomousPickupHold, pickupConstraintForIssue } from '../backlog/pickup-input.js';
+import { blockerClauses } from '../orders/blocker-landing.js';
 import { evaluateOrderDispatchEligibility, releasePrereqKey } from '../orders/eligibility.js';
 import { orderWorkProjectOf, type OrderProjectRef } from '../orders/issue-sources.js';
 import { bookStartRefusal } from '../orders/release-prereqs.js';
@@ -624,7 +625,7 @@ export function decideAutonomousWorkDispatch(
     return {
       allow: false,
       code: 'blocked-by-dependency',
-      reason: `Autonomous work dispatch was refused because ${input.constraint.blockers.join(', ')} must land first (hard dependency). Wait for it to land, dismiss the dependency, or run pan start manually.`,
+      reason: `Autonomous work dispatch was refused because ${blockerClauses(input.constraint.blockers, input.constraint.landings ?? {})} (hard dependency). Wait for it to land, dismiss the dependency, or run pan start manually.`,
     };
   }
   if (input.constraint?.kind === 'zone-busy') {

@@ -669,6 +669,43 @@ describe('memory-pressure-patrol', () => {
     });
   });
 
+  describe('a reading that gives nothing (PAN-8335)', () => {
+    const logged = () => vi.mocked(logDeaconEvent).mock.calls.map(([line]) => line);
+
+    beforeEach(() => vi.mocked(logDeaconEvent).mockClear());
+
+    it('writes one line without a stack for an assessment that throws, then at most one every 5 minutes', async () => {
+      let now = 0;
+      const deps = hermeticDeps({
+        assess: async () => { throw new Error("ENOENT: no such file or directory,\r\nopen 'C:\\proc\\meminfo'"); },
+        now: () => now,
+      });
+      const line = "[deacon] memory-pressure-patrol: available memory could not be read (ENOENT: no such file or directory, open 'C:\\proc\\meminfo'); the memory level is unchanged and automatic resumes wait";
+
+      await expect(patrolMemoryPressure(deps)).resolves.toEqual([]);
+      expect(logged()).toEqual([line]);
+
+      now = 5 * 60_000 - 1;
+      await patrolMemoryPressure(deps);
+      expect(logged()).toEqual([line]);
+
+      now = 5 * 60_000;
+      await patrolMemoryPressure(deps);
+      expect(logged()).toEqual([line, line]);
+    });
+
+    it('says that the system gave no usable reading when available memory is unknown', async () => {
+      await patrolMemoryPressure(hermeticDeps({
+        assess: async () => ({ band: 'ok', availableBytes: null, thresholds: THRESHOLDS }),
+      }));
+
+      const lines = logged().filter((line) => line.includes('memory-pressure-patrol'));
+      expect(lines).toEqual([
+        '[deacon] memory-pressure-patrol: available memory is unknown (the system gave no usable reading); the memory level is unchanged and automatic resumes wait',
+      ]);
+    });
+  });
+
   describe('parseOomKills', () => {
     it('parses kernel OOM lines and joins on pid', async () => {
       const { parseOomKills } = await import('../../../../src/lib/cloister/memory-pressure-patrol.js');

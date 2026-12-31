@@ -77,6 +77,10 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
+The session of a [managed bot](/configuration/bots#managed-bots) sees four other tools and none of these:
+`list_bot_abilities`, `read_bot_skill`, `use_connected_tool` and `suggest_bot_note`
+([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
+
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 

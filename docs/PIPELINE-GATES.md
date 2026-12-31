@@ -230,6 +230,18 @@ merge before it stamps any success commit status (PAN-5771; see
   same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
   `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
   because a person paces them (PAN-7024).
+- **Typecheck lanes reuse earlier results (PAN-6116).**
+  `scripts/tsc-admitted.mjs` runs each local `--noEmit` lane with
+  `--incremental` and keeps one build-info file for each lane in `.cache/tsc/`
+  of the worktree, so a rerun checks only what changed. CI and the Effect
+  diagnostics lanes always check from scratch (tsc keeps stored plugin findings
+  when only the plugin's options change). A line that starts with
+  `[tsc-cache]` means that the file cannot be written; that lane then checks
+  from scratch and its result is still valid. To start over, delete
+  `.cache/tsc`. A lane checks everything again when a declaration file that it
+  imports changes, so the `@overdeck/contracts` build, which `pretypecheck`
+  runs each time, uses `stableTypeOrdering` to write the same file for the same
+  source.
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
@@ -873,7 +885,12 @@ already queued, without killing them:
   values recorded for its footprint key, or 2.5 GiB when none exists. The
   estimate is clamped to `memTotal − soft reserve`, so a gate larger than the
   host can hold still starts once memory recovers. Peaks live one file per key
-  in `~/.overdeck/verification-workers/admission/footprints/`.
+  in `~/.overdeck/verification-workers/admission/footprints/`. A typecheck key
+  (`tsc:…`, `chain:typecheck` or `gate:typecheck:…`) also keeps the largest
+  peak of the last 7 days among its 5 (PAN-6116): a typecheck that reuses
+  earlier results needs much less memory than one from scratch, which one a
+  waiter will be is unknown before it starts, and five fast runs in a row must
+  not lower the memory reserved for the next full check.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
   `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
   local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,

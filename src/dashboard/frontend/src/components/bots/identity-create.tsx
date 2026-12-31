@@ -57,8 +57,8 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
     ...(bot.inFlight === 0 ? [] : [`${tasksText(bot.inFlight)} in flight`]),
   ];
   // Not `disabled` while a change runs: that would drop the keyboard focus.
-  const button = (label: string, run: () => void) => (
-    <button type="button" className={formStyles.button} aria-label={`${label} ${bot.name}`} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
+  const button = (label: string, run: () => void, name?: string) => (
+    <button type="button" className={formStyles.button} aria-label={name ?? `${label} ${bot.name}`} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
       {label}
     </button>
   );
@@ -78,18 +78,17 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
         {bot.purpose !== '' && <p className="truncate text-sm text-foreground">{bot.purpose}</p>}
         <p className="break-words text-xs text-muted-foreground">{meta.join(' · ')}</p>
       </div>
-      {mayManage && (
-        <div className="flex flex-wrap gap-2">
-          {bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
-          {bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
+      <div className="flex flex-wrap gap-2">
+        {mayManage && bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
+        {button('Memory and tools', () => goToBots({ bot: bot.id, view: 'memory' }), `Memory and tools of ${bot.name}`)}
+        {mayManage && (bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
             <>
               {button('Edit', onEdit)}
               {bot.status === 'paused' ? button('Resume', () => onAction('resume')) : button('Pause', () => onAction('pause'))}
               {button('Archive', () => onAction('archive'))}
             </>
-          )}
-        </div>
-      )}
+          ))}
+      </div>
     </li>
   );
 }

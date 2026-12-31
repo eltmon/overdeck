@@ -80,6 +80,13 @@ describe('backlogRowStatus: one case per Status rules row', () => {
     expect(backlogRowStatus(input({}, { wordsFor, wait })).status).toEqual({ tone: 'need', headline: WORD, rest: `: waits for PAN-13 (${word}), and 1 more`, waits: true });
   });
 
+  it('rule 8: a merged blocker shows how far it is, not its own word (PAN-8314)', () => {
+    const wait = (stalled?: Array<{ issue: string; state: 'parked' | 'vetoed' }>) => ({ kind: 'blocked-by' as const, blockers: ['PAN-13'], stalled, landings: { 'PAN-13': { state: 'main-red' as const } } });
+    expect(backlogRowStatus(input({}, { wordsFor, wait: wait() })).status.rest).toBe(': waits for PAN-13 (merged, main is red)');
+    expect(backlogRowStatus(input({}, { wordsFor, wait: wait([{ issue: 'PAN-13', state: 'parked' }]) })).status.rest).toBe(': waits for PAN-13 (Parked)');
+    expect(backlogRowStatus(input({}, { wordsFor, wait: wait([{ issue: 'PAN-13', state: 'vetoed' }]) })).status.rest).toBe(': waits for PAN-13 (ruled out)');
+  });
+
   it('rule 8: zone-busy → the holder comes first, with its word', () => {
     const wait = (holder: string) => ({ kind: 'zone-busy' as const, zone: 'fe', zoneTitle: 'Frontend', holder });
     expect(backlogRowStatus(input({}, { wordsFor, wait: wait('PAN-7') })).status).toEqual({ tone: 'wait', headline: WORD, rest: ': PAN-7 comes first in Frontend (Building)', waits: true });

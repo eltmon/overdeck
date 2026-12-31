@@ -1,5 +1,5 @@
 /** PAN-8188: a bot on a linked computer. Two computers with a database each; the link between them and the agent are fakes. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,6 +19,8 @@ const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../..
 const { insertManagedBot, listManagedBots, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { getManagedBotChat, getManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
+const { writeManagedBotLaunchContext } = await import('../../../../../lib/overdeck/managed-bot-context.js');
+const { listManagedBotMemory } = await import('../../../../../lib/overdeck/managed-bot-memory-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const conversations = await import('../../../../../lib/overdeck/conversations.js');
 const { beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../../lib/overdeck/kept-start.js');
@@ -26,6 +28,7 @@ const { admissionManagedBotAuthority } = await import('../authority-admission.js
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { hostManagedBotChats } = await import('../chats-host.js');
+const { storageManagedBotMemory } = await import('../memory-storage.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
 
 const IDS: Record<Computer, string> = { desk: '11111111-1111-4111-8111-111111111111', laptop: '22222222-2222-4222-8222-222222222222' };
@@ -39,7 +42,7 @@ let now: number;
 let operations = 0;
 const op = (): string => `operation-${++operations}`;
 /** What the link does with the next request. `lost answer`: the laptop has it, and nobody hears so. */
-let link: 'online' | 'offline' | 'lost answer' | 'old version';
+let link: 'online' | 'offline' | 'lost answer' | 'old version' | 'no context';
 /** The agent there asks somebody something, so its terminal takes no message now. */
 let isAsking: boolean;
 let agents: Map<string, { alive: boolean; turnEnded: boolean; rows: RelayMessage[] }>;
@@ -72,6 +75,8 @@ const toLaptop: ManagedBotHostRequest = async (hostId, method, path, body) => {
   expect(hostId).toBe(IDS.laptop);
   if (link === 'offline') return 'away';
   if (link === 'old version') return { status: 404, json: { error: 'Not found' } };
+  // A version that does not know the field.
+  if (link === 'no context' && method === 'POST' && 'context' in (body as object)) return { status: 400, json: { error: 'this is not a turn of a managed bot', code: 'invalid-request' } };
   const { pathname, searchParams } = new URL(path, 'http://laptop.invalid');
   log.push(`${method} ${pathname.split('/')[5] === 'stop' ? 'stop' : 'turn'}`);
   const answer = await on('laptop', () => {
@@ -132,6 +137,7 @@ let laptop: ReturnType<typeof computer>;
 const open = async (who: DashboardCredential, body: Record<string, unknown> = { kind: 'home' }): Promise<string> => ((await desk.chats.open(who, OPS, body)).body as any).chat.id;
 const send = async (who: DashboardCredential, chat: string, text: string, files: string[] = []): Promise<string> => ((await desk.chats.send(who, chat, { text, files, operationId: op() })).body as any).message.id;
 const texts = async (who: DashboardCredential, chat: string): Promise<string[]> => ((await desk.chats.read(who, chat, new URLSearchParams())).body as any).messages.map((message: any) => `${message.from}: ${message.text}`);
+const memory = storageManagedBotMemory(admissionManagedBotAuthority({ now: () => now, selfId: async () => IDS.desk, jobOfSession: managedBotJobOfSession, messageOrigin: () => null }), { now: () => now, selfId: async () => IDS.desk });
 const act = (who: DashboardCredential, chat: string, action: ManagedBotChatAction) => desk.resume.act(who, chat, action);
 const statusOf = (id: string): string => {
   const { status, code } = getManagedBotChatMessage(id)!;
@@ -400,6 +406,50 @@ describe('a bot on a linked computer', () => {
     expect(statusOf(id)).toBe('failed job-stopped');
     expect(log).toContain(`stop ${session}`);
     expect(getOverdeckDatabase().prepare("SELECT COUNT(*) AS n FROM managed_bot_chat_messages WHERE sender = 'bot'").get()).toEqual({ n: 0 });
+  });
+
+  it('tells the session there what its bot may tell this person, keeps the notes here, and refreshes it between two turns (PAN-8189)', async () => {
+    authority.insertManagedBotGrant({ id: 'mbg_ada', botId: OPS, principal: { kind: 'member', id: 'org/ada', label: 'ada' }, rights: ['view', 'request', 'reply'], projects: null }, null, now);
+    const add = async (who: DashboardCredential, body: object) => ((await memory.add(who, OPS, { ...body, operationId: op() })).body as any).note;
+    const standing = await add(OWNER, { kind: 'instructions', text: 'Answer in French' });
+    await add(OWNER, { kind: 'private', text: 'The board meets in Lisbon' });
+    await add(ADA, { kind: 'private', text: 'I am on leave in March' });
+    const home = await open(ADA);
+    await send(ADA, home, 'Hello');
+    await settle();
+    const session = says('Bonjour');
+    const launched = () => on('laptop', async () => readFileSync((await writeManagedBotLaunchContext({ kind: 'conversation', id: session }, now))!.file, 'utf8'));
+    const text = await launched();
+    expect(text).toMatch(/Watch the releases[\s\S]*Answer in French[\s\S]*> I am on leave in March/);
+    expect(text).not.toContain('Lisbon');
+    // Nobody finds a note on that computer.
+    expect(await on('laptop', () => listManagedBotMemory(OPS))).toEqual([]);
+
+    await settle();
+    await memory.change(OWNER, standing.id, { action: 'edit', text: 'Answer in German', revision: 1, operationId: op() });
+    await send(ADA, home, 'And now?');
+    await settle();
+    expect(stopped()).toBe(1);
+    expect(await launched()).toContain('Answer in German');
+    says('Guten Tag');
+    await settle();
+    expect(await texts(ADA, home)).toEqual(['person: Hello', 'bot: Bonjour', 'person: And now?', 'bot: Guten Tag']);
+  });
+
+  it('gives no work to a computer that would not tell the bot its instructions (PAN-8189)', async () => {
+    const files = join(HOMES.desk, 'managed-bot-memory');
+    await memory.add(OWNER, OPS, { kind: 'instructions', text: 'Never deploy', operationId: op() });
+    link = 'no context';
+    const home = await open(OWNER);
+    const first = await send(OWNER, home, 'Hello');
+    await settle();
+    expect(statusOf(first)).toBe('failed host-too-old');
+    link = 'online';
+    rmSync(files, { recursive: true });
+    const second = await send(OWNER, home, 'Hello again');
+    await settle();
+    expect(statusOf(second)).toBe('failed start-failed');
+    expect(agents.size).toBe(0);
   });
 
   it('says when the computer runs a version without this door', async () => {
