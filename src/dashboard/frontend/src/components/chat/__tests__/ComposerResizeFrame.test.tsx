@@ -157,6 +157,33 @@ describe('ComposerResizeFrame', () => {
     expect(screen.getByTestId('composer-resize-divider')).toHaveAttribute('aria-valuemax', '800');
   });
 
+  it('limits the message box by the shell when the issue is higher than it', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute('data-view') ? 3_000 : this.hasAttribute('data-message-dock') ? 180 : this.hasAttribute('data-composer-editor') ? 100 : 0;
+      return { height } as DOMRect;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-issue-scroller') ? 900 : 0;
+    });
+    const { fire } = captureResizeObserver();
+    render(
+      <div data-issue-scroller="">
+        <div data-view="">
+          <div data-message-dock="">
+            <ComposerResizeFrame resizable>
+              <div data-composer-editor="" />
+            </ComposerResizeFrame>
+          </div>
+        </div>
+      </div>,
+    );
+
+    fire();
+
+    // 70 % of the 900 px, less the 80 px of the message box around the editor.
+    expect(screen.getByTestId('composer-resize-divider')).toHaveAttribute('aria-valuemax', '550');
+  });
+
   it('sets the restored marker only after the first measurement', () => {
     localStorage.setItem(COMPOSER_HEIGHT_KEY, '300');
     const { fire } = captureResizeObserver();

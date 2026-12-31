@@ -318,8 +318,8 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
       {/* PAN-8234: "Question" in the row of tabs moves the focus here. */}
       <div data-section="NeedsYouSlot" className="outline-none">
         {cards.length > 0 ? (
-          // PAN-8083: a narrow window scrolls the whole issue; a scroller in the card would stop the wheel and a finger.
-          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto max-sm:max-h-none max-sm:overflow-visible">
+          // PAN-8083: while the whole issue scrolls, a scroller in the card would stop the wheel and a finger.
+          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto whole-scroll:max-h-none whole-scroll:overflow-visible">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
             {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>

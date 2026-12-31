@@ -1,0 +1,568 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T05:10:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8265: A long question hides the conversation of an issue in a window of 640 px or more, and nothing scrolls",
+    "updated": "2026-12-31T04:58:48.816Z"
+  },
+  "plan": {
+    "id": "pan-8265",
+    "title": "A long question hides the conversation of an issue in a window of 640 px or more, and nothing scrolls",
+    "status": "running",
+    "uid": "36c605d6-6391-4e14-9ca3-41b9588a77eb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T05:10:00Z",
+    "updated": "2026-12-31T04:58:48.816Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8265",
+        "label": "PAN-8265",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-view",
+      "layout"
+    ],
+    "narratives": {
+      "Problem": "From 640 px on, a long question takes the room of the conversation below it, and the issue does not scroll, so a person cannot read what the question is about.",
+      "Proposal": "When a question would leave less than 360 px below the row of tabs, the whole issue scrolls as it does in a narrow window, at every width, and one ✕ stays in sight all the way.",
+      "NonGoals": "- The question does not fold, and its card does not become lower; it stays open and whole at the top.\n- No scroll of the whole issue without a question, or with one that leaves 360 px or more, from 640 px on.\n- No change of the order: header, steps, question, tabs, content, message box.\n- No change to the words on the card, to how an answer is sent, or to Escape and the click beside the drawer.\n- Nothing scrolls by itself when an issue opens, when a question arrives or while a person types.\n- The place that a person had scrolled to inside a tab is not kept when a question switches the layout.\n- No ✕ on the full page.\n- No change to the phone screens (PAN-7941).\n- No flag, no setting and no new mockup."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One Tailwind variant whole-scroll: carries the layout for narrow windows and for a question without room.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The room is computed from numbers that are the same in both layouts, with the row and the card as they are today.",
+        "rationale": "PRD D-2: otherwise the layout could change because of its own effect."
+      },
+      {
+        "summary": "The place of the buttons in the row is kept free only while the whole issue scrolls, and may take a second line on the full page at about 900 px.",
+        "rationale": "PRD D-5: without a question nothing may move, and the row then has one height for the whole time."
+      },
+      {
+        "summary": "When the whole scroll ends from 640 px on, the issue stands at its top.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The resize limit of the message box comes from the shell, also below 640 px.",
+        "rationale": "PRD D-8: it only changes a box that is higher than the window."
+      },
+      {
+        "summary": "Values are compared with a build of main on the same machine, not with the table of the issue.",
+        "rationale": "Fonts move text by a few px between machines; the probe measured 257 px where the issue has 252 px."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "read-beside-question",
+          "expected": "With a long question, the end of the scroll shows at least as much of the transcript or the terminal as without a question.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "at least as much of the transcript or terminal in sight as without a question"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac1"
+          }
+        },
+        {
+          "id": "low-window",
+          "expected": "Too little room decides at any width, also in a low window.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The room decides, not the width, so a low window is covered too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac1"
+          }
+        },
+        {
+          "id": "short-question-same",
+          "expected": "A short question at 900 px height changes nothing and needs no scroll.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stay, without a scroll, and the message box is whole in the window"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac2"
+          }
+        },
+        {
+          "id": "question-one-press",
+          "expected": "One press on Question leads back to the card, from every tab.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "leads back to the card, as in #8234. It is there on every tab."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac4"
+          }
+        },
+        {
+          "id": "no-jumping",
+          "expected": "The layout does not jump back and forth.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The layout does not jump back and forth"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac3"
+          }
+        },
+        {
+          "id": "one-close",
+          "expected": "While the whole issue scrolls, exactly one ✕ is in sight at each point of the scroll, at every width.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "There is never more than one ✕ in sight. This applies at every width where the whole issue scrolls."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gap-close",
+            "criterion": "gap-close.ac1"
+          }
+        },
+        {
+          "id": "close-touch-size",
+          "expected": "The ✕ in the gap has the same name and is at least 44 x 44 px below 640 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the same button, the same name, at least 44 x 44 px below 640 px"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gap-close",
+            "criterion": "gap-close.ac2"
+          }
+        },
+        {
+          "id": "one-line",
+          "expected": "Question and the ✕ stand on the line of the names of the tabs, within 1 px.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The difference must be at most 1 px."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tab-line",
+            "criterion": "tab-line.ac1"
+          }
+        },
+        {
+          "id": "nothing-without-question",
+          "expected": "Without a question, nothing moves at any width.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Without a question, nothing moves at any width."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac2"
+          }
+        },
+        {
+          "id": "narrow-same",
+          "expected": "Below 640 px everything stays, except the ✕ in the gap and the line of the words.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Below 640 px everything stays as after #8234, except points 2 and 3."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac6"
+          }
+        },
+        {
+          "id": "row-height-same",
+          "expected": "From 640 px on, the row of tabs keeps its height when a button appears in it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the row of tabs does not change its height when a button appears in it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac4"
+          }
+        },
+        {
+          "id": "no-own-scroll",
+          "expected": "Opening an issue, or a question that arrives, does not scroll the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Opening an issue, or a question that arrives, does not scroll the issue."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "whole-scroll",
+            "criterion": "whole-scroll.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "whole-scroll layout",
+          "owner": "gap-close",
+          "check": "At 1100 px with two long questions, the drawer gets data-whole-scroll and shows exactly one ✕ at each step; with a short question it has neither the attribute nor a second ✕"
+        },
+        {
+          "interface": "end of the row of tabs",
+          "owner": "tab-line",
+          "check": "At 390 and 1100 px, Question and the ✕ stand side by side in the last line of the row, on the line of the names, and the row keeps its height"
+        }
+      ],
+      "sizeJustification": "26 files for about 750 lines. One layout is spread over the classes of eight components, and moving only some of them would leave two scrollers in one issue. Three more files change only words in comments, and the rest are their tests, three docs files, one file of measured boxes and the pictures. A sibling issue for the ✕ would ship a scroll without a ✕ in sight at wide widths.",
+      "canonicalFilename": "2026-12-31-PAN-8265-a-long-question-hides-the-conversation-of-an-issue-in-a-window-of-640-px-or-more-and-nothing-scrolls.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "whole-scroll",
+        "title": "The whole issue scrolls when a question leaves less than 360 px, at every width",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T05:10:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8265",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tailwind.config.js",
+            "src/dashboard/frontend/src/components/issue-detail/followQuestionRoom.ts",
+            "src/dashboard/frontend/src/components/issue-detail/followQuestionRoom.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/followTabRoom.ts",
+            "src/dashboard/frontend/src/components/issue-detail/showTabStart.ts",
+            "src/dashboard/frontend/src/components/issue-detail/useOutOfSight.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/clearOfSticky.ts",
+            "src/dashboard/frontend/src/components/issue-detail/QuestionButton.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerResizeFrame.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerResizeFrame.test.tsx",
+            "src/dashboard/frontend/tests/fixtures/issue-scroll.ts",
+            "src/dashboard/frontend/tests/pan-8083-narrow-issue.spec.ts",
+            "src/dashboard/frontend/tests/pan-8265-long-question.spec.ts",
+            ".pan/uat/pan-8265/boxes-main.json",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8265.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/followQuestionRoom.test.ts src/components/issue-detail/followTabRoom.test.ts src/components/issue-detail/IssueDetail.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/components/drawer/IssueDrawer.test.tsx src/components/chat/__tests__/ComposerResizeFrame.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8265-long-question pan-8083-narrow-issue pan-8026-issue-top",
+            "cd src/dashboard/frontend && PAN_8265_BOXES=branch npx playwright test pan-8265-long-question -g 'places and sizes'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six Vitest files pass",
+            "The three Playwright specs pass at 390, 700, 900, 1100 and 1440 px",
+            "'places and sizes' reports no box that differs from boxes-main.json by more than 1 px",
+            "lint:docs exits 0"
+          ],
+          "foundationFor": [
+            "gap-close",
+            "tab-line"
+          ],
+          "owns": [
+            "the decision when the whole issue scrolls from 640 px on",
+            "the variant whole-scroll:",
+            "Question from 640 px on"
+          ],
+          "excludes": [
+            "the ✕ between the header and the row of tabs",
+            "the line of the words in the row of tabs"
+          ],
+          "interfaces": [
+            {
+              "name": "whole-scroll layout",
+              "expects": "The variant whole-scroll: applies below 640 px or inside a shell with the attribute data-whole-scroll"
+            },
+            {
+              "name": "end of the row of tabs",
+              "expects": "[data-row-end] shows only under whole-scroll, 44 px high below 640 px and 34 px from 640 px on"
+            }
+          ],
+          "acJustification": "The first criterion covers what changes, and the others protect five states that the issue names one by one: today's layout, the decision, the way back, no own scroll, and the narrow layout. They cannot be reverted separately."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8265.md: record the boxes of main first, then add the variant whole-scroll:, followQuestionRoom and the limit of the message box, and move the classes of PAN-8083 and PAN-8234 to the variant. It is parallel-safe: both other items wait for it, so nothing in this plan edits its files at the same time."
+        },
+        "items": [
+          {
+            "id": "whole-scroll.ac1",
+            "title": "Given a long question at 700, 900, 1100 and 1440 x 900 px, in the drawer and on the full page, when a person scrolls to the end of the view Conversation or Terminal, then the window shows at least as many px of the transcript or terminal as the same view shows without a question; and given 1440 x 700 px, the last message can be read and the message box accepts text without moving the scroll.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-scroll.ac2",
+            "title": "Given no question or a short one at 700 to 1440 x 900 px, the header, the steps, the band, the row, each tab, the body, the transcript and the input keep the places and sizes of main within 1 px, the shell has no scroll range, and the message box shows whole in the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-scroll.ac3",
+            "title": "Given a card that leaves 359 px by the formula of the PRD, followQuestionRoom sets data-whole-scroll, and with 360 px it does not; the same card returns the same room in both layouts, so the attribute does not change because of its own effect.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-scroll.ac4",
+            "title": "Given a long question at 700 to 1440 px scrolled to the end of any tab, the row of tabs shows Question, one press on it shows the title of the card with the focus in the card's slot, and the row keeps its height when the button appears or goes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-scroll.ac5",
+            "title": "Given an open issue, a question that arrives leaves the scroll at 0, and after the answer today's layout returns and the shell starts at 0 again; with a stored editor height of 5000 px and a long question, the message box takes at most 70 % of the shell's height.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "whole-scroll.ac6",
+            "title": "Given 390 px, with and without a question, pan-8083-narrow-issue passes with its measures of 390 px unchanged, so the tabs, the message box, the transcript's room and Question keep the places of PAN-8234.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gap-close",
+        "title": "A ✕ stays in sight between the header and the row of tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T05:10:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8265",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/usePlaceInSight.ts",
+            "src/dashboard/frontend/src/components/issue-detail/usePlaceInSight.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/tests/pan-8265-long-question.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8265.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/usePlaceInSight.test.tsx src/components/drawer/RowCloseButton.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8265-long-question pan-8083-narrow-issue",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The three Vitest files pass",
+            "Both Playwright specs pass, with 'exactly one ✕ at each step' at 390 and 1100 px",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the ✕ between the header and the row of tabs"
+          ],
+          "excludes": [
+            "the line of the words in the row of tabs"
+          ],
+          "interfaces": [
+            {
+              "name": "whole-scroll layout",
+              "expects": "The variant whole-scroll: applies below 640 px or inside a shell with the attribute data-whole-scroll"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8265.md: add usePlaceInSight and the slot at the top of the drawer, and let RowCloseButton choose between the slot and the row."
+        },
+        "items": [
+          {
+            "id": "gap-close.ac1",
+            "title": "Given two questions with four long explanations each, at 390 and 1100 px, when the drawer scrolls from the top to the end in steps of 40 px, then at each step the drawer shows exactly one button named 'Close issue drawer' that a press at its middle reaches, also while the row of tabs is still under the message box.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-close.ac2",
+            "title": "Given the header's ✕ and the row's place are both out of sight, the ✕ shows at the top right of the drawer on the drawer's background, measures at least 44 x 44 px, closes the drawer on a press, and the wheel over it scrolls the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-close.ac3",
+            "title": "Given no question from 640 px on, or a question that leaves 360 px or more, the drawer renders only the ✕ of its header.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gap-close.ac4",
+            "title": "docs/ISSUE-VIEW.md says that a question that leaves less than 360 px makes the whole issue scroll at every width, and where the ✕ stands in each stretch of that scroll; features/dashboard-views.mdx says the same in one sentence each, and changelog.d/pan-8265.md has a bullet for each that lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-line",
+        "title": "Question and the ✕ stand on the line of the names of the tabs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T05:10:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8265",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/QuestionButton.tsx",
+            "src/dashboard/frontend/src/components/drawer/RowCloseButton.tsx",
+            "src/dashboard/frontend/tests/pan-8265-long-question.spec.ts",
+            "changelog.d/pan-8265.md",
+            "docs/screenshots/pan-8265/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8265-long-question pan-8083-narrow-issue",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both Playwright specs pass, with the test of the line at 390 and 1100 px",
+            "lint:docs exits 0"
+          ],
+          "owns": [
+            "the line of the words in the row of tabs"
+          ],
+          "interfaces": [
+            {
+              "name": "end of the row of tabs",
+              "expects": "[data-row-end] shows only under whole-scroll, 44 px high below 640 px and 34 px from 640 px on"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8265.md: move the words of both buttons in the row down by 5 px below 640 px."
+        },
+        "items": [
+          {
+            "id": "tab-line.ac1",
+            "title": "Given the end of the scroll at 390 and 1100 px with a long question, the middle of the word Question and the middle of the ✕ show at most 1 px above or below the middle of the names in the last line of tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-line.ac2",
+            "title": "Given 390 px, both buttons in the row keep a place to touch of at least 44 px in height, and at both widths the line under the chosen tab ends at the lower edge of the row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-line.ac3",
+            "title": "docs/screenshots/pan-8265/ shows the drawer and the full page, light and dark, at 1440 px with a short question and at 1100 px with a long one, and the pull request names each difference to the mockup of PAN-8024 and to the narrow layout, or says that there is none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "whole-scroll",
+        "to": "gap-close",
+        "type": "blocks"
+      },
+      {
+        "from": "whole-scroll",
+        "to": "tab-line",
+        "type": "blocks"
+      },
+      {
+        "from": "gap-close",
+        "to": "tab-line",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}
