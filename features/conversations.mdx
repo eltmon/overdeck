@@ -1881,13 +1881,15 @@ shown in its chat.
 
 **Who may do what:** the person an item is for can write to the bot, add a comment, hand the item over and cancel it. Only you, the
 operator, answer questions, approve steps, and mark something done that still depends on something else; then you give a reason, and it
-stays in the history. Nobody else sees an item. An item gives nobody a permission.
+stays in the history. The bot that has an item reads all of it in
+your private chat about it. A person or bot somebody shared a summary with sees that summary and the state. Nobody else sees an item, and an item
+gives nobody a permission.
 
 Under **More** on an item:
 
 - **Write:** **Send to** the bot tells it something about the item, and it goes on. **Add as a comment** only stays in the history.
-- **Hand over:** another bot gets the item with its links, evidence and comments, and one message about it, and goes on with it. The person the item is for must be allowed to
-  ask that bot. You can also take the item yourself.
+- **Hand over:** another bot gets the item with its links, evidence and comments, and one message about it. It goes on at once, or, when
+  the item still waits for something or for your decision, after that. The person the item is for must be allowed to ask that bot. You can also take the item yourself.
 - **Go on now:** the bot stops waiting.
 
 **To stop it,** click **Cancel item**. The bot is told to stop. The pull request stays open, the issue stays as it is, and a step that waits for your

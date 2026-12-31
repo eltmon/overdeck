@@ -40,14 +40,15 @@ The tables are in `overdeck.db`. Each has one file that writes it, except where 
 
 Rules the store and the driver keep:
 
-- **Stored before answered.** An operation id counts once per host and bot; with other content it fails with `operation-reused`. A change
+- **Stored before answered.** An operation id counts once per host and bot; with other content it fails with `operation-reused`. A repeated request gets the
+  first result before anything is checked again. Ids with a colon are Overdeck's own, and no caller can use one. A change
   names the version it was made for, else 409 `stale-version` with the newest one.
 - **A change and its news are one transaction.** `items-resume.ts` puts the news into a chat in a second transaction, with the id of the
   notice as operation id. So a crash between them leads to one message, not to none or two.
 - **News reaches one person's bot.** The chat is the one the item came from, while its person is alone in it; else a side chat with the key
-  `item:<id>`. A notice for a bot that no longer has the item is dropped.
-- **Every wait ends.** It has a reason, a source and a time: three days unless one is named, 90 at most. Only a change since the
-  wait began wakes it. The driver looks every 10 seconds, and first after a start.
+  `item:<id>`, and another one, `item:<id>:2`, when somebody was let into that too. A notice for a bot that no longer has the item is dropped.
+- **Every wait ends.** It has a reason, a source and a time: three days unless one is named, 90 at most. Only news since
+  the last look wakes it, so checks that run again and fail again do. The driver looks every 10 seconds, and first after a start.
 - **Checks count for one commit.** When the pull request has another head than the item, its checks and its merge do not count, and the item says
   that it is superseded.
 - **One answer.** `answerManagedBotItemQuestion` claims the question, moves the item and writes the news together. It takes the answer when a bot asked, or when
@@ -59,12 +60,13 @@ Rules the store and the driver keep:
 | --- | --- |
 | The operator in person | Everything: answer, override, take a linked issue or pull request away, switch items off. |
 | `pan` in the operator's shell | Read and change items. Not answer, override or take away a link. |
-| The person an item is for, with `view` at the bot and its project now | Read, comment, write to the bot, hand over, cancel, and mark done when nothing is open. The bot is told only while they also have `request`. |
+| The person an item is for, with `view` at the bot and its project now | Read it. |
+| The same person, with `request` as well | Comment, write to the bot, hand over, cancel, and mark done when nothing is open. The bot is told only while they have this right. |
 | The session of a bot | The items its own job filed, and those of a chat in which their person is alone. It cannot cancel, share, override, or give an item to another bot; it can hand one to the operator. |
 | A reporting destination, with `view` at the bot now | The state and one written summary. |
 | Everybody else | The answer for an item that does not exist. |
 
-Every call asks again. A handover checks that the person of the item may ask the target for work on its project now. The target starts at once, unless the item still waits, and
+Every call asks again. A handover checks that the person of the item may ask the target for work on its project now. The target starts at once, unless the item still waits or needs a decision, and
 works with the rights of that person; the item adds none. A notice is held with `no-access` while the person has lost theirs.
 
 ## When something goes wrong
