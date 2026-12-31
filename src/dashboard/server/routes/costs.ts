@@ -7,8 +7,6 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/costs/summary
  *   GET  /api/costs/by-issue
  *   GET  /api/costs/compute
- *   POST /api/costs/rebuild
- *   POST /api/costs/deduplicate
  *   GET  /api/costs/stream
  *   GET  /api/costs/issue/:id
  *   POST /api/costs/sync-wal
@@ -19,11 +17,6 @@ import { jsonResponse } from "../http-helpers.js";
 import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 
-import {
-  migrateAllSessions,
-  rebuildCache,
-  deduplicateEvents,
-} from '../../../lib/costs/index.js';
 import {
   reconcile as reconcileClaudeTranscripts,
   type ReconcileResult as ClaudeReconcileResult,
@@ -88,54 +81,6 @@ const getCostsByIssueRoute = HttpRouter.add(
       },
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
-  })),
-);
-
-// ─── Route: POST /api/costs/rebuild ──────────────────────────────────────────
-
-const postCostsRebuildRoute = HttpRouter.add(
-  'POST',
-  '/api/costs/rebuild',
-  httpHandler(Effect.try({
-    try: () => {
-      console.log('Manual cost cache rebuild requested...');
-      const migrationStats = migrateAllSessions();
-      const cache = rebuildCache();
-      return jsonResponse({
-        success: true,
-        message: 'Cost cache rebuilt successfully',
-        migration: {
-          eventsCreated: migrationStats.eventsCreated,
-          totalCost: migrationStats.totalCost,
-          errors: migrationStats.errors.length,
-          warnings: migrationStats.warnings.length,
-        },
-        cache: {
-          issueCount: Object.keys(cache.issues).length,
-          eventCount: cache.lastEventLine,
-          lastEventTs: cache.lastEventTs,
-        },
-      });
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
-  })),
-);
-
-// ─── Route: POST /api/costs/deduplicate ──────────────────────────────────────
-
-const postCostsDeduplicateRoute = HttpRouter.add(
-  'POST',
-  '/api/costs/deduplicate',
-  httpHandler(Effect.try({
-    try: () => {
-      const removed = deduplicateEvents();
-      return jsonResponse({
-        success: true,
-        message: `Deduplication complete: ${removed} duplicate event${removed !== 1 ? 's' : ''} removed`,
-        removed,
-      });
-    },
-    catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
 
@@ -397,8 +342,6 @@ export const costsRouteLayer = Layer.mergeAll(
   getCostsSummaryRoute,
   getCostsByIssueRoute,
   getCostsBackgroundRoute,
-  postCostsRebuildRoute,
-  postCostsDeduplicateRoute,
   getCostsStreamRoute,
   getCostsIssueRoute,
   postCostsSyncWalRoute,
