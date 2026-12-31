@@ -1,6 +1,6 @@
 /**
  * PAN-8036: the two force questions. Force approve and force merge act on the pull requests of an issue without the steps
- * of Overdeck, so each asks first and says what it skips. Work, Merge and Danger in the menu of an issue both go through here.
+ * of Overdeck, so each asks for a typed word first, like "Reset to Todo" and "Cancel issue", and says what it skips. Work, Merge and Danger in the menu of an issue both go through here.
  *
  * The normal merge, with its own question, is `issueMerge.ts`.
  */
@@ -16,7 +16,7 @@ import { useDashboardStore } from './store';
 import { capture, captureException } from './telemetry';
 
 export type ForceOutcome = 'done' | 'running' | 'declined' | 'failed';
-interface ForceQuestion { title: string; message: string; confirmLabel: string; variant?: 'destructive'; focusCancel?: boolean }
+interface ForceQuestion { title: string; message: string; confirmLabel: string; requiredText: string; variant?: 'destructive'; focusCancel?: boolean }
 
 export const forceIssueKey = (issueId: string) => ['force-issue', issueId.toUpperCase()] as const;
 
@@ -39,8 +39,9 @@ function target(derived: DerivedIssueState | undefined): { text: string; count: 
 export function forceApproveQuestion(issueId: string, derived: DerivedIssueState | undefined): ForceQuestion {
   return {
     title: `Force approve ${issueId}?`,
-    message: `This approves ${target(derived).text}. It skips the review by Overdeck.\n\nIt does not merge. Overdeck's review and tests go on.`,
+    message: `This approves ${target(derived).text}. It skips the review by Overdeck.\n\nIt does not merge now. If this issue merges by itself, Overdeck merges it when its tests are green, and does not wait for a review that still runs. To prevent that, set it to Hold first.`,
     confirmLabel: 'Force approve',
+    requiredText: 'Force approve',
     focusCancel: true,
   };
 }
@@ -60,6 +61,7 @@ export function forceMergeQuestion(issueId: string, derived: DerivedIssueState |
       `${count > 1 ? 'It stops at the first one that does not merge. ' : ''}You do the cleanup yourself. This cannot be taken back with one click.`,
     ].join('\n\n'),
     confirmLabel: 'Force merge',
+    requiredText: 'Force merge',
     variant: 'destructive',
   };
 }

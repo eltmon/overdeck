@@ -182,7 +182,7 @@ Merge (`/work/merge`, Tab id `awaiting-merge`) is the third view of Work. It sho
 
 `MergeRow` is the shared frame of the three rows; `buttons.ts` has their buttons. The project of Work narrows all parts. The search narrows all but the merge train, which says so. `/awaiting-merge` leads here (`LEGACY_WORK_PATHS`).
 
-**Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. In the menus of an issue with an open pull request, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
+**Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. Each asks to type its name first, like **Reset to Todo** and **Cancel issue**. In the menus of an issue with an open pull request, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
 
 **When it merges.** The Overview of an issue in flight has the same Auto and Hold (`issue-detail/WhenItMerges.tsx`), above **Workspace**.
 

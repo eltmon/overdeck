@@ -331,7 +331,7 @@ The merge then asks the gate first. A PR that is already clean merges directly; 
 
 By default a ready PR waits for you: the per-issue `auto-merge` or `hold-for-uat` label (set by `Auto` and `Hold` in Work, Merge, or under **When it merges** in the issue's Overview) wins if set, otherwise the project's own default, otherwise the global Require UAT switch on the [Flywheel](/features/flywheel) page (app setting `flywheel.require_uat_before_merge`), which defaults to on. With the hold off for an issue, its PR is scheduled at the approval, while CI may still run, and merges itself once every check is green, at the earliest 5 minutes after the approval; `pan merge cancel <id>` stops it before that. See [Auto-merge](/configuration/auto-merge) for the full policy, and [Merge batches](/features/merge-batches) for the merge train, which is off by default.
 
-Work, Merge also has a folded part **Not ready, merge anyway** for PRs that are not yet ready. **Force approve** and **Force merge** skip steps of the pipeline, and each asks first. You also find them in the issue's **Actions** menu under **Danger**. They are for the rare case where you need to move a PR on without waiting for the gate.
+Work, Merge also has a folded part **Not ready, merge anyway** for PRs that are not yet ready. **Force approve** and **Force merge** skip steps of the pipeline, and each asks you to type its name first. A forced approval counts as the approval, so an issue that merges by itself then merges when its tests are green, unless it is set to `Hold`. You also find them in the issue's **Actions** menu under **Danger**. They are for the rare case where you need to move a PR on without waiting for the gate.
 
 ## Strikes: the short path
 

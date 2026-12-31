@@ -155,7 +155,9 @@ describe('WorkMerge', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(requests('POST')).toEqual([]);
     press();
-    fireEvent.click(await screen.findByRole('button', { name: yes }));
+    expect(await screen.findByRole('button', { name: yes })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Confirmation text'), { target: { value: yes } });
+    fireEvent.click(screen.getByRole('button', { name: yes }));
     await waitFor(() => expect(requests('POST')).toEqual([url]));
   });
 });

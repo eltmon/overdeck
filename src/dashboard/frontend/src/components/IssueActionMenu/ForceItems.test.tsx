@@ -82,7 +82,7 @@ describe('ForceItems', () => {
   it.each([
     ['force-approve', 'Force approve PAN-1?', 'Force approve', '/api/issues/PAN-1/forge-approve'],
     ['force-merge', 'Force merge PAN-1?', 'Force merge', '/api/issues/PAN-1/forge-merge'],
-  ])('%s asks, and Cancel sends nothing', async (row, title, button, url) => {
+  ])('%s asks for the word, and Cancel sends nothing', async (row, title, button, url) => {
     setIssue('in-review', PR);
     openMenu();
     fireEvent.click(screen.getByTestId(row));
@@ -95,7 +95,9 @@ describe('ForceItems', () => {
     fireEvent.click(screen.getByTestId('issue-action-overflow-button'));
     fireEvent.click(screen.getByText('Danger'));
     fireEvent.click(screen.getByTestId(row));
-    fireEvent.click(await screen.findByRole('button', { name: button }));
+    expect(await screen.findByRole('button', { name: button })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Confirmation text'), { target: { value: button } });
+    fireEvent.click(screen.getByRole('button', { name: button }));
     await waitFor(() => expect(posts).toEqual([url]));
   });
 

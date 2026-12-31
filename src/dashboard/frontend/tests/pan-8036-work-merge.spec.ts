@@ -144,7 +144,12 @@ async function asks(page: Page, sent: string[], press: () => Promise<void>, name
   await expect(question(page, name)).toHaveCount(0);
   expect(sent).toHaveLength(before);
   await press();
-  await question(page, name).getByRole('button', { name: yes, exact: true }).click();
+  const confirmed = question(page, name).getByRole('button', { name: yes, exact: true });
+  if (yes.startsWith('Force')) {
+    await expect(confirmed, 'the word comes first').toBeDisabled();
+    await question(page, name).getByLabel('Confirmation text').fill(yes);
+  }
+  await confirmed.click();
   await expect.poll(() => sent.slice(before)).toEqual([expected]);
 }
 

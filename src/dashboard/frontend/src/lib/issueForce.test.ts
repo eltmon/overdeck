@@ -40,12 +40,14 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('the questions', () => {
-  it('force approve says that it skips the review and does not merge', async () => {
+  it('force approve says that it skips the review, and that a merge can follow by itself', async () => {
     await requestForceApprove(deps, 'PAN-1');
     expect(question()).toEqual({
       title: 'Force approve PAN-1?',
-      message: "This approves #12 on GitHub. It skips the review by Overdeck.\n\nIt does not merge. Overdeck's review and tests go on.",
+      message: 'This approves #12 on GitHub. It skips the review by Overdeck.\n\nIt does not merge now. If this issue merges by itself, '
+        + 'Overdeck merges it when its tests are green, and does not wait for a review that still runs. To prevent that, set it to Hold first.',
       confirmLabel: 'Force approve',
+      requiredText: 'Force approve',
       focusCancel: true,
     });
   });
@@ -60,6 +62,7 @@ describe('the questions', () => {
         + 'Still checked: the merge rules of the repository and the evidence for the acceptance criteria.\n\n'
         + 'You do the cleanup yourself. This cannot be taken back with one click.',
       confirmLabel: 'Force merge',
+      requiredText: 'Force merge',
       variant: 'destructive',
     });
   });
