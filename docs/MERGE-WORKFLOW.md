@@ -575,8 +575,9 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      local commit, or a code commit pushed after the approval, was never
      reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
      need a new review: push them and re-request review, or reset the repo
-     to its reviewed head), ends the run `failed`, sends the agent nothing
-     and pushes nothing.
+     to its reviewed head), ends the run `failed` and pushes nothing. When it
+     is the workspace that is not at the reviewed head, the agent is asked
+     about it afterwards (see [below](#when-github-refuses-a-merge-pan-7580)).
 
      The door then brings every repo that is behind its target up to date
      itself, and never asks the work agent to rebase
