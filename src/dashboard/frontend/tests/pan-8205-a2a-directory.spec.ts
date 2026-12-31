@@ -63,7 +63,8 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
   test(`a finished run shows its parent, outcome, time, report and file (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     await open(page, 1);
-    await expect(pane(page).getByRole('status')).toHaveText('Done after 3m 12s', { timeout: 15_000 });
+    await expect(pane(page).locator('[data-component="delegation-line"]')).toHaveText('Done after 3m 12s', { timeout: 15_000 });
+    await expect(pane(page).getByRole('status')).toHaveText('Done');
     await expect(pane(page)).toContainText('Spawned by agent-pan-1');
     await expect(pane(page)).toContainText('cost unknown');
     await expect(pane(page)).toContainText('**March** is best.');
@@ -83,7 +84,8 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
   test(`a run without a connection says so, and has no report yet (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
     await open(page, 2);
-    await expect(pane(page).getByRole('status')).toContainText(`No connection to ${AGENT} for`, { timeout: 15_000 });
+    await expect(pane(page).locator('[data-component="delegation-line"]')).toContainText(`No connection to ${AGENT} for`, { timeout: 15_000 });
+    await expect(pane(page).getByRole('status')).toHaveText(`No connection to ${AGENT}`);
     await expect(pane(page)).toContainText('No reply yet.');
     await page.screenshot({ path: info.outputPath('disconnected.png') });
   });

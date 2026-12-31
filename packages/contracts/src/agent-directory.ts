@@ -75,8 +75,8 @@ export type DirectoryGatewayUsage = typeof DirectoryGatewayUsage.Type
 export const DelegationOutcome = Schema.Literals([
   // The agent ended the task.
   "completed", "failed", "rejected", "canceled",
-  // The agent waits for an answer or a sign-in.
-  "needs-input",
+  // The agent waits for an answer, or for a sign-in that only the operator can do.
+  "needs-input", "needs-sign-in",
   // The request did not reach the agent, or was refused.
   "not-delivered",
   // It may have reached the agent; no usable answer says so.

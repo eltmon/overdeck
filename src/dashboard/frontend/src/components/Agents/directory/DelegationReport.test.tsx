@@ -1,7 +1,7 @@
 /** PAN-8205: a task at an external A2A agent in the detail pane. */
 import type { DirectoryDelegation, DirectoryEntry } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { delegationLine } from './delegation-text';
@@ -28,17 +28,34 @@ function show(selected: DirectoryEntry, answer: () => Response) {
 }
 const pane = () => within(document.querySelector<HTMLElement>('[data-component="delegation-report"]')!);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 describe('the line with outcome and elapsed time', () => {
   it.each<[Partial<DirectoryDelegation>, string]>([
     [{}, 'Done after 3m 12s'],
     [{ outcome: 'needs-input', endedAt: '2026-12-31T10:00:21.000Z' }, 'Needs an answer after 21s'],
+    [{ outcome: 'needs-sign-in' }, 'Needs your sign-in after 3m 12s'],
+    [{ outcome: 'not-delivered' }, 'Not sent'],
     [{ outcome: 'unknown-delivery' }, 'Not known whether it arrived, after 3m 12s'],
     [{ outcome: null, endedAt: null }, `Waiting for ${AGENT}, 5m 0s`],
     [{ outcome: null, endedAt: null, unreachableSince: '2026-12-31T10:04:35.000Z' }, `No connection to ${AGENT} for 25s. Overdeck keeps asking.`],
   ])('%o', (delegation, line) => {
     expect(delegationLine(entry(delegation), NOW)).toBe(line);
+  });
+
+  it('announces the state only, not each step of the running time', () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const line = () => document.querySelector('[data-component="delegation-line"]')!.textContent;
+    show(entry({ outcome: null, endedAt: null }), () => Response.json({}));
+    const announced = screen.getByRole('status');
+    const before = line();
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(line()).not.toBe(before);
+    expect(screen.getByRole('status')).toBe(announced);
+    expect(announced.textContent).toBe(`Waiting for ${AGENT}`);
   });
 });
 
@@ -51,7 +68,7 @@ describe('the report', () => {
     const links = pane().getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual(['/api/workers/agent-pan-1-worker-1/files/my%20chart.png']);
     expect(links[0]).toHaveAttribute('download', 'my chart.png');
-    expect(screen.getByRole('status')).toHaveTextContent('Done after 3m 12s');
+    expect(document.querySelector('[data-component="delegation-line"]')).toHaveTextContent('Done after 3m 12s');
     expect(screen.getByText('· cost unknown')).toBeInTheDocument();
     expect(screen.getByText('Spawned by agent-pan-1')).toBeInTheDocument();
     expect(screen.queryByText(/Launched outside Overdeck/)).toBeNull();

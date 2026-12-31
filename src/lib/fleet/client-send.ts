@@ -284,7 +284,7 @@ const ENDINGS: Readonly<Record<string, { outcome: A2aOutcome; status: WorkerRepo
   REJECTED: { outcome: 'rejected', status: 'failed', says: (agent) => `${agent} did not take the task.` },
   CANCELED: { outcome: 'canceled', status: 'failed', says: (agent) => `The task was canceled at ${agent}.` },
   INPUT_REQUIRED: { outcome: 'needs-input', status: 'blocked', says: (agent) => `${agent} needs an answer. Send it to the same agent without a fresh context, and it goes on with this task.` },
-  AUTH_REQUIRED: { outcome: 'needs-input', status: 'blocked', says: (agent) => `${agent} needs a sign-in that only the operator can do. Overdeck did not open any address from the answer.` },
+  AUTH_REQUIRED: { outcome: 'needs-sign-in', status: 'blocked', says: (agent) => `${agent} needs a sign-in that only the operator can do. Overdeck did not open any address from the answer.` },
 };
 
 async function endingOfTask({ id, agent }: Run, { state, task }: Reply & { kind: 'task' }): Promise<Ending | null> {

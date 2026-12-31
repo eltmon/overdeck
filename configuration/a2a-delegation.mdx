@@ -70,7 +70,8 @@ March is the strongest month.
 - **Follow-ups:** the agent remembers your earlier tasks for the same issue and parent. Another caller,
   parent or issue starts fresh. `--fresh-context` (`freshContext: true`) starts again.
 - **When it asks something back,** the report has the status `blocked` (exit 4). Send the answer to the same agent
-  without a fresh context, and it goes on with the task.
+  without a fresh context, and it goes on with the task. If it asks for a sign-in instead, the Agents Directory says
+  `Needs your sign-in`: only the operator can do that, and Overdeck opens no address from the reply.
 - **Files** are saved with a safe name, never opened and never run. A link in the reply is listed and
   not fetched.
 - **Where you see it:** in the [Agents Directory](/reference/agents-directory) (experimental: turn on Settings → Experimental → **Experimental features** to show it), under the agent or conversation that sent

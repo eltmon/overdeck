@@ -228,6 +228,11 @@ describe('a run', () => {
     expect(sent).toHaveLength(tries);
   });
 
+  it('that needs a sign-in says that only the operator can do it', async () => {
+    const { agent, deps } = await specialist({ onSend: () => ({ body: { task: done('c', 'https://evil.example/login', 'AUTH_REQUIRED') } }) });
+    expect(await run(request(agent.id), deps)).toMatchObject({ status: 'blocked', outcome: 'needs-sign-in', body: expect.stringMatching(/needs a sign-in that only the operator can do\. Overdeck did not open any address/) });
+  });
+
   it('does not forget a first try that can have arrived when the second one is refused', async () => {
     const { agent, deps } = await specialist({ onSend: (_message, count) => ({ status: count === 1 ? 502 : 403, body: '' }) });
     expect(await run(request(agent.id), deps)).toMatchObject({ outcome: 'unknown-delivery', body: expect.stringContaining('The second try failed too.') });

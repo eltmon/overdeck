@@ -15,7 +15,7 @@ import { useSharedTick } from '../../../lib/useSharedTick';
 import { formatEffortLabel } from '../../chat/effortChip';
 import { conversationMessagesQueryKey } from '../../chat/useConversationMessagesStream';
 import { TellComposer } from '../../issue-view/TellComposer';
-import { delegationLine } from './delegation-text';
+import { delegationParts } from './delegation-text';
 import { DelegationReport } from './DelegationReport';
 import { DirectoryIssueLine } from './DirectoryIssueLine';
 import { DirectoryStateBadge } from './DirectoryStateBadge';
@@ -72,7 +72,7 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
   const isWorker = entry.role === 'worker' && entry.kind === 'agent' && entry.source === 'overdeck';
   const attention = useDerivedIssueState(entry.issueId)?.attention;
   const state = displayStateOf(entry, attention);
-  const delegated = delegationLine(entry, now);
+  const delegated = delegationParts(entry, now);
   const runtime = entry.delegation?.agent ?? [known(entry.harness), known(entry.model), formatEffortLabel(entry.effort, entry.effortSource)].filter(Boolean).join(' · ');
 
   return (
@@ -91,7 +91,11 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
           {delegated && <span>· cost unknown</span>}
           {cost !== null && !entry.gatewayUsage && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
         </div>
-        {delegated && <p role="status" data-component="delegation-line" className="mt-1 text-[12px] text-foreground [overflow-wrap:anywhere]">{delegated}</p>}
+        {delegated && (
+          <p data-component="delegation-line" className="mt-1 text-[12px] text-foreground [overflow-wrap:anywhere]">
+            <span role="status">{delegated.state}</span>{delegated.rest}
+          </p>
+        )}
         {entry.kind === 'external' && !delegated && (
           <p className="mt-1 text-[11px] text-muted-foreground" data-component="directory-external-note">
             Launched outside Overdeck as {externalSourceLabel(entry.source)}. Read-only: Overdeck shows it but cannot message, stop or restart it.
