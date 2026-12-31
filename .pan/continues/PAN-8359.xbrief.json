@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8359",
   "created": "2026-12-31T21:06:01.685Z",
-  "updated": "2026-12-31T21:14:34.168Z",
+  "updated": "2026-12-31T21:18:26.860Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,9 +124,30 @@
       "doneAt": "2026-12-31T21:14:33.369Z"
     },
     "check-harnesses": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8359",
-      "claimedAt": "2026-12-31T21:14:34.168Z"
+      "claimedAt": "2026-12-31T21:14:34.168Z",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
+    },
+    "check-harnesses.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
+    },
+    "check-harnesses.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:18:26.860Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
+      }
     }
   }
 }
