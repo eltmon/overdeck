@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8277",
   "created": "2026-12-31T06:27:00.680Z",
-  "updated": "2026-12-31T06:27:00.680Z",
+  "updated": "2026-12-31T06:27:48.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "one-commit-database": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8277",
-      "claimedAt": "2026-12-31T06:27:00.680Z"
+      "claimedAt": "2026-12-31T06:27:00.680Z",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
+    },
+    "one-commit-database.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T06:27:48.212Z"
     }
   }
 }
