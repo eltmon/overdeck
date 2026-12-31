@@ -124,6 +124,14 @@ describe('the numbers', () => {
     expect(json.overall).toMatchObject({ total: 1, refusals: { count: 0, of: 0 }, failures: { count: 0, of: 0 }, cost: { usd: null, known: 0, of: 0 }, estimate: null });
   });
 
+  it('does not count a delegation that never started as a failure of what started', async () => {
+    run({}, 'done');
+    ask();
+    later(3_600_000 + 10_000);
+    const { json } = await call<DelegationLogSummary>('/summary');
+    expect(json.overall).toMatchObject({ total: 2, outcomes: { completed: 1, failed: 1 }, failures: { count: 0, of: 1 } });
+  });
+
   it('filters by time, project and person, and pages without a gap', async () => {
     const start = new Date().toISOString();
     const ids = [ask({ projectKey: 'one' })];
@@ -141,6 +149,8 @@ describe('the numbers', () => {
     const first = (await call<DelegationLogPage>('?limit=2')).json;
     expect(first.records.map(({ queuePosition }) => queuePosition)).toEqual([3, 2]);
     expect(await list(`?limit=2&cursor=${first.nextCursor}`)).toEqual([0]);
+    // A page that is just full is the last one.
+    expect((await call<DelegationLogPage>('?limit=3')).json.nextCursor).toBeNull();
     const { callers, projects } = (await call<DelegationLogSummary>('/summary?projectKey=one')).json;
     expect(callers.map(({ id }) => id)).toEqual(['agent-pan-1', 'conv-a']);
     expect(projects).toEqual(['one', 'two']);

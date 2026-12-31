@@ -28,13 +28,13 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 2. The door hands the **id** on, so one request has one row, however many doors it passes. A body cannot name an id.
 3. **`place`** records a chosen machine and what it was chosen over.
 4. **`admit`** moves the row from `queued` to `running` in one SQL statement, after the budget and just before the launch or the send.
-   It is false only for a canceled row, and the start then ends with `DelegationCanceledError`.
+   It is false only for a canceled row, also when the write itself fails, and the start then ends with `DelegationCanceledError`.
 5. **`reported`** and **`ended`** close the row by the worker's id: from `writeWorkerReport`, from the stand-in of a remote worker, from the
    stop route. The same report twice changes nothing.
 6. **`settle`** runs before a read, at most every 5 seconds. It takes the report of a worker that could not write to the
-   database, and marks a dead worker `lost` or `stopped`.
+   database, also a success up to a day after a reported failure, marks a dead worker `lost` or `stopped`, and deletes what is over.
 
-`refuse` closes a row that got no worker. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
+A failure after the launch does not reach the row (`workerRuns` in `startWorker`), because the worker runs. `refuse` closes a row that got no worker. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
 Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`.
 
@@ -77,7 +77,8 @@ the pointer, as in the issue list (PAN-8276):
 
 - The list is drawn only when the numbers above it are read, have failed, or are 10 seconds late. Numbers that come after a failure wait behind
   **Show** in the line that said so.
-- `useStillLog.ts` keeps the drawn rows and numbers while somebody is in the log. A drawn row still changes in its place. `useListHold` of PAN-8285
+- `useStillLog.ts` keeps the drawn rows and numbers while somebody is in the log, but only once both were drawn for the chosen filter (`ready`). `release` forgets
+  what was drawn, so **Show**, **Try again** and another filter take the newest state. A drawn row still changes in its place. `useListHold` of PAN-8285
   ends when a page has read everything, so it does not cover rows that arrive later; its button `ListChanges` can replace the one here
   once both are on main.
 - A row that waited keeps its height on a narrow page, the filter has a fixed width, and messages are toasts or stand over the page.
@@ -88,7 +89,7 @@ the pointer, as in the issue list (PAN-8276):
 
 - A summary of 200 characters, and labels, reasons and the optional text. All pass `redactSensitiveText` before they are cut and stored. It removes known kinds of
   secrets; it cannot know a secret that looks like an ordinary word.
-- Rows older than `retention_days` are left out of every read at once, and the next new delegation deletes them.
+- Rows older than `retention_days` are left out of every read at once, and the next `open` or `settle` deletes them.
 - The export and the numbers stop at `DELEGATION_EXPORT_MAX` (10,000) rows, the newest first.
 - Nothing from the log goes into telemetry; only the names of its routes are in the route list.
 

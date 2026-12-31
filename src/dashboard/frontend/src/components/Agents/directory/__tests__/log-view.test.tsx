@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
 
-const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
 
 import { DialogProvider } from '../../../DialogProvider';
@@ -66,6 +66,7 @@ afterEach(() => {
   vi.useRealTimers();
   toast.success.mockReset();
   toast.error.mockReset();
+  toast.info.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -180,6 +181,17 @@ describe('one delegation', () => {
     expect(screen.getByRole('button', { name: 'Stop the worker' })).toBeInTheDocument();
   });
 
+  it('claims no stop when the work had ended before', async () => {
+    records = [record({ route: 'a2a', state: 'running', outcome: null, endedAt: null })];
+    onPost = () => Response.json({ stopped: false });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: /Fix the tests\./ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop the worker' }));
+    answer('Stop the worker');
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('It had ended before.'));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it('says so when the start was faster, and then offers to stop the worker', async () => {
     records = [QUEUED];
     onPost = (url) => {
@@ -260,6 +272,77 @@ describe('the rows stay where they are', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show' }));
     expect(screen.getByRole('table', { name: 'Common pairings' })).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  /** Holds each answer with the numbers until the test gives it. */
+  function holdNumbers(): (url?: string) => Promise<void> {
+    const waiting: Array<() => void> = [];
+    const real = fetch;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (input.includes('/summary')) await new Promise<void>((resolve) => { waiting.push(resolve); });
+      return real(input, init);
+    });
+    return () => act(async () => {
+      for (const give of waiting.splice(0)) give();
+      await new Promise((resolve) => { setTimeout(resolve); });
+    });
+  }
+  const top = (total: number) => ({ truncated: false, overall: group({ total }), capabilities: [], callers: [], projects: ['overdeck'], pairs: [pair('work', 'small-model', { total })] });
+
+  for (const [way, enter] of [
+    ['mouse', (log: Element) => fireEvent.pointerMove(log, { pointerType: 'mouse' })],
+    ['keyboard', () => act(() => screen.getByLabelText('Time').focus())],
+  ] as const) {
+    it(`shows the numbers of another time also when they come last and the ${way} is in the log`, async () => {
+      summary = (url) => top(url.searchParams.get('windowHours') === '720' ? 9 : 5);
+      show();
+      expect(cells((await pairs())[0]!)[0]).toBe('5');
+      enter(document.querySelector('[data-component="delegation-log"]')!.firstElementChild!);
+      const giveNumbers = holdNumbers();
+      fireEvent.change(screen.getByLabelText('Time'), { target: { value: '30' } });
+      await waitFor(() => expect(client.getQueryCache().getAll().some(({ queryKey, state }) => queryKey[1] === 'rows' && JSON.stringify(queryKey).includes('"30"') && state.data)).toBe(true));
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve); }); });
+      expect(screen.queryByRole('listitem')).toBeNull();
+      await giveNumbers();
+      expect(cells((await pairs())[0]!)[0]).toBe('9');
+      expect(screen.getByRole('listitem')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'overdeck' })).toBeInTheDocument();
+    });
+  }
+
+  it('shows what is true now when the first time is chosen again with the mouse in the log', async () => {
+    summary = () => top(5);
+    show();
+    await pairs();
+    fireEvent.pointerMove(document.querySelector('[data-component="delegation-log"]')!.firstElementChild!, { pointerType: 'mouse' });
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '30' } });
+    await pairs();
+    summary = () => top(6);
+    records = [task(9), ...records];
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '7' } });
+    expect(cells((await pairs())[0]!)[0]).toBe('6');
+    expect(screen.getByText('Task 9.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show$/ })).toBeNull();
+  });
+
+  it('shows the numbers at once when the mouse presses Try again after they failed', async () => {
+    refuseNumbers = 'offline';
+    summary = () => top(5);
+    show();
+    const again = await screen.findByRole('button', { name: 'Try again' });
+    fireEvent.pointerMove(again, { pointerType: 'mouse' });
+    await poll();
+    refuseNumbers = null;
+    const giveNumbers = holdNumbers();
+    fireEvent.click(again);
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve); }); });
+    // Nothing goes away before there is something to show.
+    expect(screen.getByRole('listitem')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The numbers could not be loaded.');
+    await giveNumbers();
+    expect(cells((await pairs())[0]!)[0]).toBe('5');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('listitem')).toBeInTheDocument();
   });
 
   it('keeps new delegations out while the mouse is on the log, but changes the shown rows', async () => {

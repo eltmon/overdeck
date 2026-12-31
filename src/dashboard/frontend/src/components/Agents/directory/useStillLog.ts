@@ -15,7 +15,8 @@ const MOUSE_REST_MS = 60_000;
 const CHECK_MS = 1_000;
 
 type Pages = { readonly pages: readonly DelegationLogPage[] } | undefined;
-interface Drawn { name: string; rows: Pages; summary: DelegationLogSummary | undefined }
+/** `ready`: rows and numbers were read, or the numbers failed. Only then is there something to keep still. */
+interface Drawn { name: string; rows: Pages; summary: DelegationLogSummary | undefined; ready: boolean }
 
 const recordsOf = (rows: Pages): DelegationLogRecord[] => rows?.pages.flatMap(({ records }) => records) ?? [];
 
@@ -31,12 +32,12 @@ export function stillRows(drawn: readonly DelegationLogRecord[], now: readonly D
 }
 
 /** Another `name` is another log, and starts anew. */
-export function useStillLog(name: string, rows: Pages, summary: DelegationLogSummary | undefined) {
+export function useStillLog(name: string, rows: Pages, summary: DelegationLogSummary | undefined, ready: boolean) {
   const [inUse, setInUse] = useState(false);
-  const [drawn, setDrawn] = useState<Drawn>({ name, rows, summary });
-  // Only what is on the screen can move.
-  const still = inUse && drawn.name === name && drawn.rows !== undefined;
-  if (!still && (drawn.name !== name || drawn.rows !== rows || drawn.summary !== summary)) setDrawn({ name, rows, summary });
+  const [drawn, setDrawn] = useState<Drawn>({ name, rows, summary, ready });
+  // Only what is on the screen can move. A log that waits for its numbers is not there yet, also when another filter was just chosen.
+  const still = inUse && drawn.name === name && drawn.ready;
+  if (!still && (drawn.name !== name || drawn.rows !== rows || drawn.summary !== summary || drawn.ready !== ready)) setDrawn({ name, rows, summary, ready });
 
   const area = useRef<HTMLDivElement>(null);
   /** When the mouse last moved over the log; null while it is not there. */
@@ -63,8 +64,8 @@ export function useStillLog(name: string, rows: Pages, summary: DelegationLogSum
     records,
     changes,
     summary: still ? drawn.summary : summary,
-    /** The person asks for everything now. */
-    release: () => setDrawn({ name, rows, summary }),
+    /** The person asks for everything now: the next drawing takes what is known then, not what was known at the press. */
+    release: () => setDrawn((last) => ({ ...last, ready: false })),
     areaProps: {
       ref: area,
       onPointerEnter: onMouse,

@@ -206,7 +206,7 @@ time, tokens, cost, and **Open the worker**, which goes to its transcript or rep
 | **Refused** | Refused by Overdeck or by the target, of all requests that got an answer. A refusal is not a failure. |
 | **Failed** | Errors, timeouts and lost workers, of all that started and came to an end by themselves. |
 | **Cost** | The sum where the cost is known, and for how many that is. Work on a linked machine or at an external agent has no known cost here. |
-| **On the asking model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. |
+| **On the asking model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. It reads **Unavailable** for a model of your own gateway without a price of yours, and when one call was so long that the model has other prices for it. |
 
 **Unavailable** means that nobody knows the value. It is never shown as 0. The columns count the time, project and person
 that you choose at the top, and a delegation counts once under each capability it asked for.
@@ -214,7 +214,7 @@ that you choose at the top, and a delegation counts once under each capability i
 ### While you read
 
 The list shows when the numbers above it are read, or after 10 seconds without them. While your mouse moves over the log or the keyboard is on
-a button in it, new delegations wait: **3 changes · Show** brings them in at once, and they come by themselves when you leave. On a narrow
+a button in it, new delegations wait: **3 changes · Show** brings them in at once, and they come by themselves when you leave. Another time, project or person always shows what is true now. On a narrow
 page the two tables are closed; press **Common pairings** or **Capabilities** to open one.
 
 ### When a request is refused
@@ -260,5 +260,5 @@ delegation_log:
   full_text: true      # keep the whole task too, also without keys and passwords
 ```
 
-Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the next delegation deletes the stored texts. A row and its text go
-together when their time is over. A project's own config file cannot set either value.
+Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the stored texts are deleted when somebody next opens the log or delegates work. A row and its text go
+together when their time is over: they are hidden at once, and deleted at the same occasion. A project's own config file cannot set either value.

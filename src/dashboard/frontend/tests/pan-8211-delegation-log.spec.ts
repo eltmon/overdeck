@@ -42,7 +42,7 @@ test.beforeAll(async () => {
     const at = start + n * 60_000;
     copy(`dlg_done_${n}`, {
       state: 'ended', outcome: n === 3 ? 'failed' : 'completed', worker_id: `agent-pan-1-worker-${n}`, caller_model: 'claude-opus-5', target_model: 'glm-5.4',
-      capabilities: '["docker"]', summary: `Run test file ${n}.`, requested_at: at, started_at: at, ended_at: at + 90_000,
+      project_key: 'render', capabilities: '["docker"]', summary: `Run test file ${n}.`, requested_at: at, started_at: at, ended_at: at + 90_000,
     });
     db.prepare('INSERT INTO cost_events (ts, agent_id, model, input, output, cache_read, cache_write, cost, cost_basis) VALUES (?, ?, ?, 100000, 5000, 0, 0, 0.16, ?)').run(at + 1_000, `agent-pan-1-worker-${n}`, 'glm-5.4', 'reported');
   }
@@ -50,7 +50,7 @@ test.beforeAll(async () => {
     const at = Date.now() - (10 + n) * 24 * HOUR;
     copy(`dlg_desk_${n}`, {
       state: 'ended', outcome: 'completed', route: 'machine', worker_id: `agent-pan-2-worker-${n}`, caller_id: 'agent-pan-2-review', caller_label: 'review',
-      target_kind: 'machine', target_id: 'env-desk', target_label: 'desk', capabilities: '["gpu"]', summary: `Render take ${n}.`, requested_at: at, started_at: at, ended_at: at + 600_000,
+      target_kind: 'machine', target_id: 'env-desk', target_label: 'desk', project_key: 'render', capabilities: '["gpu"]', summary: `Render take ${n}.`, requested_at: at, started_at: at, ended_at: at + 600_000,
     });
   }
 });
@@ -93,7 +93,8 @@ const moved = (before: Tops, after: Tops) => before.filter(([row, top]) => !afte
 for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
   test(`the top pair changes with the time, and every unknown says so (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);
-    await open(page);
+    // One project: the other tests add delegations to none.
+    await open(page, '&logProject=render');
     await openTable(page, 'Common pairings');
     await expect(topPair(page)).toContainText('work → glm-5.4');
     await expect(topPair(page)).toContainText('33%');
@@ -221,6 +222,40 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await openTable(page, 'Capabilities');
     await expect(log(page).getByRole('table', { name: 'Capabilities' })).toContainText('docker');
   });
+
+  for (const way of ['another time', 'Try again'] as const) {
+    test(`${way} by mouse shows the numbers when they come last, and nothing moves when the mouse leaves (${name})`, async ({ page }) => {
+      await page.setViewportSize(size);
+      let fails = way === 'Try again';
+      let numbers = Promise.resolve();
+      await page.route('**/api/agent-directory/log/summary**', async (route) => {
+        await numbers;
+        await (fails ? route.fulfill({ status: 500, json: {} }) : route.fallback());
+      });
+      await open(page, '&logProject=render');
+      await expect(row(page, 'Run test file 1.')).toBeVisible({ timeout: 15_000 });
+      fails = false;
+      let give = () => {};
+      numbers = new Promise<void>((resolve) => { give = resolve; });
+      if (way === 'Try again') await log(page).getByRole('button', { name: 'Try again' }).click();
+      else {
+        await log(page).getByLabel('Time').hover();
+        const rowsRead = page.waitForResponse((response) => /\/agent-directory\/log\?.*windowHours=720/.test(response.url()));
+        await log(page).getByLabel('Time').selectOption('30');
+        await rowsRead;
+        await expect(row(page, 'Render take 1.')).toHaveCount(0);
+      }
+      give();
+      await expect(log(page).getByRole('alert')).toHaveCount(0);
+      await openTable(page, 'Common pairings');
+      await expect(topPair(page)).toContainText(way === 'Try again' ? 'work → glm-5.4' : 'review → desk');
+      const before = await tops(page);
+      await page.mouse.move(size.width / 2, 2);
+      // The page looks once a second whether somebody is still there.
+      await page.waitForTimeout(1_500);
+      expect(moved(before, await tops(page))).toEqual([]);
+    });
+  }
 
   test(`the top bar names all three views and keeps everything inside (${name})`, async ({ page }, info) => {
     await page.setViewportSize(size);

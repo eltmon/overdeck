@@ -45,7 +45,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   const passedOver = selection.candidates.filter(({ reason }) => reason !== null);
   // A worker that asked something waits for the answer. An external agent does not.
   const stoppable = workerId !== null && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
-  const inHistory = state === 'running' || now.getTime() - Date.parse(record.startedAt ?? '') < HISTORY_MS;
+  const inHistory = state === 'running' || now.getTime() - Date.parse(record.endedAt ?? record.startedAt ?? '') < HISTORY_MS;
   const facts: Array<[string, React.ReactNode] | null> = [
     record.issueId === null ? null : ['Issue', <IssueAnchor issueId={record.issueId} className={LINK} />],
     ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${record.direction === 'received' ? ', from a linked machine' : ''}`],
@@ -104,7 +104,10 @@ export function LogRow({ record }: { record: DelegationLogRecord }) {
   const stop = useMutation({
     networkMode: 'always',
     mutationFn: () => stopDelegatedWorker(record),
-    onSuccess: () => toast.success('The worker was stopped.'),
+    onSuccess: (stopped) => {
+      if (stopped) toast.success(record.route === 'a2a' ? 'The external agent was stopped.' : 'The worker was stopped.');
+      else toast.info('It had ended before.');
+    },
     onError: () => toast.error('The worker could not be stopped.'),
     onSettled: settled,
   });

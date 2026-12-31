@@ -125,14 +125,16 @@ export function ViewLog() {
   const name = JSON.stringify(filter);
   const rows = useLogRows(filter);
   const summary = useLogSummary(filter);
-  const log = useStillLog(name, rows.data, summary.data);
   /** Which tables are open on a narrow page. Another filter does not close them. */
   const [openTables, setOpenTables] = useState({ pairs: false, capabilities: false });
   // Numbers that failed at first and come later do not push the list down: the line that stands there offers them.
   const [without, setWithout] = useState<string | null>(null);
+  if (without !== null && without !== name) setWithout(null);
   // A read that is repeated has no answer yet, whatever the one before it said.
   const answered = summary.data !== undefined || (summary.isFetched && !summary.isFetching);
   if (rows.data && answered && !summary.data && without !== name) setWithout(name);
+  const ready = rows.data !== undefined && (answered || without === name);
+  const log = useStillLog(name, rows.data, summary.data, ready);
 
   if (isPrivate(rows.error) || isPrivate(summary.error)) {
     return <p data-component="delegation-log" className="p-4 text-[13px]">The delegation log is private. Ask the person who runs this Overdeck.</p>;
@@ -140,7 +142,6 @@ export function ViewLog() {
 
   // A first read that failed is pending again while it is repeated, so `isError` alone would let the page flicker.
   const failed = rows.isFetched && !rows.data;
-  const ready = rows.data !== undefined && (answered || without === name);
   const numbers = ready && without !== name ? log.summary : undefined;
   const again = (text: string, run: () => void) => <>{text} <button type="button" onClick={run} className={`pointer-events-auto ${LINK_BUTTON}`}>Try again</button></>;
   const showNumbers = () => { setWithout(null); log.release(); };

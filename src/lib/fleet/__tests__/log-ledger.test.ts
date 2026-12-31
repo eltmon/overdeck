@@ -1,5 +1,5 @@
 /** PAN-8211 WI-1: one row for each delegation, from the real doors, against a real overdeck.db. */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,7 +17,7 @@ import { handleWorkWorker, readJsonResponse } from '../../../dashboard/server/ro
 import { handleSelfWorkerStart } from '../../../dashboard/server/routes/self-workers.js';
 import type { FleetTarget } from '../../../dashboard/server/services/fleet-target.js';
 import type { AgentState } from '../../agents/agent-state-read.js';
-import { workerDir } from '../../agents/worker/ids.js';
+import { workerDir, workerFactsPath } from '../../agents/worker/ids.js';
 import { mirrorRemoteReport, readRemoteStandIn, writeRemoteStandIn } from '../../agents/worker/remote-standin.js';
 import { writeWorkerReport } from '../../agents/worker/report.js';
 import { startWorker, type StartWorkerDeps } from '../../agents/worker/start.js';
@@ -25,7 +25,8 @@ import type { MachineLink } from '../../anywhere/link-store.js';
 import { clearConfigCache, getGlobalConfigPath } from '../../config-yaml.js';
 import { DELEGATE_TOOLS } from '../../mcp/tools-delegate.js';
 import type { McpToolContext } from '../../mcp/tool.js';
-import { ledgerLog, RETRY_JOIN_MS, SUMMARY_MAX } from '../log-ledger.js';
+import { invalidatePlanUsageConfig } from '../../plan-usage/config.js';
+import { ledgerLog, QUEUE_LOST_MS, RETRY_JOIN_MS, SUMMARY_MAX } from '../log-ledger.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
 const SECRET = ['sk', 'ant', 'x'.repeat(30)].join('-');
@@ -51,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   configure('{}\n');
+  invalidatePlanUsageConfig();
   teardownOverdeckTestDb(db);
 });
 
@@ -223,6 +225,13 @@ describe('one row for one delegation', () => {
     });
     const first = again();
     ledgerLog.refuse(first, 'busy', 'Busy.');
+    // The hour counts from the last refusal, not from the first request.
+    vi.advanceTimersByTime(RETRY_JOIN_MS - 1);
+    expect(again()).toBe(first);
+    ledgerLog.refuse(first, 'busy', 'Busy.');
+    vi.advanceTimersByTime(RETRY_JOIN_MS - 1);
+    expect(again()).toBe(first);
+    ledgerLog.refuse(first, 'busy', 'Busy.');
     vi.advanceTimersByTime(RETRY_JOIN_MS + 1);
     expect(again()).not.toBe(first);
   });
@@ -251,6 +260,47 @@ describe('one row for one delegation', () => {
     expect(only()).toMatchObject({ state: 'ended', outcome: 'canceled', startedAt: null });
   });
 
+  it('a cancellation holds also when the log cannot write at the start', async () => {
+    const spawnRun = vi.fn();
+    const reserveBudget = async () => {
+      const { id, revision } = only();
+      ledgerLog.cancel(id, revision, null);
+      db.raw().exec("CREATE TRIGGER locked BEFORE UPDATE ON delegation_log BEGIN SELECT RAISE(ABORT, 'database is locked'); END");
+    };
+    await expect(startWorker({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', readOnly: true }, workerDeps({ spawnRun, reserveBudget }))).rejects.toThrow('canceled before it started');
+    expect(spawnRun).not.toHaveBeenCalled();
+  });
+
+  it('a start that took more than an hour still counts', async () => {
+    const reserveBudget = async () => {
+      vi.useFakeTimers({ now: Date.now() + QUEUE_LOST_MS + 1, toFake: ['Date'] });
+      await ledgerLog.settle(async () => ({ report: null, end: null }), 60_000);
+      expect(only()).toMatchObject({ state: 'ended', outcome: 'lost' });
+    };
+    await startWorker({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', readOnly: true }, workerDeps({ reserveBudget }));
+    expect(only()).toMatchObject({ state: 'running', outcome: null, endedAt: null });
+  });
+
+  it('a worker that runs is not failed because its facts could not be written', async () => {
+    const spawnRun: StartWorkerDeps['spawnRun'] = async (_issue, _role, { agentId }) => {
+      // A folder in the place of the file.
+      rmSync(workerFactsPath(agentId!), { force: true });
+      mkdirSync(join(workerFactsPath(agentId!), 'x'), { recursive: true });
+      return { model: 'small-model', harness: 'pi' } as AgentState;
+    };
+    await expect(startWorker({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', readOnly: true }, workerDeps({ spawnRun }))).rejects.toMatchObject({ workerId: 'agent-pan-1-worker-1' });
+    expect(only()).toMatchObject({ state: 'running', outcome: null });
+  });
+
+  it('a worker that reported a failure and then its success, both without access to the log, is done', async () => {
+    await delegate({ task: 'Fix it.' });
+    const at = new Date().toISOString();
+    await ledgerLog.settle(async () => ({ report: { seq: 1, at, status: 'failed' }, end: null }), 60_000);
+    expect(only()).toMatchObject({ outcome: 'failed' });
+    await ledgerLog.settle(async () => ({ report: { seq: 2, at, status: 'done' }, end: null }), 60_000);
+    expect(only()).toMatchObject({ outcome: 'completed' });
+  });
+
   it('a worker that ends without a report is lost, and only once', async () => {
     await delegate({ task: 'Fix it.' });
     vi.useFakeTimers({ now: Date.now() + 61_000 });
@@ -275,6 +325,37 @@ describe('what is known and what is kept', () => {
     expect(only().usage).toMatchObject({ costUsd: 0.75, basis: 'estimated' });
     spend(0, 'unknown');
     expect(only().usage).toMatchObject({ tokens: { input: 3_000 }, costUsd: null, basis: 'unknown', callerModelUsd: null });
+  });
+
+  it('knows that a free model costs nothing', async () => {
+    await delegate({ task: 'Fix it.' });
+    spend(0, null);
+    expect(only().usage.costUsd).toBeNull();
+    db.raw().prepare("UPDATE cost_events SET model = 'glm-4.7-flash'").run();
+    expect(only().usage).toMatchObject({ costUsd: 0, basis: 'estimated' });
+  });
+
+  it('estimates only with a price that is right', async () => {
+    await delegate({ task: 'Fix it.' });
+    spend(0.5, 'reported', 90_000);
+    const on = (model: string) => { db.raw().prepare('UPDATE delegation_log SET caller_model = ?').run(model); return only().usage.callerModelUsd; };
+    expect(on('ql-reason-70b')).toBeCloseTo(0.72, 2);
+    // The same name at a user's own gateway may cost anything.
+    expect(on('custom:acme/ql-reason-70b')).toBeNull();
+    expect(on('claude-haiku-5-5')).toBeCloseTo(0.009, 3);
+    // Two short calls are not one long one. A long one has other prices.
+    spend(0.5, 'reported', 90_000);
+    expect(on('claude-haiku-5-5')).toBeCloseTo(0.018, 3);
+    spend(0.5, 'reported', 150_000);
+    expect(on('claude-haiku-5-5')).toBeNull();
+
+    // A cache price of 0 that the user set is a price; one that the table does not know is none.
+    db.raw().prepare('UPDATE cost_events SET cache_read = 1000').run();
+    expect(on('minimax-m2.7')).toBeNull();
+    // The prices are read from the home of this test.
+    writeFileSync(join(db.home, 'config.yaml'), 'usage:\n  model_prices:\n    minimax-m2.7:\n      input: 1\n      output: 1\n      cache_read: 0\n');
+    invalidatePlanUsageConfig();
+    expect(on('minimax-m2.7')).toBeCloseTo(0.33, 2);
   });
 
   it('keeps no secret, neither in the summary nor in the full text', async () => {

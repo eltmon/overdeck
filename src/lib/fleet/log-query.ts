@@ -55,13 +55,16 @@ async function upToDate(): Promise<void> {
   }, WAIT_STARTUP_GRACE_MS);
 }
 
+/** Whether the filter has a row after `last`. */
+const more = (filter: DelegationFilter, last: DelegationLogRecord): boolean => ledgerLog.list(filter, { limit: 1, cursor: last.id }).length > 0;
+
 async function page(access: DelegationAccess, filter: DelegationFilter, at: { limit: number; cursor?: string }): Promise<DelegationLogPage> {
   await upToDate();
   const own = within(access, filter);
   if (own === null) return { records: [], nextCursor: null };
   const limit = Math.min(at.limit, LIST_MAX);
   const records = ledgerLog.list(own, { limit, cursor: at.cursor });
-  return { records, nextCursor: records.length === limit ? records.at(-1)!.id : null };
+  return { records, nextCursor: records.length === limit && more(own, records.at(-1)!) ? records.at(-1)!.id : null };
 }
 
 async function* jsonl(access: DelegationAccess, filter: DelegationFilter): AsyncGenerator<string> {
@@ -87,6 +90,7 @@ function tally() {
   const outcomes = { completed: 0, refused: 0, failed: 0, canceled: 0, waiting: 0, open: 0 };
   const cost = { usd: 0, known: 0, of: 0 };
   const estimate = { actualUsd: 0, callerModelUsd: 0, known: 0 };
+  const ends = { failed: 0, of: 0 };
   let answered = 0;
   return {
     add({ outcome, startedAt, usage }: DelegationLogRecord): void {
@@ -95,6 +99,8 @@ function tally() {
       if (startedAt !== null || counted === 'refused') answered += 1;
       if (startedAt === null) return;
       cost.of += 1;
+      if (counted === 'failed') ends.failed += 1;
+      if (counted === 'failed' || counted === 'completed' || counted === 'waiting') ends.of += 1;
       if (usage.costUsd === null) return;
       cost.usd += usage.costUsd;
       cost.known += 1;
@@ -108,7 +114,7 @@ function tally() {
       total: Object.values(outcomes).reduce((sum, count) => sum + count, 0),
       outcomes: { ...outcomes },
       refusals: { count: outcomes.refused, of: answered },
-      failures: { count: outcomes.failed, of: outcomes.failed + outcomes.completed + outcomes.waiting },
+      failures: { count: ends.failed, of: ends.of },
       cost: { ...cost, usd: cost.known === 0 ? null : cost.usd },
       estimate: estimate.known === 0 ? null : { ...estimate },
     }),
@@ -138,8 +144,10 @@ async function summary(access: DelegationAccess, filter: DelegationFilter): Prom
   const capabilities = new Map<string, Tally>();
   const own = within(access, filter);
   let counted = 0;
+  let last: DelegationLogRecord | undefined;
   for (const records of own === null ? [] : ledgerLog.pages(own)) {
     counted += records.length;
+    last = records.at(-1);
     for (const record of records) {
       const { caller, target } = record;
       overall.add(record);
@@ -156,7 +164,7 @@ async function summary(access: DelegationAccess, filter: DelegationFilter): Prom
     await breathe();
   }
   return {
-    truncated: counted === DELEGATION_EXPORT_MAX,
+    truncated: counted >= DELEGATION_EXPORT_MAX && more(own!, last!),
     overall: overall.group('all'),
     pairs: [...pairs].map(([key, { sum, caller, target }]): DelegationPairGroup => ({ ...sum.group(key), caller, target })).sort(mostFirst).slice(0, GROUPS_MAX),
     capabilities: [...capabilities].map(([capability, sum]): DelegationCapabilityGroup => ({ ...sum.group(capability), capability })).sort(mostFirst).slice(0, GROUPS_MAX),

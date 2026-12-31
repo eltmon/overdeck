@@ -44,9 +44,20 @@ async function read<T>(url: string, signal?: AbortSignal): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+async function readSummary(filter: LogFilter): Promise<DelegationLogSummary> {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), SUMMARY_MS);
+  try {
+    return await read<DelegationLogSummary>(logUrl('/summary', filter), late.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Without a connection a request fails at once and says so, and the next interval asks again.
 const POLITE = { retry: false, networkMode: 'always', refetchIntervalInBackground: false } as const;
 
+// Without a kept answer (`gcTime: 0`), a filter that is chosen again shows what is true now, not what it showed before.
 export function useLogRows(filter: LogFilter) {
   return useInfiniteQuery({
     ...POLITE,
@@ -55,6 +66,7 @@ export function useLogRows(filter: LogFilter) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: ({ nextCursor }) => nextCursor ?? undefined,
     refetchInterval: 5_000,
+    gcTime: 0,
   });
 }
 
@@ -62,16 +74,9 @@ export function useLogSummary(filter: LogFilter) {
   return useQuery({
     ...POLITE,
     queryKey: [DELEGATION_LOG_KEY, 'summary', filter],
-    queryFn: async () => {
-      const late = new AbortController();
-      const timer = setTimeout(() => late.abort(), SUMMARY_MS);
-      try {
-        return await read<DelegationLogSummary>(logUrl('/summary', filter), late.signal);
-      } finally {
-        clearTimeout(timer);
-      }
-    },
+    queryFn: () => readSummary(filter),
     refetchInterval: 15_000,
+    gcTime: 0,
   });
 }
 
@@ -90,11 +95,13 @@ export async function cancelDelegation({ id, revision }: DelegationLogRecord): P
 }
 
 /** Stops the worker of a running delegation with the stop route it has anyway. */
-export async function stopDelegatedWorker({ route, workerId }: DelegationLogRecord): Promise<void> {
+/** False when the work had ended before. */
+export async function stopDelegatedWorker({ route, workerId }: DelegationLogRecord): Promise<boolean> {
   const response = await fetch(`/api/${route === 'machine' ? 'fleet/' : ''}workers/${encodeURIComponent(workerId!)}/stop`, {
     method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: '{}',
   });
   if (!response.ok) throw new LogError(response.status);
+  return (await response.json() as { stopped?: boolean }).stopped !== false;
 }
 
 export const OUTCOME_TEXT: Record<DelegationLogOutcome, string> = {

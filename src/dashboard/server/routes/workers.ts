@@ -151,7 +151,8 @@ export interface WorkerFollowDeps {
   idleAgeMs: (id: string) => number | null;
   listReports: (id: string) => Promise<WorkerReport[]>;
   lastAssistantMessage: (id: string) => Promise<string | null>;
-  stop: (id: string) => Promise<void>;
+  /** False when the pane could not be closed. */
+  stop: (id: string) => Promise<boolean>;
 }
 
 async function lastAssistantMessageOf(id: string): Promise<string | null> {
@@ -171,7 +172,7 @@ const defaultFollowDeps: WorkerFollowDeps = {
   idleAgeMs: (id) => idleAgeMs(id),
   listReports: listWorkerReports,
   lastAssistantMessage: lastAssistantMessageOf,
-  stop: async (id) => { await Effect.runPromise(stopAgent(id, 'operator')); },
+  stop: async (id) => (await Effect.runPromise(stopAgent(id, 'operator'))).outcome !== 'failed',
 };
 
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
@@ -220,7 +221,8 @@ export async function handleWorkerStop(
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });
   }
-  await deps.stop(id);
+  // The worker may still run, so the log keeps its row open. `stopped: false` would say that it had ended before.
+  if (!await deps.stop(id)) return jsonResponse({ code: 'not-stopped', error: `Overdeck could not close the terminal of ${id}. It may still run.` }, { status: 500 });
   ledgerLog.ended(id, 'stopped');
   emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Stopped worker ${id}`, issueId: facts.issueId, details: JSON.stringify({ workerId: id }) });
   return jsonResponse({ stopped: true });

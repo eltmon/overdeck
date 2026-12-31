@@ -181,8 +181,8 @@ function open(input: NewDelegation): string | null {
     return db.transaction((): string => {
       purge(db, now);
       const earlier = db.prepare(`
-        SELECT id FROM delegation_log WHERE fingerprint = ? AND requested_at >= ? AND outcome IN ${RETRIED}
-        ORDER BY requested_at DESC, rowid DESC LIMIT 1
+        SELECT id FROM delegation_log WHERE fingerprint = ? AND ended_at >= ? AND outcome IN ${RETRIED}
+        ORDER BY ended_at DESC, rowid DESC LIMIT 1
       `).get<{ id: string }>(fingerprint, now - RETRY_JOIN_MS);
       const asked = [
         input.route, oneLine(input.caller.label, LABEL_MAX), input.callerModel, input.target.kind, oneLine(input.target.id, LABEL_MAX), oneLine(input.target.label, LABEL_MAX),
@@ -231,16 +231,18 @@ function place(id: string | null, route: DelegationRoute, target: DelegationPart
  */
 function admit(id: string | null, workerId: string): boolean {
   if (id === null) return true;
-  return quietly('admit a delegation', true, () => {
+  const admitted = quietly('admit a delegation', null, () => {
     const db = delegationDatabase();
     const now = Date.now();
     const { changes } = db.prepare(`
-      UPDATE delegation_log SET state = 'running', worker_id = ?, started_at = ?, revision = revision + 1, decisions = ${ADD_DECISION}
-      WHERE id = ? AND state = 'queued'
+      UPDATE delegation_log SET state = 'running', outcome = NULL, ended_at = NULL, worker_id = ?, started_at = ?, revision = revision + 1, decisions = ${ADD_DECISION}
+      WHERE id = ? AND (state = 'queued' OR (outcome = 'lost' AND worker_id IS NULL))
     `).run(workerId, now, decision(now, 'admitted'), id);
-    if (changes > 0) return true;
-    return db.prepare('SELECT outcome FROM delegation_log WHERE id = ?').get<{ outcome: string | null }>(id)?.outcome !== 'canceled';
+    return changes > 0 ? true : null;
   });
+  // Also when the write failed, such as on a locked database: a cancellation that was confirmed holds.
+  return admitted ?? quietly('read a cancellation', true, () =>
+    delegationDatabase().prepare('SELECT outcome FROM delegation_log WHERE id = ?').get<{ outcome: string | null }>(id)?.outcome !== 'canceled');
 }
 
 /** The model a local worker got; before the launch only a named model is known. */
@@ -411,15 +413,16 @@ type Report = Parameters<typeof reported>[1];
 /**
  * Brings the rows up to date that missed their end: a sandboxed worker writes its report but may not
  * write here, and a worker that died writes nothing. `look` reads the worker on this computer; `end`
- * is null while it may still run.
+ * is null while it may still run. A worker that reported a failure can still report that it is done.
  */
 async function settle(look: (workerId: string) => Promise<{ report: Report | null; end: 'stopped' | 'lost' | null }>, startupMs: number): Promise<void> {
   const db = delegationDatabase();
   const now = Date.now();
   db.prepare("UPDATE delegation_log SET state = 'ended', outcome = 'lost', ended_at = ?, revision = revision + 1 WHERE state = 'queued' AND queued_at < ?")
     .run(now, now - QUEUE_LOST_MS);
-  const open = db.prepare("SELECT worker_id, started_at FROM delegation_log WHERE route = 'local' AND (state = 'running' OR outcome = 'needs-input')")
-    .all<{ worker_id: string; started_at: number }>();
+  purge(db, now);
+  const open = db.prepare("SELECT worker_id, started_at FROM delegation_log WHERE route = 'local' AND (state = 'running' OR outcome = 'needs-input' OR (outcome = 'failed' AND receipt_seq > 0 AND ended_at >= ?))")
+    .all<{ worker_id: string; started_at: number }>(now - DAY_MS);
   await Promise.all(open.map(async ({ worker_id: workerId, started_at: startedAt }) => {
     const seen = await look(workerId).catch(() => null);
     if (seen?.report) reported(workerId, seen.report);
