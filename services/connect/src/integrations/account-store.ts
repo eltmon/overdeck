@@ -636,7 +636,7 @@ async function listInstalls(ctx: IntegrationHost): Promise<IntegrationInstallVie
   return views;
 }
 
-/** The `upTo` of `removeInstall` from an uninstall's answer; only Google Chat says which connection it removed. */
+/** The `upTo` of `removeInstall` from an uninstall's answer, which says when the connection it removed was made. */
 function removedUpTo(answer: Record<string, unknown>): number | undefined {
   return typeof answer['installedAt'] === 'number' ? answer['installedAt'] : undefined;
 }
