@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8168",
   "created": "2026-12-30T23:43:29.565Z",
-  "updated": "2026-12-30T23:51:32.472Z",
+  "updated": "2026-12-31T00:10:20.371Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,9 +56,30 @@
       "doneAt": "2026-12-30T23:51:31.846Z"
     },
     "walk-and-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8168",
-      "claimedAt": "2026-12-30T23:51:32.472Z"
+      "claimedAt": "2026-12-30T23:51:32.472Z",
+      "doneAt": "2026-12-31T00:10:20.370Z"
+    },
+    "walk-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:10:20.370Z"
+    },
+    "walk-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:10:20.370Z"
+    },
+    "walk-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:10:20.370Z"
+    },
+    "walk-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:10:20.370Z"
+    },
+    "walk-and-docs.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:10:20.370Z"
     }
   }
 }
