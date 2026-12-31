@@ -1,6 +1,6 @@
 import { exec } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
-import { platform, totalmem } from 'node:os';
+import { freemem, platform, totalmem } from 'node:os';
 import { promisify } from 'node:util';
 
 import {
@@ -15,12 +15,13 @@ const KB = 1024;
 
 export interface ProcMemorySnapshot {
   memTotal: number;
-  /** PAN-7076: null when macOS gave no usable reading: unknown, neither none nor plenty. Linux always has a number. */
+  /** PAN-7076: null when macOS or Windows gave no usable reading: unknown, neither none nor plenty. Linux always has a number. */
   memAvailable: number | null;
-  swapTotal: number;
-  swapFree: number;
-  committedAs: number;
-  commitLimit: number;
+  /** PAN-8335: these four are null on Windows, where the page file is not read. */
+  swapTotal: number | null;
+  swapFree: number | null;
+  committedAs: number | null;
+  commitLimit: number | null;
   psiSomeAvg10: number | null;
   psiFullAvg10: number | null;
   /** PAN-4267: macOS's own kernel pressure level — the governor's macOS stall signal. */
@@ -116,6 +117,29 @@ async function readProcMemoryDarwin(): Promise<ProcMemorySnapshot> {
   };
 }
 
+/**
+ * PAN-8335: the reading of Windows, from the total and free memory that
+ * `GlobalMemoryStatusEx` reports through libuv. libuv returns 0 when that call
+ * fails, so a 0 is an unknown reading, never critical memory.
+ */
+export function windowsMemorySnapshot(totalBytes: number, freeBytes: number): ProcMemorySnapshot {
+  return {
+    memTotal: totalBytes,
+    memAvailable: totalBytes > 0 && freeBytes > 0 ? freeBytes : null,
+    swapTotal: null,
+    swapFree: null,
+    committedAs: null,
+    commitLimit: null,
+    psiSomeAvg10: null,
+    psiFullAvg10: null,
+    macPressureLevel: null,
+    swapGrowsOnDemand: true,
+  };
+}
+
 export async function readProcMemory(): Promise<ProcMemorySnapshot> {
-  return platform() === 'darwin' ? readProcMemoryDarwin() : readProcMemoryLinux();
+  const os = platform();
+  if (os === 'darwin') return readProcMemoryDarwin();
+  if (os === 'win32') return windowsMemorySnapshot(totalmem(), freemem());
+  return readProcMemoryLinux();
 }

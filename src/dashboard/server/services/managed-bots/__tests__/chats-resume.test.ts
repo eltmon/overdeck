@@ -16,7 +16,8 @@ vi.stubEnv('HOME', TEST_HOME);
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
-const { getManagedBotChat, getManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
+const { getManagedBotChat, getManagedBotChatMessage, insertManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
+const { writeManagedBotLaunchContext } = await import('../../../../../lib/overdeck/managed-bot-context.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const conversations = await import('../../../../../lib/overdeck/conversations.js');
 const { listStartMessages } = await import('../../../../../lib/overdeck/conversation-scheduled-messages.js');
@@ -25,6 +26,7 @@ const { admissionManagedBotAuthority } = await import('../authority-admission.js
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
+const { storageManagedBotMemory } = await import('../memory-storage.js');
 const { isManagedBotSession } = await import('../../../managed-bot-chat-fence.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -245,6 +247,29 @@ describe('resume.ac1', () => {
     await turn(OWNER, home, 'Who are you?', 'Ops');
     expect(sessionOf(home)).toBe(session);
     expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} claude-opus-5-6`, `send ${session}`]);
+  });
+
+  it('tells a running session about new instructions between two turns, and only then (PAN-8189)', async () => {
+    const memory = storageManagedBotMemory(admission, { now: () => now, selfId: async () => HERE });
+    const home = await open(OWNER, { kind: 'home' });
+    await turn(OWNER, home, 'Hello', 'Hi');
+    const session = sessionOf(home);
+    await writeManagedBotLaunchContext({ kind: 'conversation', id: session }, now);
+    await turn(OWNER, home, 'Still there?', 'Yes');
+    expect(sent('stop')).toBe(0);
+
+    const running = await send(OWNER, home, 'Take your time');
+    await settle(1);
+    expect((await memory.add(OWNER, OPS, { kind: 'instructions', text: 'Answer in French', operationId: op() })).status).toBe(201);
+    await settle(1);
+    expect(sent('stop')).toBe(0);
+    says(home, 'Done');
+    await settle(1);
+    expect(statusOf(running)).toBe('answered');
+
+    await turn(OWNER, home, 'Who are you?', 'Ops');
+    expect(sessionOf(home)).toBe(session);
+    expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} ${SONNET.model}`, `send ${session}`]);
   });
 
   it('changes the model also when the message first had to wait for the account', async () => {
@@ -650,6 +675,38 @@ describe('resume.ac2', () => {
     says(home, 'The plan is secret');
     await settle(1);
     expect(await messages(ADA, home)).toMatchObject([{ id, status: 'answered', code: 'answer-waits' }]);
+  });
+
+  it('lets the owner of the chat stop, cancel and repeat a message of Overdeck, and nobody else (PAN-8190)', async () => {
+    for (const id of ['ada', 'bob']) grant(id);
+    const side = await open(ADA, { kind: 'side', thread: 'task-1' });
+    await turn(ADA, side, 'Hello', 'Hi');
+    await current.chats.invite(ADA, side, { principal: { kind: 'member', id: 'org/bob' } });
+    const tell = (id: string): string => {
+      insertManagedBotChatMessage({ id, chat: getManagedBotChat(side)!, author: null, text: `News ${id}`, files: [], title: 'News' }, { id: op(), fingerprint: id }, now);
+      return id;
+    };
+    const waiting = tell('mbm_news_1');
+    expect((await act(BOB, side, { action: 'cancel', message: waiting })).body).toMatchObject({ code: 'unknown-message' });
+    expect((await act(ADA, side, { action: 'cancel', message: waiting })).body).toMatchObject({ message: { status: 'cancelled', mine: false } });
+
+    const running = tell('mbm_news_2');
+    await settle(1);
+    launch(side);
+    await settle(1);
+    expect(statusOf(running)).toBe('running');
+    expect((await act(BOB, side, { action: 'interrupt', message: running })).status).toBe(404);
+    expect((await act(ADA, side, { action: 'interrupt', message: running })).status).toBe(200);
+    expect(statusOf(running)).toBe('cancelled interrupted');
+
+    const failed = tell('mbm_news_3');
+    terminal = 'refuses';
+    await settle(5);
+    expect(statusOf(failed)).toMatch(/^failed/);
+    terminal = 'takes it';
+    const { attempt } = getManagedBotChatMessage(failed)!;
+    expect((await act(BOB, side, { action: 'retry', message: failed, attempt })).status).toBe(404);
+    expect((await act(ADA, side, { action: 'retry', message: failed, attempt })).body).toMatchObject({ message: { status: 'waiting' } });
   });
 
   it('lets only the author and the owner touch a message, and only the owner change the chat', async () => {

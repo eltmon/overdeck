@@ -31,6 +31,7 @@ There is no second path to any operation.
 | --- | --- | --- |
 | `list_machines` | Lists this machine and its linked machines with their state, load and capability tags. | `read:state` |
 | `get_plan_usage` | Reads plan usage: 5-hour, weekly and model-scoped limits, resets and credits for the Claude and Codex accounts ([Plan usage](/features/usage)). Account emails are left out. Makes no model call. | `read:state` |
+| `list_agents` | Lists who can be given work, by `capabilities`, `host` and `available`: roles, managed bots and external agents, each with its tags, reachability, your grant and the reason when it cannot take work ([Capabilities](/reference/agents-directory#capabilities)). | `read:state` |
 | `list_bots` | Lists the bots of this Overdeck: `managed` ones it keeps on a chosen computer and `connected` ones that signed in, each with its id. A connected bot sees no other connected bot ([Managed bots](/configuration/bots#managed-bots)). | `read:state` |
 | `list_conversations` | Lists recent conversations with status, harness, model, parent and pending input. `approvalWaitingSince` means a tool call has waited for permission since then, so the conversation is mid-turn, not finished. `limit` 1 to 200, default 50. | `read:conversations` |
 | `search_conversations` | Searches conversations on this machine and every online linked machine by title and transcript text. On no match, a second text block says why, from this machine's transcript index (index off, unavailable, empty, or a recent embedding failure), and how many linked machines also searched or could not be searched. `query`, `limit` 1 to 50, default 20. | `read:conversations` |
@@ -66,7 +67,7 @@ There is no second path to any operation.
 | `update_scheduled` | `kind: once` replaces a pending message's text; `kind: recurring` changes `prompt`, `cron`, `timeZone` or `enabled` (pause or resume). | `tell` |
 | `delete_scheduled` | `kind: once` cancels an unsent message; `kind: recurring` deletes a schedule. | `tell` |
 | `link_pull_request` | Links a pull or merge request (`ref`: a URL, `#42`, or `owner/repo#42`) to a conversation (`conversation`, `@<machine>/<name>` for one on a linked machine). An Overdeck agent may omit `conversation` to link to its own conversation. | `tell` |
-| `list_pending_input` | Lists what waits on input on this machine and every online linked machine, conversations and agents, grouped by machine. A running Claude Code conversation's question stays listed after Overdeck's AskUserQuestion hook declines the tool call, until the operator replies. For this machine, `items` is the whole **Needs you** list as the dashboard shows it, as far as the token may read it. | `read:conversations` |
+| `list_pending_input` | Lists what waits on input on this machine and every online linked machine, conversations and agents, grouped by machine. A running Claude Code conversation's question stays listed after Overdeck's AskUserQuestion hook declines the tool call, until the operator replies. For this machine, `items` is the whole **Needs you** list as the dashboard shows it, as far as the token may read it. An open question that an agent asked with `ask_operator` or `pan ask --title` stays in `items` after that agent has ended. The tool shows its title, who asked (`askedBy`) and whether the asker has ended (`askerEnded`); the dashboard has the background and the choices. | `read:conversations` |
 | `answer_question` | Answers a pending question of a Claude Code conversation (`conversation`) or of an agent on this machine (`agentId`, optional `toolUseId`). | `tell` and `approve` |
 | `answer_permission` | Answers a Claude Code permission prompt: `conversation`, the prompt's `signature` from `list_pending_input`, and `choice` (`allow-once`, `allow-always` or `deny`). Allowing a prompt older than 1 hour is refused once; call again with the refusal's `confirmedSince` to allow it anyway. `answer_pane_choice`, `answer_codex_approval` and `answer_agent_permission` do the same. | `approve` |
 | `answer_pane_choice` | Chooses an option (`selectedIndex` 0-8) in a numbered menu shown in a Claude Code conversation, with its `signature`. | `approve` |
@@ -75,6 +76,11 @@ There is no second path to any operation.
 | `answer_plan` | Approves or rejects a conversation's proposed plan: `action` (`approve-auto`, `approve-manual`, `reject-ultraplan`, `reject-feedback`) and optional `feedback`. | `approve` |
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
+
+The session of a [managed bot](/configuration/bots#managed-bots) sees seven other tools and none of these:
+`list_bot_abilities`, `read_bot_skill`, `use_connected_tool`, `suggest_bot_note`,
+`list_bot_items`, `add_bot_item` and `update_bot_item`
+([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
 
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
@@ -86,7 +92,7 @@ A conversation row from a linked machine carries that machine's name for its
 project when the machine sends one, and `null` otherwise.
 
 `tools/list` shows only the tools whose scope the token holds, so a
-`read:state` token sees only `list_machines`, `get_plan_usage`, `list_bots`, the four
+`read:state` token sees only `list_machines`, `get_plan_usage`, `list_agents`, `list_bots`, the four
 order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
 Tools for managed agents are listed only to agent tokens. An isolated agent's
 token (see [Agent isolation](/configuration/agent-isolation)) does not see the
@@ -127,6 +133,8 @@ it explicitly when you work on a different project's books.
 | `unwatch_pull_request` | Stops a watch by its `id` (from `watch_pull_request` or `list_pull_request_watches`). | `tell` (agent tokens only) |
 | `wait_pull_request` | Waits up to 50 s until a GitHub pull request (`url`) meets `until`: `checks`, `review`, `mergeable` or `merged`. Answers `done` with `outcome` and `reason`, or `pending` with `next`. | `read:state` (agent tokens only) |
 | `wait_ci` | Waits up to 50 s for CI on a commit of a `repository` (optional `branch` and `commit`). Answers `done` with `outcome` `success`, `failure` or `superseded` (with `supersededBy`, the newer commit), or `pending` with `next`. | `read:state` (agent tokens only) |
+| `attach_chat_files` | Names the files that go with the answer to a message from a connected Slack channel or Google Chat space: `message` (the id in the message) and `files` (paths in the project or the scratch folder; at most 10 files of 5 MB each; in Google Chat only text files up to about 25 KB, which go out as messages). Answers which files were kept, and why the others were not. Each call replaces the files of the call before. The files wait for the operator. Conversations only. | `tell` (agent tokens only) |
+| `prepare_chat_message` | Prepares a message for the Slack channel or Google Chat space that is connected to the conversation: `text` (at most 10,000 characters), `files` (as for `attach_chat_files`) or both, `reply_to` (the id of an earlier chat message, whose thread it goes into; without it, a new message) and `place` (only when the conversation has several). It sends nothing: the message waits in [To approve](/configuration/to-approve#a-message-that-a-conversation-prepared) until the operator sends it. A newer one takes the place of the one that waits. Conversations only. | `tell` (agent tokens only) |
 | `link_machine` | Asks the operator to link a machine the agent was told about, by a `hint` such as "my desk Mac"; answers a `requestId` and `next`, the `link_machine_wait` call to make. | `tell` (agent tokens only) |
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags`, `citations` and `store` (`project` by default, `user` for type `user`, or `machine`). `citations` is a list of at most 10 references to what backs the fact: a path with lines such as `src/x.ts:183`, `issue:`, `pr:`, `commit:`, `https://` or `conversation:`; a reference that is not found refuses the fact (see [Citing the evidence](/configuration/memory#citing-the-evidence)). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. A non-zero `exitCode` means nothing was saved, for example because the project git-ignores `.overdeck/memory/`; `stderr` says why and what to do. | `tell` (agent tokens only) |
@@ -899,6 +907,21 @@ Claude Code, Codex, `acp`, `opencode` and `grok`. When the token cannot be
 minted or the config cannot be written, the agent starts without the server and
 the log shows one `[agent-injection] overdeck MCP skipped for <id>: <reason>`
 warning. The agent can still reach Overdeck through `pan`.
+
+### After an Overdeck update
+
+An update can add, change or remove Overdeck tools while your sessions run. Each session's `overdeck`
+server compares its list with the dashboard's once a minute. When they differ, it takes over the
+dashboard's list, tells the harness that the list changed (`notifications/tools/list_changed`), and
+runs new and changed tools through the dashboard. You do not restart anything.
+
+Not every harness reads the list again. Codex and Grok Build do not, so their sessions keep the tools
+they started with. When such a session lacks a new or changed tool that it may use, the conversation
+says so in one line with a **Restart** button. Overdeck never restarts a session for this by itself.
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
+
+This works for the server of an agent that Overdeck started. A client that you set up with your own
+token, and the session of a managed bot, keep the list they started with until you restart them.
 
 ### What the agent is told
 

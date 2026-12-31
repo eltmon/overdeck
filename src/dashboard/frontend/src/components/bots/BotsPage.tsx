@@ -3,6 +3,7 @@
  * whether this machine is reachable from the internet, and one dialog for consent and gates.
  * PAN-8186: above them, the bots Overdeck keeps itself (`identity-create.tsx`).
  * PAN-8187: and who may ask them, with the steps that wait for the operator (`authority-review.tsx`).
+ * PAN-8190: and what the bots promised to do (`items-board.tsx`), at `/bots?view=items`.
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
  * (FR-11), so the page shares their cache and polls nothing extra. Rows are built by
@@ -57,7 +58,9 @@ import { ReviewManagedBotAuthority } from './authority-review';
 import { InboxManagedBotChats } from './chats-inbox';
 import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
+import { BoardManagedBotItems, ManagedBotItemsEntry } from './items-board';
 import { useBotsAddress } from './managedBotChatsApi';
+import { EditorManagedBotMemory } from './memory-editor';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
 export const FORBIDDEN_NOTICE = 'Only a browser on this machine can connect or manage bots.';
@@ -94,14 +97,16 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
-/** `/bots?bot=<id>` are the chats with that bot, and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
+/** `/bots?bot=<id>` are the chats with that bot, `&view=memory` is what the bot knows and can use (PAN-8189), and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
-  const { bot, save } = useBotsAddress();
+  const { bot, save, view } = useBotsAddress();
   if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
-  return bot === null ? <ManageBots /> : <InboxManagedBotChats />;
+  if (view === 'items') return <BoardManagedBotItems />;
+  if (bot !== null && view === 'memory') return <EditorManagedBotMemory key={bot} botId={bot} />;
+  return bot === null ? <ManageBots isAtApprovals={view === 'approvals'} /> : <InboxManagedBotChats />;
 }
 
-function ManageBots() {
+function ManageBots({ isAtApprovals }: { isAtApprovals: boolean }) {
   const queryClient = useQueryClient();
   const connectHeadingRef = useRef<HTMLHeadingElement>(null);
   // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.
@@ -208,7 +213,8 @@ function ManageBots() {
           connectHeadingRef.current?.focus({ preventScroll: true });
         }}
       />
-      <ReviewManagedBotAuthority />
+      <ManagedBotItemsEntry />
+      <ReviewManagedBotAuthority takeFocus={isAtApprovals} />
 
       <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>
       <p className="mt-1 text-sm text-muted-foreground">

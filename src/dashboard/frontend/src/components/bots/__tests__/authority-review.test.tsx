@@ -20,7 +20,7 @@ const step = (overrides: Partial<ManagedBotWaitingEffect['effect']> = {}): Manag
     revision: '4f1c2ab', status: 'waiting', code: null, digest: 'digest-1', createdAt: AT, expiresAt: '2026-12-31T13:00:00.000Z', ...overrides,
   },
   hostLabel: 'Desk', projectKey: 'site', principal: ADA, source: 'team', grant: GRANT,
-  chain: [{ jobId: 'mbj_1', botId: 'mb_ops', botName: 'Ops' }, { jobId: 'mbj_2', botId: 'mb_docs', botName: 'Docs' }],
+  chain: [{ jobId: 'mbj_1', botId: 'mb_ops', botName: 'Ops' }, { jobId: 'mbj_2', botId: 'mb_docs', botName: 'Docs' }], tool: null, chatId: null,
 });
 let seq = 0;
 const receipt = (overrides: Partial<ManagedBotReceipt>): ManagedBotReceipt => ({ seq: ++seq, at: AT, botId: 'mb_ops', jobId: null, effectId: null, kind: 'request', outcome: 'filed', code: null, principal: ADA, action: null, ...overrides });
@@ -191,4 +191,14 @@ describe('without an answer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Nothing waits for you.')).toBeTruthy();
   });
+});
+
+it('names a connected tool and its account, and not the id of what was allowed (PAN-8189)', async () => {
+  state = { ...state, waiting: [{ ...step({ action: 'tool.call', resource: 'mbt_1' }), tool: { vendor: 'tracker', operation: 'close_issue', account: 'mba_0123456789abcdef' } }] };
+  show();
+  const card = await screen.findByTestId('managed-bot-step');
+  expect(card).toHaveTextContent('close_issue of tracker');
+  expect(card).toHaveTextContent('account mba_01234567');
+  expect(card).not.toHaveTextContent('mbt_1');
+  expect(within(card).getByRole('button', { name: 'Approve once: close_issue of tracker for Docs' })).toBeInTheDocument();
 });

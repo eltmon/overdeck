@@ -15,7 +15,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/index.ts` | Worker entry, the `AccountDirectory` class (delegates to `DirectoryHost`) and the `IntegrationInstall` class (delegates to `IntegrationInstallHost`, or to `SlackInstallHost`, `JiraInstallHost`, `GoogleChatInstallHost` or `GoogleChatRouteHost` for a request whose `X-Connect-Provider` is `slack`, `jira`, `google-chat` or `google-chat-route`) |
 | `src/routes.ts`, `src/http.ts` | `GET /healthz`, `GET /v1/directory` (upgrade), `POST /h/:id`, the `/i/linear/*`, `/i/slack/*`, `/i/jira/*` and `/i/google-chat/*` routes |
 | `src/account.ts` | Device token check through `AccountRpc` (401 / 403 `grant_expired` / 503) |
-| `src/protocol.ts` | Decoder for machine and client frames by socket role: known keys only, 64 KiB frames, 64-char labels, 16 endpoints |
+| `src/protocol.ts` | Decoder for machine and client frames by socket role: known keys only, 64 KiB frames (360,000 characters for a machine's `upload` call, PAN-8250), 64-char labels, 16 endpoints |
 | `src/directory-state.ts` | Pure reducer: presence, the machine limit, signalling, approvals, relay metering, inbox frames |
 | `src/client-state.ts` | Pure reducer for phone clients: registration, the 5-client cap, phone signalling, forget |
 | `src/ice-relay.ts` | The `ice-servers` and `relay-usage` answers shared by both reducers |
@@ -41,7 +41,8 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/jira-routes.ts` | PAN-6924: `GET /i/jira/install` and `/callback`, the page texts and `jiraWorkspaceId` |
 | `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
 | `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
-| `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message |
+| `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message, and for an upload and its finished file (PAN-8250) |
+| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call. When Google does not take a step of a file, one log line `google-chat-file-open`, `-piece` or `-post` holds its status and its fixed word for the error. A fault of our own Google project is `upstream_unavailable` and not `files_refused` |
 | `src/integrations/google-chat-rest.ts` | PAN-7717: the requests to the Google Chat API, with one piece of a file (PAN-7891), `cardsV2`, and what each status of Google means |
 | `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
 | `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
@@ -205,7 +206,7 @@ People mention Overdeck in a Slack channel, or send it a direct message, and the
 
 **Two objects.** Each Slack workspace has one `IntegrationInstall` object named `"slack:" + teamId`. `IntegrationInstall` (in `index.ts`) runs `SlackInstallHost` for a request whose `X-Connect-Provider` header is `slack` and `IntegrationInstallHost` for everything else, so a request without the header still reaches Linear. The Slack host is created on first use, so Linear's objects never get its `slack_threads` table. Both hosts extend `InstallHostBase` (`install-base.ts`), which owns the record, the allowlist and the dedupe table. The account DO's three tables are shared with Linear, and each row names its provider.
 
-**Install flow (FR-6, D-11, D-16).** A machine sends `integration-install-start` with `provider: "slack"` and gets `<PUBLIC_BASE_URL>/i/slack/install?state=<accountDoId>.<nonce>`. `/i/slack/install` sends the browser to account.overdeck.ai's [owner check](#owner-check-pan-6957), and `/i/slack/owner` then redirects a verified owner to `https://slack.com/oauth/v2/authorize` with the eleven bot scopes (`app_mentions:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`, `chat:write`, `im:write`, `users:read`, `channels:read`, `groups:read`, `files:read`) and the redirect URI `<PUBLIC_BASE_URL>/i/slack/callback`. The callback consumes the state **before** it exchanges the code, so a spent, expired or Linear link never mints a token. It then calls `oauth.v2.access`, refuses an organization-wide grant with a 400 page, names the installer through `users.info` (or "Slack user"), and POSTs `/install` to the workspace's install DO. Pages: expired (400), cancelled (200, also on `?error=`), organization (400), installed (200), and "Slack did not answer" (502, when Slack or the install DO fails). The install DO stores the token only after the account has the index row, so a failed install changes nothing there and an earlier one keeps its token, allowlist and bound threads (PAN-7695, see "Index row first" under Linear). No path revokes a token: Slack may hand back the same bot token for a workspace that approves the app again, so revoking it after a failure could break a working install.
+**Install flow (FR-6, D-11, D-16).** A machine sends `integration-install-start` with `provider: "slack"` and gets `<PUBLIC_BASE_URL>/i/slack/install?state=<accountDoId>.<nonce>`. `/i/slack/install` sends the browser to account.overdeck.ai's [owner check](#owner-check-pan-6957), and `/i/slack/owner` then redirects a verified owner to `https://slack.com/oauth/v2/authorize` with the twelve bot scopes (`app_mentions:read`, `channels:history`, `groups:history`, `im:history`, `mpim:history`, `chat:write`, `im:write`, `users:read`, `channels:read`, `groups:read`, `files:read`, `files:write`) and the redirect URI `<PUBLIC_BASE_URL>/i/slack/callback`. The callback consumes the state **before** it exchanges the code, so a spent, expired or Linear link never mints a token. It then calls `oauth.v2.access`, refuses an organization-wide grant with a 400 page, names the installer through `users.info` (or "Slack user"), and POSTs `/install` to the workspace's install DO. Pages: expired (400), cancelled (200, also on `?error=`), organization (400), installed (200), and "Slack did not answer" (502, when Slack or the install DO fails). The install DO stores the token only after the account has the index row, so a failed install changes nothing there and an earlier one keeps its token, allowlist and bound threads (PAN-7695, see "Index row first" under Linear). No path revokes a token: Slack may hand back the same bot token for a workspace that approves the app again, so revoking it after a failure could break a working install.
 
 **Webhooks (FR-5, D-7, D-17).** `POST /i/slack/events` and `POST /i/slack/interactivity` read at most 256 KiB and check `X-Slack-Signature`: `v0=` plus the hex HMAC-SHA256 of `v0:<X-Slack-Request-Timestamp>:<raw body>` with `SLACK_SIGNING_SECRET`, compared in constant time over the raw bytes, with the timestamp at most 300 seconds away. A failed check answers 401 `bad_signature` or `stale` before anything is parsed. `url_verification` is answered with its `challenge`, after the check. `app_uninstalled`, and `tokens_revoked` that names a bot token, go to the install DO's `/revoked`. Everything else goes through `readSlackEvent`; anything it does not accept (a top-level channel message without a mention, a bot message, an edit, a join, a link button) is answered 200 at once, with no Durable Object call and no limiter. The rest is limited per team and sent to the install DO's `/event` with the verified body. Interactivity reads the form's `payload` field (400 when it is missing or not JSON), forwards only a click that `readSlackEvent` reads as an action, sends the payload's JSON text as the body (envelope version 2 says its body is JSON text), and answers 200 with an empty body. A failed forward answers 500, so Slack retries a webhook and shows a click as failed.
 
@@ -345,6 +346,69 @@ The pictures and files of a Slack or Google Chat message go along with it. These
 
 No log line, error or telemetry event holds a file's name, ticket, address or bytes.
 
+### Files with an answer (PAN-8250)
+
+A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and text files as messages in Google Chat. The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
+
+| File in `src/dashboard/server/services/` | What it does |
+| --- | --- |
+| `chat-answer-files.ts` | `AnswerFiles`: checks and copies the files that the tool `attach_chat_files` names, one set for each message |
+| `google-chat-file-text.ts` | A text file as one message in Google Chat, or the reason why no message can bring it |
+| `chat-file-lines.ts` | The names as they stand below an answer: not attached, not sent |
+| `approval-kept-answers.ts` | Keeps what Overdeck wants to post until the owner decides: `holdAnswer`, `keepAnswer` and `keepPrepared` (PAN-8348). A part of the gate |
+| `approval-gate.ts` | Sends or ends the entry when the owner decides. An answer never counts down, also not for a writer with [automatic approval](DASHBOARD-ARCHITECTURE.md) |
+| `approval-answer-files.ts` | Sends the files and then the text after Send, and remembers a place that refuses files |
+
+**Naming.** The prompt of a tied message gives its id and the tool. The tool calls `POST /api/self/chat-answer-files` ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)), which takes only the token of the conversation that works on that message. The bytes are copied then, so a later change on the disk changes nothing. A file must lie in the conversation's folder, its project or its scratch folder. One that is an access file, holds a secret (`findSecretMatches`), or is a patch that touches an access file is left out with its reason. The limits, the kinds and the folder `chat-files/` are those of a message's files. The runner takes the set when it has the answer; a call after that gets 409.
+
+**Sending.** An approval carries `withFiles: true` or `withoutFiles: true`. A yes with neither, as an older page sends it, gets 409 `files-not-shown`, as for a message. The door's `postFiles` sends the files and calls `arrived` for each one; only then does `postAnswer` send the text. When a file fails, the text is not posted, the entry waits again, and `lastError` says why and what arrived. A second yes sends only the rest. The door gets 120 seconds.
+
+- **Google Chat:** one `post` with a text for each file (see below). Its `postId` depends on the entry and the file, so a repeated post appears once.
+- **Slack:** `files.getUploadURLExternal` and a `POST` of the bytes to `https://files.slack.com` for each file, then one `files.completeUploadExternal` for all, never repeated. It needs the scope `files:write`; `missing_scope` tells the owner to press Install Slack again. These bytes never pass through overdeck.ai.
+
+**Google Chat gets text files as messages.** Google takes attachments only from the app of a Workspace organization, and ours belongs to a personal account. So `googleChatFileText` makes one message of a text file: its name, then the whole content in one code block. `GoogleChatApi.postFile` sends that text as it is.
+
+- **Byte for byte.** The text does not go through `safeGoogleChatText`, `keepLineBreaks` or `splitMessage`. The fence is longer than every run of backticks in the file. A code block always ends its last line, so a file without a line break at its end says that beside its name.
+- **Refused instead of changed (`not_exact`).** The Worker drops control characters and turns `\r\n` into `\n`, and Google reads `<users/…>` and `<chat-…>` as mentions. A file with any of these, or with a byte order mark, is refused.
+- **Never cut (`too_long`).** `FILE_TEXT_MAX_BYTES` is 28,000 bytes, measured on the message as JSON, where a line break, a tab and a quote are two bytes each. The Worker (`messageBytes`) and Google end at 32,000 for everything together, and 31,000 bytes of text were seen to arrive in full.
+- **Other kinds (`service_kind`).** `chat-answer-files.ts` keeps no picture, PDF or other binary file for Google Chat. The prompt tells the conversation which files it can send, and that it names any other one with the place where it is.
+- **The Worker is the one from before.** It passes the text on as Markdown, so this needs only `pan reload`.
+- **Not proven with the real Google Chat:** a fence of more than three backticks, which only a file with a fence of its own needs, and that a tab stays a tab when somebody copies the block. Google documents three backticks and says that its Markdown is based on CommonMark.
+
+**Attachments are built and not used.** The calls `upload` and `post` with `{ kind: "file", ticket }` stay in the code and in the tests, for an app that belongs to an organization. To use them: take the key of such an app, run `google-chat-live-check.ts upload` ([GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250)), let `loaderFor` in `chat-answer-files.ts` keep the other kinds, and correct the prompt, the card and the user pages. The privacy policy then needs words about files that pass through overdeck.ai to Google, with the operator's yes.
+
+**A place that refuses.** A service can refuse files in one place and take them in another; Google allows attachments only in a space of the app's organization without people from outside. No call tells that before. So after a refusal the gate remembers the place for 7 days, and the prompt and the tool say that files cannot be sent there. A file that arrives there ends that.
+
+**The Worker keeps nothing.** Google's address of a running upload and its token for the finished file go to the machine only as sealed tickets, bound to the connection and the space. The bytes pass through. No log line, error, telemetry event or storage row of the Worker carries a name, a path, a ticket or a byte.
+
+### Messages that a conversation prepares (PAN-8348)
+
+An answer ends with its turn. When something comes later, such as a file that the conversation promised, it prepares a message for its connected place with the tool `prepare_chat_message`. The message waits in "To approve", and only the owner's Send posts it.
+
+| File | What it does |
+| --- | --- |
+| `src/lib/mcp/tools-chat.ts` | The tool |
+| `src/dashboard/server/routes/self-chat-messages.ts` | `POST /api/self/chat-messages` ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)), for the token of a conversation only |
+| `chat-prepared-messages.ts` | `PreparedMessages.prepare`: finds the place and the thread, copies the files, checks the text and hands all to the gate |
+| `approval-kept-answers.ts` | `keepPrepared`: stores the entry in the place of the one that waits |
+| `chat-ties.ts` | `earlier`: the thread of an earlier message |
+| `chat-tie-look.ts` | `preparedCommand`: the command with which the door posts it |
+
+- **The entry** has the kind `answer` and `context.prepared`: the tie, the earlier message (`to`) and whether it took the place of another one (`replaced`). It is no kind of its own, so an older page or phone app still shows Send and Do not send, with the heading "Answer to" and the owner's name. It never counts down, because a countdown looks only at the kind `message`.
+- **The event key** is `prepared:<id>` with a new id for each message, so two messages with the same words are two entries. The command that posts it has the event id `prepared:<place>:<id>`, which is the same for each try, so Google Chat shows a repeated post once.
+- **The place hears nothing before Send.** No line says that a message waits, and none says that it was replaced, declined or has expired. The introduction of a new tie is not posted for it either.
+- **One waits for each tie.** A newer message ends the older one as `withdrawn` in the same transaction, and the files of the older one are deleted. The newer one is a new entry with a new id, so nothing that the owner typed for the old text goes to the new one, and it notifies again. While the older one is being sent, the call gets 409 `being-sent`. The id of the tie counts, so this also holds after `/clear` and a handoff.
+- **Which thread.** `reply_to` is the id of an earlier chat message, which its prompt contains. A message is removed after its answer, so the tie remembers the id, the thread, the writer and the time of the last 50 that its conversation got (`ChatTie.recent`), without a word of them, until the tie ends. Without `reply_to` the message starts a new one: Slack gets no `thread_ts`, Google Chat no thread.
+- **Which place.** `reply_to` decides it, else `place`, by name or id. With one connected place neither is needed. With several and no choice, the call gets 409 `choose-place` with the list.
+- **Files** go through `AnswerFiles.copy`, with the checks, folders and limits of [files with an answer](#files-with-an-answer-pan-8250), into a set of their own under the event `prepared:<id>`. A place that refused files refuses them here too.
+- **Text** goes through the `safeAnswer` of the service. More than 10,000 characters are refused and not cut, so the conversation can shorten it.
+- **When the tie ends,** the waiting message stays. The card names its place, and the owner decides.
+- **The conversation does not hear what the owner decides.** The answer of the tool says so.
+
+**The prompt** of a tied message names the tool when the conversation has it, also in a place that refuses files. It says not to ask people to write again and to promise no time.
+
+**Before a release.** The privacy policy must say that Slack and Google get such messages, and that the computer keeps the threads of earlier ones. The proposed words are in work item 8 of [the plan](../.pan/drafts/PAN-8348.md). No release may contain this before the operator agreed to them and they are published.
+
 ### A place connected to a conversation (PAN-7880)
 
 The operator can tie a Slack channel or a Google Chat space (a **place**) to one existing conversation. The screens say "connect". In a tied place, a mention that names no issue and no project goes to that conversation, for anybody but the owner after the owner's approval, and only the answer to it comes back: in Slack into its thread, in Google Chat [into the space or the thread](#where-the-answer-goes-pan-7990). This all happens on the machine; the Worker knows nothing about it.
@@ -367,7 +431,7 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 **Show me the answer first.** The runner offers the answer to an approved message to `approvalGate.holdAnswer` before it posts it, with the id of the entry and the id of the message. When the gate keeps the answer, the message is removed, and the gate posts the answer after the owner's second yes, where the runner would have posted it. The fixed lines are never held.
 
-**The answer of a mixed turn (PAN-8023).** When something else spoke in the turn, the runner offers the finished post to `approvalGate.holdMixed`, also for the owner's own message and without a wish for it. The entry has the kind `answer` and `mixed: true`, and its event key `answer:mixed:<message id>` keeps it once. The message then ends with the line `mixedHeld`. When the turn wrote no text, or no door could post it, it ends with `mixed`, as before. A notification never offers Approve for such an entry.
+**The answer of a mixed turn (PAN-8023).** When something else spoke in the turn, the runner offers the finished post to `approvalGate.keepAnswer`, also for the owner's own message and without a wish for it. The entry has the kind `answer` and `mixed: true`, and its event key `answer:mixed:<message id>` keeps it once. The message then ends with the line `mixedHeld`. When the turn wrote no text, or no door could post it, it ends with `mixed`, as before. A notification never offers Approve for such an entry.
 
 **How to answer, below an answer (PAN-8019).** A name that is typed and not chosen from the list is no mention: Google sends nothing, so Overdeck cannot tell that person. Therefore an answer in a Google Chat space ends with "To answer, type @ and choose Overdeck from the list." The runner adds it (`ChatTiePort.answerHint`), also to an answer that waits for the owner, that of a mixed turn too, and to one that is sent again. It goes away once every other person on the allowlist has mentioned Overdeck there since the space was connected, and after three answers at most. The tie keeps who did (`mentioned`) and how many answers said it (`hinted`). The computer does all of this, so the Worker needs no deploy.
 
@@ -580,18 +644,19 @@ All of these are status 200, because Google repeats a request that fails. Only a
 4. The Worker answers `{}`, so Google shows Bo nothing. What the thread reads comes from Studio.
 5. Studio opens the box, and `decodeDelegation` reads `action: "start"`, `actorId: "1002"`, `text: " fix PAN-123"`, `sessionId: "4-AAAA-t1"` (the length of the space id, the space and the thread) and `replyTo: { kind: "google-chat-thread", space: "AAAA", thread: "t1", direct: false }`. The [worked example](#google-chat-on-the-machine-pan-7718) of the machine goes on from here.
 
-**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of six fixed calls and never passes on a request to Google as the machine wrote it. The machine's side is [`google-chat-api.ts`](../src/dashboard/server/services/google-chat-api.ts).
+**Posting for a machine (PAN-7717).** The target machine asks the Worker to post, with one `integration-chat` frame per call: `{ type, requestId, provider: "google-chat", workspaceId, call }`. The Worker makes one of seven fixed calls and never passes on a request to Google as the machine wrote it. The machine's side is [`google-chat-api.ts`](../src/dashboard/server/services/google-chat-api.ts).
 
 | `call.op` | What it does | Allowed when |
 | --- | --- | --- |
-| `post` | Posts a text (Markdown) or a card, in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
+| `post` | Posts a text (Markdown), a card or one uploaded file (PAN-8250), in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
 | `update` | Replaces a message that this connection posted, named by the same `postId`. A text also removes the card | the space is on the list |
 | `people` | One page of the people in a space, and the cursor of the next page | the space is on the list |
 | `spaces` | The connection's own list, newest first, at most 500. No request to Google, because Google's list holds the spaces of every customer (D-4) | always |
 | `direct` | The space of the app's direct messages with one person, or null. The space then joins the list | the person is connected or on the allowlist, and a colleague has also written to this connection before (D-7): the allowlist alone could name a stranger |
 | `file` | One piece of 512 KiB of a message's file (PAN-7891), named by its `ticket` and an `offset`, with the size of the whole file. A file above 5 MB answers its size and no bytes | the space is on the list, and the ticket was made for this connection and space |
+| `upload` | One piece of 256 KiB of a file for the space (PAN-8250), with `name`, `size`, `offset` and the bytes as base64. The first piece has the ticket null and opens the upload at Google. Each answer brings the next `ticket`, and `done: true` with the last one | the space is on the list, and the ticket was made for this connection, space and size |
 
-Only the connection's target machine may call. The account object checks that and answers another machine `not_target_machine`; the connection's object checks it again. Then, all before any request to Google (D-1), it checks the space, the person, and the limit of 120 calls per minute. `file` has a limit of its own of the same size, or a few files would use up the calls that posts need. A space gets on the list when a message from an allowed person arrives from it, before that message is forwarded, because the machine can answer first (D-5). A click adds no space. The space of a person's direct messages is usable only while that person is allowed (D-6).
+Only the connection's target machine may call. The account object checks that and answers another machine `not_target_machine`; the connection's object checks it again. Then, all before any request to Google (D-1), it checks the space, the person, and the limit of 120 calls per minute. `file` and `upload` each have a limit of their own of the same size, or a few files would use up the calls that posts need. A space gets on the list when a message from an allowed person arrives from it, before that message is forwarded, because the machine can answer first (D-5). A click adds no space. The space of a person's direct messages is usable only while that person is allowed (D-6).
 
 `google-chat-call.ts` decodes the call. Ids are bare (`AAAA`, not `spaces/AAAA`). In a text it removes control characters except line breaks and tabs. In a title or a label it turns them into one space. A button's `value` with a control character is refused. The limits are `INTEGRATION_CHAT_LIMITS`: 32,000 characters of text, 200 of title, 50 buttons, 100 characters of label, 256 of value, and 32,000 bytes for the whole request body.
 
@@ -962,7 +1027,7 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 | GET | `/i/linear/callback?code=…&state=…` | the state and the owner cookie (none: `403`, state spent) | `200` installed page; `200` cancelled page on `?error=`; `400` expired or wrong-workspace page; `502` "Linear did not answer" page; `503` |
 | POST | `/i/linear/webhook` | `Linear-Signature` (HMAC-SHA256 of the body) | `200 { ok: true }` or `200 { ignored: true }`; `401 { error: "bad_signature" }` or `{ error: "stale" }`; `400`; `413`; `429` (per Linear workspace); `500 { error: "internal_error" }` so Linear retries; `503` |
 | GET | `/i/slack/install?state=<doId>.<nonce>` | the single-use state | `302` to account.overdeck.ai's owner check, with the owner cookie; `400` expired page; `503 { error: "slack_not_configured" }`, or the 503 page without `ACCOUNT_BASE_URL` |
-| GET | `/i/slack/owner?code=…&state=…` | the state, the owner cookie and an `odci_` code | `302` to Slack's authorization with the eleven bot scopes; otherwise the [owner check outcomes](#owner-check-pan-6957) |
+| GET | `/i/slack/owner?code=…&state=…` | the state, the owner cookie and an `odci_` code | `302` to Slack's authorization with the twelve bot scopes; otherwise the [owner check outcomes](#owner-check-pan-6957) |
 | GET | `/i/slack/callback?code=…&state=…` | the state and the owner cookie (none: `403`, state spent) | `200` installed page; `200` cancelled page on `?error=`; `400` expired or organization page; `502` "Slack did not answer" page; `503` |
 | POST | `/i/slack/events` | `X-Slack-Signature` (`v0` HMAC-SHA256 of `v0:<timestamp>:<raw body>`) and `X-Slack-Request-Timestamp` (±300 s) | `200 { ok: true }`, `200 { ignored: true }` or `200 { challenge }`; `401 { error: "bad_signature" }` or `{ error: "stale" }`; `400`; `413`; `429` with `Retry-After: 60`; `500 { error: "internal_error" }` so Slack retries; `503` |
 | POST | `/i/slack/interactivity` | the same signature, over the raw form body | `200` with an empty body; `401`; `400` (missing or malformed `payload`); `413`; `429`; `500` (Slack shows a failed click); `503` |
@@ -1073,7 +1138,7 @@ An older deployed directory refuses `hello-client` with `platform: node` as `bad
    1. Create the app at api.slack.com from a manifest with only the `display_information` and `settings` flags of [`services/connect/slack-app-manifest.json`](../services/connect/slack-app-manifest.json). With the full manifest Slack offers only **Create and Install**, and Slack's own install skips our callback, so overdeck.ai would hold no token.
    2. Run `npx wrangler secret put` for `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` and `SLACK_SIGNING_SECRET` with values from a secret request; an agent may do this. The app shares `INTEGRATION_TOKEN_KEYS` with Linear. The secrets take effect at once, so `/healthz` reports `slack: true` without a deploy. Step 8's deploy comes first only if the running Worker lacks the Slack code.
    3. When `node scripts/anywhere/slack-live-check.mjs health --signing-secret-file <file>` exits 0, save the full manifest and press **Click here to verify** for the events URL; saving alone leaves it unverified. Slack checks that URL with a signed `url_verification`, which only a Worker with the signing secret can answer.
-   4. Export the manifest and compare it with the file (Slack leaves out `_metadata` and adds a few flags of its own, all `false`): eleven bot scopes, seven events, the redirect URL `https://connect.overdeck.ai/i/slack/callback`, both Request URLs; organization deploy, Socket Mode and token rotation off. Leave token rotation off: once on, Slack cannot turn it off.
+   4. Export the manifest and compare it with the file (Slack leaves out `_metadata` and adds a few flags of its own, all `false`): twelve bot scopes, seven events, the redirect URL `https://connect.overdeck.ai/i/slack/callback`, both Request URLs; organization deploy, Socket Mode and token rotation off. Leave token rotation off: once on, Slack cannot turn it off.
 
    Until **Manage distribution** is on, only the owning workspace can install the app. Turn it on only after every live check has passed and the operator has agreed (PAN-7675). To switch Slack off, first uninstall the app from its workspaces (`pan integrations uninstall --provider slack`), then run `npx wrangler secret delete SLACK_SIGNING_SECRET`: `/i/slack/*` answers 503 again.
    To check the app against the real Slack, follow [SLACK-LIVE-CHECK.md](SLACK-LIVE-CHECK.md).
@@ -1104,6 +1169,19 @@ The Flywheel, or the conversation that merges, does this after the merge, in thi
 6. **Changelog entry.** Add `changelog.d/pan-7891.md` with the text of the pull request, and close the issue.
 
 To go back, `npx wrangler rollback`: the older Worker counts files, and the thread says that they were not passed on. The scope can stay in the Slack app.
+
+### Files with an answer: rollout (PAN-8250)
+
+Text files in Google Chat need only `pan reload` and no new Worker. The rest of this list is about Slack.
+
+The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy does not say that yet. **A merge is not the operator's yes to a deploy.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So until step 1 is done nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
+
+1. **The operator's yes** to the deploy at an exact commit. The privacy words (P164 and P165) are approved since 2026-12-31 and go online with the release that has the feature. Then set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish the page as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
+2. **Slack app setting.** `files:write` stands in the bot scopes of the app `A0D0HGG72BD` since 2026-12-31. It comes before the Worker: when the Worker asks for a scope that the app does not have, every new install fails.
+3. **Deploy this Worker** (`npx wrangler deploy`), then `pan reload`. It needs no new secret.
+4. **Live check** in a Slack test channel, at the first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)): a patch and a picture through To approve, and a `.env` that the card refuses. In Google Chat the first real patch is the check: the person who gets it compares it with the file, tabs and spaces at the end of a line included.
+
+To go back, `npx wrangler rollback`. The scope can stay in the Slack app.
 
 ### Quoted messages: rollout (PAN-8023)
 

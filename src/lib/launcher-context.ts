@@ -23,7 +23,7 @@ interface ContextConfig extends SkillOverrideLaunchConfig {
   appendSystemPromptFile?: string;
   appendSystemPromptFiles?: string[];
   /** PAN-6284: an isolated launch's copy of the project's CLAUDE.md files. */
-  isolation?: { projectInstructionsFile?: string };
+  isolation?: { projectInstructionsFile?: string; managedBotContext?: { file: string; bundle: string } };
 }
 
 export function prepareClaudeContext<T extends ContextConfig>(config: T): {
@@ -42,7 +42,9 @@ function composeClaudeContext<T extends ContextConfig>(config: T, optional?: str
   lines: string[];
   sources: string[];
 } {
+  const { managedBotContext } = config.isolation ?? {};
   const sources = [
+    ...(managedBotContext ? [managedBotContext.file] : []),
     ...(config.appendSystemPromptFile ? [config.appendSystemPromptFile] : []),
     ...(config.appendSystemPromptFiles ?? []),
     ...(config.isolation?.projectInstructionsFile ? [config.isolation.projectInstructionsFile] : []),
@@ -65,7 +67,8 @@ function composeClaudeContext<T extends ContextConfig>(config: T, optional?: str
   }
   sources.unshift(...roleFiles);
   if (sources.length === 0) return { config, lines: [], sources };
-  const bundle = join(getOverdeckHome(), 'context', 'launch', `claude-${randomUUID()}.md`);
+  // PAN-8189: what a bot is told can hold private notes, so its bundle stays in the store of the bot and is written over.
+  const bundle = managedBotContext?.bundle ?? join(getOverdeckHome(), 'context', 'launch', `claude-${randomUUID()}.md`);
   // A `?`-prefixed argument is optional: any read error or blank content skips it. A required file still throws.
   const compose = 'const fs=require("fs"),p=require("path");const [out,...files]=process.argv.slice(1);const parts=[];for(const a of files){if(a.startsWith("?")){const f=a.slice(1);let t="";try{t=fs.readFileSync(f,"utf8")}catch{}if(t.trim())parts.push("Source: "+f+"\\n\\n"+t)}else parts.push("Source: "+a+"\\n\\n"+fs.readFileSync(a,"utf8"))}const body=parts.join("\\n\\n---\\n\\n");fs.mkdirSync(p.dirname(out),{recursive:true});const tmp=out+".tmp-"+process.pid;fs.writeFileSync(tmp,body,{mode:384});fs.renameSync(tmp,out)';
   const args = [...sources, ...(optional ? [`?${optional}`] : [])];

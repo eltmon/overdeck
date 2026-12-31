@@ -39,7 +39,31 @@ Each registered project has its own sequence and its own sequencer (PAN-1999).
 
 An edge's source is `github-ref` (the issue body says `depends on #N`, `blocked by #N` or `requires #N`), `operator` (the operator added or dismissed it), or `ai-inferred` (the sequencer's own analysis, confidence 0–1). An edge is **enforced** when it is not dismissed and either its source is `operator` or `github-ref`, or its confidence is at least `ENFORCE_CONFIDENCE` (0.7); `isEnforcedEdge()` in `src/lib/backlog/types.ts` is the one place that decides this. The operator can reject a dependency: the rejection is stored as an operator edge with `dismissed: true`, and the write door then drops any non-operator edge with the same `from`, `to` and `type` so the sequencer cannot bring it back (canonicalizeSequence step c, below). The enforced `unblocks` edges must form no cycle; the write door refuses a document that has one (see "Cycle refusal").
 
-**Live:** the storage, the enforced/dismissed rules, the cycle refusal, and pickup. The blockers of an issue X are the `from` of every enforced `unblocks` edge whose `to` is X or an epic that contains X at any depth (`unsatisfiedBlockers()` in `pickup.ts`). A blocker is satisfied when it is not a node or the tracker reports it closed; a parked or vetoed blocker is not satisfied, and the wait sentence names it. Closed is read from the shared issue service (`liveOrderIssueLookup`); an issue closed longer ago than `issues.closedWindowDays` has no row and reads as open, so a stale sequence can hold a dependent until the next sequencer pass drops the closed node.
+**Live:** the storage, the enforced/dismissed rules, the cycle refusal, and pickup. The blockers of an issue X are the `from` of every enforced `unblocks` edge whose `to` is X or an epic that contains X at any depth (`unsatisfiedBlockers()` in `pickup.ts`). A blocker is satisfied when it is not a node, or when it is closed, or merged with a green main that contains the merge (see [When a blocker releases its dependents](#when-a-blocker-releases-its-dependents)); a parked or vetoed blocker is not satisfied, and the wait sentence names it. Closed is read from the shared issue service (`liveOrderIssueLookup`); an issue closed longer ago than `issues.closedWindowDays` has no row and reads as open, so a stale sequence can hold a dependent until the next sequencer pass drops the closed node.
+
+### When a blocker releases its dependents
+
+**Live** (PAN-8314). A ticket may start when each ticket before it is **closed, or merged with a green main that contains the merge**. The operator decided this on 2026-12-31. It replaces decision M-1 of PAN-6395 ("satisfied means closed"), and in order books the rule of PAN-7353 that the merge alone is enough. Backlog pickup, order books, the Flywheel, the automatic start and the pages all ask the same function.
+
+`judgeBlockerLanding()` in `src/lib/orders/blocker-landing.ts` gives the **landing** of a merged ticket. Only `landed` releases:
+
+| Landing | When | Wait sentence |
+| --- | --- | --- |
+| none | Not merged, or not known. Only the closed ticket releases. | `Not startable yet: PAN-A must land first.` |
+| `main-checking` | No finished check of main contains the merge yet | `Not startable yet: PAN-A is merged and main is being checked.` |
+| `main-red` | The newest check of main contains the merge and failed | `Not startable yet: PAN-A is merged and main is red.` |
+| `main-unknown` | Overdeck knows no result for main | `Not startable yet: PAN-A is merged and it is not known whether main is green.` |
+| `more-to-land` | The ticket lands in parts: another pull request is open, a pushed branch has commits that are not merged, the close-out found something open, or no merged pull request finishes the ticket | `Not startable yet: PAN-A is merged in part: <what is open>.` |
+| `taken-back` | A commit on main reverts a merge of the ticket. It ends when that commit is reverted, or when a pull request that finishes the ticket merges with it or after it. | `Not startable yet: the merge of PAN-A was taken back.` |
+| `landed` | None of these, and a green commit of main contains the merge | |
+
+- **Once green, always green.** When main was green with the merge in it, a later red belongs to a later change and holds nothing back. The dashboard keeps this in memory; after a restart it looks for a green commit again.
+- **A repository without checks.** When nothing checks main, the merge is enough.
+- **Where it comes from.** `src/dashboard/server/services/blocker-landings.ts` reads the settled pull request listing, the CI states of main that the dashboard holds, the outlook of the automatic close-out and the local git refs. It sends GitHub nothing; see [GITHUB-STATE.md](GITHUB-STATE.md#reading-the-state). `readBlockerLandings()` (`blocker-landing-source.ts`) answers in the dashboard. The Deacon and the CLI ask `GET /api/backlog/blocker-landings?issues=<ids>`. Without an answer there is no landing, so only the closed ticket releases.
+- **What keeps the closed rule:** epics, parked tickets, tickets that were reopened after their close-out, tickets that span repositories, and a repository with so many open pull requests that the listing may be cut.
+- **GitLab.** Overdeck keeps no state of a GitLab main. Backlog pickup waits for the close there, and an order book releases on the merge alone (`releasesOnMerge` in `merge-landing.ts`).
+- **A merge that is taken back** never stops a ticket that has started. Its row and "Why it waits" say that the ticket before it was taken back. A closed blocker stays satisfied.
+- **Conflict zones** do not ask this. A zone is free when the work in it has merged or closed.
 
 ### Conflict zone: mutual exclusion in time, not order
 
@@ -88,7 +112,7 @@ Rank is priority — what is most valuable next if nothing held it back — not 
 
 The slots default to `roles.flywheel.maxAgents` minus the workspaces whose work started and has not landed. The book's lane occupancy uses the same derived-state set as `orderBook.startable` and the dispatch gate. `pickupConstraint()` judges one issue alone, without slots, and an issue never blocks itself. Each wait reason has one sentence (`describeWaitReason()`):
 
-- `Not startable yet: PAN-A must land first.` (several blockers: `PAN-A and PAN-B`; a parked blocker adds `, and PAN-A is parked`)
+- `Not startable yet: PAN-A must land first.` (several blockers: `PAN-A and PAN-B`; a parked blocker adds `, and PAN-A is parked`). A merged blocker has [a sentence for its landing](#when-a-blocker-releases-its-dependents).
 - `Not startable yet: PAN-H is working in <zone title>. It starts when PAN-H lands.`
 - `Not startable yet: every agent slot is in use.`
 
@@ -156,7 +180,7 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 
 **Callers.** `pan orders add-epic <epic> [--book <id>] [--name <name>] [--dry-run] [--project <key>] [--json]` prints the preview and, after a real write, commits the orders directory that the route wrote (under the project's registered `path`, not an `issue_routing` path). The MCP tool `add_order_book_epic` calls the same route; its `dryRun` defaults to false. In the dashboard, "Add to order book" on an issue with the `epic` label or an `[EPIC]` title prefix opens a preview dialog for each book and for `+ New book…`, and writes only on confirm. A parent without the label or prefix keeps the single-issue menu; the CLI and the MCP tool still work for it. When the dry run finds no children, the dialog offers the old single-issue add.
 
-**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. The status label is the word of the issue; the reason `Waiting for PAN-P` stands under it and names why PAN-P is one (PAN-8028).
+**Orders page.** A row waiting on an unmet prereq says why: `after PAN-P (dependency)`, `after PAN-P (same area: <zone title>)` or `after PAN-P`. The page derives the reasons in the browser from `GET /api/backlog/sequence` through the same `buildPrereqReasoner`; while that request is pending or fails, the note keeps the plain text. For a merged prereq the landing takes the place of the reason: `Waiting for PAN-P (merged, main is being checked)`. The status label is the word of the issue; the reason `Waiting for PAN-P` stands under it and names why PAN-P is one (PAN-8028).
 
 **Parallel limit.** A new book keeps `createBook`'s parallel limit of 1. Every item has its prereqs, so the order is safe at any limit, but raising it is the operator's cost decision: `pan orders set <id> --parallel <n>` or the stepper on the Orders page.
 
@@ -170,7 +194,9 @@ Live (PAN-6398, brief: [`.pan/drafts/pan-6398.md`](../.pan/drafts/pan-6398.md)).
 | `line` | 1-based place among the issues that only a free agent slot holds back, else null. |
 | `wait` | The `blocked-by` or `zone-busy` reason, judged as if every issue had a slot, so never `no-slot`. An issue that only waits for a slot stays in **Starts next** with its number in line (operator decision with the mockup). `verdict` still says `no-slot`, as `pan backlog next` does. |
 | `bookHeld` | The active order book's own lane or prereq rule holds it back, however many slots are free. |
-| `blockers` | The open enforced blockers, an epic's included, also for an issue that is not pickable yet. |
+| `blockers` | The enforced blockers that are neither closed nor landed, an epic's included, also for an issue that is not pickable yet. |
+| `landings` | The landing of each blocker that has one. |
+| `takenBack` | The blockers of a started issue whose merge was taken back. |
 | `heldZones` | Its effective zones that another issue holds or takes first, with that holder. |
 | `frees` | The waiting issues that nothing but a slot would hold back once this issue lands. An issue held by an order book's own rule is not counted. |
 

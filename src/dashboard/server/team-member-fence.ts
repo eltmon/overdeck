@@ -49,6 +49,7 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/notes', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/subscription', action: 'read' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/presence', action: 'read' },
+  { method: 'GET', pattern: '/api/agent-directory/targets', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/:id/requests', action: 'principal' },
   { method: 'GET', pattern: '/api/managed-bots/jobs/:id', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/jobs/:id/stop', action: 'principal' },
@@ -61,6 +62,18 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/invite', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/remove', action: 'principal' },
   { method: 'POST', pattern: '/api/managed-bots/chats/:id/state', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/memory', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/memory/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/memory/:id/change', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/context', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/:id/abilities', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/suggestions/:id/decide', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/items', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/items/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/items', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/items/:id/change', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/items/:id/state', action: 'principal' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";

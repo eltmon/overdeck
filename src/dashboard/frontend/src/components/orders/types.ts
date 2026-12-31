@@ -3,6 +3,7 @@
  */
 import type { OrderBook } from '@overdeck/contracts';
 
+import type { BlockerLanding } from '../../../../../lib/orders/blocker-landing.js';
 import type { BookWorkView } from '../../../../../lib/orders/book-work.js';
 import type { OrderReleaseState } from '../../../../../lib/orders/eligibility.js';
 
@@ -72,6 +73,8 @@ export interface OrderBookView extends OrderBook {
   validation?: { blocks: OrderBookFindingView[]; warns: OrderBookFindingView[] };
   itemReadiness?: Record<string, { hasPrd: boolean }>;
   prerequisiteTerminal?: Record<string, boolean>;
+  /** PAN-8314: how far each merged prerequisite is, and which one was taken back, by upper-case id. */
+  prerequisiteLandings?: Record<string, BlockerLanding>;
   /**
    * PAN-6944: the server's cached release-evidence read by `releasePrereqKey`. A triple with no
    * entry has not been read yet and shows as waiting.

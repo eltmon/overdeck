@@ -2,12 +2,19 @@
  * The files of an entry of "To approve" (PAN-7891): a picture as a picture, the start of a text file, and
  * the rest by name, kind and size. The owner approves the bytes that are shown here.
  *
- * Somebody else sent them, so text is React text and never HTML, and nothing is opened in the page. A file
+ * An answer of Overdeck can have files too (PAN-8250): the ones that its conversation named, which go to the place. In
+ * Google Chat each one goes out as text, as a message with its whole content.
+ *
+ * The owner can read the whole text of an answer's file here, because all of it goes out.
+ *
+ * Somebody else sent them or a model named them, so text is React text and never HTML, and nothing is opened in the page. A file
  * comes through `fetch`, because an `<img>` with the route's address does not pass the phone's secure channel.
  */
 import { useEffect, useState } from 'react';
+import { notSentLine } from '@overdeck/contracts';
 
 import { fetchToApproveFile, type ToApproveEntry } from '../../lib/toApprove';
+import { cn } from '../../lib/utils';
 import { formatSize } from '../explorer/viewers/shared/formatSize';
 import { RowButton } from '../home/sheet/RowButton';
 import { shareDownload } from '../mobile/browser/MobileBrowserDownloads';
@@ -26,11 +33,12 @@ function kindOf({ name, type }: KeptFile): 'picture' | 'text' | 'other' {
 
 type Preview = { readonly url: string } | { readonly text: string } | 'failed';
 
-function FileRow({ entryId, file }: { entryId: string; file: KeptFile }) {
+function FileRow({ entryId, file, answer }: { entryId: string; file: KeptFile; answer: boolean }) {
   const { n, name, type, size } = file;
   const kind = kindOf(file);
   const capabilities = usePhoneCapabilities();
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -80,29 +88,46 @@ function FileRow({ entryId, file }: { entryId: string; file: KeptFile }) {
       {preview !== null && preview !== 'failed' && ('url' in preview
         ? <img src={preview.url} alt={name} className="max-h-64 max-w-full rounded-sm border border-border object-contain" />
         : <>
-            <p className="max-h-40 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-xs text-foreground">{preview.text.slice(0, TEXT_SHOWN)}</p>
-            {preview.text.length > TEXT_SHOWN && <p className="text-xs text-muted-foreground">These are the first 2,000 characters. Download the file to read all of it.</p>}
+            <p className={cn('overflow-y-auto overscroll-contain whitespace-pre-wrap break-words text-xs text-foreground', all ? 'max-h-96' : 'max-h-40')}>{all ? preview.text : preview.text.slice(0, TEXT_SHOWN)}</p>
+            {preview.text.length > TEXT_SHOWN && (answer
+              ? <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  {all ? `These are all ${preview.text.length.toLocaleString('en-US')} characters.` : `These are the first 2,000 of ${preview.text.length.toLocaleString('en-US')} characters.`}
+                  <RowButton expanded={all} label={`${all ? 'Show less' : 'Show all'} of ${name}`} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</RowButton>
+                </div>
+              : <p className="text-xs text-muted-foreground">These are the first 2,000 characters. Download the file to read all of it.</p>)}
           </>)}
       {problem !== null && <p role="alert" className="text-xs text-destructive">{problem}</p>}
     </li>
   );
 }
 
-export function ToApproveFiles({ entry: { id, files, attachments } }: { entry: ToApproveEntry }) {
+export function ToApproveFiles({ entry: { id, kind, service, files, attachments, prepared } }: { entry: ToApproveEntry }) {
   if (files === 0) return null;
   if (attachments === undefined) {
     return <p className="text-xs text-muted-foreground">{files} {files === 1 ? 'file' : 'files'}, which Overdeck does not get.</p>;
   }
   if (attachments.state === 'loading') return <p role="status" className="text-xs text-muted-foreground">Loading files…</p>;
   const { kept, left } = attachments;
+  const answer = kind === 'answer';
+  const what = prepared === undefined ? 'answer' : 'message';
+  const refused = answer ? 'Not attached' : 'Not passed on';
   return (
     <div className="space-y-1.5">
-      {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} />)}</ul>}
+      {answer && kept.length > 0 && (
+        <p className="text-xs text-foreground">
+          {service === 'google-chat'
+            ? `${kept.length === 1 ? 'This file goes out as text: a message with its name and its' : 'These files go out as text: one message for each, with its name and its'} whole content, which everybody in the space can read. Look at ${kept.length === 1 ? 'it' : 'each one'} before you send it.`
+            : `Everybody in the channel can open ${kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.`}
+        </p>
+      )}
+      {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} answer={answer} />)}</ul>}
+      {answer && left.length > 0 && <p className="text-xs text-foreground">Only you see this list:</p>}
       {left.length > 0 && (
-        <ul aria-label="Files that are not passed on" className="space-y-0.5 text-xs text-muted-foreground">
-          {left.map(({ name, why }, index) => <li key={index} className="break-words">Not passed on: <span className="text-foreground">{name}</span> ({why})</li>)}
+        <ul aria-label={answer ? 'Files that are not attached' : 'Files that are not passed on'} className="space-y-0.5 text-xs text-muted-foreground">
+          {left.map(({ name, why }, index) => <li key={index} className="break-words">{refused}: <span className="text-foreground">{name}</span> ({why})</li>)}
         </ul>
       )}
+      {answer && kept.length > 0 && <p className="break-words text-xs text-muted-foreground">Without the files, the {what} ends with: <span className="text-foreground">{notSentLine(kept.map(({ name }) => name), what)}</span></p>}
     </div>
   );
 }

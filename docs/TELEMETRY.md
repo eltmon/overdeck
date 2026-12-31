@@ -323,6 +323,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-directory/log/:id/cancel`
 - `/api/agent-directory/log/export.jsonl`
 - `/api/agent-directory/log/summary`
+- `/api/agent-directory/targets`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
 - `/api/agent-requests/:id/sign-in`
@@ -503,6 +504,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/release/complete`
 - `/api/conversations/:name/release/transfer/:transferId`
 - `/api/conversations/:name/release/undo`
+- `/api/conversations/:name/restart`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`
 - `/api/conversations/:name/rewind/options`
@@ -606,8 +608,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
 - `/api/managed-bots`
+- `/api/managed-bots/:id/abilities`
 - `/api/managed-bots/:id/chats`
+- `/api/managed-bots/:id/context`
+- `/api/managed-bots/:id/items`
+- `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
+- `/api/managed-bots/abilities`
+- `/api/managed-bots/abilities/skill`
 - `/api/managed-bots/authority`
 - `/api/managed-bots/chats`
 - `/api/managed-bots/chats/:id`
@@ -621,8 +629,17 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/items`
+- `/api/managed-bots/items/:id`
+- `/api/managed-bots/items/:id/change`
+- `/api/managed-bots/items/:id/state`
 - `/api/managed-bots/jobs/:id`
 - `/api/managed-bots/jobs/:id/stop`
+- `/api/managed-bots/memory/:id`
+- `/api/managed-bots/memory/:id/change`
+- `/api/managed-bots/suggestions`
+- `/api/managed-bots/suggestions/:id/decide`
+- `/api/managed-bots/tools/:id/revoke`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`
@@ -692,6 +709,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/registered-projects/refresh`
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
+- `/api/self/chat-answer-files`
+- `/api/self/chat-messages`
 - `/api/self/cli`
 - `/api/self/done`
 - `/api/self/handoff`
@@ -702,6 +721,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/lanes/wait`
 - `/api/self/machine-link-requests`
 - `/api/self/machine-link-requests/:id/wait`
+- `/api/self/mcp-tools`
 - `/api/self/memory/facts`
 - `/api/self/memory/search`
 - `/api/self/pull-request-watches`
@@ -973,6 +993,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 
 #### `mcp_tool` values
 
+- `add_bot_item`
 - `add_order_book_epic`
 - `add_order_book_issues`
 - `add_skill_pack`
@@ -987,6 +1008,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `answer_question`
 - `archive_conversation`
 - `ask_operator`
+- `attach_chat_files`
 - `browser_act`
 - `browser_annotations`
 - `browser_capture`
@@ -1033,6 +1055,9 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine`
 - `link_machine_wait`
 - `link_pull_request`
+- `list_agents`
+- `list_bot_abilities`
+- `list_bot_items`
 - `list_bot_tasks`
 - `list_bots`
 - `list_conversations`
@@ -1046,8 +1071,10 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_workers`
 - `memory_add`
 - `memory_search`
+- `prepare_chat_message`
 - `preview_order_book_brief`
 - `preview_skill_pack`
+- `read_bot_skill`
 - `read_conversation`
 - `remove_order_book_issue`
 - `report_bot_task`
@@ -1068,6 +1095,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `start_order_book`
 - `start_worker`
 - `stop_conversation`
+- `suggest_bot_note`
 - `task_block`
 - `task_cancel`
 - `task_claim`
@@ -1076,9 +1104,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `task_wait`
 - `unarchive_conversation`
 - `unwatch_pull_request`
+- `update_bot_item`
 - `update_order_book`
 - `update_order_book_issue`
 - `update_scheduled`
+- `use_connected_tool`
 - `wait_ci`
 - `wait_job`
 - `wait_pull_request`

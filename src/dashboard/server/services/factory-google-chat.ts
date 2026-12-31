@@ -30,6 +30,9 @@
  *
  * PAN-7895: the owner's first mention in a space offers it to them, so that they can allow its people.
  *
+ * PAN-8250: the files of an answer that the owner let through go one by one to the place of its text, each as a message
+ * with its content (`google-chat-file-text.ts`). What Google refuses the gate tells the owner.
+ *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.
  *
@@ -43,6 +46,8 @@ import { chatFileFacts, type ChatQuoteFacts, type DelegationCommand } from '@ove
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import { unlessAborted } from '../../../lib/time-limit.js';
+import { AnswerFilesRefused } from './approval-answer-files.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -52,7 +57,7 @@ import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, POST_PATIENCE_MS, type GoogleChatApi } from './google-chat-api.js';
+import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, PART_PAUSE_MS, POST_PATIENCE_MS, type GoogleChatApi, type GoogleChatTarget } from './google-chat-api.js';
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
@@ -76,7 +81,7 @@ const TO_AGENT_KEY = 'toAgent';
 
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
-  readonly api: Pick<GoogleChatApi, 'post' | 'updateText' | 'file'>;
+  readonly api: Pick<GoogleChatApi, 'post' | 'updateText' | 'postFile' | 'file'>;
   /** The answers to questions and permission requests on their cards (PAN-7719). */
   readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
   /** The one status line of a question (PAN-8249). */
@@ -92,6 +97,18 @@ export type GoogleChatHandler = IntegrationHandler & {
   /** Resolves once everything started so far has settled (tests). */
   idle(): Promise<void>;
 };
+
+const FILES_REFUSED = "Google Chat does not let Overdeck send files to this space. Google allows it only in spaces of the app's own organization, without people from outside.";
+const UPLOAD_UNANSWERED = 'overdeck.ai did not take the file. It may not support files yet.';
+const FILE_UNAVAILABLE = "Google Chat did not take the file. The trouble is at Google or in Overdeck's own access to it, and not in this space.";
+
+/** What the owner reads when a file did not arrive. */
+function fileTrouble(error: unknown): unknown {
+  if (!(error instanceof GoogleChatPostError)) return error;
+  if (error.reason === 'files_refused') return new AnswerFilesRefused(FILES_REFUSED, true);
+  if (error.reason === 'upstream_unavailable') return new Error(FILE_UNAVAILABLE);
+  return error.reason === 'upload_unanswered' ? new Error(UPLOAD_UNANSWERED) : error;
+}
 
 /** One message or click from Google Chat and the record it belongs to. */
 interface Ask extends ChatAsk {
@@ -229,6 +246,13 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
     return (await deps.ties.at({ provider: 'google-chat', installationId, place: space })) !== null && !hasWork(await store.get(key));
   }
 
+  /** Where an answer that the owner let through goes, and its files with it. */
+  async function answerPlace(command: DelegationCommand): Promise<{ readonly ask: Ask; readonly to: GoogleChatTarget }> {
+    const ask = askOf(command, null);
+    if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+    return { ask, to: { space: ask.space, thread: (await isAnsweredInSpace(ask)) ? null : ask.thread, viewer: null } };
+  }
+
   type Action = 'start' | 'steer' | 'stop';
 
   /**
@@ -345,12 +369,22 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
       },
       loadFile: async ({ installationId, replyTo }, { ref }) => (replyTo.kind === 'google-chat-thread' ? loadGoogleChatFile(deps.api, installationId, replyTo.space, ref) : { why: 'not_loaded' }),
       async postAnswer(command, markdown) {
-        const ask = askOf(command, null);
-        if (ask === null) throw new Error('Overdeck cannot tell which thread the message is from.');
+        const { ask, to } = await answerPlace(command);
         // The same text again is the same post, and an edited one is another.
         const what = `${ask.eventId}:answer:${createHash('sha256').update(markdown).digest('hex').slice(0, 16)}`;
-        const thread = (await isAnsweredInSpace(ask)) ? null : ask.thread;
-        await deps.api.post(ask.installationId, { space: ask.space, thread, viewer: null }, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
+        await deps.api.post(ask.installationId, to, { key: ask.key, what, markdown }, { patienceMs: POST_PATIENCE_MS });
+      },
+      async postFiles(command, files, { arrived, signal }) {
+        const { ask, to } = await answerPlace(command);
+        for (const [index, { name, bytes }] of files.entries()) {
+          if (index > 0) await unlessAborted(new Promise<void>((resolve) => setTimeout(resolve, PART_PAUSE_MS)), signal);
+          // The same file again is the same post, so one whose answer was lost does not appear twice.
+          const what = `${ask.eventId}:file:${createHash('sha256').update(`${name}\n`).update(bytes).digest('hex').slice(0, 16)}`;
+          await deps.api.postFile(ask.installationId, to, { key: ask.key, what, name, bytes }, { signal }).catch((error: unknown) => {
+            throw fileTrouble(error);
+          });
+          arrived(name);
+        }
       },
     },
     /** A click gets no notice: its card says nothing that is still true. */

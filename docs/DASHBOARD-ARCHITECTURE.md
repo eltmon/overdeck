@@ -1003,7 +1003,10 @@ door that does not exist; a real record read door would be a separate change.
     replaces the cache.
   - The client shows the loading skeleton until the first WS payload arrives, and falls
     back to HTTP `GET .../messages` only after `MESSAGES_HTTP_FALLBACK_MS` (1500 ms) pass
-    without one (`useMessagesHttpFallback`, PAN-4312). Resume, switch-model, and fork
+    without one (`useMessagesHttpFallback`, PAN-4312). An HTTP history read that passes the
+    20 s limit of `fetchWithTimeout` is sent once more while the skeleton stays
+    (`retryHistoryRead`, PAN-6128): the server still holds the read or its result. Only a
+    second timeout shows the error. Resume, switch-model, and fork
     completion re-read over HTTP with `queryClient.fetchQuery({ ..., staleTime: 0 })`
     rather than `invalidateQueries`, since `invalidateQueries` does not refetch a
     disabled query, and `fetchQuery` without `staleTime: 0` would return cached data
@@ -1844,6 +1847,8 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`. A quote in a chat message (PAN-8023) has `quotedWriter`, null when it is not known, and `quoteMissing` when it cannot be passed on; the approved message carries only the quote of the entry. The same words are a repeat only with the same quote of the same writer, because "please answer" with another quote is another question. A message whose quote cannot be passed on is never a repeat.
   - **Files (PAN-7891).** A `GateDoor` with `files` can load the files of its messages. The gate loads them into `services/chat-files.ts` as soon as the entry is stored, and again after a restart, and the intake never waits for them. The entry's `attachments` is `loading` or `ready` with `kept` and `left`; until it is ready an approval gets 409 `files-loading`. `GET /api/to-approve/:id/files/:n` serves one kept file to a person's credential: a picture with its kind, everything else as a download, both with `nosniff` and a `sandbox` policy. `components/toApprove/ToApproveFiles.tsx` reads it with `fetch`, because an `<img>` does not go through the phone's secure channel, and never shows text as HTML. An approval sends files only with `withFiles: true`, which the card sends when it shows them. A yes without it, for an entry with loaded files, gets 409 `files-not-shown`, whose text an old page shows on the card (PAN-7966); a second one for the same revision from the same credential within 10 minutes (`TEXT_ONLY_YES_MS`) sends the text alone, and a message without words is refused every time. A notification for a message with files offers only "Read and approve" (`lib/push/classify.ts`); [PAN-7887](https://github.com/eltmon/overdeck/issues/7887) must keep this, because a notification cannot show files. Every end of an entry deletes its files, so `foreign_messages.passed_on` records their names for "Decided": `ToApproveDecided.files`, given only for a `sent` entry without a `reason`. The gate writes it at the yes, before the delivery. The delivery writes it again when it knows more, such as a model that cannot read pictures (`noteFiles` in `chat-file-delivery.ts`, called by `tellLeftOut` in `chat-delegation.ts` and by `chat-tie-runner.ts`); the last write wins, and a write that fails is logged as `files_not_noted`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-a-message-pan-7891).
   - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer. `chat-tie-runner.ts` does the same for a channel or space that is tied to a conversation (PAN-7880).
+  - **An answer with files (PAN-8250)** always becomes an entry of kind `answer`. Its files are a set of `chat-files.ts` under the key in `context.answerFiles`, made by `chat-answer-files.ts` when the conversation named them. The entry shows them as `attachments`, like those of a message, without the ones that an earlier Send already brought. The body of the yes says `withFiles: true` or `withoutFiles: true`, never both. `services/approval-answer-files.ts` sends the files through the door's `postFiles` before the text, and a failure puts the entry back with `lastError`. The page waits 170 seconds for such a Send (`lib/toApprove.ts`), because the machine gives the files 120 and the text 30. A place that refused files is remembered for 7 days in `foreign_message_settings`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-with-an-answer-pan-8250).
+  - **A message that a conversation prepared (PAN-8348)** is an entry of kind `answer` with `prepared`: `to` is the earlier message whose thread it goes into, null for a new one, and `replaced` says that it took the place of one that was not sent. `services/approval-kept-answers.ts` holds `keepPrepared` beside `holdAnswer` and `keepAnswer`. Its place hears nothing before Send, so `decline` and `sweep` tell nobody. One waits for each tie; a newer one ends it as `withdrawn`, which the list shows as "Replaced by a newer message". The feed gives `prepared` without the id of the tie. A notification never offers Approve for it, because it cannot show the thread or that a message was replaced. The tool that prepares it decides nothing. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#messages-that-a-conversation-prepares-pan-8348).
   - **The countdown (PAN-8246).** The owner can let the messages of one writer go on by themselves. A rule is a row of `foreign_message_people`: a door, an account there (`GateDoor.account`) and the id of a writer, never a name. The gate takes all three from the entry, so no request can name them. `services/approval-countdown.ts` has one `pass`, which starts and stops every countdown from the rows and not from events, so a crash between two steps heals one second later. `approval-gate-boot.ts` calls `tick()` every second, only in the primary dashboard. It takes no argument, so no route can send one entry this way.
     - **The deadline is an absolute time** in `foreign_messages.auto_at`. The feed gives `automatic.countdown.endsAt`, and the page computes the seconds; nothing in the feed changes by itself.
     - **One way to send.** A press and a countdown both go through `deliver` in the gate. The claim of the entry also requires the `auto_at` that the caller saw, so a press, a stop and a second dashboard cannot send twice.
@@ -3932,7 +3937,7 @@ renders an em dash until a total arrives and whenever the latest fetch
 failed, so a failed refetch after a success never shows a stale amount. The
 route is not in `ROUTE_SCOPES`, so it needs `admin` (agent tokens never read
 it; see PAN-6093). The per-row ledger cost on Pipeline rows still comes from
-`useCostStream`, unchanged.
+`useCostStream`, whose route reads `cost_events` too (PAN-4544).
 
 ## Deft pipeline routes (PAN-4849)
 
@@ -4208,8 +4213,26 @@ review or merge code reads it. The rules are in
 - A delivered answer is `sent` until the asker's transcript shows it, and then
   the card goes. When the conversation moved to a new session, that transcript
   is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
-- "Conversation ended" is read from the conversation when questions are
-  listed, never stored.
+- Whether the asker has ended is read when questions are listed, never stored.
+- A question outlives its asker (PAN-8361). `agent-question-route.ts` finds the
+  place for the answer, and a listed question carries it as `answerRoute`. The
+  asker is woken when its state, its workspace and an open issue are still
+  there, or when its conversation is not archived; the Flywheel is never woken.
+  Else the answer becomes a comment on the issue that the question names, and
+  the Flywheel gets it too when it runs. When no issue can take a comment, the
+  Flywheel gets it alone. An answer that no place took opens the question again
+  with the reason.
+- A comment can be public. The request names the issue that the card showed
+  (`commentOn`); without it, or for another issue, the server refuses with
+  `comment-not-confirmed`. The comment never has the question's background, and
+  secrets in it are replaced. `commentOnIssue`
+  (`src/lib/tracker/issue-comment.ts`) is the one door for it, on every tracker
+  but GitLab.
+- A `sent` answer whose asker ended before its transcript showed it opens the
+  question again and names that answer. It is not sent on by itself, because the
+  operator chose it for the asker.
+- The question of a managed bot's conversation has no such place: only an item
+  can take its answer.
 
 On the page a question is a non-blocking `Decision` with its own field
 `agentQuestion`; its id is the question's, so it never folds into another item
@@ -4222,7 +4245,9 @@ question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
 sends exactly the answers it listed and never includes a `careful` question.
 Questions of linked machines are not listed here. The shared Needs-you read
 carries them as its `questions` feed (PAN-7177), but not to a token: an agent may
-read only its own, on `GET /api/questions`.
+read only its own, on `GET /api/questions`. The text list of `GET /api/needs-you`
+names every open question also for a token, with its title and asker and nothing
+else (PAN-8361).
 
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id
@@ -4488,10 +4513,18 @@ tooltip says `source checkout` when the server runs from one, and the build
 commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
 the answer `BackendHealthPoller` already holds and never fetches; until the first
 answer it shows the root `package.json` version compiled into the bundle. The
-version hides below 1360 px, so that it goes before the crumb gives way (the
-crumb stays until 768 px). While the network notice shows, the version hides
-below 1760 px: the notice takes up to 360 px, and the bar then has no room for
-both. The Help menu has the version at every width, and the entry **Changelog**.
+version shows from 900 px up, also beside the network notice (PAN-8327); below
+900 px it is not in the bar. A canary's long version is cut at 72 px below
+1360 px, and below 1760 px beside the network notice; its tooltip has all of it.
+The Help menu has the version at every width, and the entry **Changelog**.
+
+The crumb and the search box share one size container (`@container/middle` in
+`AppChrome.tsx`), which decides which gives way from 900 px up, without a list
+of window widths: first a long pane label, down to a crumb of 168 px, then the
+search box, down to its icon (42 px), then the rest of the crumb. So the order
+also holds when **To approve** or **Resume N** takes room. A size container has
+no width of its own, so its minimum widths must stay, or the search box slides
+under the signs on the right.
 
 When a newer version is known, a button takes the link's place and opens the
 updater: `v<newer> available` from 1440 px, `Update` below and beside the network
@@ -4522,7 +4555,9 @@ After the version, left to right, the bar holds:
    the deck label when the conversation or the registered projects are not
    resolvable yet. The All projects crumb is unchanged.
 2. **Search box.** It opens the command palette (scope `all`), the same as
-   `Ctrl K` / `⌘K`; `/` still opens the search modal. Its text is
+   `Ctrl K` / `⌘K`; `/` still opens the search modal. What it shows follows its
+   own width, not the window's: the icon only, then the text, then the text and
+   the keycap (PAN-8327). Its text is
    `PALETTE_SEARCH_PLACEHOLDER` and its keycap is `paletteKeycap()`, both in
    `App/appChromeLabels.ts`. When the palette gains a Files scope (child B of
    the workflow redesign, which owns `CommandPalette.tsx`), that change also
@@ -4572,7 +4607,8 @@ After the version, left to right, the bar holds:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
-   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
+   1280 px, and below 1760 px beside the network notice, it shows only its icons,
+   so the crumb and the version keep their room, PAN-6977, PAN-8327), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are blocked
@@ -6351,7 +6387,15 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   per-issue lists and the `since` cursor (the largest `ts` across `byIssue`,
   because the server caps `events` at 50). `mergeCostStream` drops repeats
   and keeps the newest `limit` entries, so the total no longer collapses to
-  the latest batch.
+  the latest batch. The route (`GET /api/costs/stream`, PAN-4544) answers from
+  `cost_events` in `overdeck.db` through `CostResolver.recent`, never from
+  `events.jsonl`: a synchronous read of that log stopped every other request.
+  With `since`, a page holds the rows at or after it, oldest first from there,
+  so a client that passes back the largest `ts` it got misses none. Without
+  `since`, it holds the newest rows. Every list in the answer is oldest first.
+  `limit` defaults to 50 (also for a value that is not a whole number above 0)
+  and is at most 1000; a `since` that is not a time gets status 400.
+  `memory-extraction` rows are left out.
 - **O(1) store lookups.** `lib/store.ts` derives `issuesByIdentifier` and
   `agentsByIssueId` index maps once per slice reference and exports
   `selectIssueByIdentifier` and `selectActiveAgentForIssue` (live agent,

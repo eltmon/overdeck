@@ -53,6 +53,7 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/team/projects/:projectKey/issues/:issueId/notes act',
       'POST /api/team/projects/:projectKey/issues/:issueId/subscription read',
       'POST /api/team/projects/:projectKey/presence read',
+      'GET /api/agent-directory/targets principal',
       'POST /api/managed-bots/:id/requests principal',
       'GET /api/managed-bots/jobs/:id principal',
       'POST /api/managed-bots/jobs/:id/stop principal',
@@ -65,6 +66,18 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/managed-bots/chats/:id/invite principal',
       'POST /api/managed-bots/chats/:id/remove principal',
       'POST /api/managed-bots/chats/:id/state principal',
+      'GET /api/managed-bots/:id/memory principal',
+      'POST /api/managed-bots/:id/memory principal',
+      'GET /api/managed-bots/memory/:id principal',
+      'POST /api/managed-bots/memory/:id/change principal',
+      'GET /api/managed-bots/:id/context principal',
+      'GET /api/managed-bots/:id/abilities principal',
+      'POST /api/managed-bots/suggestions/:id/decide principal',
+      'GET /api/managed-bots/items principal',
+      'GET /api/managed-bots/items/:id principal',
+      'POST /api/managed-bots/:id/items principal',
+      'POST /api/managed-bots/items/:id/change principal',
+      'POST /api/managed-bots/items/:id/state principal',
     ]);
   });
 

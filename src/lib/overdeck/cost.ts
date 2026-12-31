@@ -2,11 +2,11 @@ import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'nod
 import { join } from 'node:path';
 
 import { Context, Effect, Layer, Schema } from 'effect';
-import { and, desc, eq, gte, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, like, sql } from 'drizzle-orm';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 import { CostBasis, isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
 
-import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive } from './infra.js';
+import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive, type OverdeckDrizzleDatabase } from './infra.js';
 import { createCostWritePacer, toCostEventRow, writeCostEventsPaced, type CostWritePacer } from './cost-batch.js';
 import { IssueId, type IssueId as IssueIdType } from './issues.js';
 import {
@@ -285,6 +285,22 @@ function inferPiProvider(model: string, provider: string | null): string | null 
 
 // ── CostResolver — the read door ──────────────────────────────────────────────
 
+/** The query of `CostResolver.recent`, exported so a test can ask SQLite for its plan. */
+export function recentCostEventsQuery(q: OverdeckDrizzleDatabase, limit: number, since?: Date) {
+  const order = since
+    ? [asc(costEventsTable.ts), asc(costEventsTable.id)]
+    : [desc(costEventsTable.ts), desc(costEventsTable.id)];
+  return q
+    .select()
+    .from(costEventsTable)
+    .where(and(
+      since ? gte(costEventsTable.ts, since) : undefined,
+      sql`COALESCE(${costEventsTable.sessionType}, '') <> 'memory-extraction'`,
+    ))
+    .orderBy(...order)
+    .limit(limit);
+}
+
 export class CostResolver extends Context.Service<
   CostResolver,
   {
@@ -304,7 +320,9 @@ export class CostResolver extends Context.Service<
     readonly byBackgroundSource: (hours: number) => Effect.Effect<ReadonlyArray<Rollup>>;
     // GROUP BY issue-id prefix (no project column — extracts from issue_id)
     readonly byProject: () => Effect.Effect<ReadonlyArray<Rollup>>;
-    // Recent events, optional since filter
+    // A page of events without memory-extraction rows. With `since`: the events
+    // at or after it, oldest first, so a caller that passes back the largest `ts`
+    // it got misses none. Without `since`: the newest events, newest first.
     readonly recent: (limit: number, since?: Date) => Effect.Effect<ReadonlyArray<CostEvent>>;
     // Budget reads (budgets.json — separate from cost_events)
     readonly listBudgets: () => Effect.Effect<ReadonlyArray<Budget>>;
@@ -481,12 +499,7 @@ export const CostResolverLive = Layer.effect(
 
     const recent = (limit: number, since?: Date) =>
       Effect.promise(async () => {
-        const rows = await q
-          .select()
-          .from(costEventsTable)
-          .where(since ? gte(costEventsTable.ts, since) : undefined)
-          .orderBy(desc(costEventsTable.ts))
-          .limit(limit);
+        const rows = await recentCostEventsQuery(q, limit, since);
         return rows.map((r) => ({
           ts:          r.ts,
           issueId:     r.issueId ?? null,

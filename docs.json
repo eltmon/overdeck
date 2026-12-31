@@ -158,6 +158,7 @@
               "configuration/network",
               "configuration/jev",
               "configuration/a2a-delegation",
+              "configuration/serving-agents",
               "configuration/semgrep",
               "configuration/computer-use",
               "configuration/browser",

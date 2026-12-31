@@ -1,6 +1,6 @@
 {
   "name": "@overdeck/core",
-  "version": "0.103.0",
+  "version": "0.104.0",
   "description": "Multi-agent orchestration for AI coding assistants (Claude Code, Codex, Cursor, Gemini CLI)",
   "publishConfig": {
     "access": "public"
@@ -230,7 +230,7 @@
     "drizzle-orm": "^0.45.4",
     "fflate": "0.8.4",
     "inquirer": "^14.3.2",
-    "js-yaml": "^4.3.2",
+    "js-yaml": "^4.3.3",
     "jsonc-parser": "^3.3.1",
     "mustache": "^4.2.0",
     "noise-handshake": "4.2.1",

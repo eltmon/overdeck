@@ -512,6 +512,30 @@ describe('ConversationPanel rename flow', () => {
     await waitFor(() => expect(screen.getByText('Stop')).toBeInTheDocument());
   });
 
+  it('toasts only the server sentence when Stop reached nobody (PAN-8345)', async () => {
+    const sentence = 'Stop reached nobody: no running agent was found in the terminal of this conversation.';
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'POST' && url === '/api/conversations/test-conv/abort') {
+        return Response.json({ error: sentence, code: 'no-terminal' }, { status: 409 });
+      }
+      return defaultConversationResponse(method, url);
+    });
+
+    renderPanel(
+      { ...mockConversation, harness: 'pi', sessionAlive: true, status: 'active' },
+      {},
+      {
+        messages: [{ id: 'u1', role: 'user', text: 'please keep working', createdAt: new Date().toISOString() }],
+        workLog: [],
+        streaming: true,
+      },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop current turn' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(sentence, { duration: 6000 }));
+  });
+
   it('offers to resume an ended conversation, but not one that is shown read-only (PAN-2649)', async () => {
     const ended = { ...mockConversation, status: 'ended' as const, sessionAlive: false };
     const messages = { messages: [{ id: 'u-1', role: 'user', text: 'A question', createdAt: '2026-12-29T10:00:00.000Z' }], workLog: [], streaming: false };
@@ -1226,6 +1250,55 @@ describe('ConversationPanel empty-state gating (workLog-only agent sessions)', (
     const before = messagesReads;
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(messagesReads).toBe(before + 1));
+  });
+
+  /** An ended conversation whose history reads time out `timeouts` times before one answers. */
+  async function readHistoryWithTimeouts(timeouts: number) {
+    const reads = { count: 0 };
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/conversations/test-conv/messages') {
+        reads.count += 1;
+        return reads.count <= timeouts
+          ? Promise.reject(new DOMException('signal timed out', 'TimeoutError'))
+          : Response.json({ messages: [{ id: 'm1', role: 'user', text: 'Hello', createdAt: '2024-01-01T00:00:00Z' }], workLog: [], streaming: false });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    const ended = { ...mockConversation, sessionAlive: false, status: 'ended' as const, endedAt: '2024-01-01T01:00:00Z' };
+    const { client } = renderPanel(ended, {}, { messages: [], workLog: [], streaming: false });
+    await act(async () => {
+      void client.resetQueries({ queryKey: ['conversation-messages', 'test-conv'] });
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    return reads;
+  }
+
+  it('keeps the skeleton and reads again when the first history read times out', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads = await readHistoryWithTimeouts(1);
+      expect(screen.getByRole('status', { name: 'Loading conversation' })).toBeInTheDocument();
+      expect(screen.queryByText(/Couldn.t load history/)).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      await waitFor(() => expect(screen.queryByRole('status', { name: 'Loading conversation' })).toBeNull());
+      expect(screen.queryByText(/Couldn.t load history/)).toBeNull();
+      expect(reads.count).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows the error after a second timeout', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const reads = await readHistoryWithTimeouts(2);
+      await act(() => vi.advanceTimersByTimeAsync(1100));
+      expect(await screen.findByText(/Couldn.t load history/)).toBeInTheDocument();
+      expect(reads.count).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('renders the agent id and every checked path when its transcript is missing', () => {

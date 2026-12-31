@@ -46,7 +46,7 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   says and throws, so an isolated launch fails closed.
 - **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set
   (`OVERDECK_HOME_SECRET_ENTRIES`), with `chat-files/`, where the files of chat messages wait for the owner's yes (PAN-7891),
-  and `managed-bot-files/`, the files in chats with managed bots (PAN-8188),
+  `managed-bot-files/`, the files in chats with managed bots (PAN-8188), and `managed-bot-memory/`, their instructions and notes (PAN-8189),
   Overdeck's databases, the Overdeck home secrets found at launch (`OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT`:
   `mcp-relay/`, `push/vapid.json`, `browser/profiles/`, `browser/passwords/`, `bridge-tokens/`, `shared-sessions.json`,
   `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/`,

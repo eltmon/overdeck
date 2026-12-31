@@ -21,6 +21,8 @@ export interface GhPrRow {
   headRefOid?: string | null;
   /** Closed listing only (PAN-4753): the merge commit the recent-merges strip names. */
   mergeCommit?: { oid?: string | null } | null;
+  /** The lines of the body that can name its ticket (`referenceLinesOf`), '' when there is none. Null or absent: not known. */
+  referenceLines?: string | null;
   /** True for a fork's PR, which the settled listings leave out (PAN-6285). */
   isCrossRepository?: boolean;
 }

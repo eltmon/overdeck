@@ -11,7 +11,7 @@
  * reorder text are written out (`plain`). The person who asked never sees any of it. The server decides
  * who gets this view; for everybody else the section is not there.
  */
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_GRANTEE_KINDS, type ManagedBotAuthorityOverview, type ManagedBotEffectStatus, type ManagedBotGrant, type ManagedBotPrincipal, type ManagedBotReceipt, type ManagedBotWaitingEffect } from '@overdeck/contracts';
 
@@ -80,13 +80,17 @@ function accessText({ grant, principal }: ManagedBotWaitingEffect): string {
   return `You let them ask on ${when(grant.createdAt)}${grant.expiresAt ? `, until ${when(grant.expiresAt)}` : ''}`;
 }
 
+/** A connected tool is known by its name. Its `resource` is only the id of what was allowed (PAN-8189). */
+export const stepName = ({ effect, tool }: ManagedBotWaitingEffect): string => (tool ? `${plain(tool.operation)} of ${tool.vendor}` : effect.action);
+
 function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitingEffect; busy: boolean; onDecide: (decision: 'approve' | 'deny') => void; onRevoke: (grant: ManagedBotGrant) => void }) {
-  const { effect, principal, grant, chain } = entry;
+  const { effect, principal, grant, chain, tool } = entry;
+  const step = stepName(entry);
   const bot = chain.at(-1)?.botName ?? effect.botId;
   const args = argumentRows(effect.args);
   const facts: Array<[string, ReactNode]> = [
-    ['Step', effect.action],
-    ['On', plain(effect.resource)],
+    ['Step', step],
+    ['On', tool ? `account ${tool.account.slice(0, 12)}` : plain(effect.resource)],
     ...(effect.revision === null ? [] : [['Version', plain(effect.revision)] as [string, string]]),
     ['Asked by', principal.kind === 'operator' ? 'You' : `${nameOf(principal)} (${idOf(principal)}), through ${entry.source}`],
     ['Path', [principal.kind === 'operator' ? 'You' : nameOf(principal), ...chain.map((hop) => hop.botName)].join(' → ')],
@@ -110,7 +114,7 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
         ))}
       </dl>
       {args.length > 0 && (
-        <div role="region" aria-label={`Details of ${effect.action} for ${bot}`} tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-card p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+        <div role="region" aria-label={`Details of ${step} for ${bot}`} tabIndex={0} className="mt-2 max-h-80 overflow-auto rounded-md border border-border bg-card p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
           {args.map(([key, value]) => (
             <div key={key} className="mb-2 last:mb-0">
               <p className="text-xs text-muted-foreground">{key}</p>
@@ -120,9 +124,9 @@ function StepCard({ entry, busy, onDecide, onRevoke }: { entry: ManagedBotWaitin
         </div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
-        {button('Approve once', `Approve once: ${effect.action} for ${bot}`, () => onDecide('approve'), formStyles.primaryButton)}
-        {button('Deny', `Deny ${effect.action} for ${bot}`, () => onDecide('deny'))}
-        {grant && button('Take away access', `Take away the access behind ${effect.action} for ${bot}`, () => onRevoke(grant))}
+        {button('Approve once', `Approve once: ${step} for ${bot}`, () => onDecide('approve'), formStyles.primaryButton)}
+        {button('Deny', `Deny ${step} for ${bot}`, () => onDecide('deny'))}
+        {grant && button('Take away access', `Take away the access behind ${step} for ${bot}`, () => onRevoke(grant))}
       </div>
     </li>
   );
@@ -202,7 +206,8 @@ function List({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export function ReviewManagedBotAuthority() {
+/** `takeFocus`: the person came from a chat or an item to decide about a step. */
+export function ReviewManagedBotAuthority({ takeFocus = false }: { takeFocus?: boolean }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -213,6 +218,10 @@ export function ReviewManagedBotAuthority() {
   const [letting, setLetting] = useState<{ principal: ManagedBotPrincipal; botId: string } | null>(null);
 
   const { data } = authority;
+  const isReady = data != null;
+  useEffect(() => {
+    if (takeFocus && isReady) headingRef.current?.focus();
+  }, [takeFocus, isReady]);
   if (data === null) return null;
   const nameOfBot = (id: string): string => data?.bots.find((bot) => bot.id === id)?.name ?? 'a bot that is gone';
   /** The row that held the focus is often gone afterwards. */
@@ -222,7 +231,9 @@ export function ReviewManagedBotAuthority() {
     headingRef.current?.focus();
   };
 
-  async function decide({ effect, principal }: ManagedBotWaitingEffect, decision: 'approve' | 'deny') {
+  async function decide(entry: ManagedBotWaitingEffect, decision: 'approve' | 'deny') {
+    const { effect, principal } = entry;
+    const step = stepName(entry);
     setBusy(true);
     setError(null);
     setNotice('');
@@ -230,10 +241,10 @@ export function ReviewManagedBotAuthority() {
     setBusy(false);
     if (result.ok) {
       const told = principal.kind === 'operator' ? '' : ` ${nameOf(principal)} sees only that a step was not allowed.`;
-      return settle(decision === 'deny' ? `You denied ${effect.action}.${told}` : `You approved ${effect.action}. ${STATUS_TEXT[result.value.status]}`);
+      return settle(decision === 'deny' ? `You denied ${step}.${told}` : `You approved ${step}. ${STATUS_TEXT[result.value.status]}`);
     }
     const { failure } = result;
-    setError(failure.effect ? `${effect.action} was not run. ${STATUS_TEXT[failure.effect.status]} If it is still needed, the bot has to ask again.` : failure.error);
+    setError(failure.effect ? `${step} was not run. ${STATUS_TEXT[failure.effect.status]} If it is still needed, the bot has to ask again.` : failure.error);
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_AUTHORITY_QUERY_KEY });
   }
 

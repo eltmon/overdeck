@@ -30,7 +30,10 @@ const CHOICE_CLASS = 'flex flex-col items-start rounded-lg border border-border 
 
 const tasksText = (count: number): string => `${count} task${count === 1 ? '' : 's'}`;
 
-function doneText(bot: ManagedBotEntry, action: ManagedBotAction): string {
+/** The states a bot has in this list. Its items have a page of their own (`items-board.tsx`). */
+type BotLineAction = Exclude<ManagedBotAction, 'items-off' | 'items-on'>;
+
+function doneText(bot: ManagedBotEntry, action: BotLineAction): string {
   switch (action) {
     case 'pause': return bot.inFlight === 0 ? `${bot.name} is paused. It has no task in flight.` : `${bot.name} is paused. ${tasksText(bot.inFlight)} in flight, handed to it before the pause.`;
     case 'resume': return `${bot.name} can take work again.`;
@@ -44,7 +47,7 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
   mayManage: boolean;
   busy: boolean;
   onEdit: () => void;
-  onAction: (action: ManagedBotAction) => void;
+  onAction: (action: BotLineAction) => void;
 }) {
   const away = AVAILABILITY[bot.availability];
   const { harness, model, effort } = bot.runtime;
@@ -57,8 +60,8 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
     ...(bot.inFlight === 0 ? [] : [`${tasksText(bot.inFlight)} in flight`]),
   ];
   // Not `disabled` while a change runs: that would drop the keyboard focus.
-  const button = (label: string, run: () => void) => (
-    <button type="button" className={formStyles.button} aria-label={`${label} ${bot.name}`} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
+  const button = (label: string, run: () => void, name?: string) => (
+    <button type="button" className={formStyles.button} aria-label={name ?? `${label} ${bot.name}`} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
       {label}
     </button>
   );
@@ -78,18 +81,17 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
         {bot.purpose !== '' && <p className="truncate text-sm text-foreground">{bot.purpose}</p>}
         <p className="break-words text-xs text-muted-foreground">{meta.join(' · ')}</p>
       </div>
-      {mayManage && (
-        <div className="flex flex-wrap gap-2">
-          {bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
-          {bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
+      <div className="flex flex-wrap gap-2">
+        {mayManage && bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
+        {button('Memory and tools', () => goToBots({ bot: bot.id, view: 'memory' }), `Memory and tools of ${bot.name}`)}
+        {mayManage && (bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
             <>
               {button('Edit', onEdit)}
               {bot.status === 'paused' ? button('Resume', () => onAction('resume')) : button('Pause', () => onAction('pause'))}
               {button('Archive', () => onAction('archive'))}
             </>
-          )}
-        </div>
-      )}
+          ))}
+      </div>
     </li>
   );
 }
@@ -124,7 +126,7 @@ export function CreateManagedBotIdentity({ onConnect }: { onConnect: (() => void
     headingRef.current?.focus();
   };
 
-  async function act(bot: ManagedBotEntry, action: ManagedBotAction) {
+  async function act(bot: ManagedBotEntry, action: BotLineAction) {
     if (action === 'archive') {
       const inFlight = bot.inFlight === 0 ? '' : ` It still has ${tasksText(bot.inFlight)} in flight.`;
       const yes = await confirm({

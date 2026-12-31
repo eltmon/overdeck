@@ -90,4 +90,29 @@ describe('bot task tools (PAN-6363)', () => {
     expect(resultText(result)).toContain('"code": "task-ended"');
     expect(resultText(result)).toContain('"status": "done"');
   });
+
+  it('the item tools of a managed bot pick the route by the action, and pass on what is not over (PAN-8190)', async () => {
+    const dependencies = [{ kind: 'worker', ref: 'mbj_1', state: 'running' }];
+    const api = fakeApi({
+      'POST /api/managed-bots/me/items': { status: 201, json: { item: { id: 'mbi_1' } } },
+      'POST /api/managed-bots/items/mbi_1/change': { status: 200, json: { item: { id: 'mbi_1' } } },
+      'POST /api/managed-bots/items/mbi_1/state': { status: 409, json: { error: 'not over', code: 'live-dependency', dependencies } },
+      'GET /api/managed-bots/items/mbi_1': { status: 200, json: { history: [] } },
+    });
+    const session = await connectClient(api, AGENT_SCOPES, true, undefined, true, false, true);
+    await callTool(session, 'add_bot_item', { title: 'Send it', operationId: 'operation-1' });
+    await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'comment', text: 'Half done', operationId: 'operation-2' });
+    await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'assign', version: 1, operationId: 'operation-3' });
+    const refused = await callTool(session, 'update_bot_item', { item: 'mbi_1', action: 'done', version: 1, operationId: 'operation-4' });
+    expect(refused.isError).toBe(true);
+    expect(resultText(refused)).toContain('"ref": "mbj_1"');
+    expect(resultJson(await callTool(session, 'list_bot_items', { item: 'mbi_1' }))).toEqual({ history: [] });
+    expect(api.calls.map(({ path, body }) => [path, body])).toEqual([
+      ['/api/managed-bots/me/items', { title: 'Send it', operationId: 'operation-1' }],
+      ['/api/managed-bots/items/mbi_1/change', { action: 'comment', text: 'Half done', operationId: 'operation-2' }],
+      ['/api/managed-bots/items/mbi_1/state', { action: 'assign', to: { kind: 'operator' }, version: 1, operationId: 'operation-3' }],
+      ['/api/managed-bots/items/mbi_1/state', { action: 'done', version: 1, operationId: 'operation-4' }],
+      ['/api/managed-bots/items/mbi_1', undefined],
+    ]);
+  });
 });

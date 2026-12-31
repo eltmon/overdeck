@@ -24,7 +24,8 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 1. **`openDelegation`** (`src/lib/fleet/log-open.ts`) runs in every door before its first check. It works out the caller, the project
    and how the target is chosen, and never throws. The doors are `self-workers.ts`, `fleet-work.ts`, `machines-work.ts` (received
-   work), `a2a-workers.ts` and `workers.ts`. `startWorker` opens the row itself when no door did, for example for the CLI.
+   work), `a2a-workers.ts` and `workers.ts`. Messages of outside callers to a published bot come from
+   `src/lib/fleet/serve-receive.ts` ([serving](./serve.md)): direction `received`, route `a2a`, and the id of a chat message in place of a worker. `startWorker` opens the row itself when no door did, for example for the CLI.
 2. The door hands the **id** on, so one request has one row, however many doors it passes. A body cannot name an id.
 3. **`place`** records a chosen machine and what it was chosen over.
 4. **`admit`** moves the row from `queued` to `running` in one SQL statement, after the budget and just before the launch or the send.

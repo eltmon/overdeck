@@ -409,6 +409,32 @@ command in your own terminal, or merge from the dashboard.
 **To stop it:** the wrapper has no switch, and it ends with the agent (`pan kill <id>`). Your own terminal never uses
 it.
 
+## pan agents list
+
+Find out who can be given work, and what each one is good for. The list has the roles of this computer, your managed bots
+and your registered external agents.
+
+```bash
+pan agents list                                    # everybody you can see
+pan agents list --capability mobile-qa             # with this tag
+pan agents list --capability gpu --capability ios  # with both tags
+pan agents list --host laptop --available          # on this computer, and can take work now
+pan agents list --json
+```
+
+Each entry shows its description, tags, computer, whether it can be reached, and whether you may give it work. `Takes work: no` is followed by the reason.
+The tool `list_agents` gives an agent the same list with the same filters, but only what that agent may see.
+
+**Before you start:** the dashboard must run (`pan up`).
+
+**Who may approve:** everybody who asks for work only reads this list. Tags are changed, and a registry is approved, by you on the Agents page. The command
+cannot do it. A tag grants nothing.
+
+**If it fails:** `The dashboard is not running` means that you start it with `pan up`. `A capability is a tag` means that the value has a character that no tag has.
+
+**To stop it:** the command changes nothing, so there is nothing to stop. To take tags away or to end an import, see
+[Capabilities](/reference/agents-directory#capabilities).
+
 ## Next Steps
 
 - [Conversation Commands](/cli/conversation-commands) - Find, hand off, fork and resume conversations
@@ -417,4 +443,4 @@ it.
 - [Review Commands](/cli/review-commands) - Request, restart, and abort code review
 - [Core Concepts](/concepts) - Understand agents and workspaces
 - [Workers](/reference/workers) - Delegate a bounded task with `pan worker run`
-- [Agents Directory](/reference/agents-directory) - Finished agents and their transcripts
+- [Agents Directory](/reference/agents-directory) - Finished agents and their transcripts, delegations and capabilities

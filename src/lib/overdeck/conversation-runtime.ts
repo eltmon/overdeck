@@ -101,6 +101,7 @@ import { kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from '../runtimes/sto
 import { codexSessionsRoot, extractThreadIdFromRollout } from '../runtimes/storage/codex.js';
 import { piResumeSessionId, piSessionsRoot } from '../runtimes/storage/pi.js';
 import { conversationContextEnvExports, conversationLaunchContext, type ConversationLaunchContext } from './conversation-launch-context.js';
+import { managedBotJobOfTerminal } from './managed-bot-runner.js';
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
 import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
@@ -575,7 +576,8 @@ export async function spawnConversationSession(
   // PAN-4932: the overdeck MCP server, owned by the conversation row (D-4, D-6, D-7).
   // Resolved here (ahead of the Codex branch below) so both it and the later
   // Claude Code overdeckMcp spread share one row read.
-  const tokenRow = bareContext ? null : getConversationByTmuxSession(tmuxSession);
+  // A bot's session is bare too, but its token and its boundary are not optional (PAN-8189).
+  const tokenRow = bareContext && managedBotJobOfTerminal(tmuxSession) === null ? null : getConversationByTmuxSession(tmuxSession);
   clearReadySignal(tmuxSession);
   const launcherScript = join(stateDir, 'launcher.sh');
   const permissionFlags = getClaudePermissionFlagsString();

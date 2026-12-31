@@ -5,7 +5,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readGoogleChatEvent } from '../../../packages/contracts/src/google-chat.ts';
 import type { Step } from '../../../scripts/anywhere/google-chat-live-check-lib.ts';
-import { checkHealth, createMasker, createRecorder, probeOff, stepLine } from '../../../scripts/anywhere/google-chat-live-check-lib.ts';
+import { checkHealth, checkUpload, createMasker, createRecorder, probeOff, stepLine } from '../../../scripts/anywhere/google-chat-live-check-lib.ts';
 import type { Deps } from '../../../services/connect/src/env.ts';
 import { parseGoogleChatConfig } from '../../../services/connect/src/env.ts';
 import { GOOGLE_CERTS_URL } from '../../../services/connect/src/integrations/google-id-token.ts';
@@ -371,6 +371,29 @@ describe('the recorder', () => {
     expect(await off()).toMatchObject({ ok: false });
     w.google.intercept.answer = () => refusal('googleapis.com');
     expect(await off()).toMatchObject({ ok: true, detail: 'HTTP 403 PERMISSION_DENIED, domain googleapis.com; the Worker says unavailable' });
+  });
+
+  it('uploads a made-up patch both ways, and prints only the statuses (PAN-8250)', async () => {
+    const w = world();
+    const check = (size = 300 * 1_024) => checkUpload({ config: w.config, space: SPACE, size, deps: w.deps, wait: async (ms) => void w.waits.push(ms) });
+    expect((await check()).map(stepLine)).toEqual(['ok   upload-resumable', 'ok   upload-multipart']);
+    const [first, second] = w.google.uploads;
+    expect(first).toMatchObject({ space: SPACE, name: 'overdeck-probe.patch', size: 300 * 1_024 });
+    expect(first!.bytes.toString()).toMatch(/^--- a\/overdeck-probe\.txt\n/);
+    expect(second!.bytes.equals(first!.bytes)).toBe(true);
+    expect(w.google.messages().map((message) => message.body)).toEqual([first, second].map((upload) => ({ attachment: [{ attachmentDataRef: { attachmentUploadToken: upload!.token } }] })));
+    expect(w.waits).toHaveLength(2);
+    // A second run posts again.
+    await check(1);
+    expect(w.google.messages()).toHaveLength(4);
+
+    const refuse = (status: number, code: string) => Response.json({ error: { code: status, status: code, message: NAME } }, { status });
+    w.google.intercept.answer = (_method, path, url) => (url.searchParams.get('uploadType') === 'resumable' ? refuse(403, 'PERMISSION_DENIED') : path.startsWith('spaces/') ? refuse(400, 'INVALID_ARGUMENT') : null);
+    expect((await check()).map(stepLine)).toEqual([
+      'FAILED upload-resumable: the upload: HTTP 403 PERMISSION_DENIED',
+      'FAILED upload-multipart: the post: HTTP 400 INVALID_ARGUMENT',
+    ]);
+    expect(w.google.unexpected).toEqual([]);
   });
 
   it('the sign-in says which id is the Chat id', async () => {

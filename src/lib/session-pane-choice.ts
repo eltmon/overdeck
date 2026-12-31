@@ -80,7 +80,7 @@ export interface SessionPaneChoiceResult {
 }
 
 /** The session's screen through the host's terminal backend (Herdr or tmux). */
-async function readSessionPane(sessionName: string, lines: number): Promise<string> {
+export async function readSessionPane(sessionName: string, lines: number): Promise<string> {
   return (await resolveAgentPaneIo(sessionName)).read(lines)
 }
 
