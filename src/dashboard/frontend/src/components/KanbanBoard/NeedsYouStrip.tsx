@@ -32,7 +32,7 @@ import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { gapsOf, needsYouCount, stillReading, useNeedsYouGaps } from '../../lib/needsYouPush';
 import { useNeedsYouItems, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { simpleNeedsYouCards, simpleSecondarySections, type SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
-import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../lib/simple/strings';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import type { Decision } from '../../lib/useDecisions';
 import { useDecisions } from '../../lib/useDecisions';
 import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
@@ -112,7 +112,7 @@ export function NeedsYouRow({
             onClick={() => agent && actions.recover.mutate({ agentId: agent.id })}
             className="h-7 rounded-md bg-primary px-2.5 text-[11px] font-medium text-primary-foreground disabled:opacity-40"
           >
-            Get it unstuck
+            {RECOVER_LABEL}
           </button>
         )}
         <button

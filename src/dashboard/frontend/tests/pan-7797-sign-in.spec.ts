@@ -1,6 +1,6 @@
 /**
- * PAN-7797: from an agent's sign-in in "Needs you" to the page in Overdeck's browser, on the desktop in
- * Simple mode and on the phone, and back when the sign-in is over.
+ * PAN-7797: from an agent's sign-in in "Needs you" to the page in Overdeck's browser, on the desktop
+ * and on the phone, and back when the sign-in is over.
  *
  * On CI the page comes from an isolated dashboard (`npm run build` first). With `PAN_7797_BASE_URL` set,
  * it comes from that address instead, for example a Vite dev server. The requests, the tab and its stream
@@ -104,7 +104,7 @@ async function expectScreen(page: Page, server: Server): Promise<void> {
   expect(server.inputs.filter((type) => type === 'takeControl')).toHaveLength(1);
 }
 
-test('Simple Home opens the sign-in page in control, and the entry goes when the sign-in is over', async ({ browser }, testInfo) => {
+test('Home opens the sign-in page in control, and the entry goes when the sign-in is over', async ({ browser }, testInfo) => {
   const { page, server } = await open(browser, '/', false);
   await expect(entry(page)).toContainText(TITLE, { timeout: 30_000 });
   await page.screenshot({ path: testInfo.outputPath('home.png'), animations: 'disabled' });

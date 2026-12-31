@@ -1,4 +1,4 @@
-/** PAN-7685 WI-5: Simple Home's section about the projects that changed. */
+/** PAN-7685 WI-5: Home's section about the projects that changed. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ProjectNews } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -40,12 +40,12 @@ afterEach(() => {
 });
 
 describe('HomeProjectNews', () => {
-  it('shows the most urgent projects first, two of them and then the rest, and none that only has a gap', async () => {
+  it('shows the most urgent projects first, three of them and then the rest, and none that only has a gap', async () => {
     answer = [news('alpha-key', merged), news('bravo-key', { ...merged, ...waiting }), news('charlie-key'), news('delta-key', waiting), news('echo-key', { repositories: ['o/r', 'o/s'], unread: ['o/s'] })];
     show();
     expect(await screen.findByRole('region', { name: 'Since you were there' })).toBeInTheDocument();
-    expect(names()).toEqual(['Bravo', 'Delta']);
-    fireEvent.click(screen.getByRole('button', { name: /2 more/ }));
+    expect(names()).toEqual(['Bravo', 'Delta', 'Charlie']);
+    fireEvent.click(screen.getByRole('button', { name: /1 more/ }));
     expect(names()).toEqual(['Bravo', 'Delta', 'Charlie', 'Alpha']);
     expect(within(screen.getByTestId('home-news-bravo-key')).getAllByRole('link').map((link) => link.textContent)).toEqual(['1 pull request to review', '2 merges since you were here']);
     expect(screen.getByRole('link', { name: 'main is failing' })).toHaveAttribute('href', 'https://x/run');

@@ -7,7 +7,7 @@
  */
 import { ISSUE_WORDS, type DerivedIssueState, type IssueState } from '@overdeck/contracts';
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { PHASES, phaseLabel, phaseRailState, planSkippedReason, currentPhase, type PhaseRailState } from '../simple/phases';
 import { USER_FACING_STATES, userFacingState, userFacingDisplay } from '../simple/userFacingState';
@@ -192,9 +192,8 @@ describe('simple-mode copy lint (C-SIMPLE §3.1.6)', () => {
     }
   });
 
-  it('simple components source contains no banned words', () => {
-    const dir = join(__dirname, '../../components/simple');
-    if (!existsSync(dir)) return; // components land in a later slice; lint activates with them
+  it.each(['components/simple', 'components/home/sections'])('the source of %s contains no banned words', (folder) => {
+    const dir = join(__dirname, '../..', folder);
     const files = readdirSync(dir).filter((f) => (f.endsWith('.tsx') || f.endsWith('.ts')) && !f.endsWith('.test.tsx') && !f.endsWith('.test.ts'));
     // User-facing copy only: quoted string contents + JSX text nodes. Prop and
     // identifier names (e.g. onHarnessChange) are API vocabulary, not copy.
@@ -207,7 +206,7 @@ describe('simple-mode copy lint (C-SIMPLE §3.1.6)', () => {
       const src = readFileSync(join(dir, f), 'utf8');
       for (const copy of extractCopy(src)) {
         for (const re of BANNED_WORDS) {
-          expect(re.test(copy), `banned word ${re.source} in components/simple/${f}: "${copy.slice(0, 60)}"`).toBe(false);
+          expect(re.test(copy), `banned word ${re.source} in ${folder}/${f}: "${copy.slice(0, 60)}"`).toBe(false);
         }
       }
     }

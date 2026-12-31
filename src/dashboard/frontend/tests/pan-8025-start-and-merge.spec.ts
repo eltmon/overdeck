@@ -107,7 +107,7 @@ interface Place {
   plan?: (page: Page) => Promise<void>;
 }
 
-const home = (page: Page) => page.locator('[data-component="simple-home-page"]');
+const home = (page: Page) => page.locator('[data-component="home-page"]');
 async function pressLoop(page: Page, issue: string, name: RegExp): Promise<void> {
   const issues = page.getByRole('tab', { name: 'Issues' });
   if (await issues.isVisible()) await issues.click();
