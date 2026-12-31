@@ -133,7 +133,7 @@ export function tokenActor(credential: DashboardCredential | null): string | nul
 const MATCH_FIELDS = ['capabilities', 'target', 'taskType'] as const;
 
 /** Whether a request says what its target must be able to do, or names it by its id (PAN-8208). */
-export function asksForMatch(body: unknown): body is Record<string, unknown> {
+export function asksForMatch(body: unknown): boolean {
   return typeof body === 'object' && body !== null && MATCH_FIELDS.some((field) => (body as Record<string, unknown>)[field] !== undefined);
 }
 
@@ -253,7 +253,7 @@ const postWorkersRoute = HttpRouter.add(
     const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
       if (asksForMatch(body)) {
-        const matched = await startMatchedWorker(credential, body);
+        const matched = await startMatchedWorker(credential, body as Record<string, unknown>);
         return jsonResponse(matched.body, { status: matched.status });
       }
       const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;

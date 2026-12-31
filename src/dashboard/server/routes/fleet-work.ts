@@ -550,7 +550,7 @@ const workersRoute = HttpRouter.add(
     const body = yield* readFleetBody;
     if (asksForMatch(body)) {
       const credential = resolveRequestCredential(yield* HttpServerRequest.HttpServerRequest);
-      const matched = yield* Effect.promise(() => startMatchedWorker(credential, body));
+      const matched = yield* Effect.promise(() => startMatchedWorker(credential, body as Record<string, unknown>));
       return jsonResponse(matched.body, { status: matched.status });
     }
     return yield* Effect.promise(() => handleFleetWorker(body, caller));
