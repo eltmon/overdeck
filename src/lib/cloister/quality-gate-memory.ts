@@ -17,6 +17,7 @@ import { readQualityGateSettings } from './quality-gate-settings.js'
  * reservation is the part of its footprint it has not allocated yet (D4).
  * PAN-7146: also holds the queue's memory marker.
  * PAN-7382: each peak also carries how long the run took, for {@link readGateIsShort}.
+ * PAN-6116: a typecheck key also keeps the largest peak of the last 7 days.
  *
  * Kept free of memory-governor.ts and runaway-process-patrol.ts (NFR-6):
  * the tsc wrapper and the Vitest globalSetup load it.
@@ -29,6 +30,8 @@ export const GATE_FOOTPRINT_HISTORY = 5
 /** PAN-7382: a gate is short when each known run time among its last {@link GATE_FOOTPRINT_HISTORY} runs is below this. */
 export const SHORT_GATE_MS = 30_000
 const SHORT_GATE_MIN_RUNS = 3
+/** PAN-6116: how long a typecheck key keeps its largest peak beyond the newest 5. */
+const TYPECHECK_PEAK_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
 interface FootprintPeak {
   bytes: number
@@ -55,6 +58,27 @@ function footprintFileName(key: string): string {
 function isValidPeak(peak: unknown): peak is FootprintPeak {
   const candidate = peak as Partial<FootprintPeak> | null
   return typeof candidate?.bytes === 'number' && Number.isFinite(candidate.bytes) && candidate.bytes > 0
+}
+
+/** A lane alone, the verification gate, or `npm run typecheck`. */
+function isTypecheckKey(key: string): boolean {
+  return key.startsWith('tsc:') || key.startsWith('gate:typecheck:') || key === 'chain:typecheck'
+}
+
+/**
+ * PAN-6116: an incremental run needs far less memory than one from scratch, and
+ * which one a waiter will be is unknown before it starts. So the largest recent
+ * typecheck peak (the newest of equals) takes the oldest of the newest 5 places.
+ */
+function retainedPeaks(key: string, peaks: FootprintPeak[], now: number): FootprintPeak[] {
+  const newest = peaks.slice(-GATE_FOOTPRINT_HISTORY)
+  if (!isTypecheckKey(key)) return newest
+  const recent = peaks.filter((peak) => now - peak.at <= TYPECHECK_PEAK_RETENTION_MS)
+  const largest = recent.reduce<FootprintPeak | undefined>(
+    (best, peak) => (best && best.bytes > peak.bytes ? best : peak),
+    undefined,
+  )
+  return largest && !newest.includes(largest) ? [largest, ...newest.slice(1)] : newest
 }
 
 /** Stored peaks for `key`, oldest first; an absent, torn or foreign file reads as none. */
@@ -84,7 +108,8 @@ export async function readGateIsShort(key: string, admissionRoot: string): Promi
 }
 
 /**
- * Append one peak for `key`, keeping the newest {@link GATE_FOOTPRINT_HISTORY}.
+ * Append one peak for `key`, keeping the newest {@link GATE_FOOTPRINT_HISTORY}
+ * (typecheck keys: see {@link retainedPeaks}).
  * Written to a temp file in the same directory, then renamed over the target;
  * two writers racing on one key may lose one peak (accepted, D8).
  */
@@ -98,8 +123,12 @@ export async function recordGateFootprintPeak(
   if (!Number.isFinite(peakBytes) || peakBytes <= 0) return
   const dir = footprintStoreDir(admissionRoot)
   await mkdir(dir, { recursive: true })
-  const peaks = [...(await readPeaks(key, admissionRoot)), { bytes: peakBytes, at: now(), ...(ranMs != null ? { ranMs } : {}) }]
-    .slice(-GATE_FOOTPRINT_HISTORY)
+  const at = now()
+  const peaks = retainedPeaks(
+    key,
+    [...(await readPeaks(key, admissionRoot)), { bytes: peakBytes, at, ...(ranMs != null ? { ranMs } : {}) }],
+    at,
+  )
   const name = footprintFileName(key)
   const tempPath = join(dir, `.tmp-${process.pid}-${tempSequence++}-${name}`)
   const body: FootprintFile = { key, peaks }

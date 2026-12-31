@@ -873,7 +873,12 @@ already queued, without killing them:
   values recorded for its footprint key, or 2.5 GiB when none exists. The
   estimate is clamped to `memTotal − soft reserve`, so a gate larger than the
   host can hold still starts once memory recovers. Peaks live one file per key
-  in `~/.overdeck/verification-workers/admission/footprints/`.
+  in `~/.overdeck/verification-workers/admission/footprints/`. A typecheck key
+  (`tsc:…`, `chain:typecheck` or `gate:typecheck:…`) also keeps the largest
+  peak of the last 7 days among its 5 (PAN-6116): a typecheck that reuses
+  earlier results needs much less memory than one from scratch, which one a
+  waiter will be is unknown before it starts, and five fast runs in a row must
+  not lower the memory reserved for the next full check.
 - **Keys.** `tsc:<tsconfig path>` for a typecheck lane,
   `vitest:<cwd relative to the repo root, or .>:<suite|named|heavy>` for a
   local Vitest run, `gate:<name>:<raw gate command>` for a verification gate,
