@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8278",
+  "created": "2026-12-31T06:35:14.267Z",
+  "updated": "2026-12-31T06:35:14.267Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "hold-list-before-press": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8278",
+      "claimedAt": "2026-12-31T06:35:14.267Z"
+    }
+  }
+}
