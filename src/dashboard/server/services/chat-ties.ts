@@ -106,6 +106,8 @@ export interface TiedMessage extends ChatFileFacts {
   readonly answer: string | null;
   /** The line that ends a message without an answer. */
   readonly closing: TieLine | null;
+  /** Its conversation named files for the answer (`chat-answer-files.ts`), also when all of them were refused. */
+  readonly attached?: true;
 }
 
 /** What a person wrote in a tied place. */
@@ -203,7 +205,7 @@ function messageOf(value: unknown): TiedMessage | null {
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing, ...(value['attached'] === true ? { attached: true as const } : {}) };
 }
 
 /** The parsed file, or null when it is not a version-1 file. */

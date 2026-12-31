@@ -49,6 +49,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
+import { AnswerFiles, foldersOfConversation } from './chat-answer-files.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
 import { leftOutLine, type ChatName } from './chat-request.js';
@@ -102,6 +103,7 @@ export interface ChatTieRunnerDeps {
   readonly doors: TieDoors;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read'>;
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
+  readonly answerFiles: AnswerFiles;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
@@ -160,6 +162,11 @@ export class ChatTieRunner {
 
   get ties(): ChatTies {
     return this.deps.ties;
+  }
+
+  /** The files that a conversation names for its answers. */
+  get answerFiles(): AnswerFiles {
+    return this.deps.answerFiles;
   }
 
   /** Returns the function that takes the provider out again. */
@@ -327,7 +334,8 @@ export class ChatTieRunner {
       }
     }
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name) }) + copies.below;
+    const canAttach = this.deps.answerFiles.refusal(message, tie) === null && (await doors.canAttach(conversation));
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), canAttach }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
@@ -648,6 +656,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     files: chatFiles,
     fileDoors: chatFileDoors(),
+    answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, placeRefuses: () => false }),
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,

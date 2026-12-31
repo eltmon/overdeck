@@ -44,10 +44,15 @@ function identityOf(stats: BigIntStats): string {
 
 const realOrNull = (path: string): Promise<string | null> => realpath(path).catch(() => null);
 
-async function isProtected(realPath: string): Promise<boolean> {
+/** The homes whose keys and sign-ins `isAccessFile` protects, as they are named and as they really are. */
+export async function overdeckHomes(): Promise<readonly string[]> {
   const homes = [OVERDECK_HOME, join(homedir(), '.overdeck')];
   const real = await Promise.all(homes.map(realOrNull));
-  return isAccessFile(realPath, { overdeckHomes: [...homes, ...real.filter((home) => home !== null)] });
+  return [...homes, ...real.filter((home) => home !== null)];
+}
+
+async function isProtected(realPath: string): Promise<boolean> {
+  return isAccessFile(realPath, { overdeckHomes: await overdeckHomes() });
 }
 
 function inAllowedFolder(realPath: string): boolean {

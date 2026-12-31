@@ -2,11 +2,12 @@
  * What the runner of the tied chat places reads of a conversation, and its two doors (PAN-7880 WI-2). A
  * read that fails throws, and the runner counts that as not free.
  */
+import { overdeckMcpEnabledFor } from '../../../lib/mcp/overdeck-mcp-gate.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
 import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import { resolveTiedConversation, type TiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { readConversationUsageLimit } from '../../../lib/overdeck/conversation-usage-limit.js';
-import { getConversationByName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
+import { getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { paneHasBlockingChoiceMenu } from '../../../lib/pane-choice-menu.js';
 import { resolveAgentPaneIo } from '../../../lib/terminal-backends/agent-pane-io.js';
 import { createChatAskSources } from './chat-ask-sources.js';
@@ -29,6 +30,8 @@ export interface TieDoors {
   menuOpen(conversation: TieConversation): Promise<boolean>;
   /** Its last turn ended on a usage limit that holds `now`, or that is `over`; else null. */
   usageLimit(conversation: TieConversation): Promise<'now' | 'over' | null>;
+  /** It has the tool that names files for an answer (PAN-8250). */
+  canAttach(conversation: Pick<TieConversation, 'name' | 'harness'>): Promise<boolean>;
   resume(name: string): Promise<DoorAnswer>;
   deliver(name: string, message: string): Promise<DoorAnswer>;
   answerTo(name: string, messageId: string): Promise<TieAnswer>;
@@ -60,6 +63,8 @@ export function defaultTieDoors(): TieDoors {
       const limit = await readConversationUsageLimit(conversation);
       return limit === null ? null : limit.limited ? 'now' : 'over';
     },
+    // The route takes only the token of a conversation, which the row of an agent does not have.
+    canAttach: async ({ name, harness }) => !isAgentConversationName(name) && (await overdeckMcpEnabledFor(harness ?? 'claude-code').catch(() => false)),
     async resume(name) {
       const { handleConversationResume, resolveSessionFile, decodeDoorResponse } = await writeDoors();
       return decodeDoorResponse(await handleConversationResume(name, { sendResumeContract: false }, { resolveSessionFile }));

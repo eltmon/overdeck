@@ -14,6 +14,7 @@ import { readAnswerTo, tieTurnEnds, type TieAnswer } from '../chat-tie-answer.js
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
 import type { MixedAnswerSource } from '../approval-gate.js';
+import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner, TIE_CONFIRM_MS, TIE_FIRST_SIGN_MS, TIE_GIVE_UP_MS, TIE_MAX_ATTEMPTS, TIE_STILL_WORKING_MS, TIE_TICK_MS, type ChatTiePort } from '../chat-tie-runner.js';
 import { tieText, type TieLine } from '../chat-tie-text.js';
@@ -71,6 +72,9 @@ let holds: boolean;
 let mixed: Array<{ from: MixedAnswerSource; answer: string; text: string }>;
 let keepsMixed: boolean;
 let enabled: boolean;
+/** Its harness has the tool that names files, and the provider refused files in the place. */
+let canAttach: boolean;
+let placeRefuses: boolean;
 let ties: ChatTies;
 let files: ChatFiles;
 let loads: MockInstance<ChatFiles['load']>;
@@ -102,6 +106,7 @@ const doors: TieDoors = {
   pendingAsks: async (name) => orThrow(conversations[name]!.pending),
   menuOpen: async ({ name }) => orThrow(conversations[name]!.menu),
   usageLimit: async ({ name }) => conversations[name]!.limit,
+  canAttach: async () => canAttach,
   async resume(name) {
     resumed.push(name);
     conversations[name]!.alive = true;
@@ -149,7 +154,7 @@ function open(): void {
     newId: () => `id-${(next += 1)}`,
   });
   runner?.stop();
-  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, holdMixed: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {
@@ -217,6 +222,8 @@ beforeEach(async () => {
   mixed = [];
   keepsMixed = true;
   enabled = true;
+  canAttach = true;
+  placeRefuses = false;
   others = [];
   open();
   register();
@@ -271,6 +278,37 @@ describe('the round trip', () => {
     await vi.advanceTimersByTimeAsync(TIE_TICK_MS);
     await runner.pass();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('files with the answer (PAN-8250)', () => {
+  const HOW_TO_ATTACH = 'You can send files with this answer, for example a finished patch: before your turn ends, call the tool attach_chat_files with message "';
+  const NO_FILES = 'You cannot send files with this answer. If somebody needs one, say that you cannot send it here. You may put a short patch into the answer as a code block.';
+  const NO_CLAIM = 'Never say that your operator has a file for them, as if it had been delivered.';
+
+  it('tells the conversation how to attach files, with the id of the message', async () => {
+    await tie();
+    await say('may I have the patch?');
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(`${HOW_TO_ATTACH}${(await only()).id}" and the paths. It takes at most 10 files of 5 MB each. A path in your text sends nothing.`);
+    expect(message).toContain('Your operator looks at the files first, so do not write that they arrived.');
+    expect(message).toContain(NO_CLAIM);
+    expect(message).not.toContain(NO_FILES);
+  });
+
+  it.each<[string, () => void, Partial<TieSaid>]>([
+    ['its harness has no overdeck server', () => { canAttach = false; }, {}],
+    ['the provider refused files in the place', () => { placeRefuses = true; }, {}],
+    ["the owner's message has no thread", () => undefined, { thread: null }],
+  ])('says that no files can be sent when %s', async (_when, arrange, more) => {
+    arrange();
+    await tie();
+    await say('may I have the patch?', 'slack', more);
+    await passes(1);
+    const { message } = delivered[0]!;
+    expect(message).toContain(`${NO_FILES} ${NO_CLAIM}`);
+    expect(message).not.toContain('attach_chat_files');
   });
 });
 
@@ -364,13 +402,13 @@ describe('the order', () => {
     await say('second', 'google-chat');
     await say('third');
     await passes(1);
-    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first']);
+    expect(delivered.map(({ message }) => /^(?:first|second|third)$/m.exec(message)![0])).toEqual(['first']);
     expect(posts).toEqual([line('busy', 'google-chat'), line('busy')]);
     for (const word of ['one', 'two', 'three']) {
       finishTurn(word);
       await passes(2);
     }
-    expect(delivered.map(({ message }) => /first|second|third/.exec(message)![0])).toEqual(['first', 'second', 'third']);
+    expect(delivered.map(({ message }) => /^(?:first|second|third)$/m.exec(message)![0])).toEqual(['first', 'second', 'third']);
     expect(posts.slice(2)).toEqual(['slack t1: one', 'google-chat t1: two', 'slack t1: three']);
   });
 
@@ -499,7 +537,7 @@ describe('the files of a message (PAN-7891)', () => {
     release();
     await loadsOver();
     await passes(1);
-    expect(delivered.map(({ name, message }) => [name, message.includes('first')])).toEqual([['badger', false], ['otter', true]]);
+    expect(delivered.map(({ name, message }) => [name, /^first$/m.test(message)])).toEqual([['badger', false], ['otter', true]]);
     expect(loaded).toEqual(['slow.png']);
   });
 

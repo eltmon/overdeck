@@ -23,6 +23,8 @@ export interface ChatFileRef {
 /** Why a file was not passed on. */
 export type ChatFileWhy =
   | "drive" | "external" | "kind" | "too_big" | "too_many" | "not_loaded" | "no_right" | "no_images" | "remote" | "not_approved"
+  // Only of a file that a conversation names for its answer (PAN-8250).
+  | "outside" | "missing" | "empty" | "secret" | "service_kind"
 
 const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   drive: "it is in Google Drive",
@@ -36,6 +38,11 @@ const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   no_images: "the model cannot read pictures",
   remote: "the agent runs on another machine",
   not_approved: "only the text was approved",
+  outside: "it is not in the project or the scratch folder of this conversation",
+  missing: "there is no such file",
+  empty: "it is empty",
+  secret: "it may hold a key, a password or a sign-in",
+  service_kind: "Google Chat does not take this kind of file",
 }
 
 /** The reason as the thread and the card in "To approve" show it. */

@@ -20,6 +20,7 @@ import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
+import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { ChatTieRunner } from '../chat-tie-runner.js';
 import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
@@ -140,6 +141,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     pendingAsks: async () => 0,
     menuOpen: async () => false,
     usageLimit: async () => null,
+    canAttach: async () => true,
     resume: async () => ({ status: 200, body: {} }),
     async deliver(name, message) {
       read.push(`${name}: ${message}`);
@@ -184,7 +186,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       }),
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
-    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => false }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
