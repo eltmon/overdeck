@@ -455,7 +455,7 @@ describe('bots in the rest of the page', () => {
     const question = await screen.findByRole('alertdialog');
     expect(question.textContent).toContain('It works in /work (overdeck). The conversation stops now');
     // A second Enter after "Create bot" must not stop it.
-    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' })));
     expect(posts.some(({ path }) => path.endsWith('/adopt'))).toBe(false);
     adoption = { status: 409, body: { error: 'The conversation or the bot has changed since you looked. Look again.', code: 'changed' } };
     fireEvent.click(within(question).getByRole('button', { name: 'Make it the Home' }));
