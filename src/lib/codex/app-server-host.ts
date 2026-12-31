@@ -937,8 +937,6 @@ async function waitForPath(path: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
-export { parseArgs } from './app-server-host-args.js';
-
 /** Default companion close for an app-server that died under a live pane (loaded lazily). */
 async function closeCompanionForOwner(ownerSession: string): Promise<void> {
   const { closeCompanionTerminalForOwner } = await import('../overdeck/companion-terminal/index.js');
