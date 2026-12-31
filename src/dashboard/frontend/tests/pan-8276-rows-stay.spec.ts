@@ -1,17 +1,20 @@
 /**
  * PAN-8276: the rows of the Issues list keep their place while data arrives. The conversations, the agents and the
  * costs each wait for their own promise, so that each of them can come last. The rows are measured before and
- * after, and nothing may move by more than half a pixel.
+ * after, and nothing may move by more than half a pixel. Saves the pictures in docs/screenshots/pan-8276/.
  *
  * Runs against an isolated dashboard, never the operator's. As in pan-7647-issue-times-old-list.spec.ts the states
  * are seeded through the snapshot cache and `/ws/rpc` is closed. `npm run build` first.
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type { DerivedIssueState, SessionNode } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { openOnIssues } from './fixtures/left-lists.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
 
+const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-8276');
 const PROJECT = 'overdeck';
 const NOW = Date.parse('2026-12-31T12:00:00.000Z');
 const HOUR = 60 * 60_000;
@@ -79,10 +82,10 @@ test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
-/** Lets one answer go, and returns when the page has it and has painted. */
-type Release = (answer: Answer) => Promise<void>;
+/** Lets one answer go, and returns when the page has it and has painted. `reload` loads the page again, with all three held. */
+type Release = ((answer: Answer) => Promise<void>) & { reload: () => Promise<void> };
 
-async function open(page: Page, route: string, { cache = true, conversations = CONVERSATIONS }: { cache?: boolean; conversations?: unknown } = {}): Promise<Release> {
+async function open(page: Page, route: string, { cache = true, conversations = CONVERSATIONS, mode = 'light' }: { cache?: boolean; conversations?: unknown; mode?: 'light' | 'dark' } = {}): Promise<Release> {
   await page.clock.setFixedTime(new Date(NOW));
   const issues = ROWS.map(({ id, title }) => ({
     id, identifier: id, title, labels: [], priority: 2, state: 'todo', status: 'Todo', source: 'github',
@@ -92,13 +95,13 @@ async function open(page: Page, route: string, { cache = true, conversations = C
     sequence: 1, timestamp: at(NOW), specialists: [], backendPanes: [], agents: [], issues,
     derivedIssueStates: ROWS.map(({ id, state }) => ({ issueId: id, ...state })),
   };
-  await page.addInitScript((entry) => {
-    localStorage.setItem('overdeck.ui.theme', 'light');
+  await page.addInitScript(({ entry, theme }) => {
+    localStorage.setItem('overdeck.ui.theme', theme);
     localStorage.setItem('overdeck.ui.leftColumnCollapsed', 'false');
     localStorage.setItem('overdeck:bots-hint-seen', '1'); // Its hint covers the rows.
     sessionStorage.setItem('overdeck.logoSting.played', '1');
     if (entry) localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
-  }, cache ? { data: snapshot, timestamp: at(NOW), issuesStripped: false } : null);
+  }, { entry: cache ? { data: snapshot, timestamp: at(NOW), issuesStripped: false } : null, theme: mode });
   await openOnIssues(page, [PROJECT], { mergedOpen: true });
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
   await page.route('**/api/registered-projects', (r) => r.fulfill({ json: [{
@@ -115,26 +118,33 @@ async function open(page: Page, route: string, { cache = true, conversations = C
   await page.route('**/api/sync-status', (r) => r.fulfill({ json: { banner: false } }));
   await pollStatusRoutes(page);
 
-  const gates = Object.fromEntries(ANSWERS.map((answer) => {
+  const newGates = () => Object.fromEntries(ANSWERS.map((answer) => {
     let lift = () => {};
     const lifted = new Promise<void>((resolve) => { lift = resolve; });
     return [answer, { lift, lifted }];
   })) as Record<Answer, { lift: () => void; lifted: Promise<void> }>;
+  let gates = newGates();
   for (const answer of ANSWERS) {
     await page.route(URLS[answer], async (r: Route) => {
       await gates[answer].lifted;
-      await r.fulfill({ json: answer === 'conversations' ? conversations : BODIES[answer] });
+      await r.fulfill({ json: answer === 'conversations' ? conversations : BODIES[answer] }).catch(() => {}); // The page was loaded again.
     });
   }
 
-  await page.goto(`${dashboard.baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(() => document.getElementById('pan-recovery-overlay')?.remove());
-  return async (answer) => {
+  const load = async (again: boolean) => {
+    gates = newGates();
+    if (again) await page.reload({ waitUntil: 'domcontentloaded' });
+    else await page.goto(`${dashboard.baseUrl}${route}`, { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => document.getElementById('pan-recovery-overlay')?.remove());
+  };
+  await load(false);
+  const release = async (answer: Answer) => {
     const response = page.waitForResponse(URLS[answer]);
     gates[answer].lift();
     await (await response).finished();
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   };
+  return Object.assign(release, { reload: () => load(true) });
 }
 
 const HOME = `/command-deck/${PROJECT}`;
@@ -146,11 +156,15 @@ async function listShown(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** What each of the three answers brings to the list. */
+const late = (page: Page) => listRow(page, AGENTS.id).getByTestId('feature-late');
+const agentRows = (page: Page) => listRow(page, AGENTS.id).locator('[data-section="SessionNode"]');
+
+/** What each of the three answers brings to the list on a first visit. */
 async function allArrived(page: Page): Promise<void> {
   await expect(words(page, WAITING.id)).toHaveText(WAITING_WORDS);
   await expect(listRow(page, COSTLY.id)).toContainText('$12');
-  await expect(listRow(page, AGENTS.id).getByTestId('issue-state-extra')).toBeVisible();
+  await expect(late(page)).toHaveText('3 agents and 1 conversation');
+  await expect(listRow(page, EMPTY.id).getByTestId('feature-empty')).toBeVisible();
 }
 
 type Boxes = Record<string, { top: number; height: number }>;
@@ -170,17 +184,71 @@ function expectSame(after: Boxes, before: Boxes, ids: readonly string[], parts: 
   }
 }
 
+const EVERY = ROWS.map((row) => row.id);
+
 for (const last of ANSWERS) {
-  test(`a folded row keeps its height when the ${last} come last`, async ({ page }) => {
+  test(`on a first visit no row moves when the ${last} come last`, async ({ page }) => {
     const release = await open(page, HOME);
     await listShown(page);
     for (const answer of ANSWERS) if (answer !== last) await release(answer);
     const before = await listBoxes(page);
     await release(last);
     await allArrived(page);
-    expectSame(await listBoxes(page), before, FOLDED.map((row) => row.id), ['height']);
+    expectSame(await listBoxes(page), before, EVERY, ['top', 'height']);
     // The words are cut; the hover text has all of them.
     await expect(words(page, WAITING.id).locator('[title]')).toHaveAttribute('title', /.+/);
+  });
+}
+
+test('the next load has the room of the agents and shows them at once, and a press shows them on a first visit', async ({ page }) => {
+  const release = await open(page, HOME);
+  await listShown(page);
+  for (const answer of ANSWERS) await release(answer);
+  await late(page).click();
+  await expect(agentRows(page)).toHaveCount(3);
+  await expect(listRow(page, AGENTS.id).getByTestId('conversation-builder')).toBeVisible();
+
+  await release.reload();
+  await listShown(page);
+  await expect(listRow(page, AGENTS.id).getByTestId('feature-reading')).toBeVisible();
+  await release('conversations');
+  await release('costs');
+  const before = await listBoxes(page);
+  await release('agents');
+  await expect(agentRows(page)).toHaveCount(3);
+  await expect(late(page)).toHaveCount(0);
+  expectSame(await listBoxes(page), before, EVERY, ['top', 'height']);
+});
+
+test('the card opens and the click hits its issue when the conversations arrive under the pointer', async ({ page }) => {
+  const release = await open(page, HOME);
+  await listShown(page);
+  await release('agents');
+  await release('costs');
+  await words(page, LAST.id).hover();
+  await release('conversations'); // Within the 350 ms that the card waits.
+  const card = page.locator('[data-component="issue-peek"]');
+  await expect(card).toContainText(LAST.title);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page).toHaveURL(new RegExp(LAST.id));
+  await expect(page.getByTestId('issue-drawer')).toBeVisible();
+});
+
+for (const mode of ['light', 'dark'] as const) {
+  test(`pictures of the list while it reads, on a first visit and loaded again, ${mode}`, async ({ page }) => {
+    const release = await open(page, HOME, { mode });
+    const shot = (name: string) => page.screenshot({ path: `${PICTURES}/${name}-${mode}.png`, clip: { x: 0, y: 0, width: 560, height: 1000 } });
+    await listShown(page);
+    await shot('reading');
+    for (const answer of ANSWERS) await release(answer);
+    await allArrived(page);
+    await shot('first-visit');
+    await release.reload();
+    await listShown(page);
+    for (const answer of ANSWERS) await release(answer);
+    await expect(agentRows(page)).toHaveCount(3);
+    await shot('loaded-again');
   });
 }
 
