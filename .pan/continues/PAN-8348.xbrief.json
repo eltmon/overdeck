@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8348",
   "created": "2026-12-31T18:57:01.423Z",
-  "updated": "2026-12-31T19:11:07.037Z",
+  "updated": "2026-12-31T19:11:07.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -154,6 +154,11 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T19:11:07.036Z"
+    },
+    "privacy-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:11:07.696Z"
     }
   }
 }
