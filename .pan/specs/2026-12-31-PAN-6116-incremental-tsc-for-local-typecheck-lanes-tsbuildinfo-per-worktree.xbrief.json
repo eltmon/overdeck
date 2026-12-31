@@ -1,0 +1,339 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T15:28:53Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6116: Incremental tsc for local typecheck lanes (tsbuildinfo per worktree)",
+    "updated": "2026-12-31T15:40:17.681Z"
+  },
+  "plan": {
+    "id": "pan-6116",
+    "title": "Incremental tsc for local typecheck lanes (tsbuildinfo per worktree)",
+    "status": "proposed",
+    "uid": "80070b66-f216-409b-9bef-ff924de2e8d5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T15:28:53Z",
+    "updated": "2026-12-31T15:40:17.681Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6116",
+        "label": "PAN-6116",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "typecheck",
+      "verification"
+    ],
+    "narratives": {
+      "Problem": "Every local rerun of npm run typecheck checks all 20 tsc lanes from scratch, which takes minutes of CPU and up to 3.4 GB of memory in each worktree.",
+      "Proposal": "scripts/tsc-admitted.mjs adds --incremental with one build-info file per lane under .cache/tsc to local --noEmit lanes, and leaves CI and the Effect diagnostics lanes unchanged; the memory estimate for typecheck keeps its largest peak of the last 7 days.",
+      "NonGoals": "- Do not copy .cache/tsc into new workspaces (the issue's optional follow-up).\n- Do not add a setting, environment variable or flag that turns the cache on or off.\n- Do not make the Effect diagnostics lanes incremental.\n- Do not change package.json, any tsconfig, the two ratchet scripts, their baselines or .gitignore.\n- Do not change the CI workflow or keep build info between CI runs.\n- Do not change footprint keys, the admission order, the reserves, or the memory estimate of any gate other than typecheck.\n- Do not clean up old build-info files, and do not handle a full disk: tsc then fails with TS5033, as other tools fail too."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Copying .cache/tsc into new workspaces is left out.",
+        "rationale": "The issue calls it an optional follow-up, and the PRD's last trap names what it has to solve first."
+      },
+      {
+        "summary": "The Effect diagnostics lanes stay non-incremental, although they pass --noEmit through the same wrapper.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A cache that cannot be written falls back to a run from scratch.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "Two items: the memory estimate first, then the cache with its tests, measurement and docs.",
+        "rationale": "PRD D-6; the second must not land without the first."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "rerun-faster",
+          "expected": "A second npm run typecheck in the same worktree takes at most half as long as the first, and the build-info files exist",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the second run is at least 50% faster, and `.cache/tsc/*.tsbuildinfo` exists"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac5"
+          }
+        },
+        {
+          "id": "errors-still-reported",
+          "expected": "A type error made after the first run fails the second run",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A type error introduced after the first run is still reported on the second."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac2"
+          }
+        },
+        {
+          "id": "ci-unchanged",
+          "expected": "On CI, tsc runs with the same arguments as before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The CI path is unchanged (no `--incremental` under `CI`)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac3"
+          }
+        },
+        {
+          "id": "weekly-median",
+          "expected": "Over a week, the median typecheck gate time without queue wait is below 128 s",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Over a week, the median `typecheck` gate time among admitted-without-waiting runs drops below 128 s."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "It needs a week of data after the merge, so no work in this pull request can prove it. The PRD section 'After the merge' gives the check to the Flywheel, with the data and the decision rule, and the PR description carries it. Criterion incremental-lanes.ac5 measures the same effect before the merge."
+          }
+        },
+        {
+          "id": "local-incremental-lanes",
+          "expected": "Local noEmit typecheck lanes use incremental TypeScript state in a lane-specific cache under the current worktree.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "when not under `CI`, add `--incremental --tsBuildInfoFile <worktree>/.cache/tsc/<lane-hash>.tsbuildinfo` for `--noEmit` lanes"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac1"
+          }
+        },
+        {
+          "id": "lint-typecheck-inherits-cache",
+          "expected": "Dashboard and frontend typecheck scripts gain the same local incremental behavior through the admitted tsc wrapper.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`scripts/lint-dashboard-types.sh:51` and `scripts/lint-frontend-types.sh` call `tsc-admitted.mjs`, so they inherit it."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac1"
+          }
+        },
+        {
+          "id": "buildinfo-created",
+          "expected": "A local typecheck creates tsbuildinfo files in the worktree's .cache/tsc directory.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`.cache/tsc/*.tsbuildinfo` exists"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac5"
+          }
+        },
+        {
+          "id": "new-errors-reported",
+          "expected": "A type error introduced after an initial successful run is reported on the next run.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A type error introduced after the first run is still reported on the second."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac2"
+          }
+        },
+        {
+          "id": "ci-path-unchanged",
+          "expected": "CI typecheck runs keep their existing path without incremental mode.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The CI path is unchanged (no `--incremental` under `CI`)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "incremental-lanes",
+            "criterion": "incremental-lanes.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-6116-incremental-tsc-for-local-typecheck-lanes-tsbuildinfo-per-worktree.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "keep-largest-peak",
+        "title": "Fast typecheck reruns do not lower the memory that admission reserves for a first run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T15:28:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6116",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/quality-gate-memory.ts",
+            "tests/unit/lib/cloister/quality-gate-memory.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/quality-gate-memory.test.ts tests/unit/lib/cloister/quality-gate-admission.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "Both new tests in quality-gate-memory.test.ts pass, and the existing tests stay green",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-6116.md: recordGateFootprintPeak keeps the largest peak of the last 7 days for typecheck keys, with two tests and the docs."
+        },
+        "items": [
+          {
+            "id": "keep-largest-peak.ac1",
+            "title": "Given a 3.4 GiB peak for a key of the form tsc:<project>, chain:typecheck or gate:typecheck:<command>, when six peaks of 2 GiB are recorded within 7 days, then readGateFootprintEstimate returns 3.4 GiB and the file contains 5 peaks.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-largest-peak.ac2",
+            "title": "Given the same 3.4 GiB peak, when six peaks of 2 GiB are recorded 8 days later, then readGateFootprintEstimate returns 2 GiB.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "keep-largest-peak.ac3",
+            "title": "Given any other key, such as vitest:., when a 6th peak is recorded, then the file contains only the newest 5; docs/PIPELINE-GATES.md shows the 7-day rule and the keys it applies to.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "incremental-lanes",
+        "title": "Local tsc lanes reuse the results of the last run in the same worktree",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T15:28:53Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6116",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/tsc-admitted.mjs",
+            "tests/unit/scripts/tsc-admitted.test.ts",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-6116.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/tsc-admitted.test.ts tests/unit/scripts/lint-frontend-types.test.ts tests/unit/scripts/lint-effect-diagnostics.test.ts tests/unit/scripts/admitted-chains.test.ts",
+            "npm run lint:docs",
+            "bash scripts/lint-source-introspection.sh"
+          ],
+          "expected_outputs": [
+            "The 7 tests of tsc-admitted.test.ts pass, and the three existing test files stay green",
+            "lint:docs exits 0",
+            "lint-source-introspection.sh exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-6116.md: add the incremental flags in scripts/tsc-admitted.mjs before it chooses between the direct and the admitted path, with the tests, the measurement and the docs."
+        },
+        "items": [
+          {
+            "id": "incremental-lanes.ac1",
+            "title": "Given CI is unset, when a --noEmit lane runs through scripts/tsc-admitted.mjs, inside an admitted chain (OVERDECK_GATE_ADMITTED=1) or on its own, then tsc receives --incremental and --tsBuildInfoFile <cwd>/.cache/tsc/<hash>.tsbuildinfo; two projects produce two different files and the same project produces the same file again. The commit message body names the file that a lane run alone, without bypass variables, creates.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-lanes.ac2",
+            "title": "Given a first run that exits 0, when an export then changes its type so that an unchanged importing module no longer type-checks, then the second and the third run both print that module's TS2322 error and exit non-zero.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-lanes.ac3",
+            "title": "Given CI is set, or the arguments lack --noEmit, already name --incremental or --tsBuildInfoFile, or point to a tsconfig.effect-diag.json, then the wrapper passes the arguments to tsc unchanged, and under CI it creates no .cache folder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-lanes.ac4",
+            "title": "Given .cache/tsc cannot be created or written, then the wrapper runs tsc with unchanged arguments, returns tsc's own exit code and prints one line that starts with [tsc-cache] to stderr.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "incremental-lanes.ac5",
+            "title": "Given an empty .cache/tsc, when the complete npm run typecheck (with its pretypecheck) runs twice inside one gate admission, then the first run creates the .tsbuildinfo files and the second run exits 0 in at most half of the first run's time, and the commit message body shows both times; docs/PIPELINE-GATES.md shows the folder, the lanes that always check from scratch and how to start over.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "keep-largest-peak",
+        "to": "incremental-lanes",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
