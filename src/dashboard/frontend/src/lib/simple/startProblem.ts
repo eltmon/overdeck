@@ -27,6 +27,8 @@ export class StartFailure extends Error {
 /** The first match wins. */
 const PROBLEMS: ReadonlyArray<[RegExp, StartProblem]> = [
   [/uncommitted changes/i, { text: 'There are unsaved changes from earlier work.', todo: "Commit or discard them in the issue's folder, then start again." }],
+  // Before the containers: the server's text for a full network pool says both.
+  [/fully subnetted/i, { text: 'Docker has no free network for this task.', todo: 'Stop the containers of a task that no agent works on, then start again.' }],
   [/is not healthy|did not become healthy/i, { text: "The task's containers did not come up.", todo: 'Start again in a minute.' }],
   [/creation failed|create workspace/i, { text: 'Overdeck could not prepare the code.', todo: READ_REPORT }],
   [/authentication|re-authenticate/i, { text: 'The coding agent is not signed in.', todo: 'Sign in under Settings, then start again.' }],

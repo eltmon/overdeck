@@ -2158,7 +2158,7 @@ describe('workflows', () => {
         Array.isArray(second) ? [first, ...second].join(' ') : String(first),
       );
       expect(commands).toContain('docker compose -p "overdeck-feature-pan-100" down -v --remove-orphans');
-      expect(commands).toContain('docker network rm "overdeck-feature-pan-100_devnet"');
+      expect(commands).toContain('docker network rm overdeck-feature-pan-100_devnet');
     });
 
     it('should skip branch deletion when deleteBranches is false', async () => {

@@ -7,16 +7,17 @@
  * `overdeck-traefik` stays attached to it, so stopped stacks hold the host's
  * bridge pool until Docker refuses new networks. Eviction is the one action
  * that gives a slot back: `docker compose -p <project> down --remove-orphans`
- * (never `-v`, so named volumes and their data are kept), then
- * `removeComposeProjectNetworks`, which disconnects traefik and removes the
- * network. The evicted stack's next use rebuilds it.
+ * (never `-v`, so named volumes and their data are kept), then the shared
+ * network removal, which disconnects traefik (`stack-network-release.ts`). The
+ * evicted stack's next user gets it back.
  *
  * - D1: on demand, one stack per call, after a pool refusal; never proactive
  *   (D3). Only `rebuildWorkspaceStack` calls it (D2).
  * - FR-3 victim gate: a stopped (no running, restarting or paused container)
  *   workspace stack of another issue, owned by its registered workspace, not
- *   pinned, with no live agent pane and not merging. Any unreadable fact means
- *   no eviction at all.
+ *   pinned, not merging, on a network from Docker's address pool, and with
+ *   every live agent pane idle or done (PAN-8174). Any unreadable fact means no
+ *   eviction at all.
  * - D5: the longest idle stack goes first: the oldest newest
  *   `State.FinishedAt`, ties by project name.
  * - D6: any project's `<prefix>-feature-<issue>` stack qualifies (the pool is
@@ -45,15 +46,15 @@ import {
   isBridgePoolExhaustedError,
   recordBridgePoolRefusal,
 } from '../docker-bridge-pool.js';
-import { listLiveAgentIds } from '../terminal-backends/inventory.js';
-import { type ComposeProjectNetworkRemoval, removeComposeProjectNetworks } from '../workspace-manager/docker.js';
+import { listLiveAgentPanes, type LiveAgentPane } from '../terminal-backends/inventory.js';
+import { invalidateLiveAgentInventoryCache } from '../terminal-backends/inventory-cache.js';
 import { type DockerNetworkRow, listDockerNetworkRows } from './orphan-networks.js';
 import { hasIssueToken, tryComposeProjectNameForWorkspace } from './stack-health.js';
 import { isStackPinned, workspacePathForIssue } from './stack-idle-config.js';
 import { issueMerging, readMergeSlotHolders } from './stack-merge-run.js';
+import { ACTIVE_CONTAINER_STATES, releaseStackNetworks, type StackNetworkRelease } from './stack-network-release.js';
 import {
   type ComposeContainer,
-  composeDownProject,
   listComposeContainers,
   readContainersFinishedAt,
 } from './stack-reclaim-docker.js';
@@ -65,8 +66,6 @@ const EVICTION_LOCK_TIMEOUT_MS = 5_000;
 const MAX_CANDIDATES_TRIED = 3;
 /** `overdeck-feature-pan-6733`, `myn-feature-min-1209`; never `-slot-<n>`. */
 const EVICTABLE_PROJECT_RE = new RegExp(`^(?:[a-z0-9][a-z0-9_-]*-)?feature-(${RALLY_ID_LOWER}|[a-z]+-\\d+)$`);
-/** Container states that mean the stack is in use. */
-const ACTIVE_STATES: ReadonlySet<string> = new Set(['running', 'restarting', 'paused']);
 
 export interface EvictionCandidate {
   composeProject: string;
@@ -85,12 +84,16 @@ export type EvictionResult =
   | { kind: 'evicted'; victim: EvictionCandidate; networks: string[]; networksRemaining: string[]; networksFreed: boolean }
   | { kind: 'none'; reason: EvictionNoneReason; detail?: string };
 
+/** What the victim gate reads of a live agent pane. */
+export type EvictionPane = Pick<LiveAgentPane, 'agentId' | 'state'>;
+
 export interface EvictionDeps {
   listContainers: () => Promise<ComposeContainer[] | null>;
   /** Throws when docker cannot be read. */
   listNetworkRows: () => Promise<DockerNetworkRow[]>;
   readFinishedAt: (ids: readonly string[]) => Promise<Map<string, number> | null>;
-  listLiveAgentIds: () => Promise<Iterable<string> | null>;
+  /** `fresh` reads the backend, not the 2.5 s cache: an agent can start to work in between. */
+  listLiveAgentPanes: (options?: { fresh?: boolean }) => Promise<readonly EvictionPane[] | null>;
   readMergeSlotHolders: () => ReadonlySet<string> | null;
   /** null when the journal exists but cannot be read. */
   readJournal: (workspacePath: string) => PipelineJournalEntry[] | null;
@@ -99,8 +102,7 @@ export interface EvictionDeps {
   pathExists: (path: string) => boolean;
   isPinned: (workspacePath: string) => boolean;
   withLock: <T>(lockPath: string, fn: () => Promise<T>) => Promise<T>;
-  composeDown: (project: string) => Promise<{ ok: true } | { ok: false; error: string }>;
-  removeNetworks: (project: string) => Promise<ComposeProjectNetworkRemoval>;
+  releaseNetworks: (project: string, networks: readonly string[]) => Promise<StackNetworkRelease>;
   appendEntry: typeof appendPipelineEntry;
   emitActivity: typeof emitActivityEntry;
   env: NodeJS.ProcessEnv;
@@ -112,7 +114,10 @@ function defaultDeps(): EvictionDeps {
     listContainers: () => listComposeContainers({ all: true }),
     listNetworkRows: listDockerNetworkRows,
     readFinishedAt: readContainersFinishedAt,
-    listLiveAgentIds,
+    listLiveAgentPanes: (options) => {
+      if (options?.fresh) invalidateLiveAgentInventoryCache();
+      return listLiveAgentPanes();
+    },
     readMergeSlotHolders,
     readJournal: (workspacePath) => tryReadPipelineJournal(workspacePath),
     workspacePathForIssue,
@@ -120,8 +125,7 @@ function defaultDeps(): EvictionDeps {
     pathExists: existsSync,
     isPinned: isStackPinned,
     withLock: (lockPath, fn) => withStackLock(lockPath, fn, EVICTION_LOCK_TIMEOUT_MS),
-    composeDown: composeDownProject,
-    removeNetworks: removeComposeProjectNetworks,
+    releaseNetworks: (project, networks) => releaseStackNetworks(project, networks),
     appendEntry: appendPipelineEntry,
     emitActivity: emitActivityEntry,
     env: process.env,
@@ -135,7 +139,19 @@ function evictableIssue(project: string): string | null {
   return match ? match[1].toUpperCase() : null;
 }
 
-/** FR-3 items 1–3: evictable, not the requester's, owns a network, stopped. */
+/**
+ * PAN-8174: an agent that waits for its next message (`idle`) or has finished
+ * (`done`) does not use its stack; every other state, also `unknown`, keeps it.
+ */
+function paneKeepsStack(pane: EvictionPane): boolean {
+  return pane.state !== 'idle' && pane.state !== 'done';
+}
+
+function agentKeepsStack(panes: readonly EvictionPane[], issueId: string): boolean {
+  return panes.some((pane) => hasIssueToken(pane.agentId, issueId) && paneKeepsStack(pane));
+}
+
+/** FR-3 items 1–3: evictable, not the requester's, owns a network from Docker's pool, stopped. */
 function stoppedForeignProjects(input: {
   requesterIssueId: string;
   requesterProject: string | null;
@@ -154,9 +170,9 @@ function stoppedForeignProjects(input: {
     const issueId = evictableIssue(project);
     if (issueId === null) continue;
     if (project === input.requesterProject || issueId === requesterIssue) continue;
-    const networks = input.networkRows.filter((row) => row.composeProject === project).map((row) => row.name);
+    const networks = input.networkRows.filter((row) => row.inPool && row.composeProject === project).map((row) => row.name);
     if (networks.length === 0) continue;
-    if (containers.some((container) => ACTIVE_STATES.has(container.state))) continue;
+    if (containers.some((container) => ACTIVE_CONTAINER_STATES.has(container.state))) continue;
     projects.set(project, { issueId, containers, networks });
   }
   return projects;
@@ -169,7 +185,7 @@ export function selectEvictionCandidates(input: {
   containers: readonly ComposeContainer[];
   networkRows: readonly DockerNetworkRow[];
   finishedAt: ReadonlyMap<string, number>;
-  liveAgentIds: readonly string[];
+  liveAgentPanes: readonly EvictionPane[];
   slotHolders: ReadonlySet<string>;
   nowMs: number;
   workspacePathForIssue: (issueId: string) => string | null;
@@ -185,7 +201,7 @@ export function selectEvictionCandidates(input: {
     if (!workspacePath || !input.pathExists(workspacePath)) continue;
     if (input.composeProjectFor(workspacePath, issueId) !== composeProject) continue;
     if (input.isPinned(workspacePath)) continue;
-    if (input.liveAgentIds.some((agentId) => hasIssueToken(agentId, issueId))) continue;
+    if (agentKeepsStack(input.liveAgentPanes, issueId)) continue;
     const journal = input.readJournal(workspacePath);
     if (journal === null) continue;
     if (issueMerging({ issueId, slotHolders: input.slotHolders, journal, nowMs: input.nowMs })) continue;
@@ -202,16 +218,16 @@ function errorText(error: unknown): string {
 
 type LockedOutcome = { kind: 'skip'; why: string } | EvictionResult;
 
-/** FR-4 re-check inside the lock: the project is still stopped and no agent pane appeared. */
+/** FR-4 re-check inside the lock: the project is still stopped and no agent started to work. */
 async function recheckVictim(candidate: EvictionCandidate, d: EvictionDeps): Promise<string | null> {
   const containers = await d.listContainers();
   if (containers === null) return 'containers unreadable';
   const own = containers.filter((container) => container.composeProject === candidate.composeProject);
   if (own.length === 0) return 'no containers left';
-  if (own.some((container) => ACTIVE_STATES.has(container.state))) return 'a container is running';
-  const live = await d.listLiveAgentIds();
+  if (own.some((container) => ACTIVE_CONTAINER_STATES.has(container.state))) return 'a container is running';
+  const live = await d.listLiveAgentPanes({ fresh: true });
   if (live === null) return 'agent panes unreadable';
-  if ([...live].some((agentId) => hasIssueToken(agentId, candidate.issueId))) return 'an agent pane is live';
+  if (agentKeepsStack(live, candidate.issueId)) return 'an agent is working';
   return null;
 }
 
@@ -249,7 +265,7 @@ function recordEviction(
       audience: 'timeline',
       issueId: candidate.issueId,
       message: `stack-evicted: ${candidate.issueId}`,
-      details: `Docker's bridge network pool was full, so ${candidate.composeProject} was brought down to free a network for ${requesterIssueId}. Its volumes were kept.${remaining} Run pan workspace rebuild ${candidate.issueId} to recreate it.`,
+      details: `Docker's bridge network pool was full, so ${candidate.composeProject} was brought down to free a network for ${requesterIssueId}. Its volumes were kept.${remaining} It starts again when somebody needs it.`,
     });
   } catch {
     // Activity is a notification only.
@@ -271,20 +287,17 @@ async function evictLocked(
   if (skip !== null) return { kind: 'skip', why: skip };
 
   markDownRan();
-  const down = await d.composeDown(candidate.composeProject).catch((error: unknown) => ({ ok: false as const, error: errorText(error) }));
-  if (!down.ok) {
-    return { kind: 'none', reason: 'down-failed', detail: `${candidate.composeProject}: ${down.error}` };
+  const release = await d.releaseNetworks(candidate.composeProject, candidate.networks);
+  if (release.kind === 'kept') {
+    return { kind: 'none', reason: 'down-failed', detail: `${candidate.composeProject}: ${release.error}` };
   }
-
-  const removal = await d.removeNetworks(candidate.composeProject)
-    .catch((): ComposeProjectNetworkRemoval => ({ removed: [], remaining: [], steps: [] }));
-  recordEviction(candidate, requesterIssueId, removal, d);
+  recordEviction(candidate, requesterIssueId, release, d);
   return {
     kind: 'evicted',
     victim: candidate,
-    networks: removal.removed,
-    networksRemaining: removal.remaining,
-    networksFreed: removal.remaining.length === 0 && removal.removed.length > 0,
+    networks: release.removed,
+    networksRemaining: release.remaining,
+    networksFreed: release.kind === 'released',
   };
 }
 
@@ -293,14 +306,14 @@ async function readCandidates(
   input: { requesterIssueId: string; requesterProject: string | null },
   d: EvictionDeps,
 ): Promise<EvictionCandidate[] | string> {
-  const [containers, networkRows, liveAgentIds] = await Promise.all([
+  const [containers, networkRows, liveAgentPanes] = await Promise.all([
     d.listContainers(),
     d.listNetworkRows(),
-    d.listLiveAgentIds(),
+    d.listLiveAgentPanes(),
   ]);
   const slotHolders = d.readMergeSlotHolders();
   if (containers === null) return 'container listing failed';
-  if (liveAgentIds === null) return 'agent pane inventory unavailable';
+  if (liveAgentPanes === null) return 'agent pane inventory unavailable';
   if (slotHolders === null) return 'merge slot holders unreadable';
 
   const stopped = stoppedForeignProjects({ ...input, containers, networkRows });
@@ -314,7 +327,7 @@ async function readCandidates(
     containers,
     networkRows,
     finishedAt,
-    liveAgentIds: [...liveAgentIds],
+    liveAgentPanes,
     slotHolders,
     nowMs: d.now(),
     workspacePathForIssue: d.workspacePathForIssue,

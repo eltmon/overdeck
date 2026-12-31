@@ -7,6 +7,8 @@
  * `<workspace>/.overdeck/stack-pin.json` is operator intent that holds both
  * the idle stop and the memory reclaim off a workspace (D10).
  *
+ * PAN-8174: also reads `workspace.docker.work_without_containers`.
+ *
  * Imports stay narrow (NFR-7): projects.ts, Node built-ins, stack-reclaim-docker
  * and stack-health. stack-health must never import this module.
  */
@@ -66,6 +68,16 @@ export function wakeableServicesForIssue(issueId: string): ReadonlySet<string> {
     ...DEFAULT_IDLE_STOP_SERVICES,
     ...idleStopConfigForIssue(issueId).services,
   ]);
+}
+
+/** PAN-8174: the project lets a work agent start on the host when its containers cannot be started. Only a literal `true` does. */
+export function workMayRunWithoutContainers(project: ProjectConfig | null | undefined): boolean {
+  return project?.workspace?.docker?.work_without_containers === true;
+}
+
+/** Never throws; a lookup failure is no permission. */
+export function workMayRunWithoutContainersForIssue(issueId: string): boolean {
+  return workMayRunWithoutContainers(projectForIssue(issueId));
 }
 
 /** The issue's workspace path from its project's config; null when unresolvable. Never throws. */

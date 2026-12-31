@@ -25,6 +25,8 @@ export const ISSUE_WORDS = {
   building: 'Building',
   planning: 'Planning',
   plannedNotStarted: 'Planned, not started',
+  /** The plan is ready, and Docker has no free network for the workspace (PAN-8174). */
+  waitsForDockerRoom: 'Waits for room in Docker',
   parked: 'Parked',
   notStarted: 'Not started',
   // Before the name of the tracker, where only the tracker knows of the work: "In progress in Linear" (PAN-8035).

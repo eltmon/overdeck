@@ -28,6 +28,7 @@ import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspac
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
 import { ensureWorkspaceSyncExclude } from '../../lib/workspace-manager/sync-exclude.js';
 import { createWorktree } from '../../lib/worktree.js';
+import { prepareStackNetworks } from '../../lib/workspace/stack-subnets.js';
 import { MemberRequestError, printAttachReply, requestIssueMembers, type AttachReply } from './workspace-members-call.js';
 
 const execAsync = promisify(exec);
@@ -428,6 +429,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         try {
           const composeDir = join(composeFile, '..');
           // Don't pass -p: the compose file's `name:` field is the authority
+          await prepareStackNetworks({ composeFile });
           await execAsync(`docker compose -f "${composeFile}" up -d --build`, {
             cwd: composeDir,
             encoding: 'utf-8',
