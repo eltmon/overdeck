@@ -19,6 +19,7 @@ import { googleChatThreadKey } from '../../../../packages/contracts/src/google-c
 import type { Deps } from '../env.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { sha256Hex } from '../inbox.ts';
+import { logFrame } from '../log.ts';
 import { fetchWithTimeout } from '../push/http.ts';
 import type { ServiceAccount } from '../push/service-account.ts';
 import { GoogleTokenCache } from '../push/service-account.ts';
@@ -223,7 +224,25 @@ async function request(
   } catch {
     // No object: judged below by the status alone.
   }
-  return seen.res?.status === 200 && isObject(answer) ? { ok: true, body: answer } : failureOf(access, seen.res, answer, withFile);
+  if (seen.res?.status === 200 && isObject(answer)) return { ok: true, body: answer };
+  if (withFile) logFileFailure('post', seen.res, answer);
+  return failureOf(access, seen.res, answer, withFile);
+}
+
+/** The words of `google.rpc.Code` that a refusal of a file can carry. */
+const GOOGLE_CODES: readonly unknown[] = [
+  'INVALID_ARGUMENT', 'FAILED_PRECONDITION', 'PERMISSION_DENIED', 'UNAUTHENTICATED', 'NOT_FOUND', 'UNIMPLEMENTED', 'RESOURCE_EXHAUSTED', 'INTERNAL', 'UNAVAILABLE',
+];
+
+/**
+ * The machine hears one reason for several answers of Google, so the log says which step of a file failed and how:
+ * Google's status (0 without an answer), its fixed word for the error, `other` for JSON without a known one, or
+ * `no-json`, and `our-project` when the fault is in our own Google project. Nothing else of the answer is written.
+ */
+export function logFileFailure(step: 'open' | 'piece' | 'post', res: Response | null, answer: unknown): void {
+  const error = isObject(answer) && isObject(answer['error']) ? answer['error'] : {};
+  const word = GOOGLE_CODES.includes(error['status']) ? String(error['status']) : isObject(answer) ? 'other' : 'no-json';
+  logFrame(`google-chat-file-${step}`, null, `${res?.status ?? 0} ${word}${aboutOurProject(error) ? ' our-project' : ''}`);
 }
 
 /** Google's answers that say no to a file. Which of them it gives where files are not allowed is not documented (PAN-8250 D-6). */

@@ -20,6 +20,8 @@ import { googleChatForwardBody } from '../../../../packages/contracts/src/google
 import { base64UrlBytes, signingInput } from '../../../../services/connect/src/push/jwt.ts';
 import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.ts';
 import { openSealed } from '../../../../src/lib/anywhere/sealed-box.ts';
+import { sendTrialFile } from '../../../../scripts/anywhere/google-chat-file-trial.ts';
+import { defaultOpenSocket } from '../../../../src/dashboard/server/services/directory-client.ts';
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(import.meta.dirname, '../../../..');
@@ -50,6 +52,10 @@ const EVENT_TOKEN = ['google', 'event', 'stub'].join('-');
 const CHAT_TOKEN = ['google', 'chat', 'stub'].join('-');
 const POSTED = 'the login page is fixed';
 let chatKey = '';
+const UPLOAD_TOKEN = ['google', 'upload', 'stub'].join('-');
+const UPLOAD = 'https://chat.googleapis.com/resumable/upload/v1/spaces/AAAA/attachments:upload';
+/** The files that Google took and the ones that stand in the space; `refuse` answers 403 to the next upload (PAN-8250). */
+const files = { name: '', text: '', posted: [] as unknown[], refuse: false };
 const ADA = '1001';
 const STRANGER = '1009';
 /** Free-plan devices of one account, 'u-google'. */
@@ -108,10 +114,23 @@ async function google(request: Request): Promise<Response> {
   if (url === 'https://people.googleapis.com/v1/people/me' && request.headers.get('authorization') === `Bearer ${ACCESS_TOKEN}`) {
     return Response.json({ resourceName: `people/${ADA}`, names: [{ displayName: 'Ada' }] });
   }
+  if (url === UPLOAD && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
+    if (files.refuse) return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'overdeck-trial.patch' } }, { status: 403 });
+    if (request.method === 'POST') {
+      files.name = ((await request.json()) as { filename: string }).filename;
+      return new Response(null, { status: 200, headers: { Location: `${UPLOAD}?uploadType=resumable&upload_id=u1` } });
+    }
+    files.text = await request.text();
+    return Response.json({ attachmentDataRef: { attachmentUploadToken: UPLOAD_TOKEN } });
+  }
   if (url === 'https://chat.googleapis.com/v1/spaces/AAAA/messages' && request.method === 'POST' && request.headers.get('authorization') === `Bearer ${CHAT_TOKEN}`) {
     const query = new URL(request.url).searchParams;
     const requestId = query.get('requestId') ?? '';
-    const { text, thread } = (await request.json()) as { text: string; thread: { name: string } };
+    const { text, thread, attachment } = (await request.json()) as { text: string; thread: { name: string }; attachment?: unknown };
+    if (attachment !== undefined) {
+      files.posted.push(attachment);
+      return Response.json({ name: 'spaces/AAAA/messages/x.y', thread: { name: 'spaces/AAAA/threads/new' } });
+    }
     const message = posted.get(requestId) ?? { messageId: query.get('messageId'), text, thread };
     posted.set(requestId, message);
     return Response.json({ name: 'spaces/AAAA/messages/x.y', thread: message.thread });
@@ -156,7 +175,8 @@ beforeAll(async () => {
             ACCOUNT: { type: 'worker', worker: 'account-stub', exportName: 'AccountRpc' },
             PUBLIC_BASE_URL: { type: 'text', value: BASE },
             ACCOUNT_BASE_URL: { type: 'text', value: 'https://account.test' },
-            // No INTEGRATION_TOKEN_KEYS: Google Chat keeps no token, so it does not need them (D-4).
+            // Google Chat keeps no token (D-4); the tickets of a file are sealed with these.
+            INTEGRATION_TOKEN_KEYS: { type: 'text', value: `k1:${Buffer.alloc(32, 7).toString('base64')}` },
             GOOGLE_CHAT_PROJECT_NUMBER: { type: 'text', value: '123' },
             GOOGLE_CHAT_CLIENT_ID: { type: 'text', value: 'google-client-id-test' },
             GOOGLE_CHAT_CLIENT_SECRET: { type: 'text', value: CLIENT_SECRET },
@@ -404,6 +424,46 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
     expect(await chatCall(target, 'chat-4', 'BBBB')).toEqual({ type: 'integration-chat-result', requestId: 'chat-4', ok: false, error: 'unknown_space', retryAfterSeconds: null });
   }, SLOW);
 
+  it('(e2) sends the file of the trial over the connection of the computer, which the dashboard then has lost (PAN-8250)', async () => {
+    const identity = { environmentId: envId(TARGET), label: 'Studio' };
+    const url = (await mf.ready).origin;
+    const trial = async (space: string) => {
+      const lines: string[] = [];
+      const result = await sendTrialFile(space, {
+        readAccount: async () => ({ v: 1, baseUrl: 'https://account.test', accessToken: machineToken(TARGET), deviceId: 'd-g1', label: 'Studio', githubLogin: null, githubId: null, signedInAt: '' }),
+        readDirectoryUrl: async () => ({ url }),
+        identity: async () => identity,
+        machineKey: async () => KEYS[TARGET],
+        endpoints: () => [],
+        endpointsHash: () => '',
+        serverVersion: 'file-trial',
+        linkedEnvironmentIds: () => new Set(),
+        openSocket: defaultOpenSocket,
+        random: Math.random,
+        log: () => {},
+      }, ({ name, ok, detail }) => lines.push(`${ok ? 'ok' : 'FAILED'} ${name}${detail === '' ? '' : `: ${detail}`}`));
+      return { ...result, lines };
+    };
+
+    const sent = await trial('Team');
+    expect(sent).toEqual({ ok: true, restart: true, lines: ['ok connect', 'ok connection', 'ok space', 'ok upload', `ok post: ${files.text.length} bytes`] });
+    expect(files.name).toBe('overdeck-trial.patch');
+    expect(files.text).toMatch(/^--- a\/overdeck-trial\.txt\n[\s\S]{200,600}\n$/);
+    expect(files.posted).toEqual([[{ attachmentDataRef: { attachmentUploadToken: UPLOAD_TOKEN } }]]);
+    await expect(target.waitFor(isType('never'))).rejects.toThrow('"code":4011');
+
+    // A message that comes while nobody is there waits, and the trial's own socket does not use it up.
+    expect(await chat(mention(ADA, 'm5.m5', 'after the trial'))).toContain('Queued: Studio is offline.');
+    files.refuse = true;
+    expect((await trial('AAAA')).lines.at(-1)).toBe('FAILED upload: files_refused');
+    expect(logs.filter((line) => line.includes('google-chat-file-'))).toEqual([expect.stringContaining('"frame":"google-chat-file-open","env":null,"outcome":"403 PERMISSION_DENIED"')]);
+    expect((await trial('Another space')).lines.at(-1)).toBe('FAILED space: 0 spaces have this name or id; exactly one is needed');
+    expect(files.posted).toHaveLength(1);
+
+    target = await register(TARGET);
+    expect(decodeDelegation(openBox(await target.waitFor(isType('integration-event'))), { provider: 'google-chat', installationId: ADA })).toMatchObject({ command: { text: 'after the trial' } });
+  }, SLOW);
+
   it('(f) removes the connection and its routes', async () => {
     const from = target.frames.length;
     target.send({ type: 'integration-uninstall', requestId: 'remove-1', provider: 'google-chat', workspaceId: ADA });
@@ -413,25 +473,26 @@ describe('Google Chat intake on real workerd (PAN-7672 WI-6)', () => {
   }, SLOW);
 
   it('(g) left no token or key of Google in a frame, in storage or in a log line, and no message text outside a box', async () => {
-    const tokens = [CODE, ACCESS_TOKEN, EVENT_TOKEN, CLIENT_SECRET, CHAT_TOKEN, chatKey, ...bearers];
-    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything', POSTED];
-    expect(boxes).toHaveLength(2);
+    const tokens = [CODE, ACCESS_TOKEN, EVENT_TOKEN, CLIENT_SECRET, CHAT_TOKEN, UPLOAD_TOKEN, chatKey, ...bearers];
+    const texts = ['fix the login page', 'rotate the signing keys', 'delete everything', 'after the trial', 'overdeck-trial', POSTED];
+    expect(boxes).toHaveLength(3);
     for (const box of boxes) for (const token of tokens) expect(box).not.toContain(token);
     const frames = JSON.stringify(peers.map((peer) => peer.frames));
     for (const token of tokens) expect(frames).not.toContain(token);
-    const files = await filesUnder(join(tmp, 'state'));
-    expect(files.length).toBeGreaterThan(0);
-    for (const file of files) {
+    const stored = await filesUnder(join(tmp, 'state'));
+    expect(stored.length).toBeGreaterThan(0);
+    for (const file of stored) {
       const bytes = await readFile(file);
       for (const needle of [...tokens, ...texts]) expect(bytes.includes(Buffer.from(needle)), `${needle} in ${file}`).toBe(false);
     }
     expect(logs.length).toBeGreaterThan(0);
     for (const line of logs) for (const needle of [...tokens, ...texts]) expect(line).not.toContain(needle);
     expect(unexpectedOutbound).toEqual([]);
-    // Two calls for the one sign-in, one key set for every event, one token for both posts.
+    // Two calls for the one sign-in, one key set for every event, one token for every post and upload.
     expect(googleCalls).toEqual([
       'https://oauth2.googleapis.com/token', 'https://people.googleapis.com/v1/people/me', 'https://www.googleapis.com/oauth2/v3/certs',
       'https://oauth2.googleapis.com/token', 'https://chat.googleapis.com/v1/spaces/AAAA/messages', 'https://chat.googleapis.com/v1/spaces/AAAA/messages',
+      UPLOAD, UPLOAD, 'https://chat.googleapis.com/v1/spaces/AAAA/messages', UPLOAD,
     ]);
   }, SLOW);
 });

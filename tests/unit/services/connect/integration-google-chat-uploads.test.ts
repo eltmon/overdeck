@@ -136,6 +136,38 @@ describe('the call `upload`', () => {
     expect(await t.postFile(attachment)).toEqual(expected);
   });
 
+  it('logs which step of a file Google refused, and how, and nothing else of its answer', async () => {
+    const t = await connected();
+    const large = fileOf(PIECE + 5);
+    const session = answerOf(await t.piece(large, 0, null))['ticket'] as string;
+    const attachment = answerOf(await t.piece(fileOf(5), 0, null))['ticket'] as string;
+    const steps = async (answer: () => Response): Promise<string[]> => {
+      logs = [];
+      google.intercept.answer = answer;
+      await t.piece(large, 0, null);
+      await t.piece(large, PIECE, session);
+      await t.postFile(attachment);
+      return logs.map((line) => JSON.parse(line) as Json).filter(({ frame }) => String(frame).startsWith('google-chat-file-')).map(({ frame, env, outcome }) => {
+        expect(env).toBeNull();
+        return `${String(frame).slice('google-chat-file-'.length)} ${String(outcome)}`;
+      });
+    };
+    const all = (outcome: string) => ['open', 'piece', 'post'].map((step) => `${step} ${outcome}`);
+    const error = (status: number, more: Json) => () => Response.json({ error: { code: status, message: NAME, ...more } }, { status });
+    expect(await steps(error(403, { status: 'PERMISSION_DENIED' }))).toEqual(all('403 PERMISSION_DENIED'));
+    expect(await steps(error(403, { status: 'PERMISSION_DENIED', details: [{ domain: 'googleapis.com' }] }))).toEqual(all('403 PERMISSION_DENIED our-project'));
+    expect(await steps(error(400, { status: NAME }))).toEqual(all('400 other'));
+    expect(await steps(() => new Response(NAME, { status: 404 }))).toEqual(all('404 no-json'));
+    // Opened, but without an address or a token that can be used.
+    expect(await steps(() => new Response(null, { status: 200 }))).toEqual(all('200 no-json'));
+    expect(await steps(() => { throw new Error(NAME); })).toEqual(all('0 no-json'));
+
+    google.intercept.answer = null;
+    logs = [];
+    await t.postFile(answerOf(await t.piece(large, PIECE, answerOf(await t.piece(large, 0, null))['ticket'] as string))['ticket'] as string);
+    expect(logs.join()).not.toContain('google-chat-file-');
+  });
+
   it('counts pieces by themselves, so a message still goes out', async () => {
     const keys: string[] = [];
     const limit = async ({ key }: { key: string }) => ({ success: (keys.push(key), !key.startsWith('google-chat-upload:')) });

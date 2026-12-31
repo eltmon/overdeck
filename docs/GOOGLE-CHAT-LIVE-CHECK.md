@@ -54,13 +54,32 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 
 Whether Google takes a file from Overdeck is **not confirmed with a live call**. The documentation says that an app may upload with the scope `chat.bot`, into a space of its own organization without people from outside, and it shows only the multipart way. The test app was made with a personal account and has no organization.
 
-The operator was asked on 2026-12-31 for the key file and two test spaces, and no answer came while the feature was built. So the trial is step 4 of the [rollout](CONNECT-SERVICE.md#files-with-an-answer-rollout-pan-8250). Run `upload` once in a space with only the maker, and once in a space with a person of another account. Write the statuses here, and no space id or name.
+The key file is only a secret of the Worker, so `upload` cannot run on 2026-12-31. The trial goes through the live Worker instead, with one made-up patch and before any release.
 
-| What the command says | What follows |
-| --- | --- |
-| Both ways work | Nothing to change |
-| Only multipart works | Do not deploy. A file then has to go in one frame, so the Worker needs another plan |
-| Google refuses both | The feature stays honest: the card says it, and the answer goes without the files. The changelog promises no files in Google Chat |
+**The trial.** `npx tsx scripts/anywhere/google-chat-file-trial.ts --space <the space's name or id>` sends the patch with the code of the dashboard. It speaks as this computer, and overdeck.ai keeps one connection for each computer. So the running dashboard loses its connection (close code 4011) and does not take it back by itself. Nothing is lost: messages, webhooks and approvals wait at overdeck.ai, for up to 24 hours. The script reads four files of the Overdeck home and writes nothing.
+
+1. The operator's yes to the deploy at an exact commit, and to everything else that this commit makes live. `npx wrangler deployments list` in `services/connect` names the version that runs; note it for the way back.
+2. Add `files:write` to the Slack app, then `npx wrangler deploy` from a throwaway worktree at the commit.
+3. Run `npx wrangler tail overdeck-connect --format json --search google-chat-file-` into a file outside the repository. It can hold request headers, so delete it afterwards.
+4. Run the script once, from a checkout of the same commit with `OVERDECK_HOME` unset. Each run that gets through posts one more message.
+5. `pan restart`, also when a step failed. Then the dashboard says that it is connected to overdeck.ai.
+6. Look at the space: one file `overdeck-trial.patch` that opens. `npx wrangler rollback <version>` until the privacy words are published.
+
+The script names the step that failed, and the Worker's log line says how: Google's status, its fixed word for the error or `no-json`, and `our-project` when our own Google project is at fault.
+
+| The script says | The log says | What follows |
+| --- | --- | --- |
+| `ok post` | nothing | The resumable way works. Nothing to change |
+| `FAILED upload: files_refused` | `google-chat-file-open`, `403 PERMISSION_DENIED` | Google does not let the app put files there. The multipart way needs the same permission, so expect the same answer. The feature stays honest: the card says it, and the answer goes without the files. The changelog promises no files in Google Chat |
+| `FAILED upload: files_refused` or `upstream_unavailable` | `google-chat-file-open`, any status with `our-project` | The scope or a service is missing in our own project. Repair that and try again |
+| `FAILED upload: files_refused`, `refused` or `upstream_unavailable` | `google-chat-file-open`, `400`, `404`, `405` or `501` | Google does not know this request. That points to "only multipart works", and only a trial of the multipart way proves it. The Worker then needs another plan: a file of up to 256 KiB is in one frame already, a larger one is not |
+| `FAILED upload: upstream_unavailable` | `google-chat-file-open`, `200` | Google opened the upload and named no address that the Worker takes |
+| `FAILED upload: …` | `google-chat-file-piece` | The upload opened, and Google did not take the bytes |
+| `FAILED post: files_refused` | `google-chat-file-post` | The upload works, and Google does not take the message with the file |
+| `FAILED upload: upload_unanswered` | nothing | The Worker that runs is older than PAN-8250 |
+| `FAILED …: upstream_unavailable` | nothing | The Worker got no access from Google, or has no `INTEGRATION_TOKEN_KEYS` |
+
+With a key file, `upload` tries both ways: once in a space with only the maker, and once in a space with a person of another account. Write the statuses here, and no space id or name.
 
 ## 1. Dark deploy
 

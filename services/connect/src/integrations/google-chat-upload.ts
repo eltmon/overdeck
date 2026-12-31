@@ -7,13 +7,14 @@
  * both as tickets.
  *
  * The app's token goes to that address, so only Google's own hosts are taken, and no redirect is followed.
- * No failure here carries a name, an address, a token or an answer of Google. Nothing here throws.
+ * No failure here carries a name, an address, a token or an answer of Google; the log gets Google's status and its
+ * fixed word for the error (`logFileFailure`). Nothing here throws.
  */
 import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { readCapped } from '../inbox-intake.ts';
 import { fetchWithTimeout } from '../push/http.ts';
 import type { Access, ChatRest, Outcome } from './google-chat-rest.ts';
-import { accessOf, CHAT_API, failureOf, known, MEDIA_TIMEOUT_MS } from './google-chat-rest.ts';
+import { accessOf, CHAT_API, failureOf, known, logFileFailure, MEDIA_TIMEOUT_MS } from './google-chat-rest.ts';
 import { isObject } from './install-base.ts';
 
 const UPLOAD_HOSTS: readonly string[] = ['chat.googleapis.com', 'www.googleapis.com'];
@@ -34,9 +35,10 @@ export async function startUpload(rest: ChatRest, file: { readonly space: string
     },
     body: JSON.stringify({ filename: file.name }),
   });
-  if (res?.status !== 200) return known(failureOf(access, res, answer, true));
-  const session = res.headers.get('Location');
-  return session !== null && isUploadAddress(session) ? { ok: true, session } : { ok: false, reason: 'unavailable' };
+  const session = res?.status === 200 ? res.headers.get('Location') : null;
+  if (session !== null && isUploadAddress(session)) return { ok: true, session };
+  logFileFailure('open', res, answer);
+  return res?.status === 200 ? { ok: false, reason: 'unavailable' } : known(failureOf(access, res, answer, true));
 }
 
 /** Sends the bytes from `offset`. `token` is null until the last piece, whose answer names the finished file. */
@@ -51,14 +53,16 @@ export async function uploadPiece(rest: ChatRest, session: string, piece: { read
   });
   if (res?.status === 308) {
     // `Range` says what Google has. Less than was sent: the next piece would not fit.
-    const complete = end < piece.size && res.headers.get('Range') === `bytes=0-${end - 1}`;
-    return complete ? { ok: true, token: null } : { ok: false, reason: 'unavailable' };
+    if (end < piece.size && res.headers.get('Range') === `bytes=0-${end - 1}`) return { ok: true, token: null };
+    logFileFailure('piece', res, answer);
+    return { ok: false, reason: 'unavailable' };
   }
-  if (res?.status !== 200) return known(failureOf(access, res, answer, true));
   const ref = isObject(answer) && isObject(answer['attachmentDataRef']) ? answer['attachmentDataRef'] : {};
   const token = ref['attachmentUploadToken'];
   const usable = end === piece.size && typeof token === 'string' && token !== '' && token.length <= INTEGRATION_CHAT_LIMITS.messageBytes;
-  return usable ? { ok: true, token } : { ok: false, reason: 'unavailable' };
+  if (res?.status === 200 && usable) return { ok: true, token };
+  logFileFailure('piece', res, answer);
+  return res?.status === 200 ? { ok: false, reason: 'unavailable' } : known(failureOf(access, res, answer, true));
 }
 
 function isUploadAddress(value: string): boolean {

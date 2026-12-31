@@ -42,7 +42,7 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
 | `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
 | `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message, and for an upload and its finished file (PAN-8250) |
-| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call |
+| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call. When Google does not take a step of a file, one log line `google-chat-file-open`, `-piece` or `-post` holds its status and its fixed word for the error |
 | `src/integrations/google-chat-rest.ts` | PAN-7717: the requests to the Google Chat API, with one piece of a file (PAN-7891), `cardsV2`, and what each status of Google means |
 | `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
 | `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
@@ -1134,7 +1134,7 @@ The Worker with PAN-8250 takes files for Google Chat and asks Slack for `files:w
 1. **The operator's yes** to the privacy words that the pull request quotes (P161, P164, P165 and P166), and to the deploy at an exact commit. Then set the date at the top of `docs/legal/privacy.md` to the day of publication, and publish the page as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says.
 2. **Slack app setting.** Add `files:write` to the bot scopes of the app `A0D0HGG72BD`, and compare the exported manifest with the file as in step 7 of the list above. This comes before the Worker: when the Worker asks for a scope that the app does not have, every new install fails.
 3. **Deploy this Worker** (`npx wrangler deploy`), then `pan reload`. It needs no new secret. A dashboard that is reloaded earlier holds answers with files, but in Google Chat a Send says "overdeck.ai did not take the file. It may not support files yet."
-4. **Live checks, in a test space only.** First `upload` of [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250), if it has not run yet. Then a patch and a picture through To approve; a `.env` that the card refuses; and the same with a person of another account in the space. Slack follows at its first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)).
+4. **Live checks, in a test space only.** First the trial of [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250), if it has not run yet. Then a patch and a picture through To approve; a `.env` that the card refuses; and the same with a person of another account in the space. Slack follows at its first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)).
 5. **Changelog entry.** Add `changelog.d/pan-8250.md` with the text of the pull request, changed to what step 4 showed. If Google refused, it does not promise files in Google Chat. Then close the issue.
 
 To go back, `npx wrangler rollback`. The scope can stay in the Slack app.
