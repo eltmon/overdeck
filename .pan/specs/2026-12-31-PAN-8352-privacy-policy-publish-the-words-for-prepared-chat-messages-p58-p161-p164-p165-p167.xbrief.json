@@ -1,0 +1,84 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T23:40:00Z",
+    "updated": "2026-12-31T23:26:23.388Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8352"
+  },
+  "plan": {
+    "id": "pan-8352",
+    "title": "Privacy policy: publish the words for prepared chat messages (P58, P161, P164, P165, P167)",
+    "status": "running",
+    "uid": "70700f78-f107-4495-8616-b805170535ee",
+    "created": "2026-12-31T23:40:00Z",
+    "updated": "2026-12-31T23:26:23.388Z",
+    "narratives": {
+      "Problem": "PAN-8348 lets a conversation prepare a message for its connected Slack channel or Google Chat space, and docs/legal/privacy.md does not say so.",
+      "Proposal": "Put the words the operator approved on 2026-12-31 (question q-754aa366) into P58, P161, P164, P165 and P167, and their proof into docs/legal/EVIDENCE.md. Prepare the page in eltmon/overdeck-landing as a draft pull request. The next release also publishes the PAN-8250 words (approved, q-3bed0e04). P127, P128 and P130 (PAN-7695) keep their published words in that page: no approval is on record and the live connect Worker 4e7b0781 is older than PAN-7695. Risk: publishing before the release; both pull requests stay drafts.",
+      "NonGoals": "No code change, no deploy, no release, no publication of the page."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "privacy-words",
+        "title": "Add the approved words for prepared chat messages and prepare the page",
+        "status": "pending",
+        "narrative": {
+          "Action": "In docs/legal/privacy.md add the approved words to P58, P161, P164, P165 and P167. In docs/legal/EVIDENCE.md add the proof to those rows and point keepAnswer and holdAnswer at approval-kept-answers.ts. Update the 'Before a release' paragraph of docs/CONNECT-SERVICE.md. Render the page into site/privacy/index.html of eltmon/overdeck-landing as a draft pull request, with P127, P128 and P130 as published today."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8352",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "docs/CONNECT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts reports no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "Given docs/legal/privacy.md, the blocks P58, P161, P164, P165 and P167 carry the approved words and no other block changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "Given docs/legal/EVIDENCE.md, the five rows name PreparedMessages, keepPrepared and the approval q-754aa366 of 2026-12-31, P167 also names ChatTie.recent and EARLIER_MAX, keepAnswer and holdAnswer point at approval-kept-answers.ts, and legal-pages.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac3",
+            "title": "Given eltmon/overdeck-landing, a draft pull request holds the rendered page with P127, P128 and P130 unchanged, and the result of the PAN-8250 and PAN-7695 check is written down for the pull request of this repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8352-privacy-policy-publish-the-words-for-prepared-chat-messages-p58-p161-p164-p165-p167.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}
