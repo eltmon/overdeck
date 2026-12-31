@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8249",
   "created": "2026-12-31T01:18:21.267Z",
-  "updated": "2026-12-31T01:21:41.615Z",
+  "updated": "2026-12-31T01:21:44.021Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "waiting-says-nothing.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "status-line-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:21:44.021Z"
     }
   }
 }
