@@ -1,0 +1,368 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T11:34:28Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8227: Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice",
+    "updated": "2026-12-31T11:34:46.859Z"
+  },
+  "plan": {
+    "id": "pan-8227",
+    "title": "Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice",
+    "status": "proposed",
+    "uid": "601484b2-9762-4e9c-9712-8ac65c20f7bc",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T11:34:28Z",
+    "updated": "2026-12-31T11:34:46.859Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8227",
+        "label": "PAN-8227",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "desktop",
+      "installer",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "The Windows installer unpacks 21,097 files into Temp and copies them into the app folder, and 8,000 of them are never read, so an install takes 224 to 519 s on a runner with Defender.",
+      "Proposal": "Unpack straight into the target folder with an override of one NSIS macro, remove unread files when the package is staged, and measure install and update in packed-app.",
+      "NonGoals": "- No own copy of the NSIS template of electron-builder, no useZip, and no change of differentialPackage: updates keep their differential download.\n- No merge of server/node_modules and dist/node_modules, no asar for them, and no new bundling of packages into dist.\n- No change of the frontend assets: the .gz copies and the .zst fonts stay.\n- No change of which native binaries the npm package @overdeck/desktop ships.\n- No removal of licence texts.\n- No change of how an update or the uninstaller finds and closes a running Overdeck.\n- No new limit in CI for the number of files or the install time; packed-app only prints them.\n- No install of Overdeck on the operator's Windows PC for this issue."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Override one NSIS macro instead of useZip or an own template.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The size check replaces the retry of the copy, and a chosen folder with other files can hide a loss.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "A fresh install skips the check whether Overdeck runs.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "All three installers get the smaller package, and the npm package keeps every platform.",
+        "rationale": "PRD D-5 and D-6."
+      },
+      {
+        "summary": "\"Clearly faster\" means a median of at most 200 s over four installs.",
+        "rationale": "The median of 18 installs before was 336 s. Without the copy and with 38 % fewer files, the same runs work out to about 120 to 220 s, even if the wait before unpacking stays."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "files-written-once",
+          "expected": "An install and an update write each file of the app once, straight into the target folder.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Whether the installer can unpack straight into the target folder."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "unpack-in-place",
+            "criterion": "unpack-in-place.ac1"
+          }
+        },
+        {
+          "id": "only-needed-files",
+          "expected": "The package has no large groups of files that the app never reads.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Why 21,000 files are in the package, and which the app never reads."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prune-packages",
+            "criterion": "prune-packages.ac1"
+          }
+        },
+        {
+          "id": "clearly-faster",
+          "expected": "The install is clearly faster on the same runner with Defender on.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The install is clearly faster"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "measure-and-document",
+            "criterion": "measure-and-document.ac1"
+          }
+        },
+        {
+          "id": "still-works-for-both",
+          "expected": "The installed app still gets its tools and runs a conversation, for both users.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`packed-app` is still green for both users."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "measure-and-document",
+            "criterion": "measure-and-document.ac2"
+          }
+        },
+        {
+          "id": "numbers-written-down",
+          "expected": "Files, size and install time before and after can be read.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The number of files, the size and the install time are written down before and after"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "measure-and-document",
+            "criterion": "measure-and-document.ac3"
+          }
+        }
+      ],
+      "sizeJustification": "About 400 changed lines in 13 files of one subject, the desktop package. The files only lie in many folders: packaging scripts, NSIS files, the CI trial script, two test files, three docs and the changelog. The time goal can only be measured with both code items together, so sibling issues would each lack their proof.",
+      "canonicalFilename": "2026-12-31-PAN-8227-windows-the-installer-takes-4-to-9-minutes-and-writes-21-000-files-twice.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "prune-packages",
+        "title": "Ship only the package files that the app reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:34:28Z",
+        "metadata": {
+          "issueLabel": "pan-8227",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "apps/desktop/scripts/prune-packages.mjs",
+            "apps/desktop/scripts/check-packages-load.mjs",
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "apps/desktop/scripts/build-for-publish.mjs",
+            "tests/unit/scripts/desktop-package-policy.test.ts",
+            "docs/DESKTOP-APP.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/desktop-package-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "desktop-package-policy.test.ts passes, with the table of isUnreadPackageFile and both targets of pruneUnreadPackageFiles"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8227.md: remove unread files from the staged node_modules folders, keep every platform in the npm package, and load every package afterwards."
+        },
+        "items": [
+          {
+            "id": "prune-packages.ac1",
+            "title": "Given a staged node_modules folder and a target platform, when pruneUnreadPackageFiles runs, then it deletes type declarations, TypeScript sources, source maps, docs, onnxruntime-web, @types and native binaries of other platforms, and preserves licence texts and the binaries of the target.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-packages.ac2",
+            "title": "Given the target null, as the npm package uses it, when pruneUnreadPackageFiles runs, then the prebuilds folders of every platform survive; build-for-publish.mjs passes --all-platforms, and the installers do not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-packages.ac3",
+            "title": "Given a staged server or CLI folder in which a declared package cannot be imported, when prepare-server-resources.mjs runs, then it prints the name of that package and exits with a code other than 0 before electron-builder starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-packages.ac4",
+            "title": "docs/DESKTOP-APP.md names which files the staging step removes, says why the npm package keeps the binaries of every platform, and tells what to do when the load check names a package.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unpack-in-place",
+        "title": "Unpack straight into the target folder and measure install and update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:34:28Z",
+        "metadata": {
+          "issueLabel": "pan-8227",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "infra",
+          "files_scope": [
+            "apps/desktop/build/installer.nsh",
+            "apps/desktop/build/extract-in-place.nsh",
+            "scripts/windows/installed-app.ps1",
+            "apps/desktop/tests/package-structure.test.ts",
+            "docs/BUILD.md"
+          ],
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/package-structure.test.ts"
+          ],
+          "expected_outputs": [
+            "package-structure.test.ts passes, with the check of the two NSIS files and the nsis options"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8227.md: replace the extraction macro of electron-builder, make the build fail without the replacement, and let installed-app.ps1 install, update and report."
+        },
+        "items": [
+          {
+            "id": "unpack-in-place.ac1",
+            "title": "Given a fresh install or an update on Windows, when the installer unpacks the package, then it writes the files directly into the target folder: packed-app shows the app folder growing while the Temp folder never holds a second copy of the files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpack-in-place.ac2",
+            "title": "Given the override of extractUsing7za is not inserted, when electron-builder builds the Windows installer, then makensis stops with the !error of installer.nsh and the build exits with a code other than 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpack-in-place.ac3",
+            "title": "Given an unpacked app folder smaller than the package, when the unpacking ends, then the installer shows that Overdeck could not be unpacked completely, and exits with code 2, also with /S.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpack-in-place.ac4",
+            "title": "Given an installed app, when packed-app runs the same setup with --updated, then a file that only the old install had is gone, the update has at least as many files as the install, and the conversation of the trial runs in the updated app.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unpack-in-place.ac5",
+            "title": "packed-app prints one line for the install and one for the update, each with seconds, number of files and MB counted after the end; docs/BUILD.md says why the macro is replaced and what to compare after an update of electron-builder.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "measure-and-document",
+        "title": "Measure on the runner and write before and after into the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:34:28Z",
+        "metadata": {
+          "issueLabel": "pan-8227",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "docs/WINDOWS.md",
+            "changelog.d/pan-8227.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits with 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8227.md: run windows-conversation.yml twice on the branch, and write the numbers, the links and the changelog entry."
+        },
+        "items": [
+          {
+            "id": "measure-and-document.ac1",
+            "title": "Given two runs of windows-conversation.yml on the branch with both earlier items, when their four fresh installs are compared, then the median is at most 200 s (before: 336 s, from 224 to 519 s).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac2",
+            "title": "Given these two runs, when they end, then packed-app is green for the user runner and for the user Jörg Test in both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac3",
+            "title": "docs/WINDOWS.md shows a table with the number of files, the size, the install time and the update time before and after, links the runs, and no longer says that the install takes 5 to 7 minutes; after, packed-app prints at most 14,000 files and 900 MB (before: 21,097 files and 1,259 MB).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac4",
+            "title": "Given a fresh install that still waits more than 30 s before app-64.7z appears, when the runs are written down, then docs/WINDOWS.md names that wait and the child processes that the job printed, and a follow-up issue exists; without such a wait, docs/WINDOWS.md says that it is gone.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "measure-and-document.ac5",
+            "title": "Given the docs check npm run lint:docs, when it reads changelog.d/pan-8227.md, then it accepts the file, whose one bullet under Improved shows the measured install times of the Windows app before and after and names updates too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "prune-packages",
+        "to": "measure-and-document",
+        "type": "blocks"
+      },
+      {
+        "from": "unpack-in-place",
+        "to": "measure-and-document",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
