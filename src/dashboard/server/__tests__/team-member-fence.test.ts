@@ -78,6 +78,8 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/managed-bots/:id/items principal',
       'POST /api/managed-bots/items/:id/change principal',
       'POST /api/managed-bots/items/:id/state principal',
+      'POST /api/managed-bots/:id/work principal',
+      'GET /api/managed-bots/work/targets principal',
     ]);
   });
 

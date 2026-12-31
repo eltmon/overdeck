@@ -614,6 +614,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/:id/items`
 - `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
+- `/api/managed-bots/:id/work`
 - `/api/managed-bots/abilities`
 - `/api/managed-bots/abilities/skill`
 - `/api/managed-bots/authority`
@@ -640,6 +641,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/suggestions`
 - `/api/managed-bots/suggestions/:id/decide`
 - `/api/managed-bots/tools/:id/revoke`
+- `/api/managed-bots/work/targets`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`

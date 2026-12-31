@@ -499,6 +499,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/managed-bots/:id/items': 'handler',
   'POST /api/managed-bots/items/:id/change': 'handler',
   'POST /api/managed-bots/items/:id/state': 'handler',
+  // PAN-8191: a caller with a grant; the session of a bot is refused.
+  'POST /api/managed-bots/:id/work': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.

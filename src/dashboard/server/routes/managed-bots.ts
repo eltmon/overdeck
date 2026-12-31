@@ -55,6 +55,11 @@
  * - `POST /api/managed-bots/items/:id/state` (`tell`) `ManagedBotItemMove` (`services/managed-bots/items-resume.ts`): start, wait,
  *   ask, answer, reply, assign, done, cancel. Only the operator in person answers a question.
  *
+ * Sending an issue or a pull request to a bot (PAN-8191, `services/managed-bots/work-dispatch.ts`), also for a teammate:
+ *
+ * - `POST /api/managed-bots/:id/work` (`tell`) `ManagedBotWorkInput`: 202 with the chat, or with the agent that works on the issue already.
+ * - `GET /api/managed-bots/work/targets?target=<address or id>` (`read:state`): which bots can take it, and why the others cannot.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
  * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
@@ -86,6 +91,7 @@ import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDire
 import { commitmentsManagedBotItems, type ManagedBotCommitments } from '../services/managed-bots/items-commitments.js';
 import { defaultManagedBotItemResumeDeps, type ManagedBotItemResume, resumeManagedBotItems } from '../services/managed-bots/items-resume.js';
 import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
+import { dispatchManagedBotWork, type ManagedBotWorkDispatch } from '../services/managed-bots/work-dispatch.js';
 import { servedManagedBotDoor } from '../services/managed-bots/served-door.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -209,6 +215,13 @@ export function makeManagedBotItemsRouteLayer(items: ManagedBotCommitments, resu
   );
 }
 
+export function makeManagedBotWorkRouteLayer(work: ManagedBotWorkDispatch) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/:id/work', write((credential, id, body) => work.dispatch(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/work/targets', read((credential, query) => work.check(credential, query))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -225,6 +238,7 @@ export const managedBotChatResume = resumeManagedBotChats(admission, effects);
 /** For callers of a published bot (`agent-serving.ts`). */
 export const managedBotServedDoor = servedManagedBotDoor(admission, managedBotChatResume);
 
+const chats = bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake));
 const items = commitmentsManagedBotItems(admission);
 /** Started in the same place. */
 export const managedBotItemResume = resumeManagedBotItems(admission, items, defaultManagedBotItemResumeDeps(managedBotChatResume.wake));
@@ -232,9 +246,10 @@ export const managedBotItemResume = resumeManagedBotItems(admission, items, defa
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
   makeManagedBotAuthorityRouteLayer(admission, effects),
-  makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake)), managedBotChatResume),
+  makeManagedBotChatsRouteLayer(chats, managedBotChatResume),
   makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
   makeManagedBotAbilitiesRouteLayer(abilitiesManagedBotMemory(admission)),
   makeManagedBotItemsRouteLayer(items, managedBotItemResume),
+  makeManagedBotWorkRouteLayer(dispatchManagedBotWork(admission, chats)),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );
