@@ -693,8 +693,8 @@ main's CI treat a commit without a decisive run as "keep looking," not
 #### CI job layout and runner cost (PAN-6765, PAN-7199, PAN-7336)
 
 At most 40 jobs run at once (measured on 2026-12-24; macOS has its own limit). A
-full `CI` run has about 20 jobs and takes about 115 runner minutes, so two or
-three runs at a time fill the limit and every further job waits. A run works in
+full `CI` run has about 29 jobs and takes about 190 runner minutes, so two runs
+at a time fill the limit and every further job waits. A run works in
 two stages:
 
 1. **`dist` builds once.** It runs `npm run build` without the frontend's type
@@ -731,8 +731,12 @@ check passed and said "false"; any other skip is red.
 the browser specs and the Anywhere AC-1 two-machine test. `test-frontend (N/3)` runs every
 frontend test file except those in `scripts/frontend-test-exclusions.txt`, in
 three shards; the first also runs the desktop suite and the resource-discovery
-benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI", and, for
-how the Playwright shards are balanced, "Frontend Playwright specs in CI".
+benchmark. See [TESTING.md](TESTING.md), "Frontend unit tests in CI".
+
+`test-e2e-shard` runs the frontend Playwright specs in six parts. Its matrix is
+the only place with the number. Measure the specs again when a part takes more
+than 12 minutes; the limit of a part is 20 minutes. See
+[TESTING.md](TESTING.md), "Frontend Playwright specs in CI".
 
 More jobs are not always faster: jobs over the limit wait for a free runner.
 Before you split a job, look for work it repeats.
@@ -1328,6 +1332,16 @@ same-prefix test check that failed with it (`test-…`, `test (…)`,
 `test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
 its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
 re-run went green.
+
+A job that reaches its `timeout-minutes` ends `CANCELLED` too, so it gives no
+verdict on the code. After a red result, `test` says which job that was
+(`scripts/ci/cut-off-jobs.mjs`, PAN-8304): in its log, as an error annotation and
+in the summary of the run, for example
+`test-e2e-shard (3/6): cut off after 20 minutes, 340 of 347 tests had passed, no
+test had failed`. A job without a readable test total, such as `test-shard`, gets
+the sentence up to the minutes. The annotation of GitHub tells a limit from a
+newer push, so `test` says nothing about a job that a newer push cancelled. The
+step does not change the result of `test`.
 
 ### Verification survives a dashboard restart (PAN-4532)
 
