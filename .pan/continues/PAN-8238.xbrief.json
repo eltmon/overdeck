@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8238",
   "created": "2026-12-31T00:14:40.117Z",
-  "updated": "2026-12-31T01:05:51.118Z",
+  "updated": "2026-12-31T01:08:52.742Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -38,9 +38,10 @@
       "doneAt": "2026-12-31T00:38:55.917Z"
     },
     "inside-folder": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8238",
-      "claimedAt": "2026-12-31T00:39:05.769Z"
+      "claimedAt": "2026-12-31T00:39:05.769Z",
+      "doneAt": "2026-12-31T01:08:52.742Z"
     },
     "vault-line-endings.ac1": {
       "status": "completed",
@@ -57,6 +58,26 @@
     "vault-line-endings.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T01:05:51.117Z"
+    },
+    "inside-folder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
+    },
+    "inside-folder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:08:52.742Z"
     }
   }
 }
