@@ -4,17 +4,17 @@
     "created": "2026-12-31T08:18:34Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8286: Browser test of the Jira settings (\"no answer: Try again\") fails when the rest of Settings loads slowly",
-    "updated": "2026-12-31T08:18:43.946Z"
+    "updated": "2026-12-31T08:19:06.304Z"
   },
   "plan": {
     "id": "pan-8286",
     "title": "Browser test of the Jira settings (\"no answer: Try again\") fails when the rest of Settings loads slowly",
-    "status": "proposed",
+    "status": "running",
     "uid": "ca2701d0-d8ab-4c2b-a401-ac814b69e471",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T08:18:34Z",
-    "updated": "2026-12-31T08:18:43.946Z",
+    "updated": "2026-12-31T08:19:06.304Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8286",
@@ -217,5 +217,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
