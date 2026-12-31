@@ -297,6 +297,8 @@ The runtime of the desktop app. The version is the newest 45.x that was 7 days o
 | --- | --- | --- |
 | `electron` | 43.8.13 → 45.8.2 | Chrome 156, not 150; Node 24.24, module ABI 150; the app needs macOS 13 or newer; screen capture arrives as `display-capture`, not `media`, and the desktop refuses it ([BROWSER-ARCHITECTURE.md](BROWSER-ARCHITECTURE.md#captures-p16)); `zoomMode: "isolated"` works, so zooming one tab leaves the other ports of its host alone; `safeStorage` prints deprecation lines; `libEGL` and `libGLESv2` are no longer shipped |
 
+45.8.3 (published 2026-12-30) takes seven changes from Chromium, among them repairs of memory-safety faults that no advisory names ([electron/electron#56479](https://github.com/electron/electron/pull/56479)). It was not 7 days old when this was written. Take it from 2027-01-06.
+
 Electron 46, the next step, changes three things that we use:
 
 - The synchronous `safeStorage` is removed (`apps/desktop/src/machine-store.ts`). The asynchronous form writes another format, so try it on macOS and Windows with a saved machine token first.
