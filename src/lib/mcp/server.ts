@@ -25,6 +25,9 @@
  * A labelled server also records `mcp_tool_called` through
  * `../telemetry/mcp.js` (PAN-5083); an unlabelled one records nothing.
  *
+ * The server of a running session also follows the dashboard's list after an
+ * update (`tool-follow.ts`, PAN-8349); without a follower the list is fixed.
+ *
  * This module imports only Node built-ins, the SDK, `../access-tokens.js`,
  * `../telemetry/mcp.js` and its own files; it never imports dashboard server
  * code.
@@ -35,6 +38,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { scopeSatisfies } from '../access-tokens.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../telemetry/mcp.js';
 import { errorResult, type McpToolContext, type OverdeckTool } from './tool.js';
+import type { ToolFollower } from './tool-follow.js';
 import { listedTool } from './tool-list.js';
 import { APPROVE_TOOLS } from './tools-approve.js';
 import { BROWSER_TOOLS } from './tools-browser.js';
@@ -86,17 +90,24 @@ export function createOverdeckMcpServer(
   ctx: McpToolContext,
   tools: readonly OverdeckTool[] = ALL_TOOLS,
   usage?: { label: McpUsageLabel; telemetry?: McpUsageTelemetry },
+  follower?: ToolFollower,
 ): Server {
-  const server = new Server({ name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION }, { capabilities: { tools: {} } });
+  const server = new Server({ name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION }, { capabilities: { tools: follower ? { listChanged: true } : {} } });
   const visible = visibleTools(ctx, tools);
   const byName = new Map(visible.map((tool) => [tool.name, tool]));
+  const listed = visible.map(listedTool);
+  if (follower) {
+    follower.attach(listed, () => server.sendToolListChanged());
+    server.onclose = () => follower.close();
+  }
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: visible.map(listedTool),
-  }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: follower ? follower.read() : listed }));
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const tool = byName.get(request.params.name);
+    const runner = follower ? follower.runnerOf(request.params.name) : 'here';
+    // Not counted here: `/mcp` counts a relayed call.
+    if (follower && runner === 'dashboard') return follower.relay(request.params.name, request.params.arguments ?? {});
+    const tool = runner === 'here' ? byName.get(request.params.name) : undefined;
     if (!tool) return errorResult(`Unknown tool ${request.params.name}`);
     if (usage) (usage.telemetry ?? mcpUsageTelemetry).noteToolCall(usage.label, tool.name, request.params);
     try {

@@ -906,6 +906,21 @@ minted or the config cannot be written, the agent starts without the server and
 the log shows one `[agent-injection] overdeck MCP skipped for <id>: <reason>`
 warning. The agent can still reach Overdeck through `pan`.
 
+### After an Overdeck update
+
+An update can add, change or remove Overdeck tools while your sessions run. Each session's `overdeck`
+server compares its list with the dashboard's once a minute. When they differ, it takes over the
+dashboard's list, tells the harness that the list changed (`notifications/tools/list_changed`), and
+runs new and changed tools through the dashboard. You do not restart anything.
+
+Not every harness reads the list again. Codex and Grok Build do not, so their sessions keep the tools
+they started with. When such a session lacks a new or changed tool that it may use, the conversation
+says so in one line with a **Restart** button. Overdeck never restarts a session for this by itself.
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
+
+This works for the server of an agent that Overdeck started. A client that you set up with your own
+token, and the session of a managed bot, keep the list they started with until you restart them.
+
 ### What the agent is told
 
 Every Overdeck-launched agent's launch context ends with a short tools block
