@@ -16,6 +16,7 @@ import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
 import { BotAvatar } from './BotAvatar';
 import { ManagedBotForm } from './ManagedBotForm';
+import { goToBots } from './managedBotChatsApi';
 import { loadBotDirectory, type ManagedBotAction, MANAGED_BOTS_QUERY_KEY, setManagedBotState } from './managedBotsApi';
 
 const AVAILABILITY: Record<ManagedBotEntry['availability'], string | null> = {
@@ -79,6 +80,7 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
       </div>
       {mayManage && (
         <div className="flex flex-wrap gap-2">
+          {bot.status !== 'archived' && button('Chat with', () => goToBots({ bot: bot.id }))}
           {bot.status === 'archived' ? button('Restore', () => onAction('restore')) : (
             <>
               {button('Edit', onEdit)}

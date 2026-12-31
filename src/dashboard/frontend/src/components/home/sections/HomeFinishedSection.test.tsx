@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
-import { d } from './__tests__/sheetFixtures';
+import { blankPlaces, d } from './__tests__/sheetFixtures';
 import { HomeFinishedSection } from './HomeFinishedSection';
 
 afterEach(cleanup);
@@ -36,5 +36,10 @@ describe('HomeFinishedSection', () => {
   it('renders nothing with no finished issues', () => {
     const { container } = render(<HomeFinishedSection finished={[]} onOpenIssue={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps its title and says "–" while it has only a blank place (PAN-8285)', () => {
+    render(<HomeFinishedSection finished={[]} onOpenIssue={vi.fn()} placed={blankPlaces('finished')} />);
+    expect(screen.getByRole('region', { name: 'Finished this week' })).toHaveTextContent('Finished this week–');
   });
 });

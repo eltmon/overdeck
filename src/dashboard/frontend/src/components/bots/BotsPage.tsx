@@ -54,7 +54,10 @@ import { BotRow } from './BotRow';
 import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
 import { ReviewManagedBotAuthority } from './authority-review';
+import { InboxManagedBotChats } from './chats-inbox';
+import { SaveConversationAsBot } from './chats-save';
 import { CreateManagedBotIdentity } from './identity-create';
+import { useBotsAddress } from './managedBotChatsApi';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
 export const FORBIDDEN_NOTICE = 'Only a browser on this machine can connect or manage bots.';
@@ -91,7 +94,14 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
   ok: 'bg-success',
 };
 
+/** `/bots?bot=<id>` are the chats with that bot, and `/bots?save=<conversation>` makes a bot of a conversation (PAN-8188). */
 export function BotsPage() {
+  const { bot, save } = useBotsAddress();
+  if (save !== null) return <SaveConversationAsBot key={save} name={save} />;
+  return bot === null ? <ManageBots /> : <InboxManagedBotChats />;
+}
+
+function ManageBots() {
   const queryClient = useQueryClient();
   const connectHeadingRef = useRef<HTMLHeadingElement>(null);
   // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.

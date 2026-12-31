@@ -20,6 +20,8 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     overdeckHome: OD,
     homeDir: HOME,
     workspace: '/r/workspaces/feature-pan-1',
+    workspaces: ['/r/workspaces/feature-pan-1'],
+    attachmentsDir: `${OD}/conversation-attachments/agent-pan-1`,
     repoRoots: ['/r/workspaces/feature-pan-1'],
     gitDirs: [{
       commonDir: '/r/.git',
@@ -65,8 +67,15 @@ describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
     expect(policy.denyRead).toEqual(expect.arrayContaining(buildIsolationPolicy(input()).denyRead));
   });
 
+  it('lets its file tools read its working directory and nothing beside it (PAN-8188)', () => {
+    const policy = buildDelegatedIsolationPolicy(input());
+    expect(policy.readOnlyWithin).toEqual(['/r/workspaces/feature-pan-1', `${OD}/conversation-attachments/agent-pan-1`]);
+    expect(policy.claudeProjects.own).toEqual([]);
+    expect(policy.allowRead).not.toContain('/home/op/.claude/projects/-r-ws');
+  });
+
   it('changes nothing for the operator\'s own agents', () => {
-    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [] });
+    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [], readOnlyWithin: null });
   });
 });
 
@@ -86,6 +95,7 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
   it('denies the files of chat messages, also when the folder was not there at launch (PAN-7891)', () => {
     const policy = buildIsolationPolicy(input({ overdeckSecretPaths: [] }));
     expect(policy.denyRead).toContain(`${OD}/chat-files`);
+    expect(policy.denyRead).toContain(`${OD}/managed-bot-files`);
     expect(writable(policy, `${OD}/chat-files/key/set.json`)).toBe(false);
     // The copies for an agent are its to read.
     expect(policy.denyRead.some((path) => under(`${OD}/chat-files-sent/x/1.png`, path))).toBe(false);

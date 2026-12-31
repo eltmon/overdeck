@@ -90,6 +90,7 @@ import { jsonResponse } from './http-helpers.js';
 import { phoneMayUseBrowserRoute } from './phone-browser-access.js';
 import { publicIngressOf } from './public-ingress.js';
 import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
+import { managedBotChatFence } from './managed-bot-chat-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
 import { auditMemberRouteRefusal, TEAM_ROUTE_NOT_SHARED_MESSAGE, teamMemberFence } from './team-member-fence.js';
 import {
@@ -249,6 +250,8 @@ export function remoteGateRejection(
     // PAN-630 D-5: a member credential reaches only the member routes, judged by authorizeWorkspace in the route.
     // It carries no scopes, so it never reaches the scope check below.
     if (credential.kind === 'member') return teamMemberFence(credential, request.method, casedPath) ? { status: 403, code: 'team-route-not-shared' } : null;
+    // PAN-8188: nobody but the operator opens the conversation behind a chat with a managed bot.
+    if (managedBotChatFence(credential, request.url)) return { status: 404 };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     // PAN-6051 D-1: a paired phone also reaches the browser viewer routes, by kind and an explicit list.

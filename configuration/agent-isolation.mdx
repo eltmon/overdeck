@@ -135,9 +135,10 @@ writable paths.
 - **Hidden files.** `internal-token`, `access-tokens.json`, `account.json`, `machine-key.json`,
   `machine-links.json`, `ssh-machines.json`, Overdeck's databases (`overdeck.db`, `panopticon.db`, `cache.db`
   and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
-  `secrets/`, `vault/`, `certs/`, `browser-profiles/`, `agent-tokens/` and `chat-files/` directories under
+  `secrets/`, `vault/`, `certs/`, `browser-profiles/`, `agent-tokens/`, `chat-files/` and `managed-bot-files/` directories under
   `~/.overdeck`. The agent sees only its own token directory. `chat-files/` holds the pictures and files of chat
-  messages, some of which wait in [To approve](/configuration/to-approve). Also under `~/.overdeck`, when they exist at launch: `mcp-relay/`
+  messages, some of which wait in [To approve](/configuration/to-approve). `managed-bot-files/` holds the files
+  in chats with [managed bots](/configuration/bots#chat-with-it). Also under `~/.overdeck`, when they exist at launch: `mcp-relay/`
   (the relay certificate key and the ACME account keys), `push/vapid.json` (the web-push private key),
   `browser/profiles/` (the Overdeck browser's profiles), `browser/passwords/` (its saved passwords), `bridge-tokens/`, `shared-sessions.json`,
   `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/` and

@@ -163,6 +163,8 @@ const KNOWN_CALL_SITES = new Set([
  * - `system`: Overdeck itself, with a text of its own.
  * - `gated`: other people too, and their words wait at the approval gate first.
  * - `not-held`: other people too, and it does not wait on purpose. A webhook runs what its owner set up (PAN-7881 D-6).
+ *   A chat with a managed bot takes the words of a person whom the operator let ask it. The bot can only read its folder
+ *   and answer, and every other step waits for the operator (PAN-8188, docs/managed-bots/authority.md).
  * - `open: <issue>`: other people, machines or apps too, and nothing waits yet. The issue closes it.
  *
  * For a new line, follow its callers. If a guest, a member, a machine or an app can reach it, it is open.
@@ -204,6 +206,8 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],
+  ['dashboard/server/services/managed-bots/chats-resume.ts|return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: \'steer\' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));', 'not-held'],
   ['dashboard/server/routes/team-member.ts|spawn(input: { body: { issueId: string }; internalRequest: false; startedBy: string }): ReturnType<typeof spawnIssueAgentForRoute>;', 'open: PAN-7885'],
   ['dashboard/server/routes/team-member.ts|spawn: (input) => spawnIssueAgentForRoute(input),', 'open: PAN-7885'],
   ['dashboard/server/sharing/submit-queue.ts|deliver: async (text) => decodeDoorResponse(await handleConversationMessage(conversationName, { message: text }, {', 'open: PAN-7885'],

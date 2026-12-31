@@ -803,6 +803,7 @@ The title is the word of `issueStateWords`, except for a start, which answers a 
 - Not ready, not released, an objection and a busy zone limit only automatic pickup, so Start stays.
 - The buttons have one name everywhere: "Recover agent" and "Tell the agent to fix them" come from `RECOVER_LABEL` and `FIX_FINDINGS_LABEL` in `lib/simple/strings.ts`, on Home, in the strip and at the top of the drawer.
 - "Show agents and cost" adds two cells to the rows of Home and changes no row, word or button.
+- While Home reads, its rows [keep their places](#rows-keep-their-places-while-a-page-reads-pan-8285).
 
 Change the table and `lib/__tests__/simple-derive.test.ts` together. `tests/pan-8033-issue-address.spec.ts` walks the functions of an issue from its address, and `tests/pan-8025-start-and-merge.spec.ts` checks the outcomes of a start and a merge in every place.
 
@@ -890,6 +891,42 @@ A failed start leaves no trace in git, the tracker or a pane, and it can happen 
 - An answer of 400 or above from `POST /api/agents` is recorded as `failed`. A 409 is not: it asks the person who clicked something, or says that a start already runs. A refusal of `start-planning` shows only in the tab that asked.
 
 A start that was accepted runs to its end when the browser that asked for it reloads or leaves. `lib/simple/startProblem.ts` turns the raw reason into a plain sentence and a next step; the raw text stays behind **Read the report**.
+
+## Rows keep their places while a page reads (PAN-8285)
+
+The sources of a page answer one after another, and each can put an issue into another group. So that no answer moves
+a row under the pointer, Home, Backlog and Project Home hold their rows until everything is read. `lib/listPlaces.ts`
+keeps the places, `lib/useListHold.ts` says how long they are held, and `shared/ListChanges.tsx` is the button. The
+issue table uses them through `CommandDeck/useHeldLanes.ts`, Home through `components/home/useHomePlaces.tsx`. **A new
+list with groups uses the same module.**
+
+- **The places.** While a page reads, a row stands where this browser last showed it. On a first visit the first places
+  that were drawn are kept, and what is known later joins only below all other rows. The browser keeps the places of the
+  8 lists it used last in `localStorage['overdeck.list-places']`, and writes them when everything is read. Rows that
+  wrap have their height there too, for a window of the same width within 20 px.
+- **The step.** The true groups show in one step, when everything is read and nobody is about to click: no mouse moved
+  over the list in the last 60 s, and no element in it has the focus of the keyboard. A source that is silent for 10 s
+  is not waited for. What the person asks for (the button, a filter, a sort, a press on a count) ends the hold at once.
+  After the step the list is live, and news moves a row as before.
+- **"3 changes · Show"** floats at the bottom of the list and takes no room. While the page reads, it counts what is known
+  and drawn nowhere; after that, also each row that is not in its own group. At 0 it is not there.
+- **What a held row says.** Its true word, never that of the group it stands in, and no button of that group. An issue
+  that runs already has no **Start** in the backlog, and Home offers only **Open**.
+- **The counts** come from what is drawn, so no issue counts twice. "–" means that a group has only empty places: rows
+  stood there, and nobody knows yet whether they still do.
+- **A known question is never hidden.** As soon as what needs the person is read, "Needs you" of Home says its true
+  number, in the section and in the status line, and the other groups leave out those issues. What has no place yet is
+  one line in the empty room, or over the subtitle when there is none: "2 questions wait for you · Show"
+  (`needsYou/WaitingLine.tsx`). A press does the same as the button. The empty panel of Project Home has it too.
+- **The line of the merge train** stands between the lanes and the backlog of Project Home, so the page waits for its
+  read as well, and its place and height are remembered (`below` of `useHeldLanes`).
+- **What is being read.** Use `liveSnapshot` of `lib/connectionState.ts`: `bootstrapComplete` is also true for the states
+  of the browser's cache.
+- **What still moves rows:** a notice above the page, the set-up card and the memory alert of Home, the line about
+  tickets that are being read, and a stored column sort whose values arrive.
+
+`tests/pan-8285-home-rows-stay.spec.ts` and `tests/pan-8285-backlog-rows-stay.spec.ts` let each answer come last and
+compare the tops of all rows, at most 0.5 px. Pictures: `docs/screenshots/pan-8285/`.
 
 ## Backlog: one head, three parts (PAN-8038)
 

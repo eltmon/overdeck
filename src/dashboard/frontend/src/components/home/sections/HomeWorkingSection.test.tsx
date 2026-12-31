@@ -1,7 +1,7 @@
 /** PAN-6033 WI-10c — Working now: working, Hit a problem and paused rows. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { d, makeActions } from './__tests__/sheetFixtures';
+import { blankPlaces, d, makeActions } from './__tests__/sheetFixtures';
 import { HomeWorkingSection } from './HomeWorkingSection';
 
 const actions = vi.hoisted(() => ({ current: null as unknown as ReturnType<typeof import('./__tests__/sheetFixtures').makeActions> }));
@@ -65,5 +65,12 @@ describe('HomeWorkingSection', () => {
     expect(more).toHaveLength(2);
     fireEvent.click(more[0]!);
     expect(shown()).toEqual([...ids(20, 6), ...ids(1, 7), ...ids(30, 3)]);
+  });
+
+  it('keeps its title and says "–" while it has only a blank place (PAN-8285)', () => {
+    actions.current = makeActions();
+    render(<HomeWorkingSection working={[]} trouble={[]} paused={[]} onOpenIssue={vi.fn()} placed={blankPlaces('paused')} />);
+    expect(screen.getByRole('region', { name: 'Working now' })).toHaveTextContent('Working now–');
+    expect(document.querySelectorAll('[data-place]')).toHaveLength(1);
   });
 });
