@@ -18,7 +18,6 @@
  * `deliveryOutcomeFromTranscriptTail` reads Claude records only (D-4).
  */
 import {
-  getHarnessBehavior,
   harnessHasUsageLimitReader,
   harnessSupportsScheduledMessages,
   usageLimitDetectionFor,
@@ -230,7 +229,8 @@ async function outcomeFromMessages(conv: Conversation, sentAtMs: number, deps: U
 }
 
 export async function readDeliveryOutcome(conv: Conversation, sentAtMs: number, deps: UsageLimitDeps = {}): Promise<DeliveryOutcome> {
-  if (getHarnessBehavior(conv.harness).transcriptKind !== 'claude-jsonl') return outcomeFromMessages(conv, sentAtMs, deps);
+  // The tail reader below knows Claude Code's records only.
+  if (usageLimitDetectionFor(conv.harness) !== 'claude') return outcomeFromMessages(conv, sentAtMs, deps);
   const tail = await readConversationTail(conv, deps);
   if (!tail) return { kind: 'waiting' };
   return deliveryOutcomeFromTranscriptTail(tail.text, tail.cutFirstLine, sentAtMs);
