@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8314",
   "created": "2026-12-31T14:38:48.795Z",
-  "updated": "2026-12-31T14:53:38.427Z",
+  "updated": "2026-12-31T14:57:25.118Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2026-12-31T14:53:37.958Z"
     },
     "order-books": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8314",
-      "claimedAt": "2026-12-31T14:53:38.427Z"
+      "claimedAt": "2026-12-31T14:53:38.427Z",
+      "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "order-books.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "order-books.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "order-books.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "order-books.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "order-books.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:57:25.118Z"
     }
   }
 }
