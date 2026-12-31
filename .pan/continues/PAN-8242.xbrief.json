@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8242",
   "created": "2026-12-31T00:51:50.622Z",
-  "updated": "2026-12-31T00:51:50.622Z",
+  "updated": "2026-12-31T00:54:34.654Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "trial-triggers": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8242",
-      "claimedAt": "2026-12-31T00:51:50.622Z"
+      "claimedAt": "2026-12-31T00:51:50.622Z",
+      "doneAt": "2026-12-31T00:54:34.654Z"
+    },
+    "trial-triggers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:54:34.654Z"
+    },
+    "trial-triggers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:54:34.654Z"
+    },
+    "trial-triggers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:54:34.654Z"
+    },
+    "trial-triggers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:54:34.654Z"
+    },
+    "trial-triggers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:54:34.654Z"
     }
   }
 }
