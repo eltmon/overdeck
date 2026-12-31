@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-7629",
   "created": "2026-12-31T14:03:48.996Z",
-  "updated": "2026-12-31T14:03:48.996Z",
+  "updated": "2026-12-31T14:05:15.238Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "landed-walk": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-7629",
-      "claimedAt": "2026-12-31T14:03:48.996Z"
+      "claimedAt": "2026-12-31T14:03:48.996Z",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
     }
   }
 }
