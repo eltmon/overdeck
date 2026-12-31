@@ -111,11 +111,11 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page).toHaveURL(/\/backlog\/orders/);
     });
 
-    await test.step('More groups → More ▾ opens Awaiting Merge', async () => {
+    await test.step('More groups → More ▾ opens Activity', async () => {
       await page.getByTestId('left-nav-more').click();
       await expect(page.getByTestId('left-nav-group-System')).toBeVisible();
-      await page.getByTestId('sidebar-awaiting-merge').click();
-      await expect(page).toHaveURL(/\/awaiting-merge/);
+      await page.getByTestId('sidebar-activity').click();
+      await expect(page).toHaveURL(/\/activity/);
     });
 
     // PAN-6510: Board, List, Loop and Analytics are one Work entry.

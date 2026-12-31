@@ -60,7 +60,7 @@ buttons then; the issue page's Merge button still merges one feature. When
 the newest batch failed and no testable batch exists, the card offers
 **Retry batch assembly** (a forced `POST /api/merge-train/assemble`, PAN-4598).
 
-On the Flywheel page's Merge train rail and the Awaiting Merge page, the
+On the Flywheel page's Merge train rail and in Work, Merge, the
 project name in a card's header opens that project's page
 (`/command-deck/<name>`, its Home pane), the same page the project switcher
 opens. On the project's own Home pane the name is plain text.
@@ -724,8 +724,8 @@ through `IssueLifecycle`. Overdeck stores no copy (R9).
   internal token, or an absolute `/usr/bin/gh`, is not stopped.
 
 `AutoMergeToggle` is editable by default and falls back to read-only on a 404
-or 501, so every render site (train rows, issue header, Awaiting Merge, merge
-policy roster) uses the same door.
+or 501, so every render site (train rows, issue header, Work's Merge rows, merge
+policy roster, the Overview of an issue) uses the same door.
 
 ## Promote stack-health gate
 
@@ -835,7 +835,7 @@ merge.
 | `POST /api/merge-train/generations/:name/void` | Void a ready or superseded batch so it can never merge; operator only (PAN-5966) |
 | `POST /api/merge-train/policy/:issueId` | Set the issue policy (`auto`, `hold`, `default`) through tracker labels; operator only, 501 off GitHub (PAN-5321) |
 | `GET/POST /api/merge-train/config` | Policies: `merge_train_enabled`, `batch_size`, `batch_wait_minutes`, and the Flywheel switches |
-| `GET /api/merge-train/auto-merge`, `/auto-merge/pending`, `/auto-merge/problems` | Per-issue policy map, cooldown queue, stuck rows |
+| `GET /api/merge-train/auto-merge`, `/auto-merge/pending`, `/auto-merge/problems` | Policy map of every open issue (PAN-8036: also without a pull request), cooldown queue, stuck rows |
 | `POST /api/merge-train/auto-merge/schedule`, `DELETE /api/merge-train/auto-merge/:issueId` | Schedule and cancel an auto-merge |
 | `GET /api/merge-train/merge-blockers`, `GET /api/merge-train/merge-backend` | Blocked approved PRs; which merge backend is available |
 | `GET/POST /api/projects/:projectKey/merge-train` | Read and set the project override; the POST drops the board cache |

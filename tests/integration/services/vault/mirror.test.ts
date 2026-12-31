@@ -1,15 +1,15 @@
 /** The local mirror of the hosted refs, against the real Worker (PAN-4297 WI-5). */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { VAULT_CONFIG_DEFAULTS } from '../../../../src/lib/vault/config.js';
 import { HEADER_REF_NAME, encryptRef, refName } from '../../../../src/lib/vault/format.js';
 import { createVaultKey, deriveSubkeys } from '../../../../src/lib/vault/identity.js';
-import { refVersion } from '../../../../src/lib/vault/store/hosted-mirror.js';
+import { refVersion, type MirrorState } from '../../../../src/lib/vault/store/hosted-mirror.js';
 import { VaultOfflineError, type RefOp, type VaultStore } from '../../../../src/lib/vault/store/types.js';
 import { syncOnce } from '../../../../src/lib/vault/sync.js';
-import { accountFor, hostedMachine } from '../../../helpers/vault/hosted-machine.ts';
+import { accountFor, hostedMachine, type TestMachine } from '../../../helpers/vault/hosted-machine.ts';
 import { startVaultWorker, type VaultWorker } from '../../../helpers/vault/vault-worker.ts';
 
 const REF = `r/${'a'.repeat(40)}`;
@@ -35,12 +35,25 @@ afterAll(async () => {
   rmSync(folder, { recursive: true, force: true });
 });
 
-/** Two computers of one account. */
-async function twoMachines() {
+const HEADER: RefOp = { name: HEADER_REF_NAME, expectedVersion: null, value: Buffer.from('h') };
+
+/** Two computers of one account without a vault. */
+async function twoNewMachines() {
   const user = ++users;
   const token = await worker.setUser(user);
   return { user, token, a: hostedMachine(worker, token, folder), b: hostedMachine(worker, token, folder) };
 }
+
+/** Two computers of one account; `a` has set up its vault. */
+async function twoMachines() {
+  const machines = await twoNewMachines();
+  expect(await (await machines.a.open()).casRefs([HEADER])).toBe('ok');
+  return machines;
+}
+
+const stateOf = (machine: TestMachine) => JSON.parse(readFileSync(join(machine.root, 'state.json'), 'utf8')) as MirrorState;
+/** The file with the value of this ref in the mirror. */
+const refFile = (machine: TestMachine, name: string) => join(machine.root, stateOf(machine).refs, name);
 
 // Two tests move thousands of refs, which takes seconds on a busy computer.
 describe('the mirror', { timeout: 60_000 }, () => {
@@ -89,7 +102,7 @@ describe('the mirror', { timeout: 60_000 }, () => {
     const { a } = await twoMachines();
     const store = await a.open();
     await store.casRefs([{ name: REF, expectedVersion: null, value: Buffer.from('right') }, { name: 'r/2', expectedVersion: null, value: Buffer.from('two') }]);
-    const file = join(a.root, 'refs', REF);
+    const file = refFile(a, REF);
     if (kind === 'a wrong value') writeFileSync(file, 'wrong');
     else rmSync(file);
     const expected = kind === 'a wrong value' ? refVersion(Buffer.from('wrong')) : null;
@@ -136,7 +149,7 @@ describe('the mirror', { timeout: 60_000 }, () => {
   });
 
   it('a commit that was confirmed succeeds although the pull after it fails', async () => {
-    const { a } = await twoMachines();
+    const { a } = await twoNewMachines();
     const store = await a.open();
     a.network = async (input, init) => {
       if (init?.method === 'GET') throw new TypeError('fetch failed');
@@ -147,6 +160,30 @@ describe('the mirror', { timeout: 60_000 }, () => {
     a.network = fetch;
     await store.refresh();
     expect(await text(store, REF)).toBe('landed');
+  });
+
+  it('a confirmed commit is readable although another computer wrote and the pull fails', async () => {
+    const { a, b } = await twoMachines();
+    const [storeA, storeB] = [await a.open(), await b.open()];
+    await storeA.casRef(REF, null, Buffer.from('old'));
+    await storeB.refresh();
+    expect(await storeB.casRef('m/1', null, Buffer.from('from b'))).toBe('ok');
+    const { seq } = stateOf(a);
+
+    a.network = async (input, init) => {
+      if (init?.method === 'GET') throw new TypeError('fetch failed');
+      return fetch(input, init);
+    };
+    expect(await storeA.casRef(REF, await versionOf(storeA, REF), Buffer.from('new'))).toBe('ok');
+    a.requests.length = 0;
+    expect(await text(storeA, REF)).toBe('new');
+    expect(a.requests).toEqual([]);
+    expect(stateOf(a).seq).toBe(seq);
+
+    a.network = fetch;
+    await storeA.refresh();
+    expect(await text(storeA, REF)).toBe('new');
+    expect(await text(storeA, 'm/1')).toBe('from b');
   });
 
   it('opens without a request once it has a state, also signed out', async () => {
@@ -163,10 +200,30 @@ describe('the mirror', { timeout: 60_000 }, () => {
   it('pulls everything again when its state cannot be read', async () => {
     const { a } = await twoMachines();
     await (await a.open()).casRef(REF, null, Buffer.from('x'));
+    writeFileSync(refFile(a, 'r/leftover'), 'not in the vault');
     writeFileSync(join(a.root, 'state.json'), '{"seq":');
-    writeFileSync(join(a.root, 'refs', 'r', 'leftover'), 'not in the vault');
+        const store = await a.open();
+    expect((await store.listRefs('')).map((ref) => ref.name)).toEqual([HEADER_REF_NAME, REF]);
+  });
+
+  it('a state without a header leads to a full pull', async () => {
+    const { a } = await twoMachines();
+    await (await a.open()).casRef(REF, null, Buffer.from('x'));
+    rmSync(refFile(a, HEADER_REF_NAME));
+    a.requests.length = 0;
     const store = await a.open();
-    expect((await store.listRefs('')).map((ref) => ref.name)).toEqual([REF]);
+    expect(a.requests).toEqual(['GET /v1/refs']);
+    expect(await text(store, HEADER_REF_NAME)).toBe('h');
+    expect(await text(store, REF)).toBe('x');
+  });
+
+  it('a vault that nobody has set up is pulled once', async () => {
+    const { a } = await twoNewMachines();
+    await a.open();
+    expect(stateOf(a).seq).toBe(0);
+    a.requests.length = 0;
+    expect(await (await a.open()).listRefs('')).toEqual([]);
+    expect(a.requests).toEqual([]);
   });
 
   it('shows nothing of another account that signs in on the same computer', async () => {
@@ -177,9 +234,9 @@ describe('the mirror', { timeout: 60_000 }, () => {
   });
 
   it('says once that the vault is gone, and then shows the empty vault', async () => {
-    const { a, user } = await twoMachines();
+    const { a, user } = await twoNewMachines();
     const store = await a.open();
-    await store.casRefs([{ name: HEADER_REF_NAME, expectedVersion: null, value: Buffer.from('h') }, { name: REF, expectedVersion: null, value: Buffer.from('x') }]);
+    await store.casRefs([HEADER, { name: REF, expectedVersion: null, value: Buffer.from('x') }]);
     // Another, empty vault behind the same token: what a lapse leaves.
     await worker.setUser(user, { userId: `emptied-${user}` });
     await expect(store.refresh()).rejects.toMatchObject({ code: 'vault-gone' });

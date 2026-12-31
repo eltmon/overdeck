@@ -12,13 +12,13 @@ install). This page lists every view, where it lives in the navigation, and what
 ## Find a view
 
 The menu at the far left holds these always-visible entries: **Project home** and **Files** (shown
-only when a project is selected), **Work** (Board, List, Loop and Analytics, with the Needs-you
+only when a project is selected), **Work** (Board, List, Merge, Loop and Analytics, with the Needs-you
 count), **Flywheel** (shows "running" while a run is active), **Backlog** (what starts next, the
 forecast and the order books), **Usage** and **More**,
 and at its bottom **Machines**, **Bots**, **Settings** and **Help**. It shows icons; **Show names** at
 its top opens the names. **More** has every other view in four groups:
 
-- **Operations**: Awaiting Merge, Agents, AutoPreso
+- **Operations**: Agents, AutoPreso
 - **Infrastructure**: Resources
 - **Observability**: Activity, Sessions, Health, Deacon
 - **System**: Knowledge, Skills, Context, God View
@@ -35,7 +35,7 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
+| Work | `/work/board` | Board, List, [Merge](#work-merge), Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Projects | `/projects` | Every project with what is going on in it, its tags and its last check. [Filter them, change several at once and put them to sleep](/configuration/projects#manage-projects). Open it with **Manage projects** in the project switcher. |
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
@@ -43,7 +43,6 @@ once [Experimental features](#experimental-features) is turned on.
 | Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for. A click opens the issue over the list. Its other parts are the Forecast and the order books. |
 | Backlog: Forecast | `/backlog?view=forecast` | When the issues are expected to be picked up. |
 | Backlog: Order books | `/backlog/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
@@ -808,21 +807,31 @@ Issues list and on the issue page. A merged issue that is still open says what h
 `Live, closes by itself in 39 min` (see [After merge](/features/issue-pipeline#after-merge-close-out)). See
 [How long each step takes](/features/issue-pipeline#how-long-each-step-takes) for the times.
 
-## Awaiting Merge
+## Work, Merge
 
-Awaiting Merge (`/awaiting-merge`) lists issues that are approved, have green checks and can merge,
-with the empty state "Nothing awaiting merge." At the top sit a **Merge train** switch (see
-[Merge batches](/features/merge-batches)) and a collapsible **Merge policy** summary.
+**Merge** (`/work/merge`), a tab of Work, has everything about merging in one place. The project filter
+of Work narrows all of it, and the search narrows all but the merge train. The old address `/awaiting-merge`
+leads here. From top to bottom:
 
-Each row shows the issue ID and title, which open the [issue drawer](#issue-drawer-and-full-issue-view), a
-button for the tracker, **View PR**, a **UAT** link that opens the workspace's running
-app (or **Rebuild to UAT** when the stack is down), an Auto/Hold toggle (see
-[Auto-merge](/configuration/auto-merge)), a **Merge** button, and an expandable panel with what to
-test and the expected changes. **Merge** asks before it merges, like every Merge button in Overdeck; a
-message then says that the merge has started, or why the issue was not merged. **Blocked from Merge** lists PRs with failing checks or merge
-conflicts, read only. A collapsed **Pipeline Override** section lists open PRs that are not ready,
-with **Force Approve** and **Force Merge** buttons; both ask for confirmation, and both bypass review
-and checks.
+- **Ready to merge** lists the issues that are approved, have green checks and can merge. Each row has the
+  issue ID and title, which open the [issue drawer](#issue-drawer-and-full-issue-view), a button for the
+  tracker and **View PR**. **UAT** opens the running app of the workspace, or **Rebuild to UAT** starts it
+  when it is down. **Auto** and **Hold** choose who merges it (see [Auto-merge](/configuration/auto-merge)),
+  and **What to test / Expected changes** opens the test steps and the changed files.
+- **Merge train** has one card for each project (see [Merge batches](/features/merge-batches)) and the
+  switch for all projects.
+- **Blocked** lists the issues whose checks failed or that conflict with main.
+- **Merge policy** lists every issue on its way, with **Auto** and **Hold**. The same choice is in the
+  issue itself, in the Overview under **When it merges**.
+- **Not ready, merge anyway** is folded. It lists open pull requests without an approval or without green
+  tests, with **Force approve…** and **Force merge…**.
+
+**Merge** asks before it merges, like every Merge button in Overdeck. When an issue has several pull
+requests, the question names each one. A message then says that the merge has started, or why the issue was
+not merged. **Force approve** and **Force merge** skip steps of Overdeck. Their questions say which, and ask
+you to type the name of the action first. After a forced approval, an issue that merges by itself merges when its
+tests are green; set it to **Hold** first to prevent that.
+You also find them in the **Actions** menu of an issue whose open pull request is not ready to merge, under **Danger**.
 
 ## Resources
 
@@ -952,7 +961,7 @@ and `clean-uv-cache`; they only preview until you add `--yes`.
 
 A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown:
 on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
-Resources, Awaiting Merge, To approve and the Flywheel page, on an epic, in the search window and in a
+Resources, To approve and the Flywheel page, on an epic, in the search window and in a
 conversation. The page behind it stays as it was, with its scroll position and its filters. `Escape`, the
 close button, a click outside or your browser's Back button closes the drawer.
 In a narrow window, and in any window while a long question leaves the tab too little room, the whole issue scrolls: the tabs stay at the top and the message box at the bottom. When the ✕ of the drawer has scrolled away, a ✕ at the top or at the end of the tabs closes it. While the issue scrolls like this and a question waits, the Conversation tab is as high as the window, and **Question** in the row of tabs leads back to the card.
@@ -1146,7 +1155,7 @@ With the switch off, a direct URL to one of the six More views above, a matching
 entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
 and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Backlog with its order books, Usage, Work (Board, List and Loop), Awaiting Merge, Activity, Deacon, Knowledge,
+Flywheel, Backlog with its order books, Usage, Work (Board, List, Merge and Loop), Activity, Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

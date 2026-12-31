@@ -6,6 +6,7 @@
  * API behind it is a stand-in (`stand-in-api.mjs`).
  * PAN-8238: files attached to a message reach that API as they are, and an install of Claude Code
  * that is cut off is done again.
+ * PAN-8228: a close request ends the app at its first start, after its dialog and with it open.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -83,6 +84,57 @@ function pidsOf(image) {
 
 /** Without the first command, PowerShell prints the `ö` of the user's folder in an old character set. */
 const powershell = (command) => spawnSync('powershell.exe', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.UTF8Encoding]::new(); ${command}`], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+
+/** The class of a native dialog, and of the window of the app. Edge has windows of the second class too. */
+const DIALOG = '#32770';
+const APP_WINDOW = 'Chrome_WidgetWin_1';
+
+/**
+ * Every visible top-level window of the app with this class: its title and whether it is enabled. With
+ * `close`, each one also gets a close request (WM_CLOSE), and `posted` is the time of that request.
+ * .NET's `CloseMainWindow` cannot do this: it sends nothing to a window that a dialog has disabled.
+ */
+function windowsOfApp(windowClass, { close = false } = {}) {
+  // Encoded, because the quotes of the signatures do not survive `-Command`.
+  const script = `
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class AppWindows {
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string windowClass, string title);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr first, IntPtr second);
+}
+'@
+$pids = @(${pidsOf(basename(app)).join(',')})
+$window = [IntPtr]::Zero
+for (;;) {
+  # $null would become "", which finds only windows without a title.
+  $window = [AppWindows]::FindWindowEx([IntPtr]::Zero, $window, '${windowClass}', [NullString]::Value)
+  if ($window -eq [IntPtr]::Zero) { break }
+  $owner = [uint32]0
+  $null = [AppWindows]::GetWindowThreadProcessId($window, [ref]$owner)
+  if ($pids -notcontains $owner -or -not [AppWindows]::IsWindowVisible($window)) { continue }
+  $title = [Text.StringBuilder]::new(256)
+  $null = [AppWindows]::GetWindowText($window, $title, 256)
+  $found = @{ title = $title.ToString(); enabled = [AppWindows]::IsWindowEnabled($window) }
+  if (${close ? '$true' : '$false'}) {
+    $found.posted = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    if (-not [AppWindows]::PostMessage($window, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) { throw "no close request for '$($found.title)'" }
+  }
+  $found | ConvertTo-Json -Compress
+}`;
+  const { status, stdout, stderr } = spawnSync('powershell.exe', ['-NoProfile', '-OutputFormat', 'Text', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true });
+  if (status !== 0) throw new Error(`PowerShell could not look at the windows: ${stderr}`);
+  return stdout.split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+}
 
 /** What an installer could change for the whole computer: the variables of new programs, and Git's own key. */
 const registry = () => Object.fromEntries([
@@ -190,6 +242,26 @@ const transcripts = () => globSync('projects/*/*.jsonl', { cwd: claudeHome })
   .filter((file) => readFileSync(join(claudeHome, file), 'utf8').includes('mock-reply:first message'));
 /** Every log of Overdeck, and the output of the app. */
 const logs = () => [appLog, ...globSync('logs/**/*.log', { cwd: home }).map((file) => join(home, file))].filter((file) => existsSync(file));
+
+/** Ask the window of the app to close. The app has to end within 10 s, and Herdr has to live on. */
+async function closeApp() {
+  const asked = windowsOfApp(APP_WINDOW, { close: true });
+  if (asked.length === 0) throw new Error('no window of the app was found');
+  for (;;) {
+    const running = pidsOf(basename(app)).length;
+    const seconds = (Date.now() - asked[0].posted) / 1000;
+    if (seconds > 10) throw new Error('the app did not end within 10 s of the close request');
+    if (running === 0) {
+      await herdr.call('ping', {});
+      return `the app ended after ${seconds.toFixed(1)} s`;
+    }
+    await sleep(200);
+  }
+}
+
+/** Wait for the dialog of the first start. It has to disable the window, or closing with it open proves nothing. */
+const noticeOpen = () => until('the dialog "Overdeck on Windows" in front of the disabled window', 60_000, () =>
+  windowsOfApp(DIALOG).some(({ title }) => title === 'Overdeck on Windows') && windowsOfApp(APP_WINDOW).some(({ enabled }) => !enabled));
 
 /** Print what explains a failure, and keep it in the output folder. */
 async function keepEvidence() {
@@ -317,6 +389,24 @@ try {
     return said;
   };
   await step('Claude Code installs by itself, and then the message waits for the sign-in', claudeInstalls);
+
+  await step('at the first start the app closes after its dialog', async () => {
+    await noticeOpen();
+    windowsOfApp(DIALOG, { close: true });
+    await until('the end of the dialog, with the window enabled again', 30_000, () =>
+      windowsOfApp(DIALOG).length === 0 && windowsOfApp(APP_WINDOW).some(({ enabled }) => enabled));
+    return closeApp();
+  });
+
+  await step('the app also closes while that dialog is open', async () => {
+    // The dialog shows once. Without the mark of it, the next start is a first start again.
+    const file = join(process.env.APPDATA, 'Overdeck', 'desktop-settings.json');
+    const settings = JSON.parse(readFileSync(file, 'utf8'));
+    writeFileSync(file, JSON.stringify({ ...settings, windowsNotice: { ...settings.windowsNotice, revision: 0 } }));
+    await startApp();
+    await noticeOpen();
+    return closeApp();
+  });
 
   await step('an install that ends in the middle, with the app, is done again at the next start', async () => {
     const npmPackage = join(homedir(), '.local', 'node_modules', '@anthropic-ai', 'claude-code');
@@ -492,17 +582,12 @@ try {
   });
 
   await step('Herdr and the agent live on after the app ends', async () => {
-    // CloseMainWindow asks the window to close, as a click on X does.
-    const { stdout } = spawnSync('powershell.exe', ['-NoProfile', '-Command',
-      `Get-Process ${basename(app, '.exe')} | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "window '$($_.MainWindowTitle)' asked: $($_.CloseMainWindow())" }`,
-    ], { encoding: 'utf8' });
-    const asked = stdout.trim() || 'no window was found';
-    const closed = await until('the end of the app', 30_000, () => pidsOf(basename(app)).length === 0).catch(() => false);
-    if (!closed) spawnSync('taskkill', ['/F', '/IM', basename(app)]);
-    await until('the end of the app after taskkill /F', 10_000, () => pidsOf(basename(app)).length === 0);
-    await herdr.call('ping', {});
+    // When the cut of the install came early, "Start Overdeck automatically?" can be open.
+    const dialogs = windowsOfApp(DIALOG, { close: true });
+    await until('the end of the dialogs', 30_000, () => windowsOfApp(DIALOG).length === 0);
+    const ended = await closeApp();
     if (pidsOf('claude.exe').length === 0) throw new Error('claude.exe ended with the app');
-    return `${asked}; ${closed ? 'the app closed' : 'the app was killed, because it did not close within 30 s'}`;
+    return `${dialogs.map(({ title }) => `closed '${title}', `).join('')}${ended}`;
   });
 } catch (error) {
   console.log(`FAILED  ${text(error)}`);

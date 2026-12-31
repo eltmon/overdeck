@@ -5,67 +5,54 @@
  * live auto/hold summary. PAN-3917: rows come from the derived issue state —
  * an issue is in flight once it is working, in review, or ready — and the
  * routing key is read by the shared AutoMergeToggle from
- * /api/merge-train/auto-merge.
+ * /api/merge-train/auto-merge. PAN-8036: the project and the search of Work
+ * narrow the rows, and the counts follow.
  */
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { compareIssueIds } from '@overdeck/contracts';
 import { isIssueInFlight } from '../../lib/pipeline-state';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useDashboardStore } from '../../lib/store';
-import type { DerivedIssueState } from '../../types';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { AutoMergeToggle, useAutoMergePolicyMap } from '../AutoMergeToggle';
-import { IssueNameLink, IssueOpener } from '../issue-link/IssueOpener';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { IssueStateLine, type IssueStateLineProps } from '../issue-times/IssueStateLine';
+import { useStandingOf } from '../issue-times/useWordsOf';
 
-const PHASE_LABEL: Partial<Record<DerivedIssueState['state'], string>> = {
-  working: 'working',
-  'in-review': 'in review',
-  'changes-requested': 'changes requested',
-  ready: 'ready to merge',
-};
-
-function PolicyRow({ issue, title, onNavigateIssue }: {
-  issue: DerivedIssueState;
-  title?: string;
-  onNavigateIssue?: (issueId: string) => void;
-}) {
+function PolicyRow({ issueId, title, standing }: { issueId: string; title?: string; standing: IssueStateLineProps['standing'] }) {
   return (
-    <li className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
-      <IssueNameLink
-        issueId={issue.issueId}
-        onOpen={onNavigateIssue && (() => onNavigateIssue(issue.issueId))}
-        className="w-20 shrink-0 font-mono text-xs text-primary"
-      />
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <IssueOpener issueId={issue.issueId} title={title} className="truncate text-xs text-foreground">
-          {title ?? PHASE_LABEL[issue.state] ?? issue.state}
-        </IssueOpener>
-        <span className="truncate text-[11px] text-muted-foreground">{PHASE_LABEL[issue.state] ?? issue.state}</span>
+    <li data-issue-id={issueId} className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
+      {/* On a narrow page the number stands over the title, so that the title has the width. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-x-2.5 sm:flex-row sm:items-center">
+        <IssueOpener issueId={issueId} title={title} className="w-fit shrink-0 font-mono text-xs text-primary sm:w-20" />
+        <span className="flex min-w-0 flex-col leading-tight">
+          <IssueOpener issueId={issueId} title={title} className="w-fit max-w-full text-xs text-foreground sm:truncate">{title ?? issueId}</IssueOpener>
+          <IssueStateLine issueId={issueId} standing={standing} className="text-[11px]" />
+        </span>
       </span>
-      <AutoMergeToggle issueId={issue.issueId} variant="segmented" compact />
+      <AutoMergeToggle issueId={issueId} variant="segmented" compact />
     </li>
   );
 }
 
-export function MergePolicySection({ onNavigateIssue }: { onNavigateIssue?: (issueId: string) => void }) {
+export function MergePolicySection({ project, query = '' }: { project?: string | null; query?: string }) {
   const byId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issuesRaw = useDashboardStore((s) => s.issuesRaw);
   const policy = useAutoMergePolicyMap();
+  const resolver = useProjectResolver();
+  const standingOf = useStandingOf();
   const [collapsed, setCollapsed] = useState(false);
 
-  const titleById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const it of (issuesRaw as Array<{ identifier?: string; title?: string }> | undefined) ?? []) {
-      if (it?.identifier && it?.title) map.set(it.identifier.toUpperCase(), it.title);
-    }
-    return map;
-  }, [issuesRaw]);
-
-  const rows = useMemo(
-    () => Object.values(byId)
-      .filter(isIssueInFlight)
-      .sort((a, b) => compareIssueIds(a.issueId, b.issueId)),
-    [byId],
-  );
+  const titleById = new Map<string, string>();
+  for (const it of (issuesRaw as Array<{ identifier?: string; title?: string }> | undefined) ?? []) {
+    if (it?.identifier && it?.title) titleById.set(it.identifier.toUpperCase(), it.title);
+  }
+  const rows = Object.values(byId)
+    .filter(isIssueInFlight)
+    .filter(({ issueId }) => (!project || resolver.issue(issueId) === project)
+      && matchesWorkQuery([issueId, titleById.get(issueId.toUpperCase())], query))
+    .sort((a, b) => compareIssueIds(a.issueId, b.issueId));
 
   if (rows.length === 0) return null;
 
@@ -73,24 +60,24 @@ export function MergePolicySection({ onNavigateIssue }: { onNavigateIssue?: (iss
   const holdCount = rows.filter((issue) => policy[issue.issueId.toUpperCase()] === false).length;
 
   return (
-    <section className="shrink-0 border-b border-border bg-background px-4 py-3" aria-label="Merge policy">
-      <button type="button" onClick={() => setCollapsed((c) => !c)} className="mb-2 flex w-full items-center justify-between text-left">
-        <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-          {collapsed ? <ChevronRight className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
-          <Zap className="h-4 w-4 text-muted-foreground" /> Merge policy
-        </h2>
-        <span className="text-xs text-muted-foreground">
-          <b className="text-foreground">{autoCount}</b> auto · <b className="text-foreground">{holdCount}</b> hold · {rows.length} active
-        </span>
-      </button>
+    <section aria-label="Merge policy">
+      <h2 className="mb-2 text-sm font-semibold text-foreground">
+        <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsed((c) => !c)} className="flex w-full items-center gap-2 text-left">
+          {collapsed ? <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" /> : <ChevronDown aria-hidden className="h-4 w-4 text-muted-foreground" />}
+          Merge policy
+          <span className="ml-auto text-xs font-normal text-muted-foreground">
+            {autoCount} auto · {holdCount} hold · {rows.length} active
+          </span>
+        </button>
+      </h2>
       {!collapsed && (
-        <ul className="max-h-56 space-y-1 overflow-y-auto">
+        <ul className="space-y-1">
           {rows.map((issue) => (
             <PolicyRow
               key={issue.issueId}
-              issue={issue}
-              {...(titleById.get(issue.issueId.toUpperCase()) ? { title: titleById.get(issue.issueId.toUpperCase())! } : {})}
-              {...(onNavigateIssue ? { onNavigateIssue } : {})}
+              issueId={issue.issueId}
+              title={titleById.get(issue.issueId.toUpperCase())}
+              standing={standingOf(issue.issueId)}
             />
           ))}
         </ul>

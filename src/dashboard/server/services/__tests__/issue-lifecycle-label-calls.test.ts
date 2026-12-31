@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect, Layer } from 'effect';
 
-const mocks = vi.hoisted(() => ({ runGh: vi.fn() }));
+const mocks = vi.hoisted(() => ({ runGh: vi.fn(), reopenAfterMerge: vi.fn(async () => undefined) }));
+vi.mock('../../../../lib/cloister/merged-ticket-write.js', () => ({ reopenAfterMerge: mocks.reopenAfterMerge, writeMergedTicket: vi.fn(), writesLabelsAtOnce: () => false }));
 vi.mock('../../../../lib/github-quota/run-gh.js', () => ({ runGh: mocks.runGh }));
 vi.mock('../../../../lib/tracker-utils.js', async (original) => ({
   ...(await original<typeof import('../../../../lib/tracker-utils.js')>()),
@@ -71,12 +72,13 @@ describe('transitionTo', () => {
 
 describe('the step after a merge', () => {
   const sent = () => mocks.runGh.mock.calls.map(([args]) => (args as string[]).slice(0, 2).join(' '));
-  beforeEach(() => { mocks.runGh.mockReset(); });
+  beforeEach(() => { mocks.runGh.mockReset(); mocks.reopenAfterMerge.mockClear(); });
 
-  it('sends one read, one label create, one edit and one reopen', async () => {
+  it('sends one read, one label create and one edit, and leaves the reopen to reopenAfterMerge (PAN-7618)', async () => {
     mocks.runGh.mockImplementation(async (args: string[]) => ({ stdout: args[1] === 'view' ? JSON.stringify({ title: 'x', state: 'CLOSED', labels: [{ name: 'merged' }, { name: 'bug' }] }) : '' }));
     await transitionIssueToVerifyingOnMain('PAN-7', '/repo');
-    expect(sent()).toEqual(['issue view', 'label create', 'issue edit', 'issue reopen']);
+    expect(sent()).toEqual(['issue view', 'label create', 'issue edit']);
+    expect(mocks.reopenAfterMerge).toHaveBeenCalledExactlyOnceWith({ issueId: 'PAN-7', owner: 'O', repo: 'R', number: 7 });
     expect(mocks.runGh.mock.calls[2]![0]).toEqual(['issue', 'edit', '7', '--repo', 'O/R', '--add-label', 'verifying-on-main']);
   });
 

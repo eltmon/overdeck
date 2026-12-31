@@ -5,7 +5,8 @@
  * (`keywrap/v1`, PAN-4328) or the 24-word recovery phrase, checks it opens the
  * header, then saves the key and backend and syncs once. A wrong passphrase is
  * detected from the keywrap alone, so nothing else is read from the backend,
- * and a failed join writes nothing and removes a clone it created.
+ * and a failed join writes no key and no config and removes a clone it created.
+ * The encrypted mirror of the vault on overdeck.ai stays (PAN-8215).
  *
  * Re-join after a key rotation (PAN-4333, D-10) and unlocking a machine whose
  * key is missing or retired are the same operation: objects this machine wrote

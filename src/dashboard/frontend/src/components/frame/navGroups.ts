@@ -1,14 +1,14 @@
 /**
  * navGroups — the "More" navigation groups (PAN-5293 F-D11, moved verbatim
  * from Sidebar.tsx). Every route outside the primary nav stays reachable here.
- * Board, Pipeline (List) and Metrics (Analytics) are Work views, reached through
+ * Board, Pipeline (List), Merge and Metrics (Analytics) are Work views, reached through
  * the primary Work entry (PAN-6510); Backlog has its own primary entry
  * (PAN-8038). Settings is always in the menu's bottom part.
  */
 
 import {
   Bot, Server, Terminal, HeartPulse, Cpu,
-  Zap, GitMerge, History, Mic, FileText, BookOpen, Shield,
+  Zap, History, Mic, FileText, BookOpen, Shield,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
@@ -29,7 +29,6 @@ export const MORE_GROUPS: NavGroup[] = [
   {
     label: 'Operations',
     items: [
-      { id: 'awaiting-merge' as Tab, label: 'Awaiting Merge', icon: GitMerge },
       { id: 'agents' as Tab, label: 'Agents', icon: Bot },
       { id: 'autopreso' as Tab, label: 'AutoPreso', icon: Mic },
     ],

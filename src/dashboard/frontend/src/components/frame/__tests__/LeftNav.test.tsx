@@ -157,6 +157,15 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(MORE_GROUPS.flatMap((group) => group.items).some((item) => item.id === 'settings')).toBe(false);
   });
 
+  // PAN-8036, PAN-8038: Merge is a view of Work and Backlog has its own entry.
+  it('Operations has only Agents and AutoPreso, and no heading without them', () => {
+    expect(MORE_GROUPS.find((group) => group.label === 'Operations')!.items.map((item) => item.label)).toEqual(['Agents', 'AutoPreso']);
+    renderNav({ experimental: false });
+    fireEvent.click(screen.getByTestId('left-nav-more'));
+    expect(screen.queryByTestId('left-nav-group-Operations')).not.toBeInTheDocument();
+    expect(screen.queryByText('Operations')).not.toBeInTheDocument();
+  });
+
   it('hides experimental views unless the setting is on', () => {
     const experimentalIds = MORE_GROUPS.flatMap((g) => g.items).map((i) => i.id).filter(isExperimentalTab);
     expect(experimentalIds.length).toBeGreaterThan(0);
@@ -164,7 +173,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     const view = renderNav({ experimental: false });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const id of experimentalIds) expect(screen.queryByTestId(`sidebar-${id}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-awaiting-merge')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-activity')).toBeInTheDocument();
     view.unmount();
 
     renderNav({ experimental: true });
