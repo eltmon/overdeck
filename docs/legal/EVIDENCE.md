@@ -115,8 +115,8 @@ Every text block ends with an id in a comment, such as `<!-- P12 -->`. An id is 
 | P87 | code | `services/share/src/room-state.ts` `HOST_RECONNECT_WINDOW_MS`, `services/share/src/room.ts` `deleteAll`, started by an alarm | Deletes the room. |
 | P88 | code | `services/share/src/room-state.ts` `onViewerFrame`, `snapshot`, `docs/SHARED-SESSIONS.md`, `services/share/web/view.ts` `avatarUrlFor` | Nothing to remove. |
 | P89 | code | `services/share/src/room-state.ts` `endRoom` | Deletes the room. |
-| P90 | code | `services/account/src/billing/creem.ts`, `docs/ACCOUNT-SERVICE.md` `For billing it stores only Creem ids`, `services/account/src/billing/actions.ts` `overdeck_user_id` | Ask Creem. |
-| P91 | code | `services/account/migrations/0004_billing.sql` `subscriptions`, `checkouts`, `billing_events`, `billing_unresolved` | `services/account/src/deletion.ts` `holderFor` cancels at Creem and deletes subscriptions and checkouts. |
+| P90 | code | `services/account/src/billing/creem.ts` (`checkoutStatus` asks Creem about a checkout by the id Creem gave it), `docs/ACCOUNT-SERVICE.md` `For billing it stores only Creem ids`, `services/account/src/billing/actions.ts` `overdeck_user_id` | Ask Creem. |
+| P91 | code | `services/account/migrations/0004_billing.sql` `subscriptions`, `checkouts`, `billing_events`, `billing_unresolved`; `services/account/migrations/0017_billing_end_and_health.sql` adds two dates, `ended_at` and `paid_unseen_at` | `services/account/src/deletion.ts` `holderFor` cancels at Creem and deletes subscriptions and checkouts. |
 | P92 | code | `services/account/src/billing/access.ts`, `services/account/src/billing/cancel.ts` `cancelForUser` | Nothing to remove. |
 | P93 | code | overdeck-landing:src/home/partials/head.html, overdeck-landing:site/js/lib/chrome.js | Clear the site data in your browser. |
 | P94 | code | overdeck-landing:site/blog | Clear the cookies in your browser. |

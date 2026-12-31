@@ -119,6 +119,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | --- | --- | --- | --- |
 | GET | `/healthz` | — | → 200 `{"ok":true,"configured":<bool>,"mcpRelay":<bool>,"gtsEab":<bool>,"mcpGateway":<bool>}`; `mcpRelay` is true when `MCP_RELAY_TICKET_KEY` decodes to 32 bytes; `gtsEab` is true when `GTS_SERVICE_ACCOUNT_JSON` parses into a usable service account (PAN-5495); `mcpGateway` is true when `MCP_GATEWAY_BASE_URL` is an https origin and `MCP_GATEWAY_SECRET` decodes to 32 bytes (PAN-6242) |
 | GET | `/healthz/deletions` | — | → 200 `{"ok":true,"overdue":<bool>}`; `overdue` is true when a deletion job is open for 24 hours or more (PAN-7698); no rate-limit bucket; behind the configuration gate |
+| GET | `/healthz/billing` | — | → 200 `{"ok":true,"failing":<bool>}`; `failing` is true when payment events from Creem do not arrive ("Webhook alert" below, PAN-8156). No id, count or name; behind the configuration gate |
 | GET | `/auth/start` | — | PKCE start (see above) → 302 to GitHub, or 400 page |
 | POST | `/auth/confirm` | — | The local sign-in Authorize step (PAN-6231): same-origin, one-time `confirm_token` → the client via a meta refresh, or a 400/403 page |
 | GET | `/auth/mcp-gateway` | — | gateway sign-in start (see "Gateway sign-in") → 302 to GitHub; 400 page; 503 `mcp_gateway_not_configured` |
@@ -146,6 +147,7 @@ Every response carries `Cache-Control: no-store` and `X-Content-Type-Options: no
 | POST | `/admin/logout` | owner session + csrf | → 302 `/admin` |
 | POST | `/admin/grants` | owner session + csrf | form `username`, `note`, `expires`, `cap_gb` → 303 `/admin`, or the page with an error |
 | POST | `/admin/grants/:githubId/revoke` | owner session + csrf | → 303 `/admin` |
+| POST | `/admin/subscriptions/:subscriptionId/end` | owner session + csrf | **End plan** (PAN-8156) → 303 `/admin`, or 404 page. A second click changes nothing |
 | POST | `/admin/pending/:githubId/allow` | owner session + csrf | → 303 `/admin`, or 404 page |
 | POST | `/admin/blocks` | owner session + csrf | form `username` → 303 `/admin`; 400 page (invalid username, or the owner), 404 page (GitHub user not found), 502 page (GitHub lookup failed or rate limited) |
 | POST | `/admin/blocks/:githubId/unblock` | owner session + csrf | → 303 `/admin`, or 404 page when the account is not blocked |
@@ -249,7 +251,7 @@ PAN-4294. Creem (`https://api.creem.io`, test mode `https://test-api.creem.io`) 
 | `founding_annual` | &#36;60 a year (founding price) |
 | `founding_annual_relay` | &#36;90 a year with the relay (founding price) |
 
-Adding or removing the relay moves the subscription to the paired key with `proration-charge-immediately`. Switching between monthly and annual is not offered in-app: the user cancels in the Creem portal and subscribes again. The display prices live in `billing/catalog.ts` and must match the Creem products; Creem's checkout shows the binding price.
+Adding or removing the relay moves the subscription to the paired key with `proration-charge-immediately`: adding it charges the difference for the rest of the period at once, and removing it refunds that difference at once (both seen in test mode, PAN-8156). Switching between monthly and annual is not offered in-app: the user cancels in the Creem portal and subscribes again. The display prices live in `billing/catalog.ts` and must match the Creem products; Creem's checkout shows the binding price.
 
 **Founding price.** Annual only, locked while subscribed. A founding checkout is refused when founding subscription rows plus open founding reservations younger than 60 minutes reach 500, or when `FOUNDING_ENDS_AT` is set and has passed. The count and the reservation insert are one SQL statement, so two checkouts cannot both take the 500th place. A reservation that is replaced or fails is expired, never deleted, so a late payment on its Creem link still maps to the user.
 
@@ -263,15 +265,46 @@ Adding or removing the relay moves the subscription to the paired key with `pror
 | any other active grant | `tester` | grant cap or 5 GiB | null | true | true | null | null |
 | no active grant, a subscription row not revoked | `free` | 1 GiB | 3 | false | false | 2 | from billing |
 
-**Paid access.** A subscription row gives paid access while it is not revoked, has a `paid_through`, and either its status is `active`, `trialing`, `scheduled_cancel` or `canceled` and now is before `paid_through`, or its status is `past_due` and now is before `paid_through` + 7 days (Creem is retrying the card). `paused`, `unpaid`, `expired` and unknown statuses give none. `canceled` keeps access to the end of the paid period because the portal cancels immediately. `paid_through` moves only forward, and only from `subscription.paid` and `checkout.completed` events, whatever order they arrive in.
+**Paid access.** A subscription row gives paid access while it is not revoked, has a `paid_through`, and either its status is `active`, `trialing`, `scheduled_cancel` or `canceled` and now is before `paid_through`, or its status is `past_due` and now is before `paid_through` + 7 days (Creem is retrying the card). `paused`, `unpaid`, `expired` and unknown statuses give none. `canceled` keeps access to the end of the paid period because the portal cancels immediately. **End plan** sets `ended_at`, and access ends there when that is earlier; no later event clears it. When several rows give access, one that is not `canceled` wins over a `canceled` one, and after that the later end wins, so a new plan counts from its first day (PAN-8156). `paid_through` moves only forward, and only from `subscription.paid` and `checkout.completed` events, whatever order they arrive in.
 
-**Lapse.** When no row gives paid access and a non-revoked row was paid at some point, `lapsedAt` is when the last access ended, `graceEndsAt` = `lapsedAt` + 30 days and `deletesAt` = `lapsedAt` + 60 days. At `lapsedAt` the plan becomes `free` at once: the relay and the inbox stop, and registered directory machines keep their rows (the directory refuses only new machines past 3). Subscribing again before `deletesAt` restores everything. The hosted vault enforces the rest (contract item 6 below).
+**Lapse.** When no row gives paid access and a non-revoked row was paid at some point, `lapsedAt` is when the last access ended, `graceEndsAt` = `lapsedAt` + 30 days and `deletesAt` = `lapsedAt` + 60 days. At `lapsedAt` the plan becomes `free` at once: the relay and the inbox stop, and registered directory machines keep their rows (the directory refuses only new machines past 3). Subscribing again before `deletesAt` restores everything. The hosted vault enforces the rest (contract item 6 below). While no `VAULT` is bound, the page says only "Your Anywhere plan ended on <date>. You can subscribe again at any time."
 
-**Webhook.** `POST /webhooks/creem` checks `creem-signature` (lowercase hex HMAC-SHA256 of the raw body, compared in constant time), skips an event id it has already applied, and writes the change and the `billing_events` row in one batch, so a failed apply is retried by Creem. `checkout.completed` completes our `checkouts` row, found by `request_id` (we send our checkout id) or by `metadata.overdeck_checkout_id`. `subscription.*` events find the user by `metadata.overdeck_user_id`, then the existing subscription row, then the checkout that created it; never by email. An unresolved subscription answers 503 (Creem retries for 24 hours) and is listed on the admin screen from `billing_unresolved`. Product, status and customer follow only the newest event (`created_at` ≥ the row's `last_event_at`). An unknown product and event types this service does not use (`refund.created`, `dispute.created` and others) are recorded and ignored. A subscription that resolves to a deleted or missing user, or to a revoked one (not the owner, no grant row and no subscription row that is not revoked), is stored revoked with a cancel requested and answered `{"ok":true,"cancelled":"gone"|"revoked"}`: its payment may land after the deletion's billing holder or the revoke already ran. The cancel is sent at once and retried by the hourly cron, so the account is not charged again and is not re-admitted.
+**Plan changes on connected machines (PAN-8156).** `deviceStatus` answers the plan too. The directory asks it again every 10 minutes for each open socket (`DEVICE_RECHECK_MS`) and closes a socket whose plan changed with code 1012. The machine or phone connects again and gets the new plan with its `hello`. So a purchase, a change of the relay and a lapse reach every connected device within 10 minutes.
+
+**Webhook.** `POST /webhooks/creem` checks `creem-signature` (lowercase hex HMAC-SHA256 of the raw body, compared in constant time), skips an event id it has already applied, and writes the change and the `billing_events` row in one batch, so a failed apply is retried by Creem. `checkout.completed` completes our `checkouts` row, found by `request_id` (we send our checkout id) or by `metadata.overdeck_checkout_id`. `subscription.*` events find the user by `metadata.overdeck_user_id`, then the existing subscription row, then the checkout that created it; never by email. An unresolved subscription answers 503 (Creem tries five times in about 6.6 hours, then stops) and is listed on the admin screen from `billing_unresolved`. Product, status and customer follow only the newest event (`created_at` ≥ the row's `last_event_at`). An unknown product and event types this service does not use (`refund.created`, `dispute.created` and others) are recorded and ignored. A subscription that resolves to a deleted or missing user, or to a revoked one (not the owner, no grant row and no subscription row that is not revoked), is stored revoked with a cancel requested and answered `{"ok":true,"cancelled":"gone"|"revoked"}`: its payment may land after the deletion's billing holder or the revoke already ran. The cancel is sent at once and retried by the hourly cron, so the account is not charged again and is not re-admitted.
 
 **Account-page actions.** Checkout, relay and portal are the `/account/billing/*` routes above. Checkout and portal answer an interstitial page with one link to Creem instead of a redirect, because the page's CSP allows form posts only to the service itself and GitHub.
 
-**Refunds.** A refund or dispute does not end paid access by itself. An operator who refunds a subscription in the Creem dashboard also revokes the account on the admin screen or cancels the subscription in Creem.
+**Refunds.** A refund or dispute does not end paid access by itself, because a refund can be partial or for the relay only. The operator refunds in the Creem dashboard and then presses **End plan** on the admin screen ("Running the paid plans" below).
+
+**Webhook alert (PAN-8156).** `GET /healthz/billing` answers `failing: true` when one of these is true: an event no account matched is older than an hour and was tried again within the last day; a running subscription's paid time ended more than a day ago without news; or Creem calls a checkout completed whose event never arrived. The hourly cron asks Creem for the third one, for checkouts that are 1 to 8 hours old. `scripts/ci/account-deletion-watch.mjs` reads the route and opens one GitHub issue, without an id or a count. Code: `src/billing/health.ts`.
+
+### Running the paid plans
+
+What to do when a buyer writes or an alert opens. Two pages are needed: the [admin screen](https://account.overdeck.ai/admin) and the Creem dashboard, store Overdeck, with Test Mode **off**. Find the person on the admin screen by their GitHub login; the table **Paid plans** shows their subscription id, which finds them in Creem. Never put a login, an e-mail address or a subscription id into a GitHub issue.
+
+| What happened | Where to look | What to press | What to write to the buyer |
+| --- | --- | --- | --- |
+| **They want their money back** | Creem: the subscription's payments | In Creem, refund the payment. A relay that was added later is a payment of its own: refund both. Then **End plan** on the admin screen. For a refund of the relay only, do not press **End plan** | "I refunded <amount>. Your Anywhere plan ended today and your account is a free account now. You can buy again at any time." |
+| **A dispute (chargeback)** | Creem sends you an e-mail and shows the dispute | Answer it in Creem. If you accept it, press **End plan**. Do not refund as well, because the bank already returned the money. **Revoke** only for fraud: it also blocks the account | Nothing while the dispute is open; Creem handles it |
+| **"I paid, but I have no plan"** | Admin screen: **Paid checkouts without a webhook event** and **Webhook events not matched to an account** | In Creem, open the webhook, find the event and send it again. The row goes away and the plan is there | "Your payment arrived, but the message about it did not. Your plan is active now. Connected machines follow within 10 minutes." |
+| **"My plan does not work on my machine"** | **Paid plans** shows the plan. Ask for the output of `pan account status` | Nothing, if `Plan:` is right. If it shows `Free account`, the machine is signed in to another GitHub account: compare the login | "Run `pan account logout` and `pan account login` with the account that bought the plan." |
+| **Their payment fails** | **Paid plans** shows "Past due" | Nothing. The plan works for 7 more days while Creem tries the card again | "Your card was refused. Change it under Manage billing on account.overdeck.ai/account." |
+| **"Creem says my access has ended"** | **Paid plans** shows the plan with "paid through <date>" | Nothing. The Creem portal says this when it cancels at once; our plan still runs to that date | "Your plan keeps working until <date>. Creem's page is about the subscription, which will not renew." |
+| **They cancelled by mistake** | Creem: status `scheduled_cancel` or `canceled` | Nothing | `scheduled_cancel`: "Resume it under Manage billing." `canceled`: "Buy the plan again; the new one starts today." |
+
+**The alert "payment webhooks from Creem are failing".** Go through these in order:
+
+1. Open the admin screen and note which section has rows: events, renewals or paid checkouts.
+2. In Creem, open the webhook for `https://account.overdeck.ai/webhooks/creem`. It must be enabled. Look at its last deliveries.
+3. Answers with 401 mean a wrong secret: `CREEM_API_KEY="$(cat <key file>)" npx tsx scripts/anywhere/creem-setup.ts --mode live --install-secret` puts the right one into the Worker. Answers with 503 `unknown_subscription` mean that no account belongs to the event: someone bought through a link that is not ours, or the account is deleted. Refund such a payment.
+4. Send the failed events again from Creem. Creem itself stops after five tries, about 6.6 hours.
+5. A renewal without news: if Creem shows a newer payment, send its event again. If Creem no longer has the subscription, press **End plan**.
+6. When the sections are empty, close the GitHub issue by hand. Nothing closes it for you, and no new alert opens while it is open, so a later failure would stay silent. An event no account matched stops counting one day after its last try. If Creem can no longer send the event of a paid checkout, its row goes away 7 days after the checkout expired; before that, make sure that the buyer has the plan or their money back.
+
+An account that was just deleted can leave one payment record for up to an hour, because Creem's own message about the cancel arrives after the deletion; the hourly job removes it.
+
+**Subscription cancels failing** lists plans that must be cancelled at Creem and are not. Cancel them by hand in the Creem dashboard, otherwise the person is charged again.
 
 ## Hosted vault contract
 
@@ -295,7 +328,7 @@ The MCP relay gives a hosted bot a public HTTPS MCP URL without Tailscale: TLS p
 - **Guard order.** Each of the four routes checks the device token first (401, or 403 `grant_expired`), then the per-device `mcp-relay` rate limit (429), then the relay add-on (403 `relay_addon_required`). The ticket route then needs `MCP_RELAY_TICKET_KEY` (503 `relay_not_configured`) and an active hostname (404 `no_hostname`).
 - **Tickets.** A relay ticket is `<base64url(payloadJson)>.<base64url(HMAC-SHA256(key, payloadJsonBytes))>`, with base64url unpadded and the key `MCP_RELAY_TICKET_KEY`. The payload is `{ v: 1, hostname, userId, deviceId, iat, exp }` with times in milliseconds, and `exp` is `iat` plus 10 minutes. The machine presents the ticket to the relay; the device token never goes to the relay. The relay verifies the ticket with the same key.
 - **Google Trust Services EAB keys (PAN-5495).** `POST /v1/mcp-relay/eab` gives the machine one External Account Binding key for its fallback CA (`docs/MCP-RELAY.md` "Fallback CA: Google Trust Services"). Guard order: the same three checks as above, then `GTS_SERVICE_ACCOUNT_JSON` (503 `gts_not_configured`), then an active hostname (404 `no_hostname`), then the per-device `mcp-relay-eab` bucket (429 with `Retry-After`), counted last so a refused request never uses one of the device's 10 daily keys. The service signs an RS256 assertion with the service account's key, exchanges it at `https://oauth2.googleapis.com/token` for an access token (scope `cloud-platform`, cached until 5 minutes before it expires), and calls `POST https://publicca.googleapis.com/v1/projects/<project_id>/locations/global/externalAccountKeys`. Each Google call times out after 10 s; a refusal or a bad answer is 502 `gts_unavailable` with a short `detail` code. No key is stored, and the access token, the service-account key and the HMAC key are never logged.
-- **Messages.** A refused add-on check answers `{"error":"relay_addon_required","message":"Public MCP through overdeck.ai needs the relay add-on, which is not available yet. Publish Public MCP with Tailscale Funnel instead."}`. The limit answers `{"error":"hostname_limit","message":"This account already has 5 relay hostnames. Remove a machine you no longer use on your account page, then try again."}`.
+- **Messages.** A refused add-on check answers `{"error":"relay_addon_required","message":"Public MCP through overdeck.ai needs the relay add-on. Add it on account.overdeck.ai/account#plans, or publish Public MCP with Tailscale Funnel."}`. The limit answers `{"error":"hostname_limit","message":"This account already has 5 relay hostnames. Remove a machine you no longer use on your account page, then try again."}`.
 
 ## Organizations (PAN-2608)
 
@@ -371,7 +404,7 @@ Deleting an account (the account page's **Delete account**) first takes the acco
 
 Grant expiry, operator revoke and deletion are distinct: an **expired grant** keeps the devices and makes `verifyDevice` answer `grant_expired` (re-allowing restores access without a new sign-in); an **operator revoke** deletes the grant, blocks the GitHub id (PAN-5455) and revokes every device of that account (`revoked_by = 'operator'`), keeping the user row, and marks its subscriptions revoked and cancels them in Creem (failed cancels retry hourly); **deletion** is the above.
 
-The hourly cron (`0 * * * *`) also purges expired `auth_requests`, `auth_codes`, `gateway_codes`, `connect_codes` (PAN-6957), `admin_sessions` and `user_sessions`; `device_grants` one hour past expiry; `pending_attempts` 30 days after their last attempt; devices revoked 90 days ago; rate-limit windows older than their bucket's window, and at least an hour (24 hours for `signup` and `signup-global`); and deletion jobs completed 30 days ago; `billing_events` and `billing_unresolved` rows 30 days old; unpaid `checkouts` 7 days after they expired; and subscription rows of a user that no longer exists once their cancel succeeded. When billing is configured it also retries pending Creem cancels. Before the purge, it pushes up to 25 revoked devices that the directory has not confirmed (PAN-7699).
+The hourly cron (`0 * * * *`) also purges expired `auth_requests`, `auth_codes`, `gateway_codes`, `connect_codes` (PAN-6957), `admin_sessions` and `user_sessions`; `device_grants` one hour past expiry; `pending_attempts` 30 days after their last attempt; devices revoked 90 days ago; rate-limit windows older than their bucket's window, and at least an hour (24 hours for `signup` and `signup-global`); and deletion jobs completed 30 days ago; `billing_events` and `billing_unresolved` rows 30 days old; unpaid `checkouts` 7 days after they expired; and subscription rows of a user that no longer exists once their cancel succeeded. When billing is configured it also retries pending Creem cancels and asks Creem about checkouts that are 1 to 8 hours old and have no event (PAN-8156). Before the purge, it pushes up to 25 revoked devices that the directory has not confirmed (PAN-7699).
 
 **Restore history.** A deleted row leaves the live database, not its history. D1 [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) is always on and can restore the database to any minute within the last 7 days (Workers Free) or 30 days (Workers Paid). Any text that promises a retention time for account data must allow for it (PAN-7088): `configuration/mcp.mdx` and `docs/legal/privacy.md` say "up to 30 days". A restore also brings deleted accounts back: before a Time Travel restore, save the `deletion_jobs` rows, and delete those accounts again afterwards.
 
@@ -393,7 +426,7 @@ Sections, top to bottom:
 5. **Devices** (PAN-5888): every active device of the account oldest first (label, type, signed-in time, last used, **Revoke**), or "No device is signed in." Revoke signs that device out (`revoked_by = 'user'`), closes its directory sockets and deletes the directory record of its phone or connector (PAN-7699); a revoked machine stays listed under Machines until it is removed there. This is how a phone, a connector, a browser sign-in or any other device is signed out from elsewhere, because a device token revokes only itself.
 6. **Billing:** with billing not configured, "Billing is not available yet. Paid plans are invite-only for now." (in open mode, "Billing is not available yet."). Otherwise:
    - **No paid access:** a form posting to `/account/billing/checkout` with the plans "&#36;10 a month", "&#36;96 a year (&#36;8 a month)" and, while founding places remain, "&#36;60 a year, founding price" followed by "<n> founding places left"; a checkbox "Add the relay: +&#36;3 a month or +&#36;30 a year, 50 GB of relay traffic a month"; and **Subscribe**. After Creem sends the user back (`?checkout=done`) and before the webhook arrives: "Payment received. Your plan changes as soon as Creem confirms it, usually within a minute." A former subscriber also gets **Manage billing**.
-   - **Paid:** "<product>, <price>", **Add the relay** or **Remove the relay** (for a subscription cancelled in the portal, "Cancelled. Ends on <date>." instead), and **Manage billing (card, invoices, cancel)**; when the last payment failed, "Your last payment failed. Creem is retrying it; update your card in Manage billing."
+   - **Paid:** "<product>, <price>", **Add the relay** or **Remove the relay** (for a subscription cancelled in the portal, "Cancelled. Ends on <date>." and the plan choices instead, with "A new plan starts and is charged today. The days left on the cancelled plan are not added."; for one that Creem ends at the end of the period, "You can resume it in Manage billing."), and **Manage billing (card, invoices, cancel)**; when the last payment failed, "Your last payment failed. Creem is retrying it; update your card in Manage billing."
    - **Lapsed** (above the subscribe form): during the grace period "Your Anywhere plan ended on <date>. Until <date> your hosted data stays readable and subscribing again restores everything."; during the export window "Hosted vault data above the free 1 GB will be deleted on <date>. Export it now with pan vault migrate, or subscribe again."; after it "Hosted vault data above the free 1 GB was deleted on <date>."
 7. **Delete account:** a two-step delete. The confirm page asks for the GitHub login (any letter case); a match runs the deletion described above, ends every web session and clears the cookie; a mismatch answers 400 "Type your GitHub login to confirm."
 
@@ -415,7 +448,7 @@ Sections, top to bottom:
 8. **Block an account:** a GitHub username (resolved like Add an account) and **Block**. The owner cannot be blocked (400).
 9. **Blocked accounts:** login, GitHub id, blocked time and **Unblock**, newest first. "A blocked account cannot sign in or sign up. Revoke blocks an account. Add an account, Allow or Unblock lifts the block."
 
-When billing is configured, the screen also shows "Founding places sold: <n> of 500" under the owner line, a **Billing** column in Accounts ("Anywhere annual with the relay, paid through <date>", "Past due", "Lapsed on <date>" or "—"), and, when they have rows: **Subscribers without an invite** (login, GitHub id, billing; built from every grant, not only the displayed rows), **Subscription cancels failing** (login, subscription id, attempts, error; "Cancel these by hand in the Creem dashboard.") and **Webhook events not matched to an account** (event id, type, subscription id, first seen, attempts; "Creem retries these for 24 hours. Match them by hand if they stay.").
+When billing is configured, the screen also shows "Founding places sold: <n> of 500" under the owner line, a **Billing** column in Accounts ("Anywhere annual with the relay, paid through <date>", "Past due", "Lapsed on <date>" or "—"), and, when they have rows: **Subscribers without an invite** (login, GitHub id, billing; built from every grant, not only the displayed rows), **Subscription cancels failing** (login, subscription id, attempts, error; "Cancel these by hand in the Creem dashboard.") and **Webhook events not matched to an account** (event id, type, subscription id, first seen, attempts; "Creem stops after five attempts, about 6.6 hours. Correct the cause, then send the event again from the Creem dashboard."). **Paid plans** lists every account with paid access and its **End plan** button; **Running subscriptions without news about their renewal** and **Paid checkouts without a webhook event** show what the webhook alert is about (PAN-8156).
 
 **Revoke** deletes the grant, blocks the account and revokes every device token of that account at once. The storage cap shown per grant is what the hosted vault enforces on every write.
 
@@ -488,12 +521,10 @@ Run by the agent for an approved rollout, with `--message` naming the issue and 
 **Billing (PAN-4294).** Deploy `overdeck-connect` with the paid-plan support first: until the Creem values below are set nobody can buy, so an older connect Worker never sees the `anywhere` plan. Then:
 
 1. Apply `0004_billing.sql` (`npx wrangler d1 migrations apply overdeck-account --remote`) and deploy this Worker.
-2. In Creem **test mode**, create the six subscription products of "Billing" (prices as in its table) and one webhook with URL `https://account.overdeck.ai/webhooks/creem` for all checkout and subscription events. Note the product ids and the webhook signing secret.
-3. Point a test deployment at `https://test-api.creem.io` (`CREEM_API_BASE`), set `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET` with `npx wrangler secret put`, and set `CREEM_PRODUCTS` (and optionally `FOUNDING_ENDS_AT`) as vars.
-4. Buy each product with a Creem test card. Confirm the account page and `pan account status` show the plan, add and remove the relay, and open **Manage billing**: the portal link must open (if Creem answers 404, change `CREEM_PORTAL_PATH` in `src/billing/creem.ts` to `/v1/customer-portal` and redeploy).
-5. Repeat steps 2–4 in live mode with `CREEM_API_BASE=https://api.creem.io` and the live key, products and webhook secret.
+2. Go through the billing cases on the test deployment ("Test deployment" below). The live Worker never uses Creem's test mode: its accounts would get paid plans from test cards.
+3. Create the live products and the webhook with `scripts/anywhere/creem-setup.ts --mode live`, then set `CREEM_API_KEY` and `CREEM_WEBHOOK_SECRET` as secrets and `CREEM_PRODUCTS` (and optionally `FOUNDING_ENDS_AT`) as vars in `wrangler.jsonc`.
 
-A refund issued in the Creem dashboard does not end access by itself: also revoke the account on the admin screen or cancel the subscription in Creem.
+A refund issued in the Creem dashboard does not end access by itself: also press **End plan** on the admin screen ("Running the paid plans" above). Going live step by step, with each approval, is in [PAN-8223](https://github.com/eltmon/overdeck/issues/8223).
 
 **Deleting the records of revoked clients (PAN-7699).** The connect Worker's `/revoke-device` now deletes the client records and answers `forgotten`; this Worker records that answer and retries from the cron. The rows of devices revoked before this change are deleted by the same cron, because their `directory_forgotten_at` starts as NULL. Either Worker order is safe once the migration is applied. It must be live before **2027-02-01**: phones exist since 2026-11-03 and a revoked device row is purged after 90 days, after which its directory record can no longer be found.
 
@@ -547,6 +578,48 @@ A refund issued in the Creem dashboard does not end access by itself: also revok
 3. `/admin` says "Sign-up: invite-only."
 
 Accounts that exist keep their access: open-signup grants stay valid, and only new sign-ups return to the pending-attempt flow.
+
+## Test deployment
+
+`env.test` in `services/account/wrangler.jsonc` and `services/connect/wrangler.jsonc` describes a second pair of Workers for billing cases in Creem's test mode (PAN-8156). It shares no host, database, Durable Object or service with the live pair, and `tests/unit/services/account/test-environment.test.ts` checks that. **Every command here has `--env test`.** Without it Wrangler acts on the live Worker or the live database.
+
+What Cloudflare gets: one D1 database (`overdeck-account-test`), two Workers (`overdeck-account-test`, `overdeck-connect-test`), two hosts with their DNS records and certificates (`account-test.overdeck.ai`, `connect-test.overdeck.ai`) and one hourly cron. It fits the plan the live Workers already use, so it adds no new cost. It has no GitHub sign-in, no TURN key and no push or chat secret: the accounts are written by the check tool, and a relay request of a plan with the relay answers `turn_unavailable`.
+
+Create it in this order, with the operator's yes. The two Workers name each other, so the first upload of the account Worker has no `DIRECTORY` binding:
+
+```bash
+cd services/account
+npx wrangler d1 create overdeck-account-test                                 # put the id into env.test and commit it
+npx wrangler d1 migrations apply overdeck-account-test --env test --remote
+npx wrangler deploy --env test                                               # refused because of DIRECTORY? see below
+cd ../connect && npx wrangler deploy --env test
+cd ../account && npx wrangler deploy --env test
+```
+
+If Cloudflare refuses the first deploy because `overdeck-connect-test` does not exist, take `durable_objects` out of `env.test` of the account Worker, deploy, put it back without a commit in between, and go on with the connect Worker.
+
+Then switch billing on. The key is a Creem **test** key in a private file; it never stands in a command:
+
+```bash
+CREEM_API_KEY="$(cat <key file>)" npx tsx scripts/anywhere/creem-setup.ts --mode test --install-secret   # prints CREEM_PRODUCTS for env.test
+cd services/account
+npx wrangler secret put CREEM_API_KEY --env test < <key file>
+npx wrangler deploy --env test                                               # after CREEM_PRODUCTS stands in env.test vars
+```
+
+**The check tool.** `scripts/anywhere/billing-live-check.ts` refuses every host but the two test hosts and `test-api.creem.io`, or Workers on this computer. `--home` is a folder of its own; it holds the tokens in files with mode 0600, and one signed-in Overdeck home per buyer (`<home>/user-<n>`).
+
+| Command | What it does |
+| --- | --- |
+| `seed --users <n>` | Writes the admin and `n` buyers with a free account, two devices and a web session each. A second run adds only new buyers and renews the sessions |
+| `seed --founding <n>` | Makes exactly `n` seeded founding rows; `0` removes them |
+| `agree --user <n> --expect free\|tester\|anywhere\|anywhere_relay` | One line for each place that shows or applies the plan: the account page, `/v1/me`, `pan account status`, the machine limit, the relay, the inbox and the MCP host name. Exit 1 when one differs |
+| `replay --file <event.json> [--times <n>]` | Signs a stored event with the webhook secret, which it reads from Creem with `CREEM_API_KEY`, and sends it |
+| `shift --user <n> --days <d>` | Moves the paid time of one buyer into the past |
+
+To try it without a deployment, apply the migrations with `--local`, run `npx wrangler dev --env test --local` in both service folders on two ports with the four Creem values as `--var`, and pass `--account http://127.0.0.1:<port> --connect http://127.0.0.1:<port>`. `replay` then reads `CREEM_WEBHOOK_SECRET` from the environment.
+
+**Remove it** when the cases are done: `npx wrangler delete --env test` in `services/account`, then in `services/connect`, then `npx wrangler d1 delete overdeck-account-test`. Read the name in each question before you answer it. Delete the test webhook in Creem and revoke the test key.
 
 ## Client
 

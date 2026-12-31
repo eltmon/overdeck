@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { type AdvertisedEndpoint, CONNECT_CLOSE_CODES, type DirectoryToMachineFrame } from '@overdeck/contracts';
+import { type AdvertisedEndpoint, CONNECT_CLOSE_CODES, type DirectoryToMachineFrame, FREE_MACHINE_LIMIT_MESSAGE } from '@overdeck/contracts';
 
 import type { AccountRecord } from '../../../../lib/account/store.js';
 import {
@@ -198,6 +198,21 @@ describe('DirectoryClient (PAN-2356 WI-9)', () => {
     h.client.stop();
   });
 
+  it.each([
+    [{ tier: 'anywhere' as const, relayAllowed: false }, 'anywhere', false],
+    [{ tier: 'anywhere_relay' as const }, 'anywhere_relay', true],
+    [{}, 'tester', true],
+  ])('reports the exact plan of a welcome %j, or its wire plan without one (PAN-8156)', async (over, plan, relayAllowed) => {
+    vi.useFakeTimers(FAKE_TIMERS);
+    const h = harness();
+    await h.client.start();
+    h.sockets[0]!.open();
+    await flush();
+    h.sockets[0]!.deliver({ ...welcome(), ...over } as DirectoryToMachineFrame);
+    expect(h.client.status()).toMatchObject({ plan, relayAllowed, inboxAllowed: true });
+    h.client.stop();
+  });
+
   it('stops retrying after close 4009 and shows the free-plan refusal for at least 10 minutes', async () => {
     vi.useFakeTimers(FAKE_TIMERS);
     const h = harness();
@@ -205,7 +220,7 @@ describe('DirectoryClient (PAN-2356 WI-9)', () => {
     h.sockets[0]!.open();
     await flush();
     h.sockets[0]!.drop(4009, 'machine limit');
-    expect(h.client.status()).toMatchObject({ state: 'refused', refusal: 'The free account includes 3 machines' });
+    expect(h.client.status()).toMatchObject({ state: 'refused', refusal: FREE_MACHINE_LIMIT_MESSAGE });
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(h.sockets).toHaveLength(1);
     h.client.stop();
@@ -420,7 +435,7 @@ describe('DirectoryClient over a real loopback ws server', () => {
 
     connected[0]!.close(4009, 'machine limit');
     await vi.waitFor(() => expect(h.client.status().state).toBe('refused'));
-    expect(h.client.status().refusal).toBe('The free account includes 3 machines');
+    expect(h.client.status().refusal).toBe(FREE_MACHINE_LIMIT_MESSAGE);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(connections).toBe(1);
 

@@ -41,6 +41,8 @@ export interface MachineFacts {
   signedIn: boolean;
   /** The viewer is a root session that may sign this machine in. */
   canSignIn: boolean;
+  /** `AccountView.manageUrl`; "See the add-on" goes to its `#plans` (D-6). */
+  manageUrl: string | null;
   relayAddon: RelayAddon;
   publicMcp: PublicMcpStatus | null;
   relay: McpRelayStatus | null;
@@ -64,6 +66,7 @@ export function machineFacts(input: {
   return {
     signedIn: account?.signedIn ?? false,
     canSignIn: account?.canSignIn ?? false,
+    manageUrl: account?.manageUrl ?? null,
     relayAddon,
     publicMcp: input.publicMcp ?? null,
     relay: input.relay ?? null,

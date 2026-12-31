@@ -16,7 +16,7 @@
 import type { Duplex } from 'node:stream';
 
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
-import { RELAY_CAP_MESSAGE } from '@overdeck/contracts';
+import { RELAY_CAP_MESSAGE, RELAY_PLAN_MESSAGE } from '@overdeck/contracts';
 
 import { ChannelOpenError, type RtcDialer } from '../../anywhere/channel/open.js';
 import { type IncomingRtcChannel, type RtcSignalingPort, RtcTransport } from '../../anywhere/channel/rtc-transport.js';
@@ -24,7 +24,6 @@ import { type IncomingRtcChannel, type RtcSignalingPort, RtcTransport } from '..
 export const RELAY_REPORT_INTERVAL_MS = 60_000;
 /** The directory accepts at most 1e9 bytes per report. */
 export const MAX_REPORT_BYTES = 1_000_000_000;
-export const RELAY_PLAN_MESSAGE = 'The relay needs the relay plan';
 
 export type ConnectorDirectoryPort = Pick<DirectoryWebClient, 'send' | 'on' | 'iceServers' | 'state' | 'machines' | 'relayAllowed'>;
 
