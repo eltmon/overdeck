@@ -51,6 +51,8 @@ export interface ComposeProjectNetworkRemoval {
   /** Networks that still exist after the attempt. */
   remaining: string[];
   steps: string[];
+  /** Set when Docker could not list the project's networks, so `removed` and `remaining` may be incomplete. */
+  unlisted?: string;
 }
 
 /**
@@ -64,29 +66,34 @@ export interface ComposeProjectNetworkRemoval {
  * is exhausted and no workspace stack can be created.
  *
  * Networks are selected by the compose project label, so only this project's
- * networks (`_devnet`, `_default`, or any custom name) are touched. Attached
- * containers of this project are force-removed; any other container is only
- * disconnected, never removed. Every value travels as an argv entry: the
+ * networks (`_devnet`, `_default`, or any custom name) are touched. A caller
+ * that knows a network of the project by name passes it in `alsoNamed`: it is
+ * handled too when it carries no label or is gone already.
+ *
+ * Attached containers of this project are force-removed; any other container is
+ * only disconnected, never removed. Every value travels as an argv entry: the
  * project name can come from workspace-declared content (PAN-3049).
+ *
+ * PAN-8174: the one place that detaches the shared proxy and removes a stack's
+ * networks; teardown, eviction, idle stop and memory reclaim all come here.
  */
 export async function removeComposeProjectNetworks(
   composeProjectName: string,
+  options: { alsoNamed?: readonly string[] } = {},
 ): Promise<ComposeProjectNetworkRemoval> {
   const result: ComposeProjectNetworkRemoval = { removed: [], remaining: [], steps: [] };
 
-  let networks: string[];
+  const networks = new Set(options.alsoNamed ?? []);
   try {
     const { stdout } = await execFileAsync(
       'docker',
       ['network', 'ls', '--filter', `label=${COMPOSE_PROJECT_LABEL}=${composeProjectName}`, '--format', '{{.Name}}'],
       { encoding: 'utf-8', timeout: 30000 },
     );
-    networks = String(stdout ?? '').split('\n').map((line) => line.trim()).filter(Boolean);
+    for (const line of String(stdout ?? '').split('\n')) if (line.trim()) networks.add(line.trim());
   } catch (error: any) {
-    result.steps.push(
-      `Network discovery attempted (${error.message?.split('\n')[0] || 'could not list networks'})`,
-    );
-    return result;
+    result.unlisted = error.message?.split('\n')[0] || 'could not list networks';
+    result.steps.push(`Network discovery attempted (${result.unlisted})`);
   }
 
   for (const network of networks) {
@@ -386,9 +393,8 @@ export async function teardownWorkspaceDockerByName(
     }
   }
 
+  const leftoverNetworks: string[] = [];
   for (const composeProjectName of composeProjectNames) {
-    const networkName = `${composeProjectName}_devnet`;
-
     // 1. Stop and remove containers (and, with 'all', named volumes)
     //    for the named compose project.
     try {
@@ -403,88 +409,17 @@ export async function teardownWorkspaceDockerByName(
       );
     }
 
-    // 2. If containers are still attached to the network (compose files missing,
-    //    project label mismatch, etc.), free the network. Containers belonging
-    //    to THIS compose project are force-removed; any other container (shared
-    //    infra like overdeck-traefik attaches to every workspace devnet for
-    //    routing) is only DISCONNECTED — removing it would take down services
-    //    unrelated to this workspace.
-    try {
-      const { stdout: containerStdout } = await execAsync(
-        `docker ps -a --filter network="${networkName}" --format '{{.ID}}\t{{.Label "com.docker.compose.project"}}'`,
-        { encoding: 'utf-8', timeout: 30000 },
-      );
-      const attached = containerStdout
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const [id, project = ''] = line.split('\t');
-          return { id, project };
-        });
-      const own = attached.filter((c) => c.project === composeProjectName);
-      const foreign = attached.filter((c) => c.project !== composeProjectName);
-      if (own.length > 0) {
-        try {
-          await execAsync(`docker rm -f ${own.map((c) => `"${c.id}"`).join(' ')}`, {
-            timeout: 30000,
-          });
-          result.steps.push(
-            `Removed ${own.length} container(s) attached to ${networkName}`,
-          );
-        } catch (rmError: any) {
-          result.steps.push(
-            `Container removal attempted (${rmError.message?.split('\n')[0] || 'containers may be in use'})`,
-          );
-        }
-      }
-      for (const container of foreign) {
-        try {
-          await execAsync(`docker network disconnect -f "${networkName}" "${container.id}"`, {
-            timeout: 30000,
-          });
-          result.steps.push(`Disconnected foreign container ${container.id} from ${networkName}`);
-        } catch (disconnectError: any) {
-          result.steps.push(
-            `Container disconnect attempted (${disconnectError.message?.split('\n')[0] || 'may already be detached'})`,
-          );
-        }
-      }
-    } catch (error: any) {
-      result.steps.push(
-        `Container discovery attempted (${error.message?.split('\n')[0] || 'could not list containers'})`,
-      );
-    }
-
-    // 3. Remove the bridge network; treat already-absent as success.
-    try {
-      await execAsync(`docker network rm "${networkName}"`, { timeout: 30000 });
-      result.steps.push(`Removed Docker network ${networkName}`);
-    } catch (error: any) {
-      const message = (error.message || '').toLowerCase();
-      if (message.includes('not found') || message.includes('no such network')) {
-        result.steps.push(`Docker network ${networkName} already absent`);
-      } else {
-        result.steps.push(
-          `Docker network rm attempted (${error.message?.split('\n')[0] || 'network may be in use'})`,
-        );
-      }
-    }
+    // 2. Free and remove the project's networks: the labelled ones, and
+    //    `_devnet` also when it carries no label.
+    const removal = await removeComposeProjectNetworks(composeProjectName, { alsoNamed: [`${composeProjectName}_devnet`] });
+    result.steps.push(...removal.steps);
+    leftoverNetworks.push(...removal.remaining);
   }
 
   // PAN-7308: once the containers are gone, the caches go and the rest gets its date.
   for (const composeProjectName of composeProjectNames) await settleVolumes(result, composeProjectName, wipeVolumes, before, options.closeOut);
 
-  // 3b. PAN-3900: remove the project's other labeled networks (`_default`,
-  //     custom names) that the `_devnet`-only step above does not name.
-  const labeledLeftovers: string[] = [];
-  for (const composeProjectName of composeProjectNames) {
-    const removal = await removeComposeProjectNetworks(composeProjectName);
-    result.steps.push(...removal.steps);
-    labeledLeftovers.push(...removal.remaining);
-  }
-
-  // 4. Verify every matching network is actually gone.
+  // 3. Verify every matching network is actually gone.
   try {
     const { stdout } = await execAsync(
       `docker network ls --format '{{.Name}}'`,
@@ -495,7 +430,7 @@ export async function teardownWorkspaceDockerByName(
       (name) =>
         [...composeProjectNames].some((project) => name === `${project}_devnet`) ||
         name.endsWith(`-${featureFolder}_devnet`) ||
-        labeledLeftovers.includes(name),
+        leftoverNetworks.includes(name),
     );
     result.networkRemoved = remaining.length === 0;
     if (remaining.length > 0) result.remainingNetworks = remaining;
