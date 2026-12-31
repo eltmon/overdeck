@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- PAN-8206 WI-3: clickable mockup of "Served to outside callers", below the tags in "Capabilities" on the Agents page:
+     what is published and to whom, a new caller with its credential shown once, revoke, unpublish, and the publish form
+     with its three reaches. Broadsheet light tokens as in pan-8207-capabilities-mockup.html. All data is made up.
+     ?state=empty | error | paused | public. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serving mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:16px}section{max-width:760px;display:grid;gap:8px}h2,h3{font-weight:500;margin:0}h2{font-size:14px}h3{font-size:13px}p{margin:0}.muted{color:var(--muted-foreground)}.err{color:var(--destructive)}
+label{display:grid;gap:2px;font-size:12px;color:var(--muted-foreground)}.check{display:flex;gap:8px;align-items:center;color:var(--foreground);min-height:28px}
+select,input:not([type=checkbox]):not([type=radio]),button{font:inherit;color:var(--foreground);border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:2px 10px;max-width:100%}
+.main{background:var(--primary);border-color:var(--primary);color:#fff}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}fieldset{border:0;padding:0;margin:0}legend{font-size:12px;color:var(--muted-foreground);padding:0}
+ul{list-style:none;margin:0;padding:0}li{border-top:1px solid var(--border);padding:8px 0;display:grid;gap:6px}li li{grid-template-columns:minmax(0,1fr) auto;align-items:center}
+code{font-size:12px;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:8px}.form{display:grid;gap:8px;border-top:1px solid var(--border);padding-top:8px}.box{border:1px solid var(--border);border-radius:var(--radius);padding:12px;display:grid;gap:8px}
+@media(max-width:640px){select,button,input:not([type=checkbox]):not([type=radio]),.check{min-height:44px}}
+</style></head>
+<body><main><section aria-labelledby="h"><h2 id="h">Served to outside callers</h2>
+<p class="muted">Another agent can ask one of your bots over A2A, with a credential for that bot only. It can read and answer. It links no computer, and the caller sees no other bot, chat or setting here.</p>
+<p role="status" id="said"></p><div id="view"></div></section></main>
+<script>
+const state=new URLSearchParams(location.search).get('state');
+let served=state=='empty'?[]:[{id:'5b1e',bot:'Tester',name:'Phone QA',reach:'This computer only',d:'Tests phone apps.',tags:['mobile-qa'],callers:[{n:'Build server',p:'overdeck',u:'2 min ago'},{n:'Ada\'s laptop',p:'',u:'never'}]}];
+let free=[{n:'Ops',tags:['releases']},{n:'Writer',tags:[]}],adding=null,token=null,publishing=false,reach='loopback',said='';
+const v=document.querySelector('#view'),draw=()=>{document.querySelector('#said').textContent=said;
+ if(state=='error')return v.innerHTML='<p class="err" role="alert">The published agents could not be loaded. <button>Try again</button></p>';
+ v.innerHTML=(served.length?'<ul>'+served.map(s=>'<li><h3>'+s.name+' <span class="muted">'+s.bot+' · '+s.reach+'</span></h3>'+(state=='paused'?'<p class="err">Unavailable: The bot is paused. Callers get no answer until you resume it.</p>':'')+'<p>'+s.d+' <span class="muted">'+(s.tags.join(', ')||'No tags')+'</span></p><p><code>http://127.0.0.1:3011/a2a/'+s.id+'</code> <button data-copy="1">Copy address</button></p>'+(s.callers.length?'<ul>'+s.callers.map((c,i)=>'<li><span>'+c.n+'<br><span class="muted">'+(c.p?'May have '+c.p+' read':'No project')+' · last access '+c.u+'</span></span><button data-revoke="'+i+'">Revoke</button></li>').join('')+'</ul>':'<p class="muted">Nobody may ask it yet.</p>')
+ +(token?'<div class="box" role="group" aria-label="New credential"><p>The credential of '+token+'. It is shown only now, and Overdeck keeps no copy.</p><code id="tok" tabindex="-1">oda_4be1…c90f</code><p class="muted">Give it to the person who runs the caller, over a private channel. Do not paste it into a chat with an agent.</p><div class="actions"><button class="main" data-copy="1">Copy credential</button><button data-done="1">Done</button></div></div>':adding?'<form class="form" data-add="1"><label>Who is it<input id="who" required placeholder="Build server"></label><label>Project the bot may read for it<select id="proj"><option value="">None</option><option>overdeck</option></select></label><p class="muted">The caller can have the bot read out every file of this project, the facts you saved about it, and the instructions of the bot.</p><div class="actions"><button class="main">Create credential</button><button type="button" data-cancel="1">Cancel</button></div></form>':'<div class="actions"><button data-new="1">Add a caller</button><button data-unpublish="1">Unpublish</button></div>')+'</li>').join('')+'</ul>':'<p class="muted">Nothing is published.</p>')
+ +(publishing?'<form class="form" data-publish="1"><label>Bot<select id="bot">'+free.map(b=>'<option>'+b.n+'</option>').join('')+'</select></label><label>Description on its card<input id="desc" required></label><fieldset><legend>Who can reach it</legend>'+[['loopback','Programs on this computer'],['private','Also the local network'],['public','Also the internet']].map(([k,t])=>'<label class="check"><input type="radio" name="r" value="'+k+'"'+(reach==k?' checked':'')+'>'+t+'</label>').join('')+'</fieldset>'
+ +(reach=='private'?'<label>Address of this computer there<input required placeholder="http://192.168.1.20:3011"></label>':reach=='public'?(state=='public'?'<label>Address<select><option>https://desk.example.com</option></select></label><label class="check"><input type="checkbox" required>Everybody on the internet may read its card</label>':'<p>This computer has no public address that is switched on. Turn on Settings → Anywhere → Public MCP first.</p>'):'')
+ +'<div class="actions"><button class="main"'+(reach=='public'&&state!='public'?' disabled':'')+'>Publish</button><button type="button" data-cancel="1">Cancel</button></div></form>':free.length?'<div class="actions"><button data-open="1">Publish a bot</button></div>':'')};
+document.addEventListener('change',e=>{if(e.target.name=='r'){reach=e.target.value;draw();document.querySelector('[name=r]:checked').focus()}});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.dataset.add){const n=document.querySelector('#who').value;served[0].callers.push({n,p:document.querySelector('#proj').value,u:'never'});adding=null;token=n;draw();document.querySelector('#tok').focus()}else{const n=document.querySelector('#bot').value;served.unshift({id:'9c2d',bot:n,name:n,reach:{loopback:'This computer only',private:'Local network',public:'Internet'}[reach],d:document.querySelector('#desc').value,tags:[],callers:[]});free=free.filter(b=>b.n!=n);publishing=false;said=n+' is published. Nobody may ask it before you add a caller.';draw()}});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.new){adding=1;draw();document.querySelector('#who').focus()}if(d.open){publishing=true;draw();document.querySelector('#bot').focus()}if(d.cancel){adding=null;publishing=false;draw()}if(d.done){token=null;draw()}if(d.copy)e.target.textContent='Copied';
+ if(d.revoke&&confirm('Revoke this caller? Its credential stops working now, and its open work stops.')){const [c]=served[0].callers.splice(+d.revoke,1);said=c.n+' has no access any more.';draw()}if(d.unpublish&&confirm('Unpublish? The address and all its credentials stop working.')){served.shift();said='It is no longer published.';draw()}});
+draw();
+</script></body></html>

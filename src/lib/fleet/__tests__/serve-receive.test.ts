@@ -208,6 +208,17 @@ vi.mock('../../overdeck/managed-bot-authority-records.js', async (importOriginal
 });
 
 describe('receive.ac1: a caller gets answers of its own agent, and of no other', () => {
+  it('the operator finds what each caller said, and a caller that said nothing has nothing to read', async () => {
+    const served = publish();
+    const { token } = addCaller(served, 'Build server');
+    addCaller(served, 'Ada');
+    const { contextId } = (await say(served, token, 'Hello')).json.result.task as { contextId: string };
+    await hears(contextId);
+    const [agent] = publishServe.view(OWNER, { now: () => now, publicOrigins: () => [] }).served;
+    expect(chatOf(contextId).conversation).not.toBeNull();
+    expect(agent!.callers.map(({ label, conversation }) => [label, conversation])).toEqual([['Build server', chatOf(contextId).conversation], ['Ada', null]]);
+  });
+
   it('the PAN-8205 client registers the agent, asks it, and gets the answer as the report', async () => {
     const served = publish();
     const { token } = addCaller(served, 'Build server');

@@ -13,6 +13,7 @@ import { AppLink } from '../../analytics/AppLink';
 import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { Money } from '../../shared/Money';
 import { formatTokenCount } from '../../usage/format';
+import { SERVED_HREF } from './serve-grants';
 import { cancelDelegation, DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogText } from './log-data';
 
 /** History reaches back this far. */
@@ -44,11 +45,13 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   const text = useLogText(record.id, record.hasText);
   const passedOver = selection.candidates.filter(({ reason }) => reason !== null);
   // A worker that asked something waits for the answer. An external agent does not.
-  const stoppable = workerId !== null && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
+  /** A message of an outside caller to a published bot (PAN-8206). No worker is behind it. */
+  const isOutside = record.direction === 'received' && record.route === 'a2a';
+  const stoppable = workerId !== null && !isOutside && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
   const inHistory = state === 'running' || now.getTime() - Date.parse(record.endedAt ?? record.startedAt ?? '') < HISTORY_MS;
   const facts: Array<[string, React.ReactNode] | null> = [
     record.issueId === null ? null : ['Issue', <IssueAnchor issueId={record.issueId} className={LINK} />],
-    ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${record.direction === 'received' ? ', from a linked machine' : ''}`],
+    ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${isOutside ? ', an outside caller' : record.direction === 'received' ? ', from a linked machine' : ''}`],
     ['Chosen by', chosenBy(selection)],
     ['Rule', `${selection.rule}, version ${selection.ruleVersion}`],
     passedOver.length === 0 ? null : ['Passed over', passedOver.map(({ label, reason }) => `${label}: ${reason}`).join('; ')],
@@ -59,7 +62,8 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     ['Tokens', usage.tokens === null ? 'Unavailable' : `${formatTokenCount(usage.tokens.input + usage.tokens.cacheRead + usage.tokens.cacheWrite)} in, ${formatTokenCount(usage.tokens.output)} out`],
     ['Cost', usage.costUsd === null ? 'Unavailable' : <><Money usd={usage.costUsd} className="text-signal-cost" /> {usage.basis}</>],
     usage.callerModelUsd === null ? null : ['Estimate', <><Money usd={usage.callerModelUsd} className="text-signal-cost" /> for the same tokens on {record.callerModel}</>],
-    ['Evidence', workerId === null ? 'No worker started'
+    ['Evidence', isOutside ? <AppLink href={SERVED_HREF} className={LINK}>Who may ask this bot</AppLink>
+      : workerId === null ? 'No worker started'
       : inHistory ? <AppLink href={`/agents?view=history&window=168&entry=${encodeURIComponent(workerId)}`} className={LINK}>Open the worker</AppLink>
         : `${workerId} is too old for History`],
     record.hasText ? ['Task', text.isError ? 'The task could not be loaded' : text.data?.text ?? (text.isPending ? 'Loading…' : 'No longer kept')] : null,

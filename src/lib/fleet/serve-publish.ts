@@ -33,7 +33,7 @@ import { hostReach } from '../config-yaml/gateways.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import type { PublicIngress } from '../mcp/public-mcp.js';
 import { insertManagedBotGrant, liveManagedBotGrant, managedBotAuthorityDatabase, revokeManagedBotGrant } from '../overdeck/managed-bot-authority-records.js';
-import { managedBotChatOfConversation } from '../overdeck/managed-bot-chat-records.js';
+import { listManagedBotChats, managedBotChatOfConversation } from '../overdeck/managed-bot-chat-records.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf } from '../overdeck/managed-bot-records.js';
 import { catalogDatabase, parseDescription, type TagEditor, valuesOf } from './tags-catalog.js';
 
@@ -359,8 +359,12 @@ function noteUse(callerId: string, nowMs: number): void {
 }
 
 function callersOf(servedId: string, nowMs: number): ServedCaller[] {
-  return openCallers(database(), servedId).flatMap((row) => counting(row, nowMs) ?? []).map(({ id, label, project, createdAtMs, lastUsedAtMs }) => (
-    { id, label, project, createdAt: iso(createdAtMs), lastUsedAt: lastUsedAtMs === null ? null : iso(lastUsedAtMs) }));
+  return openCallers(database(), servedId).flatMap((row) => counting(row, nowMs) ?? []).map((caller) => {
+    const { id, label, project, createdAtMs, lastUsedAtMs } = caller;
+    // The chat with the newest message comes first.
+    const conversation = listManagedBotChats(servedPrincipal(caller)).find((chat) => chat.conversation !== null)?.conversation ?? null;
+    return { id, label, project, createdAt: iso(createdAtMs), lastUsedAt: lastUsedAtMs === null ? null : iso(lastUsedAtMs), conversation };
+  });
 }
 
 /** Everything the operator sees and can publish. */

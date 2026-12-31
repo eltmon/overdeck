@@ -331,6 +331,8 @@ export const ServedCaller = Schema.Struct({
   project: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   lastUsedAt: Schema.NullOr(Schema.String),
+  /** The conversation behind the chat it wrote in last, for the operator to read. Null before its first message. */
+  conversation: Schema.NullOr(Schema.String),
 })
 export type ServedCaller = typeof ServedCaller.Type
 
