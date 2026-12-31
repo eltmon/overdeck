@@ -105,7 +105,7 @@ export function LogRow({ record }: { record: DelegationLogRecord }) {
     networkMode: 'always',
     mutationFn: () => stopDelegatedWorker(record),
     onSuccess: (stopped) => {
-      if (stopped) toast.success(record.route === 'a2a' ? 'The external agent was stopped.' : 'The worker was stopped.');
+      if (stopped) toast.success(record.route === 'a2a' ? 'Overdeck stopped following the external agent.' : 'The worker was stopped.');
       else toast.info('It had ended before.');
     },
     onError: () => toast.error('The worker could not be stopped.'),
@@ -119,7 +119,7 @@ export function LogRow({ record }: { record: DelegationLogRecord }) {
   };
   const askToStop = async () => {
     if (await confirm({
-      title: 'Stop this worker?', message: `${record.summary}\n\nThe worker ends now, and its work so far stays.`,
+      title: 'Stop this worker?', message: `${record.summary}\n\n${record.route === 'a2a' ? 'Overdeck asks the external agent to cancel, and stops following it. The agent may still work on it.' : 'The worker ends now, and its work so far stays.'}`,
       confirmLabel: 'Stop the worker', cancelLabel: 'Keep it running', variant: 'destructive',
     })) stop.mutate();
   };

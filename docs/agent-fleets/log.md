@@ -34,7 +34,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 6. **`settle`** runs before a read, at most every 5 seconds. It takes the report of a worker that could not write to the
    database, also a success up to a day after a reported failure, marks a dead worker `lost` or `stopped`, and deletes what is over.
 
-A failure after the launch does not reach the row (`workerRuns` in `startWorker`), because the worker runs. `refuse` closes a row that got no worker. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
+`refuse` closes a row that got no worker. It leaves the row of a launched local worker alone, whichever door calls it, because the worker runs. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
 Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`.
 
@@ -89,7 +89,8 @@ the pointer, as in the issue list (PAN-8276):
 
 - A summary of 200 characters, and labels, reasons and the optional text. All pass `redactSensitiveText` before they are cut and stored. It removes known kinds of
   secrets; it cannot know a secret that looks like an ordinary word.
-- Rows older than `retention_days` are left out of every read at once, and the next `open` or `settle` deletes them.
+- Rows older than `retention_days` are left out of every read at once, and the next `open` or `settle` deletes them. `chosenRetention` reads the file itself for that:
+  while the file has an error, or was missing or empty for less than a minute, nothing is deleted. `loadConfigSync` would give the defaults then.
 - The export and the numbers stop at `DELEGATION_EXPORT_MAX` (10,000) rows, the newest first.
 - Nothing from the log goes into telemetry; only the names of its routes are in the route list.
 

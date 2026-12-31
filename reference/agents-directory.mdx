@@ -261,4 +261,4 @@ delegation_log:
 ```
 
 Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the stored texts are deleted when somebody next opens the log or delegates work. A row and its text go
-together when their time is over: they are hidden at once, and deleted at the same occasion. A project's own config file cannot set either value.
+together when their time is over: they are hidden at once, and deleted at the same occasion. While `config.yaml` has an error, nothing is deleted. A project's own config file cannot set either value.

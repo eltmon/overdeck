@@ -15,19 +15,20 @@
  *
  * What is kept: the start of the task without secrets, and with `delegation_log.full_text: true` also
  * the whole task without secrets. Both go after `delegation_log.retention_days` (30): a read leaves out
- * older rows, the next new row deletes them, and a trigger deletes the text with its row. Turning
- * `full_text` off deletes the stored texts. Amounts are not stored (`delegation-usage.ts`).
+ * older rows, the next new row or read deletes them, and a trigger deletes the text with its row. Turning
+ * `full_text` off deletes the stored texts. A config that cannot be read deletes nothing. Amounts are not stored (`delegation-usage.ts`).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 import {
   DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationParty,
   type DelegationRoute, type DelegationSelection,
 } from '@overdeck/contracts';
+import yaml from 'js-yaml';
 
-import { DEFAULT_NORMALIZED_DELEGATION_LOG, type NormalizedDelegationLogConfig } from '../config-yaml/delegation-log.js';
-import { loadConfigSync } from '../config-yaml.js';
+import { DEFAULT_NORMALIZED_DELEGATION_LOG, type NormalizedDelegationLogConfig, normalizeDelegationLogConfig, type YamlDelegationLogConfig } from '../config-yaml/delegation-log.js';
+import { getGlobalConfigPath, loadConfigSync } from '../config-yaml.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { delegationUsageOf, UNKNOWN_USAGE } from '../overdeck/delegation-usage.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
@@ -44,6 +45,8 @@ export const RETRY_JOIN_MS = 3_600_000;
 /** A row that nobody admitted for this long belongs to a process that ended. */
 export const QUEUE_LOST_MS = 3_600_000;
 export const LIST_MAX = 200;
+/** A config file that is missing or empty for less than this may be one that somebody saves just now. */
+export const NO_CONFIG_MS = 60_000;
 
 const CREATE = [
   'CREATE TABLE IF NOT EXISTS `delegation_log` (`id` text PRIMARY KEY NOT NULL, `fingerprint` text NOT NULL, `revision` integer NOT NULL, `direction` text NOT NULL, `route` text NOT NULL, `parent_id` text, `caller_kind` text NOT NULL, `caller_id` text NOT NULL, `caller_label` text NOT NULL, `caller_model` text, `project_key` text, `issue_id` text, `target_kind` text NOT NULL, `target_id` text NOT NULL, `target_label` text NOT NULL, `target_model` text, `capabilities` text NOT NULL, `selection` text NOT NULL, `playbook_id` text, `playbook_step` text, `worker_id` text, `summary` text NOT NULL, `state` text NOT NULL, `outcome` text, `reason` text, `decisions` text NOT NULL, `attempts` integer NOT NULL, `receipt_seq` integer NOT NULL, `requested_at` integer NOT NULL, `queued_at` integer NOT NULL, `started_at` integer, `ended_at` integer)',
@@ -167,10 +170,39 @@ const OF_WORKER = 'id = (SELECT id FROM delegation_log WHERE worker_id = ? ORDER
 /** Ends that came before the work: the same request again is a retry of it. */
 const RETRIED = "('refused', 'rejected', 'not-delivered')";
 
+let noConfigSince: number | null = null;
+
+/**
+ * What the user chose to keep, straight from the file; null while nobody knows it. `loadConfigSync` answers
+ * with the defaults for a file with an error in it, and a deletion after that could not be undone.
+ */
+function chosenRetention(now: number): NormalizedDelegationLogConfig | null {
+  let text: string;
+  try {
+    text = readFileSync(getGlobalConfigPath(), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return null;
+    text = '';
+  }
+  if (text.trim() === '') {
+    noConfigSince ??= now;
+    return now - noConfigSince < NO_CONFIG_MS ? null : DEFAULT_NORMALIZED_DELEGATION_LOG;
+  }
+  noConfigSince = null;
+  try {
+    const config = yaml.load(text) ?? {};
+    return typeof config === 'object' && !Array.isArray(config) ? normalizeDelegationLogConfig((config as { delegation_log?: YamlDelegationLogConfig }).delegation_log) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Deletes what is over. The trigger takes the texts along. */
 function purge(db: SqliteDatabase, now: number): void {
-  db.prepare('DELETE FROM delegation_log WHERE requested_at < ?').run(delegationCutoff(now));
-  if (!settings().fullText) db.prepare('DELETE FROM delegation_log_text').run();
+  const chosen = chosenRetention(now);
+  if (chosen === null) return;
+  db.prepare('DELETE FROM delegation_log WHERE requested_at < ?').run(now - chosen.retentionDays * DAY_MS);
+  if (!chosen.fullText) db.prepare('DELETE FROM delegation_log_text').run();
 }
 
 function open(input: NewDelegation): string | null {
@@ -257,7 +289,8 @@ function launched(id: string | null, model: string | undefined, harness: string 
 
 /**
  * The request ended without a worker. Before `admit` Overdeck refused it. After it, `started` says what
- * became of the launch. A row that has ended keeps its end.
+ * became of the launch. A row that has ended keeps its end, and so does the row of a local worker that was
+ * launched: what fails after that, at any door, does not end the worker.
  */
 function refuse(id: string | null, code: string | null, reason: string, started: 'failed' | 'rejected' | 'unknown-delivery' = 'failed'): void {
   if (id === null) return;
@@ -268,7 +301,7 @@ function refuse(id: string | null, code: string | null, reason: string, started:
       UPDATE delegation_log SET outcome = CASE state WHEN 'queued' THEN 'refused' ELSE ? END,
         decisions = json_insert(decisions, '$[#]', json(CASE state WHEN 'queued' THEN ? ELSE ? END)),
         state = 'ended', reason = ?, ended_at = ?, revision = revision + 1
-      WHERE id = ? AND state <> 'ended'
+      WHERE id = ? AND state <> 'ended' AND NOT (state = 'running' AND route = 'local' AND target_model IS NOT NULL)
     `).run(started, decision(now, 'refused', code, safe), decision(now, started === 'rejected' ? 'refused' : 'failed', code ?? started, safe), safe, now, id);
   });
 }

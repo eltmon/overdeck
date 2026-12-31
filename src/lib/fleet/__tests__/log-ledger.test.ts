@@ -26,7 +26,8 @@ import { clearConfigCache, getGlobalConfigPath } from '../../config-yaml.js';
 import { DELEGATE_TOOLS } from '../../mcp/tools-delegate.js';
 import type { McpToolContext } from '../../mcp/tool.js';
 import { invalidatePlanUsageConfig } from '../../plan-usage/config.js';
-import { ledgerLog, QUEUE_LOST_MS, RETRY_JOIN_MS, SUMMARY_MAX } from '../log-ledger.js';
+import { recordAnswer } from '../log-open.js';
+import { ledgerLog, NO_CONFIG_MS, type NewDelegation, QUEUE_LOST_MS, RETRY_JOIN_MS, SUMMARY_MAX } from '../log-ledger.js';
 
 /** Built at run time: a literal would look like a leaked key to a push scan. */
 const SECRET = ['sk', 'ant', 'x'.repeat(30)].join('-');
@@ -34,6 +35,11 @@ const DAY = 86_400_000;
 const AGENT: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
 const caller = { getAgentState: () => ({ workspace: '/w', issueId: 'PAN-1' }), getConversationByName: () => null };
 const DESK = { id: 'link-desk', environmentId: 'env-desk', label: 'desk', revokedAt: null } as MachineLink;
+
+const ASKED: NewDelegation = {
+  direction: 'sent', route: 'local', parentId: null, caller: { kind: 'operator', id: 'operator', label: 'operator' }, callerModel: null, projectKey: null, issueId: 'PAN-1',
+  target: { kind: 'local', id: 'm', label: 'm' }, capabilities: [], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 1, override: null, candidates: [], routeRef: null }, task: 'x',
+};
 
 let db: OverdeckTestDb;
 
@@ -218,11 +224,7 @@ describe('one row for one delegation', () => {
 
   it('the same request long after a refusal is a new delegation', () => {
     vi.useFakeTimers();
-    const party = { kind: 'operator', id: 'operator', label: 'operator' };
-    const again = () => ledgerLog.open({
-      direction: 'sent', route: 'local', parentId: null, caller: party, callerModel: null, projectKey: null, issueId: 'PAN-1', target: { kind: 'local', id: 'm', label: 'm' },
-      capabilities: [], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 1, override: null, candidates: [], routeRef: null }, task: 'x',
-    });
+    const again = () => ledgerLog.open(ASKED);
     const first = again();
     ledgerLog.refuse(first, 'busy', 'Busy.');
     // The hour counts from the last refusal, not from the first request.
@@ -288,8 +290,17 @@ describe('one row for one delegation', () => {
       mkdirSync(join(workerFactsPath(agentId!), 'x'), { recursive: true });
       return { model: 'small-model', harness: 'pi' } as AgentState;
     };
-    await expect(startWorker({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', readOnly: true }, workerDeps({ spawnRun }))).rejects.toMatchObject({ workerId: 'agent-pan-1-worker-1' });
+    const start = (delegationId?: string | null) => startWorker({ issueId: 'PAN-1', prompt: 'x', parentId: 'agent-pan-1', readOnly: true, delegationId }, workerDeps({ spawnRun }));
+    await expect(start()).rejects.toMatchObject({ workerId: 'agent-pan-1-worker-1' });
     expect(only()).toMatchObject({ state: 'running', outcome: null });
+
+    // The same at a door of the dashboard, whether it throws or answers with the error.
+    for (const answers of [false, true]) {
+      const id = ledgerLog.open(ASKED);
+      const door = () => (answers ? start(id).then(() => ({ status: 200, body: {} }), () => ({ status: 500, body: { error: 'No.' } })) : start(id).then(() => ({ status: 200, body: {} })));
+      await recordAnswer(id, door, (answer) => answer).catch(() => {});
+      expect(ledgerLog.get(id!)).toMatchObject({ state: 'running', outcome: null });
+    }
   });
 
   it('a worker that reported a failure and then its success, both without access to the log, is done', async () => {
@@ -395,6 +406,40 @@ describe('what is known and what is kept', () => {
     configure('{}\n');
     await delegate({ task: 'Newer.' });
     expect(texts()).toBe(0);
+  });
+
+  it('deletes nothing while nobody knows what the user chose to keep', async () => {
+    const kept = () => [db.raw().prepare('SELECT id FROM delegation_log').all().length, db.raw().prepare('SELECT delegation_id FROM delegation_log_text').all().length];
+    const settle = () => ledgerLog.settle(async () => ({ report: null, end: null }), 60_000);
+    const good = 'delegation_log:\n  full_text: true\n  retention_days: 90\n';
+    configure(good);
+    await delegate({ task: 'Old.' });
+    vi.useFakeTimers({ now: Date.now() + 60 * DAY, toFake: ['Date'] });
+    await settle();
+    expect(kept()).toEqual([1, 1]);
+
+    // An error in another section, a bad value, no mapping, and a file that is written just now.
+    for (const [n, broken] of [`${good}models: [\n`, 'delegation_log:\n  retention_days: soon\n', 'oops', ''].entries()) {
+      configure(broken);
+      await settle();
+      if (n === 0) expect(ledgerLog.open(ASKED)).not.toBeNull();
+      expect(kept(), broken).toEqual([2, 1]);
+    }
+    rmSync(getGlobalConfigPath());
+    clearConfigCache();
+    await settle();
+    expect(kept()).toEqual([2, 1]);
+
+    configure(good);
+    await settle();
+    expect(kept()).toEqual([2, 1]);
+    // Without a file for longer, the defaults are what the user has.
+    rmSync(getGlobalConfigPath());
+    clearConfigCache();
+    await settle();
+    vi.setSystemTime(Date.now() + NO_CONFIG_MS);
+    await settle();
+    expect(kept()).toEqual([1, 0]);
   });
 
   it('refuses a retention that is no number of days', () => {

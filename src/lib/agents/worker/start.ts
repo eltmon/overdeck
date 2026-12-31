@@ -167,8 +167,8 @@ export async function startWorker(options: StartWorkerOptions, deps: StartWorker
   try {
     return await (options.chrome === true ? oneChromeStartAtATime(() => start({ ...options, readOnly: true })) : start(options));
   } catch (error) {
-    const { code, workerRuns } = error as { code?: unknown; workerRuns?: boolean };
-    if (!workerRuns) ledger.refuse(delegationId, typeof code === 'string' ? code : null, error instanceof Error ? error.message : String(error));
+    const code = (error as { code?: unknown }).code;
+    ledger.refuse(delegationId, typeof code === 'string' ? code : null, error instanceof Error ? error.message : String(error));
     throw error;
   }
 }
@@ -281,7 +281,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps, 
   }
 
   await writeFacts(facts(cwd, branch)).catch((error: unknown) => {
-    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { workerId: id, workerRuns: true });
+    throw Object.assign(error instanceof Error ? error : new Error(String(error)), { workerId: id });
   });
   return { id, cwd, branch, paneReady: true };
 }

@@ -190,6 +190,14 @@ describe('one delegation', () => {
     answer('Stop the worker');
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith('It had ended before.'));
     expect(toast.success).not.toHaveBeenCalled();
+
+    // An external agent may not confirm that it canceled, so the page does not say that it did.
+    onPost = () => Response.json({ stopped: true });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop the worker' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Stop the worker' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('The agent may still work on it.');
+    answer('Stop the worker');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Overdeck stopped following the external agent.'));
   });
 
   it('says so when the start was faster, and then offers to stop the worker', async () => {
