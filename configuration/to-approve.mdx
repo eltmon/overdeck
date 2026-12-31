@@ -179,7 +179,9 @@ A message for an issue has no box, because the issue's agent posts no answer in 
 
 ### An answer with files
 
-**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can send text files: the card says that they go out as text, one message for each with its whole content. Everybody in the channel or space can read them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file.
+**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can attach files of any kind, and the card says below each one how it goes out: as text, or as a download link that everybody who has it can use for 7 days. Everybody in the channel or space can read or download them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file. An archive or another file that cannot be shown has only its name and size, and Overdeck did not check it for keys and passwords. Download it and look into it before you send it.
+
+Nothing is uploaded before you press Send.
 
 - **Send with 2 files** posts the files first and then the text. The button names how many files go along. After an edit it reads **Send the edited answer with 2 files**.
 - **Send without the files** posts the text with one line at its end that names the files, for example "Not sent with this answer: login-fix.patch." The card shows this line before you press.
@@ -191,7 +193,7 @@ A file that Overdeck does not attach is listed with the reason in a list that on
 
 If a file does not arrive, the text is not posted either. The card says why and which files arrived. Press the button again to send the rest, or press **Send without the files**. When it says that Slack did not confirm the files, look in the channel first, or they may stand there twice.
 
-An older page or Overdeck app does not show these files. If you press **Send** there, the card tells you to reload the page or update the app, as for [files of a message](#pictures-and-files).
+An older page or Overdeck app does not show these files, or does not say that a file goes out as a download link. If you press **Send** there, the card tells you to reload the page or update the app, as for [files of a message](#pictures-and-files).
 
 ### A message that a conversation prepared
 

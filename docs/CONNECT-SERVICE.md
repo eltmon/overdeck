@@ -12,8 +12,8 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 
 | File | Role |
 | --- | --- |
-| `src/index.ts` | Worker entry, the `AccountDirectory` class (delegates to `DirectoryHost`) and the `IntegrationInstall` class (delegates to `IntegrationInstallHost`, or to `SlackInstallHost`, `JiraInstallHost`, `GoogleChatInstallHost` or `GoogleChatRouteHost` for a request whose `X-Connect-Provider` is `slack`, `jira`, `google-chat` or `google-chat-route`) |
-| `src/routes.ts`, `src/http.ts` | `GET /healthz`, `GET /v1/directory` (upgrade), `POST /h/:id`, the `/i/linear/*`, `/i/slack/*`, `/i/jira/*` and `/i/google-chat/*` routes |
+| `src/index.ts` | Worker entry, the `AccountDirectory` class (delegates to `DirectoryHost`) and the `IntegrationInstall` class (delegates to `IntegrationInstallHost`, or to `SlackInstallHost`, `JiraInstallHost`, `GoogleChatInstallHost`, `GoogleChatRouteHost` or `GoogleChatSharedFileHost` for a request whose `X-Connect-Provider` is `slack`, `jira`, `google-chat`, `google-chat-route` or `google-chat-shared-file`) |
+| `src/routes.ts`, `src/http.ts` | `GET /healthz`, `GET /v1/directory` (upgrade), `POST /h/:id`, the `/i/linear/*`, `/i/slack/*`, `/i/jira/*` and `/i/google-chat/*` routes; on `FILES_BASE_URL` only `/f/*` (PAN-8329) |
 | `src/account.ts` | Device token check through `AccountRpc` (401 / 403 `grant_expired` / 503) |
 | `src/protocol.ts` | Decoder for machine and client frames by socket role: known keys only, 64 KiB frames (360,000 characters for a machine's `upload` call, PAN-8250), 64-char labels, 16 endpoints |
 | `src/directory-state.ts` | Pure reducer: presence, the machine limit, signalling, approvals, relay metering, inbox frames |
@@ -41,9 +41,10 @@ The overdeck.ai directory, the WebRTC introduction, the relay add-on's credentia
 | `src/integrations/jira-routes.ts` | PAN-6924: `GET /i/jira/install` and `/callback`, the page texts and `jiraWorkspaceId` |
 | `src/integrations/google-chat-install.ts` | PAN-7672: `GoogleChatInstallHost`, one per connected person, and `GoogleChatRouteHost`, one per space or colleague. PAN-7717: the checks of every call, the list of spaces and the 24-hour notice |
 | `src/integrations/google-chat-call.ts` | PAN-7717: the strict decoder of an `integration-chat` call |
-| `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message, and for an upload and its finished file (PAN-8250) |
-| `src/integrations/google-chat-upload.ts` | PAN-8250: Google's resumable upload, one piece for each call. When Google does not take a step of a file, one log line `google-chat-file-open`, `-piece` or `-post` holds its status and its fixed word for the error. A fault of our own Google project is `upstream_unavailable` and not `files_refused` |
-| `src/integrations/google-chat-rest.ts` | PAN-7717: the requests to the Google Chat API, with one piece of a file (PAN-7891), `cardsV2`, and what each status of Google means |
+| `src/integrations/google-chat-files.ts` | PAN-7891: the tickets for the files of a message, and for an upload and its finished file (PAN-8250), which both name a shared file and hold its key (PAN-8329) |
+| `src/integrations/google-chat-shared-file.ts` | PAN-8329: `GoogleChatSharedFileHost`, one object for each file behind a download link: the encrypted pieces, and the alarm that deletes them after 7 days |
+| `src/integrations/google-chat-shared-file-routes.ts` | PAN-8329: `GET /f/:id/:key`, the page of a file, and `GET /f/:id/:key/file`, its bytes. Only on the files host |
+| `src/integrations/google-chat-rest.ts` | PAN-7717: the requests to the Google Chat API, with one piece of a file (PAN-7891), `cardsV2`, what each status of Google means, and the card of a file with its **Download** button (PAN-8329) |
 | `src/integrations/google-chat-api.ts` | PAN-7672: the route paths, the consent URL, the code exchange, the People API call, and `plain`, which cleans names and labels |
 | `src/integrations/google-chat-routes.ts` | PAN-7672: `GET /i/google-chat/install` and `/callback`, `POST /i/google-chat/events`, the page and status texts |
 | `src/integrations/google-id-token.ts` | PAN-7672: the check of Google's bearer token, and `googleJson`, one call to Google with a 5 s timeout |
@@ -348,7 +349,7 @@ No log line, error or telemetry event holds a file's name, ticket, address or by
 
 ### Files with an answer (PAN-8250)
 
-A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and text files as messages in Google Chat. The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
+A conversation that is tied to a place can send files with its answer: any kind that Overdeck passes on in Slack, and every kind in Google Chat, as text or as a download link (PAN-8329). The model names them, so the owner decides: such an answer always waits in "To approve", also for the owner's own question.
 
 | File in `src/dashboard/server/services/` | What it does |
 | --- | --- |
@@ -361,25 +362,35 @@ A conversation that is tied to a place can send files with its answer: any kind 
 
 **Naming.** The prompt of a tied message gives its id and the tool. The tool calls `POST /api/self/chat-answer-files` ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)), which takes only the token of the conversation that works on that message. The bytes are copied then, so a later change on the disk changes nothing. A file must lie in the conversation's folder, its project or its scratch folder. One that is an access file, holds a secret (`findSecretMatches`), or is a patch that touches an access file is left out with its reason. The limits, the kinds and the folder `chat-files/` are those of a message's files. The runner takes the set when it has the answer; a call after that gets 409.
 
-**Sending.** An approval carries `withFiles: true` or `withoutFiles: true`. A yes with neither, as an older page sends it, gets 409 `files-not-shown`, as for a message. The door's `postFiles` sends the files and calls `arrived` for each one; only then does `postAnswer` send the text. When a file fails, the text is not posted, the entry waits again, and `lastError` says why and what arrived. A second yes sends only the rest. The door gets 120 seconds.
+**Sending.** An approval carries `withFiles: true` or `withoutFiles: true`, and `linksShown: true` when the card said that a file goes out as a download link. A yes with neither of the first two, as an older page sends it, gets 409 `files-not-shown`, as for a message. The door's `postFiles` sends the files and calls `arrived` for each one; only then does `postAnswer` send the text. When a file fails, the text is not posted, the entry waits again, and `lastError` says why and what arrived. A second yes sends only the rest. The door gets 120 seconds.
 
-- **Google Chat:** one `post` with a text for each file (see below). Its `postId` depends on the entry and the file, so a repeated post appears once.
+- **Google Chat:** one `post` for each file, with a text or with the link card (see below). Its `postId` depends on the entry and the file, so a repeated post appears once.
 - **Slack:** `files.getUploadURLExternal` and a `POST` of the bytes to `https://files.slack.com` for each file, then one `files.completeUploadExternal` for all, never repeated. It needs the scope `files:write`; `missing_scope` tells the owner to press Install Slack again. These bytes never pass through overdeck.ai.
 
-**Google Chat gets text files as messages.** Google takes attachments only from the app of a Workspace organization, and ours belongs to a personal account. So `googleChatFileText` makes one message of a text file: its name, then the whole content in one code block. `GoogleChatApi.postFile` sends that text as it is.
+**Google Chat gets short text files as messages.** Google takes attachments only from the app of a Workspace organization, and ours belongs to a personal account. So `googleChatFileText` makes one message of a text file: its name, then the whole content in one code block. `GoogleChatApi.postFile` sends that text as it is.
 
 - **Byte for byte.** The text does not go through `safeGoogleChatText`, `keepLineBreaks` or `splitMessage`. The fence is longer than every run of backticks in the file. A code block always ends its last line, so a file without a line break at its end says that beside its name.
-- **Refused instead of changed (`not_exact`).** The Worker drops control characters and turns `\r\n` into `\n`, and Google reads `<users/…>` and `<chat-…>` as mentions. A file with any of these, or with a byte order mark, is refused.
+- **A link instead of a changed text (`not_exact`).** The Worker drops control characters and turns `\r\n` into `\n`, and Google reads `<users/…>` and `<chat-…>` as mentions. A file with any of these, or with a byte order mark, goes out as a link.
 - **Never cut (`too_long`).** `FILE_TEXT_MAX_BYTES` is 28,000 bytes, measured on the message as JSON, where a line break, a tab and a quote are two bytes each. The Worker (`messageBytes`) and Google end at 32,000 for everything together, and 31,000 bytes of text were seen to arrive in full.
-- **Other kinds (`service_kind`).** `chat-answer-files.ts` keeps no picture, PDF or other binary file for Google Chat. The prompt tells the conversation which files it can send, and that it names any other one with the place where it is.
-- **The Worker is the one from before.** It passes the text on as Markdown, so this needs only `pan reload`.
+- **Other kinds (`service_kind`)** go out as a link too. `loaderFor` in `chat-answer-files.ts` keeps `link: "text"` for the first two reasons and `link: "binary"` for this one. The composer's list of kinds does not count for a file with `link`; one that it does not know has the type `application/octet-stream`, so no page shows it as a picture.
 - **Not proven with the real Google Chat:** a fence of more than three backticks, which only a file with a fence of its own needs, and that a tab stays a tab when somebody copies the block. Google documents three backticks and says that its Markdown is based on CommonMark.
 
-**Attachments are built and not used.** The calls `upload` and `post` with `{ kind: "file", ticket }` stay in the code and in the tests, for an app that belongs to an organization. To use them: take the key of such an app, run `google-chat-live-check.ts upload` ([GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#files-of-an-answer-pan-8250)), let `loaderFor` in `chat-answer-files.ts` keep the other kinds, and correct the prompt, the card and the user pages. The privacy policy then needs words about files that pass through overdeck.ai to Google, with the operator's yes.
+**Every other file is a download link (PAN-8329).** The operator chose this on 2026-12-31 instead of a file in Google Drive or an attachment in the operator's own name.
 
-**A place that refuses.** A service can refuse files in one place and take them in another; Google allows attachments only in a space of the app's organization without people from outside. No call tells that before. So after a refusal the gate remembers the place for 7 days, and the prompt and the tool say that files cannot be sent there. A file that arrives there ends that.
+1. The machine sends the file in pieces of 256 KiB (`upload`). For the first piece the connection's object makes a key of 32 random bytes and an object of its own for the file (`newUniqueId`), and writes the object's id and end into `chat_links`.
+2. The file's object encrypts the name and each piece with AES-256-GCM under that key. It never stores the key. The machine gets id and key only inside a sealed ticket, bound to the connection and the space.
+3. `post` with `{ kind: "file", ticket }` posts a card: the name, the size, "Everybody who has this link can download the file for 7 days." and the button **Download**, which opens `https://files.overdeck.ai/f/<id>/<key>`.
+4. That page shows name, size and end, and starts the download by itself. It holds no byte of the file, because link previews open links. `/file` below it gives the bytes, always as an attachment.
 
-**The Worker keeps nothing.** Google's address of a running upload and its token for the finished file go to the machine only as sealed tickets, bound to the connection and the space. The bytes pass through. No log line, error, telemetry event or storage row of the Worker carries a name, a path, a ticket or a byte.
+- **A host of its own.** files.overdeck.ai serves these two paths and nothing else, and connect.overdeck.ai does not serve them. So no file of somebody else has the origin of a sign-in page.
+- **The address holds the key.** Nothing may log it. `wrangler.jsonc` has no `observability`, and must not get it with invocation logs on. The page sends no referrer.
+- **The end.** The object's alarm deletes the file after 7 days (`SHARED_FILE_KEPT_MS`). Disconnect and a takeover of the connection delete all its files at once: the end waits for running calls, refuses a new upload, and asks 50 objects at a time. An object that does not answer is one log line `google-chat-shared-file clear_failed`, and its alarm ends the file. A wrong key, an ended file and a made-up id all show the same page, "This link has ended", with status 404.
+- **At most 100 files** are online for one connection. The next upload gets `too_many_files`, and the card in To approve says it.
+- **Nothing is uploaded before Send.** The machine uploads when the owner pressed it. A second try uploads the file again and posts it with the same `postId`, so one card appears. The copy without a card ends after 7 days like every other.
+
+**A place that refuses.** Slack can refuse files in one place and take them in another, and no call tells that before. So after a refusal the gate remembers the place for 7 days, and the prompt and the tool say that files cannot be sent there. A file that arrives there ends that. Google Chat has no such places: `files_refused` comes only from a Worker before PAN-8329 and counts as an ordinary failure.
+
+**What the Worker keeps.** Of a file in Google Chat: the encrypted copy, its size and its end in the file's object, and the id and the end in `chat_links`. No log line, error, telemetry event or storage row carries a name, a path, a key, a ticket or a readable byte.
 
 ### Messages that a conversation prepares (PAN-8348)
 
@@ -648,13 +659,13 @@ All of these are status 200, because Google repeats a request that fails. Only a
 
 | `call.op` | What it does | Allowed when |
 | --- | --- | --- |
-| `post` | Posts a text (Markdown), a card or one uploaded file (PAN-8250), in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
+| `post` | Posts a text (Markdown), a card or the download link of one uploaded file (PAN-8329), in a thread or not. With `viewer`, only that person sees it | the space is on the connection's list, and `viewer` is the connected person or on the allowlist |
 | `update` | Replaces a message that this connection posted, named by the same `postId`. A text also removes the card | the space is on the list |
 | `people` | One page of the people in a space, and the cursor of the next page | the space is on the list |
 | `spaces` | The connection's own list, newest first, at most 500. No request to Google, because Google's list holds the spaces of every customer (D-4) | always |
 | `direct` | The space of the app's direct messages with one person, or null. The space then joins the list | the person is connected or on the allowlist, and a colleague has also written to this connection before (D-7): the allowlist alone could name a stranger |
 | `file` | One piece of 512 KiB of a message's file (PAN-7891), named by its `ticket` and an `offset`, with the size of the whole file. A file above 5 MB answers its size and no bytes | the space is on the list, and the ticket was made for this connection and space |
-| `upload` | One piece of 256 KiB of a file for the space (PAN-8250), with `name`, `size`, `offset` and the bytes as base64. The first piece has the ticket null and opens the upload at Google. Each answer brings the next `ticket`, and `done: true` with the last one | the space is on the list, and the ticket was made for this connection, space and size |
+| `upload` | One piece of 256 KiB of a file for the space (PAN-8250), with `name`, `size`, `offset` and the bytes as base64. The first piece has the ticket null and makes the file's object (PAN-8329). Each answer brings the next `ticket`, and `done: true` with the last one. Google gets nothing | the space is on the list, the ticket was made for this connection and space, and name and size are those of the first piece |
 
 Only the connection's target machine may call. The account object checks that and answers another machine `not_target_machine`; the connection's object checks it again. Then, all before any request to Google (D-1), it checks the space, the person, and the limit of 120 calls per minute. `file` and `upload` each have a limit of their own of the same size, or a few files would use up the calls that posts need. A space gets on the list when a message from an allowed person arrives from it, before that message is forwarded, because the machine can answer first (D-5). A click adds no space. The space of a person's direct messages is usable only while that person is allowed (D-6).
 
@@ -662,7 +673,7 @@ Only the connection's target machine may call. The account object checks that an
 
 **Message ids (D-2, D-3).** Google lets the app change every message of the app, so the machine never names a message of Google's. It chooses a `postId` and keeps it for retries and updates. The Worker makes `digest`, the first 32 hex characters of SHA-256 over `<workspaceId>\n<space>\n<postId>`, and sends `requestId=<digest>` and `messageId=client-<digest>`. So a repeated post appears once, and the same `postId` from another connection is another message.
 
-**The token.** `google-chat-rest.ts` gets a `chat.bot` token with the service account in `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` and keeps it in memory until 5 minutes before its end ([`push/service-account.ts`](../services/connect/src/push/service-account.ts), shared with Firebase push). The token request is given up after 2 seconds and the call after 5, the read of a piece of a file after 20. The bytes of a file pass through the Worker and are not stored. Neither the token nor the key is in a frame, a log line or a storage row, and the text of a message is in no log line or storage row.
+**The token.** `google-chat-rest.ts` gets a `chat.bot` token with the service account in `GOOGLE_CHAT_SERVICE_ACCOUNT_JSON` and keeps it in memory until 5 minutes before its end ([`push/service-account.ts`](../services/connect/src/push/service-account.ts), shared with Firebase push). The token request is given up after 2 seconds and the call after 5, the read of a piece of a file after 20. The bytes of a message's file pass through the Worker and are not stored; a file for the space is kept [encrypted](#files-with-an-answer-pan-8250). Neither the token nor the key is in a frame, a log line or a storage row, and the text of a message is in no log line or storage row.
 
 **Answers.** `integration-chat-result` carries `ok: true` and the `answer`, or `ok: false`, an `error` and `retryAfterSeconds`, which is a number for `try_later` and null otherwise:
 
@@ -671,8 +682,9 @@ Only the connection's target machine may call. The account object checks that an
 | `try_later` | Google answered 429 (its `Retry-After`, or 2 seconds), or the connection is over its limit (60 seconds) |
 | `unknown_space` | The space is not on the list, or Overdeck is not in it any more |
 | `not_allowed` | The person is not allowed, or never wrote to this connection |
-| `unknown_message` | There is no message of this connection with that `postId`, or the ticket of a file is not good for this connection and space |
-| `refused` | Google refused this call, or the body is too large. A retry does not help |
+| `unknown_message` | There is no message of this connection with that `postId`, or the ticket of a file is not good for this connection and space, or its file has ended |
+| `refused` | Google refused this call, the body is too large, the size or name of an upload changed, or the connection ends right now. A retry does not help |
+| `too_many_files` | 100 files of this connection are online (PAN-8329) |
 
 What a 403 or 404 of Google means depends on the call (D-8):
 
@@ -1038,6 +1050,8 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 | GET | `/i/google-chat/owner?code=…&state=…` | the state, the owner cookie and an `odci_` code | `302` to Google's consent screen; otherwise the [owner check outcomes](#owner-check-pan-6957) |
 | GET | `/i/google-chat/callback?code=…&state=…` | the state and the owner cookie (none: `403`, state spent) | `200` connected page; `200` cancelled page on `?error=`; `400` expired page; `502` "nothing was connected" page; `503` |
 | POST | `/i/google-chat/events` | `Bearer` token signed by Google for this address and this app | `200` with a message or `{}` ([answers](#google-chat-pan-7672)); `401 { error: "bad_token" }`; `400 { error: "bad_json" }`; `413`; `500 { error: "internal_error" }` so Google repeats; `503 { error: "unavailable" }` or `{ error: "google_chat_not_configured" }` |
+| GET | `https://files.overdeck.ai/f/<id>/<key>` | the key in the URL | PAN-8329, only on this host: `200` the page of a file, which starts the download; `404` "This link has ended"; `429` with `Retry-After: 60`; `503` page |
+| GET | `https://files.overdeck.ai/f/<id>/<key>/file` | the key in the URL | `200` the bytes as `application/octet-stream`, always an attachment; else the same pages |
 
 ## Account service paths (PAN-4959)
 
@@ -1083,13 +1097,14 @@ Any other plan answers 503 `account_service_outdated`.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
-- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 120 per minute per person who writes in Google Chat (key `google-chat:<person id>`), 120 Google Chat calls per minute per connection (key `google-chat-call:<person id>`, PAN-7717), the Google Chat message limits of `INTEGRATION_CHAT_LIMITS`, 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes.
+- **Integrations (PAN-6140):** webhook bodies up to 256 KiB (`INTEGRATION_BODY_MAX_BYTES`), 500 held events and 32 MiB of sealed bytes per account (`INTEGRATION_MAX_PENDING`, `INTEGRATION_MAX_SEALED_BYTES`), 24-hour hold (`INTEGRATION_HOLD_MS`), 120 webhook requests per minute per Linear workspace (`INTEGRATION_LIMIT`, key `organizationId`), 120 per minute per Slack workspace for mentions, direct messages and clicks (key `slack:<team>`) and another 120 for thread replies (key `slack-thread:<team>`), 120 per minute per person who writes in Google Chat (key `google-chat:<person id>`), 120 Google Chat calls per minute per connection (key `google-chat-call:<person id>`, PAN-7717), the Google Chat message limits of `INTEGRATION_CHAT_LIMITS`, 30 days and 5,000 bound threads per Slack workspace, 200 allowlisted users per install besides the installer (`INTEGRATION_ALLOWLIST_MAX`), install links valid 15 minutes, and 100 files behind download links per Google Chat connection, each for 7 days (PAN-8329).
 
 ## Configuration
 
 | Name | Kind | Purpose |
 | --- | --- | --- |
 | `PUBLIC_BASE_URL` | var | `https://connect.overdeck.ai`; the base of inbox URLs. Without it every route but `/healthz` answers 503. |
+| `FILES_BASE_URL` | var | PAN-8329: `https://files.overdeck.ai`, a custom domain of this Worker for the files behind download links. It must be an `https:` origin like `ACCOUNT_BASE_URL`, else it counts as unset. Unset: `upload` and the post of a file answer `upstream_unavailable`, and nothing is stored. |
 | `STUN_URLS` | var | Comma-separated STUN URLs for `direct` routes (`stun:stun.cloudflare.com:3478`). |
 | `TURN_KEY_ID`, `TURN_KEY_API_TOKEN` | secrets | Cloudflare Realtime TURN key. Unset: no relay (`turn_unavailable`), `/healthz` reports `turn: false`. |
 | `RELAY_CAP_BYTES` | optional var | Positive integer overriding the 50 GB cap, for staging tests only. |
@@ -1099,8 +1114,8 @@ Any other plan answers 503 `account_service_outdated`.
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
 | `FRAME_LIMIT` | rate limit | namespace `1104` (1,500 / 60 s), keyed by `device:<deviceId>` (PAN-8155). |
-| `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
-| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
+| `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), one per Google Chat connection and route (PAN-7672), and one per file behind a download link (PAN-8329). |
+| `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717), and by `google-chat-shared-file:<object id>` for a download link (PAN-8329). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | secrets | PAN-6141: the Slack app's client id and secret and its request signing secret. Unset (any of these or `INTEGRATION_TOKEN_KEYS`): `/i/slack/*` answers 503 `slack_not_configured`, Slack frames answer `integration_not_configured`, `/healthz` reports `slack: false`. |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | secrets | PAN-6924: the Atlassian app's client id and secret. Unset (either, or `INTEGRATION_TOKEN_KEYS`, or a `PUBLIC_BASE_URL` that is not `https:`): `/i/jira/*` answers 503 `jira_not_configured`, Jira sign-in and token frames answer `integration_not_configured`, `/healthz` reports `jira: false`. |
@@ -1172,7 +1187,7 @@ To go back, `npx wrangler rollback`: the older Worker counts files, and the thre
 
 ### Files with an answer: rollout (PAN-8250)
 
-Text files in Google Chat need only `pan reload` and no new Worker. The rest of this list is about Slack.
+Short text files in Google Chat need only `pan reload` and no new Worker. Other files there have [their own list](#files-as-download-links-rollout-pan-8329). The rest of this list is about Slack.
 
 The Worker with PAN-8250 asks Slack for `files:write`. The published privacy policy does not say that yet. **A merge is not the operator's yes to a deploy.** After the merge, every deploy of this Worker from `main` ships it, also one for another ticket. So until step 1 is done nobody deploys it from `main`. The Flywheel, or the conversation that merges, does this in order:
 
@@ -1182,6 +1197,17 @@ The Worker with PAN-8250 asks Slack for `files:write`. The published privacy pol
 4. **Live check** in a Slack test channel, at the first installation ([PAN-7675](https://github.com/eltmon/overdeck/issues/7675)): a patch and a picture through To approve, and a `.env` that the card refuses. In Google Chat the first real patch is the check: the person who gets it compares it with the file, tabs and spaces at the end of a line included.
 
 To go back, `npx wrangler rollback`. The scope can stay in the Slack app.
+
+### Files as download links: rollout (PAN-8329)
+
+The live Worker is from 2026-12-30 and does not have PAN-8250, so this deploy ships that too. **A merge is not the operator's yes to a deploy.** The privacy words are approved since 2026-12-31 (answer `od-d03e0447`), and the deploy is not. The Flywheel, or the conversation that merges, does this in order:
+
+1. **What the [list of PAN-8250](#files-with-an-answer-rollout-pan-8250) asks for:** P164 and P165 go online with the release, and the Slack app has `files:write`. Then the operator's yes to the deploy at an exact commit. Show them `git log` of `services/connect` and `packages/contracts` since the live version.
+2. **Publish the privacy page** together with the release, as [`docs/legal/EVIDENCE.md`](legal/EVIDENCE.md) says: P154, P158, P161 and P168 to P170. Set the date at its top to that day.
+3. **Deploy this Worker** (`npx wrangler deploy`), which also creates files.overdeck.ai. It needs no new secret and no migration. `https://files.overdeck.ai/f/a/b` must show "This link has ended", and `https://connect.overdeck.ai/f/a/b` must answer 404 as JSON. Then `pan reload`.
+4. **Live check** in a test space only: a picture, a PDF, an archive and a text file above 25 KB, on a computer and on a phone, one of them in a browser without any sign-in. A `.env` stays refused. When a browser does not start the download by itself, the Download link on the page is enough. If a conversation says that Google Chat refused files in this place, the machine still remembers a trial from before PAN-8329; that ends 7 days after the trial.
+
+To go back, `npx wrangler rollback`. Cloudflare says that it "applies to your Worker's routes and domains". Check that files.overdeck.ai does not answer any more. If it does, remove that domain from the Worker in the Cloudflare dashboard, because the older Worker would serve its own paths there. The older Worker answers no upload, and the card says so. It has no alarm for stored files, so they stay encrypted, and out of reach, until a newer Worker runs again.
 
 ### Quoted messages: rollout (PAN-8023)
 

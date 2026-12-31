@@ -168,21 +168,27 @@ The use of information received from Google Workspace scopes will adhere to the 
 
 **How it is protected.** The service reads a message once while it receives it. After that only your machine can open the stored copy. <!-- P153 -->
 
-The answers of your machine, the questions of its agents, the commands that need a permission, and the answers to them pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log. <!-- P154 -->
+The answers of your machine, the questions of its agents, the commands that need a permission, and the answers to them pass through our service to Google. The service can read them while it passes them on. It does not store them or write them to a log, except the files that you send to a space, as described below. <!-- P154 -->
 
 **Pictures and files.** The content of a picture or file that is attached to a message stays with Google until your machine asks for it. It then passes through our service, which Cloudflare hosts, to your machine. The service can read it while it passes it on. It does not store it or write it to a log. We do not read files in Google Drive. <!-- P166 -->
+
+**Files that you send to a space.** When you send a file that does not go out as text, our service keeps an encrypted copy, so that the people in the space can download it. We store its size and when it ends. Its name and content are encrypted, and only the link in the space has the key. The service can read the file while your machine sends it and while somebody downloads it. <!-- P168 -->
+
+Everybody who has the link can download the file, without an account. We do not record who does. <!-- P169 -->
 
 **How long.** The record stays until the connection is removed. A waiting message is deleted after 24 hours at the latest. <!-- P155 -->
 
 The spaces and the ids of people stay as long as the connection, also when you take a person off the list. A space can go earlier, when Overdeck is removed from it. The ids of handled messages and clicks are deleted when you or a person you allow next uses Overdeck through your connection after 24 hours. A sign-in to Google Chat that you did not finish is valid for 15 minutes and holds no name. It is deleted the first time you connect a service after those 15 minutes. <!-- P156 -->
 
+The copy of a file that you send to a space is deleted after 7 days, or when you press Disconnect. In rare cases a copy stays after Disconnect until the 7 days are over, because the part of our service that keeps it did not answer. <!-- P170 -->
+
 **Who sees it.** The machine that you chose receives the messages. Every machine in your overdeck.ai account can show the connection with the people you allow. The people who run overdeck.ai, and Cloudflare, which hosts the service, can see the record. <!-- P157 -->
 
-Google receives short status lines, the answers, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to you, the person who connected Google Chat, also when somebody you allow started the work. When it is answered, the card keeps the question or the command and shows the answer, also one that was given in Overdeck. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
+Google receives short status lines, the answers, the names, sizes and links of files that you send, the link of the pull request, and questions and permission requests with their commands. Everybody in the space can read the status lines, the answers and the link. A status line can show your name and the name of your machine. When it is not clear which project a request is about, Overdeck posts the names of the projects on your machine in the space, where everybody can read them. A card with a question of an agent or a permission request is shown only to you, the person who connected Google Chat, also when somebody you allow started the work. When it is answered, the card keeps the question or the command and shows the answer, also one that was given in Overdeck. A question that an agent writes as its answer can be read by everybody in the space. <!-- P161 -->
 
 Your machine passes the request with the Google id of the person who wrote it, a quoted text with the name of its writer, the attached pictures and files, and the answers to its questions to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P162 -->
 
-**How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Disconnect. We delete the connection with its names, ids, spaces and waiting messages. We do not tell Google: the app stays in your spaces until somebody removes it there. You can also remove Overdeck from the connected apps in your Google account, but that alone does not delete our record. <!-- P158 -->
+**How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Disconnect. We delete the connection with its names, ids, spaces, waiting messages and the files that you sent. We do not tell Google: the app stays in your spaces until somebody removes it there. You can also remove Overdeck from the connected apps in your Google account, but that alone does not delete our record. <!-- P158 -->
 
 In rare cases our note of which connection a space or a person belongs to stays after your connection ended, because the part of our service that keeps the note did not answer. The note contains your Google id. We delete it when somebody without a connection of their own next writes to Overdeck in that space or in those direct messages, or when Overdeck is removed from that space. <!-- P159 -->
 
