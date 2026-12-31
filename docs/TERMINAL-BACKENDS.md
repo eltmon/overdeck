@@ -806,10 +806,9 @@ in flight. The cache is per process, so a spawn in another process shows within 
   census and answers unavailable when the inventory is unreadable; its snapshots carry
   `hasLivePane`, with `tmuxActive` kept as a deprecated alias.
 
-**Known gaps on Herdr** (readers, not spawners): the Claude resume-summary gate crossing
-(`prepareAutonomousAgentResumePane`) and the pane half of `detectPendingOperatorDecision` read the
-tmux pane, so on Herdr they see no menu and fall through (the AskUserQuestion transcript check
-still runs).
+**Known gaps on Herdr** (readers, not spawners): the pane half of `detectPendingOperatorDecision`
+reads the tmux pane, so on Herdr it sees no menu and falls through (the AskUserQuestion transcript
+check still runs).
 
 ### Conversation liveness (PAN-3921)
 
@@ -879,6 +878,23 @@ every 500 ms for 2 s and throws the same error if the harness exits right after.
 `pasteAndSubmitHerdrPane` also refuses to paste at all when a menu is already on screen before
 the write (`menu-before-paste`, mapped to `{ refused: true, reason: 'agent_blocked' }`), so a
 steer or supervisor delivery never types into a dialog's focused row either.
+
+An agent resume (`resumeAgent`) uses the same wait before its one look, for a harness that reports
+readiness through the Claude `SessionStart` hook (PAN-8357). That hook can fire before Claude Code
+draws anything, and Claude Code draws its question how to resume an old, large session after it.
+`prepareAutonomousAgentResumePane` takes the wait as `settle`, reads the same pane, and answers only
+that question, for the `work`, `review`, `test` and `strike` roles, with **Resume from summary**.
+`resumeSummaryChoiceIndex` (`src/lib/pane-choice-menu.ts`) knows the question by its two options,
+"Resume from summary", marked as recommended, and "Resume full session", so the other words of the
+screen may change. A screen that does not settle in 20 s goes on to the look and the delivery.
+
+A question that still comes later meets the delivery. `deliverPastResumeQuestion`
+(`src/lib/agents/resume-pane-choice.ts`) wraps the delivery call of that one resume: after a Herdr
+refusal before typing, or a `MessageDeliveryFailed` of the tmux paste, it looks once, answers the
+question once and delivers again. A PTY supervisor error can follow its Enter, so it ends the resume
+with no key and no second delivery. A failed resume says what stopped it:
+`Could not resume <agent id>: <reason>`, with the title and choices of a menu that Overdeck does not
+answer.
 
 The poller's census verdict ("session gone" or "keep-alive corpse") is a candidate, not the
 decision (PAN-4739). Before it ends a row it asks `conversationHarnessAlive`, the door the
@@ -1883,7 +1899,7 @@ ran on their own isolated Herdr session.
 |--------|-------------------------------|----------------------------|
 | `waitForClaudeReady` (`src/lib/overdeck/claude-readiness.ts`) | Never saw `❯`, waited the full 30 s, then logged a timeout and continued. The startup-dialog error and the early-exit throw could never fire. | Returns as soon as the prompt shows (751 ms and 5824 ms, above). A blocking startup dialog or an early harness exit now throws a spawn error. |
 | `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer is seen holding the payload and then clearing, or the agent starts working (PAN-7006); never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
-| `prepareAutonomousAgentResumePane` (`src/lib/agents/resume-pane-choice.ts`) | `paneChoiceFromText('')` found no menu and returned `{ready: true, action: 'clear'}`, typing the continuation into whatever screen was there, including the resume-summary gate. A permission menu the card parser drops was invisible. | Detects the resume-summary gate and selects it; a guard-mode menu (permission, multi-select) the card parser drops now returns `ready: false` instead of being typed into. |
+| `prepareAutonomousAgentResumePane` (`src/lib/agents/resume-pane-choice.ts`) | `paneChoiceFromText('')` found no menu and returned `{ready: true, action: 'clear'}`, typing the continuation into whatever screen was there, including the resume-summary gate. A permission menu the card parser drops was invisible. | Detects the resume-summary gate and selects it; a permission prompt and every other guard-mode menu, one the card parser drops too, return `ready: false` instead of being typed into. |
 | `ensureMainInputTarget` (`src/lib/agents/input-target.ts`) | Empty state, `rows.length === 0`, returned `{ok: true, check: 'no-selector'}`. The selector check never ran. | Parses Claude Code's agent selector and may press keys to move input back to `main`, or refuse delivery when the prompt holds unsent text. |
 | `progressFingerprint` (`src/lib/cloister/service-crash.ts`) | `!pane.trim()` → `null` (unknown) on every check; pane-based progress detection never contributed. | A real fingerprint; an unchanged pane can now count toward the stall tiers. |
 | `checkApiErrorAgents` (`src/lib/cloister/deacon-api-recovery.ts`) | Skipped every Herdr agent (`!paneOutput?.trim()`). | Nudges an idle agent whose pane shows an API-error pattern at the prompt. |

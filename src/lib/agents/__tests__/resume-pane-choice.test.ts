@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const herdrApi = vi.hoisted(() => ({ call: vi.fn() }));
 
@@ -10,13 +10,32 @@ vi.mock('../../terminal-backends/herdr-api.js', async (importOriginal) => {
 });
 
 import type { Role } from '../role.js';
-import { prepareAutonomousAgentResumePane } from '../resume-pane-choice.js';
+import { deliverPastResumeQuestion, prepareAutonomousAgentResumePane } from '../resume-pane-choice.js';
+import { MessageDeliveryFailed } from '../../errors.js';
+import { ClaudeResumeExitError, waitForClaudeResumeSurface } from '../../overdeck/claude-readiness.js';
 import type { AgentPaneRef } from '../../terminal-backends/types.js';
 import { CLAUDE_ACCOUNT_DIALOG, CLAUDE_COPY_CONFIRMATION } from '../../../../tests/fixtures/claude-account-dialog.js';
 import {
   CLAUDE_RESUME_QUESTION_NEW,
   CLAUDE_RESUME_QUESTION_OLD,
 } from '../../../../tests/fixtures/claude-resume-question.js';
+
+const PERMISSION_REASON = 'Claude Code shows a permission prompt, and Overdeck does not answer it by itself';
+
+/** A permission prompt as Claude Code draws it: a top rule, the tool title, the command. */
+const DRAWN_PERMISSION_PROMPT = [
+  '─'.repeat(60),
+  ' Bash command',
+  '',
+  '   rm -rf build',
+  '',
+  ' Do you want to proceed?',
+  ' ❯ 1. Yes',
+  "   2. Yes, and don't ask again",
+  '   3. No',
+  '',
+  ' Esc to cancel · Tab to amend',
+].join('\n');
 
 const PERMISSION_MENU = [
   'Claude needs your permission to use Bash',
@@ -105,10 +124,16 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
 
     const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
 
-    expect(result).toEqual({
-      ready: false,
-      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
-    });
+    expect(result).toEqual({ ready: false, reason: expect.stringContaining('Overdeck does not answer this question') });
+    expect(deps.sendKey).not.toHaveBeenCalled();
+  });
+
+  it('names a permission prompt and sends it no key (PAN-8357)', async () => {
+    const deps = paneDeps(DRAWN_PERMISSION_PROMPT);
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-3411', 'work', deps);
+
+    expect(result).toEqual({ ready: false, reason: PERMISSION_REASON });
     expect(deps.sendKey).not.toHaveBeenCalled();
   });
 
@@ -119,7 +144,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
 
     expect(result).toEqual({
       ready: false,
-      reason: 'pane is blocked on a choice menu that role=plan may not answer automatically',
+      reason: `Claude Code asks "This session is 4h 5m old and 146.9k tokens." (choices: Resume from summary; Resume full session as-is; Don't ask me again), and an agent with the role plan may not answer it by itself`,
     });
     expect(deps.sendKey).not.toHaveBeenCalled();
   });
@@ -131,7 +156,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
 
     expect(result).toEqual({
       ready: false,
-      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
+      reason: expect.stringMatching(/^Claude Code asks ".+" \(choices: .+\), and Overdeck does not answer this question by itself$/),
     });
     expect(deps.sendKey).not.toHaveBeenCalled();
   });
@@ -143,7 +168,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
 
     expect(result).toEqual({
       ready: false,
-      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
+      reason: expect.stringMatching(/^Claude Code asks ".+" \(choices: .+\), and Overdeck does not answer this question by itself$/),
     });
     expect(deps.sendKey).not.toHaveBeenCalled();
   });
@@ -155,7 +180,7 @@ describe('prepareAutonomousAgentResumePane (PAN-3636)', () => {
 
     expect(result).toEqual({
       ready: false,
-      reason: 'could not select Resume from summary: Keystrokes were sent but the menu is still on screen — answer it from the terminal',
+      reason: 'Overdeck chose "Resume from summary", but the question did not go away: Keystrokes were sent but the menu is still on screen — answer it from the terminal',
     });
     expect(deps.sendKey).toHaveBeenCalledWith('agent-pan-3411', 'Enter');
   });
@@ -209,10 +234,7 @@ describe('prepareAutonomousAgentResumePane on a Herdr pane (review of #3992, M2)
 
     const result = await prepareAutonomousAgentResumePane('agent-pan-3960', 'work', { pane });
 
-    expect(result).toEqual({
-      ready: false,
-      reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate',
-    });
+    expect(result).toEqual({ ready: false, reason: expect.stringContaining('Overdeck does not answer this question') });
     expect(herdrApi.call).not.toHaveBeenCalledWith('pane.send_keys', expect.anything());
   });
 
@@ -248,5 +270,134 @@ describe('prepareAutonomousAgentResumePane on a Herdr pane (review of #3992, M2)
     expect(result).toEqual({ ready: true, action: 'clear' });
     expect(deps.capture).toHaveBeenCalledWith('agent-pan-3960', 90);
     expect(herdrApi.call).not.toHaveBeenCalled();
+  });
+});
+
+const herdrPane: AgentPaneRef = {
+  backend: 'herdr',
+  workspaceId: 'w1',
+  paneId: 'w1:p7',
+  terminalId: 'term-7',
+  agentName: 'agent-pan-8357',
+};
+
+/** A Herdr pane that shows the screens in order, then the last one. */
+function herdrPaneShows(...screens: string[]) {
+  let reads = 0;
+  herdrApi.call.mockImplementation(async (method: string) => {
+    if (method === 'pane.read') {
+      const screen = screens[Math.min(reads, screens.length - 1)]!;
+      reads += 1;
+      return { type: 'pane_read', read: { text: screen } };
+    }
+    return {};
+  });
+  return () => herdrApi.call.mock.calls.filter(([method]) => method === 'pane.send_keys').length;
+}
+
+describe('the resume question that comes late (PAN-8357)', () => {
+  beforeEach(() => { herdrApi.call.mockReset(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  const settle = (id: string, read: (session: string) => Promise<string>) => (
+    waitForClaudeResumeSurface(id, { read, probe: async () => 'alive' })
+  );
+
+  it('waits for a blank pane to show the question and answers it once', async () => {
+    vi.useFakeTimers();
+    const enters = herdrPaneShows(
+      '', '', CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLEAR_COMPOSER,
+    );
+
+    const pending = prepareAutonomousAgentResumePane('agent-pan-8357', 'work', { pane: herdrPane, settle });
+    await vi.runAllTimersAsync();
+
+    await expect(pending).resolves.toEqual({ ready: true, action: 'resumed-from-summary' });
+    expect(enters()).toBe(1);
+  });
+
+  it('reports a harness that exited during the wait', async () => {
+    const enters = herdrPaneShows('');
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-8357', 'work', {
+      pane: herdrPane,
+      settle: async () => { throw new ClaudeResumeExitError('Claude Code exited while resuming'); },
+    });
+
+    expect(result).toEqual({ ready: false, reason: 'Claude Code exited while resuming' });
+    expect(enters()).toBe(0);
+  });
+
+  const refused = { ok: false, path: 'herdr' as const, failure: 'refused: agent_blocked — the agent is waiting at a dialog' };
+  const landed = { ok: true, path: 'herdr' as const };
+  const past = (deliver: ReturnType<typeof vi.fn>, deps: object = {}) => deliverPastResumeQuestion(deliver as never, {
+    agentId: 'agent-pan-8357', role: 'work', pane: herdrPane, sleep: async () => undefined, ...deps,
+  });
+
+  it('answers after a Herdr refusal before typing and delivers again', async () => {
+    const enters = herdrPaneShows(CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLEAR_COMPOSER);
+    const deliver = vi.fn().mockResolvedValueOnce(refused).mockResolvedValueOnce(landed);
+
+    await expect(past(deliver)('agent-pan-8357', 'go on', 'test')).resolves.toEqual(landed);
+    expect(enters()).toBe(1);
+    expect(deliver.mock.calls).toEqual([['agent-pan-8357', 'go on', 'test'], ['agent-pan-8357', 'go on', 'test']]);
+  });
+
+  it('answers after a MessageDeliveryFailed of the tmux paste and delivers again', async () => {
+    const deps = paneDeps(CLAUDE_RESUME_QUESTION_NEW);
+    const deliver = vi.fn()
+      .mockRejectedValueOnce(new MessageDeliveryFailed('a menu is on screen', 'agent-pan-8357', ''))
+      .mockResolvedValueOnce(landed);
+
+    const send = past(deliver, { ...deps, pane: { ...herdrPane, backend: 'tmux', paneId: 'agent-pan-8357' } });
+
+    await expect(send('agent-pan-8357', 'go on', 'test')).resolves.toEqual(landed);
+    expect(deps.sendKey.mock.calls.map(([, key]) => key)).toEqual(['Enter']);
+    expect(deliver).toHaveBeenCalledTimes(2);
+  });
+
+  it('never answers a second time', async () => {
+    const enters = herdrPaneShows(CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLEAR_COMPOSER);
+    const deliver = vi.fn().mockResolvedValue(refused);
+    const send = past(deliver);
+
+    await expect(send('agent-pan-8357', 'go on', 'test')).resolves.toEqual(refused);
+    herdrPaneShows(CLAUDE_RESUME_QUESTION_NEW);
+    await expect(send('agent-pan-8357', 'go on', 'test')).resolves.toEqual(refused);
+
+    expect(enters()).toBe(1);
+    expect(deliver).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the first outcome when no menu is on screen', async () => {
+    const enters = herdrPaneShows(CLEAR_COMPOSER);
+    const deliver = vi.fn().mockResolvedValue(refused);
+
+    await expect(past(deliver)('agent-pan-8357', 'go on', 'test')).resolves.toEqual(refused);
+    expect(enters()).toBe(0);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes a supervisor error through without a key or a second delivery', async () => {
+    const enters = herdrPaneShows(CLAUDE_RESUME_QUESTION_NEW);
+    const error = new Error('MessageDeliveryFailed: supervisor delivery failed');
+    const deliver = vi.fn().mockRejectedValue(error);
+
+    await expect(past(deliver)('agent-pan-8357', 'go on', 'test')).rejects.toBe(error);
+    expect(herdrApi.call).not.toHaveBeenCalled();
+    expect(enters()).toBe(0);
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws the reason with title and choices for another menu', async () => {
+    const enters = herdrPaneShows(['Pick a theme', '', '❯ 1. Dark', '  2. Light', '', 'Enter to confirm · Esc to cancel'].join('\n'));
+    const deliver = vi.fn().mockResolvedValue(refused);
+
+    await expect(past(deliver)('agent-pan-8357', 'go on', 'test')).rejects.toMatchObject({
+      name: 'ResumeBlockedError',
+      message: 'Claude Code asks "Pick a theme" (choices: Dark; Light), and Overdeck does not answer this question by itself',
+    });
+    expect(enters()).toBe(0);
+    expect(deliver).toHaveBeenCalledTimes(1);
   });
 });

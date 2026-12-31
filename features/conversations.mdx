@@ -614,6 +614,13 @@ account hits its usage limit ("You've hit your weekly limit · resets …").
 The conversation shows these as a card at the end of the timeline, so you can
 answer without opening the terminal. This works on Herdr and on tmux.
 
+Claude Code asks how to resume a session that is old and large: from a summary,
+or in full. When Overdeck resumes one of its own work, review, test or strike
+agents, it answers this question itself with **Resume from summary**, then sends
+the continue message. In your own conversation you decide: the card marks
+**Resume from summary** as recommended and waits for your choice. Overdeck never
+chooses the option that stops Claude Code from asking again.
+
 The usage-limit card shows the limit, when it resets, and one button per
 choice: **Stop and wait for limit to reset**, **Wait here, then continue
 automatically at …**, and **Switch to usage credits**. A click sends that
