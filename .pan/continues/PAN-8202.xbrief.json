@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8202",
   "created": "2026-12-31T00:47:00.540Z",
-  "updated": "2026-12-31T00:55:59.692Z",
+  "updated": "2026-12-31T00:56:38.231Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,18 @@
     "variants.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T00:55:59.692Z"
+    },
+    "guide": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:56:38.231Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:56:38.231Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:56:38.231Z"
     }
   }
 }
