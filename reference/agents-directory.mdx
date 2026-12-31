@@ -1,7 +1,7 @@
 ---
 title: "Agents Page and Agents Directory"
 sidebarTitle: "Agents page"
-description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, and who asked whom for work in Delegations
+description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, who asked whom for work in Delegations, and who is good for what in Capabilities
 ---
 
 # Agents page
@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**. The top bar names the three views, **Live**, **History** and [**Delegations**](#delegations), and marks the open one. **Start agent** in the top bar opens the Board.
+in **History**. The top bar names the four views, **Live**, **History**, [**Delegations**](#delegations) and [**Capabilities**](#capabilities), and marks the open one. **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -262,3 +262,97 @@ delegation_log:
 
 Of a task longer than 65,536 characters, only the start and the end are kept. When you turn `full_text` off again, the stored texts are deleted when somebody next opens the log or delegates work. A row and its text go
 together when their time is over: they are hidden at once, and deleted at the same occasion. While `config.yaml` has an error, nothing is deleted. A project's own config file cannot set either value.
+
+## Capabilities
+
+**Capabilities** (`/agents?view=capabilities`), in the top bar of the page, shows who can be given work and what each one is good for: the
+roles of this computer, your [managed bots](/configuration/bots#managed-bots), and your
+[registered external agents](/configuration/a2a-delegation). Each has tags, such as `mobile-qa` or `gpu`.
+
+A tag helps to choose. It never gives anybody access, and it never makes an agent available.
+
+### Before you start
+
+- Turn on Settings → Experimental → **Experimental features**, which shows the Agents page.
+- To change tags, use the dashboard in your own sign-in on the computer that runs Overdeck.
+
+### Tag an agent and find it
+
+Say you have a bot "Phone QA" that tests an app on a phone.
+
+1. Click its row, then **Edit tags**.
+2. Write `mobile-qa, screenshots` and, if you want, a description. Choose **Save**.
+3. Choose `mobile-qa` under **Capability** at the top. The row stays, with its computer and **Can take work**.
+
+The command line and an agent's `list_agents` tool find the same agents:
+
+```bash
+pan agents list --capability mobile-qa
+```
+
+```text
+Phone QA (bot on laptop)
+  Id:           81aa…/mb_…
+  Description:  Tests the app on a phone.
+  Capabilities: mobile-qa, screenshots
+  Reachable:    yes
+  Grant:        yes
+  Takes work:   yes
+```
+
+A tag has small letters, digits and `.`, `+`, `#` or `-`, and at most one colon: `lang:c++`. Overdeck writes `Mobile QA` as `mobile-qa`. An agent has at most 32.
+Renaming an agent keeps its tags. So does removing an external agent and adding it again, so look at its tags when it now does something else. An external agent also describes itself, and the page says so, because nobody checked it. Its own claims never become tags.
+
+### Why an agent cannot take work
+
+The row says why. You see an agent that you cannot use, so that you know whom to ask:
+
+| Reason | What to do |
+| --- | --- |
+| **You have no grant to give it work.** | Ask the operator of this Overdeck for a grant. A tag cannot replace it. |
+| **It cannot be reached now**, or its computer is not linked | Start or [link](/configuration/linked-machines) that computer. |
+| **The bot is paused** | Resume it: `pan bot resume <bot>`. |
+| **Overdeck starts this role itself** | Give the task to a [worker](/reference/workers). |
+
+### Who sees and who approves
+
+Whoever asks for work supplies the task, and nothing more. You alone, in your own sign-in, change tags, see the history and approve a registry. An agent cannot, and neither can the command line.
+A teammate sees only the bots that you gave them. Nobody is told that there are others.
+
+**History** in a row shows who changed what, and when. A change is never deleted.
+
+### When somebody was faster
+
+If the tags changed after you opened the editor, Overdeck does not save over them. It shows the tags of now and keeps what you typed. Choose **Save mine over it** or **Take the new one**.
+
+If a tag is refused, the message says why. `write:github`, for example, is reserved: who may write at a vendor is assigned, not tagged.
+
+### Import tags from a registry
+
+A registry is a JSON file that somebody you trust keeps at one address, for example for a whole company:
+
+```json
+{
+  "agents": [
+    { "name": "Phone QA", "description": "Tests the app on a phone.", "capabilities": ["mobile-qa"] }
+  ]
+}
+```
+
+1. Under **Registry**, write the address and choose **Show what it would change**. Nothing is changed yet.
+2. Read the changes, and what is not taken.
+3. Choose **Approve and import**. This approves the address too: Overdeck now looks at it each hour. **Look now** does it at once.
+
+The name must fit exactly one agent of yours: its name, the handle of a bot, or its id. An import adds its tags to yours, and later takes away only what it brought. It starts no agent and grants nothing.
+
+The address needs `https://`, except on your own network, and must not hold a password or a query. The file has at most 500 agents and 1 MB.
+
+### If an import fails
+
+- **The registry cannot be reached or is broken:** the tags of the last import stay, and the page says what is wrong. Overdeck tries again after 5 minutes, then less often.
+- **A row is not taken:** its agent keeps what it had. "Nothing here has this name or id" means that the name is wrong, or the agent is not registered here. Correct the file, then choose **Look now**.
+- **The registry or your tags changed since the preview:** choose **Cancel**, and look again.
+
+### Stop it
+
+**Stop using it** under **Registry** ends the import and takes away the tags that came from it. Your own tags stay. To take away your own, empty the field in **Edit tags** and save.

@@ -105,6 +105,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6363: bot task tools.
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
+  list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
@@ -285,6 +286,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   // PAN-6363: bot task tools.
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
+  list_agents: 'List agents by capability',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',

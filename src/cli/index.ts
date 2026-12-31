@@ -518,7 +518,7 @@ await groups.register('pr'); await groups.register('ci');
 await groups.register('lane');
 await groups.register('flywheel');
 await groups.register('merge');
-await groups.register('artifacts'); await groups.register('bot');
+await groups.register('artifacts'); await groups.register('bot'); await groups.register('agents');
 
 // Shorthand: pan status = pan status
 program

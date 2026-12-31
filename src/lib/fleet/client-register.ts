@@ -11,7 +11,8 @@
  *
  * Kept in `<overdeck home>/a2a/agents.json`: address, version, binding, tenant,
  * gateway name and the name of the stored key. Never the key, and no text of the
- * card: its name, description and skills are claims that nobody checked.
+ * card: its name, description and skills are claims that nobody checked. Only the
+ * description goes on, to the capability catalog (PAN-8207), which marks it as such a claim.
  *
  * The route that calls this is for the operator (`routes/a2a-agents.ts`); an
  * agent can use a registered agent and cannot add or change one.
@@ -43,6 +44,8 @@ export interface RegisterClientInput {
 
 export interface RegisterClientDeps extends A2aTransportDeps {
   now?: () => Date;
+  /** Gets the description of the card after the agent was registered, or null without a usable one. */
+  describe?: (agentId: string, description: string | null) => void;
 }
 
 function agentsFile(): string {
@@ -117,7 +120,8 @@ export async function registerClient(input: RegisterClientInput, deps: RegisterC
     };
     await refuseEchoedKey(agent, deps);
     await proveInterface(agent, controller.signal, deps);
-    return await change(async (agents) => {
+    const description = typeof card['description'] === 'string' && !await holdsKey(agent, card['description'], deps) ? card['description'] : null;
+    const registered = await change(async (agents) => {
       const held = agents.find((other) => other.id === id);
       if (!held) {
         await save([...agents, agent]);
@@ -127,6 +131,8 @@ export async function registerClient(input: RegisterClientInput, deps: RegisterC
       if (same) return { agent: held, created: false };
       throw new A2aError('endpoint-changed', `${id} is registered with another endpoint, binding or gateway. Nothing was changed. If you expect the change, remove it with: pan worker a2a remove ${id}, then add it again.`);
     });
+    deps.describe?.(id, description);
+    return registered;
   } finally {
     clearTimeout(timer);
   }
@@ -228,13 +234,15 @@ function isBelow(url: URL, base: URL): boolean {
   return url.pathname === path || url.pathname.startsWith(`${path}/`);
 }
 
-/** The other side saw the key and wrote the card, so its address could hold the key. */
-async function refuseEchoedKey(agent: A2aAgent, deps: A2aTransportDeps): Promise<void> {
-  if (agent.secretRef === null) return;
+/** The other side saw the key and wrote the card, so a text in it could hold the key. */
+async function holdsKey(agent: A2aAgent, text: string, deps: A2aTransportDeps): Promise<boolean> {
+  if (agent.secretRef === null) return false;
   const key = await (deps.readKey ?? readGatewayKey)(agent.secretRef);
-  if (key === null) return;
-  const text = `${agent.endpoint} ${agent.tenant ?? ''}`;
-  if ([key, encodeURIComponent(key)].some((spelling) => text.toLowerCase().includes(spelling.toLowerCase()))) {
+  return key !== null && [key, encodeURIComponent(key)].some((spelling) => text.toLowerCase().includes(spelling.toLowerCase()));
+}
+
+async function refuseEchoedKey(agent: A2aAgent, deps: A2aTransportDeps): Promise<void> {
+  if (await holdsKey(agent, `${agent.endpoint} ${agent.tenant ?? ''}`, deps)) {
     throw new A2aError('malformed-card', `The agent card of ${agent.id} is not valid: its address repeats the key. Replace the key ${agent.secretRef}.`);
   }
 }
