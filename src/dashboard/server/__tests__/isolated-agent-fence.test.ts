@@ -408,6 +408,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/skills/packs': 'fenced',
   'PUT /api/skills/overrides': 'fenced',
   'POST /api/self/workers': 'handler',
+  'POST /api/agent-directory/log/:id/cancel': 'handler',
   'POST /api/self/workers/:id/stop': 'handler',
   'POST /api/self/lanes': 'handler',
   'POST /api/self/skills': 'handler',

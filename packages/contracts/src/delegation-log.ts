@@ -55,6 +55,8 @@ export interface DelegationUsage {
   /** Null exactly when `basis` is `unknown`. */
   readonly costUsd: number | null
   readonly basis: CostBasis
+  /** An estimate: the same tokens at the prices of the caller's model. Null when a price is missing. */
+  readonly callerModelUsd: number | null
 }
 
 export interface DelegationLogRecord {
@@ -79,6 +81,8 @@ export interface DelegationLogRecord {
   /** Whether the full task is stored too. */
   readonly hasText: boolean
   readonly state: DelegationLogState
+  /** 1 is next; null once it is not waiting. */
+  readonly queuePosition: number | null
   readonly outcome: DelegationLogOutcome | null
   readonly reason: string | null
   readonly decisions: readonly DelegationDecision[]
@@ -90,4 +94,78 @@ export interface DelegationLogRecord {
   /** From the start to the end; null while it runs and when it never started. */
   readonly durationMs: number | null
   readonly usage: DelegationUsage
+}
+
+/** The most records one export holds, and the most a summary counts; the newest win. */
+export const DELEGATION_EXPORT_MAX = 10_000
+
+export interface DelegationLogPage {
+  readonly records: readonly DelegationLogRecord[]
+  /** The `cursor` of the next page; null on the last one. */
+  readonly nextCursor: string | null
+}
+
+/** A part of a whole. With `of` 0 there is no rate, which is not the same as a rate of 0. */
+export interface DelegationRate {
+  readonly count: number
+  readonly of: number
+}
+
+export interface DelegationOutcomeCounts {
+  readonly completed: number
+  /** Overdeck or the target said no. */
+  readonly refused: number
+  /** An error, a timeout, a lost worker or a lost delivery. */
+  readonly failed: number
+  /** Somebody canceled or stopped it. */
+  readonly canceled: number
+  /** Waits for an answer or a sign-in. */
+  readonly waiting: number
+  /** Queued or running. */
+  readonly open: number
+}
+
+export interface DelegationGroup {
+  readonly key: string
+  readonly total: number
+  readonly outcomes: DelegationOutcomeCounts
+  /** Refused, of all that got an answer. */
+  readonly refusals: DelegationRate
+  /** Failed, of all that were started and came to an end that nobody forced. */
+  readonly failures: DelegationRate
+  /** `usd` sums the started delegations whose cost is known; null when none is. */
+  readonly cost: { readonly usd: number | null; readonly known: number; readonly of: number }
+  /** An estimate over the `known` delegations where both amounts exist; null when there is none. */
+  readonly estimate: { readonly actualUsd: number; readonly callerModelUsd: number; readonly known: number } | null
+}
+
+export interface DelegationPairGroup extends DelegationGroup {
+  readonly caller: Omit<DelegationParty, "id">
+  readonly target: Omit<DelegationParty, "id">
+}
+
+export interface DelegationCapabilityGroup extends DelegationGroup {
+  readonly capability: string
+}
+
+export interface DelegationLogSummary {
+  /** True when the filter matches more than `DELEGATION_EXPORT_MAX`; then only the newest count. */
+  readonly truncated: boolean
+  readonly overall: DelegationGroup
+  /** Most delegations first. */
+  readonly pairs: readonly DelegationPairGroup[]
+  /** A delegation counts once under each capability it asked for. */
+  readonly capabilities: readonly DelegationCapabilityGroup[]
+  /** What the time window offers to filter by, whatever project or person is chosen now. */
+  readonly callers: readonly DelegationParty[]
+  readonly projects: readonly string[]
+}
+
+/** `canceled` won against the start. In every other case nothing changed and `record` is how it is now. */
+export type DelegationCancelCode = "canceled" | "stale-revision" | "already-running" | "already-ended"
+
+export interface DelegationCancelAnswer {
+  readonly code: DelegationCancelCode
+  readonly record: DelegationLogRecord
+  readonly error?: string
 }

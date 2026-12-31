@@ -139,7 +139,7 @@ describe('one row for one delegation', () => {
     const standIn = (await readRemoteStandIn(id))!;
     await writeRemoteStandIn(id, { ...standIn, state: 'exited' });
     await writeRemoteStandIn(id, { ...standIn, state: 'exited' });
-    expect(only()).toMatchObject({ state: 'ended', outcome: 'completed', usage: { tokens: null, costUsd: null, basis: 'unknown' } });
+    expect(only()).toMatchObject({ state: 'ended', outcome: 'completed', usage: { tokens: null, costUsd: null, basis: 'unknown', callerModelUsd: null } });
   });
 
   it('work that a linked machine asks for is received, and its refusal too', async () => {
@@ -204,9 +204,9 @@ describe('one row for one delegation', () => {
   it('a worker that ends without a report is lost, and only once', async () => {
     await delegate({ task: 'Fix it.' });
     vi.useFakeTimers({ now: Date.now() + 61_000 });
-    await ledgerLog.settleGone(async () => null, 60_000);
+    await ledgerLog.settle(async () => ({ report: null, end: null }), 60_000);
     expect(only().state).toBe('running');
-    await ledgerLog.settleGone(async () => 'lost', 60_000);
+    await ledgerLog.settle(async () => ({ report: null, end: 'lost' }), 60_000);
     expect(only()).toMatchObject({ state: 'ended', outcome: 'lost' });
   });
 });
@@ -218,13 +218,13 @@ describe('what is known and what is kept', () => {
 
   it('says nothing about a cost that nobody knows', async () => {
     await delegate({ task: 'Fix it.' });
-    expect(only().usage).toEqual({ tokens: null, costUsd: null, basis: 'unknown' });
+    expect(only().usage).toEqual({ tokens: null, costUsd: null, basis: 'unknown', callerModelUsd: null });
     spend(0.5, 'reported');
-    expect(only().usage).toEqual({ tokens: { input: 1_000, output: 10, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, basis: 'reported' });
+    expect(only().usage).toEqual({ tokens: { input: 1_000, output: 10, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.5, basis: 'reported', callerModelUsd: null });
     spend(0.25, null);
     expect(only().usage).toMatchObject({ costUsd: 0.75, basis: 'estimated' });
     spend(0, 'unknown');
-    expect(only().usage).toMatchObject({ tokens: { input: 3_000 }, costUsd: null, basis: 'unknown' });
+    expect(only().usage).toMatchObject({ tokens: { input: 3_000 }, costUsd: null, basis: 'unknown', callerModelUsd: null });
   });
 
   it('keeps no secret, neither in the summary nor in the full text', async () => {

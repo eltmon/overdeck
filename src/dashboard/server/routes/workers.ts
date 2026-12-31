@@ -113,7 +113,7 @@ export async function startWorkerFromBody(
 }
 
 /** As `workerParentOf` names it: a conversation by its session. */
-function tokenActor(credential: DashboardCredential | null): string | null {
+export function tokenActor(credential: DashboardCredential | null): string | null {
   if (credential?.kind !== 'token' || !credential.agentId) return null;
   return credential.agentKind === 'conversation' ? `conv-${credential.agentId}` : credential.agentId;
 }

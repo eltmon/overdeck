@@ -21,9 +21,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
-import type {
-  DelegationDecision, DelegationDirection, DelegationLogOutcome, DelegationLogRecord, DelegationLogState, DelegationParty, DelegationRoute,
-  DelegationSelection,
+import {
+  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationParty,
+  type DelegationRoute, type DelegationSelection,
 } from '@overdeck/contracts';
 
 import { DEFAULT_NORMALIZED_DELEGATION_LOG, type NormalizedDelegationLogConfig } from '../config-yaml/delegation-log.js';
@@ -44,7 +44,6 @@ export const RETRY_JOIN_MS = 3_600_000;
 /** A row that nobody admitted for this long belongs to a process that ended. */
 export const QUEUE_LOST_MS = 3_600_000;
 export const LIST_MAX = 200;
-export const EXPORT_MAX = 10_000;
 
 const CREATE = [
   'CREATE TABLE IF NOT EXISTS `delegation_log` (`id` text PRIMARY KEY NOT NULL, `fingerprint` text NOT NULL, `revision` integer NOT NULL, `direction` text NOT NULL, `route` text NOT NULL, `parent_id` text, `caller_kind` text NOT NULL, `caller_id` text NOT NULL, `caller_label` text NOT NULL, `caller_model` text, `project_key` text, `issue_id` text, `target_kind` text NOT NULL, `target_id` text NOT NULL, `target_label` text NOT NULL, `target_model` text, `capabilities` text NOT NULL, `selection` text NOT NULL, `playbook_id` text, `playbook_step` text, `worker_id` text, `summary` text NOT NULL, `state` text NOT NULL, `outcome` text, `reason` text, `decisions` text NOT NULL, `attempts` integer NOT NULL, `receipt_seq` integer NOT NULL, `requested_at` integer NOT NULL, `queued_at` integer NOT NULL, `started_at` integer, `ended_at` integer)',
@@ -83,6 +82,7 @@ export interface DelegationRow {
   decisions: string;
   attempts: number;
   requested_at: number;
+  queued_at: number;
   started_at: number | null;
   ended_at: number | null;
 }
@@ -327,6 +327,8 @@ function recordOf(db: SqliteDatabase, row: DelegationRow): DelegationLogRecord {
     summary: row.summary,
     hasText: db.prepare('SELECT 1 FROM delegation_log_text WHERE delegation_id = ?').get(row.id) !== undefined,
     state: row.state,
+    queuePosition: row.state !== 'queued' ? null
+      : db.prepare("SELECT COUNT(*) + 1 AS at FROM delegation_log WHERE state = 'queued' AND (queued_at, id) < (?, ?)").get<{ at: number }>(row.queued_at, row.id)!.at,
     outcome: row.outcome,
     reason: row.reason,
     decisions: JSON.parse(row.decisions) as DelegationDecision[],
@@ -336,7 +338,7 @@ function recordOf(db: SqliteDatabase, row: DelegationRow): DelegationLogRecord {
     endedAt: iso(row.ended_at),
     durationMs: row.started_at === null || row.ended_at === null ? null : Math.max(0, row.ended_at - row.started_at),
     // Only a worker on this computer writes to this cost ledger.
-    usage: row.worker_id === null || row.started_at === null || row.route !== 'local' ? UNKNOWN_USAGE : delegationUsageOf(row.worker_id, row.started_at, next?.at ?? undefined),
+    usage: row.worker_id === null || row.started_at === null || row.route !== 'local' ? UNKNOWN_USAGE : delegationUsageOf(row.worker_id, row.started_at, next?.at ?? null, row.caller_model),
   };
 }
 
@@ -374,32 +376,45 @@ function list(filter: DelegationFilter = {}, page: { limit?: number; cursor?: st
     .map((row) => recordOf(db, row));
 }
 
-/** One JSON line for each record, newest first, at most `EXPORT_MAX`. Each step reads one page. */
-function* jsonl(filter: DelegationFilter = {}): Generator<string> {
+/** All that match, newest first, at most `DELEGATION_EXPORT_MAX`. Each step reads one page. */
+function* pages(filter: DelegationFilter = {}): Generator<DelegationLogRecord[]> {
   let cursor: string | undefined;
-  for (let count = 0; count < EXPORT_MAX;) {
-    const records = list(filter, { limit: Math.min(LIST_MAX, EXPORT_MAX - count), cursor });
+  for (let count = 0; count < DELEGATION_EXPORT_MAX;) {
+    const records = list(filter, { limit: Math.min(LIST_MAX, DELEGATION_EXPORT_MAX - count), cursor });
     if (records.length === 0) return;
-    yield records.map((record) => `${JSON.stringify(record)}\n`).join('');
+    yield records;
     count += records.length;
     cursor = records.at(-1)!.id;
   }
 }
 
-/** Rows that nothing will end by itself: `endOf` says how a worker on this computer ended, or null while it may still run. */
-async function settleGone(endOf: (workerId: string) => Promise<'stopped' | 'lost' | null>, startupMs: number): Promise<void> {
+/** One JSON line for each record, in the same order and up to the same bound. */
+function* jsonl(filter: DelegationFilter = {}): Generator<string> {
+  for (const records of pages(filter)) yield records.map((record) => `${JSON.stringify(record)}\n`).join('');
+}
+
+type Report = Parameters<typeof reported>[1];
+
+/**
+ * Brings the rows up to date that missed their end: a sandboxed worker writes its report but may not
+ * write here, and a worker that died writes nothing. `look` reads the worker on this computer; `end`
+ * is null while it may still run.
+ */
+async function settle(look: (workerId: string) => Promise<{ report: Report | null; end: 'stopped' | 'lost' | null }>, startupMs: number): Promise<void> {
   const db = delegationDatabase();
   const now = Date.now();
   db.prepare("UPDATE delegation_log SET state = 'ended', outcome = 'lost', ended_at = ?, revision = revision + 1 WHERE state = 'queued' AND queued_at < ?")
     .run(now, now - QUEUE_LOST_MS);
-  const open = db.prepare("SELECT worker_id FROM delegation_log WHERE state = 'running' AND route = 'local' AND started_at < ?").all<{ worker_id: string }>(now - startupMs);
-  for (const { worker_id: workerId } of open) {
-    const outcome = await endOf(workerId).catch(() => null);
-    if (outcome) ended(workerId, outcome);
-  }
+  const open = db.prepare("SELECT worker_id, started_at FROM delegation_log WHERE route = 'local' AND (state = 'running' OR outcome = 'needs-input')")
+    .all<{ worker_id: string; started_at: number }>();
+  await Promise.all(open.map(async ({ worker_id: workerId, started_at: startedAt }) => {
+    const seen = await look(workerId).catch(() => null);
+    if (seen?.report) reported(workerId, seen.report);
+    else if (seen?.end && startedAt < now - startupMs) ended(workerId, seen.end);
+  }));
 }
 
-export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, jsonl, textOf, settleGone };
+export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, jsonl, textOf, settle };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

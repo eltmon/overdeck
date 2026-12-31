@@ -318,6 +318,11 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/activity`
 - `/api/activity/feed`
 - `/api/agent-directory`
+- `/api/agent-directory/log`
+- `/api/agent-directory/log/:id`
+- `/api/agent-directory/log/:id/cancel`
+- `/api/agent-directory/log/export.jsonl`
+- `/api/agent-directory/log/summary`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
 - `/api/agent-requests/:id/sign-in`
