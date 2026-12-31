@@ -75,7 +75,7 @@ async function checkSite(credentials: JiraCredentials, project: JiraProjectConfi
       name,
       status: 'warn',
       message: `Jira site unreachable: ${errorMessage(error)}`,
-      fix: 'Check JIRA_BASE_URL or the project jira.site value.',
+      fix: 'Check the site address: jira.site of the project in projects.yaml, or, when the project names none, Settings → Tracker Keys → Connect Jira.',
     };
   }
 }
@@ -96,7 +96,7 @@ export async function checkJiraCredentials(deps: JiraDoctorDeps = {}): Promise<C
     } catch (error) {
       const name = `Jira (${config.jira?.site ?? key})`;
       results.push(error instanceof TrackerAuthError
-        ? { name, status: 'error', message: 'Disconnected', fix: `${JIRA_RECONNECT_FIX} To go back to an API token, choose Use an API token instead there.` }
+        ? { name, status: 'error', message: 'Disconnected', fix: JIRA_RECONNECT_FIX }
         : { name, status: 'error', message: errorMessage(error) });
       continue;
     }
