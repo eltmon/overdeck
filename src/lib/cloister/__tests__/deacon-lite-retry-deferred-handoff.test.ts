@@ -41,6 +41,7 @@ let workspace: string;
 let spawn: ReturnType<typeof vi.fn>;
 let emitActivity: ReturnType<typeof vi.fn>;
 let emitFinalFailure: ReturnType<typeof vi.fn>;
+let emitFinalRecovery: ReturnType<typeof vi.fn>;
 let getAgentState: ReturnType<typeof vi.fn>;
 let readConsent: ReturnType<typeof vi.fn>;
 let liveAgentInventory: ReturnType<typeof vi.fn>;
@@ -55,6 +56,7 @@ function deps(): Parameters<typeof deferred.retryDeferredHandoffs>[1] {
     spawn: spawn as never,
     emitActivity: emitActivity as never,
     emitFinalFailure: emitFinalFailure as never,
+    emitFinalRecovery: emitFinalRecovery as never,
   };
 }
 
@@ -77,6 +79,7 @@ beforeEach(() => {
   spawn = vi.fn(async () => refused);
   emitActivity = vi.fn();
   emitFinalFailure = vi.fn(async () => true);
+  emitFinalRecovery = vi.fn(async () => true);
   getAgentState = vi.fn(() => null);
   readConsent = vi.fn(async () => true);
   liveAgentInventory = vi.fn(async () => ({ backend: 'herdr', panes: [] }));
@@ -493,7 +496,7 @@ describe('retryDeferredHandoffs', () => {
       }));
     });
 
-    it('gives up after two hours with skipReason stack-unhealthy and a pan start warning', async () => {
+    it('gives up after two hours with skipReason stack-unhealthy and says that Overdeck stopped trying', async () => {
       spawn.mockResolvedValue({ spawned: false, skippedReason: 'stack-unhealthy', error: 'Docker stack unhealthy' });
 
       for (let minute = 0; minute < 125; minute += 1) await tick(1);
@@ -503,11 +506,91 @@ describe('retryDeferredHandoffs', () => {
         type: 'handoff.abandoned',
         data: { outcome: 'gave-up', skipReason: 'stack-unhealthy' },
       });
-      expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-        operation: 'agent-start',
-        issueId: ISSUE,
-        message: expect.stringContaining(`pan start ${ISSUE}`),
-      }));
+      // PAN-8174: one row at the second refusal, and the last word under the same id.
+      expect(emitFinalFailure.mock.calls.map(([row]) => row.message)).toEqual([
+        `${ISSUE}: Its containers did not come up, so the work has not started. Overdeck keeps trying.`,
+        `${ISSUE}: Its containers did not come up, so the work has not started. Overdeck stopped trying. Start it again when there is room.`,
+      ]);
+      expect(emitFinalFailure).toHaveBeenLastCalledWith(expect.objectContaining({ operation: 'agent-start', issueId: ISSUE }));
+    });
+
+    describe('Needs you (PAN-8174)', () => {
+      const POOL = 'Automatic rebuild failed: all predefined address pools have been fully subnetted';
+      const noNetwork = { spawned: false, skippedReason: 'stack-unhealthy', error: POOL };
+
+      beforeEach(() => { spawn.mockResolvedValue(noNetwork); });
+
+      it('writes one row at the second refusal, none before and none after, and goes on retrying', async () => {
+        await tick(2);
+        expect(emitFinalFailure).not.toHaveBeenCalled();
+        await tick(4);
+        expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith({
+          operation: 'agent-start',
+          issueId: ISSUE,
+          message: `${ISSUE}: Docker has no free network for this workspace, so the work has not started. Overdeck keeps trying.`,
+          details: POOL,
+        });
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried', data: { attempt: 2, announced: true } });
+
+        await tick(8);
+        await tick(16);
+        expect(spawn).toHaveBeenCalledTimes(4);
+        expect(emitFinalFailure).toHaveBeenCalledOnce();
+        expect(handoffEntries().at(-1)).toMatchObject({ data: { attempt: 4, announced: true } });
+      });
+
+      it('tries the row again when it was not delivered', async () => {
+        emitFinalFailure.mockResolvedValueOnce(false);
+        await tick(2);
+        await tick(4);
+        expect(handoffEntries().at(-1)!.data).not.toHaveProperty('announced');
+        await tick(8);
+        expect(emitFinalFailure).toHaveBeenCalledTimes(2);
+        expect(handoffEntries().at(-1)).toMatchObject({ data: { attempt: 3, announced: true } });
+      });
+
+      it.each([
+        ['the agent starts', () => { spawn.mockResolvedValue({ spawned: true, agentId: 'agent-pan-4155' }); }, 'work agent started'],
+        ['the issue is paused', () => { getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'stopped', paused: true } : null)); }, 'the issue is paused'],
+        ['the work agent was stopped', () => {
+          getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'stopped', stoppedAt: new Date(T0 + 7 * MINUTE).toISOString() } : null));
+        }, 'was stopped'],
+        ['the budget holds the start', () => { spawn.mockResolvedValue({ spawned: false, skippedReason: 'budget-paused', error: 'over budget' }); }, 'budget-paused'],
+      ])('takes the row out when %s', async (_name, arrange, text) => {
+        await tick(2);
+        await tick(4);
+        expect(emitFinalRecovery).not.toHaveBeenCalled();
+        arrange();
+        await tick(8);
+        expect(emitFinalRecovery).toHaveBeenCalledExactlyOnceWith({ operation: 'agent-start', issueId: ISSUE, message: expect.stringContaining(text) });
+      });
+
+      it('stands down only once the row is out, and starts no agent in between', async () => {
+        await tick(2);
+        await tick(4);
+        getAgentState.mockImplementation((id: string) => (id === 'agent-pan-4155' ? { id, status: 'stopped', paused: true } : null));
+        emitFinalRecovery.mockResolvedValueOnce(false);
+        await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.retried' });
+        await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'stood-down' } });
+        expect(emitFinalRecovery).toHaveBeenCalledTimes(2);
+        expect(spawn).toHaveBeenCalledTimes(2);
+      });
+
+      it('does not blame the containers for a give-up that something else caused', async () => {
+        spawn.mockResolvedValue(refused);
+        for (let minute = 0; minute < 125; minute += 1) await tick(1);
+        expect(handoffEntries().at(-1)).toMatchObject({ type: 'handoff.abandoned', data: { outcome: 'gave-up' } });
+        expect(emitFinalFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringContaining('the work agent never started') }));
+      });
+
+      it('writes no row for guardrail refusals', async () => {
+        spawn.mockResolvedValue(refused);
+        for (const minutes of [2, 4, 8, 16]) await tick(minutes);
+        expect(spawn).toHaveBeenCalledTimes(4);
+        expect(emitFinalFailure).not.toHaveBeenCalled();
+      });
     });
   });
 

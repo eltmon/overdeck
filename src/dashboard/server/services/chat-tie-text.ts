@@ -4,6 +4,9 @@
  * `tiedMessage` begins with words of ours: the message door reads a composer command at the start of a
  * message, so neither the writer's name nor their words may stand there. It carries the message's id,
  * which finds the answer later (`chat-tie-answer.ts`).
+ *
+ * `needsOperator` and `stillWorking` are shown in the one status line of a question (`chat-status-line.ts`,
+ * PAN-8249). Every other line is a post of its own. A message that waits for its turn has no line.
  */
 import { buildTrackerTextEnvelope } from '../../../lib/tracker/untrusted-text.js';
 import { CHAT_TEXT, filesSentence, quoteParts, requestText, type ChatName } from './chat-request.js';
@@ -13,7 +16,6 @@ export const TIE_TEXT = {
   intro: (place: string) =>
     `This ${place} is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.`,
   quote: 'The message you quoted was not passed on. Write what matters in your own message.',
-  busy: 'The conversation is busy. Your message waits for its turn.',
   needsOperator: 'The conversation waits for its operator. Your message is not lost.',
   mixed: 'Something else was written in the conversation during this turn, so the answer is not posted here. Mention Overdeck again if you need it.',
   /** The owner has the answer in "To approve" (PAN-8023 D-8). */

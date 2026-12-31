@@ -162,6 +162,7 @@ describe('simple-mode copy lint (C-SIMPLE §3.1.6)', () => {
     const words = [
       ...states.map((state) => wordsOf({ state })), wordsOf({ state: 'merged', ticket }),
       ...(['needs-you', 'stuck', 'api-error', 'work-not-started'] as const).map((attention) => wordsOf({ state: 'working', attention })),
+      wordsOf({ state: 'planned', workStart: { status: 'retrying', at: '', waitsFor: 'docker-network' } }),
     ];
     for (const s of [...Object.values(ISSUE_WORDS), ...words.flatMap(({ text, headline, sentence }) => [text, headline, sentence])]) {
       expect(findBannedWords(s), `banned word in: "${s}"`).toEqual([]);

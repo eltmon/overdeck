@@ -700,6 +700,10 @@ describe('pan integrations: a conversation that answers in a chat place (PAN-788
       'Slack · #web (C2): answers from "Design work" (conv/42), which the operator stopped · 1 message waits',
       'Google Chat · Team (AAAA): its conversation is archived or gone, connect another one · 2 messages wait',
     ]);
+    const at = (minutes: number) => ({ at: new Date(h.deps.now() - minutes * 60_000).toISOString(), writer: 'Bob', words: 'why?' });
+    const queued = routes({ ties: [{ ...DESIGN, waiting: 2, queue: [at(4), at(1)] }, { ...DESIGN, waiting: 1, queue: [at(4)] }, { ...DESIGN, queue: [] }] });
+    await runIntegrationsConnections({}, queued.deps);
+    expect(queued.stdout().split('\n').map((line) => line.split('(conv/42)')[1])).toEqual([' · 2 messages wait, the oldest came 4 min ago', ' · 1 message waits, it came 4 min ago', '']);
     const none = routes({ ties: [] });
     await runIntegrationsConnections({}, none.deps);
     expect(none.stdout()).toBe('No channel or space is connected to a conversation.');

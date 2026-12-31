@@ -1,16 +1,20 @@
 /**
  * The line above the composer for each chat place that this conversation answers in (PAN-7880 FR-9), with
- * one click to end it. For a Google Chat space it also offers to send an answer again (PAN-7990). It reads nothing in the phone app or for a row that cannot have a tie.
+ * one click to end it. For a Google Chat space it also offers to send an answer again (PAN-7990). Below the line of a
+ * place stand the messages that wait for their turn, because nothing in the place says so (PAN-8249). It reads nothing
+ * in the phone app or for a row that cannot have a tie.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessagesSquare } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useNow } from '../../../hooks/useNow';
+import { waitingTime } from '../../../lib/formatRelativeTime';
 import { isNativeShell } from '../../../lib/nativeShell';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { canLinkConversationToIssue } from '../LinkIssueDialog';
-import { CHAT_PROVIDERS, type ChatTieRow, disconnectChatPlace, useChatTies } from './chatTiesApi';
+import { CHAT_PROVIDERS, type ChatTieRow, type ChatTieWaiting, disconnectChatPlace, useChatTies } from './chatTiesApi';
 import { ResendAnswerDialog } from './ResendAnswerDialog';
 
 const BUTTON = 'shrink-0 rounded-md border border-border px-2 py-0.5 text-[12px] text-foreground hover:bg-accent disabled:text-muted-foreground';
@@ -44,6 +48,25 @@ function ResendAnswerButton({ tie }: { tie: ChatTieRow }) {
   );
 }
 
+function WaitingMessages({ queue }: { queue: readonly ChatTieWaiting[] }) {
+  const now = useNow();
+  const oldest = waitingTime(queue[0]?.at, now);
+  return (
+    <details className="basis-full">
+      <summary className="cursor-pointer hover:text-foreground max-sm:flex max-sm:min-h-touch max-sm:items-center">
+        {queue.length === 1 ? `1 message waits for its turn, for ${oldest}` : `${queue.length} messages wait for their turn, the oldest for ${oldest}`}
+      </summary>
+      <ol aria-label="Messages that wait" className="max-h-40 overflow-y-auto pl-4">
+        {queue.map(({ at, writer, words }, index) => (
+          <li key={`${at}-${index}`} className="break-words py-0.5">
+            {writer}: {words === '' ? 'a message without text' : `"${words}"`} · {waitingTime(at, now)}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 export function ChatTieBar({ conversation }: { conversation: Conversation }) {
   const shown = !isNativeShell() && canLinkConversationToIssue(conversation);
   const ties = useChatTies(shown).filter((tie) => tie.conversation?.name === conversation.name);
@@ -58,6 +81,7 @@ export function ChatTieBar({ conversation }: { conversation: Conversation }) {
           </span>
           {tie.provider === 'google-chat' ? <ResendAnswerButton tie={tie} /> : null}
           <DisconnectChatPlaceButton tie={tie} className={BUTTON} />
+          {tie.queue !== undefined && tie.queue.length > 0 ? <WaitingMessages queue={tie.queue} /> : null}
         </li>
       ))}
     </ul>

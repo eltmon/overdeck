@@ -8,7 +8,7 @@
 
 export type ProjectCreateMode = 'clone' | 'existing' | 'new';
 
-export type ProjectIntentField = 'url' | 'path' | 'parentDir' | 'name' | 'issuePrefix' | 'jiraSite';
+export type ProjectIntentField = 'url' | 'path' | 'parentDir' | 'name' | 'issuePrefix' | 'jiraSite' | 'issuesRepo';
 
 export interface ProjectIntentFinding {
   field: ProjectIntentField;
@@ -69,6 +69,8 @@ export interface ResolvedProjectIntent {
   tracker?: 'jira' | null;
   /** The validated Jira site URL, when one was given. */
   jiraSite?: string | null;
+  /** The checked repository of the tickets, when it is not the one of the code (PAN-8091). */
+  issuesRepo?: string | null;
   /** The repository has no remote, so the form offers to keep the project on this computer (PAN-8021). */
   suggestsStaysLocal?: boolean;
 }

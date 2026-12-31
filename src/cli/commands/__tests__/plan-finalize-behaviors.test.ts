@@ -7,7 +7,7 @@ import { join } from 'path';
 const exits: number[] = [];
 vi.mock('../../exit.js', () => ({ exitCli: vi.fn(async (code: number) => { exits.push(code); }) }));
 vi.mock('../../../lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn(), emitActivityTts: vi.fn() }));
-vi.mock('../../../lib/projects.js', () => ({ findProjectByPath: () => null, getProjectSwarmHotspots: () => [] }));
+vi.mock('../../../lib/projects.js', () => ({ resolveProjectFromIssueSync: () => null, findProjectByPath: () => null, getProjectSwarmHotspots: () => [] }));
 vi.mock('../../../lib/jev/client.js', () => ({ assess: vi.fn(async () => ({ status: 'unavailable', reason: 'disabled' })) }));
 vi.mock('../../../lib/planning/plan-critique-io.js', () => ({ isPlanFlagged: vi.fn(async () => false), loadCritiqueGateInput: vi.fn() }));
 

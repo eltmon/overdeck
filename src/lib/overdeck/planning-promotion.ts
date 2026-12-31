@@ -50,6 +50,7 @@ import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type Plan
 import { checkInlineFinalize, inlineSpecDocument, promoteOrRestoreProvisional } from './planning-inline.js';
 import { requireIssueProjectPath } from '../issue-home.js';
 import { planNeedsNumberedItems } from '../projects/plan-place.js';
+import { isPlainFolderIssue } from '../projects/plain-folder.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
 
@@ -619,7 +620,8 @@ export async function completePlanningForIssue(options: {
       // committed on the feature branch below — there is no separate commit on
       // main, and no state branch to flush.
       // PAN-6735: an untrusted workspace .git refuses here, before any git runs.
-      const gitAccess = isPreWorktreeMetadataOnlyDir(gitRoot) ? null : await resolvePlanningWorkspaceGit(gitRoot, id);
+      // PAN-8091: a project without Git is asked by rule, because its issue folder can hold more than metadata.
+      const gitAccess = isPlainFolderIssue(id) || isPreWorktreeMetadataOnlyDir(gitRoot) ? null : await resolvePlanningWorkspaceGit(gitRoot, id);
       // PAN-7128: an issue whose plan stays out of git moves the spec into the local plan store and commits no plan file.
       const committed = await commitCompletePlanningForPolicy(gitRoot, id, taskWarning, proposed.path, gitAccess);
       return { ...committed, specPath: proposed.path, gitAccess };

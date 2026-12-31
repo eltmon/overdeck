@@ -185,6 +185,30 @@ describe('a card', () => {
   });
 });
 
+describe('a text that is changed later (PAN-8249)', () => {
+  it('carries the postId of its post, and is prepared as a post is', async () => {
+    answers = [POSTED, { ok: true, answer: { op: 'update' } }];
+    await settle(post('status', 'waits'));
+    expect(await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'first\nsecond' }))).toBeNull();
+    await settle(post('other', 'first\nsecond'));
+    const [first, second, third] = sent.map(({ frame }) => frame.call as PostCall);
+    expect(second).toEqual({ op: 'update', postId: first!.postId, space: 'AAAA', message: { kind: 'text', text: textOf(third!) } });
+  });
+
+  it('is one message, so only the first part of a long text', async () => {
+    answers = [{ ok: true, answer: { op: 'update' } }];
+    await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'word '.repeat(PART_MAX_BYTES / 3) }));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('waits for try_later within its patience', async () => {
+    answers = [refused('try_later', 2), refused('unknown_message')];
+    const work = api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'b' }, { patienceMs: 30_000 });
+    expect(await settle(work)).toMatchObject({ reason: 'unknown_message' });
+    expect(sent.map(({ at }) => at)).toEqual([0, 2_000]);
+  });
+});
+
 describe('a post that fails', () => {
   it('waits for try_later within its patience and gives up after it', async () => {
     answers = [refused('try_later', 2), refused('try_later', 5)];

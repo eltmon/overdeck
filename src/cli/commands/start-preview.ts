@@ -28,7 +28,7 @@ import { resolveWorkspaceRepoRoots } from '../../lib/project-repos.js';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { folderStaysLocal } from '../../lib/projects/stays-local.js';
 import { isKeyedRoot } from '../../lib/workspace-root-layout.js';
-import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
+import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
 import { readWorkspacePlanSync } from '../../lib/xbrief/io.js';
 import { exitCli } from '../exit.js';
 import type { PlanningMode } from './planning-mode.js';
@@ -173,7 +173,7 @@ export async function projectStart(request: StartPreviewRequest): Promise<StartP
   const { issueId, projectRoot, workspace } = request;
   const problems = [...(request.problems ?? [])];
   const config = issueProjectConfig(issueId);
-  const unfinished = workspace !== null && isWorkspaceSetupIncomplete(workspace);
+  const unfinished = workspace !== null && workspaceNeedsSetup(workspace);
   const path = workspace
     ?? (config?.workspace ? homeWorkspacePath(config, issueId) : resolve(projectRoot, 'workspaces', `feature-${issueId.toLowerCase()}`));
   const repos: RepoPreview[] = [];

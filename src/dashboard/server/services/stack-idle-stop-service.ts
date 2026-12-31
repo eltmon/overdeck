@@ -9,7 +9,9 @@
  * in-memory idle clock per issue (FR-4). A due workspace is stopped inside
  * its stack lock after every fact is re-read fresh; the `stack.reclaimed`
  * entry (reason `idle`) is journaled and read back before any `docker stop`
- * (FR-5). One activity entry names the restart path (FR-6).
+ * (FR-5). One activity entry names the restart path (FR-6). When no stop
+ * failed and no container of the stack is active any more, its Docker network
+ * is given back inside the same lock (PAN-8174).
  *
  * Deny by default (NFR-3): an unreadable listing, pane inventory, gate queue
  * or merge queue skips the whole poll; an unreadable usage probe or memory
@@ -40,6 +42,7 @@ import {
 } from '../../../lib/workspace/stack-idle-config.js';
 import { advanceIdleClock, idleStopTargets, workspaceInUse } from '../../../lib/workspace/stack-idle-stop.js';
 import { issueMerging, readMergeSlotHolders } from '../../../lib/workspace/stack-merge-run.js';
+import { releaseStoppedStackNetworks } from '../../../lib/workspace/stack-network-release.js';
 import { issueInGateQueue, issuePanes } from '../../../lib/workspace/stack-reclaim.js';
 import {
   listComposeContainers,
@@ -73,6 +76,8 @@ export interface StackIdleStopDeps {
   mergeSlotHolders: () => ReadonlySet<string> | null;
   appendEntry: typeof appendPipelineEntry;
   stopContainer: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** PAN-8174: gives the networks of the stopped stack back; returns the removed ones and throws on a failure. */
+  releaseNetworks: (composeProject: string) => Promise<string[]>;
   emitActivity: typeof emitActivityEntry;
   withLock: <T>(lockPath: string, fn: () => Promise<T>) => Promise<T>;
   now: () => number;
@@ -99,6 +104,7 @@ function resolveDeps(deps: StackIdleStopStartDeps): StackIdleStopDeps {
     mergeSlotHolders: deps.mergeSlotHolders ?? readMergeSlotHolders,
     appendEntry: deps.appendEntry ?? appendPipelineEntry,
     stopContainer: deps.stopContainer ?? stopContainer,
+    releaseNetworks: deps.releaseNetworks ?? releaseStoppedStackNetworks,
     emitActivity: deps.emitActivity ?? emitActivityEntry,
     withLock: deps.withLock ?? ((lockPath, fn) => withStackLock(lockPath, fn, IDLE_LOCK_TIMEOUT_MS)),
     now: deps.now ?? Date.now,
@@ -142,16 +148,17 @@ function formatGib(bytes: number): string {
   return (bytes / 1024 ** 3).toFixed(1);
 }
 
-function idleActivityDetails(issueId: string, names: readonly string[], idleMs: number, memoryBytes: number, failed: readonly string[]): string {
+function idleActivityDetails(issueId: string, names: readonly string[], idleMs: number, memoryBytes: number, failed: readonly string[], networkReleased: boolean): string {
   const failedText = failed.length > 0 ? ` docker stop failed for ${failed.join(', ')}.` : '';
+  const networkText = networkReleased ? ' Its Docker network was given back.' : '';
   return `Stopped ${names.join(', ')} after ${Math.round(idleMs / 60_000)} min unused, freeing ${formatGib(memoryBytes)} GiB. `
     + `They start again when you open the app's URL, a test or UAT agent is spawned for ${issueId}, `
-    + `its verification starts, or you run: pan workspace up ${issueId}.${failedText}`;
+    + `its verification starts, or you run: pan workspace up ${issueId}.${networkText}${failedText}`;
 }
 
 type LockedOutcome =
   | { kind: 'skipped'; reason: string }
-  | { kind: 'stopped'; stopped: string[]; failed: string[]; memoryBytes: number };
+  | { kind: 'stopped'; stopped: string[]; failed: string[]; memoryBytes: number; networkReleased: boolean };
 
 /** FR-5: every fact re-read fresh under the stack lock, journal and read back, then stop by id. */
 async function stopUnderLock(
@@ -233,8 +240,16 @@ async function stopUnderLock(
       console.warn(`[stack-idle-stop] docker stop ${target.name} (${target.id}) failed: ${result.error}`);
     }
   }
+  let networkReleased = false;
+  if (failed.length === 0) {
+    try {
+      networkReleased = (await deps.releaseNetworks(composeProject)).length > 0;
+    } catch (error) {
+      console.warn(`[stack-idle-stop] ${issueId}: the Docker network of ${composeProject} was not given back:`, error instanceof Error ? error.message : String(error));
+    }
+  }
   clock.delete(issueId);
-  return { kind: 'stopped', stopped, failed, memoryBytes };
+  return { kind: 'stopped', stopped, failed, memoryBytes, networkReleased };
 }
 
 /** One poll: FR-4 clock steps for every candidate, then the FR-5 stop for each due one. */
@@ -308,6 +323,7 @@ export async function runStackIdleStopPoll(deps: StackIdleStopDeps, clock: Map<s
         idleMs,
         outcome.memoryBytes,
         outcome.failed,
+        outcome.networkReleased,
       ),
     });
   }

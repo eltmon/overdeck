@@ -75,7 +75,7 @@ import { resolvePlanningMode, type PlanningMode } from './planning-mode.js';
 import type { IssueOptions } from './start-options.js';
 import { freshSessionRefusal, prepareFreshWorkAgentSession } from './start-fresh-session.js';
 import { isCleanCheckoutRoot, previewStart, printStartChecks } from './start-preview.js';
-import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
+import { workspaceNeedsSetup } from '../../lib/workspace-manager/setup-marker.js';
 
 /**
  * Determine workspace location based on flags and config
@@ -614,7 +614,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   // PAN-6983: an issue that tracks adopted PRs on their own branches gets no work agent.
   try {
     requireStartableIssue(id); // PAN-7807: before the current folder can be taken for the project
-    const adopted = adoptedBranchWorkRefusal(id) ?? (options.remote ? (await import('../../lib/projects/plan-place.js')).splitWorkflowRefusal(id.toUpperCase()) : null);
+    const adopted = adoptedBranchWorkRefusal(id) ?? (await import('../../lib/projects/plain-folder.js')).plainFolderBuildRefusal(id) ?? (options.remote ? (await import('../../lib/projects/plan-place.js')).splitWorkflowRefusal(id.toUpperCase()) : null);
     if (adopted) {
       process.stderr.write(`${adopted}\n`);
       return exitCli(1);
@@ -932,8 +932,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     let workspaceCreatedThisRun = false;
     let skipSyncMainForUnsafeWorkspace = false;
 
-    // PAN-4171: `pan workspace create` resumes an unfinished setup; a resumed worktree is never rolled back.
-    const resumingSetup = !!workspace && isWorkspaceSetupIncomplete(workspace);
+    // PAN-4171, PAN-8091: `pan workspace create` resumes an unfinished setup, also around a folder with only plan files; neither is rolled back.
+    const resumingSetup = !!workspace && workspaceNeedsSetup(workspace);
     if (!workspace || resumingSetup) {
       prep.update(resumingSetup ? `Finishing workspace setup for ${id}...` : `Creating workspace for ${id}...`);
       const expectedWorkspacePath = workspace ?? join(projectRoot, 'workspaces', `feature-${normalizedId}`);

@@ -1,0 +1,238 @@
+{
+  "version": "1",
+  "issueId": "PAN-8174",
+  "created": "2026-12-31T02:07:27.845Z",
+  "updated": "2026-12-31T04:17:43.633Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:57Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T02:57:57.037Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:58Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-31T02:58:03.947Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T03:38Z] coderabbit → FINDINGS — seq 3",
+      "timestamp": "2026-12-31T03:38:21.216Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T04:17Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-31T04:17:43.633Z"
+    }
+  ],
+  "items": {
+    "pool-count": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:07:27.845Z",
+      "doneAt": "2026-12-31T02:10:30.328Z"
+    },
+    "pool-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:10:30.328Z"
+    },
+    "pool-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:10:30.328Z"
+    },
+    "pool-count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:10:30.328Z"
+    },
+    "pool-count.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:10:30.328Z"
+    },
+    "own-subnet": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:10:35.231Z",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "own-subnet.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "own-subnet.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "own-subnet.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "own-subnet.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "own-subnet.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "idle-eviction": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:14:58.641Z",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "stop-and-return": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:19:42.347Z",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "stop-and-return.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "stop-and-return.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "stop-and-return.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "stop-and-return.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "stop-and-return.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:23:55.160Z"
+    },
+    "waiting-start-seen": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:23:56.219Z",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "waiting-start-seen.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "waiting-start-seen.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "waiting-start-seen.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "waiting-start-seen.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "waiting-start-seen.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "start-without-containers": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:28:51.831Z",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "start-without-containers.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "start-without-containers.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "start-without-containers.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "start-without-containers.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "start-without-containers.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:31:10.989Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:31:11.668Z",
+      "doneAt": "2026-12-31T02:32:23.352Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:32:23.352Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:32:23.352Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:32:23.352Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:32:23.352Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:57:57Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8174\n\nPull request: https://github.com/eltmon/overdeck/pull/8262 (head `8938775f`)\n\nSource: check_run:lint\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163739982063/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52888488689/job/163739982063  \n```\n2026-12-31T02:57:43.3379228Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {2978686a-cfa3-451d-9b33-b2dd93e8b09e}\nRegion: westus3\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:58:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8174\n\nPull request: https://github.com/eltmon/overdeck/pull/8262 (head `8938775f`)\n\nSource: check_suite\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163739996446/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52888488689/job/163739996446  \n```\nner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\n\u001b[36;1mjq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\u001b[0m\n\u001b[36;1mjq -e --arg event \"$EVENT\" '\u001b[0m\n\u001b[36;1m  (.integrations.result == \"success\" and .integrations.outputs.mobile == \"false\" and $event == \"pull_request\") as $untouched\u001b[0m\n\u001b[36;1m  | length > 0 and (to_entries | all(.value.result == \"success\" or (.key == \"mobile-android\" and .value.result == \"skipped\" and $untouched)))\u001b[0m\n\u001b[36;1m' <<< \"$RESULTS\" > /dev/null || { echo \"::error::not every test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"macos\": \"true\",\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: cancelled\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-31T03:38:21Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8174 (PR #8262)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5105740473 · src/dashboard/frontend/src/lib/issueStateWords.ts:175 [Minor]: A stalled standing hides the Docker wait on the issue badge.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740473\n- Thread 5105740480 · src/dashboard/frontend/src/lib/simple/startProblem.ts:31 [Minor]: Give a recovery step that releases a network.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740480\n- Thread 5105740482 · src/dashboard/server/services/stack-reclaim-service.ts:329 [Minor]: Do not select `docker start` from network-release success alone.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740482\n- Thread 5105740487 · src/lib/agents/workspace-stack-spawn-gate.ts:239 [Minor]: Low-disk hold does not stop `work` starts when `work_without_containers` is `true`.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740487\n- Thread 5105740492 · src/lib/cloister/deferred-handoff.ts:518 [Minor]: Retry recovery delivery when it fails.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740492\n- Thread 5105740500 · src/lib/docker-bridge-pool.ts:92 [Minor]: Do not treat an unreadable pool configuration as proof of built-in pools.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740500\n- Thread 5105740506 · src/lib/flywheel/board.ts:480 [Minor]: Show the Docker wait before work-not-started attention is raised.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740506\n- Thread 5105740510 · src/lib/workspace/bridge-pool-eviction.ts:225 [Minor]: A stale pane state can evict a stack whose agent has started working.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740510\n- Thread 5105740514 · src/lib/workspace/bridge-pool-eviction.ts:287 [Minor]: A stack torn down with an unreadable container list loses its eviction record.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740514\n- Thread 5105740516 · src/lib/workspace/stack-health.ts:370 [Minor]: Require a successful listing before treating an empty stack as intentionally removed.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740516\n- Thread 5105740518 · src/lib/workspace/stack-restore.ts:281 [Minor]: Recreate the stack when a reclaimed container is missing.\n  https://github.com/eltmon/overdeck/pull/8262#discussion_r5105740518\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8262/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8174 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8262 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T04:17:43Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8174\n\nPull request: https://github.com/eltmon/overdeck/pull/8262 (head `191c321f`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163765283175/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52896750044/job/163765283175  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/lifecycle/workflows.test.ts\u001b[2m > \u001b[22mworkflows\u001b[2m > \u001b[22mdeepWipe\u001b[2m > \u001b[22mtears down the Docker stack by name when the workspace directory is already gone (PAN-3900)\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ …(18) ] to include 'docker network rm \"overdeck-feature-p…'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/lifecycle/workflows.test.ts:\u001b[2m2161:24\u001b[22m\u001b[39m\n    \u001b[90m2159|\u001b[39m       );\n    \u001b[90m2160|\u001b[39m       expect(commands).toContain('docker compose -p \"overdeck-feature-…\n    \u001b[90m2161|\u001b[39m       expect(commands).toContain('docker network rm \"overdeck-feature-…\n    \u001b[90m   |\u001b[39m                        \u001b[31m^\u001b[39m\n    \u001b[90m2162|\u001b[39m     });\n    \u001b[90m2163|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1291 passed\u001b[39m\u001b[22m\u001b[90m (1292)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

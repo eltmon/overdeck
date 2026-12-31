@@ -163,6 +163,36 @@ connections. The API server is not stopped by that idle stop by default and
 keeps running until the workspace is torn down, unless the project lists
 `server` in `idle_stop.services`.
 
+### Workspace networks
+
+Each workspace with containers gets its own small address range, separate from
+the ranges Docker hands out. You can have many workspaces at the same time, and
+you do not need to change Docker's settings. Overdeck avoids the ranges that your
+network and your VPN already use.
+
+A stopped workspace that still uses one of Docker's ranges gives it back. Its
+containers are created again when somebody needs them, and its data stays.
+
+If a ticket says **Waits for room in Docker**, its plan is finished, but Docker
+had no free network for the containers. Overdeck keeps trying. If it does not
+work soon, **Needs you** shows it. You can stop the containers of a workspace that
+you do not use, and the work starts at the next try.
+
+### Work without containers
+
+Some projects can be built and tested without their containers. For such a
+project, let the work start anyway when the containers cannot be started. Add this
+to the project's entry in `~/.overdeck/projects.yaml`:
+
+```yaml
+workspace:
+  docker:
+    work_without_containers: true   # default: false
+```
+
+Overdeck still tries to start the containers first. If your disk is almost full,
+the start waits until there is space, also with this setting.
+
 ### Dashboard Integration
 
 The plan window has a "Start Docker containers" checkbox under **More options**:

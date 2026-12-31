@@ -27,6 +27,8 @@ const {
   resolveIdleStopConfig,
   stackPinPath,
   wakeableServicesForIssue,
+  workMayRunWithoutContainers,
+  workMayRunWithoutContainersForIssue,
   workspacePathForIssue,
   writeStackPin,
 } = await import('../stack-idle-config.js');
@@ -67,6 +69,18 @@ describe('issue lookups', () => {
   beforeEach(() => {
     mocks.resolveProjectFromIssueSync.mockReset();
     mocks.getProjectSync.mockReset();
+  });
+
+  it('work may run without containers only for a literal true (PAN-8174)', () => {
+    const withValue = (value: unknown) => ({ name: 'p', path: '/repo/p', workspace: { docker: { work_without_containers: value } } }) as ProjectConfig;
+    for (const value of [undefined, false, null, 'true', 1, 'yes', {}]) expect(workMayRunWithoutContainers(withValue(value))).toBe(false);
+    expect(workMayRunWithoutContainers(null)).toBe(false);
+
+    mocks.resolveProjectFromIssueSync.mockReturnValue({ projectKey: 'p' });
+    mocks.getProjectSync.mockReturnValue(withValue(true));
+    expect(workMayRunWithoutContainersForIssue('PAN-1')).toBe(true);
+    mocks.resolveProjectFromIssueSync.mockImplementation(() => { throw new Error('no registry'); });
+    expect(workMayRunWithoutContainersForIssue('PAN-1')).toBe(false);
   });
 
   it('wakeable services include dev, fe and api even when the project sets services: []', () => {

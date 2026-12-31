@@ -44,6 +44,12 @@ vi.mock('../../../../lib/workspace/disk-cost.js', () => ({
   invalidateWorkspaceDiskCostMemo: vi.fn(),
 }));
 
+// PAN-8174: the network preparation calls the real Docker.
+const mockPrepareStackNetworks = vi.fn();
+vi.mock('../../../../lib/workspace/stack-subnets.js', () => ({
+  prepareStackNetworks: mockPrepareStackNetworks,
+}));
+
 const mockExec = vi.fn();
 vi.mock('node:child_process', () => {
   const kCustom = Symbol.for('nodejs.util.promisify.custom');
@@ -223,8 +229,12 @@ describe('WorkspaceService — integration', () => {
       expect(upCalls()).toHaveLength(0);
     });
 
-    it('containerize-admission.ac4: an admission runs up, then releases once', async () => {
+    it('containerize-admission.ac4: an admission prepares the networks, runs up, then releases once', async () => {
       const order: string[] = [];
+      mockPrepareStackNetworks.mockImplementation(async () => {
+        order.push('networks');
+        return { created: [] };
+      });
       mockExec.mockImplementation(async () => {
         order.push('up');
         return { stdout: '', stderr: '' };
@@ -243,7 +253,7 @@ describe('WorkspaceService — integration', () => {
       expect(upCalls()).toHaveLength(1);
       expect(mockReserveDiskFloor).toHaveBeenCalledWith(expect.objectContaining({ bytes: 2_000, label: 'containerize:pan-1' }));
       expect(mockRelease).toHaveBeenCalledTimes(1);
-      expect(order).toEqual(['up', 'release']);
+      expect(order).toEqual(['networks', 'up', 'release']);
     });
   });
 });

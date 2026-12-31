@@ -223,8 +223,9 @@ export interface WorkspaceStackHealthOptions {
   workspacePath?: string;
   stackExpected?: boolean;
   /**
-   * PAN-5623: ignore exited containers the open memory reclaim named and list
-   * them in `health.reclaimed`. Display surfaces only; gating reads never set it.
+   * PAN-5623: ignore exited containers the open reclaim named and list them in
+   * `health.reclaimed`; a stack it left without containers reads as
+   * `stackExpected: false` (PAN-8174). Display surfaces only; gating reads never set it.
    */
   reclaimAware?: boolean;
 }
@@ -352,7 +353,7 @@ export function evaluateWorkspaceStackHealth(
     stuckCreatedThresholdMs?: number;
     stackExpected?: boolean;
     composeProjectName?: string | null;
-    /** PAN-5623: exited containers stopped on purpose by a memory reclaim. */
+    /** PAN-5623: containers Overdeck stopped on purpose; when the stack has none left, that is no fault (PAN-8174). */
     expectedStopped?: ReadonlySet<string>;
   } = {},
 ): WorkspaceStackHealth {
@@ -364,7 +365,9 @@ export function evaluateWorkspaceStackHealth(
 
   const thresholdMs = options.stuckCreatedThresholdMs ?? DEFAULT_STUCK_CREATED_THRESHOLD_MS;
   const stackContainers = containers.filter((container) => isStackContainer(container, issueId, options.composeProjectName));
-  const stackExpected = options.stackExpected !== false;
+  // PAN-8174: a stop that gave the network back leaves no containers, and the stack comes back when it is needed.
+  const removedOnPurpose = stackContainers.length === 0 && (options.expectedStopped?.size ?? 0) > 0;
+  const stackExpected = options.stackExpected !== false && !removedOnPurpose;
   const reasons: string[] = [];
   const reclaimed: string[] = [];
 
@@ -529,7 +532,7 @@ export const getWorkspaceStackHealth = (
       stuckCreatedThresholdMs: options.stuckCreatedThresholdMs,
       stackExpected: options.stackExpected ?? isWorkspaceStackExpected(issueId, projectConfig, options.workspacePath),
       composeProjectName: tryComposeProjectNameForWorkspace(workspacePath, issueId),
-      ...(options.reclaimAware && workspacePath
+      ...(options.reclaimAware && workspacePath && listingError === null
         ? { expectedStopped: new Set(openStackReclaim(readPipelineJournal(workspacePath))?.containers ?? []) }
         : {}),
     });

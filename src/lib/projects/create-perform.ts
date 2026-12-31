@@ -114,6 +114,7 @@ function detectedExtras(intent: ResolvedProjectIntent): ProjectRegistrationExtra
     extras.tracker = 'gitlab';
     extras.gitlab_repo = intent.repoSlug;
   }
+  if (intent.issuesRepo) extras.issues_repo = intent.issuesRepo;
   applyJiraTracker(extras, intent);
 
   if (intent.proposedIssuePrefix) {

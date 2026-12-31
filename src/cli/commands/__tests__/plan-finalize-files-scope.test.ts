@@ -22,6 +22,7 @@ vi.mock('../../../lib/activity-logger.js', () => ({
 }));
 
 vi.mock('../../../lib/projects.js', () => ({
+  resolveProjectFromIssueSync: () => null,
   findProjectByPath: () => null,
   getProjectSwarmHotspots: () => [],
 }));

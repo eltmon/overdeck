@@ -58,12 +58,17 @@ stack — via `docker compose -f <compose file> --profile ui up -d`.
 
 ### Networks
 
-The stack creates one network, `overdeck-<FEATURE_FOLDER>_devnet`, and joins
-the external `overdeck` network. Every service in this template must list at
+The stack has one network, `overdeck-<FEATURE_FOLDER>_devnet`, and joins
+the external `overdeck` network. Overdeck creates `_devnet` right before
+`docker compose up`, with a subnet of its own and Compose's labels, so it takes
+no address range from Docker's pool (PAN-8174). It leaves a network alone that is
+`external` or has settings of its own, such as `ipam` or `driver_opts`; Compose
+creates that one as the file says. When you run `docker compose up` by hand on a
+new stack, Compose creates `_devnet` from Docker's pool. Every service in this template must list at
 least one named network under `networks:` or set `network_mode:`. Because the
 other services already use `devnet`, a service with neither (or with an empty
 `networks:`) makes Compose create an extra `<project>_default` network, and
-each one uses one of Docker's ~31 bridge subnets (PAN-4663). Stacks rendered
+each one can use one of Docker's ~31 bridge subnets (PAN-4663). Stacks rendered
 before the fix keep their empty `_default` network until their next rebuild or
 teardown removes it.
 
