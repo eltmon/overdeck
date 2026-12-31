@@ -150,7 +150,7 @@ describe('AddTriggerDialog (PAN-4648)', () => {
       const url = input.toString();
       if (url === '/api/directory') {
         return Promise.resolve(jsonResponse(200, {
-          signedIn: true, state: 'online', url: 'https://connect.overdeck.ai', plan: 'tester', refusal: null,
+          signedIn: true, state: 'online', url: 'https://connect.overdeck.ai', plan: 'anywhere', relayAllowed: false, inboxAllowed: true, refusal: null,
           machines: [], approvals: [], joins: [], relay: null,
         }));
       }
@@ -171,7 +171,7 @@ describe('AddTriggerDialog (PAN-4648)', () => {
 
     await user.type(screen.getByLabelText('Name'), 'held');
     await user.type(screen.getByLabelText('Conversation (name or id)'), '20261101-0001');
-    expect(screen.queryByText('Holding events while this machine is offline needs the Anywhere plan, which is not available yet.')).toBeNull();
+    expect(screen.queryByText('Holding events while this machine is offline needs the Anywhere plan. Your overdeck.ai account page shows the plans.')).toBeNull();
     await user.click(await screen.findByLabelText('Hold events while this machine is offline (overdeck.ai inbox, Anywhere plan)'));
     await user.click(screen.getByRole('button', { name: 'Create trigger' }));
 
@@ -198,7 +198,7 @@ describe('AddTriggerDialog (PAN-4648)', () => {
           }))
         : base(input, init));
     renderWithProviders(<OpenDialog />);
-    expect(await screen.findByText('Holding events while this machine is offline needs the Anywhere plan, which is not available yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Holding events while this machine is offline needs the Anywhere plan. Your overdeck.ai account page shows the plans.')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 

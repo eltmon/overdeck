@@ -1,0 +1,254 @@
+{
+  "version": "1",
+  "issueId": "PAN-8156",
+  "created": "2026-12-30T18:43:19.048Z",
+  "updated": "2026-12-30T23:51:43.924Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T23:17:27.256Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:21Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T23:21:30.495Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:51Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-30T23:51:43.924Z"
+    }
+  ],
+  "items": {
+    "service-state": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T18:43:19.048Z",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "service-state.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "service-state.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "service-state.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "service-state.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "service-state.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:50:34.622Z"
+    },
+    "creem-setup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T18:50:42.788Z",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "creem-setup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:58:19.067Z"
+    },
+    "pay-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T18:58:28.586Z",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "pay-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "pay-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "pay-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "pay-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "pay-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:59:20.039Z"
+    },
+    "webhook-alert": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T18:59:20.613Z",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "webhook-alert.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:01:22.123Z"
+    },
+    "plan-on-machine": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T19:01:22.882Z",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "plan-on-machine.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "plan-on-machine.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "plan-on-machine.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "plan-on-machine.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "plan-on-machine.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:07:00.717Z"
+    },
+    "test-env": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T19:07:01.762Z",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-env.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-env.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-env.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-env.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-env.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:20:06.854Z"
+    },
+    "test-run": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T19:21:11.941Z",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "test-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "test-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "test-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "test-run.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "test-run.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:49:03.229Z"
+    },
+    "docs-handover": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8156",
+      "claimedAt": "2026-12-30T21:49:26.678Z",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    },
+    "docs-handover.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    },
+    "docs-handover.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    },
+    "docs-handover.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    },
+    "docs-handover.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    },
+    "docs-handover.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:57:35.156Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T23:21:30Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8156\n\n# Review — PAN-8156\n## Verdict: CHANGES REQUESTED — the runbook says the webhook alert issue closes by itself; it never does, and an open one silences every later alert\n\n## Context\n- Run ID: agent-pan-8156-review-2591ad40\n- Manifest: .pan/review/agent-pan-8156-review-2591ad40/context.json\n- Branch / workspace: feature/pan-8156, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8156\n- PR: https://github.com/eltmon/overdeck/pull/8233\n- HEAD reviewed: 2591ad4076ac93f56881b632a1eeab4ecf7efd3d\n- Base / prior cycle SHA: 0923b453f02da1762a694bf8c14705554c0a9e29 / none (first cycle)\n\nThe billing code itself has no blocker. Both blockers are wrong sentences in documents that acceptance criteria name.\n\n## Blocking Findings\n\n### [requirements] The runbook says the alert issue closes by itself — `docs/ACCOUNT-SERVICE.md:303`\n- Severity: !\n- Classification / requirement scope: implementation defect (documentation); in_pr_scope. AC 36 (runbook tells the operator what to do for the alert), FR-9, FR-11.\n- Trigger and changed-code connection: step 6 of the new alert runbook says \"The issue closes by itself when the sections are empty.\"\n- Expected / observed / impact: `scripts/ci/account-deletion-watch.mjs` only calls `gh issue list` and `gh issue create`; neither it nor its workflow closes an issue. The issue body from the same change says the opposite: \"Close this issue when these sections are gone. The next check opens a new one if needed.\" An operator who follows the runbook leaves the issue open. `raiseAlert` returns early when an open issue has the same title, so the next webhook failure opens nothing. That is the silent failure FR-9 exists to prevent.\n- Evidence: static trace of `raiseAlert` (lines 88-93) and `BILLING.nextSteps`; a search of the script and workflow for any close call found none.\n- Fix: replace the sentence with an instruction to close the issue by hand once the sections are empty, and say that no new alert opens while it is open. Keep the second sentence of step 6.\n\n### [requirements] User docs describe the Account card differently from the code — `configuration/remote-access.mdx:473-476`, `anywhere.mdx:136-138`\n- Severity: !\n- Classification / requirement scope: implementation defect (documentation); in_pr_scope. AC 37: both files \"quote the messages exactly as the code has them\".\n- Trigger and changed-code connection: this change rewrote both passages and also changed `AccountCard.tsx`.\n- Expected / observed / impact:\n  1. `remote-access.mdx` quotes the relay line as \"Not included in the free account\". `relayText` (`AccountCard.tsx:45`) now returns \"Not included in your plan\", and also for a paid plan without the relay, which the docs do not mention.\n  2. `remote-access.mdx` says \"On a paid plan that link is **Manage billing**\"; `anywhere.mdx` says \"**Manage account**, or **Manage billing** on a paid plan\". The card always shows **Manage account**. It adds **Manage billing** only when `lapsedAt !== null`, that is after a paid plan ended (`AccountCard.tsx:170-171`). A paying user is sent to a link that is not there.\n- Evidence: source above. The recorded cards in `.pan/uat/pan-8156/cases.md` agree with the code: the paid buyers 2, 5, 6 and 9 show only \"Manage account\"; the lapsed buyers 3 and 4 show \"Manage account Manage billing See plans\".\n- Fix: quote \"Not included in your plan\" for a plan without the relay, and say that **Manage billing** appears beside **Manage account** after a paid plan ended.\n\n## Non-blocking Findings\n\n### [correctness] The directory smoke check now always fails at step `limit` — `scripts/anywhere/directory-smoke.mjs:428`\n- Severity: ~\n- Classification / requirement scope: regression from this change; in_pr_scope.\n- Trigger: the script compares the fourth machine's message with the literal \"The free account includes 3 machines\". `FREE_MACHINE_LIMIT_MESSAGE` now continues with \"Remove one, or see the plans: …\".\n- Observed / impact: the comparison is false, so the step throws and the later steps `inbox` and `logs` are not reached. `docs/ANYWHERE-RELEASE-CHECKLIST.md:265` uses this script's `inbox` step as release evidence. It is not in CI, so no check reports it. It affects maintainers only, so it does not block.\n- Evidence: evaluated the constant against the literal (false). I did not run the full smoke check, which binds two LAN-visible ports.\n- Fix: update the literal and the header comment (lines 25-26). Please do it in the same push.\n\n### Other notes\n- ? `unseenCheckouts` has no way to clear a row except a late event. If Creem can no longer resend one, `/healthz/billing` stays `failing`. Establishing impact needs a real event that Creem cannot send again.\n- Pre-existing: two browser tabs can each start and pay a checkout, because the 409 check only sees stored subscriptions. This change extends that to a cancelled plan but does not create it.\n- CodeRabbit: no findings in the manifest, and its check was skipped. Semgrep: absent.\n\n## Coverage\n\n### Four dimensions\n- **Correctness:** `deviceStatus` and `verifyDevice` share `accessOf`, so a plan change cannot cause a reconnect loop. An expired grant, a missing plan or an unknown plan closes nothing. `ended_at` is in no event's update list, so a late `subscription.paid` cannot restore access. An ended row keeps `hasLiveRow`, so the sign-in stays. The dashboard and phone clients treat 1012 as a normal reconnect. The `/v1/me` cache is refetched when the directory plan changes.\n- **Security:** the End plan route uses the owner session, csrf and Origin check. Values are escaped, and the id is encoded and bound. `/healthz/billing` returns one boolean from database reads only. The setup script takes no secret as an argument, passes the webhook secret over stdin and redacts before it cuts text. Fixtures hold only masked buyers; no real key, token or address was found in the diff.\n- **Performance:** the hourly question to Creem is limited to 20 checkouts, each with a timeout. The re-check adds one joined read per socket every 10 minutes. No blocking calls were added to dashboard server paths.\n- **Requirements and UX:** see the matrix. The phone app imports none of the changed plan UI, and its relay refusal text is unchanged (non-goal 5). `privacy.md` and `terms.md` are unchanged.\n\n### Acceptance criteria (manifest order)\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1-2 ended plan; newer plan wins | met | `billing-access`, `billing-end-plan`, `devices` tests |\n| 3-4 re-check closes only on a plan change | met | `device-recheck`, `directory-revoke-device` tests; cases.md case 4 |\n| 5 End plan | met | `billing-end-plan` test, including no session, wrong csrf and wrong origin |\n| 6-9 creem-setup | met | `creem-setup` test |\n| 10 price text matches cents | met | `billing-catalog` test |\n| 11-15 account page and checkout | met | `account-page`, `billing-actions` tests |\n| 16-18 health route and hourly mark | met | `billing-health`, `maintenance`, `routes` tests |\n| 19 one alert issue, no id | met | `account-deletion-watch` test |\n| 20 admin screen | met | `billing-health` test, `admin-view.ts` |\n| 21-23 CLI, card, links | met | `status`, `account-view`, `AccountCard`, Bots and `PublicMcpRelayPanel` tests |\n| 24 refusals name the page once | met | `connect.test.ts` |\n| 25 no change without an account | met by static trace | the changed texts are reached only with a directory connection |\n| 26-27 test environment and dry runs | met | `test-environment` test; both dry runs exit 0 and name only test Workers |\n| 28-30 billing-live-check | met | `billing-live-check` test |\n| 31-34 operator's yes and the nine cases | met on recorded evidence | cases.md; not repeated by me. Case 4 is marked synthetic, which the plan allows |\n| 35 recorded events | met | `billing-recorded-events` test |\n| 36 runbook | **unmet** | first blocking finding |\n| 37 user docs quote the code | **unmet** | second blocking finding |\n| 38 legal check | met | cases.md table; `EVIDENCE.md` rows P90 and P91 |\n| 39 landing draft | met | eltmon/overdeck-landing#47 is an open draft with `site/pricing/index.html`; its page content was not reviewed |\n| 40 rollout issue | met | PAN-8223 has the ordered steps, separate approvals and held changelog text |\n\n### Changed-file ledger\n- `services/account` (migration, 15 source files, `wrangler.jsonc`): reviewed in full.\n- `services/connect` (6 source files, `wrangler.jsonc`): reviewed in full.\n- `packages/contracts` (3 source files), `src/lib` (3), `src/cli` (1): reviewed in full.\n- Dashboard server (6 files) and frontend (9 source files): reviewed in full.\n- `scripts/anywhere` (4 files), `scripts/ci`, `.github` workflow: reviewed in full.\n- User docs, `docs/`, `changelog.d`, held changelog: reviewed.\n- Tests: `billing-end-plan`, `billing-recorded-events` and the connect re-check tests were read; the other changed test files were run and not read line by line.\n- `tests/fixtures/creem` (17 files): scanned for personal data and exercised by the recorded-events test.\n- `.pan/drafts` and `.pan/uat`: read. `.pan/specs` and `.pan/continues`: planning records, criteria read through the manifest.\n\n## Verification\n- Vitest, all passed: 10 files / 150 tests, 7 / 163, 7 / 97, 3 / 47, and miniflare 1 / 29 from the root; 8 / 125 and 2 / 42 in the frontend. Total 38 files, 653 tests.\n- `npx wrangler deploy --dry-run --env test` in both service folders: exit 0. The account Worker's output warns that `SHARE_BASE_URL` and `MCP_GATEWAY_BASE_URL` are not in `env.test.vars`; no custom-domain warning in the output I read.\n- `npm run lint:effect-diagnostics`: unverified. The first run reached my time limit after waiting in the shared gate queue; a second run had not finished when this report was written.\n- CI, read during the review: 2 passed, 22 pending, 5 skipped, none failed. Pending jobs are unverified.\n- Not run: full test suite (CI owns it), live Worker checks, the directory smoke check.\n\n## Scope Note\n`.pan/continues/PAN-8156.xbrief.json` became modified in the working tree during the review. I did not edit it and it is not part of the reviewed commit.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8156/.pan/review/agent-pan-8156-review-2591ad40/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8156 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:51:43Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8156\n\nPull request: https://github.com/eltmon/overdeck/pull/8233 (head `38acf6b2`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163648970367/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52862070014/job/163648970367  \n```\n-action id=__e1a75f2b-53b5-4e5a-abc4-5a6991bdeb97.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/32696c51-c0c1-4db2-96b4-5eb9821cc68e' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2451) (node)\nTerminate orphan process: pid (2464) (overdeck-spawn-helper)\nTerminate orphan process: pid (2557) (node)\nTerminate orphan process: pid (3166) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

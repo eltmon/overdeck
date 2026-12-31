@@ -257,9 +257,9 @@ export async function startAnywhere(options: { primary: boolean; startGate: () =
     return { state: status.state, plan: status.plan, url: status.url, refusal: status.refusal };
   });
   setRelayStatusSource(() => {
-    // Only a plan with the relay (tester until billing) has relay lines; the plan is the last welcome's.
+    // Only a plan with the relay has relay lines, as the last welcome said.
     const status = directory?.status();
-    if (!status?.signedIn || status.plan !== 'tester') return null;
+    if (!status?.signedIn || !status.relayAllowed) return null;
     const current = relay?.relayStatus();
     if (!current?.status) return null;
     return { using: current.using, bytesUsed: current.status.bytesUsed, capBytes: current.status.capBytes, stopped: current.status.stopped };

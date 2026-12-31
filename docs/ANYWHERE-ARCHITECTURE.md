@@ -103,7 +103,7 @@ two `tester` device tokens and four `free` ones, and no TURN secrets, so relay r
 | `start` | both dashboards answer `GET /api/environment` |
 | `register` | both `pan machines directory --json` show `online` and list both machines |
 | `approve` | B runs `pan machines join --to <A>`, A runs `pan machines approve <id> --yes`; both print the same code; B accepts; both links are online over `rtc://` within 60 s |
-| `limit` | four `free` sockets: the fourth gets "The free account includes 3 machines" and close 4009 |
+| `limit` | four `free` sockets: the fourth gets `FREE_MACHINE_LIMIT_MESSAGE` and close 4009 |
 | `inbox` | B adds an inbox trigger and stops; a POSTed marker body gets 202 and appears in no storage file; after B restarts it runs the event through the trigger core and the Worker logs `inbox-ack` |
 | `logs` | no Worker log line carries the marker or SDP text |
 | `stop` | the directory and both dashboards stopped; nothing outside `.tmp/` touched |
@@ -707,7 +707,7 @@ Cloudflare Durable Object per account that knows the account's machines and intr
   `pan` would reject the whole file.
 - **Phased probing** (D-2356-8, `link-supervisor.ts`): stored-kind routes at 2.5 s; `direct`
   at 10 s only if that found no channel and no `unknown-peer`; `relay` at 10 s last. With no
-  relay plan the detail is "No direct path; install Tailscale or use the relay plan".
+  relay plan the detail is `NO_DIRECT_PATH_MESSAGE`.
 - `OVERDECK_ANYWHERE_NO_ADVERTISE=1` makes a dashboard advertise no endpoints (the directory
   smoke uses it so only `direct` can link two dashboards on one host). `OVERDECK_PUBLIC_LINK_ONLY=1`
   has the same effect (PAN-4741).
