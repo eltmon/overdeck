@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8269",
   "created": "2026-12-31T23:10:09.409Z",
-  "updated": "2026-12-31T23:11:44.378Z",
+  "updated": "2026-12-31T23:12:54.640Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-31T23:11:43.711Z"
     },
     "stack-doors": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8269",
-      "claimedAt": "2026-12-31T23:11:44.378Z"
+      "claimedAt": "2026-12-31T23:11:44.378Z",
+      "doneAt": "2026-12-31T23:12:54.640Z"
+    },
+    "stack-doors.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:12:54.640Z"
+    },
+    "stack-doors.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:12:54.640Z"
+    },
+    "stack-doors.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:12:54.640Z"
+    },
+    "stack-doors.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:12:54.640Z"
+    },
+    "stack-doors.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:12:54.640Z"
     }
   }
 }
