@@ -4,17 +4,17 @@
     "created": "2026-12-31T10:10:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8228: Windows: the app does not close when its window is asked to at the first start",
-    "updated": "2026-12-31T10:06:25.523Z"
+    "updated": "2026-12-31T10:06:50.869Z"
   },
   "plan": {
     "id": "pan-8228",
     "title": "Windows: the app does not close when its window is asked to at the first start",
-    "status": "proposed",
+    "status": "running",
     "uid": "5e5684c8-9530-4ba8-93c6-71157e694516",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T10:10:00.000Z",
-    "updated": "2026-12-31T10:06:25.523Z",
+    "updated": "2026-12-31T10:06:50.869Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8228",
@@ -182,5 +182,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
