@@ -1,0 +1,791 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T14:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8321: First hour: a Google account works with one button, because Overdeck gets the program for it",
+    "updated": "2026-12-31T14:53:38.356Z"
+  },
+  "plan": {
+    "id": "pan-8321",
+    "title": "First hour: a Google account works with one button, because Overdeck gets the program for it",
+    "status": "proposed",
+    "uid": "4c5df8f3-f74b-46c3-a559-9717117b26ee",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T14:55:00.000Z",
+    "updated": "2026-12-31T14:53:38.356Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8321",
+        "label": "PAN-8321",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "first-hour",
+      "antigravity",
+      "windows",
+      "setup"
+    ],
+    "narratives": {
+      "Problem": "Overdeck does not install Google's agy, cannot run an ACP conversation on Windows, and on Linux without a keyring reads the sign-in from another folder than the conversation.",
+      "Proposal": "Install a pinned, checked agy with one button, move the ACP host to a named pipe on Windows, give all agy commands one data folder on Linux, and prove a whole conversation in CI on three systems.",
+      "NonGoals": "- The account screen of the mockup and the choice of a model for each account (#8316)\n- Codex on Windows (#8322) and the redesign of the sign-in page (#8317)\n- A question card for agy\n- Prime Agent on Windows\n- Packing agy into Overdeck's installer, or running Google's install script\n- Raising the agy pin by a scheduled job\n- Release 0.104.0"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Pin Google's GitHub release 1.6.7 instead of running the official script",
+        "rationale": "PRD D-1: it has a sha256, a third of the Windows size, and the fetchPinned path already exists"
+      },
+      {
+        "summary": "Install agy into ~/.local/bin and let it update itself",
+        "rationale": "PRD D-2: the same as Herdr; no PATH, profile or registry change"
+      },
+      {
+        "summary": "A waiting message may start the download without the button",
+        "rationale": "PRD D-3: the condition in the issue is about running the script, which never runs"
+      },
+      {
+        "summary": "Run agy's own commands with a linked home on all of Linux",
+        "rationale": "PRD D-4: no keyring detection is needed, and Overdeck never touches the sign-in file"
+      },
+      {
+        "summary": "A question of agy shows as chat text, and the next message answers it",
+        "rationale": "PRD D-5: the real agy 1.6.7 behaved so against a local stand-in"
+      },
+      {
+        "summary": "The trial has its own workflow and also covers macOS",
+        "rationale": "PRD D-6: the release check reads the whole windows-conversation run, and macOS would otherwise be offered without proof"
+      },
+      {
+        "summary": "A system whose trial stays red is blocked in isSupported and named",
+        "rationale": "PRD D-7: a rule the work agent can apply without a new decision"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The issue asks for one result on three systems: install, sign-in, conversation, button and proof. Splitting it would offer a button before its conversation is proved. More than a third of the files are tests and docs that change in one line.",
+      "expectedBehaviors": [
+        {
+          "id": "one-button-install",
+          "expected": "One button brings Google's program into the user's own folder and agy --version answers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On a clean machine, one button brings the program, and `agy --version` answers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac1"
+          }
+        },
+        {
+          "id": "from-google-checked",
+          "expected": "The program comes from Google at that moment, is checked against a checksum, and is not in Overdeck's installer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Check whether there is a release file with a checksum."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "install-agy",
+            "criterion": "install-agy.ac1"
+          }
+        },
+        {
+          "id": "windows-found-sign-in",
+          "expected": "On Windows Overdeck finds the program and its sign-in window opens.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On Windows, check also that Overdeck finds the program and that its sign-in window opens."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac2"
+          }
+        },
+        {
+          "id": "linux-no-keyring",
+          "expected": "On Linux without a running keyring, the sign-in counts for the conversation too.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "On Linux, check the sign-in also without a running keyring"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac3"
+          }
+        },
+        {
+          "id": "whole-conversation",
+          "expected": "A conversation starts, answers, asks a question, stops and resumes on each system.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "check a whole conversation on each system: it starts, answers, asks a question, stops and resumes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac4"
+          }
+        },
+        {
+          "id": "ci-stand-in",
+          "expected": "CI holds that conversation on Windows and Linux with a stand-in behind the real program.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "CI holds a conversation with a stand-in behind the program on Windows and Linux"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac4"
+          }
+        },
+        {
+          "id": "not-offered-where-broken",
+          "expected": "A system where it fails has no button, and the pull request names it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What does not work on a system is named in the pull request, and the button is not offered there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-trial",
+            "criterion": "google-trial.ac5"
+          }
+        },
+        {
+          "id": "stays-draft",
+          "expected": "Nobody ends the draft before the operator has seen the pictures.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request stays a draft until the operator has seen it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac5"
+          }
+        },
+        {
+          "id": "plain-row",
+          "expected": "The set-up card has a Google row in plain words, with the condition below it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "until then the button is a row in today's set-up card."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "google-row",
+            "criterion": "google-row.ac1"
+          }
+        },
+        {
+          "id": "pr-evidence",
+          "expected": "The draft pull request has pictures of every state and a table of what a real account proved.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The pull request says what was tried with a real account, on which system, and what was not."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac4"
+          }
+        },
+        {
+          "id": "docs-changelog",
+          "expected": "The docs and a changelog entry describe the new install and sign-in.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Docs and a changelog entry belong to it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pr",
+            "criterion": "docs-and-pr.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8321-first-hour-a-google-account-works-with-one-button-because-overdeck-gets-the-program-for-it.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "acp-host-windows",
+        "title": "The ACP host and its clients talk over a named pipe on Windows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-8321",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/runtimes/host-transport.ts",
+            "src/lib/acp/host.ts",
+            "src/lib/runtimes/acp.ts",
+            "src/lib/agents/delivery.ts",
+            "src/lib/overdeck/conversation-delivery.ts",
+            "scripts/windows/terminal-probe.mjs",
+            ".github/workflows/windows-terminal.yml",
+            "docs/WINDOWS.md",
+            "src/lib/runtimes/__tests__/host-transport.test.ts",
+            "src/lib/runtimes/__tests__/acp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/runtimes/__tests__/host-transport.test.ts src/lib/runtimes/__tests__/acp.test.ts tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "hostEndpoint returns the pipe name on win32 and the unchanged path elsewhere",
+            "The windows-terminal run of the pull request answers question 10"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "google-trial"
+          ],
+          "parallelSafeReason": "No other item of its wave changes the ACP host, its clients or the terminal probe."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8321.md: add hostEndpoint, use it in the host and its clients, and prove it with a tenth probe question."
+        },
+        "items": [
+          {
+            "id": "acp-host-windows.ac1",
+            "title": "hostEndpoint returns \\\\.\\pipe\\<path> on win32 and the unchanged path on linux and darwin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-host-windows.ac2",
+            "title": "When the ACP host starts on win32, it creates an empty marker file at its socket path and accepts requests on the pipe; closing it deletes the marker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-host-windows.ac3",
+            "title": "When the platform is win32, sendMessage, killAgent, agent delivery and set-effort for the acp transport each open the pipe that hostEndpoint returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "acp-host-windows.ac4",
+            "title": "Question 10 of the windows-terminal workflow records that a pane-bound Node host is running, answers over the pipe, and exits with its child when the pane closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-agy",
+        "title": "Overdeck installs a pinned, checked agy into the user's own folder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/managed-tools/pins.ts",
+            "src/lib/managed-tools/install.ts",
+            "src/lib/antigravity-install.ts",
+            "src/lib/coding-agent-install.ts",
+            "src/lib/setup-installer.ts",
+            "src/lib/executable-search.ts",
+            "docs/MANAGED-TOOLS.md",
+            "src/lib/__tests__/antigravity-install.test.ts",
+            "src/lib/__tests__/setup-installer.test.ts",
+            "src/lib/__tests__/coding-agent-install.test.ts",
+            "src/lib/overdeck/__tests__/start-readiness.test.ts",
+            "tests/unit/lib/managed-tools/pins.test.ts",
+            "tests/unit/dashboard/setup-installs.test.ts",
+            "src/lib/overdeck/__tests__/conversation-resume-setup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/antigravity-install.test.ts src/lib/__tests__/setup-installer.test.ts src/lib/__tests__/coding-agent-install.test.ts src/lib/overdeck/__tests__/start-readiness.test.ts tests/unit/lib/managed-tools/pins.test.ts tests/unit/dashboard/setup-installs.test.ts src/lib/overdeck/__tests__/conversation-resume-setup.test.ts tests/unit/lib/setup-install-messages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The set-up report has a target agy without a block on linux, darwin and win32",
+            "installAntigravity leaves only the checked program in ~/.local/bin"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8321.md: pin Google's release 1.6.7, install it in one step, and make agy a set-up target."
+        },
+        "items": [
+          {
+            "id": "install-agy.ac1",
+            "title": "Given a build with the pinned size and sha256, installAntigravity creates ~/.local/bin/agy (agy.exe on win32) and deletes its staging folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-agy.ac2",
+            "title": "Given a wrong checksum or a file that does not start, installAntigravity rejects, and an agy that was there before survives unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-agy.ac3",
+            "title": "GET /api/prereqs/installs returns a target agy with no block on linux, darwin and win32, and its running job shows the name Antigravity with the pinned size",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-agy.ac4",
+            "title": "installedHarnessProgram returns null for an agy file that exits with an error, so a cut-off download is fetched again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-agy.ac5",
+            "title": "When a message waits for a missing agy, its line shows \"Installing Antigravity, about 2 minutes\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "one-sign-in",
+        "title": "agy's sign-in commands use the folder that the conversation reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "feature",
+          "issueLabel": "pan-8321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/antigravity-auth.ts",
+            "src/lib/plan-usage/antigravity.ts",
+            "src/dashboard/server/services/setup-terminals.ts",
+            "src/dashboard/server/routes/antigravity-auth.ts",
+            "tests/unit/lib/antigravity-auth.test.ts",
+            "src/lib/plan-usage/__tests__/antigravity.test.ts",
+            "src/dashboard/server/routes/__tests__/windows-terminals.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/antigravity-auth.test.ts src/lib/plan-usage/__tests__/antigravity.test.ts src/dashboard/server/routes/__tests__/windows-terminals.test.ts"
+          ],
+          "expected_outputs": [
+            "On Linux login, login --status, logout, models and usage run with the linked home",
+            "On win32 the sign-in command starts agy.exe through a bash path"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "parallelSafeReason": "No other item of its wave changes the sign-in module, its routes or the plan usage collector."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8321.md: run agy's own commands with a linked home on Linux and build the sign-in command in one place."
+        },
+        "items": [
+          {
+            "id": "one-sign-in.ac1",
+            "title": "On linux, agyCommandEnv creates <OVERDECK_HOME>/antigravity-home/.gemini as a link to <OVERDECK_HOME>/antigravity and returns HOME set to antigravity-home; on darwin and win32 it returns the user's own HOME",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-sign-in.ac2",
+            "title": "When a real file or folder stands at antigravity-home/.gemini, agyCommandEnv throws and the file survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-sign-in.ac3",
+            "title": "The set-up window and the sign-in route of Settings both open the command that agySignInCommand returns, with a /c/... path on win32",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-sign-in.ac4",
+            "title": "The xdg-open script of the sign-in command spawns the real xdg-open with the user's own HOME and PATH and the same arguments",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-sign-in.ac5",
+            "title": "The plan usage collector sends the environment of agyCommandEnv with login --status and usage --json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-row",
+        "title": "The set-up card and Settings offer the Google account",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "feature",
+          "issueLabel": "pan-8321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/setUpActions.ts",
+            "src/dashboard/frontend/src/components/home/useSetupInstalls.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AntigravityAuthPanel.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/useSetupInstalls.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/FirstStartLine.test.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/codingAgentFixtures.ts",
+            "src/dashboard/frontend/src/components/chat/__tests__/StartWaitNotice.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan-6557-setup-installs.spec.ts",
+            "src/dashboard/frontend/tests/pan-8321-google-setup.spec.ts",
+            "docs/design/pan-8321/pictures/1440-offered.png",
+            "docs/design/pan-8321/pictures/1440-downloading.png",
+            "docs/design/pan-8321/pictures/1440-no-network.png",
+            "docs/design/pan-8321/pictures/1440-failed.png",
+            "docs/design/pan-8321/pictures/1440-not-offered.png",
+            "docs/design/pan-8321/pictures/1440-sign-in.png",
+            "docs/design/pan-8321/pictures/1440-signed-in.png",
+            "docs/design/pan-8321/pictures/390-offered.png",
+            "docs/design/pan-8321/pictures/390-downloading.png",
+            "docs/design/pan-8321/pictures/390-no-network.png",
+            "docs/design/pan-8321/pictures/390-failed.png",
+            "docs/design/pan-8321/pictures/390-not-offered.png",
+            "docs/design/pan-8321/pictures/390-sign-in.png",
+            "docs/design/pan-8321/pictures/390-signed-in.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --root src/dashboard/frontend src/components/home/__tests__/GetSetUpCard.test.tsx src/components/home/__tests__/useSetupInstalls.test.tsx src/components/home/__tests__/FirstStartLine.test.tsx src/components/chat/__tests__/StartWaitNotice.test.tsx src/components/Settings/sections/__tests__/AntigravityAuthPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "docs/design/pan-8321/pictures has seven states at 1440 and 390 px"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8321.md: add the Google row with its condition, the Settings button, and pictures of every state."
+        },
+        "items": [
+          {
+            "id": "google-row.ac1",
+            "title": "When no program is installed, the card renders the row \"Continue with Google\" with the note \"May also work without paying. 18 or older, not in every country\" and one button that sends POST /api/prereqs/installs/agy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-row.ac2",
+            "title": "When agy is installed and nobody is signed in, the sign-in row shows \"Continue with Google\" and its button opens the terminal agy; after the sign-in the row shows \"Signed in with Google\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-row.ac3",
+            "title": "When the target agy is blocked, the row shows \"Overdeck cannot install this on this operating system.\" and renders no button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-row.ac4",
+            "title": "When agy is missing, the Antigravity panel in Settings shows the install button and then updates its status after the install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-row.ac5",
+            "title": "The Playwright spec, in its own isolated browser context, saves pictures of the states offered, downloading, no network, failed, not offered, sign in and signed in at 1440 and 390 px",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "google-trial",
+        "title": "CI holds a whole conversation with the real agy on three systems",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "test",
+          "issueLabel": "pan-8321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/google-conversation.yml",
+            "scripts/google-trial/stand-in-gemini.mjs",
+            "scripts/google-trial/trial.mjs",
+            "tests/unit/ci-workflow.test.ts",
+            "src/lib/setup-installer.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts"
+          ],
+          "expected_outputs": [
+            "The workflow google-conversation passes on ubuntu-latest, macos-latest and windows-latest, or the pull request names the blocked system"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "acJustification": "Five criteria: one for each part of the trial that the issue names."
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8321.md: write the stand-in, the trial and its own workflow, and apply decision D-7 to a system that stays red."
+        },
+        "items": [
+          {
+            "id": "google-trial.ac1",
+            "title": "On a home without agy, the trial sends one install request, and then agy --version prints 1.6.7 or newer on ubuntu, macos and windows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac2",
+            "title": "On windows-latest the sign-in request opens a Herdr pane that shows an address at accounts.google.com",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac3",
+            "title": "On ubuntu without a session bus or keyring, GET /api/settings/antigravity-auth returns signedIn true when the sign-in file is in the data folder and false after it is deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac4",
+            "title": "The trial fails unless the kept message is answered exactly once, a command writes its file, the stand-in receives \"A1: Blue\", stop leaves no agy process, and resume continues the same session id with all earlier answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "google-trial.ac5",
+            "title": "A system whose trial still fails returns the block unsupported-platform for agy, and the pull request shows its name and the failing step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pr",
+        "title": "The docs, the changelog and the draft pull request say what works where",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T14:55:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8321",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WINDOWS.md",
+            "configuration/harnesses.mdx",
+            "reference/harness-landscape.mdx",
+            "changelog.d/pan-8321.md",
+            "apps/desktop/src/windows-notice.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/harnesses.mdx describes the button and the sign-in without a keyring",
+            "changelog.d/pan-8321.md has one bullet under New"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8321.md: write the install and sign-in docs, the changelog entry and the evidence in the draft pull request."
+        },
+        "items": [
+          {
+            "id": "docs-and-pr.ac1",
+            "title": "configuration/harnesses.mdx contains the one-button install for each supported system and the sign-in on Linux without a keyring, and no longer says that such a sign-in fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac2",
+            "title": "docs/WINDOWS.md contains the google-conversation workflow and the systems on which agy is offered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac3",
+            "title": "The draft pull request shows the pictures of every state at 1440 and 390 px beside the picture of the same state in docs/design/pan-8158/pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac4",
+            "title": "The draft pull request contains a table that marks each step on each system as proved with the stand-in, with a paid account, with a free account, or not tried, and contains no account name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pr.ac5",
+            "title": "The pull request opens as a draft, and pan done, which marks it ready, runs only after the operator has answered the question that shows the pictures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "install-agy",
+        "to": "google-row",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-host-windows",
+        "to": "google-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "install-agy",
+        "to": "google-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "one-sign-in",
+        "to": "google-trial",
+        "type": "blocks"
+      },
+      {
+        "from": "acp-host-windows",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      },
+      {
+        "from": "google-row",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      },
+      {
+        "from": "google-trial",
+        "to": "docs-and-pr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
