@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8349",
   "created": "2026-12-31T20:05:48.054Z",
-  "updated": "2026-12-31T20:11:35.212Z",
+  "updated": "2026-12-31T20:22:29.124Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-12-31T20:11:34.546Z"
     },
     "idle-restart": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8349",
-      "claimedAt": "2026-12-31T20:11:35.212Z"
+      "claimedAt": "2026-12-31T20:11:35.212Z",
+      "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "idle-restart.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "idle-restart.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "idle-restart.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "idle-restart.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "idle-restart.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:22:29.124Z"
     }
   }
 }
