@@ -61,6 +61,7 @@ import {
 } from '../../../lib/overdeck/agent-question-records.js';
 import { answerManagedBotItemQuestion, type ManagedBotItemActor, managedBotItemOfDecision } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { hasLocalLink, localLinkRefusal } from '../../../lib/local-links.js';
+import { createKeyedTurns } from '../../../lib/overdeck/keyed-turns.js';
 import { getConversationByName, isManagedBotConversationName } from '../../../lib/overdeck/conversations.js';
 import { isFlywheelConversationName } from '../../../lib/flywheel/constants.js';
 import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
@@ -203,6 +204,8 @@ function mayResume({ source, askerKind, askerId }: Pick<AgentQuestionRecord, 'so
 export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   /** The questions this process is delivering an answer to right now. */
   const delivering = new Set<string>();
+  /** PAN-8376: the answers to one asker go in one after the other, as they arrived. */
+  const answers = createKeyedTurns();
   /**
    * A dashboard that stopped during a delivery left its question in `sending`. During a reload two
    * dashboards run, so only a delivery that is long overdue and is not ours counts as cut off.
@@ -329,44 +332,52 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
       return refuse(400, 'bad-answer', 'This question takes only one of its choices.');
     }
     const asker = { kind: question.askerKind, id: question.askerId };
-    const facts = await deps.asker(asker);
-    const isOver = facts === null || facts.ended;
-    if (isOver || (asker.kind === 'conversation' && isManagedBotConversationName(asker.id))) {
-      switch (answerManagedBotItemQuestion(id, picked, `${answerMessage(question, picked)}\n\nGo on with the item.`, OPERATOR, deps.now())) {
-        case 'answered': noteAnswer(question); return { status: 200, body: { id, status: 'received' } };
-        case 'taken': return ALREADY_ANSWERED;
-        case null: break;
-      }
-    }
-    const resumes = mayResume(question, facts);
-    if (isOver && !resumes) return answerEnded(question, facts, picked, body['commentOn'], credential);
-    if (!claimAgentQuestion(id, picked, deps.now())) {
-      return ALREADY_ANSWERED;
-    }
-    delivering.add(id);
-    let delivery: QuestionDelivery;
+    // Taken before the first await, so it is the order in which the answers arrived.
+    const turn = answers.take(`${asker.kind}:${asker.id}`);
     try {
-      const stopped = resumes ? await deps.resume(asker.id) : null;
-      delivery = stopped === null
-        ? await deps.deliver(asker, answerMessage(question, picked), credential)
-        : { ok: false, error: `the conversation did not start again: ${stopped}` };
-    } catch (error) {
-      delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      const facts = await deps.asker(asker);
+      const isOver = facts === null || facts.ended;
+      if (isOver || (asker.kind === 'conversation' && isManagedBotConversationName(asker.id))) {
+        switch (answerManagedBotItemQuestion(id, picked, `${answerMessage(question, picked)}\n\nGo on with the item.`, OPERATOR, deps.now())) {
+          case 'answered': noteAnswer(question); return { status: 200, body: { id, status: 'received' } };
+          case 'taken': return ALREADY_ANSWERED;
+          case null: break;
+        }
+      }
+      const resumes = mayResume(question, facts);
+      if (isOver && !resumes) return await answerEnded(question, facts, picked, body['commentOn'], credential, turn.ready);
+      if (!claimAgentQuestion(id, picked, deps.now())) {
+        return ALREADY_ANSWERED;
+      }
+      delivering.add(id);
+      // Claimed first, so its card reads "Sending" while an earlier answer is on its way.
+      await turn.ready;
+      let delivery: QuestionDelivery;
+      try {
+        const stopped = resumes ? await deps.resume(asker.id) : null;
+        delivery = stopped === null
+          ? await deps.deliver(asker, answerMessage(question, picked), credential)
+          : { ok: false, error: `the conversation did not start again: ${stopped}` };
+      } catch (error) {
+        delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+      delivering.delete(id);
+      if (!delivery.ok) {
+        const reason = delivery.uncertain ? delivery.error : `Not sent: ${delivery.error}`;
+        reopenAgentQuestion(id, reason);
+        return { status: 502, body: { error: delivery.error, code: 'delivery-failed', reason } };
+      }
+      noteAnswer(question);
+      if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
+      else markAgentQuestionSent(id, delivery.receipt);
+      return { status: 200, body: { id, status: delivery.receipt === null ? 'received' : 'sent' } };
+    } finally {
+      turn.done();
     }
-    delivering.delete(id);
-    if (!delivery.ok) {
-      const reason = delivery.uncertain ? delivery.error : `Not sent: ${delivery.error}`;
-      reopenAgentQuestion(id, reason);
-      return { status: 502, body: { error: delivery.error, code: 'delivery-failed', reason } };
-    }
-    noteAnswer(question);
-    if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
-    else markAgentQuestionSent(id, delivery.receipt);
-    return { status: 200, body: { id, status: delivery.receipt === null ? 'received' : 'sent' } };
   }
 
   /** PAN-8361: the asker has ended. The question is over only when a place took the answer. */
-  async function answerEnded(question: AgentQuestionRecord, facts: AskerFacts | null, picked: string, commentOn: unknown, credential: DashboardCredential): Promise<QuestionResult> {
+  async function answerEnded(question: AgentQuestionRecord, facts: AskerFacts | null, picked: string, commentOn: unknown, credential: DashboardCredential, ready: Promise<void>): Promise<QuestionResult> {
     const { id } = question;
     const label = facts?.label ?? question.askerId;
     if (question.source === 'codex' && facts?.archived) {
@@ -387,6 +398,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     }
     if (!claimAgentQuestion(id, picked, deps.now())) return ALREADY_ANSWERED;
     delivering.add(id);
+    await ready;
     let failure: string | null;
     try {
       failure = await deps.routes.send({ question, label, answer: picked, message: answerMessage(question, picked), answeredAtMs: deps.now(), mayComment, credential }, route);
@@ -447,34 +459,30 @@ export async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null
 }
 
 export interface ResumeDeps {
-  harnessAlive(tmuxSession: string): Promise<boolean>;
   resume(name: string): Promise<{ status: number; body: unknown }>;
 }
 
 /** Loaded late, as the message door is: they bring a large part of the server. */
 async function liveResumeDeps(): Promise<ResumeDeps> {
-  const [{ conversationHarnessAlive }, { handleConversationResume }, { resolveSessionFile }, { decodeDoorResponse }] = await Promise.all([
-    import('../../../lib/overdeck/conversation-liveness.js'),
+  const [{ handleConversationResume }, { resolveSessionFile }, { decodeDoorResponse }] = await Promise.all([
     import('../../../lib/overdeck/conversation-runtime.js'),
     import('../../../lib/overdeck/conversation-reads.js'),
     import('../../../lib/overdeck/scheduled-message-delivery.js'),
   ]);
   return {
-    harnessAlive: conversationHarnessAlive,
     resume: async (name) => decodeDoorResponse(await handleConversationResume(name, {}, { resolveSessionFile })),
   };
 }
 
 /**
- * Starts a conversation again when it is stopped. The status alone does not tell: after a restart of
- * the computer it still says `active`, and no process runs. Null when it runs, else why it does not.
+ * Starts a conversation again when it is stopped. The door looks at the process itself, inside its turn
+ * (PAN-8376): the status does not tell, and a process that another resume has just started is not ready.
+ * Null when it runs, else why it does not.
  */
 export async function resumeStoppedConversation(name: string, deps?: ResumeDeps): Promise<string | null> {
-  const conversation = getConversationByName(name);
-  if (conversation === null) return 'it no longer exists.';
+  if (getConversationByName(name) === null) return 'it no longer exists.';
   try {
     const live = deps ?? await liveResumeDeps();
-    if (conversation.status !== 'ended' && await live.harnessAlive(conversation.tmuxSession)) return null;
     const { status, body } = await live.resume(name);
     if (status >= 200 && status < 300) return null;
     const error = (body as { error?: unknown } | null)?.error;

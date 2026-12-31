@@ -32,8 +32,9 @@ vi.mock('../resume-contract-delivery.js', () => ({ deliverMandatoryKimiResumeCon
 vi.mock('../conversation-delivery.js', () => ({ resolveConversationDeliveryMethod: vi.fn() }));
 vi.mock('../conversation-launch-context.js', () => ({ conversationLaunchContext: () => ({}) }));
 
-import { handleConversationRestartAll } from '../conversation-restart-all.js';
+import { handleConversationRestartAll, restartConversationSession } from '../conversation-restart-all.js';
 import { stopConversationRuntime, waitForConversationRuntimeReady } from '../conversation-runtime.js';
+import { conversationStarts } from '../keyed-turns.js';
 
 function decodeJsonResponse(response: { body: unknown }) {
   const payload = response.body as { body: Uint8Array } | null;
@@ -109,5 +110,22 @@ describe('handleConversationRestartAll', () => {
     await handleConversationRestartAll({ resolveSessionFile: async () => null });
 
     expect(stopConversationRuntime).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('restartConversationSession while a resume of the session runs (PAN-8376)', () => {
+  it('closes no pane until the turn of the session is free', async () => {
+    const resume = conversationStarts.take('conv-p');
+    const restart = restartConversationSession(
+      { id: 1, name: 'p', tmuxSession: 'conv-p', clearedToConvId: null, claudeSessionId: 's', harness: 'claude-code', cwd: '/fixture', model: null, effort: null, issueId: null, bareContext: false } as never,
+      { resolveSessionFile: async () => null },
+    );
+    // A macrotask later, every settled promise has run its callbacks: without the turn the pane is closed by now.
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(closeConversationPane).not.toHaveBeenCalled();
+
+    resume.done();
+    expect(await restart).toBe('restarted');
+    expect(closeConversationPane).toHaveBeenCalledTimes(1);
   });
 });
