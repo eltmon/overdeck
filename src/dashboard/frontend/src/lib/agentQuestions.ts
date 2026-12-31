@@ -15,6 +15,8 @@ import { dashboardMutationJsonHeaders } from './wsTransport';
 export { namedQuestionIds, questionIssueIds, type AgentQuestion, type AgentQuestionFeed } from '@overdeck/contracts';
 
 export const AGENT_QUESTIONS_QUERY_KEY = ['agent-questions'] as const;
+/** An answer may first start a stopped conversation again (PAN-8359). */
+const ANSWER_TIMEOUT_MS = 120_000;
 export const EMPTY_QUESTION_FEED: AgentQuestionFeed = { questions: [], endedIds: [] };
 
 export async function fetchAgentQuestions(signal?: AbortSignal): Promise<AgentQuestionFeed> {
@@ -46,6 +48,7 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
       method: 'POST',
       headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify(body),
+      ...(action === 'answer' ? { timeoutMs: ANSWER_TIMEOUT_MS } : {}),
     });
     if (res.ok) return null;
     const payload = await res.json().catch(() => null) as { error?: unknown; reason?: unknown } | null;
@@ -72,9 +75,10 @@ export function orderedChoices(question: Pick<AgentQuestion, 'choices' | 'recomm
 /**
  * The questions "Accept … recommendations" would answer, or none: it needs
  * more than one, and a recommendation for each. Careful questions and those of
- * an ended conversation are never part of it.
+ * an ended conversation are never part of it. Neither is one from Codex's own
+ * tool, which cannot say that it is about deleting, publishing or money (PAN-8359).
  */
 export function acceptableQuestions(questions: readonly AgentQuestion[]): AgentQuestion[] {
-  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded);
+  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded && q.source !== 'codex');
   return candidates.length > 1 && candidates.every((q) => q.recommended !== null) ? candidates : [];
 }

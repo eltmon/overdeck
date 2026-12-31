@@ -3,7 +3,8 @@
  * Needs-you surface renders it; the options look like the question dialog's
  * (`AskUserQuestionDialog`). A click on the title opens the choices, and a
  * click on a choice sends it. A careful question (deleting, publishing, money)
- * takes a second click.
+ * takes a second click. A question from Codex's own tool (PAN-8359) may have no
+ * context and no choices, and can be dismissed while it is open.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -84,28 +85,31 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
   return (
     // PAN-8037: from the send on, a key goes to the next question; a failed send takes the mark away.
     <div data-key-block="" data-answered={busy !== null ? '' : undefined} className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
-      <p className="whitespace-pre-line break-words text-muted-foreground">{question.context}</p>
+      {question.context ? <p className="whitespace-pre-line break-words text-muted-foreground">{question.context}</p> : null}
+      {question.answerResumes ? <p className="text-body-foreground">This conversation is stopped. Your answer starts it again.</p> : null}
       {question.link ? (
         <a href={question.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">
           {targetHostLabel(question.link)}
           <ExternalLink size={12} aria-hidden="true" />
         </a>
       ) : null}
-      <div role="group" aria-label={question.title} className="space-y-1">
-        {orderedChoices(question).map((choice) => (
-          <DialogChoice
-            key={choice.label}
-            keyTarget="choice"
-            label={choice.label}
-            effect={choice.effect}
-            recommended={choice.recommended}
-            selected={question.careful ? chosen === choice.label : undefined}
-            sending={busy === choice.label}
-            disabled={busy !== null}
-            onClick={() => pick(choice.label)}
-          />
-        ))}
-      </div>
+      {question.choices.length > 0 ? (
+        <div role="group" aria-label={question.title} className="space-y-1">
+          {orderedChoices(question).map((choice) => (
+            <DialogChoice
+              key={choice.label}
+              keyTarget="choice"
+              label={choice.label}
+              effect={choice.effect}
+              recommended={choice.recommended}
+              selected={question.careful ? chosen === choice.label : undefined}
+              sending={busy === choice.label}
+              disabled={busy !== null}
+              onClick={() => pick(choice.label)}
+            />
+          ))}
+        </div>
+      ) : null}
       {question.careful && chosen !== null ? (
         <div className="flex flex-wrap items-center gap-2">
           <RowButton keyTarget="approve" variant="primary" disabled={busy !== null} onClick={() => void post('answer', chosen)}>{`Confirm: ${chosen}`}</RowButton>
@@ -136,6 +140,8 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
           )}
         </div>
       ) : null}
+      {/* Codex cannot know that a message in the chat was the answer, so the card needs a way out. */}
+      {question.source === 'codex' ? <RowButton variant="quiet" onClick={() => void post('dismiss')} disabled={busy !== null}>Dismiss</RowButton> : null}
       {problem ? <p role="alert" className="break-words text-xs text-destructive-foreground">{problem}</p> : null}
     </div>
   );
@@ -175,7 +181,7 @@ export function AgentQuestionCard({ question, className, startOpen = false, rowK
         <span className="min-w-0 flex-1">
           <span className="block break-words text-[13px] font-medium text-foreground">{question.title}</span>
           <span className="mt-0.5 block break-words text-[11.5px] text-muted-foreground">
-            {[state, question.askerLabel, `asked ${formatRelativeTime(question.askedAt, now)}`].filter(Boolean).join(' · ')}
+            {[state ?? (question.answerResumes ? 'Conversation stopped' : null), question.askerLabel, `asked ${formatRelativeTime(question.askedAt, now)}`].filter(Boolean).join(' · ')}
             {failure ? <span className="block text-foreground">{failure}</span> : null}
             {/* Why "Accept recommendations" leaves this one out. */}
             {question.careful && state === null ? <span className="block text-foreground">Answer this one yourself: it deletes, publishes or costs money.</span> : null}
