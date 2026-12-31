@@ -87,6 +87,8 @@ import { startConversationSweeps, stopConversationSweeps } from './services/conv
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
 import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { setBlockerLandingSource } from '../../lib/orders/blocker-landing-source.js';
+import { readDashboardBlockerLandings } from './services/blocker-landings.js';
 import { startProjectSleep } from './services/project-sleep.js';
 import { finishServerStart, startServerGitHubBudget } from '../../lib/github-quota/budget-link.js';
 import { flushLedgerWrites } from '../../lib/github-quota/ledger.js';
@@ -270,6 +272,7 @@ const isPeerDashboard = isPeerDashboardProcess();
 // PAN-7396: before the issue service, whose first poll asks gitHubLocalState() what changed.
 startKeptAnswers({ isPeerDashboard }); // PAN-7419
 const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
+setBlockerLandingSource(readDashboardBlockerLandings); // PAN-8314
 startProjectSleep(); // PAN-7684: also in a peer, whose loops ask the same rule
 if (isPeerDashboard) {
   void startSharedIssueService({ skipPolling: true });

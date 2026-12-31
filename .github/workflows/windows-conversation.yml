@@ -29,6 +29,7 @@ on:
       - scripts/windows/installed-app.ps1
       - scripts/windows/visible-windows.ps1
       - scripts/windows/stand-in-api.mjs
+      - scripts/windows/log-check.mjs
       # The installer; 1 (the app starts) and 8 (the app ends).
       - apps/desktop/**
       # 2: Node.js, Git and Herdr come by themselves.
@@ -63,6 +64,8 @@ on:
       # 7: CLIProxy is not on the disk.
       - src/lib/cliproxy.ts
       - src/dashboard/server/services/cliproxy-need.ts
+      # 7: the memory of Windows is read, and no log names `/proc`.
+      - src/dashboard/server/services/proc-memory.ts
   pull_request:
     paths: *covers
 

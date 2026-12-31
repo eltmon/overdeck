@@ -38,6 +38,7 @@ if (['config.yaml', 'projects.yaml', 'internal-token'].some((name) => existsSync
 mkdirSync(out, { recursive: true });
 
 const { QUESTION, startStandInApi } = await import('./stand-in-api.mjs');
+const { procLines } = await import('./log-check.mjs');
 const { attachmentMention } = await import('../../packages/contracts/src/attachment-mentions.ts');
 const { HerdrApiClient } = await import('../../src/lib/terminal-backends/herdr-api.ts');
 const { readHerdrPaneText } = await import('../../src/lib/terminal-backends/herdr.ts');
@@ -578,7 +579,14 @@ try {
       const found = places.filter(([, content]) => content.toLowerCase().includes(complaint)).map(([place]) => place);
       if (found.length > 0) throw new Error(`"${complaint}" stands in ${found.join(', ')}`);
     }
-    return `${places.length} places read`;
+    for (const [place, content] of places) {
+      const [line] = procLines(content);
+      if (line) throw new Error(`${place} names a path of Linux: ${line.slice(0, 500)}`);
+    }
+    // PAN-8335: a log without `/proc` says nothing while the memory is not read. This route reads it now.
+    const { pressure } = JSON.parse(await request('GET', '/api/backend-restart-recovery'));
+    if (!(pressure?.availableBytes > 0)) throw new Error(`the dashboard has no memory reading: ${JSON.stringify(pressure)}`);
+    return `${places.length} places read, ${(pressure.availableBytes / 1024 ** 3).toFixed(1)} GiB of memory free`;
   });
 
   await step('Herdr and the agent live on after the app ends', async () => {

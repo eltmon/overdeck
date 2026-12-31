@@ -21,6 +21,7 @@ const SEQUENCE: SequenceResponse = {
     node('A-1', { ...inZones('map'), place: null, frees: ['A-2'] }),
     node('A-2', { place: 1, blockers: ['A-1'], wait: { kind: 'blocked-by', blockers: ['A-1'] } }),
     node('A-3', { place: 2, ...inZones('map'), heldZones: [{ zone: 'map', holder: 'A-1' }], wait: { kind: 'zone-busy', zone: 'map', zoneTitle: 'Area map', holder: 'A-1' } }),
+    node('A-6', { ...inZones('map'), place: null, takenBack: ['A-1'] }),
     node('A-4', { place: 3, line: 1, frees: ['A-7', 'A-8'], suggestedZones: [{ zone: 'nav', confidence: 0.4 }] }),
     node('A-7', { rank: 2, blockers: ['A-4'] }),
     node('A-8', { blockers: ['A-4'] }),
@@ -141,6 +142,12 @@ describe('WhyItWaits: what it says', () => {
     const why = await opened('A-50');
     expect(why.getByTestId('why-sentences')).toHaveTextContent('It is in the active order book, December, and its plan is not finished.');
     expect(why.getByText('In December.')).toBeInTheDocument();
+  });
+
+  it('says of an issue in flight that the work before it was taken back (PAN-8314)', async () => {
+    show('A-6', 'picked-up');
+    expect(await screen.findByText('A-1, which came before it, was taken back.')).toBeInTheDocument();
+    expect(headings()).toEqual(['What came before it', 'Code areas']);
   });
 
   it('keeps only the code areas of an issue in flight, and nothing of a finished or unknown one', async () => {

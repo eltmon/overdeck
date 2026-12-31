@@ -641,11 +641,11 @@ describe('the outlook of a waiting issue (PAN-7452)', () => {
   });
   const PAUSED = held('its agent is paused', 'The agent of the issue is paused.', false);
   const part = { kind: 'partial' as const, text: '#7 merged without closing it' };
-  const PART = held(
+  const PART: CloseOutOutlook = { ...held(
     'no merged pull request finishes it',
     '#7 merged without closing it. The issue closes by itself after a pull request that says "Closes #9001" merges and nothing else of it is open. If it is finished already, run `pan close PAN-9001`.',
     true,
-  );
+  ), unfinished: true } as CloseOutOutlook;
 
   it.each<[string, Partial<AutoCloseOutDeps>, Array<CloseOutOutlook | null>]>([
     ['parked', { listCandidates: async () => [{ issueId: ISSUE, labels: ['verifying-on-main', 'Parked'] }] }, [held('it is parked', 'The issue has the label "parked".', false)]],
