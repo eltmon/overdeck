@@ -25,8 +25,8 @@
  *
  * The specialists are stopped with cause `'system'`. `'operator'` would set
  * `stoppedByUser` on each of them, and `messageAgent` answers that gate by
- * queueing mail that nothing drains, so a lane's `REVIEWER_*` signal or a
- * convoy notice would sit unread. The hold lives in one place instead: the
+ * saving mail for the next resume (PAN-8371), so a lane's `REVIEWER_*` signal
+ * or a convoy notice would sit unread until then. The hold lives in one place instead: the
  * issue gate (`getIssuePause`), which `messageAgent` reads before it resumes a
  * reviewer this pause stopped, and which stalled-review recovery reads too.
  */

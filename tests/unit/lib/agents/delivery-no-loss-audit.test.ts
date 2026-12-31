@@ -862,6 +862,7 @@ describe('W7 scenario fixtures: confirmed-turn delivery outcomes', () => {
     await expect(messageAgent('agent-pan-3846', 'review feedback', 'internal')).resolves.toEqual({
       delivered: false,
       queuedToMail: true,
+      savedForResume: true,
       reason: 'agent is paused',
     });
     expect(mocks.resumeAgent).not.toHaveBeenCalled();
