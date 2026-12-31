@@ -4,17 +4,17 @@
     "created": "2026-12-31T18:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6128: Conversation history load reads the whole transcript; an 89 MB transcript takes 11-26 s and times out the 20 s browser fetch",
-    "updated": "2026-12-31T18:37:19.351Z"
+    "updated": "2026-12-31T18:37:50.629Z"
   },
   "plan": {
     "id": "pan-6128",
     "title": "Conversation history load reads the whole transcript; an 89 MB transcript takes 11-26 s and times out the 20 s browser fetch",
-    "status": "proposed",
+    "status": "running",
     "uid": "5fc3a2bf-81b6-494f-8569-294b288a9c79",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T18:30:00Z",
-    "updated": "2026-12-31T18:37:19.351Z",
+    "updated": "2026-12-31T18:37:50.629Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6128",
@@ -360,5 +360,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
