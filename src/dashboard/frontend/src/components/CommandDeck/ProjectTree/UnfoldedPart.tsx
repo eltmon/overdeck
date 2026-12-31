@@ -66,19 +66,25 @@ export function UnfoldedPart({ issueId, reading, agents, conversations, children
   const known = agents + conversations > 0;
   const late = known && !pressed && (verdict === 'late' || (verdict === null && !fits));
 
+  const keep = (box: DOMRect | undefined) => {
+    writeRoom(issueId, { agents, conversations, height: box?.height, width: box?.width });
+  };
+
+  const drawn = useRef<HTMLDivElement>(null);
+  // After every draw: a row changes its words, and with them its height. The one line says nothing about the rows.
+  useLayoutEffect(() => {
+    if (!reading && !late) keep(drawn.current?.getBoundingClientRect());
+  });
+
   // Behind the one line the rows are drawn once, unseen, to learn how high they are here.
   const counts = `${agents},${conversations}`;
   const [measured, setMeasured] = useState('');
   const measuring = late && !reading && measured !== counts;
-  const drawn = useRef<HTMLDivElement>(null);
-  // After every draw: a row changes its words, and with them its height.
-  useLayoutEffect(() => {
-    if (reading) return;
-    const box = drawn.current?.getBoundingClientRect();
-    if (late && !box) return; // The line says nothing about the rows: keep what was measured.
-    writeRoom(issueId, { agents, conversations, height: box?.height, width: box?.width });
-    if (measuring) setMeasured(counts);
-  });
+  const measure = (node: HTMLDivElement | null) => {
+    if (!node) return;
+    keep(node.getBoundingClientRect());
+    setMeasured(counts);
+  };
 
   const kept = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -95,13 +101,6 @@ export function UnfoldedPart({ issueId, reading, agents, conversations, children
     focusRows.current = false;
     rows.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
   }, [pressed]);
-
-  /** `flow-root`, so that its box holds the margins of the list. */
-  const list = (focusable: boolean) => (
-    <div ref={drawn} className="flow-root">
-      <div ref={focusable ? rows : undefined} className={styles.sessionList}>{children}</div>
-    </div>
-  );
 
   let content: ReactNode;
   if (!known) {
@@ -128,14 +127,25 @@ export function UnfoldedPart({ issueId, reading, agents, conversations, children
       </button>
     );
   } else {
-    content = list(true);
+    // `flow-root`, so that its box holds the margins of the list.
+    content = (
+      <div ref={drawn} className="flow-root">
+        <div ref={rows} className={styles.sessionList}>{children}</div>
+      </div>
+    );
   }
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] items-start">
       <div className={CELL}>
         {content}
-        {measuring && <div aria-hidden className="invisible h-0 overflow-hidden">{list(false)}</div>}
+        {measuring && (
+          <div aria-hidden className="invisible h-0 overflow-hidden">
+            <div ref={measure} className="flow-root">
+              <div className={styles.sessionList}>{children}</div>
+            </div>
+          </div>
+        )}
       </div>
       {room && (
         <div ref={kept} aria-hidden data-testid="feature-room" className={`${CELL} invisible pointer-events-none`}>
