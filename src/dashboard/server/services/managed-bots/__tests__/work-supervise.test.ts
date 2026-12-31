@@ -9,6 +9,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MANAGED_BOT_WORK_MAX_RUNNING, type ManagedBotEffect, type ManagedBotWorkProgress, type ManagedBotWorkPullRequest } from '@overdeck/contracts';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { WorkerWork } from '../../../../../lib/agents/worker/facts.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { MessageAgent, WorkAgentAction } from '../../delegation-agents.js';
@@ -285,7 +286,7 @@ describe('supervise.ac1', () => {
     expect((await propose(work, 'issue.start')).code).toBe('work-runs');
 
     launchEnds.reject(new Error('the plan failed'));
-    await vi.waitFor(() => expect(told(work).at(-1)).toContain('did not start'));
+    await eventually(() => expect(told(work).at(-1)).toContain('did not start'));
     expect((await progress(work)).startedAt).toBeNull();
   });
 
@@ -299,7 +300,7 @@ describe('supervise.ac1', () => {
     launchEnds.resolve();
     launchFails = true;
     const other = await sent(OWNER, { track: false });
-    await vi.waitFor(async () => expect((await propose(other, 'issue.start')).code).toBeNull());
+    await eventually(async () => expect((await propose(other, 'issue.start')).code).toBeNull());
     const { effect } = await propose(other, 'issue.start');
     expect((await decide(effect)).effect?.status).toBe('failed');
     expect((await progress(other)).startedAt).toBeNull();
@@ -333,7 +334,7 @@ describe('supervise.ac2', () => {
     const work = await sent();
     startAnswers = ['orphan'];
     await decide((await propose(work, 'workers.start', { tasks: [task('fix')] })).effect);
-    await vi.waitFor(() => expect(started()).toEqual(['fix']));
+    await eventually(() => expect(started()).toEqual(['fix']));
 
     current = server('run-2');
     await current.supervision.pass();
