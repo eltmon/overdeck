@@ -753,6 +753,15 @@ For a swipe, send `Input.dispatchTouchEvent` over a CDP session (`touchStart`, `
 
 A fix adds no new `timeout:` value; removing one is fine.
 
+A test that times something in God View calls `stopAurora(page)` first (`tests/fixtures/god-view.ts`, PAN-8264). The aurora, its WebGL background, is drawn in every frame, and Playwright lets Chromium draw it on the processor where there is no graphics card (CI). The page then draws a few frames a second, and the drawer can come more than 5 s after a click that hit.
+
+To look for such a delay locally (Linux), limit the whole run to two CPUs. CDP throttling slows only the page, not the process that draws WebGL:
+
+```bash
+cd src/dashboard/frontend
+taskset -c 0,1 npx playwright test tests/pan-8027-issue-drawer.spec.ts -g 'god-view-feed at 1440 px' --repeat-each=20 --workers=2
+```
+
 ### Counting the requests of an idle tab (PAN-7355)
 
 `node scripts/measure-idle-tab.mjs --url http://localhost:3011 --path /conv/42 --max 10` opens the page in a headless browser, lets it settle for 15 s, counts for 60 s (`--seconds`), and prints the requests a minute, the average size and the times for each endpoint. It exits 1 when the tab sends `--max` or more a minute, and 2 when it could not measure. Only GET requests and the session request go out; the writes it blocks are listed apart, because the page repeats some of them. The pass mark of 10 is for a server where no agent works: otherwise something always changes, and each change costs a read. Compare such a run by endpoint: none is read more often than its old poll. Measure a server that has been open in a tab before: the first tab after a server start reads each announced answer once more at its first safety read, because the server dates its first answers from then. In CI, `App/AppHealthHosts.requests.test.tsx` counts the same readers against fixed answers.

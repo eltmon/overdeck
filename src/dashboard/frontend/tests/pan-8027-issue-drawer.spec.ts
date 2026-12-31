@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { pressOrb } from './fixtures/god-view.js';
+import { pressOrb, stopAurora } from './fixtures/god-view.js';
 import { isGet, nextResponse } from './fixtures/next-response.js';
 import { ASKED, ASKED_REQUEST, CONVERSATION, EPIC, FLYWHEEL_CARD, FLYWHEEL_SHIPPED, flywheelRequest, flywheelStatusAsking, seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
 
@@ -179,6 +179,7 @@ async function open(page: Page, place: Pick<Place, 'path' | 'mode' | 'leftColumn
   await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
   await page.goto(`${dashboard.baseUrl}${place.path}`, { waitUntil: 'domcontentloaded' });
+  if (place.path === '/god-view') await stopAurora(page);
 }
 
 /** The card is whole: at each corner the card itself is on top, so no box around the row cuts it off. */
@@ -235,6 +236,28 @@ for (const width of [1440, 390] as const) {
     });
   }
 }
+
+test('God View: the aurora draws nothing while a click is timed', async ({ page }) => {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __auroraDraws: number };
+    counted.__auroraDraws = 0;
+    const draw = WebGLRenderingContext.prototype.drawArrays;
+    WebGLRenderingContext.prototype.drawArrays = function (...args) {
+      if (!this.isContextLost()) counted.__auroraDraws++;
+      draw.apply(this, args);
+    };
+  });
+  await open(page, { path: '/god-view' }, 1440);
+  // God View is up, so an aurora that was not stopped draws from here on.
+  await expect(newsRow(page, 'PAN-120')).toBeVisible({ timeout: 25_000 });
+  const [before, after] = await page.evaluate(async () => {
+    const counted = window as unknown as { __auroraDraws: number };
+    const first = counted.__auroraDraws;
+    for (let frame = 0; frame < 10; frame++) await new Promise((done) => requestAnimationFrame(done));
+    return [first, counted.__auroraDraws];
+  });
+  expect(after, 'draw calls of the aurora in ten frames').toBe(before);
+});
 
 test('a feed update during a press opens the original issue', async ({ page }) => {
   await page.clock.install();
