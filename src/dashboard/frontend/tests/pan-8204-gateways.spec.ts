@@ -103,10 +103,30 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     expect(yaml).not.toContain(KEY);
     expect(await page.content()).not.toContain(KEY);
 
+    // The point of a gateway: a role and a workhorse take its model, and the next save of the page still works.
+    const review = page.getByLabel('Review model');
+    const cheap = page.getByLabel('Cheap', { exact: true });
+    await review.selectOption(MODEL);
+    await expect(page.getByText('Role config updated').first()).toBeVisible();
+    await cheap.selectOption(MODEL);
+    await expect.poll(() => readFileSync(join(dashboard.home, 'config.yaml'), 'utf8')).toMatch(new RegExp(`cheap: ["']?${MODEL}`));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(review).toHaveValue(MODEL, { timeout: 30_000 });
+    await expect(cheap).toHaveValue(MODEL);
+    await review.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('role.png') });
+
     await panel(page).getByRole('button', { name: 'Edit acme' }).click();
     await panel(page).getByRole('button', { name: 'Remove gateway' }).click();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(panel(page)).toContainText('No gateways yet.');
+
+    // A role that still names the removed gateway blocks no other setting.
+    await expect(review).toHaveValue(MODEL);
+    await cheap.selectOption('claude-haiku-5-5');
+    await expect.poll(() => readFileSync(join(dashboard.home, 'config.yaml'), 'utf8')).toMatch(/cheap: ["']?claude-haiku-5-5/);
+    await review.selectOption('workhorse:expensive');
+    await expect.poll(() => readFileSync(join(dashboard.home, 'config.yaml'), 'utf8')).not.toContain(MODEL);
   });
 
   test(`the panel says when the dashboard does not answer, and recovers (${name})`, async ({ page }, info) => {

@@ -30,7 +30,7 @@ is kept in `problems`, which Settings and a refused launch show.
 `launchGateway(model, harness)` is the one resolver. Roles and conversations
 reach it through `getProviderExportsForModel` (`src/lib/agents/provider-env.ts`);
 `pan worker run`, `POST /api/workers` and `delegate_task` reach it earlier,
-through `resolveWorkerModel`, so that a refusal comes before a worker directory
+through `checkWorkerGateway` (`src/lib/agents/worker/model.ts`), so that a refusal comes before a worker directory
 exists. It checks the harness (`HarnessCapabilities.customGateway`), the gateway
 and its model, and the key. It never answers with another model.
 

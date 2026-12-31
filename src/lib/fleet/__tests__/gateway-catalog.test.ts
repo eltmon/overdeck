@@ -304,3 +304,36 @@ describe('a gateway model where only built-in providers are served', () => {
     expect(() => applyFallback(model as never, new Set(['anthropic', 'openrouter']), 'claude-haiku-5-5')).toThrow('runs on a custom gateway, which background work cannot use');
   });
 });
+
+describe('a gateway model in the role settings', () => {
+  const model = 'custom:acme/vendor/nested/model';
+  const errorsWith = (changes: object) => validateSettingsApi({ ...loadSettingsApi(), ...changes } as ApiSettingsConfig).errors;
+
+  it.each([
+    ['a role', { roles: { review: { model } } }],
+    ['a sub-role', { roles: { review: { model: 'claude-opus-5-6', sub: { security: { model } } } } }],
+    ['a weighted role entry', { roles: { work: { model: [{ model, weight: 1 }, { model: 'claude-opus-5-6', weight: 2 }] } } }],
+    ['a workhorse and the role that uses it', { workhorses: { cheap: model }, roles: { review: { model: 'workhorse:cheap', effort: 'high' } } }],
+  ])('is accepted for %s', (_case, changes) => {
+    expect(errorsWith(changes)).toEqual([]);
+  });
+
+  it.each(['custom:acme', 'custom:Acme Corp/model', 'custom:acme/a//b', 'custom:acme/has space', 'custom:acme/$(id)', `custom:acme/${'x'.repeat(200)}`])('is refused when it is malformed: %s', (malformed) => {
+    expect(errorsWith({ roles: { review: { model: malformed } } })).toEqual([`Invalid model reference "${malformed}" at roles.review.model`]);
+  });
+
+  it('never blocks the save of an unchanged document, also after its gateway is removed', async () => {
+    const roles = `roles:\n  review:\n    model: ${model}\n`;
+    const gateways = '    custom:\n      acme:\n        baseUrl: https://gateway.example.com/v1\n        models: [vendor/nested/model]\n';
+    for (const entry of [gateways, '']) {
+      writeFileSync(configFile, `models:\n  providers:\n    anthropic: true\n${entry}${roles}`);
+      clearConfigCache();
+      const settings = loadSettingsApi();
+      expect(settings.roles?.review?.model).toBe(model);
+      expect(validateSettingsApi(settings).errors).toEqual([]);
+      await saveSettingsApi(settings);
+      clearConfigCache();
+      expect(loadSettingsApi().roles?.review?.model).toBe(model);
+    }
+  });
+});

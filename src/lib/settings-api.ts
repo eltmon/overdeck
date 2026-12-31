@@ -37,6 +37,8 @@ import { jevToggleProblems } from './jev/settings-validation.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
 import { applyGatewayEntries, finishGatewaySave, gatewayChanges, gatewaySettingsFromConfig, storeGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
+import { isUsableGatewayModelId } from './config-yaml/gateways.js';
+import { isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from './antigravity-models.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
@@ -448,6 +450,13 @@ function validateModelRef(
 
   if (MODEL_DEPRECATIONS[ref]) {
     warnings.push(`${fieldPath}: "${ref}" is deprecated, use "${MODEL_DEPRECATIONS[ref]}" instead`);
+    return;
+  }
+
+  if (isGatewayModel(ref)) {
+    // Only the form counts (PAN-8204): Settings sends the whole form, so a removed gateway must not block other changes. A launch refuses it.
+    const parsed = parseGatewayModel(ref);
+    if (!parsed || !isUsableGatewayModelId(parsed.gateway, parsed.modelId)) errors.push(`Invalid model reference "${ref}" at ${fieldPath}`);
     return;
   }
 
