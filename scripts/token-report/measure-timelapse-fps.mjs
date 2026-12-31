@@ -2,7 +2,7 @@
 /**
  * D22 frame-rate run for the report's live timelapse (PAN-6668): headless
  * Chromium with default flags (vsync on), 1280x720 at deviceScaleFactor 1.
- * It opens the report with ?debug=1, clicks "Explore it live", seeks to the
+ * It opens the report with ?debug=1, scrolls to the explorer, seeks to the
  * first event, plays the whole history at 1x until the player stops at endT,
  * and reports frames / elapsed seconds and the 95th-percentile frame time
  * from the player's own stats. The pass bar is an average of 55 fps or more.
