@@ -4620,8 +4620,10 @@ has no room, it takes the next step of `BAR_STEPS`; on each change it starts
 from none. A bar with room takes no step and looks as it always did. The steps,
 each added to those before it, are the words in the bar's `data-out`:
 
-1. `chip-words`: the network notice is cut at 140 px, and **Low-cost mode** shows
-   only its icons.
+1. `chip-words`: the word "Overdeck" beside the logo goes (the logo stays), the
+   network notice is cut at 140 px, and **Low-cost mode** shows only its icons.
+   The word shows from 1024 px, so without this a wider window could show fewer
+   buttons than a narrower one.
 2. `rate`: the token graph and rate leave the agents button; its menu has both.
 3. `padding`: the agents button, the three signs (**Needs you**, **To approve**,
    **Resume N**) and the gaps between them get tighter. It removes nothing, so it
