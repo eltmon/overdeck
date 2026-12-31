@@ -18,7 +18,7 @@ import { postPlanAction } from '../../lib/planAction';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { allowOnceTarget } from '../../lib/simple/needsYouCards';
-import type { PendingInputSubject } from '../../lib/store';
+import { type PendingInputSubject, useDashboardStore } from '../../lib/store';
 import type { Decision } from '../../lib/useDecisions';
 import { RowButton } from '../home/sheet/RowButton';
 import { Kc } from '../shared/Kc';
@@ -152,6 +152,9 @@ export function PermissionAnswer({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const target = allowOnceTarget(subject);
+  // The request itself: a card must show in full what "Allow once" allows, as the window does that it holds closed.
+  const request = useDashboardStore((state) => (target ? state.channelPermissionRequestsById?.[target.requestId] : undefined));
+  const command = request?.inputPreview || subject.permissionCommand;
 
   const respond = async (behavior: 'allow' | 'deny') => {
     if (!target || sending) return;
@@ -170,9 +173,10 @@ export function PermissionAnswer({
 
   return (
     <div className="mt-1.5">
-      {subject.permissionCommand ? (
-        <div className="overflow-x-auto whitespace-nowrap rounded-md border border-border bg-background px-2 py-1 font-mono text-[11.5px] text-body-foreground">
-          {subject.permissionCommand}
+      {request ? <p className="text-[12px] text-muted-foreground">{[request.toolName, request.description].filter(Boolean).join(': ')}</p> : null}
+      {command ? (
+        <div className="mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-border bg-background px-2 py-1 font-mono text-[11.5px] text-body-foreground">
+          {command}
         </div>
       ) : null}
       <div className="mt-1.5 flex gap-1.5">

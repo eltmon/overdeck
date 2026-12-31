@@ -127,8 +127,12 @@ describe('NeedsYouRow', () => {
   });
 
   it.each([['Allow once', 'allow'], ['Deny', 'deny']])('one permission request shows its command and is answered in the row: %s (PAN-8037)', async (label, behavior) => {
-    const { unmount } = renderRow(<NeedsYouRow card={card({ item: item({ subject: subject({ permissionCommand: 'npm install' }) }) })} onOpenIssue={vi.fn()} />);
-    expect(screen.getByText('npm install')).toBeInTheDocument();
+    const request = { requestId: 'req-1', agentId: 'agent-pan-1', toolName: 'Bash', description: 'Install and test', inputPreview: 'npm install\nnpm test', createdAt: '2026-12-04T00:00:00Z' };
+    useDashboardStore.setState({ channelPermissionRequestsById: { 'req-1': request } } as never);
+    const { unmount } = renderRow(<NeedsYouRow card={card({ item: item({ subject: subject() }) })} onOpenIssue={vi.fn()} />);
+    expect(screen.getByText('Bash: Install and test')).toBeInTheDocument();
+    // All of it: the second line is allowed, too.
+    expect(screen.getByText(/npm install\s+npm test/)).toBeInTheDocument();
     expect(buttons().map((button) => button.textContent)).toEqual(['Allow once', 'Deny']);
     // The window for the same request stays closed while the row answers it.
     expect(useLoopPopupHold.getState().held).toEqual({ 'agent-pan-1': 1 });
