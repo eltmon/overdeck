@@ -100,8 +100,8 @@ The pages listed under [Command Structure](#command-structure) group most comman
 | `pan integrations` | Installs the Linear and Slack apps, connects Google Chat and says who may ask for work: see [Linear agent](/configuration/linear-agent), [Slack](/configuration/slack) and [Google Chat](/configuration/google-chat). |
 | `pan review-branch` | Opens the diff of a local branch in Overdeck, without a pull request: see [Branch review](/features/branch-review). |
 | `pan acceptance` | Runs, lists and replays independent acceptance checks: see [Issue pipeline](/features/issue-pipeline). |
-| `pan monitor` | Runs inside an agent session and writes the agent's new mail to its output. |
-| `pan inbox` | Prints the full text of an agent's recent mail and moves nothing. |
+| `pan monitor` | Runs inside an agent session and writes the agent's new saved messages to its output. Nothing starts it, and no delivery needs it: a stopped agent gets its saved messages when it is resumed. |
+| `pan inbox` | Prints the full text of an agent's recent mail and moves nothing. `--unsent` prints only the messages that are not known to have reached the agent. |
 | `pan sync-main` | Merges the latest `main` into the feature branch of an issue's workspace. |
 | `pan destroy` | Removes an issue's workspace worktree and branch; an alias for `pan workspace destroy`. |
 | `pan test` | Runs or lists the tests that a project configures. |

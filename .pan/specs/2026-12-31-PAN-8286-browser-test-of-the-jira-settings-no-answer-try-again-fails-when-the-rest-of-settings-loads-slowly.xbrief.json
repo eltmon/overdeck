@@ -1,0 +1,221 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T08:18:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8286: Browser test of the Jira settings (\"no answer: Try again\") fails when the rest of Settings loads slowly",
+    "updated": "2026-12-31T08:19:06.304Z"
+  },
+  "plan": {
+    "id": "pan-8286",
+    "title": "Browser test of the Jira settings (\"no answer: Try again\") fails when the rest of Settings loads slowly",
+    "status": "running",
+    "uid": "ca2701d0-d8ab-4c2b-a401-ac814b69e471",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T08:18:34Z",
+    "updated": "2026-12-31T08:19:06.304Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8286",
+        "label": "PAN-8286",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "playwright",
+      "flaky-test",
+      "jira"
+    ],
+    "narratives": {
+      "Problem": "The browser tests of the Jira settings check a sentence within 5 seconds of the press, but on a busy runner most of that time goes by before Settings has its own code file and shows the Jira box.",
+      "Proposal": "Each test waits for the answer that brings the state it checks, bounded only by the timeout of the test, and Try again alone brings the new answer.",
+      "NonGoals": "- No change of the page: no file below src/dashboard/frontend/src/ and no server file changes.\n- No repair of the stale line after a quick reload (PRD D-4); it gets its own issue.\n- No longer timeout, no new `timeout:` value, no `retries`, no `.skip` and no fixed delay in the committed test.\n- No lasting test case that holds a read back (PRD D-5).\n- No change to other specs that open Settings, such as pan-6924-jira-connection.spec.ts.\n- No changelog entry, because users notice nothing."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Each test waits for the answer that brings the state, not for a longer time.",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "The page stays as it is, because a person does not notice the wait of the Jira read.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "Only the fresh read gets the new answer, so the test proves that Try again itself works. The issue does not name this fault; it falls under the look at the whole file.",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "The first test waits for the saved status before its reload, and the fault of the page behind it gets its own issue.",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The read is held back only for the proof before and after the repair.",
+        "rationale": "PRD D-5."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "cause-named",
+          "expected": "The pull request names the cause, with evidence.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The cause is named with evidence."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wait-for-settings-answers",
+            "criterion": "wait-for-settings-answers.ac5"
+          }
+        },
+        {
+          "id": "load-speed-harmless",
+          "expected": "A slow load of Settings does not make the test fail, and the repair is not only a longer timeout.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The test no longer depends on how fast the rest of Settings loads."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wait-for-settings-answers",
+            "criterion": "wait-for-settings-answers.ac1"
+          }
+        },
+        {
+          "id": "person-wait-answered",
+          "expected": "The pull request says whether a person waits for the Jira box because of other reads in Settings.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a person also waits for the Jira box because of other reads in Settings, say so in the pull request and repair it when the change is small."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wait-for-settings-answers",
+            "criterion": "wait-for-settings-answers.ac5"
+          }
+        },
+        {
+          "id": "whole-file-checked",
+          "expected": "The other tests of the file do not depend on that speed either.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The other tests of the same file (`signed out …`, line 179) get the same look."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wait-for-settings-answers",
+            "criterion": "wait-for-settings-answers.ac2"
+          }
+        },
+        {
+          "id": "proof-before-after",
+          "expected": "The test fails before the repair with the slow reads held back, and passes 20 times in a row after it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The test fails before the repair with the slow reads held back, and passes 20 times in a row after it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "wait-for-settings-answers",
+            "criterion": "wait-for-settings-answers.ac3"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8286-browser-test-of-the-jira-settings-no-answer-try-again-fails-when-the-rest-of-settings-loads-slowly.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "wait-for-settings-answers",
+        "title": "The tests of the Jira settings wait for the answers of Settings, not for a time",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T08:18:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8286",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8217-jira-setup.spec.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8217-jira-setup.spec.ts --workers=2 --repeat-each=20",
+            "cd src/dashboard/frontend && taskset -c 0 npx playwright test tests/pan-8217-jira-setup.spec.ts -g 'no answer' --workers=2 --repeat-each=20",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the build ends without an error",
+            "80 passed: each of the four tests 20 times",
+            "20 passed on one processor, where the test of today failed 6 of 6 times",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8286.md: wait in each test of the file for the answer that brings the state it checks, let only the fresh read bring the new answer of Try again, prove both before and after, and describe the pattern in docs/TESTING.md. On a computer without `taskset` (macOS), leave the run on one processor out and say so."
+        },
+        "items": [
+          {
+            "id": "wait-for-settings-answers.ac1",
+            "title": "Given the read of `/api/voice/settings` is held back for 12 s with a temporary line, when the four tests of pan-8217-jira-setup.spec.ts run, then all four pass, and the committed spec contains no new `timeout:` value, retry, skip or fixed delay.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-settings-answers.ac2",
+            "title": "Each test of the file that opens or reloads Settings creates a wait for the answer that produces the next state before the press or reload, and applies its first check of the Jira box only after that answer; the test \"offered\" waits for the address of its new tab instead.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-settings-answers.ac3",
+            "title": "The body of the commit message shows the results with the read held back before the repair (the first, third and fourth test fail) and after it (all four pass), and that each of the four tests then passed 20 times in a row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-settings-answers.ac4",
+            "title": "Given a temporary script that stops the click on Try again, when the test \"no answer: Try again reads again\" runs, then it fails at the check for the button Connect Jira, because the stub returns `available` only to a read with `fresh=1`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wait-for-settings-answers.ac5",
+            "title": "The pull request text names the cause with the measured times, states that a person does not notice the wait of the Jira read and why the page stays as it is, and links the new issue for the stale line after a quick reload; docs/TESTING.md shows one new bullet that says to wait with `nextResponse` for the read of the section after a press that opens Settings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

@@ -143,6 +143,18 @@ it('posts one answer per outcome', async () => {
   expect(replies.slice(2)).toEqual([WAITS, 'The owner declined your message. They wrote: &quot;Not &lt;now&gt;&quot;']);
 });
 
+it('goes on after the countdown, and starts once (PAN-8246)', async () => {
+  await post();
+  expect((await approval.switchOn()).status).toBe(200);
+  await approval.pass(29);
+  expect(launch).not.toHaveBeenCalled();
+  await approval.pass(31);
+  expect(launch).toHaveBeenCalledExactlyOnceWith(START, expect.anything());
+  expect(replies).toEqual([
+    WAITS, 'Your message goes on in 30 seconds unless the owner stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.',
+  ]);
+});
+
 it('tells the writer and the owner why an approved request started nothing', async () => {
   await post();
   action = 'blocked';

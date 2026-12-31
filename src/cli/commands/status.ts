@@ -181,9 +181,10 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   ));
   const liveFigures = await readAgentLiveFigures(agents, { includeRuntime: (agent) => agent.alive === true });
   const noResumeModeActive = await isBootNoResumeModeActive();
-  const dockerContainers = await Effect.runPromise(
-    collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+  const listedContainers = await Effect.runPromise(
+    collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => null)),
   );
+  const dockerContainers: DockerContainerLifecycle[] = listedContainers ?? [];
   const issueIds = new Map<string, string>();
   for (const agent of agents) {
     issueIds.set(issueKey(agent.issueId!), agent.issueId!);
@@ -196,7 +197,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   const stackHealthByIssue = new Map(await Promise.all(
     Array.from(issueIds, async ([key, issueId]) => [
       key,
-      await Effect.runPromise(getWorkspaceStackHealth(issueId, { containers: dockerContainers, reclaimAware: true })),
+      await Effect.runPromise(getWorkspaceStackHealth(issueId, { containers: dockerContainers, reclaimAware: listedContainers !== null })),
     ] as const)
   ));
   const agentIssueKeys = new Set(agents.map(agent => issueKey(agent.issueId!)));

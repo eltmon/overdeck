@@ -7,10 +7,10 @@ import { IssueStateLine } from './IssueStateLine';
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const MIN = 60_000;
 
-function seed(derived: Partial<DerivedIssueState> | null, createdAt: string | null = new Date(NOW - 28 * 60 * MIN).toISOString()) {
+function seed(derived: Partial<DerivedIssueState> | null, createdAt: string | null = new Date(NOW - 28 * 60 * MIN).toISOString(), status = 'In Progress') {
   useDashboardStore.setState({
     derivedIssueStateByIssueId: derived ? { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', ...derived } } : {},
-    issuesRaw: createdAt === null ? [] : [{ id: '1', identifier: 'PAN-1', title: 'T', status: 'In Progress', priority: 0, labels: [], url: '', createdAt, updatedAt: createdAt }],
+    issuesRaw: createdAt === null ? [] : [{ id: '1', identifier: 'PAN-1', title: 'T', status, priority: 0, labels: [], url: '', createdAt, updatedAt: createdAt }],
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 }
 const APPROVED = { url: 'u', number: 8, reviewState: 'approved', checks: 'pending', mergeable: true, approvedAtHead: true, checksLeft: 2 } as const;
@@ -96,7 +96,7 @@ describe('IssueStateLine (PAN-7616)', () => {
   });
 
   it('has no time in this state for an issue in the backlog, nor for a closed one', () => {
-    seed({ state: 'backlog' });
+    seed({ state: 'backlog' }, undefined, 'Todo');
     const { unmount } = render(<IssueStateLine issueId="PAN-1" standing={null} />);
     expect(screen.getByTestId('issue-state-words')).toHaveTextContent(/^Not started$/);
     expect(screen.queryByTestId('issue-state-time')).toBeNull();

@@ -95,6 +95,7 @@ describe('SessionPanel', () => {
       if (method === 'GET' && /^\/api\/agents\/[^/]+\/skills$/.test(url)) return Response.json({ error: 'Agent not found' }, { status: 404 });
       // PAN-5541 — PendingAgentRequestCards polls the shared agent-requests feed.
       if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+      if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
       return undefined;
     });
     localStorage.clear();
@@ -389,6 +390,7 @@ describe('SessionPanel pinned agent-request card (PAN-5541 WI-6b)', () => {
       // PAN-6239: the Skills button reads the agent's skills; 404 (no agent state) hides it.
       if (method === 'GET' && /^\/api\/agents\/[^/]+\/skills$/.test(url)) return Response.json({ error: 'Agent not found' }, { status: 404 });
       if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [secretRow] });
+      if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
       if (method === 'GET' && url === '/api/anywhere/status') {
         return Response.json({ machine: { environmentId: 'env-1', label: 'desk' }, viewer: { kind: 'root-session' } });
       }

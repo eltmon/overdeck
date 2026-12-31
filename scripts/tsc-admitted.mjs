@@ -12,13 +12,27 @@
  * and exits with tsc's exit code.
  * Its own messages go to stderr, prefixed `[gate-admission]`.
  *
+ * PAN-6116: a `--noEmit` lane is incremental. The wrapper adds `--incremental`
+ * and a `--tsBuildInfoFile` under `.cache/tsc/` in the current directory, one
+ * file for each argument list, so a rerun checks only what changed. Delete
+ * `.cache/tsc` to start from scratch. A lane checks from scratch, with its
+ * arguments unchanged:
+ *   - under CI;
+ *   - when the caller sets `--incremental`, `--tsBuildInfoFile`, watch or build
+ *     mode itself;
+ *   - for the Effect diagnostics lanes (`tsconfig.effect-diag.json`): tsc keeps
+ *     stored plugin findings when only the plugin's options change;
+ *   - when the file cannot be written, because tsc would report `error TS5033`.
+ *     The wrapper then prints one `[tsc-cache]` line to stderr.
+ *
  * Under CI, OVERDECK_GATE_ADMISSION=0 or OVERDECK_GATE_ADMITTED=1 it runs tsc
  * directly and loads nothing but Node built-ins. Otherwise it loads the
  * admission runner through tsx. A memory timeout exits 75 without running tsc;
  * any other admission failure runs tsc unadmitted.
  */
 import { spawn } from 'node:child_process';
-import { accessSync, constants as fsConstants } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { accessSync, constants as fsConstants, existsSync, mkdirSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 
@@ -36,9 +50,31 @@ function bypassAdmission(env) {
   return Boolean(env.CI) || env.OVERDECK_GATE_ADMISSION === '0' || env.OVERDECK_GATE_ADMITTED === '1';
 }
 
+const OWN_MODE_FLAGS = ['--incremental', '--tsBuildInfoFile', '--watch', '-w', '--build', '-b'];
+
+/** PAN-6116: the flags that make this lane reuse the results of its last run, or none. */
+function incrementalArgs(args, env) {
+  if (env.CI || !args.includes('--noEmit')) return [];
+  if (OWN_MODE_FLAGS.some((flag) => args.includes(flag))) return [];
+  if (args.some((arg) => arg.endsWith('tsconfig.effect-diag.json'))) return [];
+  const dir = join(process.cwd(), '.cache', 'tsc');
+  const file = join(dir, `${createHash('sha256').update(JSON.stringify(args)).digest('hex').slice(0, 16)}.tsbuildinfo`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    accessSync(dir, fsConstants.W_OK);
+    if (existsSync(file)) accessSync(file, fsConstants.W_OK);
+  } catch (error) {
+    process.stderr.write(`[tsc-cache] checking from scratch: ${error.message}\n`);
+    return [];
+  }
+  return ['--incremental', '--tsBuildInfoFile', file];
+}
+
+const tscArgs = [...args, ...incrementalArgs(args, process.env)];
+
 /** Run tsc unadmitted and exit with its code (or 128 + signal number). */
 function runDirect() {
-  const child = spawn(tscBin, args, { stdio: 'inherit' });
+  const child = spawn(tscBin, tscArgs, { stdio: 'inherit' });
   const forward = (signal) => () => { child.kill(signal); };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, forward(signal));
   child.once('error', (error) => {
@@ -66,7 +102,7 @@ if (bypassAdmission(process.env)) {
     process.exitCode = await run.runAdmittedCommand({
       footprintKey: run.tscFootprintKey(args),
       command: tscBin,
-      args,
+      args: tscArgs,
       cwd: process.cwd(),
     });
   } else {

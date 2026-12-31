@@ -14,7 +14,7 @@
  * under `pan-panes:{workspaceId}` and `pan-active-pane:{workspaceId}`.
  */
 
-import type { BrowserTabOwner, ImpactInputs } from '@overdeck/contracts'
+import type { BrowserTabOwner, ImpactInputs, RuntimeName } from '@overdeck/contracts'
 import { create } from 'zustand'
 import { closeBrowserTab, listOwnerTabs } from './browserTabsApi'
 import { ALL_PROJECTS_KEY } from './deckKeys'
@@ -39,6 +39,12 @@ export type PaneType =
   | 'timelapse'
   | 'arch-map'
 
+/** An indexed session that no conversation row owns, opened from a search hit (PAN-2649). */
+export interface UnregisteredSession {
+  /** Null when the search could not tell. */
+  harness: RuntimeName | null
+}
+
 export interface WorkspacePane {
   paneId: PaneId
   paneType: PaneType
@@ -60,6 +66,8 @@ export interface WorkspacePane {
   targetMessageNonce?: number
   // bare subagent id whose transcript the message target points into (PAN-3982)
   targetSubagentId?: string
+  /** Set when `conversationId` is such a session's id: the pane shows it read-only instead of waiting for a row. */
+  unregisteredSession?: UnregisteredSession
   // terminal pane
   terminalId?: string | null
   // files / commits pane

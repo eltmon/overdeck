@@ -40,6 +40,7 @@ import {
 } from '../runtimes/storage/prime-agent.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { checkPrimeAgentVersion, PRIME_AGENT_THINKING_LEVELS, readPrimeAgentVersionOutput } from './compat.js';
+import { isGatewayKeyVariable } from '../child-env.js';
 import { reapPrimeAgentDaemon } from './daemon.js';
 import { PRIME_AGENT_MANAGED_POLICY } from './policy.js';
 import { PrimeAgentRpcClient } from './rpc-client.js';
@@ -360,7 +361,7 @@ export class PrimeAgentHost {
       cwd: this.options.workspace,
       // RPC startup never self-updates (checked on 0.8.0); this only skips the
       // release-notice fetch.
-      env: { ...process.env, PI_SKIP_VERSION_CHECK: '1' },
+      env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !isGatewayKeyVariable(name))), PI_SKIP_VERSION_CHECK: '1' },
     });
     this.child = child;
     this.client = new PrimeAgentRpcClient({

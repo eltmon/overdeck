@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeFlywheelDerivedStatus,
-  shippedCardCount,
+  shippedIssueCount,
 } from '../../../packages/contracts/src/flywheel-derived.js';
 
 const base = {
@@ -87,9 +87,12 @@ describe('FlywheelDerivedStatus board contract (PAN-5283 WI-1)', () => {
     expect(decoded).toEqual(full);
   });
 
-  it('shippedCardCount counts shipped merges and is 0 when shipped is absent', () => {
-    expect(shippedCardCount(decodeFlywheelDerivedStatus(full))).toBe(1);
-    expect(shippedCardCount(decodeFlywheelDerivedStatus(base))).toBe(0);
-    expect(shippedCardCount({ shipped: { merges: [merge, { ...merge, sha: 'd'.repeat(40) }], events: [] } })).toBe(2);
+  it('shippedIssueCount counts each issue once and is 0 when shipped is absent', () => {
+    expect(shippedIssueCount(decodeFlywheelDerivedStatus(full))).toBe(1);
+    expect(shippedIssueCount(decodeFlywheelDerivedStatus(base))).toBe(0);
+    const second = { ...merge, sha: 'd'.repeat(40), prNumber: 2 };
+    expect(shippedIssueCount({ shipped: { merges: [merge, second], events: [] } })).toBe(1);
+    const unnamed = { ...merge, sha: 'e'.repeat(40), prNumber: 3, issueId: null };
+    expect(shippedIssueCount({ shipped: { merges: [merge, second, unnamed], events: [] } })).toBe(2);
   });
 });

@@ -6,17 +6,24 @@
  * stdio transport is observed for MCP usage telemetry before it attaches.
  */
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../src/lib/config.js', () => ({ getDashboardApiUrl: () => 'http://localhost:3011' }));
+/** Nothing listens on this port: an agent's token makes the server call the dashboard (PAN-8349). */
+const NO_DASHBOARD = 'http://127.0.0.1:9';
+let dashboardUrl = NO_DASHBOARD;
+vi.mock('../../../src/lib/config.js', () => ({ getDashboardApiUrl: () => dashboardUrl }));
 
 const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, revokeAccessToken } = await import('../../../src/lib/access-tokens.js');
 const { runMcpServe } = await import('../../../src/cli/commands/mcp.js');
 const { McpUsageTelemetry } = await import('../../../src/lib/telemetry/mcp.js');
+const { ALL_TOOLS, visibleTools } = await import('../../../src/lib/mcp/server.js');
+const { listedTool, toolListDigest } = await import('../../../src/lib/mcp/tool-list.js');
 const { _setAgentIsolationEnabledForTests } = await import('../../../src/lib/agent-isolation/config.js');
 
 const originalHome = process.env.OVERDECK_HOME;
@@ -247,5 +254,110 @@ describe('pan mcp serve isolated-token tool visibility (PAN-6304)', () => {
     await expect(names).resolves.toContain('search_conversations');
     await expect(names).resolves.toContain('list_pending_input');
     await expect(serving).resolves.toBe(0);
+  });
+});
+
+describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () => {
+  const scopes = ['read:conversations'] as const;
+  const builtIn = visibleTools({ scopes, isAgent: true, isolated: false }, ALL_TOOLS).map(listedTool);
+  const added = { name: 'made_by_the_update', description: 'New.', inputSchema: { type: 'object' as const }, annotations: {} };
+  let tools = builtIn;
+  let asked: string[] = [];
+  let waiting: (() => void)[] = [];
+  /** Looks at the condition again after each request and each message, so no clock decides the result. */
+  async function until(met: () => boolean): Promise<void> {
+    while (!met()) await new Promise<void>((resolve) => { waiting.push(resolve); });
+  }
+  function changed(): void {
+    const woken = waiting;
+    waiting = [];
+    for (const wake of woken) wake();
+  }
+  const dashboard = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk: Buffer) => { body += chunk.toString('utf8'); });
+    request.on('end', () => {
+      asked.push(request.url ?? '');
+      changed();
+      const send = (status: number, json: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json));
+      const message = JSON.parse(body) as { digest?: string; params?: { name: string; arguments: unknown } };
+      if (request.url === '/api/self/mcp-tools') {
+        const digest = toolListDigest(tools);
+        send(200, message.digest === digest ? { digest } : { digest, tools });
+      } else if (request.headers.accept !== 'application/json, text/event-stream') {
+        send(406, { error: 'Not Acceptable' });
+      } else {
+        send(200, { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: JSON.stringify(message.params) }] } });
+      }
+    });
+  });
+
+  beforeEach(async () => {
+    tools = builtIn;
+    asked = [];
+    waiting = [];
+    _setAgentIsolationEnabledForTests(false);
+    await new Promise<void>((resolve) => { dashboard.listen(0, '127.0.0.1', resolve); });
+    dashboardUrl = `http://127.0.0.1:${(dashboard.address() as AddressInfo).port}`;
+  });
+
+  afterEach(async () => {
+    dashboardUrl = NO_DASHBOARD;
+    _setAgentIsolationEnabledForTests(null);
+    dashboard.closeAllConnections();
+    await new Promise((resolve) => { dashboard.close(resolve); });
+  });
+
+  /** A running `pan mcp serve`: `ask` sends one request, `seen` holds every message it wrote. */
+  async function serve(token: string) {
+    const deps = { ...io({ OVERDECK_MCP_TOKEN: token }), follow: { checkMs: 20, rereadMs: 5_000 } };
+    const seen: { id?: number; method?: string; result?: Record<string, unknown> }[] = [];
+    let buffered = '';
+    deps.stdout.on('data', (chunk: Buffer) => {
+      const parts = (buffered + chunk.toString('utf8')).split('\n');
+      buffered = parts.pop() ?? '';
+      seen.push(...parts.map((line) => JSON.parse(line) as (typeof seen)[number]));
+      changed();
+    });
+    const serving = runMcpServe(deps);
+    let id = 0;
+    async function ask(method: string, params: unknown = {}) {
+      id += 1;
+      const mine = id;
+      deps.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: mine, method, params })}\n`);
+      await until(() => seen.some((message) => message.id === mine));
+      return seen.find((message) => message.id === mine)!.result!;
+    }
+    const start = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0.0.0' } });
+    deps.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    return { ask, seen, capabilities: start['capabilities'], stop: () => { deps.stdin.end(); return serving; } };
+  }
+
+  it('tells the same session about a new tool, lists it and calls it', async () => {
+    const { token } = await createAccessToken({ name: 'agent', scopes: [...scopes], kind: 'token', agentId: 'otter', agentKind: 'conversation', role: 'conversation' });
+    const { ask, seen, capabilities, stop } = await serve(token);
+    expect(capabilities).toEqual({ tools: { listChanged: true } });
+    await expect(ask('tools/list')).resolves.toEqual({ tools: builtIn });
+    const notices = () => seen.filter((message) => message.method).map((message) => message.method);
+    await until(() => asked.length > 2);
+    expect(notices()).toEqual([]);
+
+    tools = [...builtIn, added];
+    await until(() => notices().length > 0);
+    expect(notices()).toEqual(['notifications/tools/list_changed']);
+    await expect(ask('tools/list')).resolves.toEqual({ tools });
+    const result = await ask('tools/call', { name: added.name, arguments: { a: 1 } });
+    expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify({ name: added.name, arguments: { a: 1 } }) }] });
+    await expect(stop()).resolves.toBe(0);
+    expect(stderr).toEqual([]);
+  });
+
+  it('keeps a fixed list for a token the user made', async () => {
+    const { token } = await createAccessToken({ name: 'mine', scopes: [...scopes], kind: 'token' });
+    const { ask, capabilities, stop } = await serve(token);
+    expect(capabilities).toEqual({ tools: {} });
+    await ask('tools/list');
+    await expect(stop()).resolves.toBe(0);
+    expect(asked).toEqual([]);
   });
 });

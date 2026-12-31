@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
   stopDashboard: vi.fn(),
   restartCliproxy: vi.fn(),
+  cliproxyWaitsForModel: vi.fn(() => false),
   waitForDashboardHealth: vi.fn(),
   exitCli: vi.fn(),
   spawn: vi.fn(),
@@ -54,7 +55,7 @@ vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => ({
 }));
 vi.mock('../../../lib/dev-supervisor.js', () => ({ readDevSupervisorMarker: () => null, devSupervisorRefusalLines: () => [] }));
 vi.mock('../../../lib/supervisor.js', () => ({ stopSupervisorProcess: () => undefined, startSupervisorProcess: () => undefined }));
-vi.mock('../../../lib/cliproxy.js', () => ({ stopCliproxy: null, startCliproxy: null, isCliproxyRunning: null, installCliproxy: null }));
+vi.mock('../../../lib/cliproxy.js', () => ({ stopCliproxy: null, startCliproxy: null, isCliproxyRunning: null, installCliproxy: null, cliproxyWaitsForModel: mocks.cliproxyWaitsForModel }));
 vi.mock('../../../lib/config-yaml/load.js', () => ({ loadConfigSync: () => ({ config: { resources: { dashboardCpuWeight: 100 } } }) }));
 // The bundle need not be built for this test.
 vi.mock('../../../lib/deploy/active-dashboard-bundle.js', () => ({
@@ -118,6 +119,17 @@ describe('pan restart --full', () => {
     expect(printed()).toContain('Stopping the dashboard');
     expect(printed()).toContain('Full stack restarted and healthy');
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it('has no CLIProxy stage on Windows while no model has needed it (PAN-8131)', async () => {
+    mocks.ensureHerdr.mockResolvedValue(herdr({ running: true }));
+    await restartCommand({ full: true });
+    expect(mocks.restartCliproxy).toHaveBeenCalledTimes(1);
+
+    mocks.cliproxyWaitsForModel.mockReturnValueOnce(true);
+    await restartCommand({ full: true });
+    expect(mocks.restartCliproxy).toHaveBeenCalledTimes(1);
+    expect((await readRestartEvents()).at(-1)).toMatchObject({ success: true, phase: 'healthy' });
   });
 
   it('restarts the rest and ends with a clear error when Herdr does not come back', async () => {

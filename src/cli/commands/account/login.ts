@@ -4,13 +4,18 @@
  * runs this flow when the machine is not signed in.
  */
 import { AccountClientError, getMe, platformString, pollForToken, requestDeviceCode, resolveBaseUrl } from '../../../lib/account/client.js';
-import { readAccount, writeAccount } from '../../../lib/account/store.js';
+import { readAccount, writeAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { readVaultConfig } from '../../../lib/vault/config.js';
+import { HostedVaultClient } from '../../../lib/vault/store/hosted-client.js';
+import { HOSTED_VAULT_BACKEND } from '../../../lib/vault/store/hosted-wire.js';
 import { type AccountIo, defaultAccountIo } from './shared.js';
 
 export const ACCESS_DENIED_MESSAGE =
   'overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan account login';
 export const EXPIRED_CODE_MESSAGE = 'The sign-in code expired. Run: pan account login';
+
+const VAULT_QUESTION_MS = 5000;
 
 export interface LoginOptions {
   baseUrl?: string;
@@ -27,6 +32,17 @@ function unsupportedPlatformMessage(): string {
 /** D-7: an existing token file is replaced in place, never merged. */
 function alreadySignedInMessage(login: string | null): string {
   return `Already signed in as ${login ?? 'unknown'}; signing in again replaces this machine's token.`;
+}
+
+/** Says that the account has a vault that this computer does not use. A failure is not worth a word here. */
+async function mentionVault(account: AccountRecord, io: AccountIo, doFetch?: typeof fetch): Promise<void> {
+  try {
+    if ((await readVaultConfig()).backend) return;
+    const { exists } = await new HostedVaultClient(account, process.env, doFetch).info(VAULT_QUESTION_MS);
+    if (exists) io.out(`Your account has a Session Vault. To use it on this computer, run: pan vault join ${HOSTED_VAULT_BACKEND}`);
+  } catch {
+    // The sign-in succeeded.
+  }
 }
 
 export async function loginCommand(options: LoginOptions, io: AccountIo = defaultAccountIo, deps: LoginDeps = {}): Promise<void> {
@@ -114,7 +130,7 @@ export async function loginCommand(options: LoginOptions, io: AccountIo = defaul
     return io.exit(1);
   }
 
-  await writeAccount({
+  const account: AccountRecord = {
     v: 1,
     baseUrl,
     accessToken: outcome.accessToken,
@@ -123,6 +139,8 @@ export async function loginCommand(options: LoginOptions, io: AccountIo = defaul
     githubLogin: me.me.githubLogin,
     githubId: me.me.githubId,
     signedInAt,
-  });
+  };
+  await writeAccount(account);
   io.out(`Signed in to ${baseUrl} as ${me.me.githubLogin} (device ${outcome.label}, ${outcome.deviceId}).`);
+  await mentionVault(account, io, deps.fetch);
 }

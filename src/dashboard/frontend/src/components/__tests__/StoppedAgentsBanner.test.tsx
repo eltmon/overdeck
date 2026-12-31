@@ -181,7 +181,8 @@ describe('StoppedAgentsBanner', () => {
     fireEvent.click(trigger);
 
     const popover = screen.getByTestId('stopped-agents-popover');
-    expect(within(popover).getAllByRole('button')).toHaveLength(3);
+    expect(within(popover).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([expect.stringMatching(/^\/issues\//), expect.stringMatching(/^\/issues\//)]);
+    expect(within(popover).getAllByRole('button')).toHaveLength(1);
     expect(within(popover).getByTestId('pill-restart-all')).toHaveTextContent('Restart all');
 
     await act(async () => {

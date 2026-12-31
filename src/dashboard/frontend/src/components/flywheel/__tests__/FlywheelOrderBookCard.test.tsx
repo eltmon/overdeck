@@ -47,7 +47,7 @@ describe('FlywheelOrderBookCard (PAN-3964 FR-12, PAN-5597)', () => {
       ? Response.json({ project: 'p1', books: [book('b1', 'ready', 'active')] })
       : undefined));
     renderWithQuery(<FlywheelOrderBookCard />);
-    expect(await screen.findByRole('link', { name: 'Open in Order books' })).toHaveAttribute('href', '/orders?project=p1&book=b1');
+    expect(await screen.findByRole('link', { name: 'Open in Order books' })).toHaveAttribute('href', '/backlog/orders?project=p1&book=b1');
   });
 
   it('renders nothing when no book is active', async () => {

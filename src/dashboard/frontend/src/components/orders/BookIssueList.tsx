@@ -18,7 +18,7 @@ import { useWordsOf } from '../issue-times/useWordsOf';
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
 import { prereqLabel, type PrereqReasoner } from '../../../../../lib/orders/prereq-reason.js';
-import { isLanded, itemStatus, orderBookContext, RE_CHECK_FIRST, unmetPrerequisites, type ItemStatus, type OrderBookContext } from './itemStatus';
+import { isLanded, itemStatus, orderBookContext, prerequisiteLabels, RE_CHECK_FIRST, takenBackPrerequisites, unmetPrerequisites, type ItemStatus, type OrderBookContext } from './itemStatus';
 import { IssueRow, type IssueRequirements } from './IssueRow';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
 import type { OrderBookView } from './types';
@@ -45,13 +45,15 @@ function rowNotes(
   book: OrderBookView,
   prereqReasoner: PrereqReasoner | null | undefined,
 ): string[] {
-  const unmet = unmetPrerequisites(context, item);
-  const labels = unmet.map((prereq) => prereqLabel(prereq, prereqReasoner?.(prereq, item.issue) ?? null));
+  const takenBack = status.kind === 'working' || status.kind === 'review' ? takenBackPrerequisites(context, item) : [];
+  const unmet = unmetPrerequisites(context, item).filter((prereq) => !takenBack.includes(prereq));
+  const labels = prerequisiteLabels(context, unmet, (prereq) => prereqLabel(prereq, prereqReasoner?.(prereq, item.issue) ?? null));
   // The reason may be one of the notes already. Then it stands once, with why each prerequisite is one.
-  const waitsForPrereqs = unmet.length > 0 && status.reason === `Waiting for ${unmet.join(', ')}`;
+  const waitsForPrereqs = unmet.length > 0 && status.reason === `Waiting for ${prerequisiteLabels(context, unmet).join(', ')}`;
   return [
     waitsForPrereqs ? `Waiting for ${labels.join(', ')}` : status.reason ?? '',
     unmet.length > 0 && !waitsForPrereqs ? `after ${labels.join(', ')}` : '',
+    ...takenBack.map((prereq) => `${prereq}, which came before it, was taken back`),
     item.reVerify && status.reason !== RE_CHECK_FIRST ? 're-check PRD first' : '',
     item.planAtPickup ? 'plan when it starts' : '',
     book.itemReadiness?.[item.issue]?.hasPrd === false ? 'no PRD' : '',

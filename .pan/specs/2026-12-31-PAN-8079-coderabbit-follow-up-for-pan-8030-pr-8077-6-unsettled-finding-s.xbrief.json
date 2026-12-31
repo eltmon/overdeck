@@ -1,0 +1,407 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T21:44:06.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8079: CodeRabbit follow-up for PAN-8030 (PR #8077): 6 unsettled finding(s)",
+    "updated": "2026-12-31T21:44:33.452Z"
+  },
+  "plan": {
+    "id": "pan-8079",
+    "title": "CodeRabbit follow-up for PAN-8030 (PR #8077): 6 unsettled finding(s)",
+    "status": "running",
+    "uid": "447d8741-11dc-413f-9235-3fcd9066fef5",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T21:44:06.000Z",
+    "updated": "2026-12-31T21:44:33.452Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8079",
+        "label": "PAN-8079",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/8077",
+        "label": "PR #8077",
+        "type": "pull-request"
+      }
+    ],
+    "tags": [
+      "coderabbit",
+      "issue-view",
+      "workspaces",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "PR #8077 merged with six open CodeRabbit findings on the tab Folder, and all six are correct.",
+      "Proposal": "Fix all six in three independent commits that use what is there already: the address of the issue, the private deck of a pane window and one joined fetch.",
+      "NonGoals": "- No change in CommandPalette.tsx, IssueAddressRoute.tsx or StandalonePaneRoute.tsx, and no new kind of pane-window message\n- No second waiting mechanism, no new polling and no new setting or flag\n- No change to the 5 seconds after which the drawer opens when the project list does not come (PAN-8168)\n- No message box in Folder while the folder list still loads, and never a message box beside the terminal\n- The message \"Could not reach the remote\" on the git card keeps its words\n- No change to the fetch settings of a user's checkout, and no pruning of tracking refs\n- No change to when a refresh runs, to pullWorkspaceFastForward or to sync-main\n- The link Folder on Overview in an issue's own window still opens the drawer of the dashboard: it is no finding of this issue\n- No answer to CodeRabbit findings of other pull requests"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix all six findings; close none with a reason",
+        "rationale": "Each one was confirmed in the code of main, the two about fetches also with a git probe."
+      },
+      {
+        "summary": "Send a waiting Folder request to the address of the issue",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "Treat a failed project list like one that is not read yet: a press on Folder waits up to 5 seconds",
+        "rationale": "PRD D-2: the address of the issue does the same since PAN-8168, and a retry often works."
+      },
+      {
+        "summary": "Show the message box only after the folder list failed, not while it loads",
+        "rationale": "PRD D-3."
+      },
+      {
+        "summary": "Also fix the Timelapse row of a detached Home, which no finding names",
+        "rationale": "PRD D-5: the same function with the same fault, one line to change."
+      },
+      {
+        "summary": "Keep one joined fetch and split it only when a branch is not on the remote",
+        "rationale": "PRD D-6."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One issue holds six small findings of one pull request, about 280 changed lines with tests and docs. The files are spread because each fix is a few lines beside its own test and doc page; three sibling issues would mean three pull requests for about 60 lines of code.",
+      "expectedBehaviors": [
+        {
+          "id": "run-folder",
+          "expected": "\"Run workspace command\" ends on Folder with the run terminal, also when the project becomes known after the palette closed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Resolve the Folder destination after the run completes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-folder-view",
+            "criterion": "issue-folder-view.ac1"
+          }
+        },
+        {
+          "id": "pending-folder",
+          "expected": "A press on Folder while the project is not known yet still ends on Folder.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Distinguish pending project resolution from an issue without a project."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-folder-view",
+            "criterion": "issue-folder-view.ac2"
+          }
+        },
+        {
+          "id": "folder-message",
+          "expected": "Folder has a message box when the list of folders could not be read, which hides its terminal.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Keep message input available when Folder cannot render its terminal."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-folder-view",
+            "criterion": "issue-folder-view.ac4"
+          }
+        },
+        {
+          "id": "window-timelapse",
+          "expected": "Timelapse in an issue's own window opens a timelapse that the person sees.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Forward Timelapse opens from detached issue windows."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "window-timelapse",
+            "criterion": "window-timelapse.ac1"
+          }
+        },
+        {
+          "id": "narrowed-target",
+          "expected": "Refresh updates the target count also in a checkout that fetches only some branches.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Fetch the target into its remote-tracking ref explicitly."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "target-fetch",
+            "criterion": "target-fetch.ac1"
+          }
+        },
+        {
+          "id": "missing-target",
+          "expected": "Refresh updates the branch's own count also when the target is gone from the remote.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Preserve the upstream refresh when the optional target is missing."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "target-fetch",
+            "criterion": "target-fetch.ac2"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8079-coderabbit-follow-up-for-pan-8030-pr-8077-6-unsettled-finding-s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-folder-view",
+        "title": "Folder opens and takes a message in every state (findings 1, 2, 3)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:44:06.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-link/useOpenIssueFolder.ts",
+            "src/dashboard/frontend/src/lib/openIssue.ts",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.ts",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-link/__tests__/useOpenIssueFolder.test.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/dockMode.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8079.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-link/__tests__/useOpenIssueFolder.test.tsx src/lib/__tests__/openIssue.test.ts src/App/IssueAddressRoute.test.tsx src/components/CommandPalette.test.tsx src/components/issue-view/dockMode.test.ts src/components/issue-view/IssueMessageDock.test.tsx src/components/issue-detail/IssueDetail.test.tsx src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "useOpenIssueFolder.test.tsx, CommandPalette.test.tsx, dockMode.test.ts and IssueDetail.test.tsx pass with their new cases",
+            "openIssue.test.ts, IssueAddressRoute.test.tsx, IssueMessageDock.test.tsx and IssueDrawerDetails.test.tsx pass unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8079.md: send a Folder request to the address of the issue while its project is not known, and show the message box in Folder while the folder list has failed."
+        },
+        "items": [
+          {
+            "id": "issue-folder-view.ac1",
+            "title": "Given the run of \"Run workspace command\" is on its way and the project list is not read, when the palette unmounts and the run then answers, then the window goes to /issues/<ID>?tab=folder and does not open the drawer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-folder-view.ac2",
+            "title": "Given the project list is not read, or a read failed and is tried again, when the operator presses Folder and the list then answers, then the full page opens exactly once on the tab folder, also when the pressed button is gone by then, and an open drawer is closed without leaving ?issue= in the history entry before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-folder-view.ac3",
+            "title": "Given the project list is read, when the operator presses Folder, then an issue with a project opens its full page at once and an issue without a project opens the drawer on the tab folder at once, both without the line \"Opening <ID>…\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-folder-view.ac4",
+            "title": "Given a live session and a folder list whose first read failed, when the tab Folder shows, then it renders the message box of that session, and after the list answers it renders the terminal and no message box; while the list still loads it renders no message box",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-folder-view.ac5",
+            "title": "docs/ISSUE-VIEW.md states what Folder does while the project is not known and that the message box shows while the folder list has failed, and changelog.d/pan-8079.md lists the three fixes under \"#### Fixed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "window-timelapse",
+        "title": "Timelapse opens from a pane window (finding 4)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:44:06.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/timelapse/openTimelapsePane.ts",
+            "src/dashboard/frontend/src/components/workspace/useOpenTimelapse.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/workspace/useOpenTimelapse.test.tsx",
+            "src/dashboard/frontend/src/App/__tests__/StandalonePaneRoute.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/workspace/useOpenTimelapse.test.tsx src/App/__tests__/StandalonePaneRoute.test.tsx src/components/Stage/ProjectHome.test.tsx src/components/Stage/paneWindows/__tests__/PaneWindowDeckBody.test.tsx src/components/timelapse/__tests__/openTimelapsePane.test.tsx src/components/issue-detail/FolderTab.test.tsx src/components/workspace/__tests__/WorkspaceView.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "useOpenTimelapse.test.tsx, StandalonePaneRoute.test.tsx, ProjectHome.test.tsx and PaneWindowDeckBody.test.tsx pass with their new cases",
+            "openTimelapsePane.test.tsx, FolderTab.test.tsx and WorkspaceView.test.tsx pass unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8079.md: in a pane window add the timelapse to the private deck, which forwards it to the dashboard, and open the Timelapse row of Home through api.openPane."
+        },
+        "items": [
+          {
+            "id": "window-timelapse.ac1",
+            "title": "Given an issue tab in its own window, when the operator clicks Timelapse in Folder, then the window posts one adopt message with the timelapse's kind, id and root, and keeps showing the issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-timelapse.ac2",
+            "title": "Given a Home tab in its own window, when the operator clicks Open on the Timelapse row, then the window posts one stage-api openPane message with the project's timelapse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-timelapse.ac3",
+            "title": "Given either click in a pane window, when the panes store is persisted, then the window creates no entry for the project's deck in its store and preserves pan-panes:<deckKey> in localStorage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-timelapse.ac4",
+            "title": "Given the dashboard window, when Timelapse is clicked in Folder or in a workspace, then the pane opens in the project's deck and that deck shows, as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "window-timelapse.ac5",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md shows under \"Pane windows for deck tabs (PAN-6404)\" that a pane window sends an opened timelapse to the dashboard, which opens it in the deck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "target-fetch",
+        "title": "A refresh updates both counts (findings 5, 6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:44:06.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8079",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/workspaces/git-state.ts",
+            "tests/unit/lib/workspaces/git-state.test.ts",
+            "docs/WORKSPACES-AND-PROJECTS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/workspaces/git-state.test.ts tests/unit/dashboard/workspace-registry-git.test.ts src/lib/git/__tests__/host-git-readers.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "git-state.test.ts passes with its new cases and with every old case unchanged",
+            "workspace-registry-git.test.ts and host-git-readers.test.ts pass unchanged",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8079.md: name the tracking ref of the target in its fetch, and run the parts of the joined fetch alone when git says that a branch is not on the remote."
+        },
+        "items": [
+          {
+            "id": "target-fetch.ac1",
+            "title": "Given a checkout whose remote.origin.fetch maps only its feature branch, or a branch without an upstream there, when a refresh runs after main moved on the remote, then origin/main has the new commit and target.behind returns the new count",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-fetch.ac2",
+            "title": "Given the target branch is not on the remote and the feature branch moved there, when a refresh runs, then behind returns the new count of the upstream, fetchFailed is true and fetchedAt is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-fetch.ac3",
+            "title": "Given the feature branch was deleted on the remote and main moved, when a refresh runs, then target.behind returns the new count and fetchFailed is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-fetch.ac4",
+            "title": "Given a normal checkout whose branches exist on origin, or an origin that cannot be reached, when a refresh runs, then it runs exactly one git fetch, with and without an upstream",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "target-fetch.ac5",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md states under \"The target branch (PAN-8030)\" in which cases a refresh sends more than one request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}

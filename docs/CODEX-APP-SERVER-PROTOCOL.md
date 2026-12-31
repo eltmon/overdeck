@@ -69,6 +69,31 @@ Relevant generated payload shapes:
 - `TurnCompletedNotification` requires `threadId` and `turn`.
 - `ErrorNotification` requires `error`, `threadId`, `turnId`, and `willRetry`.
 
+### A question that does not stop the turn (PAN-8359)
+
+Codex offers its tool `request_user_input_async` only to some models
+(`gpt-6.3-astra` in codex-cli 0.180.0). The call returns at once, and the
+question arrives as an `item/started` and an `item/completed` notification with
+the same item:
+
+```json
+{ "type": "agentMessage", "id": "call_…", "delivery": "async", "text": "…",
+  "questions": [{ "title": "Which color?", "options": ["Red", "Blue (Recommended)"] }] }
+```
+
+- `options` is null for a question without choices.
+- An item with `delivery: "async"` and no `questions` comes from the sibling
+  tool `send_message_to_user_async`. It asks nothing.
+- There is no request to answer. The answer is a normal user message. While a
+  turn runs, that message joins the turn; otherwise it starts a new one.
+- `item/tool/requestUserInput` is different: it is a server request, the turn
+  waits for its response, and the question is gone when the process ends.
+
+The host stores each question in `agent_questions`
+(`src/lib/codex/async-questions.ts`). See "Agent questions (PAN-7201)" in
+[DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md). The fixture is
+`user-input-async.jsonl`.
+
 ## Server Requests
 
 | Purpose | Generated method | t3code reference | Status |

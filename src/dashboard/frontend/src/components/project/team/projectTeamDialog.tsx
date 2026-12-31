@@ -34,11 +34,16 @@ export function ProjectTeamDialogHost() {
   const target = useProjectTeamDialog((s) => s.target);
   const hide = useProjectTeamDialog((s) => s.hide);
   const open = target !== null;
-  // PAN-7826: a settings link in the dialog shows the settings behind it.
+  // PAN-7826: a settings link in the dialog shows the settings behind it. A step in the history that stays on
+  // the page keeps the dialog: the phone's sheet makes one after it opened the dialog (PAN-8340).
   useEffect(() => {
     if (!open) return;
-    window.addEventListener('popstate', hide);
-    return () => window.removeEventListener('popstate', hide);
+    const address = window.location.href;
+    const onPopState = () => {
+      if (window.location.href !== address) hide();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, [open, hide]);
   if (!target) return null;
   return (

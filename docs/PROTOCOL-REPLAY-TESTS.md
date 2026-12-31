@@ -78,6 +78,7 @@ boundary stay in the fixture. A failed run deletes its partial fixture.
 | codex | `subagent` | spawn one sub-agent that replies PONG, then reply DONE | accept any approval | `…/replay/subagent.jsonl` |
 | codex | `approval` | `printf hi > $HOME/.overdeck-approval-probe-<pid>.txt` | accept each `*/requestApproval`; the probe file is deleted afterwards | `…/replay/approval.jsonl` |
 | codex | `user-input` | ask me one question with `request_user_input` (red or blue) | answer each question with its first option | `…/replay/user-input.jsonl` |
+| codex | `user-input-async` | ask me one question with `request_user_input_async` (red or blue), reply WAITING, later reply with the color | send the answer (blue) as a message after the first owner `turn/completed`; end at the second | `…/replay/user-input-async.jsonl` |
 | acp | `turn-completion` | `Reply with exactly OK.` | none | `src/lib/acp/__tests__/fixtures/replay/kimi-turn-completion.jsonl` |
 | acp | `interrupt` | count from 1 to 400 | interrupt on the first `[assistant]` pane line | `…/replay/kimi-interrupt.jsonl` |
 | grok | `grok-turn-completion` | `Reply with exactly OK.` | none | `src/lib/acp/__tests__/fixtures/replay/grok-turn-completion.jsonl` |
@@ -85,7 +86,9 @@ boundary stay in the fixture. A failed run deletes its partial fixture.
 | antigravity | `antigravity-turn-completion` | `Reply with exactly OK.` | none | `src/lib/acp/__tests__/fixtures/replay/antigravity-turn-completion.jsonl` |
 | antigravity | `antigravity-resume` | `Reply with exactly OK.` | prime one uncaptured turn, then capture a host resumed with its session id (`session/load`) | `src/lib/acp/__tests__/fixtures/replay/antigravity-resume.jsonl` |
 
-Defaults: Codex `gpt-5.6-luna`, effort `low`; ACP (Kimi) `k3`, effort `low`
+Defaults: Codex `gpt-5.6-luna`, effort `low`, and `gpt-6.3-astra` for
+`user-input-async`, because Codex offers that tool only to some models (the run
+fails if the model does not ask); ACP (Kimi) `k3`, effort `low`
 (K3 refuses to launch without an effort level); Grok `grok/grok-4.6`, effort
 `low` (Grok Build requires an explicit model and effort). The `grok` harness
 records the ACP host with provider `grok`; its fixture header says
@@ -241,7 +244,7 @@ Before committing a fixture, review it by hand:
 checks that every committed fixture parses, is at most 256 KiB, has no
 `/home/`, `/Users/`, or `/root/` path, no secret-shaped value or email, no
 string over the scrub limit, and that a synthetic header carries
-`followUpIssue` and `syntheticNote`. It also asserts the seven expected
+`followUpIssue` and `syntheticNote`. It also asserts the expected
 fixtures exist.
 
 ## Fixture format
@@ -343,6 +346,7 @@ codex-cli 0.159.0.
 
 | Defect or observation | Fixture | Disposition |
 | --- | --- | --- |
+| `request_user_input_async` (codex-cli 0.180.0) is no server request: the question is an `agentMessage` item with `delivery: "async"` and `questions`, the turn goes on, and the answer is a normal user message | `user-input-async.jsonl` | Shown as a Needs-you card since [PAN-8359](https://github.com/eltmon/overdeck/issues/8359); case 5 asserts it |
 | D-1: Codex state could not report an interrupted turn | `interrupt.jsonl` | Fixed in [PAN-4563](https://github.com/eltmon/overdeck/issues/4563): `lastTurnStatus` on manager state and host `status()` |
 | Recorded Codex interrupt order (codex-cli 0.159.0): the `turn/interrupt` response, then the owner idle status, then `turn/completed` with `turn.status: interrupted`; case 2 asserts this order and fails naming case 2 if it changes | `interrupt.jsonl` | Observed ordering, no defect |
 | D-2: user-input answers were sent as `string[]` instead of `{ answers: string[] }` | `user-input.jsonl` | Fixed in [PAN-4563](https://github.com/eltmon/overdeck/issues/4563); checked against the codex-cli 0.159.0 schema, and Codex answered with the chosen color |

@@ -102,6 +102,12 @@ export function SetUpPhoneAppPanel() {
 
   return (
     <>
+      {directory.data?.signedIn === true && directory.data.plan === 'free' && (
+        <p className="text-xs text-foreground">
+          The free account has no relay, so the phone needs a direct path to this machine. If the app finds none, install
+          Tailscale on both.
+        </p>
+      )}
       <Step n={1} title="Install the Overdeck app">
         <p className="text-xs text-muted-foreground">
           Install Overdeck on the phone and sign in with the same overdeck.ai account as this machine.

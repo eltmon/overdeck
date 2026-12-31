@@ -21,6 +21,11 @@ const initCodexHomeMock = vi.hoisted(() => vi.fn());
 vi.mock('../../harness-binary.js', () => ({
   prepareHarnessLaunch: vi.fn(async () => ({ binaryPath: '/usr/bin/claude', pathExport: "export PATH='/usr/bin':\"$PATH\"" })),
 }));
+const ensureAutoApproveHookReady = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../agents/hook-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../agents/hook-readiness.js')>()),
+  ensureAutoApproveHookReady,
+}));
 vi.mock('../../launcher-generator.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../launcher-generator.js')>()),
   generateLauncherScript: vi.fn((config: Record<string, unknown>) => {
@@ -164,6 +169,15 @@ describe('spawnConversationSession through the launch door (PAN-3921)', () => {
     await spawn('conv-x', backend, { issueId: 'PAN-1' });
 
     expect(starts[0]!.tokens).toEqual({ issue: 'PAN-1', role: 'conversation', harness: 'claude-code', model: 'default' });
+  });
+
+  it('names the missing agent, not the approval hook, when both are missing (PAN-8169)', async () => {
+    const { prepareHarnessLaunch } = await import('../../harness-binary.js');
+    vi.mocked(prepareHarnessLaunch).mockRejectedValueOnce(new Error('Claude Code executable "claude" was not found.'));
+    ensureAutoApproveHookReady.mockReset().mockRejectedValue(new Error('approval hook is not registered'));
+    await expect(spawn('conv-nothing', fakeBackend('herdr').backend)).rejects.toThrow(/Claude Code executable/);
+    expect(ensureAutoApproveHookReady).not.toHaveBeenCalled();
+    ensureAutoApproveHookReady.mockReset().mockResolvedValue(undefined);
   });
 
   it('runs no PTY supervisor and sets no tmux options on Herdr, and exports the agent id for the hooks', async () => {
@@ -332,6 +346,36 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
 
     expect(launcherConfigs[0]!['overdeckMcpConfig']).toBeUndefined();
     expect(await tokenFor('bare')).toEqual([]);
+  });
+
+  it('puts the bare session of a managed bot behind its boundary at every launch', async () => {
+    const { createConversation } = await import('../conversations.js');
+    const { insertManagedBot } = await import('../managed-bot-records.js');
+    const { getManagedBotJob, insertManagedBotJob, startManagedBotJob } = await import('../managed-bot-authority-records.js');
+    const botId = `mb_${'a'.repeat(32)}`;
+    insertManagedBot({
+      id: botId, ownerId: 'operator:here', hostId: 'here', hostLabel: 'Desk', hostIsLocal: true, handle: 'ops', name: 'Ops', purpose: '', avatar: 'bot',
+      runtime: { harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'high' }, projects: [], skills: [],
+    }, { id: 'create-ops', fingerprint: 'ops' }, 1);
+    createConversation({ name: 'mbot-1', tmuxSession: 'conv-mbot-1', cwd: overdeckHome, workspaceId: null });
+    insertManagedBotJob({
+      jobId: 'mbj_1', parentJobId: null, principal: { kind: 'operator', id: 'here', label: 'You' }, installation: 'here', source: 'dashboard',
+      botId, hostId: 'here', projectKey: null, text: 'Hello', messageId: null, createdAtMs: 1,
+    }, { id: 'first-job', fingerprint: 'job' }, 1);
+    expect(startManagedBotJob('mbj_1', { kind: 'conversation', id: 'mbot-1' }, 1).ok).toBe(true);
+
+    await launch('conv-mbot-1', { bareContext: true });
+
+    const isolation = launcherConfigs[0]!['isolation'] as { settingsFile?: string; builtInTools?: string[]; managedBotContext?: { file: string; bundle: string } } | undefined;
+    expect(isolation?.settingsFile).toBe(join(overdeckHome, 'isolation', 'conversation', 'mbot-1', 'claude-settings.json'));
+    expect(isolation?.builtInTools).toEqual(['Read', 'Glob', 'Grep']);
+    expect(launcherConfigs[0]!['mcpStrict']).toBe(true);
+    expect(getManagedBotJob('mbj_1')?.mode).toBe('brokered');
+    // It is told who it is from the store of its bot (PAN-8189). The operator's own context stays out.
+    const store = join(overdeckHome, 'managed-bot-memory', botId, 'launch');
+    expect(isolation?.managedBotContext).toEqual({ file: join(store, 'mbj_1.md'), bundle: join(store, 'mbj_1-prompt.md') });
+    expect(readFileSync(join(store, 'mbj_1.md'), 'utf8')).toMatch(/^# You are Ops/);
+    expect(launcherConfigs[0]!['appendSystemPromptFiles']).toEqual([]);
   });
 
   it('passes no config for a conversation without a row', async () => {

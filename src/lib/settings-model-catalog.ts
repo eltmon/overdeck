@@ -1,11 +1,14 @@
 /**
  * Model picker catalog, including installed OpenCode Go and Zen models, signed-in Grok Build
- * models, and "— Antigravity" rows. Google models have no other rows: Gemini runs only there (PAN-7431).
+ * models, the models of custom gateways, and "— Antigravity" rows. Google models have no other rows: Gemini runs only there (PAN-7431).
  */
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { GROK_BUILD_MODELS, type ModelId } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { MODEL_CAPABILITIES, MODEL_DEPRECATIONS } from './model-capabilities.js';
+import { loadConfigNoMigration } from './config-yaml.js';
+import { NO_GATEWAYS, type NormalizedGateways } from './config-yaml/gateways.js';
+import { gatewayPickerRows, readyGatewayRows, startGatewayDiscoveries, type GatewayPickerRow } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
@@ -16,7 +19,8 @@ import { readAntigravityServedModels, type AntigravityServedModels } from './ant
 type AvailableModel = {
   id: ModelId;
   name: string;
-  costPer1MTokens: number;
+  /** Null = unknown; only a custom gateway's model can have no price (PAN-8204). */
+  costPer1MTokens: number | null;
   contextWindow?: number;
   /** Native catalog rows carry the harness required to launch that model ID. */
   harness?: RuntimeName;
@@ -25,7 +29,7 @@ type AvailableModel = {
   /** Display name without any harness suffix — pickers compose row labels from it. */
   baseName?: string;
 };
-type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'meta' | 'opencode' | 'opencode-go' | 'grok', AvailableModel[]>;
+type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'custom', AvailableModel[]>;
 
 function annotateKimiAvailableModel(modelId: string, entry: AvailableModel, effortLevels: readonly string[] | undefined): AvailableModel {
   if (modelId.startsWith('kimi-code/')) {
@@ -61,6 +65,7 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
     nous: [],
     dashscope: [],
     meta: [],
+    custom: [],
   };
 
   for (const [modelId, capability] of Object.entries(MODEL_CAPABILITIES)) {
@@ -200,7 +205,22 @@ async function antigravityRows(result: AvailableModelsApi): Promise<{ google: Av
   return { google: pick(result.google), anthropic: served ? pick(result.anthropic) : [] };
 }
 
-export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
+/** The custom gateways (PAN-8204). Their models carry no harness: the policy says which ones run them. */
+async function customGateways(): Promise<NormalizedGateways> {
+  try {
+    return (await loadConfigNoMigration()).config.customGateways ?? NO_GATEWAYS;
+  } catch (error) {
+    console.warn('[settings] custom gateway models failed:', error instanceof Error ? error.message : String(error));
+    return NO_GATEWAYS;
+  }
+}
+
+function withGatewayRows(models: AvailableModelsApi, rows: readonly GatewayPickerRow[]): AvailableModelsApi {
+  return { ...models, custom: rows.map((row) => ({ ...row, id: row.id as ModelId })) };
+}
+
+/** Every list but the one of the custom gateways. */
+async function modelsWithoutGateways(): Promise<AvailableModelsApi> {
   const [models, grokModels] = await Promise.all([
     discoverOpenCodeModels().catch((error) => {
       console.warn('[settings] OpenCode model discovery failed:', error instanceof Error ? error.message : String(error));
@@ -213,4 +233,20 @@ export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableMode
   result.google = antigravity.google;
   result.anthropic.push(...antigravity.anthropic);
   return result;
+}
+
+/** All models, after every gateway has answered or its time is over. */
+export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
+  const [models, rows] = await Promise.all([modelsWithoutGateways(), customGateways().then((gateways) => gatewayPickerRows(gateways))]);
+  return withGatewayRows(models, rows);
+}
+
+/** The models that are known without waiting for a gateway (PAN-8267). */
+export async function getReadyModelsApi(): Promise<{ models: AvailableModelsApi; gatewaysPending: boolean }> {
+  const gateways = await customGateways();
+  startGatewayDiscoveries(gateways);
+  const models = await modelsWithoutGateways();
+  // Read last, and rows and `pending` together, so that no discovery ends unseen between two steps.
+  const { rows, pending } = readyGatewayRows(gateways);
+  return { models: withGatewayRows(models, rows), gatewaysPending: pending };
 }

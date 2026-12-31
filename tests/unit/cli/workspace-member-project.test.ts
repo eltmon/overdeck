@@ -48,7 +48,7 @@ vi.mock('../../../src/lib/workspace-manager/issue-members.js', () => ({
 }));
 
 vi.mock('../../../src/lib/issue-project-path.js', () => ({ issueProjectConfig: mocks.issueProjectConfig }));
-vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null }));
+vi.mock('../../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null, requireStartableIssue: () => null }));
 vi.mock('../../../src/lib/projects.js', () => ({
   extractTeamPrefix: (id: string) => id.split('-')[0]!.toUpperCase(),
   getProjectSync: mocks.getProjectSync,

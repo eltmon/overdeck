@@ -47,6 +47,16 @@ describe('scrubAgentIdentityFromDashboardEnv (PAN-2989)', () => {
     expect(env.PATH).toBe('/usr/bin:/bin');
   });
 
+  it('strips them on Windows too, where the copied env has the key `Path`', () => {
+    const env: NodeJS.ProcessEnv = {
+      Path: 'C:\\Users\\u\\.overdeck\\conversations\\conv-2\\git-guard;C:\\Windows\\System32;D:\\Git\\cmd',
+    };
+
+    scrubAgentIdentityFromDashboardEnv(env, 'win32');
+
+    expect(env).toEqual({ Path: 'C:\\Windows\\System32;D:\\Git\\cmd' });
+  });
+
   it('deletes stale issue/session identity even without an agent id', () => {
     const env: NodeJS.ProcessEnv = {
       OVERDECK_ISSUE_ID: 'PAN-2989',

@@ -80,7 +80,7 @@ function useQueues(reachable: boolean): PhoneLink[] {
     },
     ...(showsToApprove(feed) ? [{
       label: 'To approve', icon: MailCheck, count: feed.entries.length,
-      detail: feed.entries.length > 0 ? 'Messages of other people' : 'No message waits for you',
+      detail: feed.entries.length > 0 ? 'Messages that wait for you' : 'No message waits for you',
       onOpen: () => navigateMobilePath('/m?tab=to-approve'),
     }] : []),
   ];

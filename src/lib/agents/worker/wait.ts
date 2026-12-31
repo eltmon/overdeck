@@ -23,6 +23,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getDashboardApiUrl } from '../../config.js';
+import { getAgentState } from '../agent-state-read.js';
 import { idleAgeMs as defaultIdleAgeMs, isAlive as defaultIsAlive, isConfirmedDead, type LivenessVerdict } from '../liveness.js';
 import { resolveJsonlPath } from '../transcript-resolver.js';
 import { workerDir } from './ids.js';
@@ -83,7 +84,7 @@ export async function fetchLastAssistantMessageFromDashboard(id: string): Promis
   return null;
 }
 
-async function defaultResolveTranscriptPath(id: string): Promise<string | null> {
+export async function workerTranscriptPath(id: string): Promise<string | null> {
   try {
     const raw = await readFile(join(workerDir(id), 'state.json'), 'utf8');
     const workspace = (JSON.parse(raw) as { workspace?: string }).workspace ?? '';
@@ -104,6 +105,12 @@ async function reportlessOutcome(
   return { kind, lastAssistantMessage, transcriptPath };
 }
 
+/** How a worker without a report ended; null while it may still run. A caller minds the startup grace. */
+export async function endWithoutReport(id: string): Promise<'stopped' | 'lost' | null> {
+  if (!isConfirmedDead(await defaultIsAlive(id))) return null;
+  return getAgentState(id)?.status === 'stopped' ? 'stopped' : 'lost';
+}
+
 export async function waitForWorkerReport(id: string, options: WaitOptions = {}, deps: WaitDeps = {}): Promise<WaitOutcome> {
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? defaultSleep;
@@ -111,7 +118,7 @@ export async function waitForWorkerReport(id: string, options: WaitOptions = {},
   const isAlive = deps.isAlive ?? ((agentId: string) => defaultIsAlive(agentId));
   const idleAge = deps.idleAgeMs ?? defaultIdleAgeMs;
   const fetchLast = deps.fetchLastAssistantMessage ?? fetchLastAssistantMessageFromDashboard;
-  const resolvePath = deps.resolveTranscriptPath ?? defaultResolveTranscriptPath;
+  const resolvePath = deps.resolveTranscriptPath ?? workerTranscriptPath;
   const pollMs = options.pollMs ?? WAIT_POLL_MS;
   const idleGraceMs = options.idleGraceMs ?? WAIT_IDLE_GRACE_MS;
   const startupGraceMs = options.startupGraceMs ?? WAIT_STARTUP_GRACE_MS;

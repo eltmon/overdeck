@@ -6,20 +6,22 @@
  *
  * The per-issue override is the issue's `auto-merge` / `hold-for-uat` tracker
  * label, then the project default, then the global `require_uat_before_merge`
- * (PAN-3917 D3). The effective key is read from GET /api/merge-train/auto-merge.
+ * (PAN-3917 D3). The effective key is read from GET /api/merge-train/auto-merge,
+ * which also has the open issues without a pull request (PAN-8036).
  *
  * PAN-4753 WI-10: the toggle is editable by default (the WI-8 write route
  * shipped in PAN-5321). Auto and Hold are buttons; clicking
  * one writes its label through `POST /api/merge-train/policy/:issueId`
  * (WI-8), and clicking the pressed button when it is the label value clears
  * the label (`default`, follow the project). The update is optimistic and
- * reverts on error. A 404 (the route is not deployed) or 501 (the tracker
+ * reverts on error, and a toast says why it was not saved (PAN-8036). A 404 (the route is not deployed) or 501 (the tracker
  * cannot carry labels), or `writable={false}`, renders the read-only
  * indicator instead. The badge variant is one button that flips Auto ↔ Hold.
  */
 import { useEffect, useState } from 'react';
 import { Zap, Lock } from 'lucide-react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 import type { MergeTrainBoard } from './merge-train/train/boardTypes';
 import { POLICY_DEFAULT_MARKER, POLICY_READ_ONLY_TITLE } from './merge-train/train/trainCopy';
@@ -58,15 +60,18 @@ export function useAutoMergePolicy(issueId: string): boolean | undefined {
   return useAutoMergePolicyMap()[issueId.toUpperCase()];
 }
 
-/** What a click writes: the pressed label value clears to default, anything else sets that value. */
+/**
+ * What a click writes: the pressed label value clears to default, anything else sets that value. A value that is not
+ * shown as pressed is never cleared, because the person asks for it (PAN-8036).
+ */
 export function nextPolicyWrite(input: {
   clicked: MergePolicy;
   /** The label value; null = no label; undefined = the caller does not know. */
   label: MergePolicy | null | undefined;
   pressed: boolean;
 }): MergePolicyWrite {
-  if (input.label === undefined) return input.pressed ? 'default' : input.clicked;
-  return input.label === input.clicked ? 'default' : input.clicked;
+  const mayBeLabel = input.label === undefined || input.label === input.clicked;
+  return input.pressed && mayBeLabel ? 'default' : input.clicked;
 }
 
 export interface AutoMergeToggleProps {
@@ -118,7 +123,7 @@ export function AutoMergeToggle({
     ?? (effectivePolicy !== undefined ? effectivePolicy === 'auto' : mapValue);
   const iconSize = compact ? 'w-3 h-3' : 'w-3.5 h-3.5';
   const lead = autoMerge === undefined
-    ? 'Not routed yet — the issue has no open pull request.'
+    ? 'Overdeck does not know yet which rule applies.'
     : autoMerge
       ? (manualMergeNote
         ? `Auto-merge policy, but this project merges by hand. ${manualMergeNote}`
@@ -157,7 +162,8 @@ export function AutoMergeToggle({
       })),
     });
 
-    const revert = () => {
+    const revert = (reason: string) => {
+      toast.error(`The merge rule of ${id} was not changed`, { description: reason });
       setLabel(previousLabel);
       setLocalEffective(previousEffective);
       queryClient.setQueryData(AUTO_MERGE_POLICY_KEY, mapSnapshot);
@@ -174,13 +180,14 @@ export function AutoMergeToggle({
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string; effectivePolicy?: MergePolicy };
       if (res.status === 404 || res.status === 501) {
-        revert();
+        revert(body.error ?? POLICY_READ_ONLY_TITLE);
         setUnsupported(true);
         return;
       }
       if (!res.ok) {
-        revert();
-        setError(body.error ?? `Could not change the merge policy (HTTP ${res.status})`);
+        const reason = body.error ?? `Could not change the merge policy (HTTP ${res.status})`;
+        revert(reason);
+        setError(reason);
         return;
       }
       if (body.effectivePolicy === 'auto' || body.effectivePolicy === 'hold') {
@@ -189,8 +196,10 @@ export function AutoMergeToggle({
       void queryClient.invalidateQueries({ queryKey: AUTO_MERGE_POLICY_KEY });
       void queryClient.invalidateQueries({ queryKey: BOARD_KEY });
     } catch (err) {
-      revert();
-      setError(err instanceof Error ? err.message : 'Could not change the merge policy');
+      // `fetch` rejects with a TypeError when nothing answers.
+      const reason = err instanceof Error && !(err instanceof TypeError) ? err.message : 'Overdeck did not answer.';
+      revert(reason);
+      setError(reason);
     } finally {
       setPending(false);
     }

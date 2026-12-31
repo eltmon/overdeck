@@ -23,7 +23,7 @@
 //                other online in `pan machines list --json` with a current route starting rtc://
 //                within 60 s.
 //   5. limit     three raw directory sockets for the free account register; a fourth gets
-//                "The free account includes 3 machines" and close 4009.
+//                FREE_MACHINE_LIMIT_MESSAGE and close 4009.
 //   6. inbox     on B, `pan triggers add --project smoke --inbox`; stop B; repoint the trigger at a
 //                conversation that does not exist (so delivery starts nothing); POST a body carrying a
 //                marker to the inbox URL (202); scan every Durable Object storage file for the marker
@@ -42,6 +42,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { FREE_MACHINE_LIMIT_MESSAGE } from '@overdeck/contracts';
 
 const execFileAsync = promisify(execFile);
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -425,7 +426,7 @@ async function main() {
       if (first?.type !== 'welcome') throw new Error(`a free machine was not welcomed: ${JSON.stringify(first)}`);
     }
     const fourth = await rawHello(directory.base, TOKENS.free[3]);
-    if (fourth.first?.message !== 'The free account includes 3 machines' || fourth.code !== 4009) {
+    if (fourth.first?.message !== FREE_MACHINE_LIMIT_MESSAGE || fourth.code !== 4009) {
       throw new Error(`the fourth free machine got ${JSON.stringify(fourth.first)} and close ${fourth.code}`);
     }
     log(`fourth free machine refused: "${fourth.first.message}", close ${fourth.code}`);

@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import { IssueRow, type IssueRowProps } from '../IssueRow';
@@ -19,7 +20,7 @@ function renderRow(over: Partial<IssueRowProps> = {}) {
     onContextMenuOpen: vi.fn(),
     ...over,
   };
-  render(<IssueRow {...props} />);
+  render(<QueryClientProvider client={new QueryClient()}><IssueRow {...props} /></QueryClientProvider>);
   return { props, row: screen.getByTestId(props.testId) };
 }
 
@@ -57,6 +58,46 @@ describe('IssueRow', () => {
     const { props, row } = renderRow();
     fireEvent.click(row);
     expect(props.onOpen).toHaveBeenCalledWith('PAN-42');
+  });
+
+  it('the number and the title are links, no tab stops, and open the issue once; only the title has the row menu (PAN-8072)', () => {
+    const { props } = renderRow();
+    const links = ['PAN-42', 'Zone lock reader'].map((name) => screen.getByRole('link', { name }));
+    for (const link of links) {
+      expect(link).toHaveAttribute('href', '/issues/PAN-42');
+      expect(link).toHaveAttribute('tabindex', '-1');
+      fireEvent.click(link, { ctrlKey: true });
+    }
+    expect(props.onOpen).not.toHaveBeenCalled();
+    links.forEach((link) => fireEvent.click(link));
+    expect(props.onOpen).toHaveBeenCalledTimes(2);
+
+    expect(fireEvent.contextMenu(links[0]!)).toBe(true);
+    expect(props.onContextMenuOpen).not.toHaveBeenCalled();
+    fireEvent.contextMenu(links[1]!);
+    expect(props.onContextMenuOpen).toHaveBeenCalledExactlyOnceWith('PAN-42');
+  });
+
+  it.each([true, false])('the hover card shows on number and title only with peek=%s, and then no tooltip (PAN-8072)', (peek) => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    useDashboardStore.setState({ issuesRaw: [{ id: '1', identifier: 'PAN-42', title: 'Zone lock reader', status: 'Todo' }] } as never);
+    const { row } = renderRow({ peek, tooltip: 'spent $2' });
+    for (const cell of ['id', 'title']) {
+      const element = row.querySelector(`[data-cell="${cell}"]`)!;
+      if (peek) expect(element).toHaveAttribute('title', '');
+      else expect(element).not.toHaveAttribute('title');
+      fireEvent.mouseEnter(element);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(document.querySelector('[data-component="issue-peek"]') !== null).toBe(peek);
+      fireEvent.keyDown(window, { key: 'Escape' });
+    }
+    cleanup();
+    useDashboardStore.setState({ issuesRaw: [] });
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('a click on ⋯ dispatches a contextmenu event that reaches a listener on the row', () => {

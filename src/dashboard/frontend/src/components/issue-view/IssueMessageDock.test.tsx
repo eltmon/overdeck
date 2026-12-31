@@ -166,6 +166,12 @@ describe('the box of a live session', () => {
     renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, createdAt: new Date().toISOString() }] });
     expect(screen.getByText('To Fix the login')).toBeInTheDocument();
   });
+
+  it('writes to a conversation that waits for its start, however old it is (PAN-8169)', () => {
+    renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, spawnError: 'boom', startWait: { state: 'working', line: 'Installing Claude Code', action: null } }] });
+    expect(screen.getByText('Installing Claude Code')).toBeInTheDocument();
+    expect(screen.queryByText(/has ended/)).not.toBeInTheDocument();
+  });
 });
 
 describe('the first message', () => {
