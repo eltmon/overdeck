@@ -80,6 +80,7 @@ const questions = makeAgentQuestionService({
   asker: async () => ({ issueId: null, label: 'Ops', ended: askerEnded }),
   deliver: async (_asker, message) => { delivered.push(message); return { ok: true, receipt: null }; },
   landed: async () => false,
+  routes: { forList: () => async () => ({ wakes: false, issueId: null, flywheel: false }), send: async () => null },
 });
 const itemsDeps = { now: () => now, selfId: async () => HERE, sources };
 const items = commitmentsManagedBotItems(admission, itemsDeps);
