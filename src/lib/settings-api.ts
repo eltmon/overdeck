@@ -36,9 +36,7 @@ import { mergeApiTelemetrySettings, telemetrySettingsFromConfig, validateApiTele
 import { jevToggleProblems } from './jev/settings-validation.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
-import { applyGatewayEntries, finishGatewaySave, gatewayChanges, gatewaySettingsFromConfig, storeGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
-import { isUsableGatewayModelId } from './config-yaml/gateways.js';
-import { isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
+import { applyGatewayEntries, finishGatewaySave, gatewayChanges, gatewaySettingsFromConfig, isGatewayModelRef, storeGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from './antigravity-models.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
@@ -453,15 +451,8 @@ function validateModelRef(
     return;
   }
 
-  if (isGatewayModel(ref)) {
-    // Only the form counts (PAN-8204): Settings sends the whole form, so a removed gateway must not block other changes. A launch refuses it.
-    const parsed = parseGatewayModel(ref);
-    if (!parsed || !isUsableGatewayModelId(parsed.gateway, parsed.modelId)) errors.push(`Invalid model reference "${ref}" at ${fieldPath}`);
-    return;
-  }
-
   const resolved = resolveModelId(ref);
-  if (!/^opencode(?:-go)?\/[^\s/]+$/.test(resolved) && !hasModelCapability(resolved)) {
+  if (!/^opencode(?:-go)?\/[^\s/]+$/.test(resolved) && !isGatewayModelRef(ref) && !hasModelCapability(resolved)) {
     errors.push(`Invalid model reference "${ref}" at ${fieldPath}`);
   }
 }

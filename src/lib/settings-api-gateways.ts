@@ -7,8 +7,8 @@
  */
 import type { Document } from 'yaml';
 
-import { gatewayToYaml, NO_GATEWAYS, parseGateway, type GatewayConfig, type NormalizedGateways, type YamlGatewayConfig } from './config-yaml/gateways.js';
-import { GATEWAY_NAME_PATTERN } from './fleet/gateway-model-id.js';
+import { gatewayToYaml, isUsableGatewayModelId, NO_GATEWAYS, parseGateway, type GatewayConfig, type NormalizedGateways, type YamlGatewayConfig } from './config-yaml/gateways.js';
+import { GATEWAY_NAME_PATTERN, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { hasGatewayKey, removeGatewayKey, usableGatewayKey, writeGatewayKey } from './fleet/gateway-keys.js';
 import { forgetGatewayCatalogs } from './fleet/gateway-catalog.js';
 
@@ -39,6 +39,16 @@ function split(entry: unknown): { raw: unknown; key: unknown } {
 /** Names the gateway, unless its name is what is wrong: anything can stand there. */
 function gatewayError(name: string, error: string): string {
   return GATEWAY_NAME_PATTERN.test(name) ? `Custom gateway ${name}: ${error}` : `Custom gateway: ${error}`;
+}
+
+/**
+ * True for a well-formed gateway model id. Its gateway need not exist: Settings
+ * sends the whole form, so a removed gateway must not block other changes. A
+ * launch refuses such a model.
+ */
+export function isGatewayModelRef(ref: string): boolean {
+  const parsed = parseGatewayModel(ref);
+  return parsed !== null && isUsableGatewayModelId(parsed.gateway, parsed.modelId);
 }
 
 export function validateGatewaySettings(value: unknown, errors: string[]): void {
