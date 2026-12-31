@@ -4,17 +4,17 @@
     "created": "2026-12-31T18:56:05Z",
     "author": "agent:claude-opus-5-6",
     "description": "Prepared messages for connected chat places",
-    "updated": "2026-12-31T18:56:10.909Z"
+    "updated": "2026-12-31T18:56:54.436Z"
   },
   "plan": {
     "id": "pan-8348",
     "title": "Connected chat space: a conversation can prepare a message by itself, for example to bring a promised file",
-    "status": "proposed",
+    "status": "running",
     "uid": "102f9a3f-94cf-4ee9-9039-8359a2c56b0a",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T18:56:05Z",
-    "updated": "2026-12-31T18:56:10.909Z",
+    "updated": "2026-12-31T18:56:54.436Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8348",
@@ -867,5 +867,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
