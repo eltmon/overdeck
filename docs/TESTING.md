@@ -929,14 +929,17 @@ a spec. Run a single spec by hand with `npx playwright test tests/<file>.spec.ts
 (works for opted-out specs too). `node scripts/run-playwright-ci.mjs --dry-run`
 prints the current selection as JSON without starting Playwright.
 
-CI runs the selection in four `test-e2e-shard (N/4)` jobs, each with its own
-dashboard server and `~/.overdeck` (PAN-7199). `--shard <i>/<n>` picks one
+CI runs the selection in six `test-e2e-shard (N/6)` jobs, each with its own
+dashboard server and `~/.overdeck` (PAN-7199). The matrix of `test-e2e-shard`
+in `.github/workflows/ci.yml` is the only place with the number: the job name,
+its command and the unit tests read it there. `--shard <i>/<n>` picks one
 group of whole spec files. The runner balances the groups by the seconds in
 `scripts/playwright-ci-durations.json`, longest spec first. A spec without a
-measurement weighs the mean, so a new spec needs no entry. When the shards
-drift apart, refresh the file from the job logs of a few green runs with
-`node scripts/ci/playwright-durations.mjs <log>...`. The check `test` is green only
-when every shard succeeded.
+measurement weighs the mean, so a new spec needs no entry. When a part takes
+more than 12 minutes, refresh the file from the job logs of a few green runs
+with `node scripts/ci/playwright-durations.mjs <log>...`; when that does not
+help, add a part to the matrix (PAN-8304). The check `test` is green only when
+every shard succeeded.
 
 A failed shard keeps what the page showed: the `error-context.md` of each
 failed spec, as the artifact `playwright-failures-<shard>-<attempt>`, for 7 days
