@@ -345,6 +345,17 @@ export function changeManagedBotItem<Refusal = never>(
   })();
 }
 
+/** What this operation did to the item already, or null. */
+export const managedBotItemReplay = (item: ManagedBotItemRecord, operation: ManagedBotOperation): ManagedBotItemOutcome | null => replayOf(database(), item, operation);
+
+/** Notes how the source of a wait looks now. That is no change of the item, so it has no version and no line in the history. */
+export function setManagedBotItemSeen(id: string, version: number, wait: NonNullable<ManagedBotItemRecord['wait']>): void {
+  database().prepare("UPDATE managed_bot_items SET wait = ? WHERE id = ? AND version = ? AND state = 'waiting'").run(JSON.stringify(wait), id, version);
+}
+
+/** Operation ids of Overdeck hold a colon, which nobody else may use, so that nobody can take one first. */
+export const managedBotItemAnswerId = (questionId: string): string => `answer:${questionId}`;
+
 /**
  * Takes the one answer a question of an item can get. The question is over, the item goes on and the bot has to be told, all
  * in one transaction, so it does not matter whether the agent that asked still runs. Null when no item hangs on the question;
@@ -356,7 +367,7 @@ export function answerManagedBotItemQuestion(questionId: string, answer: string,
     if (!item) return null;
     if (!claimAgentQuestion(questionId, answer, nowMs)) return 'taken';
     markAgentQuestionReceived(questionId, nowMs);
-    const operation = { id: `answer_${questionId}`, fingerprint: createHash('sha256').update(answer).digest('hex') };
+    const operation = { id: managedBotItemAnswerId(questionId), fingerprint: createHash('sha256').update(answer).digest('hex') };
     const outcome = changeManagedBotItem(item.id, item.version, by, operation, nowMs, ({ assigneeBotId }) =>
       ({ action: 'answer', text: answer, patch: { state: assigneeBotId === null ? 'needs-you' : 'working', decision: null }, notice }));
     // Nothing is written then, so the question stays open.
@@ -367,7 +378,7 @@ export function answerManagedBotItemQuestion(questionId: string, answer: string,
 
 /** Whether this item got exactly this answer to that question, so that a retry is no second one. */
 export function wasManagedBotItemAnswered(itemId: string, questionId: string, answer: string): boolean {
-  return database().prepare('SELECT 1 FROM managed_bot_item_history WHERE item_id = ? AND operation_id = ? AND text = ?').get(itemId, `answer_${questionId}`, answer) !== undefined;
+  return database().prepare('SELECT 1 FROM managed_bot_item_history WHERE item_id = ? AND operation_id = ? AND text = ?').get(itemId, managedBotItemAnswerId(questionId), answer) !== undefined;
 }
 
 /** Only inside `changeManagedBotItem`: nobody has to answer the question of an item that is over. */

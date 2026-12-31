@@ -3,7 +3,8 @@
  *
  * - A change and what the bot has to be told about it are written together (`changeManagedBotItem`). Telling is a message of
  *   Overdeck in a chat of the person the item is for, so the chat driver takes it to the bot once, also after a restart.
- * - The chat is the one the item came from while that person is alone in it, else a side chat about this item only.
+ * - The chat is the one the item came from while that person is alone in it, else a side chat about this item only, in which
+ *   they are alone as well.
  * - A question lives in `agent_questions` and a step that needs consent in `managed_bot_effects`. An item names one of them and
  *   keeps no answer of its own. Only the operator in person answers a question; a step is decided in `authority-effects.ts`.
  * - A waiting item says what for. Only news about exactly that wakes it, or its time, three days when nobody names one.
@@ -37,11 +38,14 @@ import {
   listManagedBotItemLinks,
   listOpenManagedBotItemNotices,
   listStandingManagedBotItems,
+  managedBotItemAnswerId,
   managedBotItemOfDecision,
   type ManagedBotItemNotice,
   type ManagedBotItemRecord,
   type ManagedBotItemStep,
+  managedBotItemReplay,
   OVERDECK_ITEM_ACTOR,
+  setManagedBotItemSeen,
   settleManagedBotItemNotice,
   wasManagedBotItemAnswered,
 } from '../../../../lib/overdeck/managed-bot-item-records.js';
@@ -149,6 +153,8 @@ export function resumeManagedBotItems(
   async function wakeText(item: ManagedBotItemRecord, wait: NonNullable<ManagedBotItemRecord['wait']>): Promise<string | null> {
     const { mark, news } = await lookAt(item, wait.on);
     if (news !== null && mark !== wait.seen) return news;
+    // Checks that run again and fail again are news, though they end as they began.
+    if (mark !== null && mark !== wait.seen) setManagedBotItemSeen(item.id, item.version, { ...wait, seen: mark });
     if (Date.parse(wait.checkAt) > deps.now()) return null;
     return wait.on.kind === 'time' ? 'The time you waited for has come.' : 'Nothing was heard of what you wait for until now. Look at it yourself, then go on or wait again.';
   }
@@ -169,10 +175,13 @@ export function resumeManagedBotItems(
   async function settle(item: ManagedBotItemRecord): Promise<void> {
     const news = item.state === 'waiting' ? item.wait && await wakeText(item, item.wait) : item.decision && decidedText(item.decision);
     if (!news) return;
+    // The agent that asked got this answer directly. It is kept like every other one, so that a retry finds it.
+    const question = item.decision?.kind === 'question' ? getAgentQuestion(item.decision.id) : null;
+    const said = question?.status === 'received' ? question.answer : null;
     // The version is part of the id, so two looks at the same moment wake it once.
-    const operation = { id: `wake_${item.id}_${item.version}`, fingerprint: item.id };
+    const operation = { id: question && said !== null ? managedBotItemAnswerId(question.id) : `wake:${item.id}:${item.version}`, fingerprint: item.id };
     const outcome = changeManagedBotItem(item.id, item.version, OVERDECK_ITEM_ACTOR, operation, deps.now(), (now) => ({
-      action: 'wake', text: news, patch: { state: now.assigneeBotId === null ? 'needs-you' : 'working', wait: null, decision: null },
+      action: 'wake', text: said ?? news, patch: { state: now.assigneeBotId === null ? 'needs-you' : 'working', wait: null, decision: null },
       notice: `${about(now)}\n\n${news}\n\n${now.wait ? `You waited because:\n\n${quoteForManagedBot(now.wait.reason)}\n\n` : ''}Go on with it.`,
     }));
     if (outcome.kind === 'saved') deps.changed();
@@ -182,10 +191,14 @@ export function resumeManagedBotItems(
   function chatFor(item: ManagedBotItemRecord, bot: ManagedBotProfile, isLocal: boolean): ManagedBotChatRecord {
     const own = item.chatId === null ? null : getManagedBotChat(item.chatId);
     if (own && own.botId === bot.id && own.closedAtMs === null && isSamePrincipal(own.owner, item.owner) && isManagedBotChatOfOne(own.id)) return own;
-    return openManagedBotChat({
-      id: newId('mbc_'), botId: bot.id, hostId: bot.hostId, hostIsLocal: isLocal, kind: 'side', threadKey: managedBotItemThread(item.id),
-      owner: item.owner, installation: item.installation, source: item.source, title: item.title, projectKey: item.projectKey, runtime: bot.runtime,
-    }, deps.now()).chat;
+    // Its person may have let somebody into the chat about the item too. A new one has nobody else in it, so this ends.
+    for (let nth = 1; ; nth++) {
+      const { chat } = openManagedBotChat({
+        id: newId('mbc_'), botId: bot.id, hostId: bot.hostId, hostIsLocal: isLocal, kind: 'side', threadKey: managedBotItemThread(item.id, nth),
+        owner: item.owner, installation: item.installation, source: item.source, title: item.title, projectKey: item.projectKey, runtime: bot.runtime,
+      }, deps.now());
+      if (isManagedBotChatOfOne(chat.id)) return chat;
+    }
   }
 
   /** Puts one piece of news into the chat, or says why it has to stay. */
@@ -412,6 +425,9 @@ export function resumeManagedBotItems(
         deps.changed();
         return items.saved(access, { kind: 'saved', item: getManagedBotItem(itemId)!, replayed: result === 'replayed' });
       }
+      // Before anything is checked again: what was fine then may not be now, and it is done already.
+      const replay = managedBotItemReplay(item, operation);
+      if (replay) return items.saved(access, replay);
       const isTold = action === 'reply';
       if (!isTold && !Number.isSafeInteger(version)) return refusals.badRequest('version must be the version of the item you looked at');
       const step = await stepFor(action, input, credential, caller, item);

@@ -67,6 +67,7 @@ import {
   type ManagedBotItemPatch,
   type ManagedBotItemPullRequestRef,
   type ManagedBotItemRecord,
+  managedBotItemReplay,
   managedBotItemUndelivered,
   removeManagedBotItemDestination,
   setManagedBotItemDestination,
@@ -137,8 +138,9 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const EVENT = /^[\x21-\x7e]{1,200}$/;
 
 /** The key of the side chat that is about one item. No other chat gets a key that begins like this. */
-export const managedBotItemThread = (itemId: string): string => `item:${itemId}`;
-const itemOfThread = (chat: ManagedBotChatRecord): string | null => (chat.threadKey.startsWith('item:') ? chat.threadKey.slice('item:'.length) : null);
+/** The key of a side chat about the item. There is a second one when somebody else was let into the first, and so on. */
+export const managedBotItemThread = (itemId: string, nth: number): string => (nth === 1 ? `item:${itemId}` : `item:${itemId}:${nth}`);
+const itemOfThread = (chat: ManagedBotChatRecord): string | null => (chat.threadKey.startsWith('item:') ? chat.threadKey.split(':')[1]! : null);
 export const isManagedBotChatOfOne = (chatId: string): boolean => listManagedBotChatMembers(chatId).length === 1;
 
 export const UNKNOWN_ITEM = answer(404, 'unknown-item', 'There is no such item.');
@@ -472,6 +474,8 @@ export function commitmentsManagedBotItems(
       const { action, version, operationId } = input;
       const operation = managedBotItemOperation(operationId, caller, [itemId, body]);
       if (!operation) return BAD_ITEM_OPERATION;
+      const replay = managedBotItemReplay(item, operation);
+      if (replay) return saved(access, replay);
       const by = managedBotItemActor(caller);
       if (action === 'comment') {
         const text = managedBotItemText(input['text'], 'text', MANAGED_BOT_ITEM_TEXT_MAX);

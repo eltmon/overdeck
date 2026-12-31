@@ -216,6 +216,9 @@ describe('resume.ac1', () => {
       expect((await move(OWNER, id, 'ask', { question })).status).toBe(200);
       askerEnded = ended;
       expect((await move(OWNER, id, 'answer', { question, answer: 'Friday' })).json['item']).toMatchObject({ state: 'working' });
+      // The same answer again, because its first receipt was lost.
+      expect(await move(OWNER, id, 'answer', { question, answer: 'Friday' })).toMatchObject({ status: 200, json: { replayed: true } });
+      expect((await move(OWNER, id, 'answer', { question, answer: 'Monday' })).status).toBe(409);
     }
     expect(delivered).toHaveLength(1);
     expect(told().map(({ text }) => text.includes('Friday'))).toEqual([true, true]);
@@ -323,9 +326,18 @@ describe('waiting', () => {
     await move(ADA, id, 'wait', { reason: 'CI again', on: { kind: 'pull-request' } });
     await driver().pass();
     expect((await itemOf(ADA, id)).state).toBe('waiting');
-    known = { state: 'open', head: NEXT_HEAD, checks: 'green' };
+    // They run again and fail again. That is news, and looking at them in between is no change of the item.
+    const { version } = await itemOf(ADA, id);
+    known = { state: 'open', head: HEAD, checks: 'pending' };
+    await driver().pass();
+    expect(await itemOf(ADA, id)).toMatchObject({ state: 'waiting', version });
+    known = { state: 'open', head: HEAD, checks: 'red' };
     await driver().pass();
     expect(told()).toHaveLength(2);
+    await move(ADA, id, 'wait', { reason: 'CI once more', on: { kind: 'pull-request' } });
+    known = { state: 'open', head: NEXT_HEAD, checks: 'green' };
+    await driver().pass();
+    expect(told()).toHaveLength(3);
     expect(told().at(-1)!.text).toContain(`say nothing about ${HEAD}`);
     expect(await move(ADA, id, 'wait', { reason: 'CI', on: { kind: 'pull-request' } })).toMatchObject({ status: 409, json: { code: 'already-over' } });
   });
@@ -341,6 +353,27 @@ describe('waiting', () => {
     await driver().pass();
     expect(told().at(-1)!.text).toContain('"denied"');
   });
+});
+
+it('answers a repeated request with what it did, also when the same thing would be refused now', async () => {
+  const id = await file(ADA, { pullRequest: { ref: '#7' } });
+  const wait = { reason: 'CI', on: { kind: 'pull-request' }, checkAt: new Date(now + 60_000).toISOString(), version: 1, operationId: op() };
+  expect((await move(ADA, id, 'wait', wait)).status).toBe(200);
+  known = { state: 'merged', head: HEAD, checks: 'green' };
+  now += DAY;
+  expect(await move(ADA, id, 'wait', wait)).toMatchObject({ status: 200, json: { replayed: true } });
+  expect(await move(ADA, id, 'wait', { ...wait, reason: 'Another one' })).toMatchObject({ status: 409, json: { code: 'operation-reused' } });
+});
+
+it('keeps the operation ids of Overdeck for Overdeck', async () => {
+  const { bot } = await session(ADA);
+  const id = await file(bot);
+  await move(bot, id, 'ask', { ask: ASK });
+  const question = (await itemOf(OWNER, id)).decision.id as string;
+  for (const [operationId, status] of [[`answer:${question}`, 400], [`wake:${id}:2`, 400], [`answer_${question}`, 200]] as const) {
+    expect((await change(bot, id, { action: 'comment', text: 'Friday', operationId, version: undefined })).status).toBe(status);
+  }
+  expect(await move(OWNER, id, 'answer', { question, answer: 'Friday' })).toMatchObject({ status: 200, json: { replayed: false, item: { state: 'working' } } });
 });
 
 it('hands an item to the operator, and shows it as one thing that needs them', async () => {
@@ -372,6 +405,20 @@ it('tells the bot nothing in a chat others read, and shows a session there no it
   expect(told()[0]!.chat).not.toBe(chat.id);
   expect(chats.listManagedBotChatMembers(told()[0]!.chat)).toHaveLength(1);
   expect((await read(EVE, id)).status).toBe(404);
+
+  // Somebody was let into the chat about the item as well. What comes later is not for them either, and the bot can go on.
+  const [first] = told();
+  chats.inviteToManagedBotChat(first!.chat, { kind: 'member', id: 'org/eve', label: 'eve' }, now);
+  await move(ADA, id, 'reply', { text: 'Now it is 200' });
+  const last = told().at(-1)!;
+  expect(last).toMatchObject({ owner: 'org/ada', text: expect.stringContaining('Now it is 200') });
+  expect([chat.id, first!.chat]).not.toContain(last.chat);
+  expect(chats.listManagedBotChatMembers(last.chat)).toHaveLength(1);
+  const next = await session(ADA, OPS, last.chat);
+  expect((await read(next.bot, id)).status).toBe(200);
+  // The same private chat again, and no new one for each message.
+  await move(ADA, id, 'reply', { text: 'Or 300' });
+  expect(told().at(-1)!.chat).toBe(last.chat);
 });
 
 it('cancels an item without touching its pull request, and tells the bot to stop', async () => {

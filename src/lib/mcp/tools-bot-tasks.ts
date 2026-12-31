@@ -340,7 +340,7 @@ const updateBotItem: OverdeckTool = {
   title: 'Update an item',
   description:
     'Change one of your items. `version` is the one you read last; when somebody changed it since, look again. '
-    + '"start": you work on it. "wait": something else has to happen first; give `reason` and `on`, then end your turn, and Overdeck wakes you, after three days at the latest. '
+    + '"start": you work on it. "wait": something else has to happen first; give `reason` and `on`, then end your turn, and Overdeck wakes you, at `checkAt` at the latest. '
     + '"ask": the operator has to answer; give `ask` for a new question, or `effect` for a step of yours that waits for consent. Then end your turn. '
     + '"assign": hand it to the operator when you cannot go on. "done": only when nothing in `dependencies` is left. '
     + '"edit": another title, due time, issue or pull request, also its new commit. "comment": a line for the history. "link": one worker or one piece of evidence.',
@@ -359,7 +359,7 @@ const updateBotItem: OverdeckTool = {
         properties: { kind: { type: 'string', enum: ['time', 'issue', 'pull-request', 'worker', 'other'] }, ref: { type: 'string' } },
         required: ['kind'],
       },
-      checkAt: { type: 'string', description: 'wait: when to look at the latest, such as 2027-01-31T12:00:00Z.' },
+      checkAt: { type: 'string', description: 'wait: when to look at the latest, such as 2027-01-31T12:00:00Z, within 90 days. Without it: after three days.' },
       ask: {
         type: 'object',
         description: 'ask: a new question that can be understood without this chat.',
@@ -373,7 +373,7 @@ const updateBotItem: OverdeckTool = {
       effect: { type: 'string', description: 'ask: the id of your step that waits (mbe_...).' },
       text: { type: 'string', description: 'comment: the line. done: what came out.' },
       title: { type: 'string', description: 'edit' },
-      dueAt: DUE_FIELD,
+      dueAt: { type: ['string', 'null'], description: 'edit: when it is due, such as 2027-01-31T12:00:00Z; null when it is not due at a time any more.' },
       issue: ISSUE_FIELD,
       pullRequest: PULL_REQUEST_FIELD,
       worker: { type: 'string', description: 'link: a job you asked another bot for (mbj_...).' },
