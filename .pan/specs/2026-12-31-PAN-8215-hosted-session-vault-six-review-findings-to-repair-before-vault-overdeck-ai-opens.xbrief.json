@@ -4,17 +4,17 @@
     "created": "2026-12-31T10:09:35.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8215: Hosted Session Vault: six review findings to repair before vault.overdeck.ai opens",
-    "updated": "2026-12-31T10:15:47.742Z"
+    "updated": "2026-12-31T10:16:09.305Z"
   },
   "plan": {
     "id": "pan-8215",
     "title": "Hosted Session Vault: six review findings to repair before vault.overdeck.ai opens",
-    "status": "proposed",
+    "status": "running",
     "uid": "9da2afd1-f147-49c6-8a2e-8729109cfdc6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T10:09:35.000Z",
-    "updated": "2026-12-31T10:15:47.742Z",
+    "updated": "2026-12-31T10:16:09.305Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8215",
@@ -476,5 +476,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
