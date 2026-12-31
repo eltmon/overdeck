@@ -4,17 +4,17 @@
     "created": "2026-12-31T05:50:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8272: Theme Rosewood: the card of a question looks like a dome, and its edge runs through the text",
-    "updated": "2026-12-31T05:49:34.065Z"
+    "updated": "2026-12-31T05:50:00.705Z"
   },
   "plan": {
     "id": "pan-8272",
     "title": "Theme Rosewood: the card of a question looks like a dome, and its edge runs through the text",
-    "status": "proposed",
+    "status": "running",
     "uid": "edbde0c1-7165-43f8-8702-a0f5c5ce6d73",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T05:50:00Z",
-    "updated": "2026-12-31T05:49:34.065Z",
+    "updated": "2026-12-31T05:50:00.705Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8272",
@@ -214,5 +214,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
