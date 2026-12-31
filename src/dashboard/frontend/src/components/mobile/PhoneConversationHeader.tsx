@@ -56,7 +56,7 @@ export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneCo
   // "My questions" closes on a press outside of it, but not on this button, and gives the focus back to it.
   const moreRef = questions?.buttonRef ?? ownRef;
   const { project, native, canAbort, abort, rename, retitle } = useConversationHeaderActions(conversation, header.isWorking);
-  const fresh = questions?.counts.fresh ?? 0;
+  const { fresh, waiting } = questions?.counts ?? { fresh: 0, waiting: 0 };
   const close = () => {
     setOpen(false);
     if (aboutOpen) onToggleAbout();
@@ -85,12 +85,18 @@ export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneCo
               <button
                 ref={moreRef}
                 type="button"
-                aria-label={fresh > 0 ? `More conversation actions, ${fresh} new ${fresh === 1 ? 'answer' : 'answers'}` : 'More conversation actions'}
+                aria-label={[
+                  'More conversation actions',
+                  ...(fresh > 0 ? [`${fresh} new ${fresh === 1 ? 'answer' : 'answers'}`] : []),
+                  ...(waiting > 0 ? [`${waiting} ${waiting === 1 ? 'question waits' : 'questions wait'} for you`] : []),
+                ].join(', ')}
                 aria-haspopup="dialog"
                 aria-expanded={open || aboutOpen}
                 onClick={() => setOpen(true)}
-                className={`${ICON_BUTTON} -mr-[12px]`}
+                className={`${ICON_BUTTON} -mr-[12px] gap-[6px] px-[12px]`}
               >
+                {/* The icon of "My questions" in the sheet, and not the dot of a new answer. */}
+                {waiting > 0 && <MessageCircleQuestion className="h-[1.125rem] w-[1.125rem] shrink-0 text-state-needs-you" data-testid="question-waits" aria-hidden />}
                 <span className="relative inline-flex">
                   <MoreHorizontal className="h-5 w-5" aria-hidden />
                   {fresh > 0 && <span className="phone-dot absolute -right-0.5 -top-0.5 bg-primary" data-testid="new-answer-dot" aria-hidden />}
@@ -170,7 +176,7 @@ function StateMark({ header: { conversation, isWorking, status, archivePending, 
     connectionBreak: broken ? connectionBreakText(broken) : null, offlineLinked: isOfflineLinked(conversation), nowMs,
   });
   return (
-    <span className="inline-flex shrink-0">
+    <span className="phone-conversation-mark inline-flex shrink-0">
       <span aria-hidden className="inline-flex">
         <ConversationStatusSlot conv={conversation} status={state} limitEntry={null} variant="thread" interactive={false} onReopenInput={() => {}} onSelect={() => {}} />
       </span>

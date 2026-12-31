@@ -41,6 +41,8 @@ const chat = (extra: object = {}) => ({
 });
 const question = (id: string, isNew: boolean) => ({ id, messageId: id, position: 1, at, label: `Question ${id}`, isNew, answer: { messageId: `a-${id}`, position: 2, at, sentence: 'Yes.' } });
 
+const waits = (id: string) => ({ ...question(id, false), waits: { question: 'Shall I go on?', messageId: `a-${id}`, position: 2, at } });
+
 let answers: Record<string, unknown>;
 let posts: string[];
 let queries: QueryClient;
@@ -147,6 +149,20 @@ describe('the bar', () => {
     open();
     expect(await (await openSheet()).findByRole('button', { name: /^My questions/ })).toBeInTheDocument();
     expect(screen.queryByTestId('new-answer-dot')).toBeNull();
+  });
+
+  it.each([
+    [[question('q1', false)], 'More conversation actions', false, false],
+    [[question('q1', false), waits('q2')], 'More conversation actions, 1 question waits for you', false, true],
+    [[question('q1', true), waits('q2'), waits('q3')], 'More conversation actions, 1 new answer, 2 questions wait for you', true, true],
+  ])('says without a tap that a question waits, apart from a new answer: %#', async (rows, name, dot, sign) => {
+    answers['/api/conversations/conv-2/questions'] = { complete: true, tracksSeen: true, rows };
+    open();
+    const button = await screen.findByRole('button', { name });
+    expect(screen.queryByTestId('new-answer-dot') !== null).toBe(dot);
+    expect(screen.queryByTestId('question-waits') !== null).toBe(sign);
+    fireEvent.click(button);
+    expect(await screen.findByRole('button', { name: /^My questions/ })).toBeInTheDocument();
   });
 
   it('stops the turn of a working Pi conversation', async () => {

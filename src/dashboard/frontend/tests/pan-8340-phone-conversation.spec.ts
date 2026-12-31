@@ -21,6 +21,8 @@ async function openWide(page: Page, large = false): Promise<void> {
   await open(page, WIDE_URL);
   if (large) await page.addStyleTag({ content: LARGE_TEXT });
   await expect(page.getByText(WIDE_LAST_ANSWER)).toBeVisible();
+  // The widest parts: the code is highlighted some time after its text shows.
+  for (const wide of ['table', '[class*="shikiOutput"]']) await expect(page.locator(`.phone-conversation ${wide}`).first()).toBeAttached({ timeout: 15_000 });
   await expect(page.getByRole('button', { name: /^Bash/ }).or(page.getByText('Bash', { exact: true })).first()).toBeVisible();
 }
 
@@ -210,6 +212,80 @@ test('a finger reaches every entry of the "⋯" sheet, and Back closes only the 
   }
 });
 
+/** The lowest contrast of the drawn sign on the bar, from the pixels: the darkest or lightest against the corner. */
+async function signContrast(page: Page, sign: ReturnType<Page['locator']>): Promise<number> {
+  const picture = (await sign.screenshot({ scale: 'device' })).toString('base64');
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+    const luminance = (i: number) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, channel) => {
+      const v = pixels[i + channel]! / 255;
+      return sum + weight * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const behind = luminance(0);
+    let best = 1;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const ink = luminance(i);
+      best = Math.max(best, (Math.max(ink, behind) + 0.05) / (Math.min(ink, behind) + 0.05));
+    }
+    return best;
+  }, picture);
+}
+
+test('the bar says that an agent or a question waits, in a sign of 3 to 1 that grows with the text', async ({ browser }) => {
+  const pending = (kind: string) => ({ pendingInputCount: 1, pendingInputKinds: [kind] });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    for (const [name, row] of [
+      ['question', pending('askUserQuestion')], ['usage limit', pending('usageLimit')], ['approval', { approvalWaitingSince: '2026-12-29T12:00:00.000Z' }],
+    ] as const) {
+      const { context, page } = await newPhone(browser, { colorScheme, deviceScaleFactor: 4 }, wideApi({ row, waits: true }));
+      try {
+        await openWide(page);
+        const agent = page.locator('header [data-status-kind="needs-you"] svg');
+        const question = page.getByTestId('question-waits');
+        await expect(page.getByRole('button', { name: 'More conversation actions, 1 question waits for you' })).toBeVisible();
+        await expect(page.getByTestId('new-answer-dot')).toHaveCount(0);
+        for (const sign of [agent, question]) {
+          expect(await signContrast(page, sign), `${name}, ${colorScheme}`).toBeGreaterThanOrEqual(3);
+          await expect(sign).toHaveCSS('opacity', '1');
+        }
+        const width = async () => Promise.all([agent, question].map(async (sign) => (await sign.boundingBox())!.width));
+        const normal = await width();
+        await page.addStyleTag({ content: LARGE_TEXT });
+        expect(await width()).toEqual(normal.map((size) => size * 2));
+        expect(await tooWide(page)).toEqual([]);
+      } finally {
+        await context.close();
+      }
+    }
+  }
+});
+
+test('"Project team…" opens a dialog that stays open', async ({ browser }) => {
+  const { context, page } = await newPhone(browser, {}, wideApi());
+  try {
+    await openWide(page);
+    await (await openSheet(page)).getByRole('menuitem', { name: /^Project team/ }).tap();
+    const team = page.getByRole('dialog', { name: /^Team · / });
+    await expect(team).toBeVisible();
+    // The sheet's step back in the history is over.
+    await page.waitForFunction(() => !(window.history.state as { phoneSheet?: number } | null)?.phoneSheet);
+    await page.waitForTimeout(300);
+    await expect(team).toBeVisible();
+    await page.goBack();
+    await expect(team).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test('the handoff target opens although the sheet steps back in the history', async ({ browser }) => {
   const { context, page } = await newPhone(browser, {}, wideApi({ row: { handoffTargetConvId: 9 } }));
   try {
@@ -231,6 +307,14 @@ test('pictures of the acceptance page', async ({ browser }) => {
       await page.screenshot({ path: `test-results/pan-8340/${name}.png` });
     } finally {
       await context.close();
+    }
+    const waiting = await newPhone(browser, { colorScheme, deviceScaleFactor: 2 }, wideApi({ waits: true }));
+    try {
+      await openWide(waiting.page, large);
+      await expect(waiting.page.getByTestId('question-waits')).toBeVisible();
+      await waiting.page.screenshot({ path: `test-results/pan-8340/waiting-${name}.png` });
+    } finally {
+      await waiting.context.close();
     }
   }
 });

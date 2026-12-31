@@ -43,14 +43,15 @@ export const wideConversation = (extra: Record<string, unknown> = {}) => ({
   ...conversation(2, WIDE_TITLE), harness: 'claude-code', model: 'claude-opus-5-6', cwd: FOLDER, branch: WIDE_BRANCH, isWorktree: true, totalCost: 12.4, issueId: 'PAN-90001', ...extra,
 });
 
-export function wideApi({ subagent = true, row = {} }: { subagent?: boolean; row?: Record<string, unknown> } = {}): Record<string, unknown> {
+/** `waits`: one answer is not new and ends with a question for the operator. */
+export function wideApi({ subagent = true, row = {}, waits = false }: { subagent?: boolean; row?: Record<string, unknown>; waits?: boolean } = {}): Record<string, unknown> {
   return {
     '/api/conversations/conv-2': wideConversation(row),
     '/api/conversations/conv-2/messages': { messages, workLog, streaming: false, subagents: subagent ? [SUBAGENT] : [] },
     '/api/conversations/conv-2/questions': {
       complete: true, tracksSeen: true,
       rows: [0, 2, 4].map((i) => ({
-        id: `m${i}`, messageId: `m${i}`, position: i * 10 + 1, at, label: TEXTS[i], isNew: i > 0, answer: { messageId: `m${i + 1}`, position: i * 10 + 11, at, label: 'The answer' },
+        id: `m${i}`, messageId: `m${i}`, position: i * 10 + 1, at, label: TEXTS[i], isNew: i > 0 && !waits, ...(waits && i === 2 ? { waits: { question: 'Shall I read them in parallel?', messageId: 'm3', position: 31, at } } : {}), answer: { messageId: `m${i + 1}`, position: i * 10 + 11, at, label: 'The answer' },
       })),
     },
     '/api/conversations/conv-2/bookmarks': { bookmarks: [] },

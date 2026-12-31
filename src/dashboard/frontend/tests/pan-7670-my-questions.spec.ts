@@ -248,7 +248,7 @@ test.describe('on the phone', () => {
       await row.click();
     };
     await expect(more).toBeInViewport({ timeout: 30_000 });
-    await expect(more).toHaveAccessibleName('More conversation actions, 3 new answers');
+    await expect(more).toHaveAccessibleName('More conversation actions, 3 new answers, 2 questions wait for you');
     await expect(awayLine(page)).toBeInViewport();
     if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-line.png') });
 

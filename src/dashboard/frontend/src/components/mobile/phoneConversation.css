@@ -67,6 +67,20 @@
   height: 100%;
 }
 
+/* The state in the bar grows with the text. A sign that waits for you is the dark amber, and does not fade. */
+.phone-conversation-mark svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.phone-conversation-mark svg[class*='conversationDot'] {
+  width: 0.4375rem;
+  height: 0.4375rem;
+}
+.phone-conversation-mark :is([data-status-kind='needs-you'], [data-status-kind='limited']) svg {
+  color: var(--state-needs-you-foreground);
+  animation: none;
+}
+
 /* The sheet behind "⋯". It renders into the body, so it is reached by its name. */
 [data-component='phone-conversation-sheet'] :is(button, select, a) {
   min-height: var(--phone-target);
@@ -81,6 +95,11 @@
   gap: 12px;
   border-radius: 0;
   font-size: var(--phone-text-title);
+}
+/* As the entries above, also with large text, where a word would else break. */
+[data-component='phone-conversation-sheet'] .phone-row {
+  padding-inline: 16px;
+  gap: 12px;
 }
 /* A value beside the name, such as a long id, goes below it where both do not fit, and is not cut. */
 [data-component='phone-conversation-sheet'] [role^='menuitem']:has(> span) {
