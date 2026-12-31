@@ -269,7 +269,9 @@ Each has a `-foreground` text variant (≥ 4.5:1 on every surface, enforced by
   `--signal-review` is only 3.96:1. A signal-colored button uses the tint:
   `border badge-bg-{signal} badge-border-{signal} hover:border-{signal}
   text-{signal}-foreground` (PAN-6328).
-- Radius: `rounded-sm` under Ledger, `rounded-md` under Broadsheet — the one
+- Radius: the `badge-bg-*` rule also rounds tinted panels, notes, rows and
+  buttons, so a theme with pill badges sets `--badge-radius` to `var(--radius)`
+  and never to `999px`. `rounded-sm` under Ledger, `rounded-md` under Broadsheet — the one
   deliberate radius-*tier* change from PAN-3410, layered on top of PAN-3706's
   smaller Broadsheet base `--radius` (10px Ledger / 6px Broadsheet), which
   now also shrinks every other `rounded-*` utility computed from it (buttons,
