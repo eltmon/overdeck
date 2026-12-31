@@ -22,7 +22,11 @@ let dashboard: IsolatedDashboard;
 test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
 test.afterAll(async () => { await dashboard?.stop(); });
 // The bars need 848 px. Beside the Activity feed at 1440 px that is a left side of 264 px with its menu (PAN-7480).
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem('overdeck.ui.leftColumnWidth', '212')); });
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('overdeck.ui.leftColumnWidth', '212'));
+  // The strip "Setup changed" would arrive after the bars and move them away from the pointer.
+  await page.route('**/api/sync-status', (route) => route.fulfill({ json: { needed: false, banner: false } }));
+});
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
 const LONG_ANSWER = 'The redirect loop comes from the session cookie: it expires while the page still holds the old token. '.repeat(6);
