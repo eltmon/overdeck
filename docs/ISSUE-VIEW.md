@@ -190,7 +190,7 @@ The server counts the running commands from the transcript (`runningBackgroundTa
 
 ### Header title
 
-The drawer and Stage tab headers render through `IssueTitleRow`, and with the phone sheet header through `IssueHeaderTitle`, backed by `useIssueRecord`: the list entry wins when the store already has it; the per-issue read (`GET /api/issues/:id`) covers issues the list lacks — the snapshot still loading, a new issue, a backlog or canceled issue, or an issue aged out of the tracker sync window. While the read is pending the header shows a skeleton bar; on failure it shows the issue id with "title unavailable" or "not found on tracker". It never shows a placeholder string (PAN-5171).
+The drawer and Stage tab headers render through `IssueTitleRow`, and with the phone sheet header through `IssueHeaderTitle`, backed by `useIssueRecord`: the list entry wins when the store already has it; the per-issue read (`GET /api/issues/:id`) covers issues the list lacks — the snapshot still loading, a new issue, a backlog or canceled issue, or an issue aged out of the tracker sync window. While the read is pending the header shows a skeleton bar; on failure it shows the issue id with "title unavailable" or "not found on tracker". It never shows a placeholder string (PAN-5171). In the drawer, "not found on tracker" waits for the project list (`recordStatusBeside`): until then a 404 shows the skeleton, and "title unavailable" when the list could not be read (PAN-8168).
 
 ### One view, two shells (PAN-5246)
 
@@ -215,8 +215,21 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | `/workspace/<id>` of an issue's workspace | `/issues/<ID>?tab=repositories`. `WorkspaceRoute` replaces the entry once the registry has named the issue |
 | `/workspace/<id>?view=tools` of an issue's workspace | `/issues/<ID>?tab=folder`, in the same way (PAN-8030) |
 | `/workspace/<id>` of any other workspace | the workspace view |
-| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>`, whatever Home mode the browser remembers (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a known project: the drawer over the page that was open last |
+| `/issues/<ID>` | the full page at `/command-deck/<project>/<ID>`, whatever Home mode the browser remembers (PAN-8033); on a phone the issue sheet, `/m/pipeline`. Without a project: the drawer over the page that was open last. Until the project is known: see below the table (PAN-8168) |
 | `/issues/<ID>?tab=repositories`, `?tab=gather` or `?tab=folder` | the full page at `/command-deck/<project>/<ID>?tab=…`. Without a known project: the drawer over the page that was open last, which is All workspaces after a `/workspace/…` address |
+
+**While the project list is not read (PAN-8168).** The address needs the project of the issue. `useIssueProject(issueId)` (`components/issue-view/useIssueProject.ts`) says what is known about it, and the address, the drawer and the top band read it:
+
+| State | Means | The address | The drawer |
+| --- | --- | --- | --- |
+| `known` | the issue has a project | opens the full page | has **Full page** |
+| `none` | the list is read, and the issue belongs to no project | opens the drawer | says "`<ID>` belongs to no project in Overdeck." |
+| `reading` | the project list, or the homes of a shared prefix, is not read yet | shows "Opening `<ID>`…" in the place of the page; after 5 seconds (`OPENING_LIMIT_MS`) it opens the drawer | has no **Full page** yet, and says nothing about it |
+| `failed` | an attempt to read one of the two failed. It lasts until data arrives, also through a new read | the same as `reading`, because a retry often works | says that the list could not be read, with **Try again** |
+
+`App/IssueAddressRoute.tsx` stands around the routed page. While the line shows, the page that was open last is not mounted, because it would take the focus and send its requests. The line is a `role="status"` region and takes the focus, so a screen reader reads it on a page load too. A drawer that opened after 5 seconds stays when the list arrives. A person who goes to another page during the wait stays there. While the code of the drawer loads, the same line stands in its place (`IssueDrawerOpening`).
+
+Do not read `isError` of the list for this. It comes only after the last retry, about 31 seconds, and goes away at the next read; use `readFailed` (`lib/readAgain.ts`).
 
 All these rewrites replace the history entry, so Back does not return to the old address. Do not make new links to an old address.
 

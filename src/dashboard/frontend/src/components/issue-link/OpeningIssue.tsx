@@ -11,7 +11,7 @@ export function OpeningIssue({ issueId, takeFocus = false }: {
     if (takeFocus) line.current?.focus();
   }, [takeFocus]);
   return (
-    <p ref={line} role="status" tabIndex={takeFocus ? -1 : undefined} className="flex min-h-0 min-w-0 flex-1 items-center justify-center break-words px-[16px] text-center text-[13px] text-muted-foreground outline-none">
+    <p ref={line} role="status" tabIndex={takeFocus ? -1 : undefined} className="flex min-h-0 min-w-0 flex-1 items-center justify-center break-words bg-background px-[16px] text-center text-[13px] text-muted-foreground outline-none">
       Opening {issueId}…
     </p>
   );

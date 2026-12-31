@@ -2015,18 +2015,20 @@ first open as before. A failed idle import raises `vite:preloadError`, which
 **The drawer URL-sync rule.** `IssueDrawer` mounts only while
 `drawer.issueId` is set, which is too late for it to sync itself from
 `?issue=`/`/issues/:id` on a fresh load — nothing has opened it yet. `App.tsx`
-owns that sync instead: an effect calling `syncDrawerFromUrl()` runs on
-mount, declared before the effect that calls `applyIssueRoute()`, so a direct
-deep link still opens the drawer once `IssueDrawer`'s chunk mounts.
+owns that sync instead: `DrawerUrlSync` calls `syncDrawerFromUrl()` on mount,
+so a direct deep link still opens the drawer. While `IssueDrawer`'s chunk loads,
+`IssueDrawerOpening` stands in its place with "Opening `<ID>`…" (PAN-8168).
 
 **The address of an issue (PAN-8027).** Only a page load, Back and Forward use `/issues/<ID>`; a click inside the
 dashboard opens the drawer without it (see "A click on an issue" in
 [ISSUE-VIEW.md](ISSUE-VIEW.md#a-click-on-an-issue-pan-8027)). On a phone, `main.tsx` replaces the address with
 `phoneIssueSheetPath(id)` before it renders anything (`phoneIssueAddress` in `App/routes.ts`: a coarse pointer and a
-short screen side under 600 px). Else `applyIssueRoute` opens the full page, in both Home modes (PAN-8033), with
-`openInDeck` and `withDeckHistoryMode('replace', …)` once the project list has settled. Without a project it opens
-the drawer over the last surface. An address that also has `?issue=` is a page with an open drawer, so
-`applyIssueRoute` sets only the page behind it.
+short screen side under 600 px). Else `App/IssueAddressRoute.tsx`, which stands around the routed page, opens the full
+page, in both Home modes (PAN-8033), with `openInDeck` and `withDeckHistoryMode('replace', …)` once the project of the
+issue is known. Without a project it opens the drawer over the last surface. While the project list is not read, it
+shows "Opening `<ID>`…" instead of the page, from the first render, and after 5 seconds it opens the drawer
+(PAN-8168; the four states are in [ISSUE-VIEW.md](ISSUE-VIEW.md)). An address that also has `?issue=` is a page with
+an open drawer, so `showPageUnderDrawer` in `App.tsx` sets only the page behind it.
 
 **The CSS-in-lazy-factory rule.** A library's own stylesheet imported at
 module scope (`import '@excalidraw/excalidraw/index.css'`) ships in the
@@ -6796,7 +6798,7 @@ the text after the last `/`:
 
 ## Work destination routes (PAN-6510)
 
-Board, List, Loop and Analytics are the four tabs of one **Work** page. They keep their `Tab` ids (`kanban`, `pipeline`, `loop`, `metrics`), so last-tab storage, `applyIssueRoute`, the desktop bridge and the `dashboard_tab` telemetry enum need no change. `AppRoutes` renders `WorkView` (`App/factory-work.tsx`) for any of the four.
+Board, List, Loop and Analytics are the four tabs of one **Work** page. They keep their `Tab` ids (`kanban`, `pipeline`, `loop`, `metrics`), so last-tab storage, `IssueAddressRoute`, the desktop bridge and the `dashboard_tab` telemetry enum need no change. `AppRoutes` renders `WorkView` (`App/factory-work.tsx`) for any of the four.
 
 | File (under `src/dashboard/frontend/src/`) | Role |
 | --- | --- |
