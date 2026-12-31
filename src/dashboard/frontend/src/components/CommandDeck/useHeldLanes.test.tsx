@@ -96,6 +96,18 @@ describe('useHeldLanes', () => {
     expect(readPlaces('backlog:demo')!.map(({ group, rows }) => [group, rows.map(({ key }) => key)])).toEqual([['above', ['facts']], ['building', ['A-1']], ['review', ['A-2']]]);
   });
 
+  it('holds what stands between the lanes and the backlog: a late line waits, a remembered one keeps its place', () => {
+    const { result, rerender } = mount({ entries: [building('A-1')] });
+    rerender({ entries: [building('A-1')], below: ['train'] });
+    expect([...result.current.below]).toEqual([]);
+    expect(result.current.changes([])).toBe(1);
+    rerender({ entries: [building('A-1')], below: ['train'], reading: false });
+    step();
+    expect([...result.current.below.keys()]).toEqual(['train']);
+    expect(result.current.changes([])).toBe(0);
+    expect([...mount({ entries: [building('A-1')] }).result.current.below.keys()]).toEqual(['train']);
+  });
+
   it('remembers the height of what stands above the table, for a window of the same width', () => {
     const above = (width: number) => ({ keys: ['news', 'needs:2'], width });
     const { result, rerender } = mount({ above: above(1440), entries: [building('A-1')] });

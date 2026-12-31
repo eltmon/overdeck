@@ -76,10 +76,16 @@ const PREREQUISITES = {
   backend: { name: 'herdr', available: true, reason: null }, memory: { availableGb: 31.2, warnGb: 4, low: false },
 };
 
-type Name = 'snapshot' | 'feeds' | 'news' | 'conversations' | 'session trees';
+type Name = 'snapshot' | 'feeds' | 'news' | 'conversations' | 'session trees' | 'settings';
 
 let dashboard: IsolatedDashboard;
-test.beforeAll(async () => { dashboard = await startIsolatedDashboard(); });
+/** The settings of the isolated dashboard, with a model for new conversations. */
+let settings: { models: object };
+test.beforeAll(async () => {
+  dashboard = await startIsolatedDashboard();
+  const own = await (await fetch(`${dashboard.baseUrl}/api/settings`)).json() as typeof settings;
+  settings = { ...own, models: { ...own.models, default_conversation_model: 'claude-opus-5-5' } };
+});
 test.afterAll(async () => { await dashboard?.stop(); });
 test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }); });
 
@@ -113,6 +119,7 @@ async function open(page: Page, theme: 'light' | 'dark' = 'light'): Promise<Held
     news: { url: /\/api\/registered-projects\/news(\?|$)/, body: NEWS },
     conversations: { url: /\/api\/conversations(\?|$)/, body: [CONVERSATION] },
     'session trees': { url: /\/api\/session-trees(\?|$)/, body: { trees: [{ projectKey: PROJECT, features: [] }] } },
+    settings: { url: /\/api\/settings(\?|$)/, body: settings },
   });
 }
 
@@ -214,7 +221,68 @@ test('an issue that left Ready to merge shows its true word and only Open there,
   await expect(link(page, REOPENED.id)).toHaveCount(1);
 });
 
-test('"Needs you" says no number while a question waits for its place, and the issue counts once', async ({ page }) => {
+const needsCount = (page: Page) => section(page, 'needs').getByRole('heading').locator('xpath=following-sibling::span');
+const waiting = (page: Page) => page.getByTestId('needs-you-waiting');
+
+test('two new questions under the mouse: the true number at once and one line in the room that is there', async ({ page }) => {
+  const held = await open(page);
+  held.say('feeds', needsYou());
+  await held.load(address(), []);
+  await settled(page, { needs: 0, working: 2 });
+  held.say('feeds', needsYou(ASKS, DECISION));
+  await held.load(address(), ['feeds']);
+  await cached(page);
+  await link(page, 'PAN-12').hover();
+  const before = await tops(page);
+  await held.release('feeds');
+  if (process.env.PAN8285_NUMBERS) await settled(page);
+  expectStill(before, await tops(page), '/, second visit, two new questions');
+  if (process.env.PAN8285_NUMBERS) return;
+  await expect(page.getByTestId('flywheel-needs-you-indicator')).toContainText('2');
+  await expect(count(page, 'needs-you')).toHaveText('2');
+  await expect(needsCount(page)).toHaveText('2');
+  await expect(waiting(page)).toHaveText('2 questions wait for you · Show');
+  // PAN-16 still stands in "Working now", and counts only in "Needs you".
+  await expect(count(page, 'working')).toHaveText('1');
+  await page.screenshot({ path: path.join(PICTURES, 'home-questions-light.png'), animations: 'disabled', clip: { x: 0, y: 0, width: 1440, height: 1000 } });
+  await waiting(page).click();
+  await settled(page);
+  await expect(waiting(page)).toHaveCount(0);
+});
+
+test('no row moves from the first frame until the model is known', async ({ page }) => {
+  const held = await open(page);
+  await held.load(address(), []);
+  await settled(page);
+  await page.addInitScript((titles) => {
+    const first: Record<string, number> = {};
+    const moves: Record<string, number> = {};
+    Object.assign(window, { rowMoves: moves });
+    const look = () => {
+      for (const row of document.querySelectorAll('[data-component="home-page"] .list-row')) {
+        const title = titles.find((entry) => row.textContent!.includes(entry));
+        const { top, height } = row.getBoundingClientRect();
+        if (!title || height === 0) continue;
+        first[title] ??= top;
+        moves[title] = Math.max(moves[title] ?? 0, Math.abs(top - first[title]));
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  }, ISSUES.map(({ title }) => title));
+  await held.load(address(), ['settings']);
+  await settled(page);
+  const hint = page.getByText('Choose a model to start the conversation.');
+  if (!process.env.PAN8285_NUMBERS) await expect(hint).toHaveCount(0);
+  await held.release('settings');
+  await expect(page.getByTestId('home-composer-model')).toContainText('Opus', SOON);
+  await expect(hint).toHaveCount(0);
+  const moves = await page.evaluate(() => (window as unknown as { rowMoves: Record<string, number> }).rowMoves);
+  expect(Object.keys(moves).length).toBeGreaterThan(3);
+  expectStill(Object.fromEntries(Object.keys(moves).map((title) => [title, 0])), moves, '/, second visit, every frame until the model is known');
+});
+
+test('"Needs you" says the true number while a question waits for its place, and the issue counts once', async ({ page }) => {
   const held = await open(page);
   held.say('feeds', needsYou(DECISION));
   await held.load(address(), []);
@@ -225,9 +293,10 @@ test('"Needs you" says no number while a question waits for its place, and the i
   await link(page, 'PAN-16').hover();
   await held.release('feeds');
   await expect(changes(page)).toBeVisible();
-  await expect(section(page, 'needs').getByRole('heading').locator('xpath=following-sibling::span')).toHaveText('–');
-  await expect(count(page, 'needs-you')).toHaveText('–');
-  await expect(count(page, 'working')).toHaveText('2');
+  await expect(needsCount(page)).toHaveText('2');
+  await expect(waiting(page)).toHaveText('1 more question waits for you · Show');
+  await expect(count(page, 'needs-you')).toHaveText('2');
+  await expect(count(page, 'working')).toHaveText('1');
   await expect(link(page, 'PAN-16')).toHaveCount(1);
   await changes(page).click();
   await settled(page);

@@ -61,9 +61,27 @@ describe('HomeNeedsYouSection', () => {
   });
 
   it('keeps its title and says "–" while it has only a blank place, and not that nothing needs you (PAN-8285)', () => {
-    render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} placed={blankPlaces('needs')} />);
+    render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} placed={blankPlaces('needs')} reading />);
     expect(screen.getByRole('region', { name: 'Needs you' })).toHaveTextContent(`Needs you–${SIMPLE_STRINGS.home.needsYouSub}`);
     expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
+  });
+
+  it('says the true number of what is read, and one line for what has no place yet (PAN-8285)', () => {
+    const onShow = vi.fn();
+    const asks = (key: string): SimpleNeedsYouCard => { const it = card(key); return { ...it, item: { ...it.item, decision: { id: key, source: 'conversation', label: key, kinds: ['askUserQuestion'], blocking: true } } }; };
+    const without = (...keys: string[]): Placed => (group, rows) => ({ ...blankPlaces('needs')(group, rows), lacks: (key) => keys.includes(key) });
+    const { rerender } = render(<HomeNeedsYouSection cards={[asks('q:1'), asks('q:2')]} onOpenIssue={vi.fn()} onShow={onShow} placed={without('q:1', 'q:2')} />);
+    expect(screen.getByRole('heading', { name: 'Needs you' }).nextSibling).toHaveTextContent(/^2$/);
+    fireEvent.click(screen.getByRole('button', { name: '2 questions wait for you · Show' }));
+    expect(onShow).toHaveBeenCalledOnce();
+
+    // One of them is drawn, and there is no blank place: the line stands over the subtitle.
+    const noBlank: Placed = (group, rows) => ({ ...without('d:2')(group, rows), rows: [rows[0]!], fill: () => null });
+    rerender(<HomeNeedsYouSection cards={[asks('q:1'), card('d:2')]} onOpenIssue={vi.fn()} onShow={onShow} placed={noBlank} />);
+    expect(screen.getByRole('button', { name: '1 more item waits for you · Show' }).closest('p')).toHaveTextContent(SIMPLE_STRINGS.home.needsYouSub);
+
+    rerender(<HomeNeedsYouSection cards={[asks('q:1')]} onOpenIssue={vi.fn()} onShow={onShow} placed={without('q:1')} reading />);
+    expect(screen.queryByTestId('needs-you-waiting')).toBeNull();
   });
 
   it('says what is still read over the subtitle while the line has no place (PAN-8285)', () => {

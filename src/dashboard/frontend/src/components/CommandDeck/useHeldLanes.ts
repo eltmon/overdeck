@@ -24,6 +24,8 @@ export interface HeldLanes extends ListHold {
   unplaced: ReadonlySet<string>;
   /** The keys of `above` that have a place now, with the remembered height. */
   above: ReadonlyMap<string, number | undefined>;
+  /** The same for the keys of `below`. */
+  below: ReadonlyMap<string, number | undefined>;
   /** How many issues are not where they belong, for `ListChanges`. `backlog`: the issues that stand below the lanes. */
   changes: (backlog: readonly { issueId: string }[]) => number;
 }
@@ -43,19 +45,24 @@ export interface HeldLanesInput {
    * height of an element with the key as its `data-place` is remembered for this `width` of the window.
    */
   above?: { keys: readonly string[]; first?: readonly string[]; width?: number };
+  /** What stands between the lanes and the backlog and is known now. Its height is remembered in the same way. */
+  below?: readonly string[];
 }
 
 const ABOVE = 'above';
+const BELOW = 'below';
 const LANES = Object.keys(LANE_TITLES) as PipelineLaneKey[];
 const idOf = (entry: BucketedFeature) => entry.feature.issueId.toUpperCase();
 const NOTHING: NonNullable<HeldLanesInput['above']> = { keys: [] };
+const NO_KEYS: readonly string[] = [];
 
-export function useHeldLanes({ name, entries, options, reading, closed, titleOf, above = NOTHING }: HeldLanesInput): HeldLanes {
+export function useHeldLanes({ name, entries, options, reading, closed, titleOf, above = NOTHING, below = NO_KEYS }: HeldLanesInput): HeldLanes {
   const hold = useListHold(name, reading);
   const lanes = groupPipelineEntries(entries, options);
   const known: KnownGroup[] = [
     { group: ABOVE, keys: above.keys },
     ...LANES.map((key) => ({ group: key, keys: lanes.find((lane) => lane.key === key)?.entries.map(idOf) ?? [] })),
+    { group: BELOW, keys: below },
   ];
   const first: GroupPlaces[] = above.first?.length ? [{ group: ABOVE, rows: above.first.map((key) => ({ key })) }] : [];
   const places = useKeptPlaces(name, hold.held, known, closed, { first, width: above.width });
@@ -66,7 +73,7 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     if (hold.held || reading) return;
     const heightOf = (key: string) => list.current?.querySelector(`[data-place="${CSS.escape(key)}"]`)?.getBoundingClientRect().height;
     const now = known.filter(({ keys }) => keys.length > 0)
-      .map(({ group, keys }): GroupPlaces => ({ group, rows: keys.map((key) => (group === ABOVE ? { key, height: heightOf(key) } : { key })) }));
+      .map(({ group, keys }): GroupPlaces => ({ group, rows: keys.map((key) => (group === ABOVE || group === BELOW ? { key, height: heightOf(key) } : { key })) }));
     const memory = JSON.stringify([name, above.width, now]);
     if (memory === written.current) return;
     written.current = memory;
@@ -85,8 +92,10 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     return [{ key, title: LANE_TITLES[key], rows, entries: rows.flatMap(({ entry }) => entry ?? []), count: drawn === 0 && rows.length > 0 ? '–' : drawn }];
   });
   const ids = new Set(groups.flatMap((group) => group.rows.map(({ id }) => id)));
-  const aboveNow = new Map(places ? places.groups.find(({ group }) => group === ABOVE)?.rows.map(({ key, height }) => [key, height] as const)
-    : above.keys.map((key) => [key, undefined] as const));
+  const partsOf = (part: string, keys: readonly string[]) => new Map(places ? places.groups.find(({ group }) => group === part)?.rows.map(({ key, height }) => [key, height] as const)
+    : keys.map((key) => [key, undefined] as const));
+  const aboveNow = partsOf(ABOVE, above.keys);
+  const belowNow = partsOf(BELOW, below);
 
   const inLanes = new Set(lanes.flatMap((lane) => lane.entries.map(idOf)));
   const unplaced = new Set([...inLanes].filter((id) => !ids.has(id)));
@@ -95,12 +104,12 @@ export function useHeldLanes({ name, entries, options, reading, closed, titleOf,
     if (!places) return 0;
     if (reading) {
       // The lanes can still change, so only an issue that is drawn nowhere counts: it must not vanish without a word.
-      const drawn = new Set([...ids, ...aboveNow.keys(), ...backlog.map(({ issueId }) => issueId.toUpperCase())]);
+      const drawn = new Set([...ids, ...aboveNow.keys(), ...belowNow.keys(), ...backlog.map(({ issueId }) => issueId.toUpperCase())]);
       return known.flatMap(({ keys }) => keys).filter((key) => !drawn.has(key)).length;
     }
     // Also an issue that has left the lanes stands in a group that is not its own.
     const left = groups.flatMap((group) => group.rows).filter(({ id, entry, title }) => (entry || title) && !inLanes.has(id));
     return places.changes + left.length;
   };
-  return { ...hold, groups, ids, unplaced, above: aboveNow, changes };
+  return { ...hold, groups, ids, unplaced, above: aboveNow, below: belowNow, changes };
 }

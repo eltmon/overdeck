@@ -275,7 +275,9 @@ const NEWS = { asOf: NOW, projects: [{
   key: PROJECT, repositories: ['eltmon/overdeck'], quietMain: false, since: { lookedAtMs: NOW - 3 * HOUR, seenToMs: NOW - 3 * HOUR }, seenToMs: NOW,
   merges: { count: 2, atLeast: false, knownFromMs: null, href: 'https://github.test/merged' }, reviews: { count: 1, href: 'https://github.test/pull/7' }, unread: [],
 }] };
-const openHome = (page: Page, theme: 'light' | 'dark' = 'light') => openWith<'feeds' | 'news'>(page, {
+const TRAIN = { masterEnabled: true, projects: [{ projectKey: PROJECT, projectName: PROJECT, enabled: true, cars: [], strikes: [], batches: [], recent: [], notices: ['The next batch waits for main.'] }] };
+const openHome = (page: Page, theme: 'light' | 'dark' = 'light') => openWith<'feeds' | 'news' | 'merge train'>(page, {
+  'merge train': { url: /\/api\/merge-train\/board(\?|$)/, body: TRAIN },
   feeds: { url: /\/api\/needs-you\/feeds(\?|$)/, body: needsYou(RELEASE) },
   news: { url: /\/api\/registered-projects\/news(\?|$)/, body: NEWS },
 }, theme);
@@ -286,6 +288,7 @@ async function homeSettled(page: Page, rows = 1): Promise<void> {
   await settled(page);
   await expect(panel(page).getByTestId('needs-you-row')).toHaveCount(rows);
   await expect(page.getByTestId('project-news')).toBeVisible();
+  await expect(page.getByTestId('merge-train-line')).toContainText('Merge train on');
   await expect(changes(page)).toHaveCount(0);
 }
 /** All that is known is drawn. */
@@ -295,8 +298,10 @@ async function homeDrawn(page: Page): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-for (const last of ['conversations', 'session trees', 'news', 'feeds'] as const) {
+for (const last of ['conversations', 'session trees', 'news', 'feeds', 'merge train'] as const) {
   test(`Project Home: on a second visit no row moves when the ${last} come last`, async ({ page }) => {
+    // High enough for the rows of the backlog, which stand below all that can come late.
+    await page.setViewportSize({ width: 1440, height: 1500 });
     const held = await openHome(page);
     await held.load(home(), []);
     await homeSettled(page);
@@ -322,7 +327,7 @@ test('Project Home: without the project list it draws no row, and then each one 
   expectStill(after, await tops(page), '/command-deck, project list last');
 });
 
-for (const last of ['conversations', 'feeds'] as const) {
+for (const last of ['conversations', 'feeds', 'merge train'] as const) {
   test(`Project Home: on a first visit no row moves under the mouse when the ${last} come last, and the click hits its issue`, async ({ page }) => {
     const held = await openHome(page);
     await held.load(home(), [last]);
@@ -360,6 +365,7 @@ test('Project Home: a Needs you panel with another number of rows waits for the 
   await held.release('feeds');
   await expect(changes(page)).toHaveText('1 change · Show');
   await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByTestId('needs-you-waiting')).toHaveText('2 questions wait for you · Show');
   expectStill(before, await tops(page), '/command-deck, another panel');
   await changes(page).click();
   await homeSettled(page, 2);
@@ -377,12 +383,12 @@ for (const theme of ['light', 'dark'] as const) {
     await shot('held');
     // A first visit has no memory.
     await page.evaluate(() => localStorage.removeItem('overdeck.list-places'));
-    await held.load(home(), ['conversations', 'feeds', 'news']);
+    await held.load(home(), ['conversations', 'feeds', 'news', 'merge train']);
     await homeDrawn(page);
     await row(page, 'PAN-22').hover();
-    for (const answer of ['conversations', 'feeds', 'news'] as const) await held.release(answer);
-    // The news line, the panel, the issue that is being built, and the one without an agent.
-    await expect(changes(page)).toHaveText('4 changes · Show');
+    for (const answer of ['conversations', 'feeds', 'news', 'merge train'] as const) await held.release(answer);
+    // The news line, the panel, the merge train, the issue that is being built, and the one without an agent.
+    await expect(changes(page)).toHaveText('5 changes · Show');
     await shot('changes');
     await page.mouse.move(0, 0);
     await homeSettled(page);

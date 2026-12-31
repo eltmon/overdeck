@@ -24,6 +24,8 @@ import { workLink } from '../../lib/work/workRoute'
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking'
 import { useNeedsYouByProject, type NeedsYouItem } from '../../lib/selectors/needsYou'
 import { MergeTrain } from '../merge-train/train/MergeTrain'
+import { TRAIN_PLACE, useMergeTrainShown } from '../merge-train/train/useMergeTrainBoard'
+import { WaitingLine } from '../needsYou/WaitingLine'
 import { navigateToIssue } from '../AgentPillPopoverRow'
 import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
@@ -126,7 +128,7 @@ const NO_PANEL = 'needs:0'
 
 /** A part above the table. While nothing is known of it, its room stays. */
 function Place({ name, height, children }: { name: string; height: number | undefined; children: ReactNode }) {
-  return <div data-place={name} aria-hidden={!children || undefined} style={{ minHeight: height }}>{children}</div>
+  return <div data-place={name} aria-hidden={!children || undefined} className="relative" style={{ minHeight: height }}>{children}</div>
 }
 
 /**
@@ -233,6 +235,7 @@ export function ProjectHome({
   const standingsReading = useStandingsReading()
   const needsYouReading = useNeedsYouReading()
   const { news, answered: newsAnswered } = useOneProjectNews(projectKey)
+  const train = useMergeTrainShown(showPipeline ? projectKey : undefined)
   const booksReading = useOrderBooksReading(null)
   const sequenceKnown = useSequenceKnown(projectKey ?? null)
   const runningUnknown = entries.length === 0 && (!statesLoaded || (scan !== undefined && scan !== 'failed' && !keptAt))
@@ -242,10 +245,12 @@ export function ProjectHome({
     name: `project:${projectKey}`,
     entries,
     options: { agentsPending: agentDataPending || !buildersLoaded },
-    reading: showPipeline && (standingsReading || !liveSnapshot || runningUnknown || projectsPending || needsYouReading || !newsAnswered),
+    reading: showPipeline && (standingsReading || !liveSnapshot || runningUnknown || projectsPending || needsYouReading || !newsAnswered || !train.answered),
     closed: sequenceKnown && !booksReading && issuePrefixes !== null,
     titleOf: (id) => issueByIdentifier(issuesRaw, id)?.title,
     above: { keys: [...(news ? ['news'] : []), ...(needsYouReading ? [] : [needsKey])], first: [NO_PANEL], width: window.innerWidth },
+    // A line that came before the lanes would keep them away.
+    below: train.shown && !runningUnknown ? [TRAIN_PLACE] : [],
   })
   const review = lanes.groups.find((lane) => lane.key === 'review')
   const { items: needsYouShown, place: needsYouPlace } = useHeldPanel(needsYou, needsKey, lanes)
@@ -369,7 +374,8 @@ export function ProjectHome({
           )}
           {projectKey && needsYouPlace !== NO_PANEL && (
             <Place name={needsYouPlace} height={lanes.above.get(needsYouPlace)}>
-              {needsYouShown.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYouShown} onOpen={onOpenNeedsYou} />}
+              {needsYouShown.length > 0 ? <HomeNeedsYou ref={needsYouRef} items={needsYouShown} onOpen={onOpenNeedsYou} />
+                : needsYou.length > 0 && !needsYouReading && <WaitingLine items={needsYou} onShow={() => show(needsYouRef)} className="absolute left-0 top-0 text-[13px]" />}
             </Place>
           )}
 

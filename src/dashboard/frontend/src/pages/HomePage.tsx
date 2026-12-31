@@ -101,9 +101,11 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   // The store can hold the states of the browser's cache, before any live one.
   const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
   const needsYouReading = useNeedsYouReading();
+  const needsKnown = !needsYouReading && !projectsUnread;
   const places = useHomePlaces({
     name: `home:${chosen?.key ?? '*'}`,
     reading: !liveSnapshot || needsYouReading || !projectsQuery.isFetched || !news.answered || projectsUnread,
+    needsKnown,
     groups: nothing || projectsUnread ? [] : homeGroups(rows, news.rows.map(newsPlace), { gap: needsYouGapLine(gaps) !== null, chosen: chosen !== null }),
     covered: home.covered,
     byIdentifier: home.byIdentifier,
@@ -141,7 +143,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
           ) : !reading && (
             <StatusLine
               items={[
-                { id: 'needs-you', count: !needs.complete || needs.count === '–' ? '–' : needsYouCount(countNeedsYou(rows.needsItems), gaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
+                { id: 'needs-you', count: !needsKnown && (!needs.complete || needs.count === '–') ? '–' : needsYouCount(countNeedsYou(rows.needsItems), gaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
                 { id: 'working', count: stateOf('working', trouble).count, label: S.statusWorking, target: 'home-working', tone: 'live' },
                 { id: 'paused', count: stateOf('paused').count, label: S.statusPaused, target: 'home-working' },
                 { id: 'ready', count: stateOf('merge').count, label: S.statusReady, target: 'home-ready' },
@@ -166,7 +168,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
           <div {...places.listProps} className="flex flex-col">
             <ListChanges count={places.changes} onShow={places.release} />
             <HomeProjectNews news={news.rows} placed={placed} />
-            <HomeNeedsYouSection cards={rows.cards} project={chosen ? { ...chosen, outside: rows.outside } : undefined} byIdentifier={home.byIdentifier} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+            <HomeNeedsYouSection cards={rows.cards} project={chosen ? { ...chosen, outside: rows.outside } : undefined} byIdentifier={home.byIdentifier} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} reading={!needsKnown} onShow={places.release} />
             <HomeReadySection ready={rows.ready} readyToStart={rows.readyToStart} filed={rows.filed} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
             <HomeWorkingSection working={rows.working} trouble={rows.trouble} paused={rows.paused} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
             <HomeFinishedSection finished={rows.finished} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />

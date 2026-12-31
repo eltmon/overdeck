@@ -20,6 +20,7 @@ import { workLink } from '../../lib/work/workRoute';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
+import { TRAIN_PLACE } from '../merge-train/train/useMergeTrainBoard';
 import { BacklogPanel } from '../backlog/list/BacklogPanel';
 import { writePickupLabels } from '../backlog/pickupWrites';
 import { IssueTableHead } from '../backlog/list/IssueTableHead';
@@ -221,6 +222,7 @@ export function ProjectOverview({
     const entry = running.get(row.issueId.toUpperCase());
     return entry ? { ...row, status: pipelineRowStatus(entry, false, { agentsPending }, { issue: issueByIdentifier(issuesRaw, row.issueId), now }) } : row;
   });
+  const trainPlace = !held?.held ? undefined : held.below.has(TRAIN_PLACE) ? { height: held.below.get(TRAIN_PLACE) } : null;
   const nothingShown = held?.held === true && groups.length === 0;
 
   // What the person asks of the list shows in the true groups.
@@ -310,7 +312,7 @@ export function ProjectOverview({
           held={held}
           peek
         />
-        {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} />}
+        {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} place={trainPlace} />}
         <BacklogArea
           backlog={{ ...backlog, rows }}
           projectKey={projectKey ?? null}

@@ -889,8 +889,13 @@ list with groups uses the same module.**
 - **What a held row says.** Its true word, never that of the group it stands in, and no button of that group. An issue
   that runs already has no **Start** in the backlog, and Home offers only **Open**.
 - **The counts** come from what is drawn, so no issue counts twice. "–" means that a group has only empty places: rows
-  stood there, and nobody knows yet whether they still do. "Needs you" of Home says "–" until each of its items has its
-  place.
+  stood there, and nobody knows yet whether they still do.
+- **A known question is never hidden.** As soon as what needs the person is read, "Needs you" of Home says its true
+  number, in the section and in the status line, and the other groups leave out those issues. What has no place yet is
+  one line in the empty room, or over the subtitle when there is none: "2 questions wait for you · Show"
+  (`needsYou/WaitingLine.tsx`). A press does the same as the button. The empty panel of Project Home has it too.
+- **The line of the merge train** stands between the lanes and the backlog of Project Home, so the page waits for its
+  read as well, and its place and height are remembered (`below` of `useHeldLanes`).
 - **What is being read.** Use `liveSnapshot` of `lib/connectionState.ts`: `bootstrapComplete` is also true for the states
   of the browser's cache.
 - **What still moves rows:** a notice above the page, the set-up card and the memory alert of Home, the line about

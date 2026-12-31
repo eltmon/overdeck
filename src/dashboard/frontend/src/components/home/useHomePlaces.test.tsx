@@ -10,17 +10,17 @@ import { homeGroups, sumOf, useHomePlaces, type HomeGroup, type HomeGroupName, t
 
 const NAMES: HomeGroupName[] = ['news', 'needs', 'merge', 'plan', 'filed', 'working', 'paused', 'finished'];
 type Known = Partial<Record<HomeGroupName, string[]>>;
-interface Props { known: Known; reading?: boolean; issues?: SimpleIssueDerivation[]; covered?: string[]; limit?: number }
+interface Props { known: Known; reading?: boolean; issues?: SimpleIssueDerivation[]; covered?: string[]; limit?: number; needsKnown?: boolean }
 
 let places: HomePlaces;
 const mounts = vi.fn();
 function Row({ id }: { id: string }) {
   return <input ref={(element) => { if (element) mounts(id); }} aria-label={id} />;
 }
-function Page({ known, reading = true, issues = [], covered = [], limit = 3 }: Props) {
+function Page({ known, reading = true, issues = [], covered = [], limit = 3, needsKnown = false }: Props) {
   const groups = NAMES.map((group): HomeGroup => ({ group, keys: known[group] ?? [], limit }));
   places = useHomePlaces({
-    name: 'home:*', reading, groups, covered: new Set(covered), byIdentifier: new Map(issues.map((issue) => [issue.issue.identifier.toLowerCase(), issue])), onOpenIssue: vi.fn(),
+    name: 'home:*', reading, needsKnown, groups, covered: new Set(covered), byIdentifier: new Map(issues.map((issue) => [issue.issue.identifier.toLowerCase(), issue])), onOpenIssue: vi.fn(),
   });
   return (
     <div {...places.listProps}>
@@ -71,6 +71,21 @@ describe('useHomePlaces', () => {
     expect(places.changes).toBe(1);
     view.rerender(<Page known={known} issues={[d('PAN-3')]} reading={false} />);
     expect(places.changes).toBe(2);
+  });
+
+  it('counts an issue only in "Needs you" when its question is known, and can put a line in the blank place there', () => {
+    remember({ needs: [':empty'], working: ['PAN-5', 'PAN-6'] });
+    const known = { needs: ['PAN-5'], working: ['PAN-6'] };
+    const issues = [d('PAN-5'), d('PAN-6')];
+    const view = render(<Page known={known} issues={issues} />);
+    expect(places.stateOf('working').count).toBe(2);
+    view.rerender(<Page known={known} issues={issues} needsKnown />);
+    expect(places.stateOf('working').count).toBe(1);
+    const needs = places.placed('needs', [<Row key="PAN-5" id="PAN-5" />]);
+    expect(needs.lacks('PAN-5')).toBe(true);
+    render(<div data-testid="filled">{needs.fill(<b>line</b>)}</div>);
+    expect(screen.getByTestId('filled').innerHTML).toMatch(/data-place=":empty" style="min-height: 50px;?" class="[^"]*"><b>line/);
+    expect(places.placed('working', [<Row key="PAN-6" id="PAN-6" />]).fill(<b />)).toBeNull();
   });
 
   it('keeps the height of the first draw where nothing is remembered, until the step', () => {

@@ -43,8 +43,10 @@ export interface PlacedRows extends GroupState {
   limit: number;
   /** The line of "Show more" keeps its room, although nobody knows yet what is behind it. */
   keepLine: boolean;
-  /** The line or row is known, but has no place now. */
+  /** The line or row is known, but is not drawn in this group now. */
   lacks: (key: string) => boolean;
+  /** The rows with this line in the first blank place, whose height stays; null without a blank place. */
+  fill: (line: ReactElement) => ReactElement[] | null;
 }
 
 /** `rows`: the rows that the section would draw, each with the key of its place. */
@@ -57,7 +59,7 @@ const box = (key: string, row: ReactElement | null, height?: number) => (
     aria-hidden={row === null || undefined}
     style={height === undefined ? undefined : { minHeight: height }}
     // `flow-root`: the margin of a row counts as its height. An empty one leaves no line behind.
-    className="flow-root [&:empty:not([aria-hidden])]:hidden [&:empty:not([aria-hidden])+*]:!border-t-0"
+    className="relative flow-root [&:empty:not([aria-hidden])]:hidden [&:empty:not([aria-hidden])+*]:!border-t-0"
   >
     {row}
   </div>
@@ -69,7 +71,7 @@ const keyOf = (row: ReactElement) => String(row.key);
 /** The rows as they are, for a page that holds nothing. */
 export const placedAsKnown: Placed = (_group, rows, limit = Infinity) => {
   const count = rowCount(rows.map(keyOf));
-  return { rows: rows.map((row) => box(keyOf(row), row)), limit, keepLine: false, count, complete: true, hasRows: count > 0, lacks: () => false };
+  return { rows: rows.map((row) => box(keyOf(row), row)), limit, keepLine: false, count, complete: true, hasRows: count > 0, lacks: () => false, fill: () => null };
 };
 
 /** The count of several groups: "–" only while nothing of them is known. */
@@ -108,6 +110,8 @@ export function homeGroups(rows: HomeRows, news: readonly string[], { gap, chose
 export interface HomePlacesInput {
   name: string;
   reading: boolean;
+  /** What needs the person is read, so "Needs you" says its true number, and no other group counts those issues. */
+  needsKnown: boolean;
   /** Empty while the page draws no section. */
   groups: readonly HomeGroup[];
   /** The upper-case ids of the issues that a row of "Needs you" stands for. */
@@ -128,7 +132,7 @@ export interface HomePlaces extends ListHold {
   changes: number;
 }
 
-export function useHomePlaces({ name, reading, groups, covered, byIdentifier, factsOf, onOpenIssue }: HomePlacesInput): HomePlaces {
+export function useHomePlaces({ name, reading, needsKnown, groups, covered, byIdentifier, factsOf, onOpenIssue }: HomePlacesInput): HomePlaces {
   const hold = useListHold(name, reading);
   // The width of the rows is not known before the first draw; that of the window decides it.
   const kept = useKeptPlaces(name, hold.held, groups, false, { width: window.innerWidth });
@@ -169,9 +173,10 @@ export function useHomePlaces({ name, reading, groups, covered, byIdentifier, fa
   const behind = (group: HomeGroupName) => (placesOf(group)?.more ? keysOf(group).filter((key) => !anywhere.has(key)) : []);
   const issueOf = (key: string) => byIdentifier.get(key.toLowerCase());
 
+  const asked = new Set(needsKnown ? keysOf('needs') : []);
   const stateOf = (group: HomeGroupName, without: ReadonlySet<string> = NONE): GroupState => {
     const keys = keysOf(group);
-    const counted = (list: readonly string[]) => rowCount(list.filter((key) => !without.has(key)));
+    const counted = (list: readonly string[]) => rowCount(list.filter((key) => !without.has(key) && (group === 'needs' || !asked.has(key))));
     if (!kept) return { count: counted(keys), complete: true, hasRows: rowCount(keys) > 0 };
     const places = placesOf(group)?.rows.map(({ key }) => key) ?? [];
     const drawn = [...places.filter((key) => keys.includes(key) || issueOf(key)), ...behind(group)];
@@ -188,16 +193,19 @@ export function useHomePlaces({ name, reading, groups, covered, byIdentifier, fa
       const d = issueOf(key);
       return d ? <MovedRow d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} /> : null;
     };
+    const shown = [
+      ...(places?.rows ?? []).map(({ key, height }) => ({ key, row: own.get(key) ?? elsewhere(key), height })),
+      ...rows.filter((row) => later.has(keyOf(row))).map((row) => ({ key: keyOf(row), row, height: undefined })),
+    ];
+    const blank = shown.find(({ row }) => row === null);
     return {
       ...stateOf(group),
-      rows: [
-        ...(places?.rows ?? []).map(({ key, height }) => box(key, own.get(key) ?? elsewhere(key), height)),
-        ...rows.filter((row) => later.has(keyOf(row))).map((row) => box(keyOf(row), row)),
-      ],
+      rows: shown.map(({ key, row, height }) => box(key, row, height)),
       // Places with a height come from the memory, and all of them were drawn.
       limit: places?.rows.some(({ height }) => height !== undefined) ? places.rows.length : limit,
       keepLine: places?.more === true,
-      lacks: (key) => own.has(key) && !anywhere.has(key),
+      lacks: (key) => own.has(key) && !shown.some((place) => place.key === key),
+      fill: (line) => (blank ? shown.map((place) => box(place.key, place === blank ? line : place.row, place.height)) : null),
     };
   };
 

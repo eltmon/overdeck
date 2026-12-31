@@ -36,6 +36,6 @@ export const blankPlaces = (...groups: HomeGroupName[]): Placed => (group) => {
   const has = groups.includes(group);
   return {
     rows: has ? [createElement('div', { key: group, 'data-place': group, 'aria-hidden': true })] : [],
-    limit: 1, keepLine: false, count: has ? '–' : 0, complete: true, hasRows: has, lacks: () => false,
+    limit: 1, keepLine: false, count: has ? '–' : 0, complete: true, hasRows: has, lacks: () => false, fill: (line) => (has ? [line] : null),
   };
 };

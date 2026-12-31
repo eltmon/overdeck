@@ -19,6 +19,7 @@ import { NEEDS_LINES, needsPlace, placedAsKnown, type Placed } from '../useHomeP
 import type { HomeRowFactsOf } from '../useHomeRowFacts';
 import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
 import { GapLine } from '../../needsYou/GapLine';
+import { WaitingLine } from '../../needsYou/WaitingLine';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -43,7 +44,7 @@ function OutsideLine({ project }: { project: ChosenProject }) {
   );
 }
 
-export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue, placed = placedAsKnown }: {
+export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue, placed = placedAsKnown, reading = false, onShow }: {
   cards: SimpleNeedsYouCard[];
   /** The one project that Home shows; `cards` are its own. */
   project?: ChosenProject;
@@ -52,6 +53,10 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
   placed?: Placed;
+  /** What needs the person is not read yet, so a number can still be wrong. */
+  reading?: boolean;
+  /** Shows the rows that have no place yet. */
+  onShow?: () => void;
 }) {
   const agentsById = useDashboardStore((s) => s.agentsById);
   const gaps = gapsOf(useNeedsYouGaps(), project?.key ?? null);
@@ -63,7 +68,7 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
     item.subject ? agentsById?.[item.subject.agentId] : item.issueId ? byIdentifier?.get(item.issueId.toLowerCase())?.primaryAgent : undefined,
   );
   const questions = cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []));
-  const { rows, count, complete, hasRows, lacks } = placed('needs', [
+  const { rows, count, complete, hasRows, lacks, fill } = placed('needs', [
     ...(gapLine ? [<div key={NEEDS_LINES.gap} className="px-4 py-2.5 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>] : []),
     ...(questions.length > 0 ? [<AcceptRecommendations key={NEEDS_LINES.accept} className="m-3" questions={questions} />] : []),
     ...(cards.length > 0 ? cards.map((card) => (
@@ -83,11 +88,17 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
     ]),
     ...(project ? [<OutsideLine key={NEEDS_LINES.outside} project={project} />] : []),
   ]);
-  // The gap line has no place while the page holds its rows: it stands over the subtitle, which keeps its height.
-  const subtitle = lacks(NEEDS_LINES.gap) ? (
+  // While the page holds its rows, a known question can have no place: one line in the blank place says that it waits.
+  const waiting = reading ? [] : cards.map(({ item }) => item).filter((item) => lacks(needsPlace(item)));
+  const waitingLine = (className: string) => <WaitingLine items={waiting} more={waiting.length < cards.length} onShow={() => onShow?.()} className={className} />;
+  const filled = waiting.length > 0 ? fill(waitingLine('absolute inset-0 px-4 text-[13px] focus-visible:-outline-offset-2')) : null;
+  // Without a blank place, that line stands over the subtitle, which keeps its height; so does the gap line.
+  const over = waiting.length > 0 && !filled ? waitingLine('block w-full truncate')
+    : lacks(NEEDS_LINES.gap) ? <span className="block truncate" data-testid="needs-you-gap"><GapLine gaps={gaps} /></span> : null;
+  const subtitle = over ? (
     <span className="relative block">
       <span className="invisible">{S.needsYouSub}</span>
-      <span className="absolute inset-x-0 top-0 truncate" data-testid="needs-you-gap"><GapLine gaps={gaps} /></span>
+      <span className="absolute inset-x-0 top-0">{over}</span>
     </span>
   ) : S.needsYouSub;
   return (
@@ -95,10 +106,10 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
       id="home-needs"
       title={S.needsYouTitle}
       count={cards.length === 0 && !hasRows ? undefined
-        : !complete || count === '–' ? '–' : needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps)}
+        : reading && (!complete || count === '–') ? '–' : needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps)}
       subtitle={hasRows ? subtitle : undefined}
     >
-      {rows}
+      {filled ?? rows}
     </HomeSection>
   );
 }
