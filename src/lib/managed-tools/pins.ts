@@ -7,7 +7,7 @@
  * emulation, and the app reports `x64` there.
  */
 export type ManagedToolPlatform = 'linux-x64' | 'linux-arm64' | 'darwin-x64' | 'darwin-arm64' | 'win32-x64';
-export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy';
+export type ManagedTool = 'node' | 'git' | 'tmux' | 'herdr' | 'gh' | 'glab' | 'mkcert' | 'ttyd' | 'cliproxy' | 'agy';
 
 export interface ManagedToolAsset {
   url: string;
@@ -173,6 +173,16 @@ const windowsCliproxyAsset = (bytes: number, sha256: string): ManagedToolAsset =
   links: { cliproxy: 'cli-proxy-api.exe' },
 });
 
+/** Google's program for a Google account. Each archive holds one file, called `antigravity`. */
+const AGY = '1.6.7';
+const agyAsset = (name: string, archive: 'tar.gz' | 'zip', bytes: number, sha256: string): ManagedToolAsset => ({
+  url: `https://github.com/google-antigravity/antigravity-cli/releases/download/${AGY}/agy_cli_${name}.${archive}`,
+  bytes,
+  sha256,
+  archive,
+  links: { agy: archive === 'zip' ? 'antigravity.exe' : 'antigravity' },
+});
+
 export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
   node: {
     label: 'Node.js',
@@ -278,6 +288,18 @@ export const MANAGED_TOOLS: Readonly<Record<ManagedTool, ManagedToolSpec>> = {
       'darwin-x64': cliproxyAsset('darwin_amd64', 25_841_121, '0f225d9c93e7790bcfac434f49fa9bd091c53c699ff6e373bb41d7192cc04c2a'),
       'darwin-arm64': cliproxyAsset('darwin_aarch64', 23_836_464, '7e6bb4a0342c96f309cd740471d5d91632b3c92144fa71d7e95a76dd3b4e6f5a'),
       'win32-x64': windowsCliproxyAsset(26_161_733, '2abb04e065b2c399b3610a6bc19e155589dd704d6d8ea63c129917d8ebd08ca9'),
+    },
+  },
+  agy: {
+    label: 'Antigravity',
+    version: AGY,
+    license: 'Google Terms of Service',
+    assets: {
+      'linux-x64': agyAsset('linux_x64', 'tar.gz', 134_345_772, '5b977614001ccb9463753b89073c78ad2a38cb1f28f411512f9f1764e8d7f597'),
+      'linux-arm64': agyAsset('linux_arm64', 'tar.gz', 123_202_706, '64e6b4a11b351e6b9a7bdd17763671cc0ed1bb49a439c2d0395d6057981b1200'),
+      'darwin-x64': agyAsset('mac_x64', 'tar.gz', 123_151_297, 'b3849ce9db530a0191da8c5ff6c4a4c58e2a31bb1fe3631dba3af107ac4c8dd5'),
+      'darwin-arm64': agyAsset('mac_arm64', 'tar.gz', 114_588_436, 'b73ec87ea168deea833c903494dfb0db6b5cbf8c0611f9525ccaabd604d801b8'),
+      'win32-x64': agyAsset('windows_x64', 'zip', 114_195_538, 'e2b0df191173af0652a2afe3e7007a5c191b1099f50161a0f724c10c0f40663c'),
     },
   },
 };

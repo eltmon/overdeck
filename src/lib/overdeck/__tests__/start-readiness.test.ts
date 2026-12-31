@@ -29,7 +29,7 @@ const HARNESSES: Record<RuntimeName, { id: string; label: string; installs: bool
   muse: { id: 'muse', label: 'Muse Code', installs: false },
   'prime-agent': { id: 'prime-agent', label: 'Prime Agent', installs: false },
   grok: { id: 'grok', label: 'Grok Build', installs: false },
-  antigravity: { id: 'agy', label: 'Antigravity', installs: false },
+  antigravity: { id: 'agy', label: 'Antigravity', installs: true },
 };
 
 const running = (msAgo = 0, bytes = 0): SetupInstallJob => ({
