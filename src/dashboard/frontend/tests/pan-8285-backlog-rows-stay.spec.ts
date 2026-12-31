@@ -96,6 +96,8 @@ async function openWith<More extends string>(page: Page, more: Record<More, Answ
     ['**/api/backlog/sequencer-status*', { running: false, total: 0, processed: 0, startedAt: null }],
     ['**/api/conversations/pending-input', []],
     ['**/api/sync-status', { needed: false, banner: false }],
+    // The isolated dashboard would answer with the costs of this computer.
+    ['**/api/costs/summary*', { week: { totalCost: 12 }, today: { totalCost: 3 } }],
   ];
   for (const [address, json] of fixed) await page.route(address, (route) => route.fulfill({ json }));
   await pollStatusRoutes(page);
@@ -273,10 +275,10 @@ const NEWS = { asOf: NOW, projects: [{
   key: PROJECT, repositories: ['eltmon/overdeck'], quietMain: false, since: { lookedAtMs: NOW - 3 * HOUR, seenToMs: NOW - 3 * HOUR }, seenToMs: NOW,
   merges: { count: 2, atLeast: false, knownFromMs: null, href: 'https://github.test/merged' }, reviews: { count: 1, href: 'https://github.test/pull/7' }, unread: [],
 }] };
-const openHome = (page: Page) => openWith<'feeds' | 'news'>(page, {
+const openHome = (page: Page, theme: 'light' | 'dark' = 'light') => openWith<'feeds' | 'news'>(page, {
   feeds: { url: /\/api\/needs-you\/feeds(\?|$)/, body: needsYou(RELEASE) },
   news: { url: /\/api\/registered-projects\/news(\?|$)/, body: NEWS },
-}, 'light');
+}, theme);
 const home = () => `${dashboard.baseUrl}/command-deck/${PROJECT}`;
 const panel = (page: Page) => page.getByTestId('project-home').getByRole('region', { name: 'Needs you' });
 
@@ -362,3 +364,28 @@ test('Project Home: a Needs you panel with another number of rows waits for the 
   await changes(page).click();
   await homeSettled(page, 2);
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures of Project Home, ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 1150 });
+    const held = await openHome(page, theme);
+    const shot = (name: string) => page.screenshot({ path: path.join(PICTURES, `project-home-${name}-${theme}.png`), animations: 'disabled' });
+    await held.load(home(), []);
+    await homeSettled(page);
+    await held.load(home(), ['conversations', 'feeds']);
+    await homeDrawn(page);
+    await shot('held');
+    // A first visit has no memory.
+    await page.evaluate(() => localStorage.removeItem('overdeck.list-places'));
+    await held.load(home(), ['conversations', 'feeds', 'news']);
+    await homeDrawn(page);
+    await row(page, 'PAN-22').hover();
+    for (const answer of ['conversations', 'feeds', 'news'] as const) await held.release(answer);
+    // The news line, the panel, the issue that is being built, and the one without an agent.
+    await expect(changes(page)).toHaveText('4 changes · Show');
+    await shot('changes');
+    await page.mouse.move(0, 0);
+    await homeSettled(page);
+    await shot('after');
+  });
+}
