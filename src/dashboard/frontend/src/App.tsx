@@ -81,7 +81,6 @@ import { UiCommandsHost } from './components/open/UiCommandsHost';
 import { OpenPathHost } from './components/open/OpenPathHost';
 import { ArchMapLinkHost } from './components/arch-map/ArchMapLinkHost';
 import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
-import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost } from './App/AppLiveStoreHost';
 import { BackendHealthPoller, UpdateDialogHost } from './App/AppHealthHosts';
 import { PaneWindowInbox } from './components/Stage/paneWindows/PaneWindowInbox';
@@ -321,7 +320,7 @@ function DesktopApp() {
   // come. The URL stays as it is.
   const showLastSurface = useCallback((): Tab => {
     // Initial load may resolve it from getTabFromPath, but popstate can arrive with any tab.
-    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
+    const targetTab = getLastTab() ?? 'home';
     setActiveTabState(targetTab);
     return targetTab;
   }, []);
@@ -571,7 +570,6 @@ function DesktopApp() {
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
-            onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
             onConvIdChange={syncSelectedConvId}

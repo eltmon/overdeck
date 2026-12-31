@@ -39,8 +39,9 @@ export const CONNECTION_UNATTENDED_SLOTS = 1;
 /**
  * PAN-7439: what a call takes a turn for, once a process keeps its connections to a host. `connection` is a request over
  * them, `program` a child process with a connection of its own. They are counted apart, so a long program holds up no request.
+ * PAN-8205: `patient` is a request that an external agent may answer minutes later, so it holds up no short one.
  */
-export type SlotKind = 'connection' | 'program';
+export type SlotKind = 'connection' | 'program' | 'patient';
 
 /** How long a call waits for a slot before it is given up. */
 export const MAX_WAIT_FOR_SLOT_MS: Record<NetworkLane, number> = { foreground: 30_000, pulse: 60_000, background: 60_000 };
@@ -295,7 +296,7 @@ export async function networkCall<T>(options: NetworkCallOptions, run: () => Pro
 /** Requests running and waiting, for diagnostics. */
 export function networkLoad(host: string): { running: number; waiting: number } {
   const load = { running: 0, waiting: 0 };
-  for (const kind of [undefined, 'connection', 'program'] as const) {
+  for (const kind of [undefined, 'connection', 'program', 'patient'] as const) {
     const slots = slotsByHost.get(slotsKey(host, kind));
     load.running += slots?.running ?? 0;
     load.waiting += slots?.waiting.length ?? 0;

@@ -161,7 +161,7 @@ test.describe('PAN-6202 Home setup with any coding agent, or none', () => {
     await openHome(page, 'advanced', CASES.C);
     const card = page.locator('[data-component="get-set-up-card"]');
     await expect(card).toBeVisible({ timeout: 10_000 });
-    await expect(card).toContainText('Log in to Claude Code');
+    await expect(card).toContainText('Sign in to Claude');
     await expect(card.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await screenshot(page, 'case-c-claude-signed-out');
     await context.close();

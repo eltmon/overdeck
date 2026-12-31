@@ -12,6 +12,10 @@
  * prints. A hard budget that has no room answers 409 `budget-paused`, and an
  * unreadable budget ledger 503 (PAN-7866).
  *
+ * With `a2a` (PAN-8205) the brief goes to a registered external agent instead
+ * (`a2a-workers.ts`): `freshContext`, `parentId` and `name` are then the only
+ * other options, and the caller comes from the credential.
+ *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
  * answers liveness, idle age, the reports newer than `after` (at most 20) and,
@@ -19,7 +23,8 @@
  * `POST /api/workers/:id/stop` (`operate`) stops it; an agent actor on a
  * machine credential may stop only a worker its own machine started
  * (`worker.json` `startedBy`), else 403 `agent-fenced`. Both answer 404
- * `unknown-worker` for an id without a `worker.json`.
+ * `unknown-worker` for an id without a `worker.json`. The stop also ends the run
+ * of an external agent, for this computer's own callers.
  */
 import { isEffortLevel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
@@ -29,12 +34,15 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
+import { readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
+import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
+import { clientFileResponse, handleA2aWorkerPost } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
@@ -115,8 +123,10 @@ const postWorkersRoute = HttpRouter.add(
     } catch {
       return jsonResponse({ error: 'body must be JSON' }, { status: 400 });
     }
+    const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
-      const result = await startWorkerFromBody(body);
+      const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
+      const result = external ? await handleA2aWorkerPost(credential, body as Record<string, unknown>) : await startWorkerFromBody(body);
       return jsonResponse(result.body, { status: result.status });
     });
   })),
@@ -157,9 +167,20 @@ const defaultFollowDeps: WorkerFollowDeps = {
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
 
 /** `GET /api/workers/:id/status?after=<seq>`. */
-export async function handleWorkerStatus(id: string, after: number, deps: WorkerFollowDeps = defaultFollowDeps): Promise<HttpServerResponse.HttpServerResponse> {
+export async function handleWorkerStatus(
+  id: string,
+  after: number,
+  deps: WorkerFollowDeps = defaultFollowDeps,
+  credential: DashboardCredential | null = null,
+): Promise<HttpServerResponse.HttpServerResponse> {
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
-  if (!(await deps.readFacts(id))) return unknownWorker();
+  if (!(await deps.readFacts(id))) {
+    const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
+    if (!run?.a2a) return unknownWorker();
+    const reports = (await deps.listReports(id)).filter((report) => report.seq > after).slice(0, WORKER_STATUS_REPORT_LIMIT);
+    const alive = run.state === 'running';
+    return jsonResponse({ id, liveness: { alive, confirmedDead: !alive }, idleAgeMs: null, reports, lastAssistantMessage: run.lastAssistantMessage });
+  }
   const verdict = await deps.isAlive(id);
   const confirmedDead = isConfirmedDead(verdict);
   // Read reports after liveness: a worker that reported in the moment before it exited is never missed.
@@ -181,7 +202,11 @@ export async function handleWorkerStop(
 ): Promise<HttpServerResponse.HttpServerResponse> {
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
   const facts = await deps.readFacts(id);
-  if (!facts) return unknownWorker();
+  if (!facts) {
+    // Only this computer's operator and agents start such a run, so no linked computer stops one.
+    if (credential?.kind === 'machine' || !await isClientRun(id)) return unknownWorker();
+    return jsonResponse({ stopped: await stopClientRun(id) });
+  }
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });
   }
@@ -198,7 +223,19 @@ const getWorkerStatusRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const url = HttpServerRequest.toURL(request);
     const after = Number.parseInt((Option.isSome(url) ? url.value.searchParams.get('after') : null) ?? '0', 10);
-    return yield* Effect.promise(() => handleWorkerStatus(params['id'] ?? '', Number.isFinite(after) ? after : 0));
+    return yield* Effect.promise(() => handleWorkerStatus(params['id'] ?? '', Number.isFinite(after) ? after : 0, defaultFollowDeps, resolveRequestCredential(request)));
+  })),
+);
+
+/** `GET /api/workers/:id/files/:name` (PAN-8205): a file of an external agent's answer, for this computer's operator. */
+const getWorkerFileRoute = HttpRouter.add(
+  'GET',
+  '/api/workers/:id/files/:name',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const params = yield* HttpRouter.params;
+    if (resolveRequestCredential(request)?.kind === 'machine') return unknownWorker();
+    return yield* Effect.promise(() => clientFileResponse(params['id'] ?? '', params['name'] ?? ''));
   })),
 );
 
@@ -218,4 +255,4 @@ const postWorkerStopRoute = HttpRouter.add(
   })),
 );
 
-export const workersRouteLayer = Layer.mergeAll(postWorkersRoute, getWorkerStatusRoute, postWorkerStopRoute);
+export const workersRouteLayer = Layer.mergeAll(postWorkersRoute, getWorkerStatusRoute, getWorkerFileRoute, postWorkerStopRoute);

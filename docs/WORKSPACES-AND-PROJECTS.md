@@ -377,7 +377,7 @@ that failed later during setup.
 ### Entry points
 
 The project switcher's **Add a project** item, the command palette, the workspace-page chips ("clone repo",
-"add existing", "new project"), and the HomePage `New project` button all open
+"add existing", "new project") and the first-project card of an empty Home all open
 the **Add-project dialog** as a modal (`AddProjectDialog`, mounted once in the
 app chrome and opened through the `useAddProjectDialog` store). `/projects/new`
 renders the same dialog as a full page, and `?mode=clone|existing|new` skips its

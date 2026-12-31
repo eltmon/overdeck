@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { BootstrapGate } from '../components/BootstrapGate';
-import { HomeSwitch } from '../components/simple/HomeSwitch';
 import { AgentsSkeleton } from '../components/skeletons/AgentsSkeleton';
 import { GodViewSkeleton } from '../components/skeletons/GodViewSkeleton';
 import { HomePage } from '../pages/HomePage';
@@ -68,7 +67,6 @@ interface AppRoutesProps {
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
-  onNewProject: () => void;
   onSelectProject: SelectProjectHandler;
   onOpenSettings: () => void;
   onConvIdChange: (id: string | null) => void;
@@ -111,7 +109,6 @@ export function AppRoutes({
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
-  onNewProject,
   onSelectProject,
   onOpenSettings,
   onConvIdChange,
@@ -130,9 +127,7 @@ export function AppRoutes({
       <Suspense fallback={<RouteLoadingFallback />}>
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
-          <HomeSwitch
-            advanced={<HomePage onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
-          />
+          <HomePage onOpenSettings={onOpenSettings} />
         </div>
       )}
       {activeTab === 'command-deck' && (

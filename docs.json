@@ -157,6 +157,7 @@
               "configuration/memory-governor",
               "configuration/network",
               "configuration/jev",
+              "configuration/a2a-delegation",
               "configuration/semgrep",
               "configuration/computer-use",
               "configuration/browser",

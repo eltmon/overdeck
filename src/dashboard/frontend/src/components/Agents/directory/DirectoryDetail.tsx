@@ -2,7 +2,8 @@
  * Right pane of the Agents Directory (PAN-3920 W7, FR-5): the entry header,
  * the line with its issue and its starter, and its transcript (D8) with the composer policy of
  * D9. Workers get a "Message worker" button that reveals the shared tell
- * composer instead of a conversation composer.
+ * composer instead of a conversation composer. A task at an external A2A agent
+ * has its report there (PAN-8205).
  */
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -14,6 +15,8 @@ import { useSharedTick } from '../../../lib/useSharedTick';
 import { formatEffortLabel } from '../../chat/effortChip';
 import { conversationMessagesQueryKey } from '../../chat/useConversationMessagesStream';
 import { TellComposer } from '../../issue-view/TellComposer';
+import { delegationParts } from './delegation-text';
+import { DelegationReport } from './DelegationReport';
 import { DirectoryIssueLine } from './DirectoryIssueLine';
 import { DirectoryStateBadge } from './DirectoryStateBadge';
 import { displayStateOf, externalSourceLabel, hoursSince, known } from './directory-state';
@@ -69,7 +72,8 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
   const isWorker = entry.role === 'worker' && entry.kind === 'agent' && entry.source === 'overdeck';
   const attention = useDerivedIssueState(entry.issueId)?.attention;
   const state = displayStateOf(entry, attention);
-  const runtime = [known(entry.harness), known(entry.model), formatEffortLabel(entry.effort, entry.effortSource)].filter(Boolean).join(' · ');
+  const delegated = delegationParts(entry, now);
+  const runtime = entry.delegation?.agent ?? [known(entry.harness), known(entry.model), formatEffortLabel(entry.effort, entry.effortSource)].filter(Boolean).join(' · ');
 
   return (
     <div className="flex h-full min-h-0 flex-col @container/detail" data-component="directory-detail">
@@ -84,9 +88,15 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
           {entry.startedAt && <span>· started {formatRelativeTime(entry.startedAt, now)}</span>}
           {entry.lastActivityAt && <span>· active {formatRelativeTime(entry.lastActivityAt, now)}</span>}
           {entry.gatewayUsage && <span>· <UsageGateway usage={entry.gatewayUsage} /></span>}
+          {delegated && <span>· cost unknown</span>}
           {cost !== null && !entry.gatewayUsage && <span className="font-mono-ui tabular-nums text-signal-cost">· <Money usd={cost} /></span>}
         </div>
-        {entry.kind === 'external' && (
+        {delegated && (
+          <p data-component="delegation-line" className="mt-1 text-[12px] text-foreground [overflow-wrap:anywhere]">
+            <span role="status">{delegated.state}</span>{delegated.rest}
+          </p>
+        )}
+        {entry.kind === 'external' && !delegated && (
           <p className="mt-1 text-[11px] text-muted-foreground" data-component="directory-external-note">
             Launched outside Overdeck as {externalSourceLabel(entry.source)}. Read-only: Overdeck shows it but cannot message, stop or restart it.
           </p>
@@ -107,7 +117,7 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
       </header>
       <DirectoryIssueLine entry={entry} parent={parent} onSelectEntry={onSelectEntry} />
       <div className="flex min-h-0 flex-1 flex-col">
-        <DirectoryTranscript entry={entry} onSelectEntry={onSelectEntry} />
+        {delegated ? <DelegationReport entry={entry} /> : <DirectoryTranscript entry={entry} onSelectEntry={onSelectEntry} />}
       </div>
     </div>
   );

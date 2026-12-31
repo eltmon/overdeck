@@ -332,7 +332,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
   } },
 ];
 
-/** Simple mode with three issues: one ready to merge, one planned, and one being built. */
+/** Three issues: one ready to merge, one planned, and one being built. */
 async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string, marker: string): Promise<void> {
   const issue = (number: number, title: string) => ({
     id: `PAN-${number}`, identifier: `PAN-${number}`, title, status: 'Todo', state: 'todo', priority: 3, labels: [], source: 'github',
@@ -354,9 +354,9 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
 /** The button at the top of an issue. Its place without a button is no button. */
 const BAND_BUTTON = '[data-testid="issue-top-band"] button';
 
-/** Simple mode, the default of a fresh browser profile: Home, and the address of an issue. Not in the recorded baseline, which has the ten pages above. */
+/** Home as a fresh browser profile shows it, and the address of an issue. Not in the recorded baseline, which has the ten pages above. */
 export const SIMPLE_PAGES: readonly ThemePage[] = [
-  { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
+  { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="home-page"]') },
   { id: 'issue-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', BAND_BUTTON) },
   { id: 'issue-planned', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-302', BAND_BUTTON) },
 ];
