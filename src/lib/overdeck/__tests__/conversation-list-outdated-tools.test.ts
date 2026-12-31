@@ -25,10 +25,11 @@ vi.mock('../conversation-pull-requests.js', () => ({ listPullRequestLinksForConv
 vi.mock('../conversation-input-target.js', () => ({ readConversationInputTarget: async () => undefined }));
 vi.mock('../../../dashboard/server/services/git-info.js', () => ({ resolveConversationGitInfo: async () => ({ branch: 'main', isWorktree: false }) }));
 
-import { getEnrichedConversationList, invalidateConversationListEnrichmentCache } from '../conversation-list.js';
+import { getEnrichedConversationList, withCurrentRows, invalidateConversationListEnrichmentCache } from '../conversation-list.js';
 import { forgetToolReport, recordToolReport } from '../mcp-tool-reports.js';
 
-const outdatedTools = async () => ((await getEnrichedConversationList(500, 0, { allowStale: true })) as Record<string, unknown>[])[0]?.['outdatedTools'];
+/** The field as GET /api/conversations reads it: a possibly older build, then the values of now. */
+const outdatedTools = async () => (await withCurrentRows(await getEnrichedConversationList(500, 0, { allowStale: true }), 500, 0))[0]?.['outdatedTools'];
 
 beforeEach(() => {
   invalidateConversationListEnrichmentCache();

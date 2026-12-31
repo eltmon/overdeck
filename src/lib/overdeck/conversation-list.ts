@@ -110,13 +110,7 @@ export async function getEnrichedConversationList(
   offset: number,
   options: EnrichedConversationListOptions = {},
 ): Promise<readonly unknown[]> {
-  return withOutdatedTools(await withApprovalWaits(await enrichedListSnapshot(limit, offset, options)));
-}
-
-/** PAN-8349: read for each answer, not for each build, so the line goes away as soon as the session was restarted. */
-function withOutdatedTools(rows: readonly unknown[]): unknown[] {
-  return (rows as readonly { tmuxSession: string; sessionAlive: boolean }[])
-    .map((row) => ({ ...row, outdatedTools: row.sessionAlive ? readOutdatedTools(row.tmuxSession) : null }));
+  return withApprovalWaits(await enrichedListSnapshot(limit, offset, options));
 }
 
 function enrichedListSnapshot(
@@ -230,9 +224,11 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
+      // PAN-8349: read now, not in the build, so the line goes away as soon as the session was restarted.
+      outdatedTools: !ended && built['sessionAlive'] === true ? readOutdatedTools(conv.tmuxSession) : null,
       ...unreadFields(conv, readMarks.get(conv.name), newestAfter(0, [newsAtMs, ended ? null : built.approvalWaitingSince])),
       ...(ended
-        ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false, runningBackgroundTaskCount: 0, outdatedTools: null }
+        ? { sessionAlive: false, isWorking: false, currentTool: null, firstMessageUnsent: false, runningBackgroundTaskCount: 0 }
         : {}),
     } as EnrichedListRow;
   });
