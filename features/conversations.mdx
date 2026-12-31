@@ -614,6 +614,13 @@ account hits its usage limit ("You've hit your weekly limit · resets …").
 The conversation shows these as a card at the end of the timeline, so you can
 answer without opening the terminal. This works on Herdr and on tmux.
 
+Claude Code asks how to resume a session that is old and large: from a summary,
+or in full. When Overdeck resumes one of its own work, review, test or strike
+agents, it answers this question itself with **Resume from summary**, then sends
+the continue message. In your own conversation you decide: the card marks
+**Resume from summary** as recommended and waits for your choice. Overdeck never
+chooses the option that stops Claude Code from asking again.
+
 The usage-limit card shows the limit, when it resets, and one button per
 choice: **Stop and wait for limit to reset**, **Wait here, then continue
 automatically at …**, and **Switch to usage credits**. A click sends that
@@ -741,6 +748,22 @@ resumes the conversation with its history. An agent can add skills to itself
 with the `add_skills` MCP tool; they arrive after its current turn. See
 [Adding skills to a running conversation](/features/skill-packs#for-one-conversation)
 for the outcomes and which packs need a restart.
+
+### Overdeck tools after an update
+
+An Overdeck update can bring new or changed Overdeck tools. Most running conversations get them within
+about a minute, without a restart. Codex and Grok Build read their tools only at the start of a session. When
+such a conversation lacks a tool that it may use, one line above the message box says so, for example
+"After an Overdeck update, this conversation needs a restart to get 3 new tools." Point at the line
+to see the names.
+
+**Restart** closes the session and starts it again with its history. It works only while the
+conversation is idle: during a turn the button is off, and nothing is queued for later. A
+conversation that waits for your answer is not restarted either, so its question is not lost. Overdeck
+never restarts a conversation for this by itself, and you can go on without the new tools. For a
+conversation on a linked machine, the line shows on that machine only.
+
+See [which harness takes new tools](/configuration/harnesses#overdeck-tools-after-an-update).
 
 ### New conversation with options
 
