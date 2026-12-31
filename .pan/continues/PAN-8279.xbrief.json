@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8279",
   "created": "2026-12-31T06:55:57.851Z",
-  "updated": "2026-12-31T07:00:51.404Z",
+  "updated": "2026-12-31T07:00:51.889Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "polyrepo-notes.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T07:00:51.404Z"
+    },
+    "ask-agent-once": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8279",
+      "claimedAt": "2026-12-31T07:00:51.889Z"
     }
   }
 }
