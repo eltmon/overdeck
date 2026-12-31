@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8336",
+  "created": "2026-12-31T15:55:43.063Z",
+  "updated": "2026-12-31T15:55:43.063Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "raise-yaml-ws": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8336",
+      "claimedAt": "2026-12-31T15:55:43.063Z"
+    }
+  }
+}
