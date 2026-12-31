@@ -4,17 +4,17 @@
     "created": "2026-12-31T01:00:16Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8246: To approve: approve messages of a chosen person automatically after a countdown (default 30 seconds)",
-    "updated": "2026-12-31T01:04:58.900Z"
+    "updated": "2026-12-31T01:05:55.979Z"
   },
   "plan": {
     "id": "pan-8246",
     "title": "To approve: approve messages of a chosen person automatically after a countdown (default 30 seconds)",
-    "status": "proposed",
+    "status": "running",
     "uid": "c1584a32-db21-4305-ad36-96b832fe4ebb",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T01:00:16Z",
-    "updated": "2026-12-31T01:04:58.900Z",
+    "updated": "2026-12-31T01:05:55.979Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8246",
@@ -975,5 +975,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
