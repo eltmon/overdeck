@@ -34,6 +34,9 @@ const BASE_PORT = 7825;
 const MAX_RESTART_DELAY_MS = 30_000;
 const MAX_RESTART_ATTEMPTS = 8;
 const SIGTERM_GRACE_MS = 3_000;
+// PAN-8277: a first start on a slow computer takes longer than the usual one.
+const SLOW_START_NOTICE_MS = 10_000;
+const START_LIMIT_MS = 90_000;
 
 // ─── State ────────────────────────────────────────────────────────────────────
 
@@ -45,6 +48,8 @@ let quitting = false;
 
 // Callbacks so main.ts can react to server-ready / URL changes
 let onReadyCallback: ((port: number, wsUrl: string) => void) | null = null;
+/** Cleared once called: one notice for each startServer call. */
+let onSlowCallback: (() => void) | null = null;
 
 /** PAN-6050: the native browser host each server child talks to over fds 3 and 4. */
 let browserHost: DesktopBrowserHost | null = null;
@@ -90,7 +95,7 @@ function resolvePort(): number {
 
 // ─── Start / Stop ─────────────────────────────────────────────────────────────
 
-export function startServer(onReady: (port: number, wsUrl: string) => void): void {
+export function startServer(onReady: (port: number, wsUrl: string) => void, onSlow?: () => void): void {
   // Reset quit flag so manual restarts (after stopServer) can re-spawn.
   // The app-quit path sets isQuitting in main.ts before stopServer, so this
   // only un-latches the flag when the caller intends a real restart.
@@ -98,6 +103,7 @@ export function startServer(onReady: (port: number, wsUrl: string) => void): voi
   // A deliberate (re)start gets a fresh crash budget.
   restartAttempt = 0;
   onReadyCallback = onReady;
+  onSlowCallback = onSlow ?? null;
   spawnServer();
 }
 
@@ -149,6 +155,7 @@ function spawnServer(): void {
   );
 
   serverProcess = child;
+  let stopWaiting: (() => void) | undefined;
   const disconnectBrowserHost = connectBrowserHost(child);
 
   child.stdout?.on("data", (chunk: Buffer) => {
@@ -161,7 +168,7 @@ function spawnServer(): void {
   child.on("spawn", () => {
     console.log(`[desktop/server] spawned pid=${child.pid} port=${port}`);
     // Wait for server to be listening before signalling ready
-    waitForServer(`http://127.0.0.1:${port}`, (healthy) => {
+    stopWaiting = waitForServer(`http://127.0.0.1:${port}`, (healthy) => {
       console.log(`[desktop/server] ready on port ${port} (healthy=${String(healthy)})`);
       if (healthy) {
         // A confirmed-healthy boot resets the crash budget so the cap only
@@ -174,6 +181,7 @@ function spawnServer(): void {
 
   child.on("exit", (code, signal) => {
     serverProcess = null;
+    stopWaiting?.();
     disconnectBrowserHost();
     console.warn(`[desktop/server] exited code=${String(code)} signal=${String(signal)}`);
     if (!quitting) {
@@ -189,24 +197,38 @@ function spawnServer(): void {
   });
 }
 
-function waitForServer(url: string, callback: (healthy: boolean) => void, maxMs = 30_000): void {
+/**
+ * Asks the server for its health until it answers. `callback(false)` comes once when the
+ * limit passed, so that the window opens; the asking goes on, and the first healthy answer
+ * brings `callback(true)`. The caller stops it with the returned function when its child ends.
+ */
+function waitForServer(url: string, callback: (healthy: boolean) => void): () => void {
   // Only one poller may be live: a crash-restart spawns a new child on a new
   // port, and a stale poller's late callback would clobber serverUrl with the
   // dead port (and, pre-PAN-2570, open another window).
   if (waitInterval) clearInterval(waitInterval);
   const start = Date.now();
+  let limitReported = false;
+  const stop = (): void => {
+    clearInterval(interval);
+    if (waitInterval === interval) waitInterval = null;
+  };
   const interval = setInterval(() => {
-    if (Date.now() - start > maxMs) {
-      clearInterval(interval);
-      if (waitInterval === interval) waitInterval = null;
+    const waited = Date.now() - start;
+    if (waited >= SLOW_START_NOTICE_MS && onSlowCallback) {
+      const notify = onSlowCallback;
+      onSlowCallback = null;
+      notify();
+    }
+    if (waited >= START_LIMIT_MS && !limitReported) {
+      limitReported = true;
       callback(false); // call anyway — server might still come up
-      return;
     }
     fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })
       .then((r) => {
-        if (r.ok) {
-          clearInterval(interval);
-          if (waitInterval === interval) waitInterval = null;
+        // An answer that arrives after the poller was stopped or replaced counts for nothing.
+        if (r.ok && waitInterval === interval) {
+          stop();
           callback(true);
         }
       })
@@ -215,6 +237,7 @@ function waitForServer(url: string, callback: (healthy: boolean) => void, maxMs 
       });
   }, 500);
   waitInterval = interval;
+  return stop;
 }
 
 function scheduleRestart(): void {

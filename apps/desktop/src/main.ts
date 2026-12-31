@@ -21,7 +21,7 @@ import { createTray, destroyTray, refreshTrayMode } from "./tray.js";
 import { loadDesktopSettings, getDesktopSettings, updateDesktopSetting } from "./settings.js";
 import { setDesktopBrowserHost, startServer, stopServer } from "./server.js";
 import { configureApplicationMenu, refreshApplicationMenu } from "./menu.js";
-import { initializeNotifications, registerNotificationHandlers } from "./notifications.js";
+import { initializeNotifications, registerNotificationHandlers, showStartingNotice } from "./notifications.js";
 import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
@@ -453,7 +453,7 @@ function registerIpcHandlers(): void {
     startServer((port, wsUrl) => {
       onLocalServerReady(port, wsUrl);
       console.log(`[main] dashboard restarted on ${serverUrl}`);
-    });
+    }, () => showStartingNotice());
   });
 
   registerConnectIpc({
@@ -642,7 +642,7 @@ function refreshModeUi(): void {
 
 function startLocalServer(): void {
   localServerStarted = true;
-  startServer(onLocalServerReady);
+  startServer(onLocalServerReady, () => showStartingNotice());
 }
 
 function stopLocalServer(): void {
