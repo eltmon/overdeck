@@ -299,6 +299,14 @@ Chromium's own messages are not in the dashboard log. They are in
 `~/.overdeck/logs/browser-engine.log`, one line each with the time and the profile (`shared` for the
 browser that Incognito and isolated agent contexts use), also for a start that failed.
 
+The dashboard log has one line when the engine does not start, printed again only after a start that
+worked, and one when an engine process ends that nobody asked to close:
+
+```text
+[browser] The browser engine did not start (launch_failed): Chromium failed to start: …
+[browser] The browser engine (default) stopped unexpectedly: signal SIGSEGV. Its own messages are in /home/you/.overdeck/logs/browser-engine.log.
+```
+
 ## Memory Saver
 
 A tab nobody views keeps a whole Chromium renderer alive. Memory Saver frees it after

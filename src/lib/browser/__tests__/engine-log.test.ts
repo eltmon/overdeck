@@ -116,6 +116,34 @@ describe('createEngineLog', () => {
     expect(lines()[3]).toMatch(/ \[default\] <launched> pid=467351$/);
   });
 
+  // D-7: one line for the dashboard log when a process ends and nobody asked it to.
+  it.each([
+    ['a signal', 'exitCode=null, signal=SIGSEGV', 'signal SIGSEGV'],
+    ['an exit code', 'exitCode=5, signal=null', 'exit code 5'],
+  ])('warns once when a process ends by %s', (_name, exit, how) => {
+    const warn = vi.fn();
+    const collector = logsCollector(['<launched> pid=7', '[pid=7][err] [1:2:ERROR] <kill> in Chromium output']);
+    createEngineLog({ file: () => file, warn }).attach(clientWith({ options: { browserLogsCollector: collector } }), 'default');
+    collector.log(`[pid=7] <process did exit: ${exit}>`);
+    collector.log('[pid=7] starting temporary directories cleanup');
+    expect(warn).toHaveBeenCalledExactlyOnceWith(
+      `[browser] The browser engine (default) stopped unexpectedly: ${how}. Its own messages are in ${file}.`,
+    );
+  });
+
+  it.each([
+    ['with exit code 0', [], 'exitCode=0, signal=null'],
+    ['after a graceful close', ['[pid=7] <gracefully close start>'], 'exitCode=null, signal=SIGTERM'],
+    ['after a forced close', ['[pid=7] <forcefully close>'], 'exitCode=1, signal=null'],
+    ['after a kill', ['[pid=7] <kill>'], 'exitCode=null, signal=SIGKILL'],
+  ])('prints no crash line when a process ends %s', (_name, before, exit) => {
+    const warn = vi.fn();
+    const collector = logsCollector();
+    createEngineLog({ file: () => file, warn }).attach(clientWith({ options: { browserLogsCollector: collector } }), 'shared');
+    for (const line of [...before, `[pid=7] <process did exit: ${exit}>`]) collector.log(line);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('ignores a write error and writes the next line', async () => {
     const good = file;
     mkdirSync(file, { recursive: true });

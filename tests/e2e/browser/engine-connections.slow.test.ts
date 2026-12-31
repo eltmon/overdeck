@@ -180,6 +180,32 @@ describe("the engine's own connections (PAN-8201)", () => {
     }
   }, 60_000);
 
+  // D-7: pins Playwright's exit lines, which tell a crash from a close that somebody asked for.
+  it('prints one crash line when the engine is killed, and none when it is closed', async () => {
+    const file = join(home, 'logs', 'crash.log');
+    const warnings: string[] = [];
+    const engineLog = createEngineLog({ file: () => file, warn: (message) => warnings.push(message) });
+    const { pool } = engine('crash', engineLog);
+    try {
+      await pool.contextFor('default');
+      await pool.contextFor('incognito');
+      const pid = await vi.waitFor(() => {
+        const found = / \[default\] <launched> pid=(\d+)/.exec(readFileSync(file, 'utf8'));
+        expect(found).not.toBeNull();
+        return Number(found![1]);
+      });
+      process.kill(pid, 'SIGKILL');
+      await vi.waitFor(() => expect(warnings).toHaveLength(1), { timeout: 20_000 });
+    } finally {
+      await pool.close();
+    }
+    await vi.waitFor(() => expect(readFileSync(file, 'utf8')).toMatch(/ \[shared\] \[pid=\d+\] <process did exit: exitCode=0/));
+    expect(readFileSync(file, 'utf8')).toMatch(/ \[default\] \[pid=\d+\] <process did exit: exitCode=null, signal=SIGKILL>/);
+    expect(warnings).toEqual([
+      `[browser] The browser engine (default) stopped unexpectedly: signal SIGKILL. Its own messages are in ${file}.`,
+    ]);
+  }, 60_000);
+
   it('a site gets no push manager, keeps Notification, and no push service is contacted', async () => {
     const { pool, netLog } = engine('push');
     const origin = `http://localhost:${port}`;

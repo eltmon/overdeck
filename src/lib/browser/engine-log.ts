@@ -7,6 +7,9 @@
  * and the engine still runs; `tests/e2e/browser/engine-connections.slow.test.ts` pins the shape.
  * Lines are appended in order, the file is created with mode 0600, and a write error is ignored.
  * `log-rotation.ts` rotates the file with the other `*.log` files of that folder.
+ *
+ * The same lines say when a process ends unasked (D-7), which is one line for the dashboard log.
+ * A context's `close` event cannot say it: Playwright writes the exit line after that event.
  */
 import { Cause } from 'effect';
 import { constVoid } from 'effect/Function';
@@ -16,6 +19,10 @@ import type { Browser, BrowserContext } from 'playwright-core';
 
 /** The launch line holds the base64 navigation policy, so every line is cut. */
 export const ENGINE_LOG_LINE_LIMIT = 2_000;
+
+/** Playwright's own lines about a process; Chromium's output lines start `[pid=…][out]` or `[err]`. */
+const CLOSE_ASKED = /^\[pid=[^\]]*\] <(?:gracefully close start|forcefully close|kill)>/;
+const PROCESS_EXIT = /^\[pid=[^\]]*\] <process did exit: exitCode=(\w+), signal=(\w+)>/;
 
 export interface EngineLog {
   /** Streams the engine's lines to the file. False when this playwright-core has another shape. */
@@ -60,12 +67,26 @@ export function createEngineLog(deps: EngineLogDeps): EngineLog {
       .catch(constVoid);
   };
 
+  /** The listener of one engine process. */
+  const listener = (name: string) => {
+    // Overdeck or Playwright asked this process to close, so its end is no crash.
+    let closeAsked = false;
+    return (line: string) => {
+      append(name, line);
+      if (CLOSE_ASKED.test(line)) closeAsked = true;
+      const exit = PROCESS_EXIT.exec(line);
+      if (!exit || closeAsked || exit[1] === '0') return;
+      const how = exit[2] === 'null' ? `exit code ${exit[1]}` : `signal ${exit[2]}`;
+      deps.warn(`[browser] The browser engine (${name}) stopped unexpectedly: ${how}. Its own messages are in ${deps.file()}.`);
+    };
+  };
+
   return {
     attach: (client, name) => {
       const collector = collectorOf(client);
       if (!collector) return false;
       // The collector replays the lines since the launch before it passes new ones.
-      collector.onMessage((line) => append(name, line));
+      collector.onMessage(listener(name));
       return true;
     },
     launchFailed: (cause, name) => {
