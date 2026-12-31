@@ -36,6 +36,9 @@ export const MINIMUM_NATIVE_ENDPOINT_CODEX_VERSION = '0.153.4';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 const VERSION_TIMEOUT_MS = 4_000;
+/** How long a resume waits for another process to let go of the thread, and how often it asks. */
+const ACTIVE_WRITER_WAIT_MS = 10_000;
+const ACTIVE_WRITER_RETRY_MS = 500;
 
 export interface AppServerMessage {
   id?: number | string;
@@ -265,24 +268,35 @@ export class CodexAppServerManager extends EventEmitter {
    * terminal must attach to the conversation's own thread or not at all.
    */
   async resumeThread(threadId: string, options: ThreadOptions, resumeOptions: { strict?: boolean } = {}): Promise<unknown> {
-    try {
-      const result = await this.request('thread/resume', { ...this.buildThreadParams(options), threadId });
-      this.applyThreadResult(result);
-      return result;
-    } catch (error) {
-      if (resumeOptions.strict) throw error;
-      const message = error instanceof Error ? error.message : String(error);
-      if (isActiveWriterResumeError(message)) {
-        // The thread is still open in this same app-server (a live host being
-        // re-prompted for the next review cycle). codex refuses a second
-        // writer, and dropping the prompt here stranded the PAN-3705 reviewer
-        // — a fresh thread loses the old context but keeps the message.
-        this.emit('warning', `thread/resume refused for ${threadId} (active writer); starting a fresh thread.`);
+    const waitUntil = Date.now() + ACTIVE_WRITER_WAIT_MS;
+    for (;;) {
+      try {
+        const result = await this.request('thread/resume', { ...this.buildThreadParams(options), threadId });
+        this.applyThreadResult(result);
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const activeWriter = isActiveWriterResumeError(message);
+        // PAN-8349: after a quick stop and start the old process still holds the thread for a moment.
+        // Waiting cannot help when this app-server holds it itself.
+        if (activeWriter && this.sessionState.threadId !== threadId && Date.now() < waitUntil) {
+          await new Promise(resolve => setTimeout(resolve, ACTIVE_WRITER_RETRY_MS));
+          continue;
+        }
+        if (resumeOptions.strict) throw error;
+        if (activeWriter) {
+          // The thread is still open in this same app-server (a live host being
+          // re-prompted for the next review cycle), or another process did not
+          // let go of it in time. codex refuses a second writer, and dropping
+          // the prompt here stranded the PAN-3705 reviewer: a fresh thread
+          // loses the old context but keeps the message.
+          this.emit('warning', `thread/resume refused for ${threadId} (active writer); starting a fresh thread.`);
+          return this.startThread(options);
+        }
+        if (!isMissingThreadResumeError(message)) throw error;
+        this.emit('warning', `thread/resume could not find ${threadId}; starting a fresh thread.`);
         return this.startThread(options);
       }
-      if (!isMissingThreadResumeError(message)) throw error;
-      this.emit('warning', `thread/resume could not find ${threadId}; starting a fresh thread.`);
-      return this.startThread(options);
     }
   }
 
