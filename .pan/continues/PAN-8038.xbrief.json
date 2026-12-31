@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8038",
   "created": "2026-12-31T07:10:19.628Z",
-  "updated": "2026-12-31T07:15:53.338Z",
+  "updated": "2026-12-31T07:15:53.973Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "row-links-and-touch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "fresh-membership": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8038",
+      "claimedAt": "2026-12-31T07:15:53.973Z"
     }
   }
 }
