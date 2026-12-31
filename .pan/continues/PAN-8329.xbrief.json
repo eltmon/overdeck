@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8329",
   "created": "2026-12-31T23:24:14.122Z",
-  "updated": "2026-12-31T23:36:45.022Z",
+  "updated": "2026-12-31T23:36:45.824Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,6 +94,11 @@
     "send-link.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T23:36:45.022Z"
+    },
+    "any-kind": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:36:45.824Z"
     }
   }
 }
