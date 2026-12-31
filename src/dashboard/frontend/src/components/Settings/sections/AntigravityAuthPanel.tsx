@@ -5,15 +5,20 @@
  * lets the operator choose the method (`models.providers.google.antigravity_auth`), and
  * opens a sign-in terminal running agy's own `agy login`. Sign out runs `agy logout`,
  * which is machine-wide, so it asks first. Agy keeps its sign-in; Overdeck never reads it.
+ * Without agy it shows the install row of Home (PAN-8321).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { popoutTerminal } from '../../TerminalPanel';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { GOOGLE_INSTALL_ROW } from '../../home/GetSetUpCard';
+import { SetUpRow } from '../../home/SetUpRow';
+import { useSetupInstalls } from '../../home/useSetupInstalls';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
 
@@ -61,7 +66,6 @@ async function antigravityRequest<T>(method: string, path: string, body?: unknow
 }
 
 function statusText(status: AntigravityAuthStatus): string {
-  if (!status.installed) return 'agy is not installed';
   if (status.signedIn) return 'signed in with Google';
   return status.keyringUnavailable ? 'agy could not reach the system keyring' : 'not signed in';
 }
@@ -88,6 +92,12 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
         : false
     ),
   });
+
+  // The install of agy has ended, here or in another tab: read the status again.
+  const installed = useSetupInstalls().targets?.agy?.job.state === 'succeeded';
+  useEffect(() => {
+    if (installed) void queryClient.invalidateQueries({ queryKey: STATUS_KEY });
+  }, [installed, queryClient]);
 
   const run = async (action: 'sign-in' | 'sign-out' | 'mode', work: () => Promise<void>) => {
     setBusy(action);
@@ -128,7 +138,9 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
       {loadError && <p className="text-xs text-warning-foreground">{loadError.message}</p>}
       {status && (
         <>
-          <p className="text-xs text-muted-foreground">Antigravity: {statusText(status)}</p>
+          {status.installed
+            ? <p className="text-xs text-muted-foreground">Antigravity: {statusText(status)}</p>
+            : <SetUpRow row={GOOGLE_INSTALL_ROW} strings={SIMPLE_STRINGS.setup} />}
           {status.keyringUnavailable && (
             <p className="text-xs text-warning-foreground">
               agy recorded a keyring timeout at {hhmm(status.keyringUnavailable.recordedAt)} and reads no Google sign-in
@@ -140,7 +152,7 @@ export function AntigravityAuthPanel({ googleEnabled }: { googleEnabled: boolean
             {status.autoFallback && ` (automatic mode: ${AUTO_FALLBACK_TEXT[status.autoFallback.reason]})`}
           </p>
           {/* Explicit google-sign-in with an active marker: status.error is antigravityKeyringUnavailableMessage, already shown above. */}
-          {!status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
+          {status.installed && !status.ready && status.error && !status.keyringUnavailable && <p className="text-xs text-warning-foreground">{status.error}</p>}
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-foreground">{settingsPlaceLabel('provider-google-credential')}</span>
             <select

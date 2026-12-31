@@ -17,7 +17,7 @@ vi.mock('../../../lib/nativeShell', async (importOriginal) => ({
 }));
 
 const idle = { block: null, job: { state: 'idle' } };
-const targets = Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'].map((id) => [id, idle]));
+const targets = Object.fromEntries(['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode', 'agy'].map((id) => [id, idle]));
 let posts: string[];
 
 beforeEach(() => {
@@ -66,10 +66,10 @@ describe('StartWaitNotice', () => {
     expect(posts).toEqual(['/api/prereqs/terminals/claude']);
   });
 
-  it('installs an agent that Overdeck installs, once', async () => {
-    show({ state: 'needs-you', line: 'Codex is not installed yet', action: { kind: 'tool', id: 'codex' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
-    await waitFor(() => expect(posts).toEqual(['/api/prereqs/installs/codex']));
+  it.each([['codex', 'Install'], ['agy', 'Set up']])('installs %s, which Overdeck installs, once', async (id, name) => {
+    show({ state: 'needs-you', line: 'It is not installed yet', action: { kind: 'tool', id } });
+    fireEvent.click(screen.getByRole('button', { name }));
+    await waitFor(() => expect(posts).toEqual([`/api/prereqs/installs/${id}`]));
   });
 
   it.each([
@@ -77,7 +77,6 @@ describe('StartWaitNotice', () => {
     ['omp', 'https://github.com/can1357/oh-my-pi'],
     ['muse', 'https://dev.meta.ai/docs/muse-code'],
     ['grok', 'https://x.ai/cli'],
-    ['agy', 'https://antigravity.google/'],
     ['prime-agent', 'https://www.npmjs.com/package/prime-agent'],
   ])('links the page of %s, which Overdeck does not install', (id, url) => {
     show({ state: 'needs-you', line: 'It is not installed yet', action: { kind: 'tool', id } });

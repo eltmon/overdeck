@@ -11,6 +11,7 @@ import { AntigravityAuthPanel, SIGN_IN_POLL_MS, type AntigravityAuthStatus } fro
 
 const popoutTerminal = vi.hoisted(() => vi.fn());
 vi.mock('../../../TerminalPanel', () => ({ popoutTerminal }));
+vi.mock('../../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: async () => ({}) }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), message: vi.fn() } }));
 
 const SIGNED_IN: AntigravityAuthStatus = {
@@ -23,6 +24,8 @@ const SIGNED_OUT: AntigravityAuthStatus = {
 
 let status: AntigravityAuthStatus;
 let fetchMock: ReturnType<typeof vi.fn>;
+/** The install job of agy, as the server reports it. */
+let agyJob: Record<string, unknown>;
 
 function json(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' }, ...init });
@@ -31,6 +34,7 @@ function json(body: unknown, init: ResponseInit = {}): Response {
 beforeEach(() => {
   status = SIGNED_IN;
   popoutTerminal.mockReset();
+  agyJob = { state: 'idle' };
   fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     if (url === '/api/settings/antigravity-auth' && method === 'GET') return json(status);
@@ -39,6 +43,11 @@ beforeEach(() => {
     if (url === '/api/settings/antigravity-auth/mode') {
       const { mode } = JSON.parse(String(init?.body)) as { mode: AntigravityAuthStatus['setting'] };
       return json({ ...status, setting: mode, method: mode === 'api-key' ? 'gemini-api-key' : status.method });
+    }
+    if (url === '/api/prereqs/installs') return json({ starting: false, targets: { agy: { block: null, job: agyJob } } });
+    if (url === '/api/prereqs/installs/agy' && method === 'POST') {
+      agyJob = { state: 'running', trigger: 'button', startedAt: '2026-12-31T10:00:00.000Z', detail: null, missing: null };
+      return json({ block: null, job: agyJob }, { status: 202 });
     }
     return json({ error: 'unexpected' }, { status: 404 });
   });
@@ -127,14 +136,26 @@ describe('AntigravityAuthPanel (PAN-6434)', () => {
     await screen.findByText('Antigravity: signed in with Google');
   });
 
-  it('says when agy is not installed and offers no sign-in', async () => {
+  it('installs from Settings, then offers the sign-in (PAN-8321)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     status = {
       installed: false, signedIn: false, setting: 'auto', method: null, ready: false, error: 'agy is not installed',
       keyringUnavailable: null, autoFallback: null,
     };
+    const started = { trigger: 'button', startedAt: '2026-12-31T10:00:00.000Z' };
     renderPanel();
-    expect(await screen.findByText('Antigravity: agy is not installed')).toBeInTheDocument();
+    expect(await screen.findByText('Continue with Google')).toBeInTheDocument();
+    expect(screen.queryByText(/agy is not installed/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up' }));
+    expect(await screen.findByText('Installing…')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url, init]) => url === '/api/prereqs/installs/agy' && init?.method === 'POST')).toHaveLength(1);
+
+    status = SIGNED_OUT;
+    agyJob = { state: 'succeeded', ...started, finishedAt: started.startedAt };
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+    expect(await screen.findByRole('button', { name: 'Sign in with Google (Antigravity)' })).toBeInTheDocument();
+    expect(screen.queryByText('Continue with Google')).toBeNull();
   });
 
   it('shows the keyring-timeout status and warning instead of "not signed in" (ac1)', async () => {
