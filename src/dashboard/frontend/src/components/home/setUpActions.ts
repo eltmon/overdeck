@@ -21,6 +21,8 @@ const TOOL_ACTIONS: Readonly<Record<string, SetUpAction>> = {
   grok: page('https://x.ai/cli'),
   agy: page('https://antigravity.google/'),
   kimi: page('https://www.kimi.com/code/docs/en/kimi-code-cli/guides/getting-started.html'),
+  muse: page('https://dev.meta.ai/docs/muse-code'),
+  omp: page('https://github.com/can1357/oh-my-pi'),
   'prime-agent': page('https://www.npmjs.com/package/prime-agent'),
 };
 

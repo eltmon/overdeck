@@ -28,21 +28,12 @@ import { readCodexConversationProviderError } from './codex-provider-error.js';
 import {
   providerErrorFromTranscriptTail,
   readTranscriptTail,
+  type ConversationLimitState,
   type ConversationProviderError,
   type ConversationUsageLimit,
 } from './conversation-provider-error.js';
 import { isVaultBrowseConversation } from './conversation-vault-rows.js';
 import type { LegacyConversation as Conversation } from './conversations.js';
-
-export interface ConversationLimitState {
-  /** False once `resetsAt` has passed; true while it is in the future or unknown. */
-  limited: boolean;
-  resetsAt: string | null;
-  window: string | null;
-  source: ConversationUsageLimit['source'];
-  /** The error record's timestamp. */
-  errorAt: string;
-}
 
 export interface UsageLimitDeps {
   resolveSessionFile?: (conv: Conversation) => Promise<string | null>;
@@ -60,7 +51,7 @@ type JsonRecord = { [key: string]: unknown };
 // PAN-6034: the reader map moved to contracts (`harness-usage-limit.ts`) so
 // Home can ask before a conversation exists; re-exported for existing importers.
 export { harnessHasUsageLimitReader, usageLimitDetectionFor };
-export type { TranscriptUsageLimitDetection, UsageLimitDetection };
+export type { ConversationLimitState, TranscriptUsageLimitDetection, UsageLimitDetection };
 
 /**
  * Whether `conv` can have scheduled messages (D-4): its usage limit is read by

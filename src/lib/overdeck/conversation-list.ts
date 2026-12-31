@@ -47,6 +47,7 @@ import {
   resolveSessionFile,
 } from './conversation-reads.js';
 import { conversationFirstMessageUnsent } from './conversation-first-message-delivery.js';
+import { readStartWait } from './start-wait-registry.js';
 
 const CONVERSATION_LIST_ENRICHMENT_CONCURRENCY = 8;
 
@@ -211,12 +212,14 @@ export async function withCurrentRows(enrichedRows: readonly unknown[], limit: n
   const readMarks = listReadMarks(current.map((conv) => conv.name));
   const rows = current.map((conv): EnrichedListRow => {
     const enriched = enrichedByName.get(conv.name);
-    if (!enriched) return { ...unenrichedListRow(conv, favorites.has(conv.name)), ...unreadFields(conv, readMarks.get(conv.name), null) };
+    const startWait = readStartWait(conv); // PAN-8169
+    if (!enriched) return { ...unenrichedListRow(conv, favorites.has(conv.name)), startWait, ...unreadFields(conv, readMarks.get(conv.name), null) };
     const { newsAtMs, ...built } = enriched as EnrichedListRow & { newsAtMs?: number | null; approvalWaitingSince?: string };
     const ended = conv.status !== 'active' || conv.endedAt !== null;
     return {
       ...built,
       ...conv,
+      startWait,
       totalCost: enriched.totalCost,
       totalTokens: enriched.totalTokens,
       isFavorited: favorites.has(conv.name),
@@ -240,7 +243,7 @@ const SPAWN_WINDOW_MS = 10 * 60_000;
  */
 async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.now()): Promise<Set<string>> {
   const starting = rows.filter((row) => {
-    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError) return false;
+    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError || row.awaitingStart) return false;
     const createdMs = Date.parse(String(row.createdAt));
     return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_WINDOW_MS;
   });

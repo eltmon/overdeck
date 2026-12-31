@@ -2880,8 +2880,8 @@ wait until the conversation is unarchived.
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/conversations/:name/scheduled-messages` | 200 `{ supported, limit, messages }` (rows `pending`, `sending`, `failed`, `unknown`); 404 |
-| `POST /api/conversations/:name/scheduled-messages` `{ message }` | 201 `{ message, limit }`; 404; 422 `{ error, code }` (`empty`, `too-long`, `command-not-schedulable`, `limit-detection-unsupported`, `vault-browse-copy`); 409 `queue-full` |
+| `GET /api/conversations/:name/scheduled-messages` | 200 `{ supported, limit, awaitingStart, messages }` (rows `pending`, `sending`, `failed`, `unknown`); 404 |
+| `POST /api/conversations/:name/scheduled-messages` `{ message, forStart? }` | 201 `{ message, limit }`; 404; 422 `{ error, code }` (`empty`, `too-long`, `command-not-schedulable`, `limit-detection-unsupported`, `vault-browse-copy`); 409 `queue-full`, `already-started` |
 | `PATCH /api/conversations/:name/scheduled-messages/:id` `{ message }` | 200 `{ message }`; 404; 409 `not-editable` (row not `pending`); 400 |
 | `DELETE /api/conversations/:name/scheduled-messages/:id` | 200 `{ removed: true }`; 404; 409 `already-sent` (row `sending` or `sent`) |
 
@@ -2892,6 +2892,58 @@ reset** button. Queued rows render at the end of the timeline as dimmed user bub
 (`messagesTimeline/ScheduledMessageRow.tsx`) with the expected send time, Edit and Cancel
 (Dismiss for a failed or unconfirmed row). From a terminal: `pan tell <conv> --when-limit-resets
 "<msg>"` queues a message and `pan conv pending <conv>` lists the queue.
+
+## Messages kept until a conversation can start (PAN-8169)
+
+Every new conversation is stored first and launched second. `POST /api/conversations` writes the row and its
+first message in one transaction (`createKeptConversation`, `src/lib/overdeck/kept-start.ts`) and wakes the driver.
+When all is ready the launch follows at once. When a tool, the agent, a sign-in or an API key is missing, the
+conversation waits and starts by itself as soon as the gap is closed. Lanes call `startConversationRuntime`
+themselves and don't take part.
+
+**Store.** A kept message is a row of `conversation_scheduled_messages` with `reset_source = 'start'`. The
+scheduled-message patrol leaves these rows alone. The column `conversations.awaiting_start` says where the start is:
+
+| Value | Meaning |
+| --- | --- |
+| `NULL` | The conversation doesn't wait: it has started, or it was made before PAN-8169. |
+| `waiting` | It waits for something, or for its next try. |
+| `failed` | It was tried three times, or nobody can tell whether a message arrived. Only a person starts it again. |
+| any other text | The random token of the attempt that launches and delivers now. |
+
+Every write of an attempt has `WHERE awaiting_start = <token>`, so an attempt that a stop or another server replaced
+can write and paste nothing.
+
+**Readiness.** `checkStartReadiness` (`src/lib/overdeck/start-readiness.ts`) looks for the agent's program, the
+tools of the first start, the terminal backend, the provider's API key and the sign-in. Only a certain gap holds a
+start; an unclear or failed probe launches. A missing agent that Overdeck can install is installed. On a
+metered connection, and where automatic installs are off, the person gets the Install button instead.
+An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
+gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
+
+**Driver.** `src/lib/overdeck/kept-start-driver.ts` runs in the dashboard process
+(`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
+5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
+most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A peer
+dashboard starts only the conversations it created.
+
+**Crash rule.** A message is claimed (`pending → sending`) in the moment before the paste. A claimed message is
+never sent again before the old session is stopped and its transcript is read (`kept-start-evidence.ts`):
+
+- The transcript has a user row with our text: the message is delivered.
+- It has no user row: the message is sent again.
+- It has only other user rows, or it can't be read: `failed`, with "Overdeck could not check whether your message
+  arrived". Only a person sends it again.
+
+At boot the driver takes over every attempt token that another process left, and settles it by the same rule.
+
+**What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
+(`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`tool`, `sign-in`,
+`settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
+**Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
+`/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
+to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
 
 ## Codex sign-in failures (PAN-5633)
 
