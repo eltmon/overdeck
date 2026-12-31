@@ -407,7 +407,7 @@ An answer ends with its turn. When something comes later, such as a file that th
 
 **The prompt** of a tied message names the tool when the conversation has it, also in a place that refuses files. It says not to ask people to write again and to promise no time.
 
-**Before a release.** The privacy policy must say that Slack and Google get such messages, and that the computer keeps the threads of earlier ones. The proposed words are in work item 8 of [the plan](../.pan/drafts/PAN-8348.md). No release may contain this before the operator agreed to them and they are published.
+**Before a release.** The privacy policy must say that Slack and Google get such messages, and that the computer keeps the threads of earlier ones. The operator approved the words on 2026-12-31 (P58, P161, P164, P165 and P167 in [`legal/privacy.md`](legal/privacy.md), [PAN-8352](https://github.com/eltmon/overdeck/issues/8352)). They go online together with the first release that contains this, not before.
 
 ### A place connected to a conversation (PAN-7880)
 
