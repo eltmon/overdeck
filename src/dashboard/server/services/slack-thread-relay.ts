@@ -17,6 +17,7 @@ import {
   type ChatThreadRelay,
   type ChatThreadRelayOptions,
 } from './chat-thread-relay.js';
+import type { ChatStatusPost } from './chat-status-line.js';
 import type { ChatTiePort } from './chat-tie-runner.js';
 import { gaveNoAnswer } from './linear-command-run.js';
 import type { SlackAskWatch } from './slack-ask-watch.js';
@@ -51,6 +52,18 @@ const SLACK_POSTING = {
   resting: () => isHostResting(SLACK_HOST),
   enabled: async () => (await loadConfigNoMigration()).config.integrations.slack.delegation,
 };
+
+/** How the status line of a question is posted in its thread and changed there (PAN-8249). */
+export function slackStatusPost(
+  api: Pick<SlackWebApi, 'postLine' | 'updateLine'>,
+  { installationId, channel, threadTs }: { readonly installationId: string; readonly channel: string; readonly threadTs: string },
+): ChatStatusPost {
+  return {
+    post: (text) => api.postLine(installationId, { channel, threadTs, text }),
+    change: (ts, text) => api.updateLine(installationId, { channel, ts }, text),
+    mayRetry: (error) => isSlackTransient(error) || gaveNoAnswer(error),
+  };
+}
 
 /** How the tied channels are posted to (PAN-7880). */
 export function slackTiePort(api: Pick<SlackWebApi, 'post' | 'file'>): ChatTiePort {
