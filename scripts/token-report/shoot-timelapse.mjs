@@ -2,8 +2,8 @@
 /**
  * Screenshots of the report's live timelapse (PAN-6668) at 25%, 60% and
  * 100% of history, at 1280x720 and 390x844: six PNGs named
- * timelapse-<width>-<pct>.png. It opens the report with ?debug=1, clicks
- * "Explore it live", pauses, seeks and captures the player's stage.
+ * timelapse-<width>-<pct>.png. It opens the report with ?debug=1, scrolls
+ * the explorer into view, pauses, seeks and captures the player's stage.
  *
  * Usage: node scripts/token-report/shoot-timelapse.mjs [--out <dir>]
  *   (default .pan/uat/pan-6668)

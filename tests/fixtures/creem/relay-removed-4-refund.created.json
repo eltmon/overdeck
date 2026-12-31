@@ -1,0 +1,103 @@
+{
+  "eventType": "refund.created",
+  "object": {
+    "id": "ref_recorded0001",
+    "object": "refund",
+    "status": "succeeded",
+    "refund_amount": 3000,
+    "refund_currency": "USD",
+    "reason": "requested_by_customer",
+    "transaction": {
+      "id": "tran_recorded0002",
+      "object": "transaction",
+      "amount": 12600,
+      "amount_paid": 12600,
+      "currency": "USD",
+      "type": "invoice",
+      "tax_country": "US",
+      "tax_amount": 0,
+      "status": "paid",
+      "refunded_amount": null,
+      "order": "ord_recorded0002",
+      "subscription": "sub_recorded0002",
+      "customer": "cust_recorded0002",
+      "description": "Subscription payment",
+      "period_start": 1798666096669,
+      "period_end": 1830202096669,
+      "created_at": 1798666098931,
+      "mode": "test"
+    },
+    "subscription": {
+      "id": "sub_recorded0002",
+      "object": "subscription",
+      "product": "prod_5uPU3owr4Mjf5uF9OQNuc1",
+      "customer": "cust_recorded0002",
+      "collection_method": "charge_automatically",
+      "status": "active",
+      "last_transaction_id": "tran_recorded0002",
+      "last_transaction_date": "2026-12-30T21:28:16.669Z",
+      "next_transaction_date": "2027-12-30T21:28:16.669Z",
+      "current_period_start_date": "2026-12-30T21:28:16.669Z",
+      "current_period_end_date": "2027-12-30T21:28:16.669Z",
+      "canceled_at": null,
+      "created_at": "2026-12-30T21:28:18.339Z",
+      "updated_at": "2026-12-30T21:30:49.237Z",
+      "metadata": {
+        "overdeck_user_id": "00000000-0000-4000-8000-000000000003",
+        "overdeck_checkout_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "mode": "test"
+    },
+    "checkout": {
+      "id": "ch_recorded0002",
+      "object": "checkout",
+      "request_id": "00000000-0000-4000-8000-000000000004",
+      "product": "prod_5Z0CKe7vxkh8BcWsnKgJlt",
+      "units": 1,
+      "success_url": "https://account-test.overdeck.ai/account?checkout=done",
+      "status": "completed",
+      "metadata": {
+        "overdeck_user_id": "00000000-0000-4000-8000-000000000003",
+        "overdeck_checkout_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "mode": "test"
+    },
+    "order": {
+      "object": "order",
+      "id": "ord_recorded0002",
+      "customer": "cust_recorded0002",
+      "product": "prod_5Z0CKe7vxkh8BcWsnKgJlt",
+      "amount": 12600,
+      "currency": "USD",
+      "sub_total": 12600,
+      "tax_amount": 0,
+      "amount_due": 12600,
+      "amount_paid": 12600,
+      "status": "paid",
+      "type": "recurring",
+      "transaction": "tran_recorded0002",
+      "created_at": "2026-12-30T21:28:04.511Z",
+      "updated_at": "2026-12-30T21:28:18.692Z",
+      "mode": "test"
+    },
+    "customer": {
+      "id": "cust_recorded0002",
+      "object": "customer",
+      "email": "buyer@example.com",
+      "name": "Masked Buyer",
+      "metadata": {
+        "overdeck_user_id": "00000000-0000-4000-8000-000000000003",
+        "overdeck_checkout_id": "00000000-0000-4000-8000-000000000004"
+      },
+      "country": "US",
+      "external_id": null,
+      "created_at": "2026-12-30T21:28:14.051Z",
+      "updated_at": "2026-12-30T21:28:14.051Z",
+      "mode": "test"
+    },
+    "created_at": 1798666249935,
+    "mode": "test"
+  },
+  "id": "evt_recorded0011",
+  "created_at": 1798666250067
+}
