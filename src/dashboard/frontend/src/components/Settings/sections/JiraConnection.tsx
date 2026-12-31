@@ -1,5 +1,9 @@
 /**
- * Connect Jira, above the rows of Settings → Tracker Keys (PAN-6924 WI-6).
+ * The Jira box, above the rows of Settings → Tracker Keys (PAN-6924 WI-6, PAN-8217 WI-3).
+ *
+ * The box always shows, with one sentence about the Atlassian sign-in and a next step that works now:
+ * the sign-in while overdeck.ai offers it, and the API token form (`JiraTokenForm`) in every state. Other
+ * places in the app lead here with `requestJiraSetup`, which the box takes once it can act on it.
  *
  * Signing in happens on Atlassian's page in a new tab, which cannot report back, so this side watches
  * the account's list instead. **Connect Jira** opens the tab inside the click (a tab opened after an
@@ -9,16 +13,20 @@
  * for a site that had nothing; several need a choice, and replacing an API token or another account
  * needs a confirmation. Cancelling that removes only a sign-in that did not exist before.
  *
- * Nothing here ever sees a token. Names come from Jira and render as React text only.
+ * After a sign-in to overdeck.ai that was started here, the box goes on by itself: it starts the Jira
+ * sign-in and shows its link, because a tab opens only in a click, or it puts the focus into the form.
+ *
+ * The sign-in never shows a token here. Names come from Jira and render as React text only.
  */
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 import { useConfirm } from '../../DialogProvider';
 import { formatRelativeTime } from '../../../lib/dashboard-utils';
+import { type JiraSetupStep, type JiraTab, openJiraTab, takeJiraSetup, useJiraSetup } from '../../../lib/jiraSetup';
 import { SignInArea } from '../anywhere/AccountCard';
-import { ACCOUNT_QUERY_KEY, loadAccount } from '../anywhere/accountApi';
+import { ACCOUNT_QUERY_KEY, type AccountView, loadAccount } from '../anywhere/accountApi';
 import { apiError, isOk, type ApiResult } from '../anywhere/anywhereApi';
 import {
   activateJira,
@@ -26,15 +34,16 @@ import {
   INTEGRATIONS_QUERY_KEY,
   IntegrationsLoadError,
   loadIntegrations,
-  putJiraSiteOnToken,
   startInstall,
   uninstallIntegration,
   type IntegrationInstallRow,
   type IntegrationsResponse,
   type JiraBindingsView,
+  type JiraTokenKeys,
 } from '../anywhere/integrationsApi';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 import { settingsPlaceProps } from '../settingsPlace';
+import { JiraTokenForm, type JiraTokenValues } from './JiraTokenForm';
 
 const BUTTON_BASE = 'shrink-0 rounded-md border border-border px-2.5 py-1 text-xs hover:bg-muted transition-colors disabled:opacity-50';
 const BUTTON = `${BUTTON_BASE} text-foreground`;
@@ -42,6 +51,9 @@ const DESTRUCTIVE_BUTTON = `${BUTTON_BASE} text-destructive`;
 const PRIMARY_BUTTON = 'shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground transition-colors disabled:opacity-50';
 /** Until overdeck.ai has said whether it offers the sign-in, ask this machine again this often. */
 const AVAILABILITY_POLL_MS = 5_000;
+/** After a sign-in to overdeck.ai, until this machine is connected with it. */
+const ACCOUNT_POLL_MS = 2_000;
+const CHECK_QUERY_KEY = ['jira-sign-in-check'] as const;
 
 type BoundSite = JiraBindingsView['sites'][number];
 
@@ -50,8 +62,10 @@ interface Waiting {
   /** Every Jira sign-in this machine had when it started, and when each was made. */
   readonly before: ReadonlyMap<string, number>;
   readonly expiresAt: number;
-  /** The link to open by hand, when the browser blocked the new tab. */
+  /** The link to open by hand, when no tab was opened for it. */
   readonly url: string | null;
+  /** The browser blocked the tab. */
+  readonly blocked: boolean;
 }
 
 /** The Jira sign-ins made on this machine; only these can be used here. */
@@ -82,40 +96,252 @@ async function bodyOrToast<T>(call: () => Promise<ApiResult<T>>): Promise<T | nu
   return null;
 }
 
-interface JiraConnectionProps {
-  /** An API token is configured, and the site it was saved for, if any. */
-  readonly hasToken: boolean;
-  readonly tokenSite: string | null;
-}
+/** What the box says about the Atlassian sign-in, and with it which next step it offers. */
+type Offer = 'checking' | 'offered' | 'not_offered' | 'no_answer' | 'signed_out' | 'unreadable';
 
-export function JiraConnection({ hasToken, tokenSite }: JiraConnectionProps) {
-  const { data, error } = useQuery({
+/** The cached list, a fresh read of the availability while it is unknown, and the overdeck.ai account while signed out. */
+function useJiraOffer(waitingForAccount: boolean) {
+  const queryClient = useQueryClient();
+  const accountSignedIn = (view: AccountView | undefined) => view?.signedIn === true && !view.tokenRejected;
+  const list = useQuery({
     queryKey: INTEGRATIONS_QUERY_KEY,
     queryFn: loadIntegrations,
     retry: false,
-    refetchInterval: (query) => (query.state.data?.directory.signedIn && query.state.data.jiraSignIn === 'unknown' ? AVAILABILITY_POLL_MS : false),
+    refetchInterval: (query) => {
+      const current = query.state.data;
+      if (!current) return false;
+      if (current.directory.signedIn) return current.jiraSignIn === 'unknown' ? AVAILABILITY_POLL_MS : false;
+      return waitingForAccount && accountSignedIn(queryClient.getQueryData(ACCOUNT_QUERY_KEY)) ? ACCOUNT_POLL_MS : false;
+    },
   });
-  if (error instanceof IntegrationsLoadError && error.status === 403) {
-    return <p className="mb-4 text-xs text-muted-foreground">This device cannot manage Jira sign-ins. Open Settings on the machine itself.</p>;
-  }
-  if (!data) return null;
-  // A token saved for a Data Center site is not what a Cloud sign-in would replace.
-  const cloudToken = hasToken && (!tokenSite || isCloudSite(tokenSite));
-  return <JiraPanel data={data} cloudToken={cloudToken} />;
+  const signedIn = list.data?.directory.signedIn === true;
+  const unknown = signedIn && list.data?.jiraSignIn === 'unknown';
+  // The server says "unknown" while its first read still runs, so ask once for an answer (D-3).
+  const check = useQuery({
+    queryKey: CHECK_QUERY_KEY,
+    queryFn: async () => {
+      const result = await fetchIntegrations(true);
+      if (!isOk(result)) throw new IntegrationsLoadError(result.status, apiError(result));
+      const { jiraSignIn } = result.body;
+      queryClient.setQueryData<IntegrationsResponse>(INTEGRATIONS_QUERY_KEY, (old) => (old ? { ...old, jiraSignIn } : old));
+      return jiraSignIn;
+    },
+    enabled: unknown,
+    retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const { data: account } = useQuery({
+    queryKey: ACCOUNT_QUERY_KEY,
+    queryFn: loadAccount,
+    enabled: list.data !== undefined && !signedIn,
+    refetchInterval: (query) => (query.state.data?.signIn.state === 'pending' ? 2000 : false),
+  });
+  const hasAccount = accountSignedIn(account);
+  useEffect(() => {
+    // The list still says signed out, so the account changed since it was read.
+    if (hasAccount) void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
+  }, [hasAccount, queryClient]);
+
+  const offer = ((): Offer => {
+    if (!list.data) return list.error && !list.isFetching ? 'unreadable' : 'checking';
+    if (!signedIn) return waitingForAccount && hasAccount ? 'checking' : 'signed_out';
+    if (list.data.jiraSignIn === 'available') return 'offered';
+    if (list.data.jiraSignIn === 'unavailable') return 'not_offered';
+    return check.isFetching ? 'checking' : 'no_answer';
+  })();
+  return {
+    data: list.data,
+    error: list.error,
+    offer,
+    account,
+    hasAccount,
+    tryAgain: () => void (unknown ? check.refetch() : list.refetch()),
+  };
 }
 
-function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToken: boolean }) {
+interface JiraConnectionProps {
+  /** The Jira fields that Settings holds; the token is masked. */
+  readonly saved: JiraTokenKeys;
+  /** The form saved these; the page must keep them. */
+  onSaved(keys: JiraTokenKeys): void;
+}
+
+export function JiraConnection({ saved, onSaved }: JiraConnectionProps) {
+  /** The sign-in to overdeck.ai was started here, so the box goes on by itself after it. */
+  const [waitingForAccount, setWaitingForAccount] = useState(false);
+  const [typed, setTyped] = useState<JiraTokenValues>({});
+  const [formOpen, setFormOpen] = useState(false);
+  const [focusRequest, setFocusRequest] = useState(0);
+  const { data, error, offer, account, hasAccount, tryAgain } = useJiraOffer(waitingForAccount);
+  const [seenSignIn, setSeenSignIn] = useState(account?.signIn.state);
+  if (account && account.signIn.state !== seenSignIn) {
+    setSeenSignIn(account.signIn.state);
+    // A later sign-in, started elsewhere, must not go on here.
+    if (account.signIn.state === 'failed') setWaitingForAccount(false);
+  }
+  const forbidden = error instanceof IntegrationsLoadError && error.status === 403;
+
+  /** Shows the form with the focus in its first empty field; null keeps the site that it shows. */
+  const showForm = (site: string | null) => {
+    if (site !== null) setTyped((values) => ({ ...values, site }));
+    setFormOpen(true);
+    setFocusRequest((count) => count + 1);
+  };
+
+  if (forbidden) {
+    return (
+      <JiraBox>
+        <DropRequest />
+        <p className="mt-1 text-xs text-muted-foreground">This device cannot manage Jira sign-ins. Open Settings on the machine itself.</p>
+      </JiraBox>
+    );
+  }
+  // A token saved for a Data Center site is not what a Cloud sign-in would replace.
+  const cloudToken = Boolean(saved.jira) && (!saved.jira_base_url || isCloudSite(saved.jira_base_url));
+  const collapsed = offer === 'offered';
+  return (
+    <JiraBox>
+      {data
+        ? (
+            <JiraPanel
+              data={data}
+              offer={offer}
+              cloudToken={cloudToken}
+              account={hasAccount ? undefined : account}
+              goOn={waitingForAccount}
+              onAccountStart={() => setWaitingForAccount(true)}
+              onWentOn={() => setWaitingForAccount(false)}
+              onTryAgain={tryAgain}
+              onShowForm={showForm}
+            />
+          )
+        : (
+            <>
+              {offer === 'unreadable' && <UnreadableRequest onShowForm={showForm} />}
+              <OfferText offer={offer} cloudToken={cloudToken} onTryAgain={tryAgain} />
+            </>
+          )}
+      {/* One element for every state, so that what was typed and a running check survive a change of the state. */}
+      <details open={!collapsed || formOpen} className="mt-3">
+        <summary
+          className={collapsed ? 'cursor-pointer text-xs text-muted-foreground hover:text-foreground' : 'hidden'}
+          onClick={(event) => {
+            event.preventDefault();
+            setFormOpen(!formOpen);
+          }}
+        >
+          Use an API token
+        </summary>
+        {/* In use, so it stays open when the sign-in turns out to be offered. */}
+        <div onFocus={() => setFormOpen(true)}>
+          <JiraTokenForm
+            typed={typed}
+            onTyped={(patch) => setTyped((values) => ({ ...values, ...patch }))}
+            saved={saved}
+            bindings={data?.jiraBindings ?? null}
+            focusRequest={focusRequest}
+            onSaved={(keys) => {
+              setWaitingForAccount(false);
+              onSaved(keys);
+            }}
+          />
+        </div>
+      </details>
+    </JiraBox>
+  );
+}
+
+function JiraBox({ children }: { children: ReactNode }) {
+  return (
+    <div {...settingsPlaceProps('tracker-keys-connect-jira')} data-component="jira-connection" className="mb-4 scroll-mt-4 rounded-lg border border-border bg-card p-4">
+      <h3 className="text-sm font-medium text-foreground">{settingsPlaceLabel('tracker-keys-connect-jira')}</h3>
+      {children}
+    </div>
+  );
+}
+
+/** Calls `act` once for a request that waits or comes; after the effect, because it changes the box. */
+function useSetupRequest(act: (step: JiraSetupStep, site: string | null, tab: JiraTab | null) => void): void {
+  const waiting = useJiraSetup((state) => state.request);
+  const latest = useRef(act);
+  useEffect(() => {
+    latest.current = act;
+  });
+  useEffect(() => {
+    if (waiting === null) return;
+    queueMicrotask(() => {
+      const request = takeJiraSetup();
+      if (request !== null) latest.current(request.step, request.site, request.tab);
+    });
+  }, [waiting]);
+}
+
+/** This device may do nothing here, so a tab that was opened for it closes again. */
+function DropRequest() {
+  useSetupRequest((_step, _site, tab) => tab?.close());
+  return null;
+}
+
+/** Without the list no sign-in can start; the form still works. */
+function UnreadableRequest({ onShowForm }: { onShowForm: (site: string | null) => void }) {
+  useSetupRequest((_step, site, tab) => {
+    tab?.close();
+    onShowForm(site);
+  });
+  return null;
+}
+
+const OFFER_TEXT: Readonly<Record<Exclude<Offer, 'offered'>, string>> = {
+  checking: 'Checking whether overdeck.ai offers the Jira sign-in…',
+  not_offered: 'overdeck.ai does not offer the Jira sign-in at the moment. Use an API token.',
+  no_answer: 'overdeck.ai did not answer, so the Jira sign-in cannot start now.',
+  signed_out: 'Use an API token, or sign in to overdeck.ai to use your Atlassian sign-in.',
+  unreadable: 'The Jira sign-ins could not be read.',
+};
+
+function OfferText({ offer, cloudToken, onTryAgain }: { offer: Offer; cloudToken: boolean; onTryAgain: () => void }) {
+  const offered = cloudToken
+    ? 'This machine uses a Jira API token, which Atlassian expires within a year. Connect Jira to sign in with your Atlassian account instead.'
+    : 'Sign in with your Atlassian account. Overdeck then reads and changes issues as you.';
+  return (
+    <>
+      <p className="mt-1 text-xs text-muted-foreground">{offer === 'offered' ? offered : OFFER_TEXT[offer]}</p>
+      {(offer === 'no_answer' || offer === 'unreadable') && (
+        <button type="button" className={`mt-2 ${BUTTON}`} onClick={onTryAgain}>
+          Try again
+        </button>
+      )}
+    </>
+  );
+}
+
+interface JiraPanelProps {
+  readonly data: IntegrationsResponse;
+  readonly offer: Offer;
+  readonly cloudToken: boolean;
+  /** The overdeck.ai account while it still needs a sign-in. */
+  readonly account: AccountView | undefined;
+  /** Go on with Jira as soon as the offer is known. */
+  readonly goOn: boolean;
+  onAccountStart(): void;
+  onWentOn(): void;
+  onTryAgain(): void;
+  onShowForm(site: string | null): void;
+}
+
+function JiraPanel({ data, offer, cloudToken, account, goOn, onAccountStart, onWentOn, onTryAgain, onShowForm }: JiraPanelProps) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [waiting, setWaiting] = useState<Waiting | null>(null);
   const [choices, setChoices] = useState<readonly IntegrationInstallRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [accountFocusRequest, setAccountFocusRequest] = useState(0);
   /** One check at a time, a confirmation included, so a focus event cannot start a second one. */
   const checking = useRef(false);
 
-  const { signedIn } = data.directory;
-  const available = data.jiraSignIn === 'available';
+  const available = offer === 'offered';
   const sites = data.jiraBindings?.sites ?? [];
   const selectedIds = new Set(sites.map((entry) => entry.workspaceId));
   const unused = ownGrants(data).filter((grant) => !selectedIds.has(grant.workspaceId) && !choices.includes(grant));
@@ -212,26 +438,51 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     return () => window.removeEventListener('focus', onFocus);
   });
 
-  const connect = async () => {
-    const tab = window.open('about:blank', '_blank');
+  /** Starts the sign-in for `site`. Without a tab, or when the browser blocked it, the link shows. */
+  const connect = async (tab: JiraTab | null, site: string | null) => {
     setNote(null);
     setChoices([]);
     const current = await readFresh();
-    const link = current === null ? null : await run(() => startInstall('jira'));
+    const link = current?.jiraSignIn === 'available' ? await run(() => startInstall('jira')) : null;
     if (current === null || link === null) {
       tab?.close();
+      // A refused start also changes what the list says about the offer.
+      void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
+      onShowForm(site);
       return;
     }
+    const opened = tab?.go(link.url) ?? false;
     setWaiting({
       before: new Map(ownGrants(current).map((grant) => [grant.workspaceId, grant.installedAt])),
       expiresAt: link.expiresAt,
-      url: tab ? null : link.url,
+      url: opened ? null : link.url,
+      blocked: tab !== null && !opened,
     });
-    if (tab) {
-      tab.opener = null;
-      tab.location.href = link.url;
-    }
   };
+
+  useSetupRequest((step, site, tab) => {
+    if (step === 'sign_in') void connect(tab, site);
+    else if (step === 'token') onShowForm(site);
+    else setAccountFocusRequest((count) => count + 1);
+  });
+
+  const known = offer === 'offered' || offer === 'not_offered' || offer === 'no_answer';
+  useEffect(() => {
+    if (!goOn || !known) return undefined;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      onWentOn();
+      // A site with a sign-in works again now that the machine is signed in.
+      if (sites.some((entry) => entry.state === 'selected')) return;
+      if (available) void connect(null, null);
+      else onShowForm(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // Only the change to a known offer counts, not the functions of each render.
+  }, [goOn, known]);
 
   const disconnect = async (entry: BoundSite) => {
     if (entry.workspaceId === null) return;
@@ -250,39 +501,19 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
     await queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
   };
 
-  const backToToken = async (entry: BoundSite) => {
-    const result = await run(() => putJiraSiteOnToken(entry.site, entry.workspaceId));
-    if (result === null) return;
-    update({ jiraBindings: result.jiraBindings });
-    setNote(cloudToken ? `${hostOf(entry.site)} uses your API token again.` : `${hostOf(entry.site)} needs an API token now. Fill in the Jira rows below.`);
-  };
-
   const removeUnused = async (grant: IntegrationInstallRow) => {
     const result = await run(() => uninstallIntegration('jira', grant.workspaceId));
     if (result !== null) update({ installs: result.installs });
   };
 
-  const nothingToShow = signedIn && !available && sites.length === 0 && unused.length === 0 && waiting === null && note === null && data.jiraBindings !== null;
-  if (nothingToShow) return null;
-
   return (
-    <div data-component="jira-connection" className="mb-4 rounded-lg border border-border bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-foreground">Jira Cloud</h3>
-        {signedIn && available && (
-          <button type="button" {...settingsPlaceProps('tracker-keys-connect-jira')} className={sites.length === 0 ? PRIMARY_BUTTON : BUTTON} disabled={busy} onClick={() => void connect()}>
-            {sites.length === 0 ? settingsPlaceLabel('tracker-keys-connect-jira') : 'Connect another site'}
-          </button>
-        )}
-      </div>
-
-      {!signedIn && <SignedOut />}
-      {signedIn && available && sites.length === 0 && waiting === null && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          {cloudToken
-            ? 'This machine uses a Jira API token, which Atlassian expires within a year. Connect Jira to sign in with your Atlassian account instead.'
-            : 'Sign in with your Atlassian account. Overdeck then reads and changes issues as you.'}
-        </p>
+    <>
+      {(offer !== 'offered' || (sites.length === 0 && waiting === null)) && <OfferText offer={offer} cloudToken={cloudToken} onTryAgain={onTryAgain} />}
+      {offer === 'signed_out' && account && <AccountSignIn account={account} focusRequest={accountFocusRequest} onStart={onAccountStart} />}
+      {available && (
+        <button type="button" className={`mt-2 ${sites.length === 0 ? PRIMARY_BUTTON : BUTTON}`} disabled={busy} onClick={() => void connect(openJiraTab(), null)}>
+          {sites.length === 0 ? settingsPlaceLabel('tracker-keys-connect-jira') : 'Connect another site'}
+        </button>
       )}
       {data.jiraBindings === null && (
         <p className="mt-2 text-xs text-warning-foreground">
@@ -298,9 +529,10 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
               entry={entry}
               data={data}
               busy={busy}
-              onReconnect={() => void connect()}
+              offered={available}
+              onReconnect={() => void connect(openJiraTab(), entry.site)}
               onDisconnect={() => void disconnect(entry)}
-              onUseToken={() => void backToToken(entry)}
+              onUseToken={() => onShowForm(entry.site)}
             />
           ))}
         </ul>
@@ -309,12 +541,9 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
       {waiting !== null && (
         <div className="mt-3 space-y-2">
           <p className="text-xs text-muted-foreground">
-            {waiting.url === null ? 'Choose one site on the Atlassian page and approve access, then come back here.' : 'The browser blocked the new tab. '}
-            {waiting.url !== null && (
-              <a href={waiting.url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
-                Continue to Atlassian
-              </a>
-            )}{' '}
+            {waiting.blocked && 'The browser blocked the new tab. '}
+            {waiting.url !== null && <><AtlassianLink url={waiting.url} />{'. '}</>}
+            Choose one site on the Atlassian page and approve access, then come back here.{' '}
             If Atlassian says an administrator must approve the app, ask yours, then connect again.
           </p>
           <button type="button" className={BUTTON} disabled={busy} onClick={() => void check(true)}>
@@ -344,29 +573,31 @@ function JiraPanel({ data, cloudToken }: { data: IntegrationsResponse; cloudToke
         />
       )}
       {note !== null && <p role="status" className="mt-2 text-xs text-muted-foreground">{note}</p>}
-    </div>
+    </>
   );
 }
 
-/** Why an account is needed, and the same sign-in as Settings → Anywhere, finished in place. */
-function SignedOut() {
-  const queryClient = useQueryClient();
-  const { data: account } = useQuery({
-    queryKey: ACCOUNT_QUERY_KEY,
-    queryFn: loadAccount,
-    refetchInterval: (query) => (query.state.data?.signIn.state === 'pending' ? 2000 : false),
-  });
-  const accountSignedIn = account?.signedIn === true;
-  useEffect(() => {
-    // The panel still says signed out, so the account changed since it was read.
-    if (accountSignedIn) void queryClient.invalidateQueries({ queryKey: INTEGRATIONS_QUERY_KEY });
-  }, [accountSignedIn, queryClient]);
+/** The next press of the person, so it takes the focus when it appears. */
+function AtlassianLink({ url }: { url: string }) {
+  const link = useRef<HTMLAnchorElement>(null);
+  useEffect(() => link.current?.focus(), [url]);
   return (
-    <div className="mt-1 space-y-2">
-      <p className="text-xs text-muted-foreground">
-        Jira Cloud can use your Atlassian sign-in instead of an API token. overdeck.ai keeps that sign-in fresh, so it needs a free overdeck.ai account.
-      </p>
-      {account && !accountSignedIn && <SignInArea account={account} />}
+    <a ref={link} href={url} target="_blank" rel="noopener noreferrer" className="text-foreground underline underline-offset-2">
+      Continue to Atlassian
+    </a>
+  );
+}
+
+/** The same sign-in to overdeck.ai as in Settings → Anywhere, finished in place. */
+function AccountSignIn({ account, focusRequest, onStart }: { account: AccountView; focusRequest: number; onStart: () => void }) {
+  const area = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focusRequest > 0) area.current?.querySelector<HTMLElement>('button, a')?.focus();
+  }, [focusRequest]);
+  return (
+    <div ref={area} className="mt-2 space-y-2">
+      {account.signIn.state === 'failed' && account.signIn.message && <p role="alert" className="text-xs text-destructive">{account.signIn.message}</p>}
+      <SignInArea account={account} onStart={onStart} />
     </div>
   );
 }
@@ -375,12 +606,14 @@ interface SiteRowProps {
   readonly entry: BoundSite;
   readonly data: IntegrationsResponse;
   readonly busy: boolean;
+  /** overdeck.ai offers the sign-in now. */
+  readonly offered: boolean;
   onReconnect(): void;
   onDisconnect(): void;
   onUseToken(): void;
 }
 
-function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: SiteRowProps) {
+function SiteRow({ entry, data, busy, offered, onReconnect, onDisconnect, onUseToken }: SiteRowProps) {
   const grant = ownGrants(data).find((candidate) => candidate.workspaceId === entry.workspaceId);
   const { signedIn } = data.directory;
   const signedOut = entry.state === 'selected' && !signedIn;
@@ -405,7 +638,7 @@ function SiteRow({ entry, data, busy, onReconnect, onDisconnect, onUseToken }: S
         {unknown && <p className="mt-0.5 text-xs text-muted-foreground">{data.installsError?.message ?? 'overdeck.ai could not be reached.'}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {failed && signedIn && (
+        {failed && offered && (
           <button type="button" className={BUTTON} disabled={busy} onClick={onReconnect}>
             Reconnect
           </button>
