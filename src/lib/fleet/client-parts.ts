@@ -101,7 +101,6 @@ function containersOf(answer: Record<string, unknown>): unknown[][] {
 
 /** Without the characters that move a terminal's cursor or turn the direction of the text. */
 function printable(text: string): string {
-  // eslint-disable-next-line no-control-regex
   return text.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, '');
 }
 

@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { fetchForRoute } from './fixtures/route-teardown.js';
 
 const AGENT = 'agents.example.com/research';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -48,8 +49,9 @@ test.beforeEach(async ({ page }) => {
   });
   await page.route('**/api/settings', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const response = await route.fetch();
-    return route.fulfill({ response, json: { ...await response.json() as object, experimental: { experimentalFeatures: true } } });
+    const fetched = await fetchForRoute(route, (response) => response.json() as Promise<object>);
+    if (!fetched) return;
+    await route.fulfill({ response: fetched.response, json: { ...fetched.body, experimental: { experimentalFeatures: true } } });
   });
 });
 test.afterEach(async ({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
