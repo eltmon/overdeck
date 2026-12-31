@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8290",
+  "created": "2026-12-31T08:54:08.271Z",
+  "updated": "2026-12-31T08:54:08.271Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "order-shared-answers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8290",
+      "claimedAt": "2026-12-31T08:54:08.271Z"
+    }
+  }
+}
