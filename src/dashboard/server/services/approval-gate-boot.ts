@@ -1,6 +1,6 @@
 /**
  * Starts what the gate needs on the primary dashboard (PAN-7881): the timer that ends and deletes old
- * entries and old files of chat messages (PAN-7891), also with no page open, and the news of a changed list to the pages and to the push service. It is started after
+ * entries and old files of chat messages (PAN-7891), the clock of the countdowns (PAN-8246), both also with no page open, and the news of a changed list to the pages and to the push service. It is started after
  * every door has registered, because the first look may have a text for a writer.
  */
 import { approvalGate } from './approval-gate.js';
@@ -9,6 +9,7 @@ import { pushToApprove } from './needs-you-push-service.js';
 import { wakeNeedsYouWatch } from './needs-you-state.js';
 
 export const APPROVAL_SWEEP_MS = 10 * 60_000;
+export const APPROVAL_TICK_MS = 1_000;
 
 function announce(): void {
   approvalGate.feed().then(({ entries }) => pushToApprove(entries)).catch((error: unknown) => {
@@ -27,7 +28,13 @@ function sweep(): void {
   }
 }
 
-/** Returns the function that stops both. */
+function tick(): void {
+  approvalGate.tick().catch((error: unknown) => {
+    console.warn('[to-approve] the countdowns could not be read:', error instanceof Error ? error.message : error);
+  });
+}
+
+/** Returns the function that stops all of it. */
 export function startApprovalGate(): () => void {
   const off = approvalGate.onChange(() => {
     wakeNeedsYouWatch('toApprove');
@@ -36,8 +43,12 @@ export function startApprovalGate(): () => void {
   sweep();
   const timer = setInterval(sweep, APPROVAL_SWEEP_MS);
   timer.unref?.();
+  tick();
+  const clock = setInterval(tick, APPROVAL_TICK_MS);
+  clock.unref?.();
   return () => {
     clearInterval(timer);
+    clearInterval(clock);
     off();
   };
 }

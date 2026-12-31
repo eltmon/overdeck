@@ -43,6 +43,7 @@ const FILES: Record<string, string | number[]> = { F1: PICTURE, F2: PAGE };
 const gate = makeApprovalGate({ now: Date.now, newId: () => `m-${++ids}`, describeTarget: (target) => target as never, othersCanWrite: async () => false, files: new ChatFiles(), log: () => {} });
 gate.register({
   name: 'slack',
+  account: () => 'T1',
   tell: async () => {},
   allowed: async () => true,
   current: async () => 'same',

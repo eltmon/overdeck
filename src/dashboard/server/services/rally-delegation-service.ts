@@ -304,6 +304,7 @@ export function rallyDoor(handler: () => Promise<RallyDelegationDeps | null>): G
   const issueOf = ({ artifact }: RallyRequest): string => artifact.formattedId.toUpperCase();
   return {
     name: 'rally',
+    account: ({ workspaceId }) => workspaceId,
     async tell({ postId, artifact }, text) {
       const deps = await handler();
       if (deps === null || !(await postReply(deps, postId, artifact.ref, escapeHtml(text)))) throw new Error('the reply was not posted');
