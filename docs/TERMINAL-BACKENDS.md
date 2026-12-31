@@ -842,6 +842,17 @@ destructive-recovery guard, the Codex approval answer — go through `resolveAge
 the tmux fallback. The command-deck and projects issue trees call detection when the row's backend
 pane is live, not only when tmux lists the session.
 
+Four doors press keys through `resolveAgentPaneIo`, with the tmux fallback (PAN-8345): **Stop** of a
+Pi or Oh My Pi conversation, the plan answer, the Pi question (Oh My Pi's `ask`), and the dialog for
+development channels. Text for a menu goes through its `pasteText`, which pastes in one bracketed
+paste and presses no key, because Herdr refuses a message to an agent that is at a menu. The plan
+answer picks its row by the label on the screen, never by a digit. Two traps:
+
+- Herdr refuses `C-m` (`invalid_key`). Press `Enter`, which both backends accept.
+- `tmux send-keys` into a dead pane (`remain-on-exit`) exits 0, so no error does not prove that
+  somebody got the key. Stop asks `conversationHarnessAlive` before it presses `Escape`, and answers
+  409 `no-terminal` when nobody is there, or 503 `key-not-sent` when the press throws.
+
 The polled conversation pane reads — the input target, the needs-terminal check and the pane
 permission prompt — call `resolveAgentPaneIo` with `legacyTmuxFallback: false` (PAN-5169). On a
 Herdr host they read only Herdr and never fall back to tmux: a conversation Herdr does not hold
