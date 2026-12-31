@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { Archive, BarChart3, Copy, Download, ExternalLink, FileDiff, FileText, GitBranchPlus, Hash, Info, LayoutGrid, Loader2, MessageSquareQuote, MonitorSmartphone, PackagePlus, Share2, Sparkles, Square, Star, Users, UsersRound, Wrench } from 'lucide-react';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
@@ -194,6 +194,10 @@ export interface ConversationHeaderMenuProps {
   /** The conversation's project (PAN-2608 FR-3): shows "Project team…" when set and not on the phone. */
   projectKey?: string | null;
   projectName?: string | null;
+  /** Draws the open menu's entries in the caller's surface, e.g. the phone's sheet (PAN-8340), in place of the overlay menu. */
+  renderSurface?: (items: ReactNode) => ReactNode;
+  /** Opens another conversation inside the caller's page; without it, its `/conv/<id>` page loads. */
+  onOpenConversation?: (id: number) => void;
 }
 
 /** The header's ⋯ menu (PAN-5291 D1-3): view toggles, the conversation's actions, Advanced, and the end-of-life actions. */
@@ -218,6 +222,8 @@ export function ConversationHeaderMenu({
   onRetitle,
   projectKey = null,
   projectName = null,
+  renderSurface,
+  onOpenConversation,
 }: ConversationHeaderMenuProps) {
   const confirm = useConfirm();
   // The diff window's Open file actions use the panel's explorer root (PAN-5295 WI-5).
@@ -304,22 +310,15 @@ export function ConversationHeaderMenu({
   }, [conversation.name]);
 
   const openHandoffTarget = useCallback(() => {
-    if (conversation.handoffTargetConvId) {
-      window.location.href = `/conv/${conversation.handoffTargetConvId}`;
-    }
-  }, [conversation.handoffTargetConvId]);
+    if (!conversation.handoffTargetConvId) return;
+    if (onOpenConversation) onOpenConversation(conversation.handoffTargetConvId);
+    else window.location.href = `/conv/${conversation.handoffTargetConvId}`;
+  }, [conversation.handoffTargetConvId, onOpenConversation]);
 
   if (!open) return null;
 
-  return (
+  const items = (
     <>
-      <MenuOverlay onClick={onClose} />
-      <MenuSurface
-        aria-label="Conversation actions"
-        onClose={onClose}
-        returnFocusRef={triggerRef}
-        className="absolute right-0 top-full z-[1000] mt-1 min-w-[220px]"
-      >
         {/* Group 1 — what the pane shows (visible in the phone app too). */}
         <MenuItemButton
           role="menuitemcheckbox"
@@ -533,6 +532,20 @@ export function ConversationHeaderMenu({
             Stop the agent
           </MenuItemButton>
         )}
+    </>
+  );
+  if (renderSurface) return renderSurface(items);
+
+  return (
+    <>
+      <MenuOverlay onClick={onClose} />
+      <MenuSurface
+        aria-label="Conversation actions"
+        onClose={onClose}
+        returnFocusRef={triggerRef}
+        className="absolute right-0 top-full z-[1000] mt-1 min-w-[220px]"
+      >
+        {items}
       </MenuSurface>
     </>
   );
