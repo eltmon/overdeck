@@ -1,5 +1,6 @@
 /**
- * The Order books page (PAN-5597). One column lists the books grouped by the
+ * The Order books page (PAN-5597), the third part of Backlog (PAN-8038): it
+ * stands at `/backlog/orders` under the head the parts share. One column lists the books grouped by the
  * server-derived phase; the detail shows the selected book's header, the
  * notices that apply, one issue list and More settings; an Add issues panel
  * opens with a click, for one book only (PAN-7687). The page never re-derives
@@ -12,8 +13,10 @@
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, BookOpen, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2 } from 'lucide-react';
 
+import { BacklogHead } from '../components/backlog/page/BacklogHead';
+import styles from '../components/backlog/page/backlogPage.module.css';
 import { ALL_PROJECTS_KEY } from '../components/CommandDeck/projectsData';
 import { AddIssuesPanel } from '../components/orders/AddIssuesPanel';
 import { BookHeader } from '../components/orders/BookHeader';
@@ -31,6 +34,7 @@ import { useOrderBooks } from '../components/orders/useOrderBooks';
 import { SettingsPathText } from '../components/settings-path/SettingsPathText';
 import { FLYWHEEL_STATUS_QUERY_KEY, useFlywheelRunning } from '../lib/flywheelApi';
 import { openSettingsSection } from '../lib/settingsSection';
+import { IssueOpener } from '../components/issue-link/IssueOpener';
 import { useWordsOf } from '../components/issue-times/useWordsOf';
 import { useDashboardStore } from '../lib/store';
 
@@ -123,164 +127,163 @@ export function OrderBookPage() {
 
   return (
     <main className="flex h-full w-full flex-col overflow-hidden bg-background @container/orders" aria-label="Order books page">
-      <header className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 @[600px]/orders:px-5">
-        <BookOpen className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <div className="min-w-[200px] flex-1">
-          <h1 className="text-sm font-medium text-foreground">Order books</h1>
-          <p className="text-[12px] text-muted-foreground">A book is a list of issues the Flywheel works through, in the order you set.</p>
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-          Project
-          <ProjectChoiceButton
-            label="Order book project"
-            placeholder={orders.loading ? 'Loading…' : 'Choose a project'}
-            allowAll
-            value={all ? ALL_PROJECTS_KEY : project ?? null}
-            onChange={(key) => {
-              leaveBook();
-              orders.selectProject(key === ALL_PROJECTS_KEY ? null : key);
-            }}
-            className="max-w-[12rem]"
-          />
-        </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-auto">
-        {/* Layout, by the page's own width (PAN-7060): stacked under 900 px. From 900 px the book
-            list sits left of the book. An open Add issues panel folds the list to one line and
-            goes below it, until 1280 px give it a third column (PAN-7687). The last row takes the
-            free height, or a long book would stretch the first one. */}
-        <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4 @[600px]/orders:p-5 ${addOpen
-          ? '@[900px]/orders:grid-cols-[300px_minmax(0,1fr)] @[900px]/orders:grid-rows-[auto_1fr] @[1280px]/orders:grid-cols-[250px_minmax(0,1fr)_340px]'
-          : '@[900px]/orders:grid-cols-[250px_minmax(0,1fr)]'}`}
-        >
-          <div className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-1 @[1280px]/orders:row-span-2">
-            {addOpen && (
-              <button
-                type="button"
-                aria-expanded={listUnfolded}
-                aria-controls={LIST_ID}
-                onClick={() => setListUnfolded((open) => !open)}
-                className={`w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent @[1280px]/orders:hidden ${listUnfolded ? 'mb-3' : ''}`}
-              >
-                {listUnfolded ? '▾' : '▸'} {liveBooksLine(orders.rows, finishedRule(derivedById))}
-              </button>
-            )}
-            {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}
-            <div id={LIST_ID} className={`max-h-[45vh] overflow-y-auto @[900px]/orders:max-h-none @[900px]/orders:overflow-visible ${addOpen && !listUnfolded ? 'hidden @[1280px]/orders:block' : ''}`}>
-              {/* Without a project there is nothing to list, and nowhere to put a new book. */}
-              {(all || !orders.projectIsGone) && <BookList
-                books={orders.rows}
-                selectedKey={orders.selectedKey}
-                onSelect={(row) => {
-                  leaveBook();
-                  orders.selectBook(row);
-                }}
-                allProjects={all}
-                onCreate={createBook}
-                creating={creating}
-                onCreatingChange={setCreating}
-              />}
-              {orders.reading > 0 && (
-                <p role="status" className="mt-4 px-1 text-[11px] text-muted-foreground">
-                  Reading the books of {plural(orders.reading, 'more project', 'more projects')}…
-                </p>
-              )}
-              {orders.failed.map((entry) => (
-                <p key={entry.project} className="mt-2 px-1 text-[11px] text-destructive [overflow-wrap:anywhere]">
-                  The books of {entry.projectName ?? entry.project} could not be read: {entry.message}
-                </p>
-              ))}
-            </div>
+      {/* `.page` is the container the narrow rules of the head ask. */}
+      <div className={styles.page}>
+        <BacklogHead part="orders" project={project ?? null}>
+          <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
+            Project
+            <ProjectChoiceButton
+              label="Order book project"
+              placeholder={orders.loading ? 'Loading…' : 'Choose a project'}
+              allowAll
+              value={all ? ALL_PROJECTS_KEY : project ?? null}
+              onChange={(key) => {
+                leaveBook();
+                orders.selectProject(key === ALL_PROJECTS_KEY ? null : key);
+              }}
+              className="max-w-[12rem]"
+            />
           </div>
+          <span className={styles.meta}>A book is a list of issues the Flywheel works through, in the order you set.</span>
+        </BacklogHead>
 
-          <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-span-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
-            {orders.loading && (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading order books…
-              </div>
-            )}
-            {orders.failedRead && (
-              <div className="rounded-lg border border-destructive/[0.32] bg-destructive/[0.08] p-3 text-sm text-destructive" role="alert">
-                {errorMessage(orders.failedRead.error)}
-                <button type="button" onClick={() => void orders.failedRead?.refetch()} className="ml-3 underline">Retry</button>
-              </div>
-            )}
-            {orders.linkNotice && (
-              <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{orders.linkNotice}</span>
-                {orders.projectIsGone && (
-                  <button type="button" onClick={() => orders.selectProject(null)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent">Show all projects</button>
-                )}
-              </div>
-            )}
-            {orders.empty && (
-              <div className="grid max-w-lg gap-3 rounded-lg border border-dashed border-border p-6 text-sm">
-                <h2 className="text-base font-medium text-foreground">No order books yet</h2>
-                <p className="text-muted-foreground">Use a book when the order of work matters: a migration, a refactor, a release push.</p>
-                <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
-                  <li>Create a book and add issues.</li>
-                  <li>Queue it.</li>
-                  <li>The Flywheel works through it.</li>
-                </ol>
-                <div>
-                  <button type="button" onClick={() => setCreating(true)} className="rounded-md border border-primary bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:opacity-90">New book</button>
-                </div>
-              </div>
-            )}
-            {!orders.loading && !orders.failedRead && !orders.linkNotice && orders.rows.length > 0 && !selected && (
-              <p className="text-sm text-muted-foreground">Select a book on the left, or create one.</p>
-            )}
-
-            {selected && editorProps && (
-              <>
-                <BookHeader
-                  key={selectedKey}
-                  {...editorProps}
-                  activeBookName={activeBook?.name ?? null}
-                  flywheelRunning={flywheelRunning}
-                  onAddIssues={() => {
-                    // Without a chosen book, All projects opens the first row, which changes while projects are still being read.
-                    if (all) orders.selectBook({ id: selected.id, project });
-                    openPanelFor(addOpen ? null : selectedKey);
+        <div className="min-h-0 flex-1 overflow-auto">
+          {/* Layout, by the page's own width (PAN-7060): stacked under 900 px. From 900 px the book
+              list sits left of the book. An open Add issues panel folds the list to one line and
+              goes below it, until 1280 px give it a third column (PAN-7687). The last row takes the
+              free height, or a long book would stretch the first one. */}
+          <div className={`grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 p-4 @[600px]/orders:p-5 ${addOpen
+            ? '@[900px]/orders:grid-cols-[300px_minmax(0,1fr)] @[900px]/orders:grid-rows-[auto_1fr] @[1280px]/orders:grid-cols-[250px_minmax(0,1fr)_340px]'
+            : '@[900px]/orders:grid-cols-[250px_minmax(0,1fr)]'}`}
+          >
+            <div className="min-w-0 @[900px]/orders:col-start-1 @[900px]/orders:row-start-1 @[1280px]/orders:row-span-2">
+              {addOpen && (
+                <button
+                  type="button"
+                  aria-expanded={listUnfolded}
+                  aria-controls={LIST_ID}
+                  onClick={() => setListUnfolded((open) => !open)}
+                  className={`w-full rounded-md border border-border bg-card px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-accent @[1280px]/orders:hidden ${listUnfolded ? 'mb-3' : ''}`}
+                >
+                  {listUnfolded ? '▾' : '▸'} {liveBooksLine(orders.rows, finishedRule(derivedById))}
+                </button>
+              )}
+              {/* Stacked, a long list scrolls in itself, so it never pushes the book off the screen. */}
+              <div id={LIST_ID} className={`max-h-[45vh] overflow-y-auto @[900px]/orders:max-h-none @[900px]/orders:overflow-visible ${addOpen && !listUnfolded ? 'hidden @[1280px]/orders:block' : ''}`}>
+                {/* Without a project there is nothing to list, and nowhere to put a new book. */}
+                {(all || !orders.projectIsGone) && <BookList
+                  books={orders.rows}
+                  selectedKey={orders.selectedKey}
+                  onSelect={(row) => {
+                    leaveBook();
+                    orders.selectBook(row);
                   }}
-                  onStarted={() => {
-                    setActionError(null);
-                    void queryClient.invalidateQueries({ queryKey: FLYWHEEL_STATUS_QUERY_KEY });
-                    orders.refresh();
-                  }}
-                />
-                {actionError?.book === selectedKey && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
-
-                <BookNotices book={selected}
-                  onResume={() => void mutateSelected('', 'PATCH', { settings: { posture: 'open', postureReason: 'Operator reopened pickup.' } })}
-                  onRemove={(issue) => void mutateSelected(`/items/${encodeURIComponent(issue)}`, 'DELETE')}
-                />
-
-                {selected.phase !== 'draft' && selected.items.length > 0 && (
-                  <ProgressLine book={selected} derivedById={derivedById} />
+                  allProjects={all}
+                  onCreate={createBook}
+                  creating={creating}
+                  onCreatingChange={setCreating}
+                />}
+                {orders.reading > 0 && (
+                  <p role="status" className="mt-4 px-1 text-[11px] text-muted-foreground">
+                    Reading the books of {plural(orders.reading, 'more project', 'more projects')}…
+                  </p>
                 )}
-
-                <BookIssueList
-                  key={`list-${selectedKey}`}
-                  {...editorProps}
-                  flywheelRunning={flywheelRunning}
-                  prereqReasoner={prereqReasoner}
-                />
-                <MoreSettings key={`settings-${selectedKey}`} {...editorProps} />
-              </>
-            )}
-          </section>
-
-          {selected && editorProps && addOpen && (
-            <div
-              key={`add-${selectedKey}`}
-              ref={scrollIntoPlace}
-              className="min-w-0 self-start @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
-            >
-              <AddIssuesPanel {...editorProps} books={books} onClose={() => openPanelFor(null)} />
+                {orders.failed.map((entry) => (
+                  <p key={entry.project} className="mt-2 px-1 text-[11px] text-destructive [overflow-wrap:anywhere]">
+                    The books of {entry.projectName ?? entry.project} could not be read: {entry.message}
+                  </p>
+                ))}
+              </div>
             </div>
-          )}
+
+            <section className="grid min-w-0 content-start gap-4 @[900px]/orders:col-start-2 @[900px]/orders:row-span-2 @[900px]/orders:row-start-1" aria-label="Selected order book">
+              {orders.loading && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading order books…
+                </div>
+              )}
+              {orders.failedRead && (
+                <div className="rounded-lg border border-destructive/[0.32] bg-destructive/[0.08] p-3 text-sm text-destructive" role="alert">
+                  {errorMessage(orders.failedRead.error)}
+                  <button type="button" onClick={() => void orders.failedRead?.refetch()} className="ml-3 underline">Retry</button>
+                </div>
+              )}
+              {orders.linkNotice && (
+                <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-card p-3 text-sm text-foreground">
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{orders.linkNotice}</span>
+                  {orders.projectIsGone && (
+                    <button type="button" onClick={() => orders.selectProject(null)} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-accent">Show all projects</button>
+                  )}
+                </div>
+              )}
+              {orders.empty && (
+                <div className="grid max-w-lg gap-3 rounded-lg border border-dashed border-border p-6 text-sm">
+                  <h2 className="text-base font-medium text-foreground">No order books yet</h2>
+                  <p className="text-muted-foreground">Use a book when the order of work matters: a migration, a refactor, a release push.</p>
+                  <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
+                    <li>Create a book and add issues.</li>
+                    <li>Queue it.</li>
+                    <li>The Flywheel works through it.</li>
+                  </ol>
+                  <div>
+                    <button type="button" onClick={() => setCreating(true)} className="rounded-md border border-primary bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:opacity-90">New book</button>
+                  </div>
+                </div>
+              )}
+              {!orders.loading && !orders.failedRead && !orders.linkNotice && orders.rows.length > 0 && !selected && (
+                <p className="text-sm text-muted-foreground">Select a book on the left, or create one.</p>
+              )}
+
+              {selected && editorProps && (
+                <>
+                  <BookHeader
+                    key={selectedKey}
+                    {...editorProps}
+                    activeBookName={activeBook?.name ?? null}
+                    flywheelRunning={flywheelRunning}
+                    onAddIssues={() => {
+                      // Without a chosen book, All projects opens the first row, which changes while projects are still being read.
+                      if (all) orders.selectBook({ id: selected.id, project });
+                      openPanelFor(addOpen ? null : selectedKey);
+                    }}
+                    onStarted={() => {
+                      setActionError(null);
+                      void queryClient.invalidateQueries({ queryKey: FLYWHEEL_STATUS_QUERY_KEY });
+                      orders.refresh();
+                    }}
+                  />
+                  {actionError?.book === selectedKey && <p role="alert" className="text-xs text-destructive">{actionError.message}</p>}
+
+                  <BookNotices book={selected}
+                    onResume={() => void mutateSelected('', 'PATCH', { settings: { posture: 'open', postureReason: 'Operator reopened pickup.' } })}
+                    onRemove={(issue) => void mutateSelected(`/items/${encodeURIComponent(issue)}`, 'DELETE')}
+                  />
+
+                  {selected.phase !== 'draft' && selected.items.length > 0 && (
+                    <ProgressLine book={selected} derivedById={derivedById} />
+                  )}
+
+                  <BookIssueList
+                    key={`list-${selectedKey}`}
+                    {...editorProps}
+                    flywheelRunning={flywheelRunning}
+                    prereqReasoner={prereqReasoner}
+                  />
+                  <MoreSettings key={`settings-${selectedKey}`} {...editorProps} />
+                </>
+              )}
+            </section>
+
+            {selected && editorProps && addOpen && (
+              <div
+                key={`add-${selectedKey}`}
+                ref={scrollIntoPlace}
+                className="min-w-0 self-start @[900px]/orders:col-start-1 @[900px]/orders:row-start-2 @[1280px]/orders:col-start-3 @[1280px]/orders:row-span-2 @[1280px]/orders:row-start-1"
+              >
+                <AddIssuesPanel {...editorProps} books={books} onClose={() => openPanelFor(null)} />
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </main>
@@ -305,7 +308,12 @@ function BookNotices({ book, onResume, onRemove }: {
   const findingLine = (finding: OrderBookFindingView, warning: boolean) => (
     <li key={`${finding.code}-${finding.issue}-${finding.message}`} className="flex items-start gap-2">
       {warning && <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-label="Warning" />}
-      <span className="shrink-0 font-mono text-foreground">{finding.issue}</span>
+      <div className="shrink-0 font-mono text-foreground">
+        {/* A problem of the whole book holds the ID of the book here, which is no issue. */}
+        {book.items.some((item) => item.issue.toUpperCase() === finding.issue.toUpperCase())
+          ? <IssueOpener issueId={finding.issue} />
+          : finding.issue}
+      </div>
       <span className="min-w-0 flex-1 text-body-foreground">
         <SettingsPathText text={finding.message} />
         {finding.settingsSection && (

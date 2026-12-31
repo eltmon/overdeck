@@ -5268,7 +5268,7 @@ for this alone.
 | --- | --- |
 | `home` (Home) | 640, 760 px |
 | `home-composer` (the Home composer card; `command-deck.module.css` and `@[570px]/home-composer:`) | 570, 740 px of card width |
-| `orders` (Order books page) | 600, 900, 1280 px |
+| `orders` (Order books, a part of Backlog) | 600, 900, 1280 px |
 | `book-issues` (an order book's issue list, also in the Flywheel rail) | 640, 760 px |
 | `flywheel` (Flywheel page) | 840 px |
 | `strip` (the issue pipeline strip) | 480 px |
@@ -5640,7 +5640,8 @@ the other at the same size. `display: none` would measure its virtual rows as
    `onOpenProjectDeck` → `openInDeck({ projectKey })`, on the deck it calls
    `toggleTab(deck, 'files')`; current only on the Command Deck while the
    stored dock state is open on Files), **Work** (PAN-6510; an amber dot and the
-   Needs-you count), **Flywheel** (a blue dot, "running"), **Order books**, **Usage**
+   Needs-you count), **Flywheel** (a blue dot, "running"), **Backlog** (current in all three of its
+   parts, Order books among them; PAN-8038), **Usage**
    (the headline of the tightest provider; an orange dot from 90 %) and **More**,
    which holds the groups in `navGroups.ts` (`MORE_GROUPS`): a popup from the icon,
    unfolded in place when the names show. Experimental views appear there only when
@@ -8737,7 +8738,7 @@ projects that could not be read; they never hide the others. A draft carries `va
 has a row in the issue store, because a missing row says nothing about the issue. An archived row carries its issue IDs
 and no progress. Two registered projects that share a plan home are listed once, under the first one.
 
-**The page.** `useOrderBooks.ts` keeps `all`, `project` and `book` in the address. The open book always comes from the
+**The page**, at `/backlog/orders` since PAN-8038. `useOrderBooks.ts` keeps `all`, `project` and `book` in the address. The open book always comes from the
 full read of its own project (`GET /api/orders?project=<key>`), and every write and side read names that project. The
 rows of the open project come from its full read, the others from `all=1`, which is asked every 15 seconds and every
 second while `reading` is above 0. An answer to a write changes the cached reads of the project it was sent to, also

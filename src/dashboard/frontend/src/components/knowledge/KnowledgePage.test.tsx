@@ -76,7 +76,7 @@ describe('KnowledgePage', () => {
       kanban: '/work/board',
       'command-deck': '/command-deck',
       agents: '/agents',
-      orders: '/orders',
+      orders: '/backlog/orders',
       backlog: '/backlog',
       resources: '/resources',
       autopreso: '/autopreso',

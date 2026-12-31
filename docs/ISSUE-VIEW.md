@@ -50,7 +50,13 @@ The Issues list of the left column (`src/dashboard/frontend/src/components/Comma
 
 Every row shows one dot, the title and the spend, then the issue ID, the state in words and two times (`IssueStateLine`). The dot (`IssueRowDot`) is amber when a person is needed, blue while an agent works, green when the issue is merged with nothing to do, else a hollow ring. It reads `lib/issueListFacts.ts`, the same facts as the tab and the filters.
 
-An unfolded row has only the issue's agents and conversations, and **Full page** (PAN-8031). `ExpandableSessionNode` renders each agent, `ReviewGroup` puts the reviewers under their review, and the conversations follow with the one that builds the issue. An issue without any says "No agents or conversations yet." The row has no button that starts, merges or cleans up something, and it reads nothing for itself. The right-click menus of the row and of its agents stay. Everything else that the row had is in the issue:
+A row keeps its own height while data is read (PAN-8276), so that the rows below it do not move under the pointer. Data is read until the agents, the conversations and the states of the issue are there. `IssueStateLine` takes this as `reading` (the left list, Work and Board; the phone passes nothing), and `useKeptLines` keeps the number of lines the line was first shown with. A line of one line stays one line: words that come later are cut, never a time, and the hover text and the card have all of them. If the ID and the words would get less than 96 px, as in a list 200 px wide, the times still go to the next line. The hold ends when the words change after everything was read, for example from "In review" to "Changes requested", or when the width changes by more than 20 px. From then on the line may take two lines. A line that is first shown when all is known has no hold. The spend has `line-height: 1`, so a title line with it is as high as one without. On the Board, the cards of the strip above the columns cut their words to one line and always have two lines for their sentence, so the columns below keep their place too.
+
+An unfolded row has only the issue's agents and conversations, and **Full page** (PAN-8031). `ExpandableSessionNode` renders each agent, `ReviewGroup` puts the reviewers under their review, and the conversations follow with the one that builds the issue. An issue without any says "No agents or conversations yet."
+
+`UnfoldedPart` draws what stands under the row, and keeps its room while the agents and the conversations are read (PAN-8276). It is as high as it was when this browser last showed it, and at least one line: invisible rows of the real classes stand in the same grid cell. This browser remembers the number of agent rows and conversation rows, and the height and width of the rows, in `localStorage['mc-feature-room:<issueId>']`, for example `3,1,188.2,199`. The height counts where the list is within 20 px of that width, because a narrow list wraps an agent's words; to learn it on a first visit, the rows behind the one line are drawn once, unseen. What is known shows at once, so agents do not wait for the conversations; while nothing is known the part says "Reading agents and conversations", and "No agents or conversations yet." waits for both answers. What needs more room than there is, on a first visit or when the issue has more agents since, comes as one line such as "4 agents and 1 conversation", with the arrow of the agent rows in front of it; a press on it shows them all, and a press with the keyboard puts the focus on the first row. These texts stay on one line in every width. The room is kept until the row is folded or that line is pressed. An agent that starts later is added as before.
+
+The row has no button that starts, merges or cleans up something, and it reads nothing for itself. The right-click menus of the row and of its agents stay. Everything else that the row had is in the issue:
 
 | The row had | Where it is now |
 | --- | --- |
@@ -118,7 +124,7 @@ An unfolded row has only the issue's agents and conversations, and **Full page**
 
 | Component (`components/issue-times/`) | Shows | Used by |
 | --- | --- | --- |
-| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get the room that is left | left list, Work, Board, phone list |
+| `IssueStateLine` | the words, the time in the state, the time open. When they do not fit on one line, the times go to the next one. Words that need more than a whole line are cut, a time never is. The model and the task progress get only the room that the whole state leaves, and are left out with their dot when less than a readable part fits | left list, Work, Board, phone list |
 | `IssueCellTimes` | the same two times as cells of a table | Home, Backlog |
 | `StateTimeText` | the time in the state, in the strong weight (`--thread-strong-weight`) and `text-foreground` when it is more than twice the usual | all of them, the header badge |
 | `IssueTimes` (`IssueTimesBar`, `IssueTimesTable`) | the bar, the sentence on the longest step and, with `table`, the table | hover card (no table), Overview, phone sheet |
@@ -860,3 +866,38 @@ A failed start leaves no trace in git, the tracker or a pane, and it can happen 
 - An answer of 400 or above from `POST /api/agents` is recorded as `failed`. A 409 is not: it asks the person who clicked something, or says that a start already runs. A refusal of `start-planning` shows only in the tab that asked.
 
 A start that was accepted runs to its end when the browser that asked for it reloads or leaves. `lib/simple/startProblem.ts` turns the raw reason into a plain sentence and a next step; the raw text stays behind **Read the report**.
+
+## Backlog: one head, three parts (PAN-8038)
+
+Order books are a part of Backlog. The three parts share one head, `components/backlog/page/BacklogHead.tsx`: the
+title "Backlog", the parts, then what belongs to the open part. The title and the parts stand at the same place on
+each.
+
+| Part | Address | Page |
+| --- | --- | --- |
+| What starts next | `/backlog` | `BacklogSequencerPage.tsx` |
+| Forecast | `/backlog?view=forecast` | the same page |
+| Order books | `/backlog/orders` | `OrderBookPage.tsx` |
+
+- **What a change of part carries.** `openBacklogPart` (`components/backlog/backlogMapAddress.ts`) adds a history
+  entry with `project` and nothing else: `all`, `book` and `map` belong to one part. From All projects the project of
+  the open book is carried. Each part keeps its own project choice, and only Order books shows all projects. A press on
+  the open part does nothing, except List over the full map, which it closes. The head names its own part, because the
+  address under an open issue drawer can be the issue's. The left menu's **Backlog** asks the head that is on the page
+  (`openBacklogFromMenu`), so it takes the same project as the head's buttons.
+- **The focus.** Order books is another page than the other two parts, so the pressed button is gone after a change to
+  or from it. A press on a head button marks the part, and its button takes the focus when the head of that part shows.
+  A load and Back mark nothing.
+- **The old address.** `normalizeCurrentRoute` rewrites `/orders` in place, with its whole query and hash. The links to
+  a book (`orderBooksHref`, `components/orders/projectScope.ts`) are plain links that load the page, which reads its
+  address only when it opens.
+- **The left menu** has one entry **Backlog**, marked in all three parts. Order books reads neither the forecast nor the
+  state of the sequencer.
+- **Touch.** Where a finger can touch (`any-pointer: coarse`; a laptop with a touch screen reports `hover: hover` and
+  still sends taps), no action of a row lies on its title. One button "⋯" opens a menu with the same actions, because
+  a tap sends the hover first and the click of the same tap would hit a button drawn over the title (#7133).
+- **The issues in Order books** are links to the drawer in the rows of a book, in Add issues and in the box of problems.
+  An ID in a problem of the whole book is the ID of the book and stays text; the IDs in **Choose homes** stay text,
+  because a dialog covers the drawer.
+- **Membership.** A write marks the reads of the other views as old (`useOrderBooks.ts`), so no view shows the old
+  membership (#5919).

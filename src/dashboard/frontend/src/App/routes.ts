@@ -1,6 +1,7 @@
 import { phoneIssueSheetPath } from '@overdeck/contracts';
 import type { ViewMode as ConversationViewMode } from '../components/chat/ConversationPanel';
 import type { Tab } from '../components/Header';
+import { ORDER_BOOKS_PATH } from '../components/orders/projectScope';
 import { LEGACY_WORK_PATHS, WORK_TAB_BY_VIEW, normalizeLegacyWorkUrl } from '../lib/work/workRoute';
 
 export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
@@ -12,7 +13,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   kanban: '/work/board',
   'command-deck': '/command-deck',
   agents: '/agents',
-  orders: '/orders',
+  orders: ORDER_BOOKS_PATH,
   flywheel: '/flywheel',
   backlog: '/backlog',
   resources: '/resources',
@@ -46,6 +47,9 @@ const PATH_TO_TAB: Record<string, Tab> = {
   ) as Record<string, Tab>,
 };
 
+/** Where Order books stood before it became a part of Backlog (PAN-8038). */
+const LEGACY_ORDER_BOOKS_PATH = '/orders';
+
 export function getLastTab(): Tab | null {
   if (typeof window === 'undefined') return null;
   try {
@@ -76,6 +80,8 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/epics/')) return 'epic';
   const tab = PATH_TO_TAB[path];
   if (tab) return tab;
+  // PAN-8038: the old address of Order books, read before it is rewritten.
+  if (path === LEGACY_ORDER_BOOKS_PATH) return 'orders';
   // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
   if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
   return 'home';
@@ -242,6 +248,11 @@ export function normalizeCurrentRoute() {
   const target = LEGACY_REDIRECTS[pathname];
   if (target) {
     window.history.replaceState(window.history.state, '', target);
+    return;
+  }
+  // PAN-8038: Order books moved under Backlog. Its links carry the book in the query, so the query and hash come along.
+  if (pathname === LEGACY_ORDER_BOOKS_PATH) {
+    window.history.replaceState(window.history.state, '', `${ORDER_BOOKS_PATH}${search}${hash}`);
     return;
   }
   // PAN-8029: the page of a ticket by its key is now the issue with its gather panel open.

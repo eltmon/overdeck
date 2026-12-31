@@ -72,6 +72,7 @@ function VirtualizedColumnList({ issues, renderIssueCard, focusedIssueId, select
 export function ColumnContent({
   issues,
   standingOf,
+  standingsReading,
   issueWorkAgentsById,
   agents,
   specialists,
@@ -94,6 +95,8 @@ export function ColumnContent({
 }: {
   issues: Issue[];
   standingOf: StandingOf;
+  /** From the board's one `useStandingsReading`. */
+  standingsReading?: boolean;
   issueWorkAgentsById: Map<string, Agent[]>;
   agents: Agent[];
   /** PAN-1048 — role-tagged agents (review / test / ship). */
@@ -138,6 +141,7 @@ export function ColumnContent({
         <IssueCard
           issue={issue}
         standing={standingOf(issue.identifier)}
+        reading={standingsReading}
         workAgent={workAgent}
         workAgents={workAgents}
         planningAgent={planningAgent}

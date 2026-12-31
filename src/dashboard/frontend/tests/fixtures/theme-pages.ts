@@ -282,6 +282,8 @@ export const THEME_PAGES: readonly ThemePage[] = [
   { id: 'issue-tab', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
     await openIssuePage(page, baseUrl, mode, `/command-deck/${PROJECT_KEY}/${ISSUE.id}?tab=overview`, 'open');
     const tree = page.getByTestId('left-issues');
+    // On a first visit the unfolded row names its agents in one line; a press shows them (PAN-8276).
+    await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByTestId('feature-late').click();
     await tree.locator('[data-section="ReviewGroup"] [class*="sessionToggleButton"]').click();
     // "Full page" in the unfolded row also selects the working agent of the issue.
     await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByRole('button', { name: 'Full page', exact: true }).click();

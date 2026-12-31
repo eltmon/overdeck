@@ -1000,6 +1000,7 @@
   font-size: 12px;
   color: var(--muted-foreground);
   font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  line-height: 1; /* PAN-8276: a title line with a cost is as high as one without. */
 }
 
 .emptyProject {
