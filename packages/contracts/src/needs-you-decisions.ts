@@ -128,6 +128,16 @@ export function budgetResumeNextStep(launchRole?: string): string {
   }
 }
 
+/** PAN-8361 — where an answer goes once the asker has ended. The places are tried in this order. */
+export interface AgentQuestionRoute {
+  /** The asker can be woken. */
+  wakes: boolean;
+  /** Else the answer becomes a comment on this issue, which others can read. */
+  issueId: string | null;
+  /** The Flywheel runs, and gets what became a comment, or what no issue can take. */
+  flywheel: boolean;
+}
+
 /** PAN-7201 — a question an agent asked without stopping. */
 export interface AgentQuestion {
   id: string;
@@ -147,6 +157,8 @@ export interface AgentQuestion {
   status: 'open' | 'sending' | 'sent';
   answer: string | null;
   lastError: string | null;
+  /** PAN-8361: only when the asker has ended. Without it (an older server), nobody can take an answer. */
+  answerRoute?: AgentQuestionRoute;
 }
 
 export interface AgentQuestionFeed {

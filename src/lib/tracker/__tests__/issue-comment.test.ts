@@ -55,8 +55,14 @@ describe('commentOnIssue', () => {
     ['that githubIssueWrite refuses', () => mocks.githubWrite.mockResolvedValue({ may: false, kind: 'other', reason: '#1 is a pull request' }), '#1 is a pull request'],
   ])('asks no tracker for an issue %s', async (_name, refuse, reason) => {
     refuse();
-    expect(await commentOnIssue('PAN-1', 'text')).toEqual({ ok: false, uncertain: false, error: expect.stringContaining(reason) });
+    expect(await commentOnIssue('PAN-1', 'text')).toEqual({ ok: false, uncertain: false, refused: true, error: expect.stringContaining(reason) });
     expect(mocks.tracker).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('does not call it a refusal when GitHub could not be asked whether this is the issue', async () => {
+    mocks.githubWrite.mockResolvedValue({ may: false, kind: 'unknown', reason: 'it could not check' });
+    expect(await commentOnIssue('PAN-1', 'text')).toEqual({ ok: false, uncertain: false, error: 'it could not check' });
     expect(mocks.addComment).not.toHaveBeenCalled();
   });
 

@@ -18,7 +18,8 @@ import { trackerOwnsTicketStatus } from './ticket-status-owner.js';
 
 const COMMENT_LIMIT = '15 seconds';
 
-export type IssueCommentResult = { ok: true } | { ok: false; error: string; uncertain: boolean };
+/** `refused`: a rule forbids it, so another try gives the same answer. */
+export type IssueCommentResult = { ok: true } | { ok: false; error: string; uncertain: boolean; refused?: true };
 
 /** Why Overdeck writes no comment on this issue, or null. Reads no network. */
 export function issueCommentRefusal(issueId: string): string | null {
@@ -54,17 +55,18 @@ function reasonOf(error: unknown): string {
 /** Never rejects. `uncertain`: the comment may be there all the same. */
 export async function commentOnIssue(issueId: string, markdown: string): Promise<IssueCommentResult> {
   const id = issueId.toUpperCase();
-  const refused = (error: string): IssueCommentResult => ({ ok: false, error, uncertain: false });
+  const refused = (error: string): IssueCommentResult => ({ ok: false, error, uncertain: false, refused: true });
   try {
     const refusal = issueCommentRefusal(issueId);
     if (refusal) return refused(refusal);
     return await withGitHubEvent('issue-write', id, async () => {
       if (resolveTrackerType(issueId) === 'github') {
         const write = await githubIssueWrite(issueId);
-        if (!write.may) return refused(write.reason);
+        // `unknown`: it could not be checked now, and the next try checks again.
+        if (!write.may) return write.kind === 'unknown' ? { ok: false, error: write.reason, uncertain: false } : refused(write.reason);
       }
       const tracker = trackerForIssue(issueId);
-      if (!tracker) return refused(`no tracker is configured for ${id}`);
+      if (!tracker) return { ok: false, error: `no tracker is configured for ${id}`, uncertain: false };
       await Effect.runPromise(tracker.addComment(issueId, redactSensitiveText(markdown)).pipe(Effect.timeout(COMMENT_LIMIT)));
       return { ok: true };
     });
