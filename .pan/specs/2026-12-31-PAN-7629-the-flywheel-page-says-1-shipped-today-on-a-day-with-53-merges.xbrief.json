@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7629: The Flywheel page says 1 shipped today, on a day with 53 merges",
-    "updated": "2026-12-31T14:03:06.645Z"
+    "updated": "2026-12-31T14:03:29.112Z"
   },
   "plan": {
     "id": "pan-7629",
     "title": "The Flywheel page says 1 shipped today, on a day with 53 merges",
-    "status": "proposed",
+    "status": "running",
     "uid": "622ec9e1-d4b5-4772-aa03-213f386a7b33",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:05:00Z",
-    "updated": "2026-12-31T14:03:06.645Z",
+    "updated": "2026-12-31T14:03:29.112Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7629",
@@ -471,5 +471,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
