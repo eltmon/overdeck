@@ -79,6 +79,8 @@ export const DerivedPrState = Schema.Struct({
   checksLeft: Schema.optional(Schema.Number),
   /** When the last check of the head passed (epoch ms); absent while they are not green. */
   checksPassedAt: Schema.optional(Schema.Number),
+  /** PAN-8036: the addresses of the open pull requests of the issue, only when there are two or more. For display only. */
+  openPrUrls: Schema.optional(Schema.Array(Schema.String)),
 })
 export type DerivedPrState = typeof DerivedPrState.Type
 

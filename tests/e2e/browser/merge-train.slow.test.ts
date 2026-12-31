@@ -4,7 +4,7 @@
  * The dashboard stores no merge status. An issue is ready because the forge
  * says so — approved, checks green, `mergeable` true — and the merge train's
  * queue is the server's forge-derived ready set. This spec drives the real
- * Awaiting Merge page against route mocks (no live server) and proves:
+ * view Merge of Work against route mocks (no live server) and proves:
  *   - a forge-mergeable issue gets a merge row and a merge button;
  *   - an issue whose PR has red checks and `mergeable: false` gets neither,
  *     and is shown as blocked instead;
@@ -237,12 +237,12 @@ async function newContext(): Promise<BrowserContext> {
   return context;
 }
 
-async function openAwaitingMerge(): Promise<{ context: BrowserContext; page: Page; pageErrors: string[] }> {
+async function openWorkMerge(): Promise<{ context: BrowserContext; page: Page; pageErrors: string[] }> {
   const context = await newContext();
   const page = await context.newPage();
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
-  await page.goto(`${baseUrl}/awaiting-merge`);
+  await page.goto(`${baseUrl}/work/merge`);
   return { context, page, pageErrors };
 }
 
@@ -327,7 +327,7 @@ afterAll(async () => {
 
 describe('merge train renders from forge mergeability', () => {
   it('offers the merge only for the issue the forge calls mergeable', async () => {
-    const { context, page, pageErrors } = await openAwaitingMerge();
+    const { context, page, pageErrors } = await openWorkMerge();
 
     await expect.poll(() => page.locator('[data-testid="merge-row-PAN-9001"]').count(), renderPoll).toBe(1);
     await expect.poll(() => page.locator('[data-testid="merge-btn-PAN-9001"]').count(), renderPoll).toBe(1);
@@ -347,7 +347,7 @@ describe('merge train renders from forge mergeability', () => {
   }, 60_000);
 
   it('lists exactly the forge queue in the merge train section', async () => {
-    const { context, page } = await openAwaitingMerge();
+    const { context, page } = await openWorkMerge();
 
     await expect.poll(() => page.locator('[data-testid="merge-train"]').count(), renderPoll).toBe(1);
     const section = page.locator('[data-testid="merge-train-project-overdeck"]');
