@@ -104,7 +104,7 @@ describe('checkAtlassianMcp (PAN-5165)', () => {
     }
   });
 
-  it('warns "not signed in" with no credentials on a 401, naming JIRA_EMAIL, JIRA_API_TOKEN and /mcp', async () => {
+  it('warns "not signed in" with no credentials on a 401, naming the place in Settings and /mcp', async () => {
     const checks = await checkAtlassianMcp({
       getPack: async () => ({ commit: COMMIT }),
       packOnSomewhere: async () => true,
@@ -113,8 +113,8 @@ describe('checkAtlassianMcp (PAN-5165)', () => {
     });
     expect(checks[0]!.status).toBe('warn');
     expect(checks[0]!.message).toContain('Atlassian MCP not signed in');
-    expect(checks[0]!.fix).toContain('JIRA_EMAIL');
-    expect(checks[0]!.fix).toContain('JIRA_API_TOKEN');
+    expect(checks[0]!.fix).toContain('Settings → Tracker Keys → Connect Jira');
+    expect(checks[0]!.fix).not.toContain('JIRA_');
     expect(checks[0]!.fix).toContain('/mcp');
   });
 

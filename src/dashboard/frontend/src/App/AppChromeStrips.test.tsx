@@ -127,7 +127,7 @@ const STRIPS: Record<string, Strip> = {
   },
   HttpsAddressBanner: { says: 'Overdeck is faster at overdeck.localhost', secureUrl: 'https://overdeck.localhost' },
   MissingTrackerKeysBanner: {
-    says: 'Missing API key: Linear',
+    says: 'Linear has no API key. Add the key',
     answers: { '/api/tracker-status': { primary: 'linear', configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false, isPrimary: true }] } },
   },
   CliproxyDownBanner: { says: 'CLIProxy is down', answers: { '/api/cliproxy/status': { running: false, needed: true, pid: null, checkedAt: AT } } },

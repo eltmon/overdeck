@@ -143,7 +143,7 @@ Overdeck supports multiple issue trackers:
 | **GitHub Issues** | Secondary tracker | `GITHUB_TOKEN` or `gh auth login` |
 | **GitLab Issues** | Secondary tracker | `glab auth login` |
 | **Rally** | Secondary tracker | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** | Per-project tracker (`tracker: jira`) | Connect Jira in Settings → Tracker Keys when offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env`, or Settings → Tracker Keys |
+| **Jira** | Per-project tracker (`tracker: jira`) | Settings → Tracker Keys → Connect Jira (Atlassian sign-in when offered, or an API token), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` |
 
 Secondary trackers sync issues to the dashboard alongside Linear issues, allowing unified project management.
 

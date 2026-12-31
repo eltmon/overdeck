@@ -7,11 +7,12 @@ import { checkJiraCredentials } from '../../../src/cli/commands/doctor-jira.js';
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
 
+const TOKEN_FIX = 'Open Settings → Tracker Keys → Connect Jira, and sign in or save an API token there.';
 const jiraProject = (site: string) => ({ key: 'acme', config: { jira: { site, deployment: 'datacenter' as const } } });
 const credentials = (site: string) => async () => ({ token: fakeToken, site });
 
 describe('checkJiraCredentials (PAN-5152)', () => {
-  it('reports a 401 as an error whose fix names JIRA_API_TOKEN and Settings', async () => {
+  it('reports a 401 as an error whose fix names the place in Settings', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response('', { status: 401 }));
     const rows = await checkJiraCredentials({
       listJiraProjects: async () => [jiraProject('https://jira.example.com')],
@@ -21,8 +22,7 @@ describe('checkJiraCredentials (PAN-5152)', () => {
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ name: 'Jira (https://jira.example.com)', status: 'error', message: 'Jira rejected the credentials (HTTP 401)' });
-    expect(rows[0].fix).toContain('JIRA_API_TOKEN');
-    expect(rows[0].fix).toContain('Settings');
+    expect(rows[0].fix).toBe(TOKEN_FIX);
     expect(JSON.stringify(rows)).not.toContain(fakeToken);
   });
 
@@ -59,7 +59,7 @@ describe('checkJiraCredentials (PAN-5152)', () => {
     });
 
     expect(rows[0]).toMatchObject({ status: 'error', message: expect.stringContaining('No Jira API token configured') });
-    expect(rows[0].fix).toContain('JIRA_API_TOKEN');
+    expect(rows[0].fix).toBe(TOKEN_FIX);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe('checkJiraCredentials (PAN-5152)', () => {
       fetchImpl,
     });
 
-    expect(rows[0]).toMatchObject({ status: 'warn', fix: 'Check JIRA_BASE_URL or the project jira.site value.' });
+    expect(rows[0]).toMatchObject({ status: 'warn', fix: 'Check the site address: jira.site of the project in projects.yaml, or, when the project names none, Settings → Tracker Keys → Connect Jira.' });
     expect(rows[0].message).toMatch(/^Jira site unreachable: /);
   });
 
@@ -120,7 +120,7 @@ describe('checkJiraCredentials for connected sites (PAN-6924)', () => {
 
   it('gives each failure its own message and fix', async () => {
     const cases: Array<[JiraOAuthReply | Error, 'error' | 'warn', RegExp, RegExp]> = [
-      [new JiraOAuthError('reconnect_required', 'x'), 'error', /no longer works/, /Reconnect Jira under Settings → Tracker Keys/],
+      [new JiraOAuthError('reconnect_required', 'x'), 'error', /no longer works/, /^Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira\.$/],
       [reply(401), 'error', /no longer works/, /Reconnect Jira/],
       [reply(403), 'error', /no permission/, /administrator/],
       [new JiraOAuthError('dashboard_unavailable', 'x'), 'warn', /dashboard/, /pan up/],
@@ -130,7 +130,7 @@ describe('checkJiraCredentials for connected sites (PAN-6924)', () => {
     for (const [answer, status, message, fix] of cases) {
       const [row] = await check(() => answer);
       expect(row).toMatchObject({ name: `Jira (${A})`, status, message: expect.stringMatching(message), fix: expect.stringMatching(fix) });
-      expect(row?.fix).not.toContain('JIRA_API_TOKEN');
+      expect(row?.fix).not.toContain('JIRA_');
     }
   });
 
@@ -145,7 +145,7 @@ describe('checkJiraCredentials for connected sites (PAN-6924)', () => {
       fetchImpl,
     });
     expect(await run(jiraDisconnectedError(A) as unknown as Error)).toEqual([
-      { name: `Jira (${A})`, status: 'error', message: 'Disconnected', fix: expect.stringContaining('Use an API token instead') },
+      { name: `Jira (${A})`, status: 'error', message: 'Disconnected', fix: 'Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira.' },
       { name: `Jira (${B})`, status: 'ok', message: 'Authenticated as Bo' },
     ]);
     expect((await run(new Error('Cannot read /x/jira-sites.json')))[0]).toMatchObject({ status: 'error', message: 'Cannot read /x/jira-sites.json' });
