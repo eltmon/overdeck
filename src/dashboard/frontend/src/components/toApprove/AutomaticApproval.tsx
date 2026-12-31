@@ -7,6 +7,7 @@ import { AUTOMATIC_SECONDS, countdownWords } from '@overdeck/contracts';
 
 import { useNow } from '../../hooks/useNow';
 import { automaticSecondsOf, keepKeys, SERVICE_LABELS, writerOf, type ToApproveEntry } from '../../lib/toApprove';
+import { SettingsPath } from '../settings-path/SettingsPath';
 
 /** "24 seconds", from two minutes on "2 min 5 s". */
 function timeLeft(seconds: number): string {
@@ -66,7 +67,7 @@ export function AutomaticApproval({ entry, paused, disabled, onSwitchOn, onRemov
   const state = rule === null || countdown !== null
     ? null
     : paused
-      ? 'Automatic approval is paused.'
+      ? <>Automatic approval is paused. Resume it in <SettingsPath to="anywhere-automatic-approval" />.</>
       : stopped === 'owner' ? 'You stopped the countdown. This message waits for you.' : null;
 
   return (
