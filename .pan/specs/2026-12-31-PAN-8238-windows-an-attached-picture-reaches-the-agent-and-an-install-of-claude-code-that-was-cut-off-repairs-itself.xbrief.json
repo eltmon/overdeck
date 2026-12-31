@@ -4,17 +4,17 @@
     "created": "2026-12-31T00:13:44Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8238: Windows: an attached picture reaches the agent, and an install of Claude Code that was cut off repairs itself",
-    "updated": "2026-12-31T00:13:45.839Z"
+    "updated": "2026-12-31T00:14:25.700Z"
   },
   "plan": {
     "id": "pan-8238",
     "title": "Windows: an attached picture reaches the agent, and an install of Claude Code that was cut off repairs itself",
-    "status": "proposed",
+    "status": "running",
     "uid": "06b17537-76d1-4e03-899c-e850c8506393",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T00:13:44Z",
-    "updated": "2026-12-31T00:13:45.839Z",
+    "updated": "2026-12-31T00:14:25.700Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8238",
@@ -577,5 +577,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
