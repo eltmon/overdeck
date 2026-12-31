@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8174",
   "created": "2026-12-31T02:07:27.845Z",
-  "updated": "2026-12-31T02:14:57.936Z",
+  "updated": "2026-12-31T02:14:58.641Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "own-subnet.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T02:14:57.936Z"
+    },
+    "idle-eviction": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:14:58.641Z"
     }
   }
 }
