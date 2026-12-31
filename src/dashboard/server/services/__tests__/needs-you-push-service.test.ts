@@ -30,6 +30,9 @@ const {
 import type { MachineToDirectoryFrame, ToApproveEntry } from '@overdeck/contracts';
 import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { openSealed } from '../../../../lib/anywhere/sealed-box.js';
+import { claimAgentQuestion, endAgentQuestion, insertAgentQuestion, insertCodexQuestion, markAgentQuestionReceived } from '../../../../lib/overdeck/agent-question-records.js';
+import { archiveConversation, createConversation } from '../../../../lib/overdeck/conversations.js';
+import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { createNativePushProvider, type PushDirectoryPort } from '../../../../lib/push/native-provider.js';
 import { noteOperatorAnswer, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
 import { createPushHistory, getPushHistory, type PushHistory } from '../../../../lib/push/push-history.js';
@@ -446,6 +449,101 @@ describe('needs-you push service history (PAN-5111)', () => {
     const [entry] = await restarted.recent();
     expect(entry!.id).toBe(pushed!.id);
     expect(entry!.resolution?.outcome).toBe('resolved-without-answer');
+  });
+});
+
+describe('a question from Codex\'s own tool (PAN-8359)', () => {
+  const NOW = Date.parse('2026-12-31T10:00:00.000Z');
+  let dir: string;
+  let oldHome: string | undefined;
+  let history: PushHistory;
+  let provider: ReturnType<typeof fakeProvider>;
+  let feed: () => Promise<{ body: unknown; status?: number }>;
+
+  const ID = 'q-0c0de001';
+  const asker = { askerKind: 'conversation', askerId: 'colors', issueId: null, recommended: 0 } as const;
+  const ask = (id = ID, title = 'Which color?') => insertCodexQuestion({ ...asker, id, title, options: ['Red', 'Blue'], createdAtMs: Date.now() });
+  const states = async () => (await getPushHistoryView()).map((entry) => entry.state);
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    resetOperatorAnswers();
+    preview.on = true;
+    dir = await mkdtemp(join(tmpdir(), 'push-codex-question-'));
+    oldHome = process.env.OVERDECK_HOME;
+    process.env.OVERDECK_HOME = dir;
+    closeOverdeckDatabase();
+    createConversation({ name: 'colors', tmuxSession: 'conv-colors', cwd: '/w', title: 'Colors of the page' });
+    history = createPushHistory({ dir });
+    await history.ready();
+    provider = fakeProvider(true);
+    feed = async () => ({ body: [] });
+    startNeedsYouPushService({ readConversationFeed: () => feed(), store: fakeStore().store, providers: [provider], history });
+  });
+  afterEach(async () => {
+    stopNeedsYouPushService();
+    preview.on = false;
+    vi.useRealTimers();
+    closeOverdeckDatabase();
+    if (oldHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = oldHome;
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('notifies once, with its title, and opens its card', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(provider.sent).toEqual([expect.objectContaining({
+      kind: 'question', category: 'question', tag: `auq:${ID}`, title: 'Question · Colors of the page', body: 'Which color?', url: `/m?subject=${ID}`,
+    })]);
+    expect(await states()).toEqual(['open']);
+  });
+
+  it('says nothing about a question from pan ask', async () => {
+    insertAgentQuestion({ ...asker, id: ID, title: 'Mine?', context: 'c', choices: [], recommended: null, careful: false, link: null, allowFreeAnswer: true, createdAtMs: NOW });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(provider.sent).toEqual([]);
+  });
+
+  it('records an answer as answered, also when starting the conversation again takes a minute', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    claimAgentQuestion(ID, 'Blue', Date.now());
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(await states()).toEqual(['open']);
+    noteOperatorAnswer(`auq:${ID}`);
+    markAgentQuestionReceived(ID, Date.now());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await states()).toEqual(['answered']);
+    expect(provider.sent).toHaveLength(1);
+  });
+
+  it('records a dismissed one as resolved without an answer', async () => {
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    endAgentQuestion(ID, 'dismissed', Date.now());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await states()).toEqual(['resolved-without-answer']);
+  });
+
+  it.each([
+    ['answers with an error', async () => ({ body: [], status: 500 })],
+    ['fails', async () => { throw new Error('no feed'); }],
+  ])('still notifies when the conversation feed %s', async (_name, broken) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    feed = broken;
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(provider.sent).toHaveLength(1);
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it('stays quiet while its conversation is archived', async () => {
+    archiveConversation('colors');
+    ask();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(provider.sent).toEqual([]);
   });
 });
 
