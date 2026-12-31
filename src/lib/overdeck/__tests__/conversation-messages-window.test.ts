@@ -16,6 +16,7 @@ const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-4558-messages-window-'));
 process.env.OVERDECK_HOME = TEST_HOME;
 
 const parseConversationMessagesMock = vi.hoisted(() => vi.fn());
+const listSubagentMetasSpy = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
@@ -25,6 +26,11 @@ vi.mock('../../../dashboard/server/services/conversation/claude-transcript-reade
   readClaudeTranscript: async (file: string) => ({ result: await parseConversationMessagesMock(file) }),
   withOpenToolCalls: (result: unknown) => result,
 }));
+vi.mock('../../../dashboard/server/services/conversation/subagents.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation/subagents.js')>();
+  listSubagentMetasSpy.mockImplementation(actual.listSubagentMetas);
+  return { ...actual, listSubagentMetas: listSubagentMetasSpy };
+});
 vi.mock('../../../dashboard/server/services/conversation-service.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../dashboard/server/services/conversation-service.js')>();
   return { ...actual };
@@ -123,6 +129,36 @@ describe('a Claude conversation read from the end of its file (PAN-7155)', () =>
 
     const all = (await getConversationMessagesRead(name, deps, undefined, { mode: 'all' })).body as WindowBody;
     expect(all.messages.map((m) => m.id)).toEqual(['on-disk']);
+  });
+});
+
+describe('the subagent listing of a history read (PAN-6128)', () => {
+  it('lists subagents while the transcript is read', async () => {
+    const { name, sessionFile } = fixture(400);
+    const deps = depsFor(sessionFile);
+    listSubagentMetasSpy.mockClear();
+    // The transcript read ends only after the listing began.
+    parseConversationMessagesMock.mockImplementation(async () => {
+      await vi.waitFor(() => expect(listSubagentMetasSpy).toHaveBeenCalledWith(sessionFile));
+      return parseResult(400);
+    });
+    const first = (await getConversationMessagesRead(name, deps)).body as WindowBody & { subagents?: unknown[] };
+    expect(first.subagents).toEqual([]);
+
+    listSubagentMetasSpy.mockClear();
+    const page = (await getConversationMessagesRead(name, deps, undefined, {
+      mode: 'page',
+      before: decodeTimelineCursor(first.window!.cursor!)!,
+      limit: 75,
+    })).body as WindowBody;
+    expect(ids(page)).toHaveLength(75);
+    expect(listSubagentMetasSpy).not.toHaveBeenCalled();
+  });
+
+  it('answers a missing transcript with empty rows', async () => {
+    const { name, sessionFile } = fixture(4);
+    const res = await getConversationMessagesRead(name, depsFor(`${sessionFile}.gone`));
+    expect(res).toEqual({ body: { messages: [], workLog: [], streaming: false } });
   });
 });
 
