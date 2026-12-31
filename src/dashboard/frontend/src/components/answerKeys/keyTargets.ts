@@ -17,8 +17,11 @@ function isEnabled(control: HTMLElement): boolean {
 
 /** The block of `surface` with the focus, else its first block without `data-answered`. */
 function blockOf(surface: Element): Element | null {
-  const focused = document.activeElement?.closest(BLOCK);
-  if (focused && surface.contains(focused)) return focused;
+  const active = document.activeElement;
+  const focused = active?.closest(BLOCK);
+  // `focusForKeys` leaves the focus on a block whose answer was then sent: the next key is for the next question.
+  const done = focused === active && focused?.hasAttribute('data-answered');
+  if (focused && !done && surface.contains(focused)) return focused;
   return surface.querySelector(`${BLOCK}:not([data-answered])`);
 }
 

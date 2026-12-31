@@ -149,12 +149,13 @@ function UnquotedSubject({ item, subject, reply, setReply, onLeave }: {
   );
 }
 
-function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
+function SubjectAnswer({ item, subject, decisions, name, keyHints, onLeave }: {
   item: NeedsYouItem;
   subject: PendingInputSubject;
   decisions: readonly Decision[];
   /** Who asks, when several do. */
   name: string | null;
+  keyHints: boolean;
   onLeave?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -175,12 +176,12 @@ function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
       {name ? <p className="text-xs font-medium text-foreground">{name}</p> : null}
       {kind === 'open'
         ? <UnquotedSubject item={item} subject={subject} reply={reply} setReply={setReply} onLeave={onLeave} />
-        : <DecisionAnswer item={item} decisions={decisions} keyHints={false} />}
+        : <DecisionAnswer item={item} decisions={decisions} keyHints={keyHints} />}
     </div>
   );
 }
 
-function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void }) {
+function CardBody({ item, keyHints, onLeave }: { item: NeedsYouItem; keyHints: boolean; onLeave?: () => void }) {
   const decisions = useDecisions();
   const subjects = item.subjects ?? (item.subject ? [item.subject] : []);
   const several = severalWaiting(subjects);
@@ -208,6 +209,7 @@ function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void 
           subject={subject}
           decisions={decisions}
           name={several ? subject.conversationTitle ?? subject.agentId : null}
+          keyHints={keyHints}
           onLeave={onLeave}
         />
       ))}
@@ -216,10 +218,12 @@ function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void 
 }
 
 /** `onLeave`: called when a button of the card goes elsewhere or opens a window, so that a panel around it closes. */
-export function QuestionCard({ item, heading, onLeave, className }: {
+export function QuestionCard({ item, heading, keyHints = false, onLeave, className }: {
   item: NeedsYouItem;
   /** What is asked, where no title above the card says it. */
   heading?: ReactNode;
+  /** Names the keys on the answers, where the page has them and no line of its own that says them (PAN-8037). */
+  keyHints?: boolean;
   onLeave?: () => void;
   className?: string;
 }) {
@@ -241,7 +245,7 @@ export function QuestionCard({ item, heading, onLeave, className }: {
     >
       {heading ? <p className="mb-1.5 break-words text-[13px] font-medium text-foreground">{heading}</p> : null}
       <fieldset disabled={offline} className="min-w-0">
-        <CardBody item={item} onLeave={onLeave} />
+        <CardBody item={item} keyHints={keyHints} onLeave={onLeave} />
       </fieldset>
       {offline ? <p className="mt-2 text-xs text-muted-foreground">{OFFLINE_ACTION_REASON}</p> : null}
     </div>

@@ -34,6 +34,12 @@ describe('keyTarget', () => {
     expect(idOf(keyTarget(row, 'send'))).toBe('a-send');
   });
 
+  it('leaves a question whose answer was sent while a key had put the focus on it', () => {
+    const row = surface(block('a', 'data-answered="" tabindex="-1"') + block('b'));
+    row.querySelector<HTMLElement>('[data-key-block]')!.focus();
+    expect(idOf(keyTarget(row, 'send'))).toBe('b-send');
+  });
+
   it('finds nothing when every block is answered', () => {
     expect(keyTarget(surface(block('a', 'data-answered=""')), 'send')).toBeNull();
   });
