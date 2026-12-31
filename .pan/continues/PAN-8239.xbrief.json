@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8239",
   "created": "2026-12-31T00:00:03.223Z",
-  "updated": "2026-12-31T00:13:48.291Z",
+  "updated": "2026-12-31T00:14:31.826Z",
   "gitState": {
     "branch": "feature/pan-8239",
     "sha": "9c04a0c6ac9",
@@ -50,9 +50,14 @@
       "doneAt": "2026-12-31T00:13:47.459Z"
     },
     "explorer": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261230-9019",
-      "claimedAt": "2026-12-31T00:13:48.291Z"
+      "claimedAt": "2026-12-31T00:13:48.291Z",
+      "doneAt": "2026-12-31T00:14:31.825Z"
+    },
+    "explorer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:14:31.825Z"
     }
   }
 }
