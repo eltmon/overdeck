@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { usePanesStore } from '../../lib/panesStore';
 import { useDashboardStore } from '../../lib/store';
-import { HomeProjectNews } from './HomeProjectNews';
+import { HomeProjectNews, useHomeNews } from './HomeProjectNews';
 
 const NOW = 1_800_000_000_000;
 const news = (key: string, over: Partial<ProjectNews> = {}): ProjectNews => ({
@@ -19,9 +19,10 @@ const PROJECTS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'].map((name) => ({
 
 let answer: ProjectNews[];
 
+const News = ({ projects }: { projects: typeof PROJECTS }) => <HomeProjectNews news={useHomeNews(projects).rows} />;
 function show(projects = PROJECTS) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><HomeProjectNews projects={projects} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><News projects={projects} /></QueryClientProvider>);
 }
 const names = () => screen.getAllByTestId(/^home-news-/).map((row) => within(row).getByRole('button').textContent);
 

@@ -10,9 +10,12 @@
  * A step that was running when the server stopped becomes `unknown`. Nothing runs it again, because
  * nobody knows whether it happened.
  */
+import { randomBytes } from 'node:crypto';
+
 import type { ManagedBotEffect, ManagedBotEffectStatus, ManagedBotJobNote, ManagedBotPrincipal } from '@overdeck/contracts';
 
 import { appendManagedBotReceipt, getManagedBotJob, managedBotAuthorityDatabase, type ManagedBotJobAccess, type ManagedBotJobBlock, managedBotJobAccess, stopManagedBotJobs } from './managed-bot-authority-records.js';
+import { noteInManagedBotChat } from './managed-bot-chat-records.js';
 import type { ManagedBotOperation } from './managed-bot-records.js';
 
 /** One job cannot fill the store or the list of the operator. */
@@ -77,8 +80,18 @@ export function listManagedBotNotes(jobId: string): ManagedBotJobNote[] {
     .map(({ kind, text, at }) => ({ kind, text, at: new Date(at).toISOString() }));
 }
 
+/** How many more steps the job can ask for. */
+export function managedBotEffectsLeft(jobId: string): number {
+  return MANAGED_BOT_MAX_EFFECTS - (managedBotAuthorityDatabase().prepare('SELECT COUNT(*) AS n FROM managed_bot_effects WHERE job_id = ?').get<{ n: number }>(jobId)?.n ?? 0);
+}
+
+/** Writes into the thread of the job, and into the chat the job belongs to (PAN-8188). */
 export function addManagedBotNote(jobId: string, kind: ManagedBotJobNote['kind'], text: string, nowMs: number): void {
-  managedBotAuthorityDatabase().prepare('INSERT INTO managed_bot_notes (job_id, kind, text, at) VALUES (?, ?, ?, ?)').run(jobId, kind, text, nowMs);
+  const db = managedBotAuthorityDatabase();
+  db.transaction(() => {
+    db.prepare('INSERT INTO managed_bot_notes (job_id, kind, text, at) VALUES (?, ?, ?, ?)').run(jobId, kind, text, nowMs);
+    noteInManagedBotChat(jobId, kind, text, `mbm_${randomBytes(16).toString('hex')}`, nowMs);
+  })();
 }
 
 /** The person who asked reads one fixed sentence, and not again for each further step in a row. */

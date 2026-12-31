@@ -353,6 +353,8 @@ describe('top bar and Home rows agree (PAN-5371)', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent(`Needs you · ${N}`));
+    // No server list comes here, so Home would hold its rows for some seconds more (PAN-8285).
+    fireEvent.click(await screen.findByTestId('list-changes'));
     await waitFor(() => expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent(new RegExp(`^${N}need you$`)));
 
     const cards = screen.getAllByTestId('home-needs-you-row');

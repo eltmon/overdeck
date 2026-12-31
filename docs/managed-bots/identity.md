@@ -10,9 +10,9 @@ client id (`odc_…`), its sign-ins and its tasks, and nothing on this page chan
 
 ## What exists and what does not
 
-A profile has no session, no inbox and no runtime yet. `pan bot tell` to a managed bot answers
-`managed-bot-no-inbox`. A profile records which projects and skills the bot may use; the code that
-starts a bot must enforce them.
+A profile holds no session and no message. People work with a bot in chats, which are separate state
+([Managed bot chats](chats.md)). `pan bot tell` to a managed bot answers `managed-bot-no-inbox`. A profile records
+which projects and skills the bot may use. The chats enforce the projects. Nothing gives a bot its skills yet.
 
 ## State ownership
 
@@ -26,7 +26,8 @@ starts a bot must enforce them.
 | Sign-ins of connected bots | `src/lib/mcp/oauth-service.ts` | Read only here. |
 
 The tables are in the `overdeck.db` of the Overdeck where the operator saved the bot, also when the
-bot's host is a linked computer. The linked computer has no copy. They are made at the first use of
+bot's host is a linked computer. That computer keeps a hidden copy once the bot has worked there
+(`hostManagedBotChats` in `chats-host.ts`): no list there shows it, and only this computer uses it. The tables are made at the first use of
 a database handle. `managed_bots` cannot be derived from git or a tracker, so it is state, not cache.
 
 Rules the store keeps:

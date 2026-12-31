@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
-import { d } from './__tests__/sheetFixtures';
+import { blankPlaces, d } from './__tests__/sheetFixtures';
 import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import { usePlanDialog } from '../../../lib/planDialogStore';
 import { useDashboardStore } from '../../../lib/store';
@@ -100,5 +100,12 @@ describe('HomeReadySection', () => {
   it('renders nothing when all three lists are empty', () => {
     const { container } = render(<HomeReadySection ready={[]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps its title and says "–" while it has only a blank place (PAN-8285)', () => {
+    render(<HomeReadySection ready={[]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} placed={blankPlaces('merge')} />);
+    expect(screen.getByRole('region', { name: 'Ready when you are' })).toHaveTextContent('Ready when you are–');
+    expect(screen.getByText('Ready to merge').parentElement).toHaveTextContent('– · all checks passed');
+    expect(screen.queryByText('Just filed')).toBeNull();
   });
 });

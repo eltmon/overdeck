@@ -24,7 +24,8 @@ import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
 import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../lib/simple/strings';
-import { gapsOf, needsYouCount, useNeedsYouGaps } from '../lib/needsYouPush';
+import { useConnectionState } from '../lib/connectionState';
+import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouReading } from '../lib/needsYouPush';
 import { fetchRegisteredProjects } from '../lib/registeredProjects';
 import { useProjectResolver } from '../lib/selectors/projectOf';
 import { homeRows } from '../lib/simple/homeRows';
@@ -33,14 +34,16 @@ import { navigateToIssue } from '../components/AgentPillPopoverRow';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, fetchProjects } from '../components/CommandDeck/projectsData';
 import { ProjectChoiceButton } from '../components/frame/ProjectChoiceButton';
 import { HomeComposer } from '../components/home/HomeComposer';
-import { HomeProjectNews } from '../components/home/HomeProjectNews';
+import { HomeProjectNews, newsPlace, useHomeNews } from '../components/home/HomeProjectNews';
 import { MemoryFailureAlert } from '../components/home/MemoryFailureAlert';
 import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard';
 import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
 import { StatusLine } from '../components/home/sheet/StatusLine';
 import { useHomeKeys } from '../components/home/useHomeKeys';
+import { homeGroups, useHomePlaces } from '../components/home/useHomePlaces';
 import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
+import { ListChanges } from '../components/shared/ListChanges';
 import { HomeNeedsYouSection } from '../components/home/sections/HomeNeedsYouSection';
 import { HomeReadySection } from '../components/home/sections/HomeReadySection';
 import { HomeWorkingSection } from '../components/home/sections/HomeWorkingSection';
@@ -94,10 +97,32 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const gaps = gapsOf(needsYouGaps, chosen?.key ?? null);
   // A chosen project without rows is no new installation: the other projects may have work. Nor is a project
   // that could not be read: its name stands in "Needs you" (PAN-7746).
-  const fresh = !chosen && rows.empty && needsYouGaps.unreadable.length === 0;
+  const nothing = !chosen && rows.empty && needsYouGaps.unreadable.length === 0;
   // Before the projects are read, "no project" only means "not known yet".
-  const reading = chosen !== null && !settled;
+  const projectsUnread = chosen !== null && !settled;
   const noProjects = projectsQuery.isSuccess && projectsQuery.data.length === 0;
+
+  const news = useHomeNews((projectsQuery.data ?? []).filter((project) => !chosen || project.key === chosen.key));
+  // The store can hold the states of the browser's cache, before any live one.
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
+  const needsYouReading = useNeedsYouReading();
+  const needsKnown = !needsYouReading && !projectsUnread;
+  const places = useHomePlaces({
+    name: `home:${chosen?.key ?? '*'}`,
+    reading: !liveSnapshot || needsYouReading || !projectsQuery.isFetched || !news.answered || projectsUnread,
+    needsKnown,
+    groups: nothing || projectsUnread ? [] : homeGroups(rows, news.rows.map(newsPlace), { gap: needsYouGapLine(gaps) !== null, chosen: chosen !== null }),
+    covered: home.covered,
+    byIdentifier: home.byIdentifier,
+    factsOf,
+    onOpenIssue: navigateToIssue,
+  });
+  const fresh = nothing && !places.hasPlaces;
+  const reading = projectsUnread && !places.hasPlaces;
+  const { placed, stateOf } = places;
+  const needs = stateOf('needs');
+  // A row that hit a problem stands in "Working now", but is not being worked on.
+  const trouble = new Set(rows.trouble.map(({ derivation }) => derivation.issue.identifier));
 
   return (
     <div ref={pageRef} onKeyDown={onKeyDown} data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
@@ -123,11 +148,11 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
           ) : !reading && (
             <StatusLine
               items={[
-                { id: 'needs-you', count: needsYouCount(countNeedsYou(rows.needsItems), gaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
-                { id: 'working', count: rows.working.length, label: S.statusWorking, target: 'home-working', tone: 'live' },
-                { id: 'paused', count: rows.paused.length, label: S.statusPaused, target: 'home-working' },
-                { id: 'ready', count: rows.ready.length, label: S.statusReady, target: 'home-ready' },
-                { id: 'finished', count: rows.finished.length, label: S.statusFinished, target: 'home-finished' },
+                { id: 'needs-you', count: !needsKnown && (!needs.complete || needs.count === '–') ? '–' : needsYouCount(countNeedsYou(rows.needsItems), gaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
+                { id: 'working', count: stateOf('working', trouble).count, label: S.statusWorking, target: 'home-working', tone: 'live' },
+                { id: 'paused', count: stateOf('paused').count, label: S.statusPaused, target: 'home-working' },
+                { id: 'ready', count: stateOf('merge').count, label: S.statusReady, target: 'home-ready' },
+                { id: 'finished', count: stateOf('finished').count, label: S.statusFinished, target: 'home-finished' },
                 ...(typeof costToday === 'number' ? [{ id: 'cost', count: formatCost(costToday), label: 'today', tone: 'cost' as const }] : []),
               ]}
             />
@@ -145,13 +170,14 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
         ) : reading ? (
           <p role="status" className="mt-10 text-[13px] text-muted-foreground">{S.readingProjects}</p>
         ) : (
-          <>
-            <HomeProjectNews projects={(projectsQuery.data ?? []).filter((project) => !chosen || project.key === chosen.key)} />
-            <HomeNeedsYouSection cards={rows.cards} project={chosen ? { ...chosen, outside: rows.outside } : undefined} byIdentifier={home.byIdentifier} factsOf={factsOf} onOpenIssue={navigateToIssue} />
-            <HomeReadySection ready={rows.ready} readyToStart={rows.readyToStart} filed={rows.filed} factsOf={factsOf} onOpenIssue={navigateToIssue} />
-            <HomeWorkingSection working={rows.working} trouble={rows.trouble} paused={rows.paused} factsOf={factsOf} onOpenIssue={navigateToIssue} />
-            <HomeFinishedSection finished={rows.finished} factsOf={factsOf} onOpenIssue={navigateToIssue} />
-          </>
+          <div {...places.listProps} className="flex flex-col">
+            <ListChanges count={places.changes} onShow={places.release} />
+            <HomeProjectNews news={news.rows} placed={placed} />
+            <HomeNeedsYouSection cards={rows.cards} project={chosen ? { ...chosen, outside: rows.outside } : undefined} byIdentifier={home.byIdentifier} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} reading={!needsKnown} onShow={places.release} />
+            <HomeReadySection ready={rows.ready} readyToStart={rows.readyToStart} filed={rows.filed} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+            <HomeWorkingSection working={rows.working} trouble={rows.trouble} paused={rows.paused} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+            <HomeFinishedSection finished={rows.finished} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+          </div>
         )}
 
         {setup.valid && !setup.showCard && <SetupStrip onOpenSettings={onOpenSettings} />}

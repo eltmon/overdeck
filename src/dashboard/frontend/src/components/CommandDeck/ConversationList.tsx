@@ -27,6 +27,7 @@ import styles from './styles/command-deck.module.css';
 import { fetchConversations } from '../../lib/conversationListFetch';
 import { fetchRegisteredProjects } from './UnknownProjectState';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
+import { ManagedBotHomeRows } from '../bots/chats-home-rows';
 import { groupNodesByProject, ProjectGroupHeader, type ConversationProjectRef } from './conversationProjectGroups';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -144,6 +145,8 @@ interface ConversationListProps {
   onFavoritesChange?: (favorites: boolean) => void;
   /** PAN-7480: more controls at the end of the control row. */
   controlsEnd?: ReactNode;
+  /** PAN-8188: the Home of each managed bot above the list. */
+  botHomes?: boolean;
   /** PAN-7480: given, the list fills its parent, the control row stays in place, and this element scrolls the rows. */
   rowsRef?: RefObject<HTMLDivElement | null>;
 }
@@ -215,7 +218,7 @@ function writeExpandedSections(ids: ReadonlySet<ConversationSectionId>): void {
 
 const ConversationThreadRow = memo(ConversationThreadRowImpl, threadRowPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins, onOpenArchived, favorites, onFavoritesChange, controlsEnd, rowsRef }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf, originFilter = 'all', onShowAllOrigins, onOpenArchived, favorites, onFavoritesChange, controlsEnd, botHomes = false, rowsRef }: ConversationListProps) {
   const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [ownTab, setOwnTab] = useState<ListTab>(loadTab);
@@ -720,6 +723,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
     </>,
     <>
+      {botHomes && tab === 'all' && <ManagedBotHomeRows />}
       <ConversationOriginNotice filter={originFilter} count={hiddenCount} onShowAll={onShowAllOrigins} />
       {totalCount === 0 ? (
         <div className={styles.conversationEmpty}>
