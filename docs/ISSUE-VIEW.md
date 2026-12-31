@@ -427,7 +427,7 @@ Both took over the pickup chip, the pickup panel and the side panel of the Backl
 4. **Show on the map**, for a ranked issue: `navigateToBacklogMap` closes the drawer and opens the full map (see "The Backlog page" in [BACKLOG-SEQUENCING.md](BACKLOG-SEQUENCING.md#the-backlog-page)).
 5. The corrections (`WhyItWaitsCorrections.tsx`): **Must land first**, **Code areas** and **Order book**, then **Its place**.
 
-An epic has only the sentences, the map and what must land first. An issue that is not ranked has the sentences, the order book and "Not ranked yet". An issue in flight waits for nothing, so the part is then headed **Code areas** and holds only those and the map. A finished issue has no part and makes no request.
+An epic has only the sentences, the map and what must land first. An issue that is not ranked has the sentences, the order book and "Not ranked yet". An issue in flight waits for nothing, so the part is then headed **Code areas** and holds only those and the map. When the merge of an issue before it was taken back, the part is headed **What came before it** and says so first (PAN-8314). A finished issue has no part and makes no request.
 
 It reads `GET /api/backlog/sequence?issue=<ID>` (`useIssueSequence`): the issue with its neighbours, not the whole backlog. Every write uses the `project` of that answer, never one guessed from the prefix. After a failure the reads wait 30 seconds (`lib/readAgain.ts`), also over a change of the tab; **Try again** asks at once.
 
