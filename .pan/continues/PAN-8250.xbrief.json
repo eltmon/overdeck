@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T02:03:26.164Z",
+  "updated": "2026-12-31T02:03:57.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -164,9 +164,30 @@
       }
     },
     "docs-rollout": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8250",
-      "claimedAt": "2026-12-31T02:03:26.164Z"
+      "claimedAt": "2026-12-31T02:03:26.164Z",
+      "doneAt": "2026-12-31T02:03:57.136Z"
+    },
+    "docs-rollout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:03:57.136Z"
+    },
+    "docs-rollout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:03:57.136Z"
+    },
+    "docs-rollout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:03:57.136Z"
+    },
+    "docs-rollout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:03:57.136Z"
+    },
+    "docs-rollout.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:03:57.136Z"
     }
   }
 }
