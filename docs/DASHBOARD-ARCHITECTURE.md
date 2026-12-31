@@ -1844,6 +1844,7 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **What is sent** is what the owner saw: the entry keeps the text, the quote and the thread, every decision carries the revision of the text, and `chat-delegation.ts` uses `written` for the card and `approved` for the work, which both decide with `plan`. A quote in a chat message (PAN-8023) has `quotedWriter`, null when it is not known, and `quoteMissing` when it cannot be passed on; the approved message carries only the quote of the entry. The same words are a repeat only with the same quote of the same writer, because "please answer" with another quote is another question. A message whose quote cannot be passed on is never a repeat.
   - **Files (PAN-7891).** A `GateDoor` with `files` can load the files of its messages. The gate loads them into `services/chat-files.ts` as soon as the entry is stored, and again after a restart, and the intake never waits for them. The entry's `attachments` is `loading` or `ready` with `kept` and `left`; until it is ready an approval gets 409 `files-loading`. `GET /api/to-approve/:id/files/:n` serves one kept file to a person's credential: a picture with its kind, everything else as a download, both with `nosniff` and a `sandbox` policy. `components/toApprove/ToApproveFiles.tsx` reads it with `fetch`, because an `<img>` does not go through the phone's secure channel, and never shows text as HTML. An approval sends files only with `withFiles: true`, which the card sends when it shows them. A yes without it, for an entry with loaded files, gets 409 `files-not-shown`, whose text an old page shows on the card (PAN-7966); a second one for the same revision from the same credential within 10 minutes (`TEXT_ONLY_YES_MS`) sends the text alone, and a message without words is refused every time. A notification for a message with files offers only "Read and approve" (`lib/push/classify.ts`); [PAN-7887](https://github.com/eltmon/overdeck/issues/7887) must keep this, because a notification cannot show files. Every end of an entry deletes its files, so `foreign_messages.passed_on` records their names for "Decided": `ToApproveDecided.files`, given only for a `sent` entry without a `reason`. The gate writes it at the yes, before the delivery. The delivery writes it again when it knows more, such as a model that cannot read pictures (`noteFiles` in `chat-file-delivery.ts`, called by `tellLeftOut` in `chat-delegation.ts` and by `chat-tie-runner.ts`); the last write wins, and a write that fails is logged as `files_not_noted`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-a-message-pan-7891).
   - **Answers.** With "Show me the answer first", `chat-thread-relay.ts` offers the answer to `holdAnswer`, and it becomes an entry of kind `answer`. A turn lists every approved message that its answer may answer. `chat-tie-runner.ts` does the same for a channel or space that is tied to a conversation (PAN-7880).
+  - **An answer with files (PAN-8250)** always becomes an entry of kind `answer`. Its files are a set of `chat-files.ts` under the key in `context.answerFiles`, made by `chat-answer-files.ts` when the conversation named them. The entry shows them as `attachments`, like those of a message, without the ones that an earlier Send already brought. The body of the yes says `withFiles: true` or `withoutFiles: true`, never both. `services/approval-answer-files.ts` sends the files through the door's `postFiles` before the text, and a failure puts the entry back with `lastError`. The page waits 170 seconds for such a Send (`lib/toApprove.ts`), because the machine gives the files 120 and the text 30. A place that refused files is remembered for 7 days in `foreign_message_settings`. See [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-with-an-answer-pan-8250).
   - **The countdown (PAN-8246).** The owner can let the messages of one writer go on by themselves. A rule is a row of `foreign_message_people`: a door, an account there (`GateDoor.account`) and the id of a writer, never a name. The gate takes all three from the entry, so no request can name them. `services/approval-countdown.ts` has one `pass`, which starts and stops every countdown from the rows and not from events, so a crash between two steps heals one second later. `approval-gate-boot.ts` calls `tick()` every second, only in the primary dashboard. It takes no argument, so no route can send one entry this way.
     - **The deadline is an absolute time** in `foreign_messages.auto_at`. The feed gives `automatic.countdown.endsAt`, and the page computes the seconds; nothing in the feed changes by itself.
     - **One way to send.** A press and a countdown both go through `deliver` in the gate. The claim of the entry also requires the `auto_at` that the caller saw, so a press, a stop and a second dashboard cannot send twice.
@@ -4488,10 +4489,18 @@ tooltip says `source checkout` when the server runs from one, and the build
 commit when it is known. `useOverdeckVersion()` (`lib/overdeckVersion.ts`) reads
 the answer `BackendHealthPoller` already holds and never fetches; until the first
 answer it shows the root `package.json` version compiled into the bundle. The
-version hides below 1360 px, so that it goes before the crumb gives way (the
-crumb stays until 768 px). While the network notice shows, the version hides
-below 1760 px: the notice takes up to 360 px, and the bar then has no room for
-both. The Help menu has the version at every width, and the entry **Changelog**.
+version shows from 900 px up, also beside the network notice (PAN-8327); below
+900 px it is not in the bar. A canary's long version is cut at 72 px below
+1360 px, and below 1760 px beside the network notice; its tooltip has all of it.
+The Help menu has the version at every width, and the entry **Changelog**.
+
+The crumb and the search box share one size container (`@container/middle` in
+`AppChrome.tsx`), which decides which gives way from 900 px up, without a list
+of window widths: first a long pane label, down to a crumb of 168 px, then the
+search box, down to its icon (42 px), then the rest of the crumb. So the order
+also holds when **To approve** or **Resume N** takes room. A size container has
+no width of its own, so its minimum widths must stay, or the search box slides
+under the signs on the right.
 
 When a newer version is known, a button takes the link's place and opens the
 updater: `v<newer> available` from 1440 px, `Update` below and beside the network
@@ -4522,7 +4531,9 @@ After the version, left to right, the bar holds:
    the deck label when the conversation or the registered projects are not
    resolvable yet. The All projects crumb is unchanged.
 2. **Search box.** It opens the command palette (scope `all`), the same as
-   `Ctrl K` / `⌘K`; `/` still opens the search modal. Its text is
+   `Ctrl K` / `⌘K`; `/` still opens the search modal. What it shows follows its
+   own width, not the window's: the icon only, then the text, then the text and
+   the keycap (PAN-8327). Its text is
    `PALETTE_SEARCH_PLACEHOLDER` and its keycap is `paletteKeycap()`, both in
    `App/appChromeLabels.ts`. When the palette gains a Files scope (child B of
    the workflow redesign, which owns `CommandPalette.tsx`), that change also
@@ -4572,7 +4583,8 @@ After the version, left to right, the bar holds:
    **Auto-resume frozen** (`DeaconFrozenChip`, while Deacon is paused; click to
    resume), **N stopped** (`StoppedAgentsBanner variant="pill"`), **Low-cost
    mode** (`LowCostModePill`, while cheap mode is on, which is the default; below
-   1280 px it shows only its icons, so the crumb keeps its room, PAN-6977), **Build behind main**
+   1280 px, and below 1760 px beside the network notice, it shows only its icons,
+   so the crumb and the version keep their room, PAN-6977, PAN-8327), **Build behind main**
    (`StaleBuildChip`, while the server build misses build-input commits on
    origin/main; its title names `pan reload`), **Old account · N**
    (`ClaudeAccountBanner variant="pill"`, PAN-6362, while sessions are blocked

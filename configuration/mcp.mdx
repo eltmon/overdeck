@@ -76,6 +76,10 @@ There is no second path to any operation.
 | `answer_agent_plan` | Approves or rejects a plan an agent on this machine is waiting on: `agentId`, `action`, optional `feedback`. | `approve` |
 | `answer_agent_permission` | Allows or denies a tool-permission request from an agent on this machine: `agentId`, `requestId`, `behavior` (`allow`/`deny`). | `approve` |
 
+The session of a [managed bot](/configuration/bots#managed-bots) sees four other tools and none of these:
+`list_bot_abilities`, `read_bot_skill`, `use_connected_tool` and `suggest_bot_note`
+([What a bot knows and can use](/features/conversations#what-a-bot-knows-and-can-use)).
+
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
@@ -127,6 +131,7 @@ it explicitly when you work on a different project's books.
 | `unwatch_pull_request` | Stops a watch by its `id` (from `watch_pull_request` or `list_pull_request_watches`). | `tell` (agent tokens only) |
 | `wait_pull_request` | Waits up to 50 s until a GitHub pull request (`url`) meets `until`: `checks`, `review`, `mergeable` or `merged`. Answers `done` with `outcome` and `reason`, or `pending` with `next`. | `read:state` (agent tokens only) |
 | `wait_ci` | Waits up to 50 s for CI on a commit of a `repository` (optional `branch` and `commit`). Answers `done` with `outcome` `success`, `failure` or `superseded` (with `supersededBy`, the newer commit), or `pending` with `next`. | `read:state` (agent tokens only) |
+| `attach_chat_files` | Names the files that go with the answer to a message from a connected Slack channel or Google Chat space: `message` (the id in the message) and `files` (paths in the project or the scratch folder; at most 10 files of 5 MB each; in Google Chat only text files up to about 25 KB, which go out as messages). Answers which files were kept, and why the others were not. Each call replaces the files of the call before. The files wait for the operator. Conversations only. | `tell` (agent tokens only) |
 | `link_machine` | Asks the operator to link a machine the agent was told about, by a `hint` such as "my desk Mac"; answers a `requestId` and `next`, the `link_machine_wait` call to make. | `tell` (agent tokens only) |
 | `link_machine_wait` | Waits up to 50 s. Answers `pending` with `next`, `linked` with `machine` (`environmentId` and `label`), `declined` or `expired`. | `read:state` (agent tokens only) |
 | `memory_add` | Records a curated memory fact by running `pan memory add` in the agent's checkout: `id`, `type` (`feedback`, `project`, `reference`, `user`), a one-line `description`, optional `title`, `body`, `tags`, `citations` and `store` (`project` by default, `user` for type `user`, or `machine`). `citations` is a list of at most 10 references to what backs the fact: a path with lines such as `src/x.ts:183`, `issue:`, `pr:`, `commit:`, `https://` or `conversation:`; a reference that is not found refuses the fact (see [Citing the evidence](/configuration/memory#citing-the-evidence)). A project fact is written uncommitted, so the agent commits `.overdeck/memory/<id>.md`. A non-zero `exitCode` means nothing was saved, for example because the project git-ignores `.overdeck/memory/`; `stderr` says why and what to do. | `tell` (agent tokens only) |

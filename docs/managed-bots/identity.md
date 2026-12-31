@@ -12,7 +12,8 @@ client id (`odc_…`), its sign-ins and its tasks, and nothing on this page chan
 
 A profile holds no session and no message. People work with a bot in chats, which are separate state
 ([Managed bot chats](chats.md)). `pan bot tell` to a managed bot answers `managed-bot-no-inbox`. A profile records
-which projects and skills the bot may use. The chats enforce the projects. Nothing gives a bot its skills yet.
+which projects and skills the bot may use. The chats enforce the projects. The bot reads the skills
+as text ([Managed bot memory, skills and tools](memory.md)).
 
 ## State ownership
 
@@ -80,7 +81,7 @@ the route template and the command name only.
 | MCP tool `list_bots` | `src/lib/mcp/tools-bot-tasks.ts` |
 | Bots page | `src/dashboard/frontend/src/components/bots/identity-create.tsx`, `ManagedBotForm.tsx`, `managedBotsApi.ts` |
 
-Skill names are checked for their form only, not for whether the skill is installed on the host.
+Skill names are checked for their form only. The page **Memory and tools** says when this computer does not have one.
 
 ## Test evidence
 

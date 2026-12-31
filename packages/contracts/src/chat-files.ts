@@ -23,6 +23,10 @@ export interface ChatFileRef {
 /** Why a file was not passed on. */
 export type ChatFileWhy =
   | "drive" | "external" | "kind" | "too_big" | "too_many" | "not_loaded" | "no_right" | "no_images" | "remote" | "not_approved"
+  // Only of a file that a conversation names for its answer (PAN-8250).
+  | "outside" | "missing" | "empty" | "secret"
+  // And only in Google Chat, where a file goes out as the text of a message.
+  | "service_kind" | "too_long" | "not_exact"
 
 const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   drive: "it is in Google Drive",
@@ -36,11 +40,32 @@ const WHY_TEXT: Readonly<Record<ChatFileWhy, string>> = {
   no_images: "the model cannot read pictures",
   remote: "the agent runs on another machine",
   not_approved: "only the text was approved",
+  outside: "it is not in the project or the scratch folder of this conversation",
+  missing: "there is no such file",
+  empty: "it is empty",
+  secret: "it may hold a key, a password or a sign-in",
+  service_kind: "Google Chat takes only text files from Overdeck",
+  too_long: "it is too long for one message in Google Chat",
+  not_exact: "a message in Google Chat would change it, for example its Windows line breaks",
 }
 
 /** The reason as the thread and the card in "To approve" show it. */
 export function chatFileWhyText(why: ChatFileWhy): string {
   return WHY_TEXT[why]
+}
+
+/** The name of a file that has none, or whose name must not be said. */
+export const UNNAMED_FILE = "a file"
+const POSTED_NAME_CHARS = 80
+
+/** A name in a post: nothing in it may format the text, make a link or call a person. */
+export function postedName(name: string): string {
+  return name.replace(/[<>*_`~[\]@|]/g, " ").replace(/\s+/g, " ").trim().slice(0, POSTED_NAME_CHARS).trim() || UNNAMED_FILE
+}
+
+/** The last line of an answer whose files do not come. The card in "To approve" shows the same line before the press. */
+export function notSentLine(names: readonly string[]): string {
+  return `Not sent with this answer: ${names.map(postedName).join(", ")}.`
 }
 
 /** What a message says about its files. `files` counts all of them; `fileRefs` holds at most CHAT_FILE_LIMITS.files. */

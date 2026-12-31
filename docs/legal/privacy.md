@@ -22,7 +22,7 @@ What somebody else asks Overdeck to do in Slack, Google Chat, Linear, GitHub, Ji
 
 Some of it leaves your computer when you use a feature that sends it: a phone, a linked machine, a shared session, a connected service, or an assistant that you connect. The sections below say what happens then. <!-- P8 -->
 
-Pictures and files that come with a message from Slack or Google Chat wait on your computer until the message is delivered or you decline it. Overdeck then deletes the waiting copies, and after 9 days at the latest. What was delivered stays on your computer with the conversation. A copy for the agent of an issue is deleted after 30 days, when the next one is made. <!-- P164 -->
+Pictures and files that come with a message from Slack or Google Chat wait on your computer until the message is delivered or you decline it. Overdeck then deletes the waiting copies, and after 9 days at the latest. What was delivered stays on your computer with the conversation. A copy for the agent of an issue is deleted after 30 days, when the next one is made. A file that a conversation attaches to its answer is copied and waits in the same way, until you send it or decide not to. <!-- P164 -->
 
 Your agents send prompts and the code they work on to the AI model provider that you chose, under your account with that provider. This also holds for a request that arrives from Slack, Linear or Google Chat. The terms of that provider apply there. <!-- P9 -->
 
@@ -136,7 +136,7 @@ A thread counts for 30 days after its last message to Overdeck. Its ids are dele
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. If a message shares another one, it passes on the text of that message and the name of its writer too. <!-- P59 -->
 
-**Pictures and files.** The bot may read the files of the channels and conversations that it was added to. A connection that was made before Overdeck asked for this right does not have it. Your machine uses the right only for files that are attached to a message for Overdeck. It loads them directly from Slack, so their content does not pass through overdeck.ai, and passes them with your request to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P165 -->
+**Pictures and files.** The bot may read the files of the channels and conversations that it was added to. A connection that was made before Overdeck asked for this right does not have it. Your machine uses the right only for files that are attached to a message for Overdeck. It loads them directly from Slack, so their content does not pass through overdeck.ai, and passes them with your request to the model provider that you chose. Files of other people are passed on only after your approval. When you send files with an answer, your machine uploads them directly to Slack. The bot has a right for that. <!-- P165 -->
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Slack to remove the app and delete the record, also when Slack does not answer. <!-- P60 -->
 

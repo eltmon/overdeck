@@ -563,6 +563,19 @@ conversation row exists for it); otherwise **404**
 `watch_pull_request`, `list_pull_request_watches`, `unwatch_pull_request` and
 `link_pull_request`.
 
+`POST /api/self/chat-answer-files` (`tell`, PAN-8250) takes `{ message, files }`:
+the id of a message from a connected chat, and at most 40 paths of files for the
+answer to it. Only the token of a conversation may call it (**403**
+`not-a-conversation`). It copies the files at once and answers **200**
+`{ kept: [{ name, size }], refused: [{ name, why }], folders, note }`; every call
+replaces the files of the one before, and an empty list takes all back. A file must
+lie in the conversation's folder, its project or its scratch folder, and may not
+hold a key, a password or a sign-in. For Google Chat it must be a text file that one
+message brings unchanged. A message of another conversation answers
+**404** `unknown-message`; **409** is `answer-made`, `no-files-here` or
+`no-connected-chats`. The MCP tool is `attach_chat_files`. See
+`src/dashboard/server/services/chat-answer-files.ts`.
+
 Machine-link requests (PAN-4942, W-LINK1) work the same way.
 `POST /api/self/machine-link-requests` (`tell`) takes `{ hint }`: the trimmed
 hint is 1–200 characters with no control characters, else **400** `bad-hint`

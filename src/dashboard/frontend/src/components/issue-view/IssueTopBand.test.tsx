@@ -34,7 +34,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response>; keyHints?: boolean }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response>; activityRead?: () => Promise<Response>; keyHints?: boolean }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -42,7 +42,7 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead, keyHints }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead, activityRead, keyHints }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
   const lastTick = {
@@ -60,6 +60,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
       return answerPost(url);
     }
     if (url.includes('/api/command-deck/activity/')) {
+      if (activityRead) return activityRead();
       return Response.json({ sections: sections ?? agents.map(({ id, role, status }) => ({ type: role, sessionId: id, model: 'opus', status, startedAt: AT, ...(status === 'stopped' ? { presence: 'ended' } : {}) })) });
     }
     if (url.startsWith('/api/backlog/issue-state')) {
@@ -684,6 +685,35 @@ describe('IssueTopBand: the pickup state of a planned issue', () => {
     const band = show({ derived: { state: 'ready', pr: PR }, pickupRead: () => new Promise(() => {}) });
     await waitFor(() => expect(names()).toEqual(['Merge to main']));
     expect(band.queryByTestId('issue-band-button-place')).toBeNull();
+  });
+});
+
+// PAN-8092: the list of sessions arrives late or not at all, and changes no button.
+describe('IssueTopBand: the list of sessions (PAN-8092)', () => {
+  const stopped = [agent({ status: 'stopped' })];
+  const answered = () => Response.json({ sections: [{ type: 'work', sessionId: 'agent-pan-1', model: 'opus', status: 'stopped', presence: 'ended', startedAt: AT }] });
+  const failed = () => Response.json({ error: 'boom' }, { status: 500 });
+
+  describe.each<[string, Scene]>([
+    ['a working issue', { derived: { state: 'working' } }],
+    ['a planned issue', { issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' } }],
+    ['an issue in review', { issue: { state: 'in_review' }, derived: { state: 'in-review', pr: PR } }],
+    ['an issue with requested changes', { issue: { state: 'in_review' }, derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' } } }],
+  ])('%s with a stopped work agent', (_name, scene) => {
+    it.each([['its answer', answered], ['a 500', failed]])('offers Recover agent alone before and after %s', async (_after, response) => {
+      let arrive = (_: Response) => {};
+      const activityRead = vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; }));
+      show({ ...scene, agents: stopped, activityRead });
+      await waitFor(() => expect(names()).toEqual(['Recover agent']));
+      await waitFor(() => expect(activityRead).toHaveBeenCalled());
+
+      // The answer goes through the query and the page before the buttons are read.
+      await act(async () => {
+        arrive(response());
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+      });
+      expect(names()).toEqual(['Recover agent']);
+    });
   });
 });
 

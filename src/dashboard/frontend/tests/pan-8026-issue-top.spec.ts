@@ -8,6 +8,8 @@
  * PAN-8089: the button comes only from the state of the issue. A request of the Flywheel stands below it, also when it
  * arrives late or not at all, and the labels of every animation frame show that no button appears and then goes away.
  *
+ * PAN-8092: a stopped work agent is known from the store, so a late or failed list of sessions changes no button.
+ *
  * On an isolated dashboard with a seeded store, in the browser context of the test; no answer, message or start reaches
  * the server. `npm run build` first. Pictures go to docs/screenshots/pan-8026/ and docs/screenshots/pan-8089/.
  */
@@ -557,6 +559,36 @@ for (const width of WIDTHS) {
       await expect(stepButton(page, button)).toBeEnabled();
       await onlyEverShowed(page, button);
     });
+  }
+
+  // PAN-8092: the store says that the work agent stopped; the list of sessions is never waited for.
+  for (const [state, seed] of [
+    ['working', { issue: { state: 'in_progress' }, agents: stopped, derived: { state: 'working' } }],
+    ['in review', { issue: { state: 'in_review' }, agents: stopped, derived: { state: 'in-review', pr: PR } }],
+  ] as const) {
+    for (const answer of ['late', 'failed'] as const) {
+      test(`a ${answer} list of sessions never swaps Recover agent of an issue ${state}, at ${width} px`, async ({ page }) => {
+        const late = held();
+        await page.addInitScript(noteBandButtons);
+        await open(page, urlOf('drawer', 'overview'), [issueOf({ name: state, seed, sentence: '', button: 'Recover agent' })], width, async () => {
+          await page.route('**/api/command-deck/activity/PAN-1*', async (route) => {
+            await late.arrived;
+            if (answer === 'failed') return route.fulfill({ status: 500, json: { error: 'not now' } });
+            return route.fulfill({ json: {
+              issueId: 'PAN-1', totalCost: 0, aggregateCost: null,
+              sections: [{ type: 'work', sessionId: 'agent-pan-1', model: 'claude-opus-5-6', status: 'stopped', presence: 'ended', startedAt: minutesAgo(40), duration: null }],
+            } });
+          });
+        });
+        await expect(stepButton(page, 'Recover agent')).toBeEnabled({ timeout: 30_000 });
+        const read = page.waitForResponse(/\/api\/command-deck\/activity\/PAN-1/);
+        late.arrive();
+        const response = await read;
+        expect(response.status()).toBe(answer === 'failed' ? 500 : 200);
+        await response.finished();
+        await onlyEverShowed(page, 'Recover agent');
+      });
+    }
   }
 
   test(`an answer to the Flywheel stays on its card, and Start work stays, at ${width} px`, async ({ page }) => {

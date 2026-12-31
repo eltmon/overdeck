@@ -39,6 +39,7 @@ import {
   openManagedBotChat,
   seedManagedBotChat,
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
+import { keepManagedBotHostContext } from '../../../../lib/overdeck/managed-bot-context.js';
 import { mirrorManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { managedBotRefusals as refusals, objectWith } from './authority-admission.js';
@@ -60,6 +61,7 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,199}$/;
 const EARLIER_MAX = 200;
 const EARLIER_MAX_CHARS = 40_000;
 const STOPS_MAX = 50;
+const CONTEXT_MAX_CHARS = 40_000;
 
 const NOT_LINKED = chatAnswer(403, 'machine-only', 'Only the operator of a linked computer can let a bot work here.');
 const UNKNOWN_TURN = chatAnswer(404, 'unknown-turn', 'This message is not here.');
@@ -69,13 +71,14 @@ const isAttempt = (value: unknown): value is number => Number.isSafeInteger(valu
 const idFrom = (prefix: string, ...parts: readonly (string | number)[]): string => `${prefix}${createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32)}`;
 
 function parseTurn(body: unknown): ManagedBotAwayTurn | null {
-  const turn = objectWith(body, ['thread', 'title', 'projectKey', 'runtime', 'bot', 'earlier', 'message', 'steer']);
+  const turn = objectWith(body, ['thread', 'title', 'projectKey', 'runtime', 'bot', 'earlier', 'message', 'steer', 'context']);
   const runtime = objectWith(turn?.['runtime'], ['harness', 'model', 'effort']);
   const bot = objectWith(turn?.['bot'], ['id', 'name', 'purpose', 'skills']);
   const message = objectWith(turn?.['message'], ['id', 'attempt', 'author', 'text', 'files']);
   if (!turn || !runtime || !bot || !message) return null;
   const { thread, title, projectKey, earlier } = turn;
   const isValid = isText(thread, 40) && JOB_ID.test(thread) && isText(title, MANAGED_BOT_CHAT_TITLE_MAX) && typeof turn['steer'] === 'boolean'
+    && (turn['context'] === undefined || isText(turn['context'], CONTEXT_MAX_CHARS))
     && (projectKey === null || (isText(projectKey, 200) && projectKey !== ''))
     && ['harness', 'model', 'effort'].every((key) => isText(runtime[key], 200) && NAME.test(runtime[key]))
     && isText(bot['id'], 40) && isManagedBotId(bot['id']) && isText(bot['name'], MANAGED_BOT_NAME_MAX) && isText(bot['purpose'], MANAGED_BOT_PURPOSE_MAX)
@@ -131,6 +134,7 @@ export function hostManagedBotChats(
           id: chatId, botId: turn.bot.id, hostId: self.environmentId, hostIsLocal: true, kind: 'side', threadKey: turn.thread,
           owner, installation: from, source: 'link', title: turn.title, projectKey: turn.projectKey, runtime: turn.runtime,
         }, deps.now());
+        keepManagedBotHostContext(chat.id, turn.context ?? null);
         if (created) seedManagedBotChat(chat, turn.earlier, deps.now());
         const { kind } = insertManagedBotChatMessage({ id, chat, author: owner, text: message.text, files, title: turn.title }, { id, fingerprint: id }, deps.now());
         return kind === 'stored' ? null : chatAnswer(409, kind, 'This computer cannot take the message now.');
