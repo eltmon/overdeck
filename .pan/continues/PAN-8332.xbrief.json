@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8332",
   "created": "2026-12-31T18:09:55.209Z",
-  "updated": "2026-12-31T18:30:41.584Z",
+  "updated": "2026-12-31T18:30:42.571Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "docs-and-pictures.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T18:30:41.583Z"
+    },
+    "operator-sees-pictures": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8332",
+      "claimedAt": "2026-12-31T18:30:42.570Z"
     }
   }
 }
