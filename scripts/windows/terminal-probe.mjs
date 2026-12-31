@@ -58,7 +58,8 @@ process.env.PATH = `${dirname(herdr)}${delimiter}${process.env.PATH}`;
 
 const { Effect } = await import('effect');
 const { HerdrApiClient } = await import('../../src/lib/terminal-backends/herdr-api.ts');
-const { HerdrBackend, paneProcessLiveness, readHerdrPaneText } = await import('../../src/lib/terminal-backends/herdr.ts');
+const { findHerdrAgent, HerdrBackend, probeHerdrAgentLiveness, readHerdrPaneText } = await import('../../src/lib/terminal-backends/herdr.ts');
+const { paneProcessLiveness } = await import('../../src/lib/terminal-backends/herdr-pane-process.ts');
 const { openAgentTab } = await import('../../src/lib/terminal-backends/herdr-agent-tab.ts');
 const { readPaneShellPid } = await import('../../src/lib/terminal-backends/herdr-pane-shell.ts');
 const { controlTerminal, observeTerminal, sizeHerdrTerminal } = await import('../../src/lib/terminal-backends/herdr-stream.ts');
@@ -354,21 +355,31 @@ try {
       client.on('timeout', () => client.destroy(new Error('the host did not answer within 5 s')));
       client.on('error', fail).end();
     });
-    return { paneId, address: hostEndpoint(hostSocket), ...answer };
+    return { name, paneId, address: hostEndpoint(hostSocket), ...answer };
   };
   const hostEnded = () => until(`the end of the host ${host.pid} and its child ${host.child}`, 10_000, () => !alive(host.pid) && !alive(host.child));
-  await ask(10, 'A Node host that Herdr does not detect counts as running, answers over the pipe, and ends with its child when the pane closes', async () => {
-    host = await startHost();
-    const liveness = await paneProcessLiveness(host.paneId, api);
-    if (liveness !== 'running') throw new Error(`paneProcessLiveness answers ${liveness}`);
+  /** Herdr itself names only the shell here on Windows; Overdeck must still find the host, and miss it once it ended. */
+  const startCountedHost = async () => {
+    const ended = await startHost();
+    if (!await findHerdrAgent(ended.name, api)) throw new Error('Overdeck does not find the running host');
+    process.kill(ended.pid, 'SIGKILL');
+    await until('Overdeck to miss the host that ended', 10_000, async () => !await findHerdrAgent(ended.name, api));
+    const after = await probeHerdrAgentLiveness(ended.name, api);
+    if (after.kind !== (windows ? 'absent' : 'exited')) throw new Error(`the liveness of an ended host is ${after.kind}`);
+    if (alive(ended.child)) process.kill(ended.child);
+    const running = await startHost();
+    const found = await probeHerdrAgentLiveness(running.name, api);
+    if (found.kind !== 'alive') throw new Error(`the liveness of a running host is ${found.kind}`);
+    return running;
+  };
+  await ask(10, 'A Node host that Herdr does not detect counts as running until it ends, answers over the pipe, and ends with its child when the pane closes', async () => {
+    host = await startCountedHost();
     if (!alive(host.pid) || !alive(host.child)) throw new Error('the host or its child ended before the pane was closed');
     await closePane(host.paneId);
     await hostEnded();
     return `${host.address} answered; host ${host.pid} and child ${host.child} ended`;
   }, async () => {
-    host = await startHost();
-    const liveness = await paneProcessLiveness(host.paneId, api);
-    if (liveness !== 'running') throw new Error(`paneProcessLiveness answers ${liveness}`);
+    host = await startCountedHost();
     spawnSync('taskkill', ['/T', '/F', '/PID', String(await readPaneShellPid(host.paneId, api))]);
     await hostEnded();
     return 'taskkill /T /F on the shell of the pane';
