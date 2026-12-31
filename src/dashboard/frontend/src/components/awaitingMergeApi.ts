@@ -61,7 +61,12 @@ export async function forgeMerge(issueId: string): Promise<unknown> {
   return res.json();
 }
 
-export async function forgeApprove(issueId: string): Promise<unknown> {
+/** What an approval did in each repository. The server answers 207, which `fetch` calls ok, when one of them failed. */
+export interface ForgeApproval {
+  results?: ReadonlyArray<{ repoKey: string; approved: boolean; error?: string }>;
+}
+
+export async function forgeApprove(issueId: string): Promise<ForgeApproval> {
   const res = await fetch(`/api/issues/${issueId}/forge-approve`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
