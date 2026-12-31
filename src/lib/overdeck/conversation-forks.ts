@@ -21,6 +21,7 @@ import {
   incrementForkRetryCount,
   markConversationActive,
   markConversationEnded,
+  MANAGED_BOT_CONVERSATION_PREFIX,
   recordConversationHandoff,
   setForkRequest,
   updateConversationForkFallbackReason,
@@ -29,6 +30,7 @@ import {
   type ForkRequest,
   type LegacyConversation as Conversation,
 } from './conversations.js';
+import { managedBotJobOfSession } from './managed-bot-runner.js';
 import {
   extractModelFromSessionFile,
   resolveAllowedHarness,
@@ -885,7 +887,9 @@ export async function handleConversationSummaryFork(
     const { sessionId } = await reserveSummaryForkSession(effectiveCwd);
     const timestamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
     const suffix = randomUUID().slice(0, 4);
-    const newName = `${timestamp}-${suffix}`;
+    // PAN-8188: the successor of a bot's session works for the same bot, so the same people are kept out of it.
+    const isBots = !fresh && managedBotJobOfSession('conversation', conv.name) !== null;
+    const newName = `${isBots ? MANAGED_BOT_CONVERSATION_PREFIX : ''}${timestamp}-${suffix}`;
     const newTmux = `conv-${newName}`;
     // PAN-4160: same source generateSummaryForFork falls back to, so the
     // summary harness is chosen for the model that actually runs.

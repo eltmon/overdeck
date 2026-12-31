@@ -12,6 +12,7 @@ import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
 import { useBusyText } from '../../../lib/useBusyText';
+import { placedAsKnown, sumOf, type Placed } from '../useHomePlaces';
 import type { HomeRowFactsOf } from '../useHomeRowFacts';
 import { HomeSection } from '../sheet/HomeSection';
 import { HomeSubgroup } from '../sheet/HomeSubgroup';
@@ -115,35 +116,36 @@ export function HomeReadySection({
   filed,
   factsOf,
   onOpenIssue,
+  placed = placedAsKnown,
 }: {
   ready: SimpleIssueDerivation[];
   readyToStart: SimpleIssueDerivation[];
   filed: SimpleIssueDerivation[];
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
+  placed?: Placed;
 }) {
-  const total = ready.length + readyToStart.length + filed.length;
-  if (total === 0) return null;
-
-  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
-  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
-  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
+  const merge = placed('merge', ready.map((d) => <MergeRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />), HOME_GROUP_LIMIT);
+  const plan = placed('plan', readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />), HOME_GROUP_LIMIT);
+  const justFiled = placed('filed', filed.map((d) => <FiledRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />), HOME_GROUP_LIMIT);
+  const shown = [merge, plan, justFiled].filter(({ rows }) => rows.length > 0);
+  if (shown.length === 0) return null;
 
   return (
-    <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>
-      {ready.length > 0 && (
-        <HomeSubgroup label={S.subReadyToMerge} sub={`${ready.length} · ${S.subReadyToMergeSub}`}>
-          <ShowMore rows={mergeRows} limit={HOME_GROUP_LIMIT} />
+    <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={sumOf(shown.map(({ count }) => count))} subtitle={S.readyWhenYouAreSub}>
+      {merge.rows.length > 0 && (
+        <HomeSubgroup label={S.subReadyToMerge} sub={`${merge.count} · ${S.subReadyToMergeSub}`}>
+          <ShowMore rows={merge.rows} limit={merge.limit} keepLine={merge.keepLine} />
         </HomeSubgroup>
       )}
-      {readyToStart.length > 0 && (
-        <HomeSubgroup data-testid="home-ready-to-start" label={S.subPlanWritten} sub={`${readyToStart.length} · ${S.subPlanWrittenSub}`}>
-          <ShowMore rows={planRows} limit={HOME_GROUP_LIMIT} />
+      {plan.rows.length > 0 && (
+        <HomeSubgroup data-testid="home-ready-to-start" label={S.subPlanWritten} sub={`${plan.count} · ${S.subPlanWrittenSub}`}>
+          <ShowMore rows={plan.rows} limit={plan.limit} keepLine={plan.keepLine} />
         </HomeSubgroup>
       )}
-      {filed.length > 0 && (
-        <HomeSubgroup label={S.subJustFiled} sub={`${filed.length} · ${S.subJustFiledSub}`}>
-          <ShowMore rows={filedRows} limit={HOME_GROUP_LIMIT} />
+      {justFiled.rows.length > 0 && (
+        <HomeSubgroup label={S.subJustFiled} sub={`${justFiled.count} · ${S.subJustFiledSub}`}>
+          <ShowMore rows={justFiled.rows} limit={justFiled.limit} keepLine={justFiled.keepLine} />
         </HomeSubgroup>
       )}
     </HomeSection>

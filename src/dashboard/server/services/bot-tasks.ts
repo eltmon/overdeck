@@ -289,7 +289,7 @@ function managedBotRefusal(bot: string): BotTaskResult | null {
   const refuse = (error: string, code: string): BotTaskResult => ({ status: 409, body: { error, code } });
   if (matches.every((managed) => managed.status === 'archived')) return refuse('this managed bot is archived; restore it first', 'bot-archived');
   if (matches.every((managed) => managed.status !== 'active')) return refuse('this managed bot is paused; resume it first', 'bot-paused');
-  return refuse('a managed bot cannot take tasks yet; send the task to a connected bot', 'managed-bot-no-inbox');
+  return refuse('a managed bot takes no tasks; write to it in its chat on the Bots page, or send the task to a connected bot', 'managed-bot-no-inbox');
 }
 
 function iso(ms: number | null): string | null {

@@ -377,7 +377,8 @@ export function sortByLastActivity(entries: readonly BucketedFeature[]): Buckete
   return [...entries].sort((a, b) => lastActivityAt(b) - lastActivityAt(a));
 }
 
-const LANE_TITLES: Record<PipelineLaneKey, string> = {
+/** Every lane, in render order. */
+export const LANE_TITLES: Record<PipelineLaneKey, string> = {
   building: 'Building',
   review: 'In review',
   ready: 'Ready to merge',

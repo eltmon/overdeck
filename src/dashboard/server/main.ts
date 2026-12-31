@@ -77,6 +77,7 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { managedBotChatResume } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
@@ -630,6 +631,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
   stopKeptStartService();
+  managedBotChatResume.stop();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -799,6 +801,9 @@ if (startOutOfBandMergePatrol()) {
 
 // PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
 startKeptStartService();
+
+// PAN-8188: takes the messages of the bot chats to their agents. A peer shares the primary's database and leaves them alone.
+if (!isPeerDashboard) managedBotChatResume.start();
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

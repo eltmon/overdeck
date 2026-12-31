@@ -9,6 +9,7 @@ import type { HomePausedRow } from '../../../lib/simple/homeRows';
 import type { SimpleSecondarySections } from '../../../lib/simple/needsYouCards';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
+import { placedAsKnown, sumOf, type Placed } from '../useHomePlaces';
 import type { HomeRowFactsOf } from '../useHomeRowFacts';
 import { HomeSection } from '../sheet/HomeSection';
 import { HomeRow, RowMeta } from '../sheet/HomeRow';
@@ -25,16 +26,16 @@ export function HomeWorkingSection({
   paused,
   factsOf,
   onOpenIssue,
+  placed = placedAsKnown,
 }: {
   working: SimpleIssueDerivation[];
   trouble: SimpleSecondarySections['trouble'];
   paused: HomePausedRow[];
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
+  placed?: Placed;
 }) {
   const actions = useSimpleActions();
-  const total = working.length + trouble.length + paused.length;
-  if (total === 0) return null;
   const busy = actions.tell.isPending || actions.recover.isPending;
 
   const workingRows = working.map((d) => (
@@ -82,40 +83,46 @@ export function HomeWorkingSection({
     );
   });
 
+  const troubleRows = trouble.map(({ derivation: d, kind }) => {
+    const agent = d.primaryAgent;
+    return (
+      <HomeRow
+        key={d.issue.identifier}
+        data-testid="home-trouble-row"
+        compact
+        tone="stuck"
+        title={d.issue.title}
+        onOpen={() => onOpenIssue(d.issue.identifier)}
+        peekIssueId={d.issue.identifier}
+        facts={factsOf?.(d.issue.identifier, agent)}
+        actions={kind === 'stuck' ? (
+          <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
+            {RECOVER_LABEL}
+          </RowButton>
+        ) : (
+          <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
+            {FIX_FINDINGS_LABEL}
+          </RowButton>
+        )}
+      >
+        <RowMeta>
+          <span className="text-state-stuck">{d.display.title}</span>
+          {` · ${S.hitAProblem}`}
+          {d.display.sentence ? ` · ${d.display.sentence}` : ''}
+        </RowMeta>
+      </HomeRow>
+    );
+  });
+  // Every problem stands above the limit of the rows in work.
+  const inWork = placed('working', [...troubleRows, ...workingRows], trouble.length + HOME_WORKING_LIMIT);
+  const onHold = placed('paused', pausedRows, HOME_GROUP_LIMIT);
+  const shown = [inWork, onHold].filter(({ rows }) => rows.length > 0);
+  if (shown.length === 0) return null;
+
   return (
-    <HomeSection id="home-working" title={S.workingTitle} count={total} subtitle={S.workingSheetSub}>
-      {trouble.map(({ derivation: d, kind }) => {
-        const agent = d.primaryAgent;
-        return (
-          <HomeRow
-            key={d.issue.identifier}
-            data-testid="home-trouble-row"
-            compact
-            tone="stuck"
-            title={d.issue.title}
-            onOpen={() => onOpenIssue(d.issue.identifier)}
-            peekIssueId={d.issue.identifier}
-            facts={factsOf?.(d.issue.identifier, agent)}
-            actions={kind === 'stuck' ? (
-              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
-                {RECOVER_LABEL}
-              </RowButton>
-            ) : (
-              <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.tell.mutate({ agentId: agent.id, message: FIX_FINDINGS_MESSAGE }); }}>
-                {FIX_FINDINGS_LABEL}
-              </RowButton>
-            )}
-          >
-            <RowMeta>
-              <span className="text-state-stuck">{d.display.title}</span>
-              {` · ${S.hitAProblem}`}
-              {d.display.sentence ? ` · ${d.display.sentence}` : ''}
-            </RowMeta>
-          </HomeRow>
-        );
-      })}
-      <ShowMore rows={workingRows} limit={HOME_WORKING_LIMIT} />
-      <ShowMore rows={pausedRows} limit={HOME_GROUP_LIMIT} />
+    <HomeSection id="home-working" title={S.workingTitle} count={sumOf(shown.map(({ count }) => count))} subtitle={S.workingSheetSub}>
+      <ShowMore rows={inWork.rows} limit={inWork.limit} keepLine={inWork.keepLine} />
+      <ShowMore rows={onHold.rows} limit={onHold.limit} keepLine={onHold.keepLine} />
     </HomeSection>
   );
 }

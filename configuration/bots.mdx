@@ -40,12 +40,13 @@ At a machine's own address, nothing on overdeck.ai sees a tool call in plain tex
 
 A managed bot is one that Overdeck keeps for you: a name, a purpose, an agent and a list of
 projects, tied to one computer. It is separate from a connected bot, which is an app that signs
-in from outside. Managed bots are saved profiles for now: a bot starts no session, takes no tasks
-and runs nothing until a later release gives it work.
+in from outside. You work with a managed bot in chats. Saving a bot starts nothing; it starts when you
+send it a message.
 
 **Before you start:** Overdeck runs, and you open it in a browser on this machine or use `pan` in
 your own shell. To place a bot on another computer, [link that computer](/anywhere) first. Set a
-default conversation model, or choose a model for the bot.
+default conversation model, or choose a model for the bot. Only a bot that uses Claude Code can answer
+for now. You can save a bot with another harness, but its messages fail and say so.
 
 ### Create one
 
@@ -75,6 +76,22 @@ another bot on this computer has this handle (handle-taken)
 
 Choose another handle, or restore the archived bot that holds it.
 
+### Chat with it
+
+Click **Chat with** and the name of the bot on the Bots page. You have one private Home with each bot, and a side
+chat for each task. [Chats with a managed bot](/features/conversations#chats-with-a-managed-bot) has an example, and says
+what the states of a message mean.
+
+- **Another agent for the bot:** your Home goes on with the new agent once the bot is idle, with the same history. A
+  side chat keeps the agent it was made with.
+- **A bot on another computer:** your messages and the chats stay on this computer. Overdeck sends each message to the other
+  one when it is reachable, and the bot works there with the sign-in of that computer. That computer must run this version of
+  Overdeck.
+- **`pan bot tell` and `send_bot_task`** reach connected bots only.
+
+The session behind a chat is an ordinary conversation on the computer of the bot. Whoever runs that computer can open it, and
+can read what you wrote there.
+
 ### Who may change it
 
 Only you, the operator: your browser on this machine, or `pan` in your shell. Access tokens, paired
@@ -93,7 +110,8 @@ These are two different things. Under **Requests and approvals** on the Bots pag
   or on a paired phone or device that may approve. Nobody can be given this right.
 
 **Before you start:** you have a managed bot, and the other person can reach your Overdeck, for example as a
-teammate. Bots do no work yet: a request is kept, and no session starts for it until a later release.
+teammate. A teammate cannot open the page **Bots** yet. Their requests come from an app that uses the
+Overdeck API with their sign-in.
 
 For example, Bo asks `Release Echo` for release notes:
 
@@ -103,20 +121,24 @@ For example, Bo asks `Release Echo` for release notes:
    projects, and for how long. Click **Let them ask** again.
 4. Bo asks again. The first request was not kept.
 
-Bo now sees only the work Bo asked for. When the bot wants to do more than answer, the step
+Bo now has a Home of their own with the bot. Bo sees only the work Bo asked for, not your chats. When the bot wants to do more than answer, the step
 [waits for you](/configuration/to-approve#steps-of-a-managed-bot).
 
 **To stop it,** click **Take away** beside the person. Their open work stops, and steps that wait are dropped.
-A step that already ran is not undone. **Pause** on the bot stops new work of everybody.
+A step that already ran is not undone. Their chats with the bot close to them at once. **Pause** on the bot
+stops new work of everybody.
+
+Being named in a message, being let into a chat, or owning a task gives nobody the right to ask or to approve.
 
 ### Stop it and bring it back
 
-- **Pause** stops new work. The page shows how many tasks are still in flight. **Resume** ends the
-  pause.
+- **Stop** below a message ends what the bot does now. The chat stays.
+- **Pause** stops new work. The page shows how many tasks are still in flight. Messages that wait in chats stay
+  there. **Resume** ends the pause, and they go on.
 - **Archive** retires the bot. Overdeck keeps its profile, handle and task history, and
   **Show archived** lists it. **Restore** brings it back; a bot that was paused comes back paused.
 
-Both work while the bot's computer is offline or no longer linked. Neither changes a connected bot
+Pause and Archive work while the bot's computer is offline or no longer linked. Neither changes a connected bot
 or its sign-in.
 
 ### When something goes wrong
@@ -128,6 +150,7 @@ or its sign-in.
 | `more than one bot has this name` (`ambiguous-bot`) | Use one of the ids the message lists. |
 | `You may not do this. Ask the person who runs this Overdeck.` (`not-allowed`) | The owner lets the person ask on the Bots page. Then ask again. |
 | `This list may be old` or `These requests may be old` | Overdeck does not answer. The page tries again by itself; do not decide from an old list. |
+| A message to the bot waits or fails | See [When something goes wrong](/features/conversations#when-something-goes-wrong) in Conversations. |
 | Overdeck does not answer | Start it with `pan up` and save again. A save that did get through is not done twice. |
 
 See [`pan bot`](/cli/bot#create) for every flag.

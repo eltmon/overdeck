@@ -4,10 +4,10 @@
  * A session is bound to its job when the job starts (`startManagedBotJob`). An agent or a conversation
  * that such a session started works for the same job, however far below it is. The agent fence, the
  * launch isolation, the permission doors and the admission of new jobs ask here, so the credential a
- * child holds never decides what it may do.
+ * child holds never decides what it may do. What follows a `/clear` in such a session belongs to it as well (PAN-8188).
  */
 import { getAgentState } from '../agents/agent-state-read.js';
-import { getConversationByName, getConversationByTmuxSession } from './conversations.js';
+import { conversationClearedInto, getConversationByName, getConversationByTmuxSession } from './conversations.js';
 import { hasManagedBotRunners, managedBotJobOfRunner, type ManagedBotRunner } from './managed-bot-authority-records.js';
 
 /** Who started a session, as its record names it: an agent id, a conversation name or a `conv-` session. */
@@ -18,7 +18,7 @@ export interface SessionParents {
 }
 
 const defaultParents: SessionParents = {
-  parentOf: ({ kind, id }) => (kind === 'agent' ? getAgentState(id)?.parentId : getConversationByName(id)?.parentConversationName) ?? null,
+  parentOf: ({ kind, id }) => (kind === 'agent' ? getAgentState(id)?.parentId : getConversationByName(id)?.parentConversationName ?? conversationClearedInto(id)) ?? null,
   conversationName: (ref) => (getConversationByName(ref) ?? getConversationByTmuxSession(ref))?.name ?? null,
 };
 

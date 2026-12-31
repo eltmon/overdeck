@@ -103,6 +103,12 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
+  // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
+  { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/export.jsonl', scope: 'read:costs' },
+  { method: 'GET', path: '/api/agent-directory/log/:id', scope: 'read:costs' },
+  { method: 'POST', path: '/api/agent-directory/log/:id/cancel', scope: 'operate' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
   { method: 'GET', path: '/api/pipeline/membership', scope: 'read:state' },
   // PAN-5093: the phone's Needs-you shows the disk alert.
@@ -218,6 +224,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/machines/projects', scope: 'read:state' },
   // PAN-4651 WI-4: work doors — a linked machine starts work here (machine credential only, checked by the routes).
   { method: 'POST', path: '/api/machines/work/conversations', scope: 'operate' },
+  // PAN-8188: a bot of a linked computer that lives here (`services/managed-bots/chats-host.ts`).
+  { method: 'POST', path: '/api/machines/work/bot-turns', scope: 'operate' },
+  { method: 'GET', path: '/api/machines/work/bot-turns/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/machines/work/bot-turns/stop', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/workers', scope: 'operate' },
   { method: 'POST', path: '/api/machines/work/issues/:id/start', scope: 'operate' },
   // PAN-4651 WI-8: Auto placement (read-only; fleet routes refuse channel callers).
@@ -374,6 +384,16 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/managed-bots/grants/:id/revoke', scope: 'approve' },
   { method: 'POST', path: '/api/managed-bots/effects', scope: 'tell' },
   { method: 'POST', path: '/api/managed-bots/effects/:id/decide', scope: 'approve' },
+  // PAN-8188: the chats of the caller with a bot; the service decides who is in one. Adopting has no row (admin).
+  { method: 'GET', path: '/api/managed-bots/chats', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/:id/chats', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/chats/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/chats/:id/messages', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/chats/:id/files', scope: 'tell' },
+  { method: 'GET', path: '/api/managed-bots/files/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/managed-bots/chats/:id/invite', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/chats/:id/remove', scope: 'tell' },
+  { method: 'POST', path: '/api/managed-bots/chats/:id/state', scope: 'tell' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },

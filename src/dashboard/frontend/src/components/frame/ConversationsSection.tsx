@@ -104,6 +104,7 @@ export function ConversationsSection({ selectedProject }: { selectedProject: str
     <section aria-label="Conversations" data-testid="left-conversations" className="flex min-h-0 flex-1 flex-col">
       <ConversationList
         rowsRef={scrollerRef}
+        botHomes
         favorites={favorites}
         onFavoritesChange={(next) => setConversationFilters(selectedProject, { favorites: next })}
         controlsEnd={(

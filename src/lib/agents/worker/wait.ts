@@ -23,6 +23,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { getDashboardApiUrl } from '../../config.js';
+import { getAgentState } from '../agent-state-read.js';
 import { idleAgeMs as defaultIdleAgeMs, isAlive as defaultIsAlive, isConfirmedDead, type LivenessVerdict } from '../liveness.js';
 import { resolveJsonlPath } from '../transcript-resolver.js';
 import { workerDir } from './ids.js';
@@ -102,6 +103,12 @@ async function reportlessOutcome(
   const lastAssistantMessage = await fetchLast(id).catch(() => null);
   const transcriptPath = lastAssistantMessage === null ? await resolvePath(id).catch(() => null) : null;
   return { kind, lastAssistantMessage, transcriptPath };
+}
+
+/** How a worker without a report ended; null while it may still run. A caller minds the startup grace. */
+export async function endWithoutReport(id: string): Promise<'stopped' | 'lost' | null> {
+  if (!isConfirmedDead(await defaultIsAlive(id))) return null;
+  return getAgentState(id)?.status === 'stopped' ? 'stopped' : 'lost';
 }
 
 export async function waitForWorkerReport(id: string, options: WaitOptions = {}, deps: WaitDeps = {}): Promise<WaitOutcome> {

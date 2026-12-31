@@ -38,6 +38,9 @@ export interface RowStatus {
   since?: number | null;
 }
 
+/** Nothing says yet in which state the issue is. */
+export const UNKNOWN_STATUS: RowStatus = { tone: 'wait', headline: 'Open', rest: '' };
+
 /**
  * Why an issue waits (the server's `NodePickupDetails.wait`). `no-slot` is not
  * here: an issue that only waits for a free agent slot stays in Starts next
