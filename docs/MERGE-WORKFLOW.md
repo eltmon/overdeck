@@ -1688,15 +1688,29 @@ cannot accept a DoD miss. For an open epic the merge agent still removes the sta
 
 For an ordinary GitHub ticket the step after a merge asks GitHub once and sends one write (PAN-7541,
 `src/lib/cloister/merged-ticket-write.ts`, `src/lib/lifecycle/issue-state-write.ts`): `merged` and
-`verifying-on-main` on, the workflow labels off, and reopened when GitHub closed it with the merge. The
+`verifying-on-main` on, the workflow labels off, and reopened when the merge closed it. The
 reopen comes after the labels, because the close-out takes a reopen without `verifying-on-main` right
 before it for that of a person. GitHub closes a ticket 1 or 2 seconds after the merge of a pull request
 with a closing word. So one that was still open, and has such a pull request, is looked at once more
-after 10 seconds and reopened if it is closed by then. Only a missing `verifying-on-main` fails the step; everything else is a
+after 10 seconds and reopened if the merge closed it by then. Only a missing `verifying-on-main` fails the step; everything else is a
 warning. After a lost connection GitHub is asked before anything is sent again. The two single steps
 (`cleanupMergedLabels`, then the transition) still run for an open epic (only the first), for an issue
 that spans projects, and when GitHub does not say how the ticket is now. Every status change reopens a
-ticket only when it is closed, or could not be read.
+ticket only when it is closed, or could not be read. The step after a merge is the exception: it never
+reopens what a person closed (PAN-7618).
+
+- **What counts as closed by a merge:** the closer of the last close (`ClosedEvent.closer`) is a merged
+  pull request, or a commit that came in with one. GitHub names the commit, not the pull request, when
+  only the commit message has the closing word. A person, a command, a project board and a commit pushed
+  without a pull request do not count.
+- **A ticket you closed before its pull request merged** stays closed. It gets `merged` and
+  `verifying-on-main` and loses the workflow labels, like every merged ticket. The automatic close-out
+  leaves it alone, and `pan close <id>` finishes it. The same holds for one you close in the 10 seconds
+  before the second look.
+- **When GitHub does not say who closed it,** it is not reopened, and the server log says so:
+  `[merge-agent] <issue> was not reopened: <why>`. An ordinary ticket that the merge closed is then
+  found by the automatic close-out ([An issue that a merge closed](#an-issue-that-a-merge-closed-pan-7611)).
+  One that spans projects stays closed.
 
 Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge, retrying once after
 1 s (`src/lib/lifecycle/dod-pr-read.ts`). A read that fails twice is a `MISS` whose observed text is
@@ -1864,7 +1878,8 @@ GitHub quota pause, either of which lets closed workspaces accumulate.
 GitHub closes an issue when a pull request with a closing word merges, also when
 that is the pull request of another issue: the sentence "GitHub closed #7428 two
 seconds after its merge" in #7609 closed #7428. The step after a merge reopens
-the issue of its own pull request. What it misses, the automatic close-out finds.
+the issue of its own pull request when the merge closed it. What it misses, the
+automatic close-out finds.
 
 - **Which ones:** closed in the last 7 days, with `verifying-on-main`, and the
   last close was done by a merged pull request (`ClosedEvent.closer`). GitHub
