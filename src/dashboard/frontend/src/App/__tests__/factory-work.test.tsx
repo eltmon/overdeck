@@ -10,7 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tab } from '../../components/Header';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { useDashboardStore } from '../../lib/store';
-import { WORK_VIEW_BY_TAB, isWorkTab, workUrlForTab, type WorkTab } from '../../lib/work/workRoute';
+import { WORK_VIEW_BY_TAB, isWorkTab, setWorkFilter, useWorkRoute, workUrlForTab, type WorkTab } from '../../lib/work/workRoute';
+import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import { WorkView } from '../factory-work';
 import { getTabFromPath, normalizeCurrentRoute } from '../routes';
 
@@ -19,9 +20,10 @@ let needsItems: NeedsYouItem[] = [];
 let feedbackEnabled: { projects: Array<{ projectKey: string; name: string }>; loaded: boolean } = { projects: [], loaded: true };
 
 function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
-  return function Stub({ project, query }: { project?: string | null; query?: string }) {
+  return function Stub() {
+    const { project, query } = useWorkRoute();
     return (
-      <div data-testid={testId} data-project={project ?? ''} data-query={query ?? ''}>
+      <div data-testid={testId} data-project={project ?? ''} data-query={query}>
         <div {...{ [rowAttr]: 'PAN-1' }}>PAN-1</div>
         <div {...{ [rowAttr]: 'PAN-2' }}>PAN-2</div>
       </div>
@@ -39,7 +41,7 @@ vi.mock('../../components/MetricsPage', () => ({
 }));
 vi.mock('../../components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
 vi.mock('../../components/BootstrapGate', () => ({ BootstrapGate: ({ children }: { children: ReactNode }) => <>{children}</> }));
-vi.mock('../../components/CommandDeck/UnknownProjectState', () => ({
+vi.mock('../../lib/registeredProjects', () => ({
   fetchRegisteredProjects: vi.fn(async () => [
     { key: 'overdeck', name: 'Overdeck', path: '/p/overdeck' },
     { key: 'myn', name: 'Mind Your Now', path: '/p/myn' },
@@ -114,6 +116,7 @@ async function projectsLoaded() {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
   experimental = true;
   needsItems = [];
   feedbackEnabled = { projects: [], loaded: true };
@@ -124,6 +127,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
 });
 
@@ -300,5 +304,43 @@ describe('WorkView (PAN-6510)', () => {
     const metrics = await screen.findByTestId('metrics-stub');
     expect(metrics).toHaveAttribute('data-project', 'overdeck');
     expect(metrics).toHaveAttribute('data-query', 'pan-12');
+  });
+
+  it('PAN-8035: the line names the filters of the bar on Board and List, and Clear filters takes all of them away', async () => {
+    renderHost('/work/board?project=overdeck&q=fix&phase=building&blocked=1&issue=PAN-1');
+    await projectsLoaded();
+    const line = () => screen.getByTestId('work-filter-indicator');
+    expect(line()).toHaveTextContent('Filtered by Overdeck matching “fix” · Only Building, blocked');
+    // Loop reads no filter of the bar. It carries them, and neither names nor clears them.
+    fireEvent.click(screen.getByTestId('work-tab-loop'));
+    expect(line()).toHaveTextContent(/^Filtered by Overdeck matching “fix”Clear filters$/);
+    expect(new URLSearchParams(window.location.search).get('phase')).toBe('building');
+    fireEvent.click(screen.getByTestId('work-tab-list'));
+    act(() => setWorkFilter({ filters: { show: 'canceled', sort: 'open', group: 'label', closedOut: true } }));
+    expect(line()).toHaveTextContent('· Only canceled issues');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(currentUrl()).toBe('/work/list?issue=PAN-1');
+    expect(screen.queryByTestId('work-filter-indicator')).toBeNull();
+  });
+
+  it('PAN-8035: a failed project list is asked again after 30 seconds, and not because the layout changes', async () => {
+    vi.useFakeTimers();
+    const read = vi.mocked(fetchRegisteredProjects);
+    read.mockClear();
+    read.mockRejectedValueOnce(new Error('HTTP 503'));
+    renderHost('/work/board');
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('work-filter-indicator')).toHaveTextContent('Overdeck could not read the projects. It asks again in 30 seconds.');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    for (const tab of ['list', 'board', 'loop', 'list']) {
+      fireEvent.click(screen.getByTestId(`work-tab-${tab}`));
+      await act(async () => { await vi.advanceTimersByTimeAsync(7_000); });
+    }
+    expect(read).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('option', { name: 'Overdeck' })).toBeInTheDocument();
+    expect(screen.queryByTestId('work-filter-indicator')).toBeNull();
   });
 });

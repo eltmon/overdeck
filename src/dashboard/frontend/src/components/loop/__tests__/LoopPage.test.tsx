@@ -9,9 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../../DialogProvider';
+import { StartWaitDialogHost } from '../../StartWaitDialogHost';
 import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore, type PendingInputSubject } from '../../../lib/store';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import { installShortcutListener } from '../../../lib/shortcuts/registry';
 import { useLoopPopupHold } from '../../../lib/loop/loopPopupHold';
 import type { DerivedIssueState, Issue } from '../../../types';
@@ -114,7 +116,7 @@ let uninstall: () => void = () => {};
 function renderPage(props: { keyboardShortcutsDisabled?: boolean; project?: string | null; query?: string } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false }, mutations: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) =>
-    createElement(QueryClientProvider, { client }, createElement(DialogProvider, null, children));
+    createElement(QueryClientProvider, { client }, createElement(DialogProvider, null, children, createElement(StartWaitDialogHost)));
   return render(<LoopPage {...props} />, { wrapper });
 }
 
@@ -137,7 +139,7 @@ beforeEach(() => {
   seed();
   useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
   window.history.pushState({}, '', '/loop');
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true })));
+  vi.stubGlobal('fetch', vi.fn(async (url: unknown) => (String(url).startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : Response.json({ ok: true }))));
   hostWidth = 1656;
   uninstall = installShortcutListener();
 });
@@ -196,6 +198,32 @@ describe('LoopPage', () => {
     key('S');
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: target }) })));
+  });
+
+  it('S does nothing on an epic (PAN-8078)', () => {
+    useDashboardStore.setState({ issuesRaw: [issue('PAN-2', { hasPlan: true, labels: ['epic'] })] } as never);
+    renderPage();
+    key('ArrowLeft');
+    expect(rowsIn(0, 'loop-issue-row').map((el) => el.dataset.group)).toEqual(['todo']);
+    key('S');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(screen.queryByText('Starting…')).toBeNull();
+  });
+
+  it('asks once before S starts an issue that the server knows as objected to (PAN-8078)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => (String(url).startsWith('/api/backlog/issue-state') ? pickupStateAnswer({}, { objection: true }) : Response.json({}))));
+    renderPage();
+    key('ArrowLeft');
+    const todoIndex = rowsIn(0, 'loop-issue-row').findIndex((el) => el.dataset.group === 'todo');
+    for (let i = 0; i < todoIndex; i++) key('J');
+    key('S');
+
+    const question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent('The planner objected to it and waits for your decision.');
+    expect(fetchUrls()).not.toContain('/api/agents');
+    fireEvent.click(within(question).getByRole('button', { name: 'Start anyway' }));
+    await waitFor(() => expect(fetchUrls().filter((url) => url === '/api/agents')).toHaveLength(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('approves the selected plan with A', async () => {

@@ -2,13 +2,14 @@
  * PAN-2908 · C-BOARD — the backlog rollup.
  *
  * A column of hundreds of backlog cards is worthless as a view (and expensive
- * to render). The rollup groups backlog by project — count + top items by
- * priority — with per-group expand to reach every card. Backlog stays a
+ * to render). The rollup groups backlog by project — count + the first items
+ * of the column's order — with per-group expand to reach every card. Backlog stays a
  * filter problem, never a wall.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Issue } from '../../types';
 import { cn } from '../../lib/utils';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 
 const PRIORITY_TICK: Record<number, string> = {
   1: 'bg-destructive',
@@ -16,6 +17,7 @@ const PRIORITY_TICK: Record<number, string> = {
   3: 'bg-muted-foreground/60',
 };
 
+/** The issues keep the order of the column, so the chosen sort holds here too (PAN-8035). */
 export function backlogGroups(issues: Issue[]): { project: string; issues: Issue[] }[] {
   const byProject = new Map<string, Issue[]>();
   for (const issue of issues) {
@@ -24,10 +26,7 @@ export function backlogGroups(issues: Issue[]): { project: string; issues: Issue
     list.push(issue);
     byProject.set(key, list);
   }
-  const groups = [...byProject.entries()].map(([project, list]) => ({
-    project,
-    issues: [...list].sort((a, b) => (a.priority || 4) - (b.priority || 4) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')),
-  }));
+  const groups = [...byProject.entries()].map(([project, list]) => ({ project, issues: list }));
   groups.sort((a, b) => b.issues.length - a.issues.length);
   return groups;
 }
@@ -72,16 +71,16 @@ export function BacklogRollup({
                   {isOpen ? (
                     renderCard(issue)
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpenIssue(issue.identifier)}
+                    <IssueAnchor
+                      issueId={issue.identifier}
+                      onOpen={() => onOpenIssue(issue.identifier)}
                       className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-accent"
                       data-rollup-row={issue.identifier}
                     >
                       <span className={cn('h-1.5 w-1.5 flex-none rounded-[3px]', PRIORITY_TICK[issue.priority] ?? 'bg-transparent')} />
                       <span className="flex-none font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
                       <span className="truncate text-xs text-muted-foreground">{issue.title}</span>
-                    </button>
+                    </IssueAnchor>
                   )}
                 </div>
               ))}

@@ -9,13 +9,14 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { needsYouGapLine, type IssueStateGaps } from '../../lib/needsYouPush';
-import type { NeedsYouItem } from '../../lib/selectors/needsYou';
+import { issueOpenedBy, type NeedsYouItem } from '../../lib/selectors/needsYou';
 import { openActivityFeed } from '../../lib/activityFeedRoute';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { waitingTime } from '../../lib/formatRelativeTime';
 import { useNow } from '../../hooks/useNow';
 import { fetchRegisteredProjects } from '../CommandDeck/UnknownProjectState';
 import { RowButton } from '../home/sheet/RowButton';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
 import { GapLine } from '../needsYou/GapLine';
 import { hasRowActions, NeedsYouRowActions } from '../needsYou/NeedsYouRowActions';
@@ -45,14 +46,14 @@ function groupByProject(items: readonly NeedsYouItem[], projectName: ReadonlyMap
   }));
 }
 
-/** PAN-5293 F-D23: "<ask> · waiting <relative>" when the item knows since when it waits. */
+/** PAN-5293 F-D23: "<ask> · waiting for <time>" when the item knows since when it waits. */
 function NeedsYouRowSubline({ item }: { item: NeedsYouItem }) {
   const now = useNow(60_000);
-  const waiting = item.since ? formatRelativeTime(item.since, now) : '';
+  const waiting = waitingTime(item.since, now);
   return (
     <span className="block truncate text-[11.5px] text-muted-foreground" data-testid="needs-you-row-subline">
       {item.ask}
-      {waiting && ` · waiting ${waiting}`}
+      {waiting && ` · waiting for ${waiting}`}
     </span>
   );
 }
@@ -61,23 +62,24 @@ const ROW_BUTTON_CLASS =
   'rounded px-3 py-1.5 text-left text-xs outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground';
 
 function PanelRow({ item, open, onToggle, onClose }: { item: NeedsYouItem; open: boolean; onToggle: () => void; onClose: () => void }) {
-  const title = (
-    <button
-      type="button"
-      data-testid="needs-you-row"
-      className={`flex min-w-0 flex-1 items-center gap-2 ${ROW_BUTTON_CLASS}`}
-      onClick={() => {
-        onClose();
-        item.open();
-      }}
-    >
+  const opened = issueOpenedBy(item);
+  const props = { 'data-testid': 'needs-you-row', className: `flex min-w-0 flex-1 items-center gap-2 ${ROW_BUTTON_CLASS}` };
+  const openItem = () => {
+    onClose();
+    item.open();
+  };
+  const content = (
+    <>
       <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-needs-you" />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{item.title}</span>
         <NeedsYouRowSubline item={item} />
       </span>
-    </button>
+    </>
   );
+  const title = opened
+    ? <IssueAnchor {...props} issueId={opened} onOpen={openItem}>{content}</IssueAnchor>
+    : <button {...props} type="button" onClick={openItem}>{content}</button>;
   return (
     <div>
       <div className="flex items-center gap-1.5 pr-3">

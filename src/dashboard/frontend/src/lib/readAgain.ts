@@ -15,12 +15,26 @@ function lastReadFailed({ state }: ReadState): boolean {
   return state.status === 'error' || (state.data === undefined && state.errorUpdateCount > 0);
 }
 
+/**
+ * PAN-8168: an attempt failed and there is no data yet. It holds from the first failed attempt, through the retries and
+ * every new read, until data arrives. `isError` comes only after the last retry and goes away at the next read.
+ */
+export function readFailed({ data, failureCount, errorUpdateCount }: { data: unknown; failureCount: number; errorUpdateCount: number }): boolean {
+  return data === undefined && (failureCount > 0 || errorUpdateCount > 0);
+}
+
+/** `refetchInterval`: the pause after a failed read, else `interval`. */
+export function readAgainInterval(interval: number | false) {
+  return (query: ReadState) => (lastReadFailed(query) ? READ_AGAIN_MS : interval);
+}
+
+/** Query options: a part of the page that mounts does not ask again after a failed read. */
+export const NO_READ_ON_MOUNT_AFTER_FAILURE = {
+  retryOnMount: false,
+  refetchOnMount: (query: ReadState) => !lastReadFailed(query),
+};
+
 /** Query options: the pause after a failed read, else `interval`. */
 export function pauseAfterFailure(interval: number | false) {
-  return {
-    retry: false as const,
-    retryOnMount: false,
-    refetchOnMount: (query: ReadState) => !lastReadFailed(query),
-    refetchInterval: (query: ReadState) => (lastReadFailed(query) ? READ_AGAIN_MS : interval),
-  };
+  return { retry: false as const, ...NO_READ_ON_MOUNT_AFTER_FAILURE, refetchInterval: readAgainInterval(interval) };
 }

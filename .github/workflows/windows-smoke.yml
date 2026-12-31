@@ -9,16 +9,22 @@
 # wsl      continues it inside Ubuntu-24.04 on WSL2 (WSL1 fallback, PRD CP-3)
 # summary  turns the results into one table (job summary + artifact)
 #
-# Manual and path-triggered only; not part of ci.yml and not a required check.
+# Runs on a pull request that changes a path of the list below, and by hand
+# (PAN-8242); not part of ci.yml and not a required check.
 # Scripts and the step catalogue: scripts/windows-smoke/, .pan/drafts/PAN-4331.md.
 name: windows-smoke
 
 on:
   workflow_dispatch:
-  push:
+  # Not `push`: a push filter also counts a merge of `main`, and GitHub ignores it for a tag.
+  pull_request:
     paths:
       - .github/workflows/windows-smoke.yml
+      # The Bun that builds the tarball.
+      - .bun-version
       - scripts/windows-smoke/**
+      # The git calls of the vault, whose B-flow this runs.
+      - src/lib/vault/store/git.ts
 
 permissions:
   contents: read
@@ -26,6 +32,11 @@ permissions:
 # PAN-5084: this smoke test is not a real install; never mint an install id for it.
 env:
   OVERDECK_TELEMETRY: '0'
+
+# A newer push cancels the run of a pull request.
+concurrency:
+  group: windows-smoke-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pack:

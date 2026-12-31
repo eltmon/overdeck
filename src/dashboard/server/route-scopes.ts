@@ -346,6 +346,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/to-approve/notice-seen', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/approve', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/decline', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/automatic', scope: 'approve' }, // PAN-8246, this one and the next three
+  { method: 'POST', path: '/api/to-approve/:id/hold', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/answer-first', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/people', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },
@@ -355,6 +359,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/bot-tasks/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/bot-tasks/:id/claim', scope: 'tell' },
   { method: 'POST', path: '/api/bot-tasks/:id/report', scope: 'tell' },
+  // PAN-8186: the bot directory. Creating and changing a managed bot has no row: root credentials only.
+  { method: 'GET', path: '/api/managed-bots', scope: 'read:state' },
+  { method: 'GET', path: '/api/managed-bots/find', scope: 'read:state' },
   // POST /api/agent-requests/:id/secret, /decline and /linked have no row: root credentials only (D-4).
   // PAN-7797: Done or Decline for a sign-in; the handler takes only a person's session. Phones: PHONE_BROWSER_ROUTES.
   { method: 'POST', path: '/api/agent-requests/:id/sign-in', scope: 'admin' },

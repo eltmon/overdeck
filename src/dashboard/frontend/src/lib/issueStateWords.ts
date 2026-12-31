@@ -10,7 +10,8 @@ import type { Issue } from '../types';
 import { isInReviewAgain, presentSpan } from './issueTimes';
 import { mergedWords } from './mergedWords';
 import { getPipelineIssuePhase, isClosedIssue, shipRowStatus } from './pipeline-state';
-import { ticketStatusText } from './ticketStatus';
+import { ticketStatusText, trackerName } from './ticketStatus';
+import { progressElsewhere, trackerProgress } from './trackerState';
 
 /** PAN-8011: a plan is written and nobody started the work. */
 export const PLANNED_NOT_STARTED = ISSUE_WORDS.plannedNotStarted;
@@ -134,9 +135,36 @@ export function agentBuildsWords(issue: Issue | undefined): { headline: string; 
   return { headline: 'An agent writes the code', sentence: taskProgress(issue) };
 }
 
+/** The plan waits. The tracker can say that somebody started without Overdeck (PAN-8035). */
+function plannedWords(issue: Issue | undefined): IssueStateWords {
+  const progress = trackerProgress(issue);
+  const tracker = trackerName(issue?.source);
+  const says = progress ? ` ${tracker.charAt(0).toUpperCase()}${tracker.slice(1)} says it is ${progress === 'in_progress' ? 'in progress' : 'in review'}.` : '';
+  return plain(ISSUE_WORDS.plannedNotStarted, `The plan is ready. No agent works on it.${says}`);
+}
+
+/** Overdeck did nothing for the issue: the tracker says who does, or nobody started it. */
+function notStartedWords(derived: DerivedIssueState | undefined, issue: Issue | undefined): IssueStateWords {
+  const progress = progressElsewhere(derived, issue);
+  if (!progress) return plain(ISSUE_WORDS.notStarted, 'It has no plan yet. An agent plans it first.');
+  return plain(
+    `${progress === 'in_progress' ? ISSUE_WORDS.inProgressIn : ISSUE_WORDS.inReviewIn} ${trackerName(issue?.source)}`,
+    'No Overdeck agent works on it. Ask who does before you start one.',
+  );
+}
+
+/** PAN-8174: the plan is ready, and Docker refused the workspace a network. After the last retry nobody tries again. */
+function waitsForDockerWords(workStart: NonNullable<DerivedIssueState['workStart']>): IssueStateWords {
+  const next = workStart.nextRetryAt && !workStart.held ? 'Overdeck keeps trying.' : 'Start it again when there is room.';
+  return { text: ISSUE_WORDS.waitsForDockerRoom, headline: 'The work has not started yet', sentence: `Docker has no free network for this issue. ${next}` };
+}
+
 /** Before the review: who works on it, or why nobody does. */
 function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInput): IssueStateWords {
   const agentBuilds = agentBuildsWords(issue);
+  // The commits of the plan can make the state `working` or the issue stalled before any work started.
+  const dockerWait = derived?.workStart?.waitsFor && !(agentLive ?? derived.agentLive) ? waitsForDockerWords(derived.workStart) : null;
+  if (dockerWait && standing?.kind === 'stalled') return dockerWait;
   if (standing) {
     const says = standing.kind === 'planning' ? PLANNING
       : agentLive ? agentBuilds
@@ -146,15 +174,16 @@ function buildWords({ derived, issue, standing, agentLive }: IssueStateWordsInpu
   }
   // A live planner makes the state `working`.
   if (derived?.plan === 'planning' && (derived.state === 'working' || derived.state === 'planned')) return PLANNING;
+  if (dockerWait) return dockerWait;
   if (derived?.state === 'working') {
     return {
       text: ISSUE_WORDS.building,
       ...(agentLive ?? derived.agentLive ? agentBuilds : { headline: 'The work has stopped', sentence: 'It was started, but no agent works on it now.' }),
     };
   }
-  const words = derived?.state === 'planned' ? plain(ISSUE_WORDS.plannedNotStarted, 'The plan is ready. No agent works on it.')
+  const words = derived?.state === 'planned' ? plannedWords(issue)
     : derived?.state === 'parked' ? plain(ISSUE_WORDS.parked, 'Nothing starts it until you unpark it.')
-      : plain(ISSUE_WORDS.notStarted, 'It has no plan yet. An agent plans it first.');
+      : notStartedWords(derived, issue);
   // The surface sees the agent before the state does.
   if (agentLive) return { ...words, ...agentBuilds };
   // PAN-5279: an open epic between two parts. One part is on main; the epic is not.
@@ -187,9 +216,11 @@ export function issueStateWords(input: IssueStateWordsInput): IssueStateWords {
         // PAN-7580: no agent asks here. Only a person can move the refused merge, and the refusal says how.
         ...(derived.mergeRefusal ? { headline: 'The merge needs you', sentence: derived.mergeRefusal.text } : attentionWords('needs-you')),
       };
+    case 'work-not-started':
+      // These words already say why it did not start.
+      return words.text === ISSUE_WORDS.waitsForDockerRoom ? words : { ...words, ...attentionWords(derived.attention) };
     case 'stuck':
     case 'api-error':
-    case 'work-not-started':
       return { ...words, ...attentionWords(derived.attention) };
     default:
       return derived?.mergeRefusal ? { ...words, title: derived.mergeRefusal.text } : words;

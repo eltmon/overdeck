@@ -2,7 +2,9 @@
  * Whether a pan verb may commit and push project-level planning files in a
  * plan home (PAN-6945). The order-book verbs, `pan backlog write-sequence`,
  * a `pan scope` transition on the primary checkout and issue skill-override
- * writes ask this first. `commit_project_artifacts` in projects.yaml decides
+ * writes ask this first. A project that keeps its tickets in a repository of
+ * their own never commits them (PAN-8090): they name and quote tickets.
+ * Otherwise `commit_project_artifacts` in projects.yaml decides
  * when it is a boolean; unset, the plan home's upstream decides: a repo whose
  * upstream already tracks a project-level path accepts such commits, any other
  * repo keeps the files local. Per-issue commits on feature branches never ask.
@@ -12,6 +14,7 @@
 import { hostGitEnv } from '../git/folder-git.js';
 import { PROJECT_LEVEL_PAN_PATHS } from '../pan-dir/types.js';
 import { findProjectByPath, listProjectsSync, type ProjectConfig } from '../projects.js';
+import { isSplitProject } from '../projects/issues-repo.js';
 import { execFileRead } from '../spawn-helper/client.js';
 
 export type ProjectArtifactCommitDecision =
@@ -35,11 +38,14 @@ export async function decideProjectArtifactCommit(
   const project = options.project !== undefined ? options.project : findProjectByPath(planHome);
   const projectKey = project ? listProjectsSync().find((entry) => entry.config.path === project.path)?.key : undefined;
   const setting = project?.commit_project_artifacts;
-  if (setting === false) {
+  const split = project ? isSplitProject(project) : false;
+  if (split || setting === false) {
     return {
       commit: false,
       basis: 'config',
-      reason: `commit_project_artifacts is false for project ${projectKey ?? project!.name}`,
+      reason: split
+        ? `project ${projectKey ?? project!.name} sets issues_repo, so its planning files stay on this computer`
+        : `commit_project_artifacts is false for project ${projectKey ?? project!.name}`,
       ...(projectKey ? { projectKey } : {}),
     };
   }

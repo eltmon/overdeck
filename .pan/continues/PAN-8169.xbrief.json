@@ -1,0 +1,172 @@
+{
+  "version": "1",
+  "issueId": "PAN-8169",
+  "created": "2026-12-30T19:30:18.637Z",
+  "updated": "2026-12-30T23:46:06.083Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T23:38:57.916Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:45Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T23:45:13.904Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:46Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-30T23:46:06.083Z"
+    }
+  ],
+  "items": {
+    "kept-message-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T19:30:18.637Z",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "kept-message-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "kept-message-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "kept-message-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "kept-message-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "kept-message-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:48:31.738Z"
+    },
+    "start-readiness": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T19:48:37.909Z",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-readiness.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-readiness.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-readiness.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-readiness.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-readiness.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:55:23.242Z"
+    },
+    "start-driver": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T19:55:24.697Z",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "start-driver.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:13:06.952Z"
+    },
+    "waiting-conversation-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T20:13:13.744Z",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "clean-machine-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8169",
+      "claimedAt": "2026-12-30T20:55:53.156Z",
+      "doneAt": "2026-12-30T20:55:59.522Z"
+    },
+    "clean-machine-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:55:59.522Z"
+    },
+    "clean-machine-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:55:59.522Z"
+    },
+    "clean-machine-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T20:55:59.522Z"
+    },
+    "waiting-conversation-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    },
+    "waiting-conversation-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:42:08.185Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:45:13Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8169\n\nPull request: https://github.com/eltmon/overdeck/pull/8235 (head `b48d8609`)\n\nSource: check_run:test-browser\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-browser\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163649305762/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52862535171/job/163649305762  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/conversation-supervisor-uat.slow.test.ts\u001b[2m > \u001b[22mconversation supervisor Playwright UAT\u001b[2m > \u001b[22mresumes Codex app-server conversations through the real route\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mTestTimeoutError\u001b[22m: Test timed out in 45000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/conversation-supervisor-uat.slow.test.ts:\u001b[2m523:3\u001b[22m\u001b[39m\n    \u001b[90m521|\u001b[39m\n    \u001b[90m522|\u001b[39m \u001b[34mdescribe\u001b[39m(\u001b[32m'conversation supervisor Playwright UAT'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m523|\u001b[39m   it('resumes Codex app-server conversations through the real route', …\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m524|\u001b[39m     const response = await page.goto(baseUrl, { waitUntil: 'domcontent…\n    \u001b[90m525|\u001b[39m     if (!response?.ok()) throw new Error('page.goto returned ' + respo…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/browser/conversation-supervisor-uat.slow.test.ts\u001b[2m > \u001b[22mconversation supervisor Playwright UAT\u001b[2m > \u001b[22mdelivers through real conversation routes and keeps plain forks off Channels MCP\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mTestTimeoutError\u001b[22m: Test timed out in 45000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/e2e/browser/conversation-supervisor-uat.slow.test.ts:\u001b[2m557:3\u001b[22m\u001b[39m\n    \u001b[90m555|\u001b[39m   }\u001b[33m,\u001b[39m \u001b[34m45_000\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m556|\u001b[39m\n    \u001b[90m557|\u001b[39m   it('delivers through real conversation routes and keeps plain forks …\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m558|\u001b[39m     const response = await page.goto(baseUrl, { waitUnt\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m15 passed\u001b[39m\u001b[22m\u001b[90m (16)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T23:46:06Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8169\n\n# Review — PAN-8169\n## Verdict: CHANGES REQUESTED — a GPT model on Claude Code with nobody signed in to ChatGPT never asks for the sign-in: it fails for good as \"Claude Code did not start\", with the reason hidden\n\n## Context\n- Run ID: agent-pan-8169-review-b48d8609\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8169/.pan/review/agent-pan-8169-review-b48d8609/context.json\n- Branch / workspace: feature/pan-8169, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8169\n- PR: https://github.com/eltmon/overdeck/pull/8235\n- HEAD reviewed: b48d8609ecef398a43981ea2d3c303fe51f4a143\n- Base / prior cycle SHA: 9668506e4e75fa1326babd9343f15a88fffc086c / none (first cycle, no author replies)\n\n## Blocking Findings\n\n### [correctness, requirements] A missing ChatGPT sign-in is not seen when Claude Code runs an OpenAI model — `src/lib/overdeck/start-readiness.ts:86` and `:145`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. It breaks \"one-thing-to-do\", \"goes-by-itself\", FR-3 and D-11 (\"A failed install or sign-in never sets `failed`: the conversation stays `waiting` and goes on when the gap closes\").\n- Trigger and changed-code connection:\n  1. Nobody is signed in to Codex/ChatGPT. The user sends a first message with harness `claude-code` and an OpenAI model. This is a supported route through CLIProxy, by an explicit pick or as the OpenAI harness in the provider settings; `configuration/harnesses.mdx` line 586 documents it.\n  2. `resolveHarness` with the new `deferReadiness` accepts the pick on purpose, because the caller \"waits until the harness is installed and signed in\" (`src/lib/harness-resolve.ts`).\n  3. The readiness check does not wait. `getProviderEnvForModel` throws a plain `Error` for OpenAI (\"Codex/ChatGPT subscription login required…\"), not `ProviderKeyMissingError`. `missingProviderKey` rethrows it and `askWithin` turns it into \"no gap\".\n  4. `claudeSignInGap` calls `buildSpawnEnvForModel`, which throws the same error before `claude auth status` runs. That also becomes \"no gap\", so the answer is `{ ready: true }`.\n  5. The launch calls `getProviderExportsForModel` and throws the same error three times. `failStart` then ends the start.\n- Expected: `needs-you`, \"Your message goes out as soon as you are signed in\", with the Codex sign-in button. The conversation stays `waiting` and starts within 30 s after the sign-in.\n- Observed: after 35 s the row is `failed`, the line is \"Claude Code did not start\" and the button is Try again.\n- Impact:\n  - The line blames Claude Code, and Try again fails the same way every time.\n  - A later sign-in starts nothing, because a `failed` row is not checked again.\n  - No view shows the cause. While `startWait` is set, `ConversationPanel` and `conversationStatus` do not render `spawnError`. A search of the frontend found no \"details card\" that shows it, which is where D-9 says the raw reason goes.\n  - This is a regression. Before this PR, `gpt-5.5` got a 400 that named the sign-in, and other GPT models showed \"Failed to start: … Sign in under Settings → Providers → OpenAI\".\n- Evidence: two isolated runs with an empty home, using the production `resolveAllowedHarness`, `hostStartReadinessDeps`, `getProviderExportsForModel`, `createKeptStartDriver` and `startConversationRuntime`.\n  - Readiness: `claude-code` + `gpt-5.5` → `{\"ready\":true}`, while the launch exports throw. `codex` and `pi` with the same model correctly return the sign-in action.\n  - Driver, `claude-code` + `gpt-6.1-terra`, with a stub `claude` that says it is signed in: at +35 s `failed`, `{\"state\":\"failed\",\"line\":\"Claude Code did not start\",\"action\":{\"kind\":\"retry\"}}`, `spawn_error: Codex/ChatGPT subscription login required for OpenAI model \"gpt-6.1-terra\". Sign in under Settings → Providers → OpenAI.`\n  - Limits: tools and backend probes were stubbed as ready, and session, stop and evidence were stubbed. The launch throws before it opens a pane.\n- Fix: treat this error as a clear signed-out answer. For example, give the OpenAI branch of `getProviderEnvForModel` a typed error and map it to a sign-in gap whose terminal and label are Codex's, whatever harness runs the model (`credentialWait` now takes both from the harness). Add a `claude-code` + OpenAI model case to `start-readiness.test.ts` that uses the real probes; today's credential tests stub `signInGap` or use a Claude model.\n- Related: `ohmypi` + `gpt-5.5` also answers ready and its launch exports throw the same error. The PRD's non-goal excludes a *new* sign-in check for omp, so that case alone would not block, but a fix in `missingProviderKey` covers both.\n\n## Non-blocking Findings\n\n### [correctness] Stop deletes the pictures and files of a kept message — `src/lib/overdeck/conversation-runtime.ts:1077`\n- Severity: ~\n- Classification: implementation defect; in_pr_scope (kept rows are the new reference to these files).\n- Trigger: `handleConversationStop` calls `cleanupUnreferencedConversationAttachments` with no session file, which deletes every attachment. A waiting conversation has no transcript, but its kept row still names the file.\n- Evidence: isolated probe. After Stop the picture is gone, the row is still `pending` with its `@…/shot.png` path, and `retryStart` returns true. From the code, `prepareKeptText` then leaves the dead path in the text that goes out.\n- Why it does not block: the pages offer Stop only while `sessionAlive`, so in the UI this needs a stop in the seconds between launch and paste. The stop API route is not limited that way.\n- Fix: skip this cleanup while `awaitingStart` is set, or count the kept rows as references.\n\n### [requirements] A Herdr host without tmux holds every start — `src/lib/overdeck/start-readiness.ts:165`\n- Severity: ? (specification concern; the code follows WI-2, \"Tools: `setupInstallMissing('tools')`\")\n- `FIRST_START_TOOLS` always contains tmux. Where `automaticInstallAllowed` is false (root, CI, a peer dashboard, another home), a machine that runs on Herdr and has no tmux gets \"Overdeck is not set up yet\" and a Set up button before any conversation starts. Not reproduced. It would matter if such hosts worked without tmux before.\n\n### [correctness] New messages use up the three tries early — `src/lib/overdeck/kept-start-driver.ts:385`\n- Severity: ?\n- `wake` sets `nextAt = 0`, so a message added during the 5 s or 30 s pause starts the next try at once, and it still counts. The messages stay and Try again works.\n\n### [stub scan] `StartWaitNotice.tsx:62` returns null\n- Not a stub. It is the fallback for a tool id without an action. The ids of all 11 harnesses have one, and the tests cover them.\n\n### Notes\n- CodeRabbit posted no findings, and Semgrep is absent.\n- Security: no finding. `forStart` checks the origin, takes the sender from the request credential, and refuses anyone but a person (D-10). `claude auth status` runs through `execFile` without a shell and with a time limit. SQL takes values as parameters; the only inlined values are module constants.\n- Performance: no finding. Each waiting conversation is probed every 5 s, or every 30 s after 5 minutes, sign-in answers are shared for 2 s, and there is no timer when nothing waits.\n\n## Coverage\n\nAll 90 changed files were covered in the diff, except as noted.\n\n| Files | Result |\n| --- | --- |\n| `src/lib/overdeck/kept-start.ts`, `kept-start-driver.ts`, `kept-start-evidence.ts`, `start-wait-registry.ts` | Read in full; transitions, takeover, settle, stop and archive traced |\n| `src/lib/overdeck/start-readiness.ts`, `src/lib/agents/provider-env.ts`, `src/lib/harness-resolve.ts`, `src/lib/coding-agent-readiness.ts` | Read with callers; blocking finding |\n| `conversation-runtime.ts`, `conversation-message.ts`, `conversation-scheduled-messages.ts`, `scheduled-message-delivery.ts`, `conversation-restart-all.ts` | Reviewed; attachment finding |\n| `conversation-list.ts`, `conversation-reads.ts`, `conversation-select.ts`, `conversations.ts`, `conversation-lifecycle-rows.ts`, `conversation-usage-limit.ts`, `conversation-provider-error.ts`, `conversation-pi-readiness.ts` | Reviewed; the last one is moved code |\n| `infra.ts`, `drizzle/overdeck/0000_overdeck_init.sql` (high risk) | Reviewed; one nullable column, the same in both |\n| `src/lib/workspace-manager/worktree-ops.ts` | Reviewed; the cached trust also checks onboarding |\n| Server: `main.ts`, `routes/conversation-scheduled-messages.ts`, `agent-projection.ts`, `conversation-lifecycle.ts`, `conversation-row-repair.ts`, `kept-start-service.ts` | Reviewed |\n| CLI: `tell.ts`, `conversations/pending.ts` | Reviewed |\n| Contracts: `index.ts`, `start-wait.ts` | Reviewed |\n| Frontend sources (18 files) | Reviewed |\n| Tests | Core, server, frontend and Playwright tests read in the diff; the tail of the Playwright spec and the changes to `conversation-runtime-launch`, `conversation-runtime-start`, `conversation-runtime-empty-model`, `pretrust-directory`, `conversationStatus`, `sessionStartSignal`, `IssueMessageDock` and `GetSetUpCard` tests were run or left to CI, not read line by line |\n| `scripts/clean-machine-smoke/in-container.mjs`, docs, `features/conversations.mdx`, changelog | Reviewed |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | PRD read in full; acceptance criteria read from the manifest; the state files need no code review |\n\n| # | Acceptance criterion | Status and evidence |\n| --- | --- | --- |\n| 1 | Row and message in one transaction | Met: `kept-start.test.ts` |\n| 2 | A replaced or stopped attempt writes nothing | Met: `kept-start.test.ts` |\n| 3 | An hour of waiting changes nothing | Met: `kept-start`, `conversation-lifecycle`, `conversation-row-repair` tests |\n| 4 | Doors: 2xx, 409 retryable, 409 already-started | Met: `kept-start` and route tests |\n| 5 | The missing agent is named first; `deferReadiness` | Met as written: `conversation-runtime-launch`, `harness-resolve` tests |\n| 6 | 11 harnesses with a missing program | Met: `start-readiness.test.ts` |\n| 7 | Agent line first, installs together | Met: `start-readiness.test.ts` |\n| 8 | `claude auth status` answers | Met for Claude models; for OpenAI models the command never runs (blocking finding) |\n| 9 | No forbidden names in a line | Met: `start-readiness.test.ts` |\n| 10 | Onboarding flag is written | Met: `pretrust-directory.test.ts` |\n| 11 | Starts by itself after an install or sign-in | Unmet for an OpenAI model on Claude Code; met for the tested cases in `kept-start-driver.test.ts` |\n| 12 | Exactly once after a crash | Met with fakes: `kept-start-crash.test.ts` |\n| 13 | Unclear delivery is not sent again | Met: `kept-start-driver.test.ts` |\n| 14 | Evidence for all 11 harnesses | Met: `kept-start-evidence.test.ts` |\n| 15 | Edit, cancel and add during the download | Met: `kept-start-driver.test.ts` |\n| 16 | Three failures, then Try again | Met: `kept-start-driver.test.ts` |\n| 17 | Kept rows, line and one button | Met: `StartWaitNotice`, `ConversationPanel.firstMessage` tests |\n| 18 | Changes show in order; the 409 fallback | Met in component tests; the two-page part is in the Playwright spec |\n| 19 | No \"Spawn failed\" text while waiting | Met: `ConversationPanel.firstMessage`, `conversationStatus` tests |\n| 20 | An old browser copy does not return | Met: `useFirstMessage.test.tsx` |\n| 21 | Two pages (Playwright) | Unverified here; the spec exists and CI had not finished |\n| 22, 23 | Clean machine, SIGKILL | Unverified here; the script does what they ask and CI had not finished |\n| 24 | Docs and changelog | Met by reading |\n\n## Verification\n- Vitest, core: 10 files, 247 tests passed.\n- Vitest, server and create doors: 6 files, 112 tests passed.\n- Vitest, frontend: 10 files, 144 tests passed.\n- Vitest, delivery audit, supervisor, empty model and `pan tell`: 4 files, 57 tests passed.\n- Reused at this exact HEAD: `.overdeck/verification-latest.json`, install and typecheck passed.\n- `npm run lint:effect-diagnostics`: started once here, but it had not finished when this verdict was recorded, so it is unverified. CI's `lint-group (effect)` job runs it on this head.\n- CI when last read: `dist`, `integrations`, `terminal`, `mobile-android` and the clean install smoke had passed; the test shards, lint, browser, e2e and clean-machine jobs were pending; none had failed. Pending jobs are unverified.\n- Not run here: the full suite, Playwright and the clean-machine containers (left to CI).\n- Probes ran in an isolated scratch home. No tracked file was edited by this review. `.pan/continues/PAN-8169.xbrief.json` shows a `resume` entry written at 23:38:57Z by something else.\n\n## Scope Note\nNone. First cycle; the store, the crash handling and the doors are well tested, and the blocker is one missing case in the readiness check.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8169/.pan/review/agent-pan-8169-review-b48d8609/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8169 -m \"Fixed review issues\"`"
+    }
+  ]
+}

@@ -61,7 +61,7 @@ and still runs the flow: the service rotates this machine's token in place. On s
 Signed in to <baseUrl> as <githubLogin> (device <label>, <deviceId>).
 ```
 
-If overdeck.ai refuses the sign-in (the account is not invited, blocked or being deleted, new sign-ups are paused) or you cancel the GitHub step:
+Any GitHub account can sign in; the first sign-in creates a free overdeck.ai account. If overdeck.ai refuses the sign-in (the account is blocked or being deleted, or new sign-ups are paused) or you cancel the GitHub step:
 
 ```
 overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan account login
@@ -90,6 +90,7 @@ URL and prints:
 Signed in as <githubLogin> (GitHub id <githubId>)
 Account service: <baseUrl>
 This device:     <label> (<deviceId>)
+Plan:            Anywhere with the relay
 Access:          active
 ```
 
@@ -98,7 +99,7 @@ operator to renew the invite.`
 
 | Flag | Effect |
 | --- | --- |
-| `--json` | Print `{ signedIn, baseUrl, githubLogin, githubId, deviceId, label, access, reachable }`. `access` is `{ status, expiresAt }`, where `status` is `active` or `grant_expired`, or `null` when the service did not confirm the token. Signed out, it prints `{"signedIn":false}` and exits 0. A rejected token or an unreachable service still prints the JSON, with `reachable` true or false, and exits 1. Never includes the token. |
+| `--json` | Print `{ signedIn, baseUrl, githubLogin, githubId, deviceId, label, access, plan, relay, inbox, maxMachines, lapsedAt, reachable }`. `access` is `{ status, expiresAt }`, where `status` is `active` or `grant_expired`, or `null` when the service did not confirm the token. `plan` is `free`, `tester` or `anywhere`; `relay` and `inbox` say what it includes; `maxMachines` is `null` without a limit; `lapsedAt` is the time in milliseconds a paid plan ended. All five are `null` when the plan is unknown. Signed out, it prints `{"signedIn":false}` and exits 0. A rejected token or an unreachable service still prints the JSON, with `reachable` true or false, and exits 1. Never includes the token. |
 
 If this machine's token was revoked or the account was deleted: `This machine's sign-in is
 no longer valid (<error>). Run: pan account login`, exit 1; the token file is kept so you
@@ -106,8 +107,10 @@ can see this message again rather than silently sign you out. If the account ser
 unreachable: `Signed in as <login> (account service unreachable: <reason>)`, exit 1, using
 the login cached in the token file.
 
-`status` shows no plan. To see your plan and relay use, open the account page at
-https://account.overdeck.ai/account, or Settings → Anywhere → Account in the dashboard.
+`Plan:` is `Free account`, `Tester`, `Anywhere` or `Anywhere with the relay`, the same names as on
+the account page and in the dashboard. After a paid plan ended, a last line says `Your Anywhere plan
+ended on <date>.` With an expired grant there is no `Plan:` line. For your relay use, open the account
+page at https://account.overdeck.ai/account, or Settings → Anywhere → Account in the dashboard.
 
 ## logout
 

@@ -6,7 +6,11 @@
  * Each call runs inside `tokens.withToken('slack', teamId, …)` and goes through the network door:
  * - `post` is `chat.postMessage` in the thread. `text` is plain text: `&`, `<` and `>` are escaped
  *   here, so it can hold no link, mention or channel notice. `markdown` is sent as `markdown_text`,
- *   and the caller cleans it (`safeAnswer`). Buttons are a `section` and one `actions` block.
+ *   and the caller cleans it (`safeAnswer`); its single line breaks are marked here (`keepLineBreaks`),
+ *   within Slack's limit. Buttons are a `section` and one `actions` block.
+ * - `postLine` is `post` for one line of text that is changed later: it returns the message's `ts`, or null when
+ *   Slack names none. `updateLine` is `chat.update` of that message, with empty `blocks`, because without them Slack
+ *   may keep what it shows (PAN-8249).
  * - `postEphemeral` is `chat.postEphemeral`: only `user` sees it. Slack shows one in a thread only when the
  *   thread already has replies, so without `threadTs` it stands in the channel (PAN-7895).
  * - `readThread` is `conversations.replies`, at most 15 messages, earliest first, before a given time.
@@ -44,6 +48,7 @@ import { CHAT_FILE_LIMITS, type ChatFileRef } from '@overdeck/contracts';
 import { SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
 import { hostOf, outboundCall } from '../../../lib/network/outbound.js';
 import { RequestTimeLimitError, withRequestLimit } from '../../../lib/time-limit.js';
+import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { ProviderUnauthorizedError, type IntegrationTokens } from './integration-tokens.js';
 import { INTEGRATION_USER_ID_RE, memberText, type LinearMember } from './linear-agent-api.js';
@@ -59,6 +64,8 @@ const SLACK_FILE_HOST = 'files.slack.com';
 export const SLACK_FILE_TIMEOUT_MS = 20_000;
 /** What Slack returns at most to an unlisted app in one thread read. */
 export const SLACK_THREAD_LIMIT = 15;
+/** Slack's limit for `markdown_text`. */
+export const SLACK_ANSWER_MAX_CHARS = 12_000;
 /** Slack's limit for the text on a button. */
 export const SLACK_BUTTON_LABEL_MAX = 75;
 
@@ -130,6 +137,10 @@ export type SlackFile =
 
 export interface SlackWebApi {
   post(teamId: string, message: SlackPost): Promise<void>;
+  /** Returns the message's `ts`; null when Slack names none, so that nobody posts it again. */
+  postLine(teamId: string, message: InThread & { readonly text: string }): Promise<string | null>;
+  /** Replaces the text of a message that `postLine` made. */
+  updateLine(teamId: string, at: { readonly channel: string; readonly ts: string }, text: string): Promise<void>;
   postEphemeral(teamId: string, message: { readonly channel: string; readonly threadTs: string | null; readonly user: string; readonly text: string }): Promise<void>;
   /** The thread's messages before the time `before` (a Slack `ts`), its root first. */
   readThread(teamId: string, thread: InThread & { readonly before: string }): Promise<SlackThread>;
@@ -306,13 +317,26 @@ export function createSlackWebApi(deps: SlackWebApiDeps): SlackWebApi {
         unfurl_media: false,
       };
       if ('markdown' in message) {
-        json['markdown_text'] = message.markdown;
+        json['markdown_text'] = keepLineBreaks(message.markdown, SLACK_ANSWER_MAX_CHARS);
       } else {
         const text = escapeText(message.text);
         json['text'] = text;
         if (message.buttons !== undefined && message.buttons.length > 0) json['blocks'] = blocksOf(text, message.buttons);
       }
       await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json }));
+    },
+
+    postLine(teamId, { channel, threadTs, text }) {
+      const json = { channel, thread_ts: threadTs, unfurl_links: false, unfurl_media: false, text: escapeText(text) };
+      return deps.tokens.withToken('slack', teamId, async (token) => {
+        const { ts } = await callSlack(fetchFn, token.accessToken, 'chat.postMessage', { write: true, json });
+        return typeof ts === 'string' && ts !== '' ? ts : null;
+      });
+    },
+
+    async updateLine(teamId, { channel, ts }, text) {
+      const json = { channel, ts, text: escapeText(text), blocks: [] };
+      await deps.tokens.withToken('slack', teamId, (token) => callSlack(fetchFn, token.accessToken, 'chat.update', { write: true, json }));
     },
 
     async postEphemeral(teamId, message) {

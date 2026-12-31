@@ -17,6 +17,8 @@ const push = (status: 'push' | 'pull-request' | 'nothing-to-push'): Partial<Deri
 const outside = { prNumber: 8, fix: 'Ask for a review.' };
 const restarted: Partial<DerivedIssueState> = { times: { spans: [{ step: 'restart', from: NOW - 90_000, to: NOW - 60_000 }, { step: 'closing', from: NOW - 60_000 }] } };
 
+const row = (over: Partial<Issue>) => ({ identifier: 'PAN-1', status: 'In Progress', labels: [], ...over }) as Issue;
+
 const ROWS: Array<[string, Partial<DerivedIssueState>]> = [
   ['Closed', { state: 'closed' }],
   ['Merged, waits for a restart', merged({ status: 'not-live' })],
@@ -86,7 +88,6 @@ describe('issueStateWords (PAN-7616)', () => {
   });
 
   it('believes the tracker that it is closed, and its membership that it is merged', () => {
-    const row = (over: Partial<Issue>) => ({ identifier: 'PAN-1', status: 'In Progress', labels: [], ...over }) as Issue;
     const derived = { issueId: 'PAN-1', state: 'working' } as const;
     expect(issueStateWords({ derived, issue: row({ stateType: 'completed' }), standing: null, now: NOW }).text).toBe('Closed');
     const limbo = row({ pipelineMembership: { available: true, inPipeline: true, bucket: 'post_merge_limbo', labelDrift: null } });
@@ -100,6 +101,40 @@ describe('issueStateWords (PAN-7616)', () => {
     expect(words(review({}, { prOutsidePipeline: outside })).title).toBe('Ask for a review.');
     expect(words({ state: 'ready', mergeRefusal: { text: 'Sign the commits.', url: 'u' } }).title).toBe('Sign the commits.');
     expect(words(merged({ status: 'held', reason: 'r', details: 'Full.', needsYou: true }))).toMatchObject({ title: 'Full. Overdeck looks again by itself.', needsYou: true });
+  });
+
+  describe('of an issue that the tracker calls in progress or in review (PAN-8035)', () => {
+    const says = (source: Issue['source'], status: string, state?: DerivedIssueState['state'], over: Partial<Issue> = {}) => issueStateWords({
+      derived: state && { issueId: 'PAN-1', state }, issue: row({ source, status, ...over }), standing: null, now: NOW,
+    });
+
+    it.each([
+      ['linear', 'In Progress', 'In progress in Linear'], ['linear', 'In Review', 'In review in Linear'],
+      ['github', 'In Progress', 'In progress in GitHub'], ['github', 'In Review', 'In review in GitHub'],
+      ['jira', 'QA', 'In review in Jira'], ['rally', 'Started', 'In progress in Rally'], ['gitlab', 'In Progress', 'In progress in GitLab'],
+      [undefined, 'In Progress', 'In progress in the tracker'],
+    ] as const)('%s, %s: %s, with and without a plan, also without a state', (source, status, word) => {
+      const words = { text: word, headline: word, sentence: 'No Overdeck agent works on it. Ask who does before you start one.' };
+      for (const state of ['backlog', undefined] as const) {
+        for (const hasPlan of [false, true]) expect(says(source, status, state, { hasPlan })).toEqual(words);
+      }
+    });
+
+    it('only adds it to the sentence of a planned issue', () => {
+      expect(says('linear', 'In Progress', 'planned')).toMatchObject({ text: 'Planned, not started', headline: 'Planned, not started', sentence: 'The plan is ready. No agent works on it. Linear says it is in progress.' });
+      expect(says('github', 'In Review', 'planned').sentence).toBe('The plan is ready. No agent works on it. GitHub says it is in review.');
+      expect(says(undefined, 'In Review', 'planned').sentence).toBe('The plan is ready. No agent works on it. The tracker says it is in review.');
+      expect(says('linear', 'Todo', 'planned').sentence).toBe('The plan is ready. No agent works on it.');
+    });
+
+    it('changes nothing in Todo, in another state, or while an agent of Overdeck is there', () => {
+      for (const over of [{ plan: 'planning' }, { agentLive: true }] as const) {
+        expect(issueStateWords({ derived: { issueId: 'PAN-1', state: 'backlog', ...over }, issue: row({ source: 'linear' }), standing: null, now: NOW }).text).toBe('Not started');
+      }
+      expect(says('linear', 'Todo', 'backlog').text).toBe('Not started');
+      expect(says('linear', 'In Progress', 'parked')).toMatchObject({ text: 'Parked', sentence: 'Nothing starts it until you unpark it.' });
+      expect(says('linear', 'In Progress', 'working').text).toBe('Building');
+    });
   });
 
   /** One issue per state, with the word that the state has without anything else. */
@@ -155,6 +190,40 @@ describe('issueStateWords (PAN-7616)', () => {
     ['stuck', 'The agent got stuck'], ['api-error', 'The agent cannot go on'], ['work-not-started', 'The work agent did not start'],
   ] as const)('%s changes the headline and the sentence, never the word', (attention, headline) => {
     expect(says({ state: 'planned', attention })).toMatchObject({ text: 'Planned, not started', headline, sentence: attentionWords(attention).sentence });
+  });
+
+  describe('a start that waits for a network in Docker (PAN-8174)', () => {
+    const waits = (over: Partial<NonNullable<DerivedIssueState['workStart']>> = {}) =>
+      ({ status: 'retrying', at: '', nextRetryAt: '2026-12-27T12:10:00Z', waitsFor: 'docker-network', ...over }) as const;
+    const WORDS = {
+      text: 'Waits for room in Docker', headline: 'The work has not started yet',
+      sentence: 'Docker has no free network for this issue. Overdeck keeps trying.',
+    };
+
+    it.each(['planned', 'working'] as const)('says so while the state is %s, before and after it needs a person', (state) => {
+      expect(says({ state, workStart: waits() })).toEqual(WORDS);
+      expect(says({ state, workStart: waits({ status: 'not-started' }), attention: 'work-not-started' })).toEqual(WORDS);
+    });
+
+    it('says who has the next move when nobody tries again', () => {
+      const { nextRetryAt: _next, ...gaveUp } = waits({ status: 'not-started' });
+      const sentence = 'Docker has no free network for this issue. Start it again when there is room.';
+      expect(says({ state: 'planned', workStart: gaveUp }).sentence).toBe(sentence);
+      expect(says({ state: 'planned', workStart: waits({ held: true }) }).sentence).toBe(sentence);
+    });
+
+    it('takes the place of a stalled standing, which names no reason', () => {
+      const standing = { kind: 'stalled', text: 'Stalled: no agent since Dec 26', title: 't', sinceMs: 5 } as const;
+      expect(says({ state: 'working', workStart: waits() }, { standing })).toEqual(WORDS);
+      expect(says({ state: 'working', workStart: waits() }, { standing, agentLive: true }).text).toBe(standing.text);
+    });
+
+    it('gives way to an agent, a standing and every other refusal', () => {
+      expect(says({ state: 'working', workStart: waits() }, { agentLive: true }).text).toBe('Building');
+      expect(says({ state: 'working', workStart: waits() }, { standing: { kind: 'building', text: 'Building: Fix login', title: 't' } }).text).toBe('Building: Fix login');
+      const { waitsFor: _waits, ...guardrail } = waits({ status: 'not-started' });
+      expect(says({ state: 'planned', workStart: guardrail, attention: 'work-not-started' })).toMatchObject({ text: 'Planned, not started', headline: 'The work agent did not start' });
+    });
   });
 
   it('says of an epic that one part is merged, and of a closed issue that its pull request is open', () => {

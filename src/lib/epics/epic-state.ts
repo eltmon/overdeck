@@ -23,6 +23,8 @@ export interface EpicTicketStateInput {
   /** The derived state is `ready`: the merge gate approved the head. */
   overdeckReady: boolean;
   attention?: IssueAttention;
+  /** Its work start waits for a free network in Docker (PAN-8174). */
+  waitsForDockerRoom?: boolean;
   /** The key of the ticket that replaces this one. */
   replacedBy?: string;
 }
@@ -57,11 +59,12 @@ export function epicTicketState(input: EpicTicketStateInput): State {
   const need = pullRequestsNeed(open, input.overdeckReady);
   if (need) return need;
   if (attention === 'awaiting-push') return { state: 'needs-you', text: ISSUE_WORDS.awaitingPush };
-  if (attention === 'work-not-started') return { state: 'needs-you', text: ISSUE_WORDS.plannedNotStarted };
+  if (attention === 'work-not-started') return { state: 'needs-you', text: input.waitsForDockerRoom ? ISSUE_WORDS.waitsForDockerRoom : ISSUE_WORDS.plannedNotStarted };
 
   if (input.agentLive) return { state: 'in-progress', text: ISSUE_WORDS.building };
   if (open.length > 0) return OPEN_PROGRESS;
   if (merged) return { state: 'merged-not-finished', text: `Merged, ${tracker.status ?? 'not finished'}` };
+  if (input.waitsForDockerRoom) return { state: 'not-started', text: ISSUE_WORDS.waitsForDockerRoom };
   if (tracker.started) return { state: 'in-progress', text: `${tracker.status ?? 'In progress'} in ${trackerName}` };
   return { state: 'not-started', text: ISSUE_WORDS.notStarted };
 }

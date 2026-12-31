@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { listFailedChecks, listFailedTestChecks } from '../check-failures.js';
-import { getPrFacts, resetPrFactsCache } from '../pr-facts.js';
+import { evaluateMergeReadiness, getPrFacts, resetPrFactsCache } from '../pr-facts.js';
 import type { IssuePullRequestData } from '../../overdeck/pull-requests.js';
 
 const HEAD = 'c0ffee0000000000000000000000000000000001';
@@ -99,5 +99,27 @@ describe('getPrFacts.checkFailures (PAN-4917)', () => {
     const facts = await factsFor(rollup);
     expect(facts.checks).toBe('red');
     expect(facts.checkFailures).toEqual([{ name: 'Prompt change trailer gate', conclusion: 'CANCELLED' }]);
+  });
+});
+
+describe('the merge gate and a cancelled optional check (PAN-8242)', () => {
+  const row = (name: string, run: number, conclusion = 'SUCCESS') => ({
+    name, status: 'COMPLETED', conclusion, detailsUrl: `https://github.com/eltmon/overdeck/actions/runs/${run}/job/9`,
+  });
+  const judge = async (rollup: IssuePullRequestData['statusCheckRollup']) => {
+    const facts = await factsFor(rollup);
+    return { facts, readiness: evaluateMergeReadiness(facts, { ciTestsRequired: true }) };
+  };
+
+  it('is ready with a cancelled installer of the Windows trial, and names no failure', async () => {
+    const { facts, readiness } = await judge([row('lint', 1), row('test', 1), row('installer', 2, 'CANCELLED')]);
+    expect(readiness).toEqual({ ready: true });
+    expect(facts).toMatchObject({ checks: 'green', pendingChecks: 0, checkFailures: [] });
+  });
+
+  it('refuses a cancelled lint of the CI run', async () => {
+    const { facts, readiness } = await judge([row('lint', 1, 'CANCELLED'), row('test', 1), row('installer', 2)]);
+    expect(readiness).toMatchObject({ ready: false, reason: expect.stringContaining('CI checks failing') });
+    expect(facts.checkFailures).toEqual([{ name: 'lint', conclusion: 'CANCELLED' }]);
   });
 });

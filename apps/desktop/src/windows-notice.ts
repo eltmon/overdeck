@@ -1,32 +1,33 @@
 /**
- * The dialog of the first start on Windows (PAN-8129): agents can't start there yet.
+ * The dialog of the first start on Windows (PAN-8129): what works there and what does not yet (PAN-8132).
  *
  * It imports no value from electron; main.ts hands in the dialog, the setting and the connect window.
  */
 
 import type { MessageBoxOptions, MessageBoxReturnValue } from "electron";
 
+/** Raise it with a text that everybody has to see once more. Revision 1 said that agents can't start on Windows. */
+export const WINDOWS_NOTICE_REVISION = 2;
+
 const OPTIONS: MessageBoxOptions = {
   type: "info",
   title: "Overdeck on Windows",
-  message: "Overdeck can't start agents on Windows yet.",
+  message: "Claude Code runs on this Windows computer now.",
   detail: [
-    "What works: this app can show the dashboard of another computer that runs Overdeck on Linux or macOS. " +
-      "You work with that computer's agents from here.",
-    "What doesn't work yet: starting agents and conversations on this Windows computer.",
-    "When agents can start on Windows, these stay out at first: the sandbox for agents, Docker stacks and tmux.",
+    "What works: conversations with Claude Code. Overdeck installs what they need.",
+    "Not there yet: other coding agents, the sandbox for agents, Docker stacks and tmux.",
     "You can connect later, too: choose Connect to a Machine… in the Overdeck menu.",
   ].join("\n\n"),
   buttons: ["Connect to a Machine…", "Continue"],
-  defaultId: 0,
+  defaultId: 1,
   cancelId: 1,
   // Without it Windows draws the buttons as large command links.
   noLink: true,
 };
 
-/** `readSeen` is called only on Windows. */
-export function windowsNoticeDue(platform: NodeJS.Platform, readSeen: () => boolean): boolean {
-  return platform === "win32" && !readSeen();
+/** `readRevision` is called only on Windows. */
+export function windowsNoticeDue(platform: NodeJS.Platform, readRevision: () => number): boolean {
+  return platform === "win32" && readRevision() < WINDOWS_NOTICE_REVISION;
 }
 
 export interface WindowsNoticeDeps {

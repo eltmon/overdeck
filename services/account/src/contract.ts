@@ -6,7 +6,7 @@
 import type { Entitlement } from './entitlement.ts';
 
 export type { Entitlement, Lapse } from './entitlement.ts';
-export { quotaDecision, DEFAULT_STORAGE_CAP_BYTES } from './entitlement.ts';
+export { quotaDecision, DEFAULT_STORAGE_CAP_BYTES, FREE_STORAGE_CAP_BYTES } from './entitlement.ts';
 export type { AccountDataHolder } from './env.ts';
 
 export type VerifyError = 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted';
@@ -49,5 +49,17 @@ export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
  * active result also carries the device's current token hash (sha256 hex), so a caller holding a
  * socket can detect an in-place token rotation (same device id, new token) and close the stale
  * socket. Older callers ignore the field; it is additive.
+ *
+ * PAN-8156: `entitlement` is the plan verifyDevice would answer now, so the directory can drop a socket that was
+ * opened on another plan. It is absent when the account may not sign in any more (verifyDevice: grant_expired),
+ * because that is not a plan change.
  */
-export type DeviceStatusResult = { active: true; tokenHash?: string } | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };
+export type DeviceStatusResult =
+  | { active: true; tokenHash?: string; entitlement?: Pick<Entitlement, 'plan' | 'relay' | 'maxDevices'> }
+  | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };
+
+/**
+ * AccountRpc.vaultEntitlement (PAN-4297): the entitlement of an account by its user id, for the vault's
+ * lapse check, which no device token starts. `account_deleted` also stands for an unknown account.
+ */
+export type VaultEntitlementResult = { ok: true; entitlement: Entitlement } | { ok: false; error: 'account_deleted' | 'no_access' };

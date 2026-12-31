@@ -78,9 +78,9 @@ export function NeedsYouRow({
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
         {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
-      <button onClick={() => onOpen(item.issue.identifier)} className="mt-1 block w-full truncate text-left text-xs font-medium hover:underline">
+      <IssueOpener issueId={item.issue.identifier} data-testid="board-strip-title" className="mt-1 block w-fit max-w-full truncate text-xs font-medium">
         {item.issue.title}
-      </button>
+      </IssueOpener>
       {asks ? <QuestionCard item={asks} className="mt-2 max-h-60 overflow-y-auto" /> : (
         <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
           {startProblem ? `${startProblem.text} ${startProblem.todo}` : item.display.sentence}

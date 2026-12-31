@@ -1,6 +1,7 @@
 /** Search health stays live; corpus statistics refresh in the shared DB worker. */
 import { getConversationSearchConfig } from '../../../lib/config-yaml.js';
 import { createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import { harnessIndexStates } from '../../../lib/conversation-search/harness-coverage.js';
 import { getConversationSearchHealth } from '../../../lib/conversation-search/health.js';
 import { getConversationSearchStatsSnapshot } from './dashboard-poll-snapshots.js';
 
@@ -18,6 +19,7 @@ export async function getConversationSearchStatus() {
       indexedFileCount: 0,
       lastIndexedAt: null,
       health: getConversationSearchHealth(),
+      harnesses: harnessIndexStates(),
     };
   }
 
@@ -27,11 +29,13 @@ export async function getConversationSearchStatus() {
       enabled: config.enabled,
       available: false,
       unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable',
+      ...(provider.unavailableKind ? { unavailableKind: provider.unavailableKind } : {}),
       dbPath: config.dbPath,
       chunkCount: 0,
       indexedFileCount: 0,
       lastIndexedAt: null,
       health: getConversationSearchHealth(),
+      harnesses: harnessIndexStates(),
     };
   }
 
@@ -43,5 +47,6 @@ export async function getConversationSearchStatus() {
     provider: provider.provider,
     ...(provider.apiKeySource ? { apiKeySource: provider.apiKeySource } : {}),
     health: getConversationSearchHealth(),
+    harnesses: harnessIndexStates(),
   };
 }

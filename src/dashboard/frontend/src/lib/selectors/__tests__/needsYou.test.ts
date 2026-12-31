@@ -13,11 +13,11 @@ vi.mock('../../agentRequestDialogStore', async (importOriginal) => ({
   openAgentRequestDialog: (...args: unknown[]) => openAgentRequestDialog(...args),
 }))
 import type { DerivedIssueState } from '@overdeck/contracts'
-import { needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
+import { buildNeedsYouList, needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
 import type { PendingInputSubject } from '../../store'
-import { mcpSignInDecisions, type Decision } from '../../useDecisions'
+import { chatPlaceDecisions, mcpSignInDecisions, type Decision } from '../../useDecisions'
 import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
-import { buildNeedsYouItems, isSubjectUnresolved, splitNeedsYouByProject, type NeedsYouItem, type NeedsYouSources } from '../needsYou'
+import { buildNeedsYouItems, isSubjectUnresolved, issueOpenedBy, splitNeedsYouByProject, type NeedsYouItem, type NeedsYouSources } from '../needsYou'
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
 import { buildProjectResolver } from '../projectOf'
 import { useRestartRecoveryDialogStore } from '../../restartRecoveryDialogStore'
@@ -301,6 +301,22 @@ describe('buildNeedsYouItems MCP sign-ins (PAN-6236 FR-7)', () => {
   })
 })
 
+describe('buildNeedsYouItems chat places (PAN-8220)', () => {
+  it.each([
+    ['slack', '#team', 'People to allow in “#team”'],
+    ['slack', null, 'People to allow in a Slack channel'],
+    ['google-chat', null, 'People to allow in a Google Chat space'],
+  ] as const)('names the place in the title only: %s %s', (provider, label, title) => {
+    const decisions = chatPlaceDecisions([{ provider, workspaceId: 'W1', place: 'C1', label, offeredAt: '2026-12-30T10:00:00.000Z' }])
+    const [item] = buildNeedsYouItems(sources({ decisions }))
+    expect(item!.title).toBe(title)
+    expect(item!.decision!.label).toBe('People to allow')
+    // The list that the server sends to agents too.
+    const [shared] = buildNeedsYouList({ subjects: [], decisions, derived: {}, flywheelRows: [], titles: new Map(), projectOf })
+    expect(shared).toMatchObject({ title: 'People to allow', ask: 'Allow people, or choose Not now' })
+  })
+})
+
 describe('buildNeedsYouItems system rows (PAN-7478)', () => {
   it('opens a page on GitHub in a new tab and leaves the dashboard where it is', () => {
     const link = 'https://github.com/o/r/actions/runs/77'
@@ -398,6 +414,29 @@ describe('buildNeedsYouItems usage-limit hold (PAN-5856)', () => {
     expect(events).toEqual([{ provider: 'claude' }])
     expect(navigateToDecisionSubject).not.toHaveBeenCalled()
     expect(item!.ask).toBe('Switch the account, or pause work')
+  })
+})
+
+describe('issueOpenedBy (PAN-8072)', () => {
+  const one = (over: Partial<NeedsYouSources>) => {
+    const items = buildNeedsYouItems(sources(over))
+    expect(items).toHaveLength(1)
+    return issueOpenedBy(items[0]!)
+  }
+  const asked = { pendingAskUserQuestion: auq('tu-1', 'Which way?') }
+
+  it("names the issue of an agent's question, of a broken connection and of a derived state", () => {
+    expect(one({ subjects: [subject('agent-pan-12', { issueId: 'PAN-12', ...asked })] })).toBe('PAN-12')
+    expect(one({ decisions: [decision('agent-pan-12', { issueId: 'PAN-12', kinds: ['connectionBroke'] })] })).toBe('PAN-12')
+    expect(one({ derived: { 'PAN-12': derived('PAN-12') } })).toBe('PAN-12')
+  })
+
+  it('names none where a click opens something else', () => {
+    expect(one({ subjects: [subject('conv-chat-1', { source: 'conversation', issueId: 'PAN-12', ...asked })] })).toBeUndefined()
+    expect(one({ flywheelRows: [row('Merge PAN-12 needs you')] })).toBeUndefined()
+    // `needsYouTargets.test.ts` checks each kind of decision against what a press opens.
+    const item = { key: 'k', kind: 'system', title: 't', ask: 'a', issueId: 'PAN-12', open: vi.fn() } as unknown as NeedsYouItem
+    expect(issueOpenedBy({ ...item, entry: {} } as unknown as NeedsYouItem)).toBeUndefined()
   })
 })
 

@@ -171,6 +171,7 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | F6 | A repeated event keeps its `eventTime` | word `retry`, line `retry-second` | **different, without harm:** no repeat came, in one case for 54 minutes; the writer sees "not responding" |
 | F7 | People outside the Workspace can sign in without Google's review | person C, line `sign-in` | as expected with a personal account's project, audience "External", status "Testing", 0 test users |
 | F8 | The real size limit of a message | lines `size-4000` to `size-31000` | 31,000 bytes arrive in full |
+| F9 | Two spaces before a newline are a line break in a message sent as Markdown | the steps under "Line breaks (F9)" below | **not confirmed in the real Google Chat** |
 | C1 | A card shows `&lt;` as `<`, a line break and U+00A0 | picture of the card | as expected |
 | C2 | A repeated `messageId` answers 409 `ALREADY_EXISTS` | line `message-id-again` | **different, without harm:** the same request again returns the same message; another request id gives HTTP 400 `INVALID_ARGUMENT`, which the Worker never causes |
 | C3 | The 403 of a disabled API has the domain `googleapis.com`; the one of a left space has not | lines `post-while-api-off` and `post-after-removal` | as expected |
@@ -178,6 +179,15 @@ Write the results into `.pan/uat/pan-7721/facts.md` and the status column below.
 | C5 | The app may change its private message, and `cardsV2: []` removes a card | lines `change-card` and `change-card-to-text` in a space | as expected |
 | C6 | A click on a private card names the same space | `same space as the card` in the `event` line of the click | as expected |
 | C7 | The text of a quoted message arrives | `quoted text` in the `event` line of the quote | as expected |
+
+**Line breaks (F9)** ([PAN-8221](https://github.com/eltmon/overdeck/issues/8221)): the running dashboard does this; no code and no deploy are needed. Use a space with nobody else in it.
+
+1. Connect a new conversation to the space: `pan integrations connect-conversation <space> <conversation>`.
+2. Let it answer with the exact content of a file: the same two lines four times, each labelled, with a plain newline, two spaces and a newline, a backslash and a newline, and an empty line between the two lines.
+3. `pan integrations send-answer <space> --json` lists the texts. Send the answer only when the listed text equals the file, trailing spaces included.
+4. Note which labels show two lines, then disconnect the conversation. The one to use is the first that works of: two spaces, a backslash, an empty line. A build with PAN-8221 adds two spaces to the plain newline when it posts, so label 1 then looks like label 2.
+
+If two spaces do not work, give `keepLineBreaks` an option for the other encoding and pass it in `google-chat-api.ts`.
 
 **Pictures and files** ([PAN-7880](https://github.com/eltmon/overdeck/issues/7880)): send a mention with a picture, one with a PDF and one with a file from Google Drive. For each file the recorder prints its source, its kind, its size and whether the app may download it. It asks for the first KiB only and keeps nothing of it. Measured on 2026-12-29: the app may download an uploaded picture and a PDF with its own access. Also send a picture without a mention: nothing may arrive. Since [PAN-7891](https://github.com/eltmon/overdeck/issues/7891) the files go to the machine; its live checks are in [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-of-chat-messages-rollout-pan-7891).
 
@@ -230,6 +240,7 @@ One defect: after every start of an issue the thread also says "Your message did
    - on person A's account object, for the `google-chat` rows of `integration_installs` and `integration_events`.
 
    Every count is 0. "No such table" counts as 0, because the objects differ. A direct message by person B then gets "not connected". Without Data Studio, use that answer and an empty `pan integrations list`, and say so in the evidence.
+8. **One status line** ([PAN-8249](https://github.com/eltmon/overdeck/issues/8249)). Do this before step 7, on a version with the approval gate. Person B is on the list for this step only. Person B asks a question, and person A approves it. The line "Your message waits for … approval." changes in place to "… approved your message.". The thread has no second line, and person B gets no notification for the change. If Google refuses the change, the first line stays and the answer still comes; write that down as a finding.
 
 ## Clean-up
 

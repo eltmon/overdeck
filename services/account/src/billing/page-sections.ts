@@ -8,14 +8,14 @@ import { formatDate } from '../admin/screen.ts';
 import type { Entitlement } from '../entitlement.ts';
 import { escapeHtml } from '../pages.ts';
 import type { BillingState } from './access.ts';
-import { PRODUCTS } from './catalog.ts';
+import { PLAN_NOT_YET_TEXT, PLAN_TODAY_TEXT, PRODUCTS, TAX_TEXT } from './catalog.ts';
 
 export const PLAN_LABEL_ANYWHERE_RELAY = 'Anywhere with the relay';
 export const PLAN_LABEL_ANYWHERE = 'Anywhere';
 export const PLAN_LABEL_FREE = 'Free account';
 export const PLAN_LABEL_TESTER = 'Tester';
 export const FOUNDING_LOCKED_MESSAGE = 'Founding price, locked while you stay subscribed.';
-export const CHECKOUT_PENDING_MESSAGE = 'Payment received. Your plan changes as soon as Creem confirms it, usually within a minute.';
+export const CHECKOUT_PENDING_MESSAGE = 'Payment received. Your plan changes as soon as Creem confirms it, usually within a minute. Machines that are connected follow within 10 minutes.';
 export const PAST_DUE_MESSAGE = 'Your last payment failed. Creem is retrying it; update your card in Manage billing.';
 export const MONTHLY_OPTION = '$10 a month';
 export const ANNUAL_OPTION = '$96 a year ($8 a month)';
@@ -26,6 +26,9 @@ export const ADD_RELAY_BUTTON = 'Add the relay';
 export const REMOVE_RELAY_BUTTON = 'Remove the relay';
 export const MANAGE_BILLING_BUTTON = 'Manage billing (card, invoices, cancel)';
 export const RELAY_NOT_IN_PLAN_MESSAGE = 'The relay is not included in your plan.';
+export const NEW_PLAN_CHARGE_MESSAGE = 'A new plan starts and is charged today. The days left on the cancelled plan are not added.';
+/** The Billing heading; `/account#plans` is the address every Overdeck text about paid parts leads to (PAN-8156 FR-8). */
+export const BILLING_HEADING = '<h2 id="plans">Billing</h2>';
 
 export function paidThroughText(paidThrough: number): string {
   return `Paid through ${formatDate(paidThrough)}`;
@@ -36,8 +39,18 @@ export function endsOnText(paidThrough: number): string {
   return `Cancelled. Ends on ${formatDate(paidThrough)}.`;
 }
 
+/** Cancelled at the end of the period: Creem can still resume it (PAN-8156). */
+export function endsOnResumableText(paidThrough: number): string {
+  return `${endsOnText(paidThrough)} You can resume it in Manage billing.`;
+}
+
 export function foundingPlacesText(placesLeft: number): string {
-  return `${placesLeft} founding places left`;
+  return placesLeft === 1 ? '1 founding place left' : `${placesLeft} founding places left`;
+}
+
+/** The lapse while no hosted vault exists: there is no hosted data to keep or delete. */
+export function lapsedText(lapsedAt: number): string {
+  return `Your Anywhere plan ended on ${formatDate(lapsedAt)}. You can subscribe again at any time.`;
 }
 
 export function lapsedGraceText(lapsedAt: number, graceEndsAt: number): string {
@@ -88,11 +101,15 @@ export interface Founding {
   placesLeft: number;
 }
 
+/** The plan choices, below what the plan has today, what it does not have yet, and the tax (PAN-8156 FR-5). */
 function subscribeForm(csrf: string, founding: Founding): string {
   const foundingOption = founding.available
     ? `\n${radio('founding', FOUNDING_OPTION, false)}\n<span class="muted">${escapeHtml(foundingPlacesText(founding.placesLeft))}</span><br>`
     : '';
-  return `<form method="post" action="/account/billing/checkout">
+  return `${p(PLAN_TODAY_TEXT)}
+${p(PLAN_NOT_YET_TEXT)}
+${p(TAX_TEXT, 'muted')}
+<form method="post" action="/account/billing/checkout">
 ${csrfField(csrf)}
 ${radio('monthly', MONTHLY_OPTION, false)}
 ${radio('annual', ANNUAL_OPTION, true)}${foundingOption}
@@ -101,9 +118,10 @@ ${radio('annual', ANNUAL_OPTION, true)}${foundingOption}
 </form>`;
 }
 
-function lapseLine(entitlement: Entitlement, now: number): string {
+function lapseLine(entitlement: Entitlement, now: number, vault: boolean): string {
   const lapse = entitlement.lapse;
   if (lapse === null) return '';
+  if (!vault) return p(lapsedText(lapse.lapsedAt), 'warn');
   if (now < lapse.graceEndsAt) return p(lapsedGraceText(lapse.lapsedAt, lapse.graceEndsAt), 'warn');
   if (now < lapse.deletesAt) return p(exportWindowText(lapse.deletesAt), 'warn');
   return p(deletedText(lapse.deletesAt), 'muted');
@@ -112,24 +130,32 @@ function lapseLine(entitlement: Entitlement, now: number): string {
 export interface BillingSectionInput {
   entitlement: Entitlement;
   billing: BillingState;
-  /** null when no founding check ran (paid access already). */
+  /** null when no founding check ran (a running plan already). */
   founding: Founding | null;
   csrf: string;
   checkoutDone: boolean;
+  /** Whether the hosted vault exists (the VAULT binding). */
+  vault: boolean;
   now: number;
 }
 
 /** The Billing section when billing is configured (the unconfigured page keeps BILLING_MESSAGE). */
 export function billingSection(input: BillingSectionInput): string {
   const { billing, csrf } = input;
-  const lines: string[] = ['<h2>Billing</h2>'];
+  const lines: string[] = [BILLING_HEADING];
+  const choices = subscribeForm(csrf, input.founding ?? { available: false, placesLeft: 0 });
   if (billing.paid !== null) {
     const product = PRODUCTS[billing.paid.productKey];
     lines.push(p(`${product.label}, ${product.priceText}`));
     if (billing.pastDue) lines.push(p(PAST_DUE_MESSAGE, 'warn'));
     if (billing.paid.status === 'canceled') {
-      // The relay cannot change on a cancelled subscription (the action answers 409), so no relay button.
+      // The relay cannot change on a cancelled subscription (the action answers 409), so no relay button. Creem cannot
+      // resume it either, so the person can buy a new plan at once (PAN-8156 FR-6).
       lines.push(p(endsOnText(billing.paid.paidThrough), 'warn'));
+      if (input.checkoutDone) lines.push(p(CHECKOUT_PENDING_MESSAGE));
+      lines.push(p(NEW_PLAN_CHARGE_MESSAGE), choices);
+    } else if (billing.paid.status === 'scheduled_cancel') {
+      lines.push(p(endsOnResumableText(billing.paid.paidThrough), 'warn'));
     } else {
       lines.push(
         product.relay
@@ -140,10 +166,10 @@ export function billingSection(input: BillingSectionInput): string {
     lines.push(buttonForm('/account/billing/portal', csrf, MANAGE_BILLING_BUTTON));
     return lines.join('\n');
   }
-  const lapse = lapseLine(input.entitlement, input.now);
+  const lapse = lapseLine(input.entitlement, input.now, input.vault);
   if (lapse !== '') lines.push(lapse);
   if (input.checkoutDone) lines.push(p(CHECKOUT_PENDING_MESSAGE));
-  lines.push(subscribeForm(csrf, input.founding ?? { available: false, placesLeft: 0 }));
+  lines.push(choices);
   // A former subscriber keeps the portal for invoices (FR-9).
   if (billing.hasLiveRow) lines.push(buttonForm('/account/billing/portal', csrf, MANAGE_BILLING_BUTTON));
   return lines.join('\n');

@@ -88,6 +88,7 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
  * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
  * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
+ * PAN-8204: and for `models.providers.custom`: a gateway receives prompts and the operator's key.
  */
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
@@ -122,7 +123,7 @@ function withoutKey<T>(block: T, key: string): T {
 
 /**
  * PAN-6231: removes the keys that name a program to run, pick a provider's harness or set a
- * permission mode. Sibling keys stay, so the global value and then the default apply.
+ * permission mode, and the custom gateways (PAN-8204). Sibling keys stay, so the global value and then the default apply.
  */
 function stripLaunchKeys(config: YamlConfig): YamlConfig {
   const next: YamlConfig = { ...config };
@@ -134,7 +135,7 @@ function stripLaunchKeys(config: YamlConfig): YamlConfig {
   }
   if (config.kimiCode !== undefined) next.kimiCode = withoutKey(config.kimiCode, 'binaryPath');
   if (config.ui !== undefined) next.ui = withoutKey(config.ui, 'open_in_editor_command');
-  const providers = config.models?.providers;
+  const providers = withoutKey(config.models?.providers, 'custom');
   if (isYamlMap(providers)) {
     const stripped = Object.fromEntries(
       Object.entries(providers).map(([provider, value]) => [provider, withoutKey(value, 'harness')]),
@@ -191,15 +192,15 @@ async function loadYamlFileFromDisk(filePath: string): Promise<YamlConfig | null
 async function findProjectRootFromDisk(startDir: string = process.cwd()): Promise<string | null> {
   let currentDir = startDir;
 
-  while (currentDir !== '/') {
+  while (true) {
     try {
       await statAsync(join(currentDir, '.git'));
       return currentDir;
     } catch { /* keep walking */ }
-    currentDir = join(currentDir, '..');
+    const parent = dirname(currentDir);
+    if (parent === currentDir) return null; // `/`, and on Windows `C:\`
+    currentDir = parent;
   }
-
-  return null;
 }
 
 async function loadProjectConfigFromDisk(): Promise<YamlConfig | null> {

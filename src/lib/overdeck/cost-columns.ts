@@ -8,4 +8,6 @@ export const COST_EVENT_COLUMN_DDL: readonly string[] = [
   'ALTER TABLE `cost_events` ADD COLUMN `cache_write_1h` integer',
   // PAN-7459: what the model received in the request's last step; NULL for subagents and advisor calls.
   'ALTER TABLE `cost_events` ADD COLUMN `context_tokens` integer',
+  // PAN-8204: reported, estimated or unknown, for calls through a custom gateway; NULL for every other row.
+  'ALTER TABLE `cost_events` ADD COLUMN `cost_basis` text',
 ];

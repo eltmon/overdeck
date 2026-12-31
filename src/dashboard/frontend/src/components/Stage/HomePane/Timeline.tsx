@@ -65,6 +65,7 @@ export function Timeline({ conversations, onOpen, now = Date.now() }: TimelinePr
 function providerForConversation(conversation: TimelineConversation): string {
   const model = conversation.model?.toLowerCase() ?? '';
   const harness = conversation.harness?.toLowerCase() ?? '';
+  if (model.startsWith('custom:')) return 'custom';
   if (model.startsWith('claude') || harness === 'claude-code') return 'anthropic';
   if (model.startsWith('gpt') || model.startsWith('o') || harness === 'codex') return 'openai';
   if (model.includes('gemini')) return 'google';
@@ -88,6 +89,8 @@ export function friendlyModelName(model: string): string {
   // Exact-match guard for the QuantumLlama benchmark provider (PAN-3252) — the
   // generic heuristic would render 'Ql Reason 70b'.
   if (QL_MODEL_NAMES[model]) return QL_MODEL_NAMES[model];
+  // PAN-8204: a gateway's model id is a name of its own; capital letters would change it.
+  if (model.startsWith('custom:')) return model.slice('custom:'.length);
   return model
     .replace(/-20\d{6}$/, '')
     .replace(/-/g, ' ')

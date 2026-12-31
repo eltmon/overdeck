@@ -1,0 +1,208 @@
+{
+  "version": "1",
+  "issueId": "PAN-8072",
+  "created": "2026-12-30T18:01:06.536Z",
+  "updated": "2026-12-31T01:18:18.264Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:37:20.378Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T21:40Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T21:40:32.342Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T21:45Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-30T21:45:32.939Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T00:08Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-31T00:08:06.971Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T01:04Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-31T01:04:19.490Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T01:18Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-31T01:18:18.263Z"
+    }
+  ],
+  "items": {
+    "issue-anchor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:01:06.536Z",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "issue-anchor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "issue-anchor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "issue-anchor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "issue-anchor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "issue-anchor.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:05:21.703Z"
+    },
+    "plain-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:05:31.927Z",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "plain-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "plain-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "plain-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "plain-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "plain-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:11:49.888Z"
+    },
+    "menu-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:11:50.848Z",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "menu-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "menu-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "menu-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "menu-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "menu-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:21:41.122Z"
+    },
+    "text-links": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:21:42.008Z",
+      "doneAt": "2026-12-30T18:25:54.695Z"
+    },
+    "text-links.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:25:54.695Z"
+    },
+    "text-links.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:25:54.695Z"
+    },
+    "text-links.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:25:54.695Z"
+    },
+    "text-links.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:25:54.695Z"
+    },
+    "browser-walk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8072",
+      "claimedAt": "2026-12-30T18:25:55.301Z",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    },
+    "browser-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    },
+    "browser-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    },
+    "browser-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    },
+    "browser-walk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    },
+    "browser-walk.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:11:56.668Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T21:40:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8072\n\nPull request: https://github.com/eltmon/overdeck/pull/8216 (head `068484e4`)\n\nSource: check_run:test-e2e-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163582913207/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52843132284/job/163582913207  \n```\n=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/ccc065b1-ba10-4318-a8d1-016743a64647' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2613) (node)\nTerminate orphan process: pid (2625) (overdeck-spawn-helper)\nTerminate orphan process: pid (2719) (node)\nTerminate orphan process: pid (3338) (cliproxy)\nTerminate orphan process: pid (62319) (bash)\nTerminate orphan process: pid (206996) (sleep)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T21:45:32Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8072\n\n# Review — PAN-8072\n## Verdict: CHANGES REQUESTED — three Playwright specs still select the old issue buttons; four tests in `activity-feed.spec.ts` fail in CI on this head\n\n## Context\n- Run ID: agent-pan-8072-review-068484e4\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072/.pan/review/agent-pan-8072-review-068484e4/context.json\n- Branch / workspace: feature/pan-8072, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072 (PR #8216)\n- HEAD reviewed: 068484e40eb9d7be61f972fc7ed3a28101f88197\n- Base / prior cycle SHA: 6989ca8bca57510ce8438f3cb09c44f919ce21ea / none (first cycle)\n\n## Blocking Findings\n### [requirements] Browser specs that read the old buttons were not updated — `src/dashboard/frontend/tests/activity-feed.spec.ts:202`\n- Severity: !\n- Classification / requirement scope: validation gap caused by this PR; in_pr_scope. PRD WI-5 asks for the other specs that press these places to be found and changed. Its suggested `git grep` matches only `getByRole('button', { name: ...PAN-`, so it cannot find these three.\n- Trigger and changed-code connection:\n  1. `activity-feed.spec.ts:202` reads `row.querySelector('button span span')`. `FeedRow` now renders the row's main element as an `IssueAnchor` (`<a>`), so the result is null.\n  2. `pan-7060-orders-width.spec.ts`, `rowHoverProblems`, reads `row.querySelector('button[title]')`. The title in `orders/IssueRow.tsx` is now an `<a title>`, and no other button in the row has a `title`.\n  3. `pan-7112-backlog-width.spec.ts:128` expects 20 elements of role `button` in `forecast-lanes`. The blocks in `BacklogForecast.tsx` are now links.\n- Expected / observed / impact: the project's browser tests pass on the PR head. Observed: CI job `test-e2e-shard (2/4)` ended with 4 failed, 236 passed. The PR cannot merge, and merging it would leave main red. No product breakage was found behind the failures.\n- Evidence: the log of CI job 163582913207 on this exact head. All four failures are in `activity-feed.spec.ts` (`:250` and `:279`, dark and light); the logged error is `TypeError: Cannot read properties of null (reading 'getBoundingClientRect')` in `badgeSitsOnTitleLine`. Items 2 and 3 are a static trace; neither spec ran in shard 2, and I did not run them.\n- Fix: change the three selectors to the link. In `pan-7060`, the title link is now as wide as its text (`w-fit`), so measure the room of its parent for the 150 px check. Then run these three specs by name. Uncommitted edits of this kind appeared in the worktree during this review; they are not part of the reviewed commit and are not judged here.\n\n## Non-blocking Findings\n### [requirements] The Alt click is described wrongly — `docs/ISSUE-VIEW.md` (\"The number and the title are links\")\n- Severity: ~\n- Classification: documentation; in_pr_scope.\n- The text says that Command, Ctrl, Shift, Alt and middle click make the browser open the address in a new tab. Shift opens a new window, and in Chrome Alt normally downloads the address. Leaving those clicks to the browser is right; only the sentence is imprecise. Browser behavior stated from general knowledge, not tested here.\n\n### [correctness] Focus after a Ctrl click in the search windows — `src/dashboard/frontend/src/components/search/SearchResults.tsx`\n- Severity: ?\n- Classification: unconfirmed hypothesis.\n- A Ctrl click can move the focus from the search field to the link. Enter then opens that link, also when the arrow keys have since selected another result. A browser check of Ctrl click, arrow down, Enter would settle it. The same holds for `CommandPalette.tsx`.\n\nCodeRabbit posted no findings (skipped). There are no author replies.\n\n## Coverage\n### Dimensions\n- **Correctness:** traced `IssueAnchor` through click, modifier, middle-click, Enter and Space handling; `issueOpenedBy` against each branch of `openItem` and `openDecision`; every caller of `HomeRow`, `TableRow`, `LoopRow` and `FeedRow` for the default `linkIssueId` / `opensIssue`; menu keyboard navigation (selects by role, so links work); pane-window forwarding; the drag trap; the `useSearch` subscription. No product defect found.\n- **Security:** link paths are built with `encodeURIComponent` and `URLSearchParams`. New windows use `noopener,noreferrer`. No new server route, secret or HTML injection path.\n- **Performance:** no new request. `useIssueOfTrackerUrl` reads disabled queries. The `useSearch` subscription scans the query cache per cache event only while its modal component is mounted; the cost is small and bounded.\n- **Requirements / UX:** see the matrix. All nine non-goals were respected in the diff.\n\n### Changed-file ledger (140 files)\nPaths are below `src/dashboard/frontend/` unless a root is given.\n\n| Files | Status |\n| --- | --- |\n| `src/components/issue-link/*` (3), `src/lib/{openIssue,issueOnScreen,cockpitRoute,issueHomes}.ts`, `src/lib/selectors/needsYou.ts`, `src/App/routes.ts` | reviewed |\n| `src/hooks/useSearch.ts`, `src/index.css`, `src/components/shared/ContextMenu.tsx`, `src/components/primitives/{IssueRow,PullRequestBadge}.tsx` | reviewed |\n| `src/App/topbar/AgentsMenu.tsx`, `src/components/{AgentPillPopoverRow,AwaitingMergePage,CommandPalette}.tsx`, `src/components/search/SearchResults.tsx` | reviewed |\n| `src/components/CommandDeck/**` (3), `src/components/KanbanBoard/**` (4), `src/components/GodView/ActivityFeed.tsx` | reviewed |\n| `src/components/Stage/**` (3), `src/components/activityFeed/**` (3), `src/components/home/**` (5), `src/components/loop/**` (4) | reviewed |\n| `src/components/backlog/**` (4), `src/components/orders/IssueRow.tsx`, `src/components/epics/EpicWorkList.tsx`, `src/components/flywheel/**` (3) | reviewed |\n| `src/components/frame/**` (2), `src/components/workspace/TicketWorkspacesPage.tsx`, `src/components/merge-train/**` (4), `src/components/resources/HeldByIssueSection.tsx`, `src/components/usage/spend/RecentSessions.tsx`, `src/components/dock/ConversationDock.tsx`, `src/components/chat/TranscriptIssueLink.tsx` | reviewed |\n| Unit and component tests in the diff | new assertions read for the files up to `issue-link/__tests__` in path order; the later ones were not read line by line, but `needsYou`, `useSearch`, `issueOnScreen`, `TrackerIssueLink` and `PullRequestBadge` were run, and CI ran the frontend shards |\n| `tests/fixtures/issue-places.ts`, `tests/pan-{5844,6056,8027}*.spec.ts` | reviewed |\n| `tests/pan-{8031,8032}*.spec.ts` | diff stat only (one line each) |\n| Repo root: `CLAUDE.md`, `docs/ISSUE-VIEW.md`, `docs/DASHBOARD-ARCHITECTURE.md`, `features/*.mdx` (2), `configuration/order-books.mdx`, `changelog.d/pan-8072.md` | reviewed |\n| Repo root: `.pan/drafts/PAN-8072.md`, `.pan/continues/PAN-8072.xbrief.json`, the `.pan/specs` file | draft read as the requirement; the other two are pipeline artifacts, not reviewed as code |\n\n### Acceptance criteria (numbered as in the manifest)\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1–4 link, plain click, modifiers, keys | met | `IssueAnchor.tsx`, `issueAddress` in `openIssue.ts`; `IssueAnchor.test.tsx` passed here |\n| 5 callers of `IssueOpener` / `IssueNameLink` | met | `.issue-name` in `@layer components`; diff |\n| 6 places of WI-2 | met | diff of each listed place |\n| 7 `issueOpenedBy` | met | branch-by-branch trace; `needsYou.test.ts` passed here |\n| 8 pull request badge | met | `preventDefault` plus middle click; `PullRequestBadge.test.tsx` passed here |\n| 9 epic titles | met | `TicketTitle` in `EpicWorkList.tsx`; test diff |\n| 10 palette and search window | met | `RowText`, `SearchResults.tsx`; `CommandPalette.test.tsx` diff |\n| 11 places of WI-3 | met | diff |\n| 12 right click | met | `keepBrowserMenu`; `KanbanCards.links` and Backlog `IssueRow` tests passed here |\n| 13 tab stops and dragged card | met | `tabIndex: -1`, `pointer-events-none`; same tests |\n| 14 hover card on pipeline rows | met | `peek` set only by `ProjectOverview.tsx`; `IssueRow.test.tsx` passed here |\n| 15 order book and Rally numbers | met | `orders/IssueRow.tsx`, `KanbanCards.tsx`, `TrackerButton` in both cards |\n| 16 `isIssueOnScreen` | met | `issueOnScreen.test.ts` passed here |\n| 17–18 links to the open issue | met | `TrackerIssueLink` and `ChatMarkdown.issue-links` tests passed here |\n| 19 Flywheel cards | met | `FlywheelNeedsYouCards.test.tsx` passed here |\n| 20–22 browser walk | implemented; run unverified by me | `pan-8027-issue-drawer.spec.ts` read; my own run never left the gate queue. The CI shard that holds it was not identified |\n| 23–24 documents | met | diff; see the advisory on Alt click |\n\n## Verification\n- Ten focused Vitest files, run here: 151 of 151 tests passed.\n- `npm run lint:changed`, run here: the last part of its output shows every guard passing. I piped the output, so I did not capture its exit code.\n- `npm run test:related`: `.overdeck/passed-checks.json` records a pass for tree `9d009cc6`, which is the tree of this head. Reused.\n- Verification gate (install, typecheck): passed for head 068484e4.\n- Effect diagnostics: CI `lint-group (effect)` passed on this PR's run. My local run timed out once, was queued again, and I stopped it.\n- CI on this head when read: `test-e2e-shard (2/4)` failed; shards 3 and 4 and `test-frontend` 1 to 3 passed; `test-e2e-shard (1/4)`, `test-shard (4/4)` and `packed-app` were pending, so they are unverified.\n- Focused Playwright run: not completed. The first try hit my 7-minute limit; the second was at queue position 15 and I stopped it. The browser result rests on CI.\n- `tests/pan-4198-issue-menu.spec.ts`: not run.\n\n## Scope Note\nThe product change looks complete. The blocker is limited to three spec files. Because `git grep` for role queries missed them, search the specs also for `querySelector('button` and for role counts without a name.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072/.pan/review/agent-pan-8072-review-068484e4/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8072 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T00:08:06Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8072\n\nPull request: https://github.com/eltmon/overdeck/pull/8216 (head `c34eb24c`)\n\nSource: check_run:test\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163664656689/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52858547659/job/163664656689  \n```\n#[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\n\u001b[36;1mjq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\u001b[0m\n\u001b[36;1mjq -e --arg event \"$EVENT\" '\u001b[0m\n\u001b[36;1m  (.integrations.result == \"success\" and .integrations.outputs.mobile == \"false\" and $event == \"pull_request\") as $untouched\u001b[0m\n\u001b[36;1m  | length > 0 and (to_entries | all(.value.result == \"success\" or (.key == \"mobile-android\" and .value.result == \"skipped\" and $untouched)))\u001b[0m\n\u001b[36;1m' <<< \"$RESULTS\" > /dev/null || { echo \"::error::not every test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"success\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"success\",\n    \"outputs\": {\n      \"smoke\": \"false\",\n      \"mobile\": \"true\",\n      \"install\": \"false\",\n      \"packages\": \"false\",\n      \"macos\": \"false\"\n    }\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: success\ntest-frontend: success\ntest-e2e-shard: cancelled\ntest-browser: success\nmobile-android: success\nintegrations: success\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T01:04:19Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8072\n\n# Review — PAN-8072\n## Verdict: CHANGES REQUESTED — `issueOpenedBy` no longer follows `openDecision`: \"Needs you\" titles link to an issue although their click opens a dialog\n\n## Context\n- Run ID: agent-pan-8072-review-e5c260dd\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072/.pan/review/agent-pan-8072-review-e5c260dd/context.json\n- Branch / workspace: feature/pan-8072, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072 (PR #8216)\n- HEAD reviewed: e5c260dd2e7f7a204b602cf5ac7c2d817e11157a\n- Base / prior cycle SHA: ec1f882988a616d9cb730515f69e61512bbb7f9f / 068484e40eb9d7be61f972fc7ed3a28101f88197 (changes requested)\n\n## Blocking Findings\n### [requirements] A title whose click opens a dialog is a link to an issue — `src/dashboard/frontend/src/lib/selectors/needsYou.ts:126`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. It breaks acceptance criterion 7 (\"a link only when its click opens the issue; `issueOpenedBy` returns undefined ... for each decision that opens a dialog or a page\"), non-goal 3 and PRD D-1 / D-8.\n- Trigger and changed-code connection: main's PAN-8220 (b52026507a2) changed `openDecision` in the same file. Every decision now opens `openNeedsYouDialog`, except the special cases, a conversation, and a broken connection of a local agent with an issue. The merge 3b5b4e2af1c brought that in, but `issueOpenedBy`, which this PR adds and which says \"Follows `openItem`\", still returns `decision.issueId` for every other agent decision. `PanelRow` (`flywheel/NeedsYouPanel.tsx`) uses it directly. `home/sheet/NeedsYouRow.tsx` reaches it too, because `lib/simple/needsYouCards.ts` gives a `decision` item no derivation.\n- Expected / observed / impact: for these items the title should be a button. Observed:\n\n  | Item | `issueOpenedBy` | What `open()` does |\n  | --- | --- | --- |\n  | budget hold (`budgetHold`) | PAN-12 | opens the dialog; the address stays |\n  | push that waits for the operator (`awaitingPush`) | PAN-12 | opens the dialog; the address stays |\n  | linked machine's agent, turn ended | PAN-12 | opens the dialog; the address stays |\n  | linked machine's agent, broken connection | PAN-12 | opens the dialog; the address stays |\n\n  A plain click opens the dialog. Ctrl click, middle click and \"Copy link\" go to `/issues/PAN-12`. For a linked machine that is this dashboard's address for another machine's issue, which `buildNeedsYouList` and `DecisionFeedRow` deliberately avoid.\n- Evidence: runtime probe in the session scratchpad, outside the repository. It built each item with the shared builders (`FEED_DECISIONS`, `fleetDecisions`), called `issueOpenedBy`, then `open()`, and read the address and the dialog store. The other 17 kinds agreed. The rendering in the panel and on Home is a static trace, not a browser run.\n- Why the first review missed it: PAN-8220 was not in that head. The branch-by-branch trace was right for the old `openDecision`.\n- Fix: in the decision branch, return the issue only where `openDecision` navigates to it: a local agent's `connectionBroke` decision with an issue, and none of the special payloads. Share one predicate between the two functions, so that they cannot drift again. `needsYou.test.ts:430` expects PAN-12 for a decision without a kind, which now opens the dialog; correct it. Then check `issueOpenedBy` against the resulting path for every row of `needsYouTargets.test.ts`, which already lists each kind.\n\n## Non-blocking Findings\nNone. The three findings of the prior cycle are resolved:\n- The selectors in `activity-feed`, `pan-7060` and `pan-7112` now look for links.\n- `docs/ISSUE-VIEW.md` no longer names Alt and says that Shift opens a window.\n- A Ctrl click in the search window keeps the focus in the field (`keepFocus`), and a browser test covers it.\n\nCodeRabbit posted no findings (skipped). There are no author replies.\n\n## Coverage\n### Dimensions\n- **Correctness:** traced `IssueAnchor` (click, modifiers, Enter, Space, nested badge), the search window after the merge with PAN-8039, `opensIssue` / `linkIssueId` callers, pane-window forwarding, the drag trap, and `isIssueOnScreen` against the full-page address. One defect, above.\n- **Security:** addresses use `encodeURIComponent` and `URLSearchParams`; new windows use `noopener,noreferrer`. No new route, secret or HTML injection path. The desktop app allows new windows for dashboard addresses only.\n- **Performance:** no new request; `useIssueOfTrackerUrl` reads disabled queries. No unbounded work added.\n- **Requirements / UX:** see the matrix.\n\n### Changed-file ledger (144 files)\nPaths are below `src/dashboard/frontend/` unless a root is given.\n\n| Files | Status |\n| --- | --- |\n| All changed non-test files below `src/` (`App`, `components`, `lib`, `index.css`) | full diff read |\n| Changed unit and component tests below `src/` | changed assertions read, except the end of the list in path order (from the body of `PullRequestBadge.test.tsx` through `resources`, `simple`, `toApprove`, `usage`, `workspace`, `lib/__tests__`, `pages`), which was seen as diff stat only |\n| `tests/**` (specs and `fixtures/issue-places.ts`) | full diff read |\n| `scripts/playwright-ci-durations.json` | sampled; generated timing data |\n| Repo root: `CLAUDE.md`, `docs/*` (2), `features/*` (2), `configuration/order-books.mdx`, `changelog.d/pan-8072.md` | full diff read |\n| Repo root: `.pan/drafts/PAN-8072.md` | read as the requirement |\n| Repo root: `.pan/continues`, `.pan/specs` files | not applicable: pipeline artifacts |\n\n### Acceptance criteria (numbered as in the manifest)\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1–4 link, plain click, modifiers, keys | met | `IssueAnchor.tsx`, `issueAddress`; `IssueAnchor.test.tsx` passed here |\n| 5 callers of `IssueOpener` / `IssueNameLink` | met | `.issue-name` in the components layer; diff |\n| 6 places of WI-2 | met | diff |\n| 7 titles in \"Needs you\" | **unmet** | blocking finding |\n| 8 pull request badge | met | `preventDefault` on click and middle click; test passed here |\n| 9 epic titles | met | `TicketTitle` in `EpicWorkList.tsx` |\n| 10 search window | met | `SearchIssueLink`; `CommandPalette.test.tsx` passed here |\n| 11–13 places of WI-3, right click, tab stops, drag | met | diff; `KanbanCards.links`, both `IssueRow` tests and `FeatureItem.test.tsx` passed here |\n| 14 hover card on pipeline rows | met | `peek` set only by `ProjectOverview.tsx`; test passed here |\n| 15 order book and Rally numbers | met | diff; `BookIssueList.test.tsx` passed here |\n| 16–18 links to the open issue | met | `issueOnScreen`, `TrackerIssueLink`, `ChatMarkdown.issue-links` tests passed here. The Simple issue page no longer exists |\n| 19 Flywheel cards | met | `FlywheelNeedsYouCards.test.tsx` passed here |\n| 20–22 browser walk | implemented; run unverified | `pan-8027-issue-drawer.spec.ts` read, not run by me |\n| 23–24 documents | met | diff |\n\n## Verification\n- 19 focused Vitest files, run here on this head: 458 of 458 tests passed. They do not catch the defect.\n- Scratch probe, described above: shows the four mismatches.\n- `npm run lint:changed`: exit 0.\n- `npm run lint:effect-diagnostics`: exit 0, 213 known findings, none new.\n- CI, looked at once: `dist`, `integrations`, `installer` and `terminal` pending; no job had failed. No test job was listed yet, so CI is unverified.\n- Playwright and the type-check: not run by me.\n\n## Scope Note\nThe rest of the change is sound. The blocker is one function and its test.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8072/.pan/review/agent-pan-8072-review-e5c260dd/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8072 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T01:18:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8072\n\nPull request: https://github.com/eltmon/overdeck/pull/8216 (head `e5c260dd`)\n\nSource: check_run:test-frontend (3/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (3/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163693181774/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52874299465/job/163693181774  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/search/PaletteIssues.test.tsx\u001b[2m > \u001b[22mIssues in the command palette\u001b[2m > \u001b[22mloads closed issues in All, leaves tracker links independent and opens the drawer from the title\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected '/issues/ABC-42' to be '/context' // Object.is equality\u001b[39m\n\nExpected: \u001b[32m\"/\u001b[7mcontext\u001b[27m\"\u001b[39m\nReceived: \u001b[31m\"/\u001b[7missues/ABC-42\u001b[27m\"\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/components/search/PaletteIssues.test.tsx:\u001b[2m58:31\u001b[22m\u001b[39m\n    \u001b[90m 56|\u001b[39m     \u001b[35mawait\u001b[39m \u001b[34msettle\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m 57|\u001b[39m     \u001b[34mexpect\u001b[39m(useDashboardStore\u001b[33m.\u001b[39m\u001b[34mgetState\u001b[39m()\u001b[33m.\u001b[39mdrawer\u001b[33m.\u001b[39missueId)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'ABC-42'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 58|\u001b[39m     \u001b[34mexpect\u001b[39m(location\u001b[33m.\u001b[39mpathname)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/context'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                               \u001b[31m^\u001b[39m\n    \u001b[90m 59|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 60|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m534 passed\u001b[39m\u001b[22m\u001b[90m (535)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

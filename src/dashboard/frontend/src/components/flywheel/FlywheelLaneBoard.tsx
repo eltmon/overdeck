@@ -1,7 +1,8 @@
 /**
- * The Flywheel lane board (PAN-5283 FR-7, D15). Seven lanes stack vertically
- * in pipeline order — Plan, Build, Checks, Review, Merge, Deploy, Done today —
- * so the board never scrolls sideways in the 360 px rail. In-flight cards come
+ * The seven steps of the Flywheel (PAN-5283 FR-7) in pipeline order: Plan, Build,
+ * Checks, Review, Merge, Deploy, Done today. Work shows them with the filter
+ * "Flywheel" (PAN-8035): its Board as columns, its List as sections below each
+ * other. In-flight cards come
  * from `status.inFlight`; Deploy and Done-today cards come from the merges the
  * status route found on the default branch today (D12). Every word on a card
  * is derived by the server: the blocker sentence, the activity label, the
@@ -16,8 +17,11 @@ import type {
   FlywheelStage,
   IssueState,
 } from '@overdeck/contracts';
+import { useRef } from 'react';
 
+import { BoardColumnNav } from '../KanbanBoard/BoardColumnNav';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { IssueOpener } from '../issue-link/IssueOpener';
 import { formatAge, formatDuration } from '../../lib/flywheelApi';
 import { Money } from '../shared/Money';
@@ -34,6 +38,8 @@ export const BOARD_LANES: readonly { lane: BoardLane; label: string }[] = [
   { lane: 'deploy', label: 'Deploy' },
   { lane: 'done', label: 'Done today' },
 ];
+
+const laneTestId = (lane: string) => `flywheel-lane-${lane}`;
 
 /** A server that predates the board sends no `stage`; place the row by its state. */
 function fallbackStage(state: IssueState): FlywheelStage {
@@ -97,9 +103,9 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
   const since = row.stageSince ? Date.parse(row.stageSince) : NaN;
   const inStage = Number.isFinite(since) ? formatDuration(nowMs - since) : '';
   return (
-    <button
-      type="button"
-      onClick={() => onNavigateIssue?.(row.issueId)}
+    <IssueAnchor
+      issueId={row.issueId}
+      onOpen={onNavigateIssue && (() => onNavigateIssue(row.issueId))}
       data-testid={`flywheel-card-${row.issueId}`}
       data-attention={row.attention}
       data-stage={stage}
@@ -148,7 +154,7 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
           last: {row.lastActivity.label} · {formatAge(row.lastActivity.at, nowMs)}
         </span>
       )}
-    </button>
+    </IssueAnchor>
   );
 }
 
@@ -189,11 +195,13 @@ function ShippedCard({ merge }: { merge: FlywheelShippedMerge }) {
   );
 }
 
-export function FlywheelLaneBoard({ status, nowMs, onNavigateIssue }: {
+export function FlywheelLaneBoard({ layout, status, nowMs, onNavigateIssue }: {
+  layout: 'board' | 'list';
   status: Pick<FlywheelDerivedStatus, 'inFlight' | 'shipped'>;
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
 }) {
+  const boardRef = useRef<HTMLDivElement>(null);
   const rowsByLane = new Map<BoardLane, FlywheelInFlightRow[]>();
   for (const row of status.inFlight) {
     const lane = rowStage(row);
@@ -205,14 +213,21 @@ export function FlywheelLaneBoard({ status, nowMs, onNavigateIssue }: {
     done: merges.filter((merge) => merge.deployed !== false),
   };
 
+  const lanes = BOARD_LANES.map(({ lane, label }) => {
+    const rows = lane === 'deploy' || lane === 'done' ? [] : rowsByLane.get(lane) ?? [];
+    const shipped = lane === 'deploy' || lane === 'done' ? shippedByLane[lane] : [];
+    return { lane, label, rows, shipped, count: rows.length + shipped.length };
+  });
+  const asColumns = layout === 'board';
+
   return (
-    <div className="space-y-3" data-testid="flywheel-lane-board">
-      {BOARD_LANES.map(({ lane, label }) => {
-        const rows = lane === 'deploy' || lane === 'done' ? [] : rowsByLane.get(lane) ?? [];
-        const shipped = lane === 'deploy' || lane === 'done' ? shippedByLane[lane] : [];
-        const count = rows.length + shipped.length;
-        return (
-          <section key={lane} aria-label={`${label} lane`} data-testid={`flywheel-lane-${lane}`}>
+    <div className="space-y-4" data-testid="flywheel-lane-board" data-layout={layout}>
+      {asColumns && (
+        <BoardColumnNav boardRef={boardRef} testIdOf={laneTestId} columns={lanes.map(({ lane, label, count }) => ({ key: lane, title: label, count }))} />
+      )}
+      <div ref={boardRef} className={asColumns ? 'flex gap-4 overflow-x-auto pb-4' : 'space-y-3'}>
+        {lanes.map(({ lane, label, rows, shipped, count }) => (
+          <section key={lane} aria-label={`${label} lane`} data-testid={laneTestId(lane)} className={asColumns ? 'min-w-[min(220px,100%)] flex-1' : undefined}>
             <h3 className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               {label} · {count}
             </h3>
@@ -227,8 +242,8 @@ export function FlywheelLaneBoard({ status, nowMs, onNavigateIssue }: {
               </ul>
             )}
           </section>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }

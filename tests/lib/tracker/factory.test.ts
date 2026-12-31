@@ -149,10 +149,10 @@ describe('createTracker', () => {
       vi.unstubAllGlobals();
     });
 
-    it('throws TrackerAuthError naming JIRA_API_TOKEN when no token is configured', () => {
+    it('throws TrackerAuthError naming the place in Settings when no token is configured', () => {
       withTrackerKeys({});
       expect(() => createTracker({ type: 'jira' })).toThrow(TrackerAuthError);
-      expect(() => createTracker({ type: 'jira' })).toThrow(/JIRA_API_TOKEN/);
+      expect(() => createTracker({ type: 'jira' })).toThrow('Settings → Tracker Keys → Connect Jira');
     });
 
     it('throws when the project key is missing', () => {

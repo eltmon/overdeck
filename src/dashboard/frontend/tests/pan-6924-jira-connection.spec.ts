@@ -1,5 +1,5 @@
 /**
- * Settings → Tracker Keys → Jira sign-in at phone and desktop widths, light and dark (PAN-6924 WI-6).
+ * Settings → Tracker Keys → Connect Jira at phone and desktop widths, light and dark (PAN-6924 WI-6, PAN-8217).
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never the operator's live
  * dashboard on :3011). `npm run build` first: the fixture serves the built frontend from `dist`.
@@ -37,14 +37,15 @@ const view = (over: Record<string, unknown> = {}) => ({
   delegation: { linear: false }, jiraSignIn: 'available', jiraBindings: { defaultSite: null, sites: [] }, ...over,
 });
 const ACCOUNT = {
-  signedIn: false, githubLogin: null, manageUrl: null, plan: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
+  signedIn: false, githubLogin: null, manageUrl: null, plan: null, relayIncluded: null, lapsedAt: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
   signIn: { state: 'idle', authorizeUrl: null, message: null },
 };
-const DISCLOSURE = 'Data Center token or existing Cloud token';
+const DISCLOSURE = 'Use an API token';
+const form = (section: Locator) => section.getByRole('button', { name: 'Check and save' });
 
 interface State {
   readonly body: unknown;
-  readonly jiraSites?: ReadonlyArray<{ site: string; state: string; message: string }>;
+  readonly jiraSites?: ReadonlyArray<{ site: string; state: string; message: string; repair: string | null }>;
   check(section: Locator, page: Page): Promise<void>;
 }
 
@@ -52,18 +53,18 @@ const STATES: Record<string, State> = {
   'signed-out': {
     body: view({ directory: { signedIn: false, state: 'off' }, installs: null, installsError: { code: 'offline', message: 'offline' }, jiraSignIn: 'unknown' }),
     async check(section) {
-      await expect(section.getByText('needs a free overdeck.ai account')).toBeVisible();
+      await expect(section.getByText('Use an API token, or sign in to overdeck.ai to use your Atlassian sign-in.')).toBeVisible();
       await expect(section.getByRole('button', { name: 'Sign in' })).toBeVisible();
-      await expect(section.getByLabel('Jira API token')).toBeVisible();
+      await expect(form(section)).toBeVisible();
     },
   },
   available: {
     body: view(),
     async check(section) {
       await expect(section.getByRole('button', { name: 'Connect Jira' })).toBeVisible();
-      await expect(section.getByLabel('Jira API token')).toBeHidden();
-      await section.getByText(DISCLOSURE).click();
-      await expect(section.getByLabel('Jira API token')).toBeVisible();
+      await expect(form(section)).toBeHidden();
+      await section.getByText(DISCLOSURE, { exact: true }).click();
+      await expect(form(section)).toBeVisible();
     },
   },
   connected: {
@@ -80,8 +81,8 @@ const STATES: Record<string, State> = {
       jiraBindings: { defaultSite: A, sites: [bound('a', A), bound('b', B)] },
     }),
     jiraSites: [
-      { site: A, state: 'needs_reconnect', message: 'x' },
-      { site: B, state: 'connected', message: 'Connected' },
+      { site: A, state: 'needs_reconnect', message: 'x', repair: 'sign_in' },
+      { site: B, state: 'connected', message: 'Connected', repair: null },
     ],
     async check(section, page) {
       await expect(section.getByText('Needs reconnect')).toBeVisible();
@@ -104,9 +105,10 @@ const STATES: Record<string, State> = {
   unavailable: {
     body: view({ jiraSignIn: 'unavailable' }),
     async check(section) {
-      for (const name of ['Jira API token', 'Jira account email', 'Jira site URL']) await expect(section.getByLabel(name)).toBeVisible();
+      await expect(section.getByText('overdeck.ai does not offer the Jira sign-in at the moment. Use an API token.')).toBeVisible();
+      for (const name of ['Jira site', 'E-mail', 'API token']) await expect(section.getByLabel(name, { exact: true })).toBeVisible();
       await expect(section.getByRole('button', { name: 'Connect Jira' })).toHaveCount(0);
-      await expect(section.getByText(DISCLOSURE)).toHaveCount(0);
+      await expect(section.getByText(DISCLOSURE, { exact: true })).toBeHidden();
     },
   },
 };

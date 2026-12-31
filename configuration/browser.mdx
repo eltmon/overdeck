@@ -295,6 +295,18 @@ message, then `Fix: <command>`, and exits 1. The routes answer `503` with
 
 Overdeck never refuses to start the engine or open a tab because the machine is busy: it does not check CPU or memory pressure.
 
+Chromium's own messages are not in the dashboard log. They are in
+`~/.overdeck/logs/browser-engine.log`, one line each with the time and the profile (`shared` for the
+browser that Incognito and isolated agent contexts use), also for a start that failed.
+
+The dashboard log has one line when the engine does not start, printed again only after a start that
+worked, and one when an engine process ends that nobody asked to close:
+
+```text
+[browser] The browser engine did not start (launch_failed): Chromium failed to start: …
+[browser] The browser engine (default) stopped unexpectedly: signal SIGSEGV. Its own messages are in /home/you/.overdeck/logs/browser-engine.log.
+```
+
 ## Memory Saver
 
 A tab nobody views keeps a whole Chromium renderer alive. Memory Saver frees it after
@@ -396,7 +408,9 @@ Each profile remembers, per site:
   Block. Overdeck shows the page's request in the tab and asks you; answer with "Remember for
   this profile" to save the decision, or without it to keep it until the profile's browser
   closes. A request nobody answers is dismissed after 60 seconds. Screen sharing is not
-  available yet; a page that asks for it is refused.
+  available yet; a page that asks for it is refused. A site's notifications appear only while its
+  page is open: web push is not available, because Overdeck turns the Push API off so that
+  Chromium does not [contact Google's push service](/configuration/network#what-the-browser-pane-connects-to).
 - **Zoom and appearance.** A zoom percent (Chrome's steps, 25% to 500%) and an appearance
   (System, Light or Dark) for a site. A site is a host and its port, so `localhost:6006` and
   `localhost:5173` keep their own settings.

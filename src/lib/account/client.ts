@@ -44,10 +44,23 @@ export type PollOutcome =
     }
   | { ok: false; reason: 'access_denied' | 'expired_token' | 'unreachable' | 'failed'; detail: string };
 
+export type AccountPlan = 'free' | 'tester' | 'anywhere';
+
+/** The service's `entitlement`; every field but `plan` is optional, because an older or newer service may leave it out. */
 export interface Entitlement {
-  plan: 'free' | 'tester';
-  storageBytesCap: number;
-  maxDevices: number | null;
+  plan: AccountPlan;
+  storageBytesCap?: number;
+  /** Directory machines; null = unlimited. */
+  maxDevices?: number | null;
+  relay?: boolean;
+  inbox?: boolean;
+  /** Only on a free plan after a paid one ended. All ms since epoch. */
+  lapse?: { lapsedAt: number; graceEndsAt: number; deletesAt: number } | null;
+}
+
+/** A service older than PAN-4294 has no `relay` field; there only testers had the relay. */
+export function relayIncluded(entitlement: Entitlement): boolean {
+  return entitlement.relay ?? entitlement.plan === 'tester';
 }
 
 export interface Me {
@@ -119,7 +132,7 @@ function describeCause(cause: unknown): string | null {
 }
 
 /** `secrets` are the request's sensitive values; each is replaced in the whole result, cause included. */
-function describeError(error: unknown, secrets: readonly string[] = []): string {
+export function describeError(error: unknown, secrets: readonly string[] = []): string {
   let text = String(error);
   if (error instanceof Error) {
     const cause = describeCause(error.cause);

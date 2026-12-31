@@ -52,7 +52,7 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
 
     expect((error as Error).message).toBe(
       "Claude Code cannot start yet: Node.js was not found; Overdeck's Claude Code hooks need it. "
-        + 'Start the conversation again when Home shows that setup is done.',
+        + 'Overdeck gets it by itself, and Home shows when setup is done.',
     );
     expect((error as Error).message).not.toMatch(/bypass|\bpan\b/);
     expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith('agent-1', expect.stringContaining('hook provisioning: failed harness=claude-code reason=Node.js was not found'));

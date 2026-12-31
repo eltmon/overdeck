@@ -71,7 +71,8 @@ export interface TiedMessage extends ChatFileFacts {
   readonly tieId: string;
   readonly eventId: string;
   readonly thread: string | null;
-  readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean };
+  /** `automatic`: a countdown let the message through, and the owner may not have read it. */
+  readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean; readonly automatic?: true };
   /** The entry in "To approve" that let it through; absent for a message of the owner. */
   readonly entryId?: string;
   /** Empty from `sent` on. */
@@ -189,11 +190,11 @@ function quotedOf(value: unknown): QuotedWords | undefined {
 function messageOf(value: unknown): TiedMessage | null {
   if (!isObject(value) || !isObject(value['writer'])) return null;
   const { id, tieId, eventId, thread, entryId, text, asked, quote, quotedText, files, state, at, conversation, sentAt, told, attempts, answer, closing } = value;
-  const { id: writerId, name, owner } = value['writer'];
+  const { id: writerId, name, owner, automatic } = value['writer'];
   if (!isText(id) || !isText(tieId) || !isText(eventId) || !isTextOrNull(thread) || !isText(writerId) || typeof name !== 'string' || typeof owner !== 'boolean') return null;
   if (!(entryId === undefined || isText(entryId)) || !(asked === undefined || typeof asked === 'string')) return null;
   if (typeof text !== 'string' || typeof quote !== 'boolean' || !isNumber(files) || !isOneOf(STATES, state) || !isNumber(at)) return null;
-  if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !told.every(isTieLine) || !isNumber(attempts)) return null;
+  if (!isTextOrNull(conversation) || !(sentAt === null || isNumber(sentAt)) || !Array.isArray(told) || !isNumber(attempts)) return null;
   if (!isTextOrNull(answer) || !(closing === null || isTieLine(closing))) return null;
   const fileRefs = refsOf(value['fileRefs']);
   const left = leftOf(value['left']);
@@ -203,7 +204,7 @@ function messageOf(value: unknown): TiedMessage | null {
   // Nothing could be done with it: no conversation to read, or nothing to post.
   if ((state === 'sending' || state === 'sent') && (conversation === null || sentAt === null)) return null;
   if (state === 'answered' && answer === null && closing === null) return null;
-  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told, attempts, answer, closing };
+  return { id, tieId, eventId, thread, writer: { id: writerId, name, owner, ...(automatic === true ? { automatic } : {}) }, ...(entryId === undefined ? {} : { entryId }), text, ...(asked === undefined ? {} : { asked }), quote, ...(quoted === undefined ? {} : { quoted }), files, ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state, at, conversation, sentAt, told: told.filter(isTieLine), attempts, answer, closing };
 }
 
 /** The parsed file, or null when it is not a version-1 file. */
@@ -426,7 +427,7 @@ export class ChatTies {
         return null;
       }
       const message: TiedMessage = {
-        id: deps.newId(), tieId: tie.id, eventId, thread, writer: { id: requester, name, owner: passed.by === 'owner' },
+        id: deps.newId(), tieId: tie.id, eventId, thread, writer: { id: requester, name, owner: passed.by === 'owner', ...(passed.automatic ? { automatic: true } : {}) },
         ...(passed.entryId === undefined ? {} : { entryId: passed.entryId }), text, ...(asked === undefined ? {} : { asked: firstWords(asked) }),
         quote: quote?.text === null, ...(typeof quote?.text === 'string' ? { quoted: { text: quote.text, writer: quote.writer } } : {}), files,
         ...(fileRefs === undefined ? {} : { fileRefs }), ...(left === undefined ? {} : { left }), state: 'waiting', at: deps.now(),

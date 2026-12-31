@@ -58,6 +58,7 @@ import { claudeProjectsRoot, encodeClaudeProjectDir, listClaudeSubagentTranscrip
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
 import { CODEX_APPSERVER_EVENTS_FILE } from '../runtimes/storage/codex.js';
 import { extractCostEvents, type ClaudeLineContext } from './claude-cost-lines.js';
+import { gatewayCharge } from '../fleet/gateway-cost.js';
 import { isLeftUnfinished, repliesStoredWithoutId, replyKey } from './reply-key.js';
 import { reconcileClaudeTranscriptFile, type ClaudeTranscriptFileOutcome } from './claude-transcript-file.js';
 
@@ -122,7 +123,9 @@ interface PiTranscriptEntry {
       cacheRead?: number;
       cacheWrite?: number;
       totalTokens?: number;
+      cost?: { total?: number; totalFromProvider?: boolean };
     };
+    stopReason?: string;
   };
 }
 
@@ -307,6 +310,33 @@ export function extractPiCostEvents(
     const outputTokens = usage.output ?? 0;
     const cacheReadTokens = usage.cacheRead ?? 0;
     const cacheWriteTokens = usage.cacheWrite ?? 0;
+    const gateway = gatewayCharge(entry.message?.provider, entry.message?.model || 'unknown', {
+      input: inputTokens, output: outputTokens, cacheRead: cacheReadTokens, cacheWrite: cacheWriteTokens,
+      cost: usage.cost, failed: entry.message?.stopReason === 'error',
+    });
+    if (gateway) {
+      if (gateway === 'skip') continue;
+      events.push({
+        ts: entry.timestamp || new Date().toISOString(),
+        type: 'cost',
+        agentId,
+        issueId,
+        sessionType,
+        provider: entry.message!.provider!,
+        model: gateway.model,
+        input: inputTokens,
+        output: outputTokens,
+        cacheRead: cacheReadTokens,
+        cacheWrite: cacheWriteTokens,
+        cost: gateway.cost,
+        costBasis: gateway.basis,
+        // Not the response id: nothing makes an arbitrary server's ids unique.
+        requestId: entry.id ? `${sessionId}#${entry.id}` : undefined,
+        sessionId,
+        accountKey: 'unknown',
+      });
+      continue;
+    }
     if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) continue;
 
     const model = entry.message?.model || 'unknown';
@@ -568,6 +598,7 @@ export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): Overd
     accountKey: event.accountKey ?? null,
     cacheWrite1h: event.cacheWrite1h ?? null,
     contextTokens: event.contextTokens ?? null,
+    costBasis: event.costBasis ?? null,
     ...(event.correction ? { correction: event.correction, cacheWriteKnown: event.cacheWriteKnown } : {}),
     ...(event.warnings ? { warnings: event.warnings } : {}),
   };

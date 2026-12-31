@@ -17,9 +17,16 @@ const EDITOR_SELECTOR = '[data-composer-editor]';
 
 interface FrameMeasure { max: number; rendered: number }
 
-/** The frame's parent is the conversation view (ConversationView renders the frame as its direct child). */
+/**
+ * The conversation view: the frame's parent, as ConversationView renders the frame as its direct child. Under the
+ * message box of an issue it is the parent of the dock's wrapper, which has no height of its own (PAN-8083).
+ */
+function viewOf(frame: HTMLElement): HTMLElement | null {
+  return frame.closest('[data-message-dock]')?.parentElement ?? frame.parentElement;
+}
+
 function measureFrame(frame: HTMLElement): FrameMeasure {
-  const view = frame.parentElement;
+  const view = viewOf(frame);
   const editor = frame.querySelector<HTMLElement>(EDITOR_SELECTOR);
   const editorHeight = editor?.getBoundingClientRect().height ?? 0;
   const chrome = frame.getBoundingClientRect().height - editorHeight;
@@ -39,7 +46,8 @@ export function ComposerResizeFrame({ resizable, children }: { resizable: boolea
     if (!resizable || !frame || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setMeasure(measureFrame(frame)));
     observer.observe(frame);
-    if (frame.parentElement) observer.observe(frame.parentElement);
+    const view = viewOf(frame);
+    if (view) observer.observe(view);
     return () => observer.disconnect();
   }, [resizable]);
 

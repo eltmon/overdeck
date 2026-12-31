@@ -9,6 +9,9 @@
  * has a legacy remote workspace, a feature branch that is not on origin),
  * pushes the branch, and posts `POST /api/remote/work-agents` without a client
  * timeout. The issue is marked in progress after the dashboard answers 201.
+ *
+ * `--dry-run` (PAN-8202) makes the same refusals and stops before the push. It
+ * names the branch that a start would push from the local workspace.
  */
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -17,6 +20,7 @@ import { promisify } from 'node:util';
 
 import chalk from 'chalk';
 
+import { splitWorkflowRefusal } from '../../lib/projects/plan-place.js';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
 import { Effect } from 'effect';
 import type { Ora } from 'ora';
@@ -178,7 +182,7 @@ export async function startRemoteWorkAgent(
   };
 
   // PAN-7128: a remote start pushes the branch, and only the operator pushes an operator-push issue's.
-  const policyRefusal = operatorPushWorkflowRefusal(issue);
+  const policyRefusal = operatorPushWorkflowRefusal(issue) ?? splitWorkflowRefusal(issue);
   if (policyRefusal) return refuse(policyRefusal);
 
   const tier = options.tier ?? deps.loadConfig().remote?.resiliency_tier;
@@ -193,20 +197,24 @@ export async function startRemoteWorkAgent(
   // D-4: the Fly machine checks out the pushed feature branch, so it must be on origin.
   const branch = `feature/${issueId.toLowerCase()}`;
   const workspacePath = join(input.projectRoot, 'workspaces', `feature-${issueId.toLowerCase()}`);
-  if (deps.hasLocalWorktree(workspacePath)) {
+  const pushesFirst = deps.hasLocalWorktree(workspacePath);
+  if (pushesFirst && !options.dryRun) {
     spinner.text = `Pushing ${branch}...`;
     const push = await deps.pushBranch(workspacePath, branch);
     if (!push.pushed) {
       return refuse(`Could not push ${branch} before starting the remote work agent: ${push.reason}. Push it with: git -C ${workspacePath} push origin HEAD:refs/heads/${branch}`);
     }
   }
-  if (!(await deps.branchOnOrigin(input.projectRoot, branch))) {
+  // A dry run pushed nothing, so a branch that the start would push first may still be missing there.
+  if (!(options.dryRun && pushesFirst) && !(await deps.branchOnOrigin(input.projectRoot, branch))) {
     return refuse(`${branch} is not on origin, so the Fly machine cannot check it out. Push it with git push origin HEAD:refs/heads/${branch} from the issue's workspace, then run pan start --remote again.`);
   }
 
   if (options.dryRun) {
-    spinner.info('Dry run mode (remote)');
-    deps.log(`Would start the ${issue} work agent as a conversation on a new Fly machine (model: ${options.model || 'default'}).`);
+    spinner.info(`Would start the ${issue} work agent as a conversation on a new Fly machine (model: ${options.model || 'default'}).`);
+    deps.log('Dry run: nothing was changed.');
+    deps.log(`  Agent ID:   agent-${issueId.toLowerCase()}`);
+    deps.log(`  Branch:     ${branch} (${pushesFirst ? `would first push it from ${workspacePath}` : 'would check it out from origin'})`);
     return;
   }
 

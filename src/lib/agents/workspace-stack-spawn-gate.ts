@@ -3,19 +3,19 @@ import { Effect } from 'effect';
 import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
 import { getWorkspaceStackHealth, listDockerContainersSince, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
+import { workMayRunWithoutContainersForIssue } from '../workspace/stack-idle-config.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import {
-  DOCKER_DAEMON_JSON_PATH,
   EVICTION_SPENT_PHRASE,
   isBridgePoolExhaustedError,
   isEvictionSpentError,
 } from '../docker-bridge-pool.js';
+import { lastPipelineEntry } from '../cloister/pipeline-journal.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
-import { requireIssueHome } from '../issue-home.js';
+import { assertTicketStartable, requireIssueHome } from '../issue-home.js';
 import { parseIssueId } from '../issue-id.js';
-import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
 import type { Role } from './role.js';
 
 /**
@@ -120,7 +120,9 @@ export function stackSpawnRefusalDetail(err: unknown): string | undefined {
 /** The line of a failed `docker compose` run that says why, e.g. the daemon's refusal. */
 function summarizeRebuildError(error: string): string {
   const lines = error.split('\n').map((line) => line.trim()).filter(Boolean);
-  return lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
+  // A failed eviction adds its own line after Docker's; the full pool is the reason (PAN-8174).
+  return lines.findLast((line) => isBridgePoolExhaustedError(line))
+    ?? lines.findLast((line) => /error|failed/i.test(line) && !line.startsWith('Command failed:'))
     ?? lines[0]
     ?? error;
 }
@@ -133,9 +135,8 @@ function summarizeRebuildError(error: string): string {
  * (`isBridgePoolExhaustedError` is shared with it), so a refusal that reaches
  * this gate means it found none to bring down, or Docker still refused.
  */
-const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full and the rebuild found no stopped workspace stack to bring down: '
-  + 'bring down an idle workspace stack (\'docker compose -p <project> down\'), or add default-address-pools to '
-  + `${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
+const BRIDGE_POOL_FIX = 'Docker has no free network, and no stopped workspace could give one back. '
+  + 'Stop a workspace that you do not need.';
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -163,7 +164,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
   allowHost = false,
   workspacePath?: string,
 ): Promise<void> {
-  assertTicketNotHeld(issueId); // PAN-8020: every role; spawn, resume, recovery and messaging all come here
+  assertTicketStartable(issueId); // PAN-8020: every role; spawn, resume, recovery and messaging all come here
   if (role === 'plan' || role === 'knowledge' || role === 'worker') return;
 
   // PAN-1872: guard against an undefined issueId so workspace health checks do
@@ -235,8 +236,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
   //
   // `work` is different: a work agent may rely on the dev container's services,
   // so silently running it on the host could build/test against a missing
-  // environment. work keeps the hard gate (rebuild → escalate to a human).
-  const hostFallbackEligible = role !== 'work';
+  // environment. work keeps the hard gate (rebuild → escalate to a human),
+  // unless its project says that it needs no containers (PAN-8174).
+  const hostFallbackEligible = role !== 'work' || workMayRunWithoutContainersForIssue(normalizedIssue);
 
   const record = spawnStackRebuildState.get(normalizedIssue)
     ?? { lastAttempt: 0, attempts: 0, escalated: false };
@@ -290,6 +292,12 @@ export async function assertWorkspaceStackHealthyForSpawn(
     throw new Error(thrown, cause ? { cause } : undefined);
   };
 
+  // The hold protects the disk, not the containers, so no project setting passes it (PAN-8174).
+  if (role === 'work' && hostFallbackEligible) {
+    const hold = await resolveIssueStackDiskHold(issueId);
+    if (hold) throw new Error(hold);
+  }
+
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
     if (hostFallbackEligible) {
       fallbackToHost(`rebuild exhausted after ${record.attempts} attempts`);
@@ -299,7 +307,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
     // operator's explicit wipe. The hint goes on the thrown error too: the
     // feed row is sent at most once per cooldown. It is one row (same id), and
     // sent again later because a start in another process may have cleared it.
-    if (record.finalFailureAt === undefined || now - record.finalFailureAt >= SPAWN_STACK_REBUILD_COOLDOWN_MS) {
+    // PAN-8174: a hand-off that waits has its row under the same id already, in plain words.
+    const announced = workspacePath !== undefined && lastPipelineEntry(workspacePath, 'handoff.')?.data?.['announced'] === true;
+    if (!announced && (record.finalFailureAt === undefined || now - record.finalFailureAt >= SPAWN_STACK_REBUILD_COOLDOWN_MS)) {
       record.finalFailureAt = now;
       const delivered = await deliverFeedRow(emitFinalFailure({
         operation: 'agent-start',
@@ -336,7 +346,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // PAN-4961: a rebuild that would breach the disk floor is held; it counts no attempt.
   const diskHold = await resolveIssueStackDiskHold(issueId);
   if (diskHold) {
-    if (hostFallbackEligible) { fallbackToHost(diskHold); return; }
+    if (role !== 'work') { fallbackToHost(diskHold); return; }
     throw new Error(diskHold);
   }
   record.lastAttempt = now;

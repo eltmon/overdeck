@@ -85,10 +85,12 @@ const MACHINE: Record<string, unknown> = {
   'health': { buildCommit: null, secureUrl: null },
   'sync-status': { banner: true, summary: 'Could not read sync inputs: missing global context layer', details: [], autoSync: null },
   'settings/conversation-search/status': {
-    enabled: true, available: false, unavailableReason: 'OpenAI API key not found', dbPath: '', chunkCount: 0, indexedFileCount: 0, lastIndexedAt: null,
+    // A key that worked before and expired: the only reason for this strip (PAN-8159).
+    enabled: true, available: true, dbPath: '', chunkCount: 10, indexedFileCount: 2, lastIndexedAt: null, apiKeySource: { kind: 'settings' },
+    health: { lastErrorAt: '2026-12-26T11:00:00Z', lastErrorReason: 'Your API key has expired.', lastSuccessAt: null, lastEmbedSuccessAt: null, watcher: null },
   },
   'tracker-status': { configured: [{ type: 'linear', name: 'Linear', envVar: 'LINEAR_API_KEY', hasKey: false }] },
-  'cliproxy/status': { running: false },
+  'cliproxy/status': { running: false, needed: true },
   'settings/codex-auth': { status: 'valid' },
   'linear-mcp-auth': { status: 'none', authUrl: null, authUrlAgentId: null, authUrlExpiresAt: null, declaredAt: null, blockedAgents: [] },
   'prerequisites': { platform: 'linux', checks: [] },

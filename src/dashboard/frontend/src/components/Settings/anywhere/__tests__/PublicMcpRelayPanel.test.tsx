@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RELAY_ADDON_REQUIRED_MESSAGE } from '@overdeck/contracts';
@@ -17,8 +17,10 @@ const URL_ = `https://${HOST}/mcp`;
 const CT_WARNING = 'A certificate for this hostname that this machine did not request appeared in a public Certificate Transparency log. Turn the relay off and report it.';
 
 let state: McpRelayStatus;
+let plan: string | null;
 let putAnswer: { status: number; body: unknown } | null;
 let fetchMock: ReturnType<typeof vi.fn>;
+let account: { manageUrl: string | null; relayIncluded: boolean | null } | null;
 
 function jsonResponse(status: number, body: unknown): Response {
   return { status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) } as Response;
@@ -45,8 +47,11 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
   beforeEach(() => {
     state = off();
     putAnswer = null;
+    account = null;
+    plan = 'tester';
     fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = input.toString();
+      if (url === '/api/account') return Promise.resolve(jsonResponse(200, { signedIn: true, plan, ...account }));
       if (url === '/api/mcp/relay' && !init?.method) return Promise.resolve(jsonResponse(200, state));
       if (url === '/api/mcp/relay' && init?.method === 'PUT') {
         if (putAnswer) return Promise.resolve(jsonResponse(putAnswer.status, putAnswer.body));
@@ -87,6 +92,48 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
       expect((put?.[1] as RequestInit).body).toBe('{"enabled":true}');
     });
     expect(await screen.findByText('Online.')).toBeInTheDocument();
+  });
+
+  it('links the plans only while the plan has no relay (PAN-8156)', async () => {
+    account = { manageUrl: 'https://account.overdeck.ai/account', relayIncluded: false };
+    const { unmount } = renderPanel();
+    expect(await screen.findByRole('link', { name: 'See the add-on' })).toHaveAttribute('href', 'https://account.overdeck.ai/account#plans');
+    unmount();
+    for (const other of [{ manageUrl: 'https://account.overdeck.ai/account', relayIncluded: true }, { manageUrl: null, relayIncluded: null }]) {
+      account = other;
+      const view = renderPanel();
+      await screen.findByRole('switch');
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/account'));
+      await act(async () => {}); // the answer is rendered
+      expect(screen.queryByRole('link', { name: 'See the add-on' })).toBeNull();
+      view.unmount();
+      fetchMock.mockClear();
+    }
+  });
+
+  it('on the free account the switch cannot be turned on, and the text names Tailscale Funnel (PAN-8155)', async () => {
+    plan = 'free';
+    const user = userEvent.setup();
+    renderPanel();
+    expect(await screen.findByText('Not included in the free account. Use Public MCP with Tailscale Funnel instead.')).toBeInTheDocument();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('switch'));
+    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+  });
+
+  it('on the free account a relay that is on can be switched off (PAN-8155)', async () => {
+    plan = 'free';
+    state = { ...off(), enabled: true, hostname: HOST, url: URL_, state: 'online' };
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText('Online.');
+    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === '/api/account')).toBe(true));
+    expect(screen.queryByText(/Not included in the free account/)).toBeNull();
+    await user.click(screen.getByRole('switch'));
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+      expect((put?.[1] as RequestInit).body).toBe('{"enabled":false}');
+    });
   });
 
   it('keeps a refusal message on screen and leaves the switch off', async () => {
@@ -164,6 +211,7 @@ describe('PublicMcpRelayPanel shared address (PAN-6240)', () => {
   beforeEach(() => {
     state = off();
     putAnswer = null;
+    account = null;
     fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
       const url = input.toString();
       if (url === '/api/mcp/relay' && !init?.method) return Promise.resolve(jsonResponse(200, state));

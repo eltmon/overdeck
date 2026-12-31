@@ -3,6 +3,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import {
+  hasCliproxyAccounts,
   isCliproxyRunning,
   isCliproxyInstalled,
   isCliproxyUpToDate,
@@ -19,6 +20,7 @@ import {
 } from '../../../lib/cliproxy-routing.js';
 import { isLowData } from '../../../lib/network/data-mode.js';
 import { heldAtStart, onStartHoldReleased } from '../../../lib/network/start-hold.js';
+import { cliproxyNeeded } from '../services/cliproxy-need.js';
 import { PLAN_USAGE_FIXTURE_ENV, startPlanUsageService } from '../services/plan-usage-service.js';
 
 /** Run one cliproxy lifecycle step in a route, keeping its message in a 500 body. */
@@ -36,11 +38,17 @@ const cliproxyStep = (operation: string, run: () => Promise<void>) =>
 
 export interface CliproxyStatus {
   running: boolean;
+  /** It is a fault that it does not run: a model goes through it (PAN-8132), an account is signed in through it, and its first download is over (PAN-8159). */
+  needed: boolean;
   pid: number | null;
   checkedAt: string;
 }
 
 let lastStatus: CliproxyStatus | null = null;
+/** The watchdog's last download of a missing CLIProxy failed. `startCliproxy` copies a Codex sign-in before it downloads, so an account alone does not say that. */
+let downloadFailed = false;
+/** The watchdog is getting a missing CLIProxy: its binary is there a moment before it runs. */
+let firstStartRuns = false;
 
 export function getCachedCliproxyStatus(): CliproxyStatus | null {
   return lastStatus;
@@ -48,9 +56,10 @@ export function getCachedCliproxyStatus(): CliproxyStatus | null {
 
 /** The body of `GET /api/cliproxy/status`; `page-status.ts` watches it too (PAN-7177). */
 export async function refreshStatus(): Promise<CliproxyStatus> {
-  const running = await isCliproxyRunning();
+  const [running, modelNeedsIt] = await Promise.all([isCliproxyRunning(), cliproxyNeeded()]);
   const pid = readPidFile();
-  lastStatus = { running, pid, checkedAt: new Date().toISOString() };
+  const needed = modelNeedsIt && await hasCliproxyAccounts() && (downloadFailed || (isCliproxyInstalled() && !firstStartRuns));
+  lastStatus = { running, needed, pid, checkedAt: new Date().toISOString() };
   return lastStatus;
 }
 
@@ -59,7 +68,7 @@ export async function refreshStatus(): Promise<CliproxyStatus> {
 const INSTALL_RETRY_COOLDOWN_MS = 5 * 60_000;
 
 /** Start a background interval that checks CLIProxy health every 30s and
- *  auto-restarts it if it went down. */
+ *  auto-restarts it if it went down. A missing one is installed only when a model needs it. */
 export function startCliproxyWatchdog(): void {
   const intervalMs = 30_000;
   let lastInstallAttemptAt = 0;
@@ -73,6 +82,8 @@ export function startCliproxyWatchdog(): void {
     try {
       await refreshStatus();
       if (!lastStatus?.running) {
+        // Not `needed` of the status: that is false until the first download is over.
+        if (!isCliproxyInstalled() && !(await cliproxyNeeded())) return;
         const now = Date.now();
         // PAN-7396: a start of a missing or outdated CLIProxy downloads it first.
         if (!isDownloadAllowed && !(await isCliproxyUpToDate())
@@ -82,7 +93,16 @@ export function startCliproxyWatchdog(): void {
         }
         if (!isCliproxyInstalled()) lastInstallAttemptAt = now;
         console.log('[cliproxy-watchdog] CLIProxy is down, attempting auto-restart...');
-        await restartCliproxy();
+        firstStartRuns = !isCliproxyInstalled();
+        try {
+          await restartCliproxy();
+          downloadFailed = false;
+        } catch (err) {
+          downloadFailed = !isCliproxyInstalled();
+          throw err;
+        } finally {
+          firstStartRuns = false;
+        }
         await refreshStatus();
         if (lastStatus?.running) {
           console.log('[cliproxy-watchdog] CLIProxy auto-restarted successfully');
@@ -179,14 +199,15 @@ const postCliproxyRestartRoute = HttpRouter.add(
         // because the old binary is still on disk.
         yield* cliproxyStep('stopCliproxy', () => stopCliproxy());
         yield* cliproxyStep('installCliproxy', () => installCliproxy(true));
-        yield* cliproxyStep('startCliproxy', () => startCliproxy());
+        yield* cliproxyStep('startCliproxy', () => startCliproxy({ download: true }));
       } else {
-        yield* cliproxyStep('restartCliproxy', () => restartCliproxy());
+        yield* cliproxyStep('restartCliproxy', () => restartCliproxy({ download: true }));
       }
 
       yield* Effect.promise(() => refreshStatus());
       const status = lastStatus ?? {
         running: false,
+        needed: false,
         pid: null,
         checkedAt: new Date().toISOString(),
       };

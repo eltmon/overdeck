@@ -237,6 +237,7 @@ CREATE TABLE `conversations` (
 	`skip_claude_md` integer NOT NULL DEFAULT 0,
 	`skill_overrides` text,
 	`held_kickoff` text,
+	`awaiting_start` text,
 	`parent_conversation_id` text,
 	`original_parent_conversation_id` text,
 	`original_parent_label` text,
@@ -291,7 +292,8 @@ CREATE TABLE `cost_events` (
 	`effort` text,
 	`account_key` text,
 	`cache_write_1h` integer,
-	`context_tokens` integer
+	`context_tokens` integer,
+	`cost_basis` text
 );
 --> statement-breakpoint
 CREATE INDEX `cost_issue_idx` ON `cost_events` (`issue_id`);--> statement-breakpoint

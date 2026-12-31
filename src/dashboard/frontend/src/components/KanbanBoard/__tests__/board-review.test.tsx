@@ -8,7 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { DerivedIssueState, Issue } from '../../../types';
 import { useDashboardStore } from '../../../lib/store';
 import { DialogProvider } from '../../DialogProvider';
-import { IssueCard, KanbanBoard } from '../../KanbanBoard';
+import { WorkBoard } from '../../../test-utils/WorkBoard';
+import { IssueCard } from '../../KanbanBoard';
 
 const toastError = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { error: toastError, success: vi.fn(), loading: vi.fn(), info: vi.fn(), dismiss: vi.fn() } }));
@@ -163,7 +164,7 @@ describe('Board card Review changes (PAN-6511)', () => {
     render(
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
-          <KanbanBoard />
+          <WorkBoard />
         </DialogProvider>
       </QueryClientProvider>,
     );

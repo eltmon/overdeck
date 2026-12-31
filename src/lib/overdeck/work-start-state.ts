@@ -17,6 +17,7 @@
  */
 import { getAgentState } from '../agents/agent-state-read.js';
 import { lastPipelineEntry } from '../cloister/pipeline-journal.js';
+import { isBridgePoolExhaustedError } from '../docker-bridge-pool.js';
 import { getWorkspaceForIssue } from '../workspaces/resolver.js';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -78,6 +79,7 @@ export function deriveWorkStart(facts: WorkStartFacts, now: number): DerivedWork
   // PAN-4210: a deferral recorded (or left standing) while the Deacon is
   // frozen is journaled but never actually retried until it thaws.
   const held = data['deaconPaused'] === true ? { held: true as const } : {};
+  const waitsFor = isBridgePoolExhaustedError(error) ? { waitsFor: 'docker-network' as const } : {};
 
   // PAN-6748: a stack that still refuses after a retry needs the operator now
   // (a full Docker bridge pool, a broken compose file); waiting out the
@@ -86,13 +88,13 @@ export function deriveWorkStart(facts: WorkStartFacts, now: number): DerivedWork
   // skipReason counts too.
   if (lastHandoff.type === 'handoff.retried'
     && (data['reason'] === 'stack-unhealthy' || data['skipReason'] === 'stack-unhealthy')) {
-    return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held };
+    return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held, ...waitsFor };
   }
   if (lastHandoff.type === 'handoff.deferred' || lastHandoff.type === 'handoff.retried') {
-    return { status: 'retrying', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held };
+    return { status: 'retrying', at: lastHandoff.at, ...(error ? { error } : {}), ...(nextRetryAt ? { nextRetryAt } : {}), ...held, ...waitsFor };
   }
   if (lastHandoff.type === 'handoff.abandoned' && (data['outcome'] === 'gave-up' || data['outcome'] === 'failed')) {
-    return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}) };
+    return { status: 'not-started', at: lastHandoff.at, ...(error ? { error } : {}), ...waitsFor };
   }
   if (lastHandoff.type === 'handoff.started' && now - at > WORK_START_GRACE_MS) {
     return {

@@ -49,6 +49,8 @@ import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.
 import { commitCompletePlanningForPolicy, resolvePlanningWorkspaceGit, type PlanningWorkspaceGit } from './planning-workspace-git.js';
 import { checkInlineFinalize, inlineSpecDocument, promoteOrRestoreProvisional } from './planning-inline.js';
 import { requireIssueProjectPath } from '../issue-home.js';
+import { planNeedsNumberedItems } from '../projects/plan-place.js';
+import { isPlainFolderIssue } from '../projects/plain-folder.js';
 
 export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
 
@@ -150,7 +152,7 @@ export async function completePlanningArtifacts(options: {
     throw new Error(`Workspace xBRIEF is for ${workspaceIssueId.toUpperCase()}, not ${upperIssueId}`);
   }
   const members = resolvePlanMembershipContext(issueId, workspaceDoc);
-  assertPlanQuality(workspaceDoc, { issueId, members, scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId, home: members.home }) });
+  assertPlanQuality(workspaceDoc, { issueId, members, numberedItemIds: planNeedsNumberedItems(issueId), scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId, home: members.home }) });
   const scenarioCheck = await checkPlanFactoryPolicy(workspacePath, workspaceDoc); // PAN-6512/PAN-6516: validate and pin scenario references and the workflow
   if (scenarioCheck.issues.length > 0) throw new PlanQualityLintError(scenarioCheck.issues);
   if (scenarioCheck.changed) { // keep the pins in the draft, so a later completion reports drift instead of re-pinning
@@ -584,7 +586,7 @@ export async function completePlanningForIssue(options: {
         const workspaceDoc = await Effect.runPromise(readPlan(workspacePlanPath));
         try {
           const members = resolvePlanMembershipContext(id, workspaceDoc);
-          assertPlanQuality(workspaceDoc, { issueId: id, members, scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId: id, home: members.home }) });
+          assertPlanQuality(workspaceDoc, { issueId: id, members, numberedItemIds: planNeedsNumberedItems(id), scopeKind: await resolveScopeKinds(workspaceDoc, { workspacePath, issueId: id, home: members.home }) });
         } catch (error) {
           if (error instanceof PlanQualityLintError) {
             return jsonResponse({ error: 'xBRIEF quality lint failed', qualityIssues: error.issues }, { status: 422 });
@@ -602,7 +604,7 @@ export async function completePlanningForIssue(options: {
     }
 
     // Git operations: write planning marker, commit (complex nested async — kept as async block)
-    const promoteSpec = async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null; operatorPush: boolean }> => {
+    const promoteSpec = async (): Promise<{ taskWarning: string | null; specPath: string; gitAccess: PlanningWorkspaceGit | null; planStaysLocal: boolean }> => {
       if (!projectPath) {
         throw new Error(`Cannot complete planning for ${id}: project path could not be resolved`);
       }
@@ -618,8 +620,9 @@ export async function completePlanningForIssue(options: {
       // committed on the feature branch below — there is no separate commit on
       // main, and no state branch to flush.
       // PAN-6735: an untrusted workspace .git refuses here, before any git runs.
-      const gitAccess = isPreWorktreeMetadataOnlyDir(gitRoot) ? null : await resolvePlanningWorkspaceGit(gitRoot, id);
-      // PAN-7128: an operator-push issue moves the spec into the local plan store and commits no plan file.
+      // PAN-8091: a project without Git is asked by rule, because its issue folder can hold more than metadata.
+      const gitAccess = isPlainFolderIssue(id) || isPreWorktreeMetadataOnlyDir(gitRoot) ? null : await resolvePlanningWorkspaceGit(gitRoot, id);
+      // PAN-7128: an issue whose plan stays out of git moves the spec into the local plan store and commits no plan file.
       const committed = await commitCompletePlanningForPolicy(gitRoot, id, taskWarning, proposed.path, gitAccess);
       return { ...committed, specPath: proposed.path, gitAccess };
     };
@@ -632,7 +635,7 @@ export async function completePlanningForIssue(options: {
       emitCompletePlanningPhase(id, 'terminal', 'failure', reason);
       return jsonResponse({ error: reason }, { status: 500 });
     }
-    const { taskWarning, specPath, gitAccess, operatorPush } = promotedSpec;
+    const { taskWarning, specPath, gitAccess, planStaysLocal } = promotedSpec;
 
     // Update Linear/GitHub issue state
     let newState = 'Planned';
@@ -760,7 +763,7 @@ export async function completePlanningForIssue(options: {
     const effectiveAutoSpawn = !inline && (autoSpawn || completePlanningLease.autoSpawnRequested());
     // PAN-6735: only where the workspace's git was trusted above; a .git that appeared since (a
     // pre-worktree metadata directory the planner is still running in) gets no host git.
-    if (effectiveAutoSpawn && workspacePath && gitAccess && !operatorPush) {
+    if (effectiveAutoSpawn && workspacePath && gitAccess && !planStaysLocal) {
       await commitWorkspacePlanArtifacts(workspacePath, id, gitAccess.env);
     }
     // PAN-4683: keep the planning push destination explicit and independent of local Git defaults.

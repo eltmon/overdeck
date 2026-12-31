@@ -2,16 +2,15 @@ import { promises as fs } from 'node:fs';
 import { basename, join } from 'node:path';
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../config-yaml.js';
-import { getOverdeckHome } from '../paths.js';
-import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../overdeck/conversations-search.js';
 import {
-  chunkConversationJsonl,
   chunkJsonlLine,
   getLastCompleteJsonlOffset,
   readCompleteJsonlLines,
   type ConversationChunkRecord,
 } from './chunker.js';
+import { chunkTranscript, planTranscriptIndex } from './transcript-messages.js';
+import { discoverTranscripts, isExcludedProjectDir } from './transcript-sources.js';
 import { parentSessionIdFromPath, projectIdFromPath, sessionIdFromPath } from './transcript-paths.js';
 import { createConversationEmbeddingProvider, type ConversationEmbeddingCostEstimate, type ConversationEmbeddingProvider } from './embedding-provider.js';
 
@@ -28,6 +27,7 @@ export interface ConversationIndexerOptions {
   config?: NormalizedConversationSearchConfig;
   db?: EmbeddingsDbHandle;
   provider?: ConversationEmbeddingProvider;
+  /** Only the `.jsonl` files below these folders. Left out: the transcripts of every harness. */
   roots?: string[];
   now?: () => string;
   signal?: AbortSignal;
@@ -59,6 +59,8 @@ export interface ConversationIndexResult {
   errors: Array<{ filePath: string; message: string }>;
   disabled: boolean;
   unavailableReason?: string;
+  /** `modifiedSince` ruled the file out, so nothing is known about it (PAN-2649). */
+  notRead?: boolean;
 }
 
 const EMPTY_RESULT: ConversationIndexResult = {
@@ -93,7 +95,7 @@ export async function indexConversationSearch(
   if (!provider.enabled) return { ...EMPTY_RESULT, disabled: true, unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable' };
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
 
   const owned = openIndexerResources(config, { ...options, provider });
   if (!owned.db.available) {
@@ -171,7 +173,7 @@ export async function fullReindexConversationSearch(
   if (!provider.enabled) return { ...EMPTY_RESULT, disabled: true, unavailableReason: provider.unavailableReason ?? 'embedding provider unavailable' };
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
   const db = options.db ?? openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
   try {
     if (!db.available) {
@@ -213,20 +215,16 @@ export async function estimateFullReindexConversationSearchCost(
   }
 
   throwIfAborted(options.signal);
-  const files = await discoverConversationJsonlFiles(options.roots ?? defaultConversationRoots(), options.signal);
+  const files = await transcriptsToIndex(options);
   let tokenCount = 0;
   let estimatedUsd = 0;
   let chunksEstimated = 0;
   let filesScanned = 0;
   for (const filePath of files) {
     try {
-      for await (const chunk of chunkConversationJsonl({
-        filePath,
-        sessionId: sessionIdFromPath(filePath),
-        projectId: projectIdFromPath(filePath),
-        fromOffset: 0,
-        signal: options.signal,
-      })) {
+      const plan = await planTranscriptIndex(filePath, options.signal);
+      if (plan.internal || isExcludedProjectDir(plan.projectId)) continue;
+      for await (const chunk of chunkTranscript({ filePath, plan, fromOffset: 0, signal: options.signal })) {
         const estimate = provider.estimateCost([chunk.text]);
         tokenCount += estimate.tokenCount;
         estimatedUsd += estimate.estimatedUsd;
@@ -268,10 +266,18 @@ export async function indexConversationFile(
     const stat = await fs.stat(options.filePath);
     if (options.modifiedSince != null && stat.mtimeMs < options.modifiedSince) {
       result.chunksSkipped += 1;
-      return result;
+      return { ...result, notRead: true };
     }
     const fromOffset = options.fullReindex ? 0 : owned.db.getCursor(options.filePath);
     if (fromOffset >= stat.size) {
+      result.chunksSkipped += 1;
+      return result;
+    }
+
+    const plan = await planTranscriptIndex(options.filePath, options.signal);
+    if (plan.internal || isExcludedProjectDir(plan.projectId)) {
+      // The cursor at the end keeps later sweeps from reading the file again (PAN-2649 D-4).
+      owned.db.setCursor(options.filePath, stat.size);
       result.chunksSkipped += 1;
       return result;
     }
@@ -284,15 +290,19 @@ export async function indexConversationFile(
 
     const batchSize = Math.max(1, options.batchSize ?? DEFAULT_EMBED_BATCH_SIZE);
     let batch: ConversationChunkRecord[] = [];
-    for await (const chunk of chunkConversationJsonl({
+    let lastChunk: ConversationChunkRecord | undefined;
+    let chunksRead = 0;
+    for await (const chunk of chunkTranscript({
       filePath: options.filePath,
-      sessionId: options.sessionId ?? sessionIdFromPath(options.filePath),
-      projectId: options.projectId ?? projectIdFromPath(options.filePath),
-      parentSessionId: parentSessionIdFromPath(options.filePath),
+      plan: { kind: plan.kind, sessionId: options.sessionId ?? plan.sessionId, projectId: options.projectId ?? plan.projectId },
       fromOffset,
       toOffset: stat.size,
       signal: options.signal,
     })) {
+      lastChunk = chunk;
+      // The windows of an ACP answer that held the cursor (below): only those that changed are embedded again.
+      const heldAnswer = fromOffset > 0 && chunk.byteOffset === fromOffset + chunksRead++;
+      if (heldAnswer && owned.db.getChunkText(chunk.sessionId, chunk.byteOffset) === chunk.text) continue;
       batch.push(chunk);
       if (batch.length >= batchSize) {
         throwIfAborted(options.signal);
@@ -309,7 +319,9 @@ export async function indexConversationFile(
     if (result.chunksIndexed === 0) {
       result.chunksSkipped += 1;
     }
-    owned.db.setCursor(options.filePath, lastCompleteOffset);
+    // An ACP answer that can still grow holds the cursor at its first line, so the next run replaces its rows.
+    const openAnswer = lastChunk !== undefined && lastChunk.sourceLineEndOffset <= lastChunk.byteOffset;
+    owned.db.setCursor(options.filePath, openAnswer ? lastChunk!.sourceLineEndOffset : lastCompleteOffset);
     result.filesIndexed = result.chunksIndexed > 0 ? 1 : 0;
     return result;
   } catch (error) {
@@ -435,6 +447,12 @@ async function indexBatch(input: {
   input.result.chunksIndexed += input.batch.length;
 }
 
+/** The transcripts of every harness, newest first; with explicit `roots`, the `.jsonl` files below them. */
+export async function transcriptsToIndex(options: { roots?: string[]; signal?: AbortSignal }): Promise<string[]> {
+  if (options.roots) return discoverConversationJsonlFiles(options.roots, options.signal);
+  return (await discoverTranscripts({ signal: options.signal })).map((transcript) => transcript.path);
+}
+
 export async function discoverConversationJsonlFiles(roots: string[], signal?: AbortSignal): Promise<string[]> {
   const files: string[] = [];
   for (const root of roots) await collectJsonlFiles(root, files, signal);
@@ -474,21 +492,6 @@ export async function pruneStaleIndexedSessions(db: EmbeddingsDbHandle, files: s
     pruned += 1;
   }
   return pruned;
-}
-
-/**
- * Project dirs that must never enter the search index.
- *
- * Background AI utility spawns (conversation titles, summaries, TTS) run
- * `claude -p` from the empty scratch cwd `${OVERDECK_HOME}/tmp/background-ai`,
- * and Claude Code writes a transcript for every one of them. Those transcripts
- * are Overdeck's own prompts — each carrying verbatim excerpts of the real
- * conversation it was summarizing — so indexing them fills search with a
- * machine-made shadow copy of a conversation that belongs to no session any
- * surface can open.
- */
-function isExcludedProjectDir(dirName: string): boolean {
-  return dirName === encodeClaudeProjectDir(join(getOverdeckHome(), 'tmp', 'background-ai'));
 }
 
 async function collectJsonlFiles(dir: string, files: string[], signal?: AbortSignal): Promise<void> {
@@ -533,10 +536,6 @@ function openIndexerResources(config: NormalizedConversationSearchConfig, option
       if (!options.db) db.close();
     },
   };
-}
-
-function defaultConversationRoots(): string[] {
-  return [claudeProjectsRoot()];
 }
 
 export { sessionIdFromPath } from './transcript-paths.js';

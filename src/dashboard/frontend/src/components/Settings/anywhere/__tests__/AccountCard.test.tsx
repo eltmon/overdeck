@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -20,6 +20,8 @@ function view(overrides: Partial<AccountView> = {}): AccountView {
     githubLogin: 'octocat',
     manageUrl: 'https://account.overdeck.ai/account',
     plan: 'tester',
+    relayIncluded: true,
+    lapsedAt: null,
     tokenRejected: false,
     relay: { month: '2026-11', bytesUsed: 12_300_000_000, capBytes: 50_000_000_000, stopped: false },
     canSignIn: true,
@@ -38,7 +40,7 @@ function renderCard(fetchImpl: (url: string, init?: RequestInit) => Promise<Resp
       <AccountCard />
     </QueryClientProvider>,
   );
-  return { ...result, fetchMock };
+  return { ...result, fetchMock, queryClient };
 }
 
 function renderView(account: AccountView) {
@@ -50,12 +52,14 @@ describe('AccountCard (PAN-4960)', () => {
     vi.unstubAllGlobals();
   });
 
-  it('shows the tester plan, relay use with its reset date, the invite sentence and Manage account (ac1)', async () => {
+  it('shows the tester plan, relay use with its reset date and Manage account, and nothing about invites (ac1)', async () => {
     renderView(view());
     expect(await screen.findByText('octocat')).toBeInTheDocument();
     expect(screen.getByText('Tester')).toBeInTheDocument();
     expect(screen.getByTestId('account-relay')).toHaveTextContent('12.3 of 50 GB relay traffic this month · Resets on 2026-12-01 (UTC)');
-    expect(screen.getByText('Paid plans are invite-only for now.')).toBeInTheDocument();
+    expect(screen.queryByText(/invite-only/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull();
+    expect(screen.queryByText(/The free account includes/)).toBeNull();
     const manage = screen.getByTestId('account-manage');
     expect(manage).toHaveTextContent('Manage account');
     expect(manage).toHaveAttribute('href', 'https://account.overdeck.ai/account');
@@ -65,12 +69,64 @@ describe('AccountCard (PAN-4960)', () => {
   });
 
   it('shows the free plan without relay, and the directory hint without a relay status (ac2)', async () => {
-    const { unmount } = renderView(view({ plan: 'free', relay: null }));
+    const { unmount } = renderView(view({ plan: 'free', relayIncluded: false, relay: null }));
     expect(await screen.findByText('Free account')).toBeInTheDocument();
-    expect(screen.getByTestId('account-relay')).toHaveTextContent('Not included in the free account');
+    expect(screen.getByTestId('account-relay')).toHaveTextContent('Not included in your plan');
+    // PAN-8155: what a free account has and lacks.
+    expect(screen.getByText('The free account includes 3 machines. It has no relay and no webhook inbox.')).toBeInTheDocument();
     unmount();
     renderView(view({ relay: null }));
     expect(await screen.findByTestId('account-relay')).toHaveTextContent('Shows when this machine is connected to the directory');
+  });
+
+  it('links a free account to the plans once (PAN-8156)', async () => {
+    renderView(view({ plan: 'free', relayIncluded: false, relay: null, manageUrl: 'https://account.overdeck.ai/account?machine=env-1' }));
+    const links = await screen.findAllByRole('link', { name: 'See plans' });
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', 'https://account.overdeck.ai/account?machine=env-1#plans');
+    expect(screen.queryByRole('link', { name: 'Manage billing' })).toBeNull();
+  });
+
+  it.each([
+    [false, 'Anywhere', 'Not included in your plan'],
+    [true, 'Anywhere with the relay', '12.3 of 50 GB relay traffic this month · Resets on 2026-12-01 (UTC)'],
+  ])('shows a paid plan by its name (relay: %s) (PAN-8156)', async (relayIncluded, name, relay) => {
+    renderView(view({ plan: 'anywhere', relayIncluded }));
+    expect(await screen.findByText(name)).toBeInTheDocument();
+    expect(screen.getByTestId('account-relay')).toHaveTextContent(relay);
+    expect(screen.queryByRole('link', { name: 'See plans' })).toBeNull();
+  });
+
+  it('says when a paid plan ended and links Manage billing (PAN-8156)', async () => {
+    renderView(view({ plan: 'free', relayIncluded: false, relay: null, lapsedAt: Date.UTC(2026, 10, 5, 23) }));
+    expect(await screen.findByText('Your Anywhere plan ended on 2026-11-05.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Manage billing' })).toHaveAttribute('href', 'https://account.overdeck.ai/account#plans');
+    expect(screen.getAllByRole('link', { name: 'See plans' })).toHaveLength(1);
+  });
+
+  it('shows the account of a server older than PAN-8156, which sends no lapsedAt (PAN-8260)', async () => {
+    const { relayIncluded: _relayIncluded, lapsedAt: _lapsedAt, ...older } = view();
+    renderCard(() => Promise.resolve(jsonResponse(200, older)));
+    expect(await screen.findByText('octocat')).toBeInTheDocument();
+    expect(screen.queryByText(/Your Anywhere plan ended/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Manage billing' })).toBeNull();
+  });
+
+  it('loads the account again when the directory reports another plan, and not for its first answer (PAN-8156)', async () => {
+    let account = view({ plan: 'free', relayIncluded: false, relay: null });
+    const { fetchMock, queryClient } = renderCard(() => Promise.resolve(jsonResponse(200, account)));
+    expect(await screen.findByText('Free account')).toBeInTheDocument();
+    // React Query tells its observers in a later task, so each answer gets one.
+    const directoryAnswers = (plan: string) => act(async () => {
+      queryClient.setQueryData(['anywhere-directory'], { plan });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await directoryAnswers('free');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    account = view({ plan: 'anywhere', relayIncluded: true });
+    await directoryAnswers('anywhere_relay');
+    expect(await screen.findByText('Anywhere with the relay')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/account', '/api/account']);
   });
 
   it('shows no price and no Add 50 GB control (ac2)', async () => {
@@ -146,9 +202,9 @@ describe('AccountCard (PAN-4960)', () => {
 
 describe('accountApi helpers (PAN-4960)', () => {
   it('labels plans', () => {
-    expect(planLabel('free')).toBe('Free account');
-    expect(planLabel('tester')).toBe('Tester');
-    expect(planLabel(null)).toBe('Shows when overdeck.ai is reachable');
+    expect(planLabel('free', false)).toBe('Free account');
+    expect(planLabel('tester', true)).toBe('Tester');
+    expect(planLabel(null, null)).toBe('Shows when overdeck.ai is reachable');
   });
 
   it('computes the relay reset date across a year boundary', () => {

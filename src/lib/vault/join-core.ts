@@ -16,16 +16,13 @@
  * and the dashboard vault service both call it and render the tagged result.
  * Error messages are the CLI's exact strings (D-3).
  */
-import { rm } from 'node:fs/promises';
 import { ensureEnvironmentIdentity } from '../environment-identity.js';
+import { openOrInitBackend, type InitializedBackend } from './backend.js';
 import { readVaultConfig, writeVaultConfig } from './config.js';
 import { HEADER_REF_NAME, readVaultHeader, VaultAuthenticationError } from './format.js';
 import { deriveSubkeys, phraseToKey, saveVaultKey } from './identity.js';
 import { KEYWRAP_UNREADABLE_MESSAGE, KeywrapFormatError, PASSPHRASE_MISMATCH_MESSAGE, parseKeywrap, unwrapVaultKey } from './keywrap.js';
-import { DIR_BACKEND_PREFIX } from './open.js';
 import { clearNextKey } from './rotate.js';
-import { DirVaultStore } from './store/dir.js';
-import { GitVaultStore, gitVaultCloneDir, initGitVault } from './store/git.js';
 import { KEYWRAP_OBJECT_NAME, VaultOfflineError, type VaultStore } from './store/types.js';
 import { syncOnce } from './sync.js';
 
@@ -68,6 +65,8 @@ export type JoinVaultResult =
       machine: { label: string; environmentId: string };
       records: number;
       offline: boolean;
+      /** What the backend said when it did not take this computer's first save; reading works. */
+      refused: string | null;
       via: 'passphrase' | 'phrase';
     }
   | { status: 'error'; code: JoinErrorCode; message: string };
@@ -122,29 +121,20 @@ export async function joinVault(input: JoinVaultInput): Promise<JoinVaultResult>
     key = parsed;
   }
 
-  let store: VaultStore;
-  let createdClone = false;
+  let opened: InitializedBackend;
   try {
-    if (url.startsWith(DIR_BACKEND_PREFIX)) {
-      store = await DirVaultStore.open(url.slice(DIR_BACKEND_PREFIX.length));
-    } else {
-      try {
-        store = await GitVaultStore.open(gitVaultCloneDir());
-      } catch {
-        store = await initGitVault(url, gitVaultCloneDir());
-        createdClone = true;
-      }
-    }
+    opened = await openOrInitBackend(url, { sameAddress: false });
   } catch (error) {
     if (error instanceof VaultOfflineError) return joinError('unreachable', `Could not reach ${url}: ${error.message}`);
     return joinError('store-error', (error as Error).message);
   }
+  const { store } = opened;
   const fail = async (error: JoinError): Promise<JoinError> => {
-    if (createdClone) await rm(gitVaultCloneDir(), { recursive: true, force: true });
+    await opened.discard();
     return error;
   };
 
-  if (!createdClone && !url.startsWith(DIR_BACKEND_PREFIX)) {
+  if (!opened.current) {
     // An existing clone may predate the keywrap or a key rotation; offline, use the local view.
     await store.refresh().catch((error: unknown) => {
       if (!(error instanceof VaultOfflineError)) throw error;
@@ -190,6 +180,7 @@ export async function joinVault(input: JoinVaultInput): Promise<JoinVaultResult>
     machine: { label: me.label, environmentId: me.environmentId },
     records: report.records,
     offline: report.offline,
+    refused: report.refused?.message ?? null,
     via: fromPassphrase ? 'passphrase' : 'phrase',
   };
 }

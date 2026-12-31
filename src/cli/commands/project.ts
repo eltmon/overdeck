@@ -32,6 +32,7 @@ import {
 import { performProjectCreate, finishProjectSetup } from '../../lib/projects/create-perform.js';
 import { projectRenameKeyCommand, type ProjectRenameKeyOptions } from './project-rename-key.js';
 import { projectHomeCommand } from './project-home.js';
+import { projectIssuesRepoCommand } from './project-issues-repo.js';
 import { printScriptGates, printSetupGaps } from './project-setup-gaps.js';
 import { projectSharePrefixCommand } from './project-share-prefix.js';
 import { projectStatusOwnerCommand, TRACKER_LABEL } from './project-status-owner.js';
@@ -890,6 +891,12 @@ export function registerProjectCommands(command: Command): void {
     .command('status-owner <key> [value]')
     .description('Print or change who owns a project\'s ticket status: "overdeck" (default) or "tracker" (Jira/Linear/Rally only)')
     .action(projectStatusOwnerCommand);
+
+  command
+    .command('issues-repo <key> [repository]')
+    .description('Print or change the GitHub repository of a project\'s tickets, when it is not the repository of the code')
+    .option('--remove', 'Remove the setting: the tickets are in the repository of the code again')
+    .action(projectIssuesRepoCommand);
 
   command
     .command('share-prefix <key> <prefix>')

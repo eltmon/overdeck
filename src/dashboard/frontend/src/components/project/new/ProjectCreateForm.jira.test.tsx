@@ -132,9 +132,15 @@ describe('connected Jira sites as suggestions (PAN-6924)', () => {
   it('suggests each connected site, links to Connect Jira, and takes a suggestion', async () => {
     const { user, site } = await openField(connected());
     await waitFor(() => expect(suggestions(site)).toEqual(['https://a.atlassian.net', 'https://b.atlassian.net']));
-    expect(screen.getByRole('link', { name: 'Connect Jira' })).toHaveAttribute('href', '/settings#tracker-keys');
+    expect(screen.getByRole('link', { name: 'Connect Jira' })).toHaveAttribute('href', '/settings#tracker-keys-connect-jira');
     await user.type(site, 'https://b.atlassian.net');
     await waitFor(() => expect(bodiesFor('/api/projects/resolve').at(-1)).toMatchObject({ tracker: 'jira', jiraSite: 'https://b.atlassian.net' }));
+  });
+
+  it('links to the token form while the sign-in is not offered (PAN-8217)', async () => {
+    await openField(json({ jiraSignIn: 'unavailable', jiraBindings: { defaultSite: null, sites: [] } }));
+    expect(await screen.findByRole('link', { name: 'Add an API token' })).toHaveAttribute('href', '/settings#tracker-keys-connect-jira');
+    expect(screen.queryByRole('link', { name: 'Connect Jira' })).toBeNull();
   });
 
   it('still sends a typed Data Center URL', async () => {

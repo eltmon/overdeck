@@ -15,6 +15,7 @@ import { MessageCircle } from 'lucide-react';
 import { buildConversationUrl } from '../App/routes';
 import {
   conversationOriginLabel,
+  conversationToolName,
   describeConversationHit,
   matchesConversationOriginFilter,
   type ConversationOriginFilter,
@@ -52,12 +53,11 @@ export function fleetHitActions(
     return {
       id: `fleet-${hit.conversationId}-${hit.byteOffset ?? 'title'}`,
       label: described.label,
-      description: [machine.label, conversationOriginLabel(hit), described.sourceLabel].filter(Boolean).join(' · '),
+      description: [machine.label, conversationToolName(hit.harness), conversationOriginLabel(hit), described.sourceLabel].filter(Boolean).join(' · '),
       icon: MessageCircle,
       group: `On ${machine.label}`,
       rank: hit.rank,
-      sortTs: hit.ts,
-      tier: described.tier,
+      sortTs: hit.lastMatchAt ?? hit.ts,
       excerptSegments: (hit.excerptSegments ?? []).map((seg) => ({ kind: seg.match ? 'match' as const : 'text' as const, value: seg.text })),
       keywords: ['conversation', machine.label, hit.conversationId, hit.title ?? ''],
       onSelect: () => open(buildConversationUrl(hit.conversationId)),
@@ -80,6 +80,7 @@ export function useFleetSearchActions(isOpen: boolean, query: string, filter: Co
       return;
     }
     const controller = new AbortController();
+    setMachines([]);
     void fetchFleetSearch(trimmed, controller.signal).then((next) => { if (!controller.signal.aborted) setMachines(next); });
     return () => controller.abort();
   }, [isOpen, query]);

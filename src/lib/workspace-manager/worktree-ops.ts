@@ -2,7 +2,7 @@ import { registeredCommonDir } from '../git/host-git-dir.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
 import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, copyFileSync, statSync, renameSync, rmSync, rmdirSync, realpathSync } from 'fs';
-import { join, dirname, extname, relative, resolve } from 'path';
+import path, { join, dirname, extname, relative, resolve, type PlatformPath } from 'path';
 import { realpath } from 'fs/promises';
 import { homedir } from 'os';
 import { exec, execFile } from 'child_process';
@@ -400,7 +400,7 @@ export function copyProjectTemplateDirs(
  * "WARNING: Claude Code running in Bypass Permissions mode" warning blocks
  * spawn.
  *
- * Two acceptances are written:
+ * Three acceptances are written:
  *
  * 1. **Per-project** `projects[dir].hasTrustDialogAccepted = true` — suppresses
  *    the "Is this a project you created or one you trust?" prompt for this cwd.
@@ -414,12 +414,18 @@ export function copyProjectTemplateDirs(
  *    via `claude.permissionMode` / `--yolo`, so this is a pre-acknowledgement
  *    of a choice already made, not a silent escalation.
  *
+ * 3. **Global** `hasCompletedOnboarding = true` — skips the theme picker of a
+ *    new profile. Its `❯` looks like the prompt, so the first message would be
+ *    typed into it (PAN-8132, PAN-8169).
+ *
  * The field name (`bypassPermissionsModeAccepted`) comes straight from the
  * Claude Code binary — strings(claude.exe) confirms it as the persistence
  * key checked by both the bypass-mode dialog and the headless --bg gate.
  */
 export async function preTrustDirectory(dirPath: string): Promise<void> {
   const claudeJsonPath = join(homedir(), '.claude.json');
+  // Claude Code keys a project on Windows by its path with forward slashes.
+  if (process.platform === 'win32') dirPath = dirPath.replaceAll('\\', '/');
   // A host where Claude Code never ran has no ~/.claude.json yet; it is
   // created below. Claude Code reads it as `{ ...defaults, ...file }`, so a
   // file holding only these keys reads exactly as a missing one plus them.
@@ -448,28 +454,35 @@ export async function preTrustDirectory(dirPath: string): Promise<void> {
  * cwd, so a trailing slash or a symlink missed). Inside a git working tree,
  * also the repository root: Claude Code 2.1.x shows its trust dialog for a
  * worktree whose settings pre-approve tool permissions until the main
- * checkout is trusted, even when the worktree is. Home and `/` are never
- * added (Claude Code never saves home-directory trust).
+ * checkout is trusted, even when the worktree is. Home and the root of a drive
+ * are never added (Claude Code never saves home-directory trust).
  */
 export async function claudeTrustTargets(cwd: string): Promise<string[]> {
   const targets = new Set<string>([cwd]);
   const real = await realpath(cwd).catch(() => null);
   if (real) targets.add(real);
   const root = await gitRepositoryRoot(real ?? cwd);
-  if (root && root !== homedir() && root !== '/') targets.add(root);
+  if (root) targets.add(root);
   return [...targets];
 }
 
-/** Main checkout of the repository holding `dir`, or null outside a work tree. */
-export async function gitRepositoryRoot(dir: string): Promise<string | null> {
+/** The checkout whose `.git` folder is `commonDir`; null for another folder, for home and for the root of a drive. */
+export function checkoutToTrust(commonDir: string, home = homedir(), paths: PlatformPath = path): string | null {
+  const gitDir = paths.normalize(commonDir); // git prints `C:/x/.git` on Windows
+  if (paths.basename(gitDir) !== '.git') return null;
+  const root = paths.dirname(gitDir);
+  return root === paths.normalize(home) || root === paths.parse(root).root ? null : root;
+}
+
+/** Main checkout to trust of the repository holding `dir`, or null outside a work tree. */
+async function gitRepositoryRoot(dir: string): Promise<string | null> {
   try {
     const { stdout } = await execFileAsync(
       'git',
       ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'],
       { encoding: 'utf8', timeout: 5000 },
     );
-    const commonDir = stdout.trim();
-    return commonDir.endsWith('/.git') ? dirname(commonDir) : null;
+    return checkoutToTrust(stdout.trim());
   } catch {
     return null;
   }
@@ -530,6 +543,7 @@ function releaseClaudeJsonLock(lockDir: string): void {
 
 interface ClaudeJsonTrust {
   readonly bypassPermissionsModeAccepted?: unknown;
+  readonly hasCompletedOnboarding?: unknown;
   readonly projects?: Record<string, { readonly hasTrustDialogAccepted?: unknown } | null>;
 }
 
@@ -543,6 +557,7 @@ let trustCache: {
   readonly mtimeMs: number;
   readonly size: number;
   readonly bypassAccepted: boolean;
+  readonly onboarded: boolean;
   readonly trusted: ReadonlySet<string>;
 } | null = null;
 
@@ -552,6 +567,7 @@ function isTrustCached(claudeJsonPath: string, dirPath: string): boolean {
   return stats.mtimeMs === trustCache.mtimeMs
     && stats.size === trustCache.size
     && trustCache.bypassAccepted
+    && trustCache.onboarded
     && trustCache.trusted.has(dirPath);
 }
 
@@ -566,6 +582,7 @@ function rememberTrust(claudeJsonPath: string, data: ClaudeJsonTrust): void {
     mtimeMs: stats.mtimeMs,
     size: stats.size,
     bypassAccepted: data.bypassPermissionsModeAccepted === true,
+    onboarded: data.hasCompletedOnboarding === true,
     trusted,
   };
 }
@@ -578,6 +595,12 @@ function writeTrustUnderLock(claudeJsonPath: string, dirPath: string): void {
 
   if (data.bypassPermissionsModeAccepted !== true) {
     data.bypassPermissionsModeAccepted = true;
+    dirty = true;
+  }
+
+  // PAN-8169: without it the first interactive start waits at the theme picker.
+  if (data.hasCompletedOnboarding !== true) {
+    data.hasCompletedOnboarding = true;
     dirty = true;
   }
 

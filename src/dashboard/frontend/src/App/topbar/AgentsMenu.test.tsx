@@ -189,6 +189,7 @@ describe('AgentsMenu', () => {
     expect(screen.queryByTestId('agents-menu')).toBeNull();
 
     fireEvent.click(screen.getByTestId('agents-menu-trigger'));
+    expect(screen.getByRole('menuitem', { name: /PAN-1 — First issue/ })).toHaveAttribute('href', '/issues/PAN-1');
     fireEvent.click(screen.getByRole('menuitem', { name: /PAN-1 — First issue/ }));
     expect(window.location.pathname).toBe('/issues/PAN-1');
     expect(screen.queryByTestId('agents-menu')).toBeNull();

@@ -89,6 +89,12 @@ describe('LoopIssuesColumn', () => {
     expect(screen.getAllByRole('button', { name: /start/i }).map((button) => button.textContent)).toEqual(['StartS', 'Plan and start…S']);
   });
 
+  it('an epic has no start, with a plan or without one (PAN-8078)', () => {
+    renderColumn({ groups: groups({ todo: [row('PAN-4', 'todo', { hasPlan: true, labels: ['epic'] })], backlog: [row('PAN-5', 'backlog', { title: '[EPIC] Maps' })] }) });
+    expect(screen.getAllByTestId('loop-issue-row')).toHaveLength(2);
+    expect(screen.queryByTestId('loop-start')).toBeNull();
+  });
+
   it('offers Answer on a Needs-you row and PR on an in-progress row with a PR', () => {
     const progress = row('PAN-2', 'progress');
     (progress.derivation as { prUrl: string | null }).prUrl = 'https://github.com/eltmon/overdeck/pull/9';
@@ -106,7 +112,7 @@ describe('LoopIssuesColumn', () => {
 
   it('opens the issue when its title is clicked', () => {
     const { onOpen } = renderColumn({ groups: groups({ backlog: [row('PAN-5', 'backlog')] }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Title of PAN-5' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Title of PAN-5' }));
     expect(onOpen).toHaveBeenCalledWith('PAN-5');
   });
 

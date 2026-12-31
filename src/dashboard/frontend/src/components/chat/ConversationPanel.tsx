@@ -6,7 +6,7 @@ import { useDashboardStore } from '../../lib/store';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { markTerminalClick, useNeedsTerminalAutoSwitch, type ViewMode } from './useNeedsTerminalAutoSwitch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Terminal, FileCode, Search, Globe, Wrench, Zap, RotateCcw, ArrowRight } from 'lucide-react';
+import { Loader2, RotateCcw, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { ConversationTerminalView } from './ConversationTerminalView';
 import { ConversationAboutDrawer } from './ConversationAboutDrawer';
@@ -57,6 +57,7 @@ import { ForkProgressView } from './ForkProgressView';
 import { HeldHandoffView, HeldKickoffLookupFailedView } from './HeldHandoffView';
 import { HistoryFetchFailedView, SpawnFailedView } from './ConversationPlaceholders';
 import { FirstMessageNotice } from './FirstMessageNotice';
+import { StartWaitNotice } from './StartWaitNotice';
 import { useFirstMessage } from './useFirstMessage';
 import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledLimitRefresh, useScheduledMessages } from './scheduledMessages';
@@ -64,6 +65,7 @@ import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { ForeignFilesContext } from './foreignFiles';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
 import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
+import { PHASE_ICONS } from '../CommandDeck/ConversationStatusSlot';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
 import { useRenderClock } from '../../lib/useRenderClock';
@@ -77,20 +79,6 @@ import { ChatTieBar } from './chatTies/ChatTieBar';
 // /compact here ran ~128s before any follow-up); finite so a prompt that was
 // eaten by submit-time compaction can't strand the spinner forever.
 // Now lives in lib/workingPhase.ts alongside isConversationWorking (PAN-3770).
-
-// ─── Phase icon map ───────────────────────────────────────────────────────────
-
-const PHASE_ICONS = {
-  init:       Zap,
-  thinking:   Loader2,
-  bash:       Terminal,
-  file:       FileCode,
-  search:     Search,
-  web:        Globe,
-  agent:      Loader2,
-  tool:       Wrench,
-  processing: Loader2,
-} as const;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -495,7 +483,7 @@ export function ConversationPanel({
           ) : (
             <ConversationView
               conversation={conversation}
-              onResume={!acceptsInput(conversation) ? undefined : onEmbeddedResume ?? (!embedded && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
+              onResume={!acceptsInput(conversation) || conversation.startWait ? undefined : onEmbeddedResume ?? (!embedded && !hideComposer && !showTerminal && !isSpawningHeader ? handleResume : undefined)}
               onArchive={!embedded && !native ? handleArchive : undefined}
               archivePending={archivePending}
               resumePending={resumeMutation.isPending}
@@ -692,7 +680,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const visibleOptimistic = useComposerEchoes(conversation.name, serverMessages, data?.subagents ?? [], data?.streaming ?? false, transcriptSource);
   const scheduled = useScheduledMessages(conversation.name, !agentId);
   // PAN-7355: a usage limit ends a turn, opens the limit menu or starts a hold, so one of these changes with it.
-  useScheduledLimitRefresh(conversation.name, JSON.stringify([conversation.isWorking, conversation.pendingInputKinds?.includes('usageLimit'), usageLimitEntry?.since]));
+  useScheduledLimitRefresh(conversation.name, JSON.stringify([conversation.isWorking, conversation.pendingInputKinds?.includes('usageLimit'), usageLimitEntry?.since, conversation.startWait?.state]));
   const messages = [...serverMessages, ...visibleOptimistic, ...scheduledToChatMessages(scheduled.messages), ...commandResults];
 
   // PAN-4268: only Claude Code's agent selector says where typed input goes.
@@ -714,14 +702,16 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // PAN-5852: Edit from here and Fork from here share the citation gate plus a harness that can rewind.
   const rewindEnabled = !hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
     && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none';
-  const isSpawnFailed = !!conversation.spawnError;
+  const startWait = conversation.startWait ?? null; // PAN-8169: the kept rows, one line and the composer, in place of every placeholder
+  const isSpawnFailed = !startWait && !!conversation.spawnError;
   // PAN-3744: before this subscription emits, the transcript is loading rather
   // than empty. Keep this signal hook-local because query-cache entries survive
   // conversation switches and could flash a stale empty state.
   const awaitingFirstPayload = streamMessagesEnabled && !receivedFirstPayload && messages.length === 0 && !data?.error;
   const isDiscovering = streamMessagesEnabled && data?.discovering === true && messages.length === 0;
   // PAN-7143: the browser's copy of a first message the transcript does not have yet.
-  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload });
+  const firstMessage = useFirstMessage(conversation, serverMessages, { hasOlder: data?.history?.hasOlder ?? false, readPending: isLoading || isDiscovering || awaitingFirstPayload, kept: scheduled });
+  const showTimeline = firstMessage !== null || startWait !== null;
   const timelineMessages = firstMessage ? [firstMessage, ...messages] : messages;
   // Zero chat messages ≠ zero activity for agent sessions (PAN-3544). Since
   // the CLIProxy 7.2 upgrade (2026-08-03) GPT-harness sessions emit only
@@ -738,12 +728,12 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   // (5.4 min on the 2026-08-05 boot), and for that whole window a day-old conversation showed
   // "Starting…" while its transcript sat on disk. Past the spawn window, or with any transcript
   // content parsed, the row is interrupted, not starting.
-  const isSpawning = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && !isForking
+  const isSpawning = !conversation.sessionAlive && !conversation.endedAt && !isSpawnFailed && !isForking && !startWait
     && isWithinSpawnWindow(conversation.createdAt) && !hasTimelineActivity;
   // PAN-4596: an ended empty conversation may be a --hold successor whose kickoff was
   // never sent. Until the kickoff lookup answers { held: false } it is not orphaned.
-  const heldKickoff = useHeldKickoff(conversation.name, { enabled: !conversation.sessionAlive && !hasTimelineActivity, pollAlways: true });
-  const heldLookupOpen = data != null && !data.error && !conversation.sessionAlive && !hasTimelineActivity
+  const heldKickoff = useHeldKickoff(conversation.name, { enabled: !startWait && !conversation.sessionAlive && !hasTimelineActivity, pollAlways: true });
+  const heldLookupOpen = !startWait && data != null && !data.error && !conversation.sessionAlive && !hasTimelineActivity
     && !isSpawning && !isSpawnFailed && !isForkInProgress;
   const heldLookupPending = heldLookupOpen && heldKickoff.status === 'loading';
   const heldLookupFailed = heldLookupOpen && heldKickoff.status === 'error';
@@ -768,7 +758,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const messagesFetchFailed =
     !isLoading && !isDiscovering && !awaitingFirstPayload && !streamMessagesEnabled && data == null &&
     !isSpawning && !isSpawnFailed && !isForking;
-  const isOrphaned = !isLoading && !isDiscovering && !awaitingFirstPayload && data != null && !hasTimelineActivity && !conversation.sessionAlive && !isSpawnFailed && !isSpawning
+  const isOrphaned = !startWait && !isLoading && !isDiscovering && !awaitingFirstPayload && data != null && !hasTimelineActivity && !conversation.sessionAlive && !isSpawnFailed && !isSpawning
     && !heldLookupPending && !heldLookupFailed && !isHeldUnsent && !kickoffStartPending;
 
   // Spin unless truly idle: idle = last message is a completed assistant turn (completedAt set).
@@ -794,9 +784,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
 
   return (
     <div className={styles.conversationView}>
-      {!firstMessage && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
+      {!showTimeline && (isLoading || isDiscovering || awaitingFirstPayload || heldLookupPending) ? (
         <TranscriptLoadingSkeleton discovering={isDiscovering} />
-      ) : !firstMessage && data?.error ? (
+      ) : !showTimeline && data?.error ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle} style={{ color: 'var(--warning)' }}>
             ⚠ Session could not be resolved
@@ -805,9 +795,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             {data.error}{data.checked && data.checked.length > 0 ? ` Checked: ${data.checked.join(', ')}` : ''}
           </p>
         </div>
-      ) : !firstMessage && messagesFetchFailed ? (
+      ) : !showTimeline && messagesFetchFailed ? (
         <HistoryFetchFailedView onRetry={retryMessagesRead} />
-      ) : !firstMessage && (isSpawning || kickoffStartPending) ? (
+      ) : !showTimeline && (isSpawning || kickoffStartPending) ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>
             <Loader2 size={16} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 6, animation: 'spin 1s linear infinite' }} />
@@ -815,7 +805,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           </p>
           <p className={styles.conversationEmptyStateSubtitle}>Waiting for the session to start.</p>
         </div>
-      ) : !firstMessage && isSpawnFailed ? (
+      ) : !showTimeline && isSpawnFailed ? (
         <SpawnFailedView error={conversation.spawnError} onArchive={onArchive} archivePending={archivePending} />
       ) : isHeldUnsent ? (
         <HeldHandoffView
@@ -839,9 +829,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           forkError={conversation.forkError}
           parentTitle={parentTitle}
         />
-      ) : !firstMessage && heldLookupFailed ? (
+      ) : !showTimeline && heldLookupFailed ? (
         <HeldKickoffLookupFailedView onRetry={heldKickoff.refresh} onArchive={onArchive} archivePending={archivePending} />
-      ) : !firstMessage && isOrphaned ? (
+      ) : !showTimeline && isOrphaned ? (
         <div className={styles.conversationEmptyState}>
           {conversation.transcriptMissing ? (
             <>
@@ -874,7 +864,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
             </button>
           </div>
         </div>
-      ) : !firstMessage && isFirstMessage ? (
+      ) : !showTimeline && isFirstMessage ? (
         <div className={styles.conversationEmptyState}>
           <p className={styles.conversationEmptyStateTitle}>How can I help you?</p>
           <p className={styles.conversationEmptyStateSubtitle}>
@@ -938,7 +928,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           turnActive={isWorking}
           onReveal={workEntryReveal.reveal}
         />
-        {firstMessage && (
+        {startWait ? <StartWaitNotice conversation={conversation} wait={startWait} /> : firstMessage && (
           <FirstMessageNotice
             spawnError={conversation.spawnError ?? null} starting={isSpawning} historyError={data?.error ?? null} fetchFailed={messagesFetchFailed}
             ended={isOrphaned} transcriptMissing={conversation.transcriptMissing ?? false} onRetry={retryMessagesRead} onArchive={onArchive} archivePending={archivePending}

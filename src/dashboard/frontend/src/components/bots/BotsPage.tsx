@@ -1,6 +1,7 @@
 /**
  * PAN-6218 WI-8: the Bots page at `/bots`. One row per bot platform, a status line that says
  * whether this machine is reachable from the internet, and one dialog for consent and gates.
+ * PAN-8186: above them, the bots Overdeck keeps itself (`identity-create.tsx`).
  *
  * Every query uses the same key and query function Settings → Anywhere and Needs you use
  * (FR-11), so the page shares their cache and polls nothing extra. Rows are built by
@@ -13,12 +14,12 @@
  * dialog, and a turn-on would claim a Public MCP that was already on). An unknown id shows a
  * notice and starts nothing (D-12).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../../lib/needsYouPush';
 
 import { SignInArea } from '../Settings/anywhere/AccountCard';
-import { ACCOUNT_QUERY_KEY, loadAccount } from '../Settings/anywhere/accountApi';
+import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from '../Settings/anywhere/accountApi';
 import {
   ANYWHERE_ENVIRONMENT_QUERY_KEY,
   ANYWHERE_MCP_RELAY_QUERY_KEY,
@@ -51,6 +52,7 @@ import { BOT_ROW_KIND, machineFacts, parseBotsLink, statusItems, type BotsLink, 
 import { BotRow } from './BotRow';
 import { markBotsHintSeen } from './botsHint';
 import { otherRowActive, useBotsFlowStore } from './botsFlowStore';
+import { CreateManagedBotIdentity } from './identity-create';
 
 export const UNKNOWN_LINK_NOTICE = 'The link asked for a bot Overdeck does not know. Pick one below.';
 export const FORBIDDEN_NOTICE = 'Only a browser on this machine can connect or manage bots.';
@@ -89,6 +91,7 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
 
 export function BotsPage() {
   const queryClient = useQueryClient();
+  const connectHeadingRef = useRef<HTMLHeadingElement>(null);
   // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.
   const account = useQuery({
     queryKey: ACCOUNT_QUERY_KEY,
@@ -186,7 +189,15 @@ export function BotsPage() {
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-8" data-testid="bots-page">
-      <h1 className="text-xl font-medium text-foreground">Connect a bot to this machine</h1>
+      <h1 className="text-xl font-medium text-foreground">Bots</h1>
+      <CreateManagedBotIdentity
+        onConnect={forbidden ? null : () => {
+          connectHeadingRef.current?.scrollIntoView?.({ block: 'start' });
+          connectHeadingRef.current?.focus({ preventScroll: true });
+        }}
+      />
+
+      <h2 ref={connectHeadingRef} tabIndex={-1} className="mt-8 text-base font-medium text-foreground">Connect a bot to this machine</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Pick a bot. Overdeck turns on what that bot needs, after you say yes, and puts the one thing you paste on your clipboard.
       </p>
@@ -199,7 +210,7 @@ export function BotsPage() {
             <span>{item.text}</span>
             {item.id === 'signin' && item.tone !== 'ok' && !facts.signedIn && account.data && <SignInArea account={account.data} />}
             {item.id === 'addon' && !forbidden && facts.relayAddon === 'no' && facts.manageUrl && (
-              <a href={facts.manageUrl} target="_blank" rel="noreferrer" className="text-sm text-primary underline-offset-2 hover:underline">
+              <a href={plansUrl(facts.manageUrl)} target="_blank" rel="noreferrer" className="text-sm text-primary underline-offset-2 hover:underline">
                 See the add-on
               </a>
             )}

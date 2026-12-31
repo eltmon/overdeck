@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   spawnPanCommandDetached: vi.fn(),
   projectPath: { value: '' },
   dockerProject: { value: false },
+  withoutContainers: { value: undefined as unknown },
   diskHold: { value: null as string | null },
   rebuild: vi.fn(async (_issueId: string): Promise<void> => { throw new Error('stack rebuild failed'); }),
   resolveStartGateGit: vi.fn(async (): Promise<unknown> => null),
@@ -78,7 +79,7 @@ vi.mock('../../../../lib/work-agent-lifecycle.js', () => ({
 vi.mock('../../../../lib/issue-project-path.js', () => ({
   issueProjectPath: () => mocks.projectPath.value,
   issueProjectConfig: () => (mocks.dockerProject.value
-    ? { name: 'fixture', path: mocks.projectPath.value, workspace: { docker: { compose_template: 'infra/template' } } }
+    ? { name: 'fixture', path: mocks.projectPath.value, workspace: { docker: { compose_template: 'infra/template', work_without_containers: mocks.withoutContainers.value } } }
     : null),
 }));
 vi.mock('../../../../lib/projects.js', async (importOriginal) => ({
@@ -427,6 +428,7 @@ describe('the stack check after a rebuild (PAN-7059)', () => {
     resetAgentStartsInFlight();
     const root = mkdtempSync(join(tmpdir(), 'pan-spawn-route-'));
     mocks.projectPath.value = root;
+    mkdirSync(join(root, '.git')); // A folder without Git is refused (PAN-8091).
     mocks.dockerProject.value = true;
     for (const issue of CONCURRENT) {
       mkdirSync(join(root, 'workspaces', `feature-${issue.toLowerCase()}`, '.devcontainer'), { recursive: true });
@@ -448,6 +450,7 @@ describe('the stack check after a rebuild (PAN-7059)', () => {
 
   afterEach(() => {
     mocks.dockerProject.value = false;
+    mocks.withoutContainers.value = undefined;
     resetAgentStartsInFlight();
     resetHostToolsForTests();
     resetCachedDockerContainerLifecycleSnapshotForTests();
@@ -458,6 +461,38 @@ describe('the stack check after a rebuild (PAN-7059)', () => {
     const response = await start('PAN-6948');
     expect(mocks.rebuild).toHaveBeenCalledTimes(1);
     expect(response.status).toBe(200);
+  });
+
+  it('goes on without containers when the project allows it, and saves no host override (PAN-8174)', async () => {
+    mocks.withoutContainers.value = true;
+    mocks.rebuild.mockImplementation(async () => {}); // the gate fell back to the host
+    const response = await start('PAN-6948');
+    expect(response.status).toBe(200);
+    expect(spawnedArgs()).not.toContain('--host');
+  });
+
+  it.each([
+    ['the project does not allow it', undefined, async () => {}],
+    ['the value is not true', 'yes', async () => {}],
+    ['the gate refused the start', true, async () => { throw new Error('the ticket is closed'); }],
+  ] as const)('still refuses a start without containers when %s (PAN-8174)', async (_name, value, gate) => {
+    mocks.withoutContainers.value = value;
+    mocks.rebuild.mockImplementation(gate);
+    expect((await start('PAN-6948')).status).toBe(422);
+    expect(mocks.spawnPanCommandDetached).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for containers that are still starting when the project allows it (PAN-8174)', async () => {
+    mocks.withoutContainers.value = true;
+    vi.stubEnv('PATH', `${mocks.projectPath.value}:${process.env['PATH']}`); // the script `docker`
+    const workspace = join(mocks.projectPath.value, 'workspaces', 'feature-pan-6948');
+    writeFileSync(join(workspace, 'dev'), '#!/bin/sh\n', { mode: 0o755 });
+    writeFileSync(psFile, `${JSON.stringify({ ID: 'a', Names: 'overdeck-feature-pan-6948-dev-1', Status: 'Up 1 second (health: starting)' })}\n`);
+    const response = await start('PAN-6948');
+    expect(response.status).toBe(200);
+    expect(readJson(response)).not.toMatchObject({ startingContainers: true });
+    expect(mocks.spawnPanCommandDetached).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 
   it('starts when a list that began before the rebuild is recorded after it', async () => {

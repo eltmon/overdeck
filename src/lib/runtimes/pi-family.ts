@@ -33,6 +33,10 @@ export interface PiFamilyProfile {
   readonly launchArgs: readonly string[]
   /** The harness's own agent dir, which holds its user `models.json`. */
   readonly userAgentDir: () => string
+  /** The user model registry in that dir: the harness reads the first that exists; the last is the one to create (PAN-8204). */
+  readonly registryFiles: readonly string[]
+  /** How that registry says "read the key from this variable". */
+  readonly keyReference: (variable: string) => string
   /** Candidate paths of the Overdeck extension bundle, in resolution order. */
   readonly extensionCandidates: () => string[]
   /** First existing extension bundle, or null when none is built. */
@@ -62,6 +66,8 @@ const PROFILES: Record<PiFamilyHarness, PiFamilyProfile> = {
     resumeFlag: '--session',
     launchArgs: ['--no-approve'],
     userAgentDir: () => process.env.PI_CODING_AGENT_DIR?.trim() || join(homedir(), '.pi', 'agent'),
+    registryFiles: ['models.json'],
+    keyReference: (variable) => ['$', variable].join(''),
     extensionCandidates: () => piExtensionCandidates(),
     resolveExtensionPath: () => resolvePiExtensionPath(),
     checksOmpCodexAuth: false,
@@ -74,6 +80,8 @@ const PROFILES: Record<PiFamilyHarness, PiFamilyProfile> = {
     resumeFlag: '--resume',
     launchArgs: [],
     userAgentDir: () => join(homedir(), '.omp', 'agent'),
+    registryFiles: ['models.yml', 'models.json'],
+    keyReference: (variable) => variable,
     extensionCandidates: () => ohmypiExtensionCandidates(),
     resolveExtensionPath: () => resolveOhmypiExtensionPath(),
     checksOmpCodexAuth: true,

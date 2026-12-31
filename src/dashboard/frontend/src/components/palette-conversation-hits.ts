@@ -2,7 +2,7 @@
  * Conversation-hit view model for the Ctrl+K palette (PAN-4358).
  *
  * The server groups fused chunk hits and title matches into one row per
- * conversation, banded into title/text/path tiers (see
+ * conversation, ranked by the search service (see
  * `src/lib/conversation-search/group-hits.ts`). This module turns that wire
  * contract into the label/chips/openRequest shape `CommandPalette.tsx` renders,
  * kept out of that file so it stays testable without React and doesn't grow
@@ -12,6 +12,9 @@
  * the conversation that started it) or Pipeline (PAN-5849) — and the
  * Mine / Agents / All filter helpers live here too.
  */
+
+import { getRuntimeBehavior, normalizeHarnessName } from '@overdeck/contracts';
+import type { UnregisteredSession } from '../lib/panesStore';
 
 export interface PaletteConversationHit {
   /** Best chunk's session id; title-only rows: the conversation's Claude session locator, else conversationId. */
@@ -29,7 +32,7 @@ export interface PaletteConversationHit {
   title: string | null;
   /** True when the conversation row is archived (PAN-4358). */
   archived: boolean;
-  /** Ranking band: title match > prose/semantic transcript match > path/tool-output-only match. */
+  /** Where the match came from. The server orders results by rank. */
   matchTier: 'title' | 'text' | 'path';
   /** Chunk hits for this conversation in the candidate pool; 0 for title-only rows. */
   hitCount: number;
@@ -47,6 +50,9 @@ export interface PaletteConversationHit {
   startedBy?: 'operator' | 'agent' | 'pipeline' | 'unknown';
   /** PAN-5849: the starting conversation's title (else name), for agent rows. */
   startedFrom?: string | null;
+  /** PAN-2649; null when unknown. Older linked machines omit both, and search only Claude transcripts. */
+  harness?: string | null;
+  model?: string | null;
 }
 
 export type ConversationOriginFilter = 'mine' | 'agents' | 'all';
@@ -85,6 +91,8 @@ export interface ConversationPaletteOpenRequest {
   sourceLabel?: string;
   /** Bare subagent id when the hit is a subagent transcript; opens on the parent (PAN-3982). */
   subagentId?: string | null;
+  /** Set when no conversation row owns the session: it opens read-only, as this harness (PAN-2649). */
+  unregisteredSession?: UnregisteredSession;
 }
 
 export interface ConversationHitChip {
@@ -97,12 +105,8 @@ export interface ConversationHitDescription {
   sourceLabel: string;
   subagentId: string | null;
   chips: ConversationHitChip[];
-  tier: number;
   openRequest: ConversationPaletteOpenRequest;
 }
-
-/** Ranking band order: title matches first, then transcript prose, then path/tool-output noise. */
-export const MATCH_TIER_ORDER = { title: 0, text: 1, path: 2 } as const;
 
 /**
  * Turn a Claude project-dir id (the cwd with '/' encoded as '-', e.g.
@@ -152,6 +156,22 @@ export function formatHitDate(ts: string | null): string {
   return d.toLocaleDateString(undefined, opts);
 }
 
+export function conversationToolName(harness?: string | null): string | null {
+  const name = normalizeHarnessName(harness);
+  return name ? getRuntimeBehavior(name).displayName : harness || null;
+}
+
+/**
+ * "Claude session 3f2b1a4c", "Codex session 12345678". Only Claude's ids are chosen by the launcher and
+ * random from the first character; the others begin with a date or a fixed word. No harness: an older machine, Claude only.
+ */
+function sessionLabel(sessionId: string, harness: string | null = 'claude-code'): string {
+  const name = normalizeHarnessName(harness);
+  if (!name) return `Session ${sessionId.slice(-8)}`;
+  const { displayName, sessionIdSource } = getRuntimeBehavior(name);
+  return sessionIdSource === 'launcher-session-id' ? `Claude session ${sessionId.slice(0, 8)}` : `${displayName} session ${sessionId.slice(-8)}`;
+}
+
 export function describeConversationHit(hit: PaletteConversationHit): ConversationHitDescription {
   const fullLabel = hit.title?.trim() || hit.displayContent || hit.conversationId || hit.sessionId;
   const label = fullLabel.length > 80 ? `${fullLabel.slice(0, 77)}…` : fullLabel;
@@ -169,7 +189,7 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
   const isDashboardConversation = hit.byteOffset === null || hit.conversationId !== rootSessionId;
   const rootLabel = isDashboardConversation
     ? `Conversation ${hit.conversationId}`
-    : `Claude session ${rootSessionId.slice(0, 8)}`;
+    : sessionLabel(rootSessionId, hit.harness);
   const sourceLabel = subagentId ? `Subagent of ${rootLabel}` : rootLabel;
 
   const date = formatHitDate(hit.lastMatchAt ?? hit.ts);
@@ -190,7 +210,6 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
     sourceLabel,
     subagentId,
     chips,
-    tier: MATCH_TIER_ORDER[hit.matchTier],
     openRequest: {
       sessionId: hit.sessionId,
       conversationId: hit.conversationId,
@@ -200,6 +219,8 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
       label: fullLabel,
       sourceLabel,
       subagentId,
+      // An older linked machine gives no harness and searches only Claude transcripts.
+      ...(isDashboardConversation ? {} : { unregisteredSession: { harness: hit.harness === undefined ? 'claude-code' : normalizeHarnessName(hit.harness) } }),
     },
   };
 }

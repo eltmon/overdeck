@@ -27,6 +27,7 @@ import {
   REMOVE_RELAY_BUTTON,
   SUBSCRIBE_BUTTON,
 } from '../../../../services/account/src/billing/page-sections.ts';
+import { PLAN_NOT_YET_TEXT, PLAN_TODAY_TEXT, TAX_TEXT } from '../../../../services/account/src/billing/catalog.ts';
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { makeAccountClient, type AccountClient, type AccountUser } from './helpers/account.ts';
 import { billingEnv, seedSubscription } from './helpers/billing.ts';
@@ -118,7 +119,7 @@ describe('account page (PAN-4959 WI-6)', () => {
       '0.71.0',
       'action="/account/machines/env-1/remove"',
       'Remove signs that machine out of overdeck.ai and frees its place. Sign in on it again to add it back.',
-      '<h2>Billing</h2>',
+      '<h2 id="plans">Billing</h2>',
       '<h2>Delete account</h2>',
       'Deleting your account signs out every device at once. Then we cancel your plan and delete your connections, machines, phones, payment records, devices and account. This normally takes a moment, but takes longer if a step fails. A few records can stay, for example a record of the deletion for 30 days.',
       '<form method="post" action="/account/delete">',
@@ -128,7 +129,7 @@ describe('account page (PAN-4959 WI-6)', () => {
     expect(body).not.toContain('Relay allowance used');
     expect(calls).toEqual([{ name: 'u-tess', path: '/account-view', method: 'GET', body: '' }]);
     // Sections appear in the FR order.
-    const order = ['<h2>Plan</h2>', '<h2>Relay</h2>', '<h2>Machines</h2>', '<h2>Billing</h2>', '<h2>Delete account</h2>'].map((h) => body.indexOf(h));
+    const order = ['<h2>Plan</h2>', '<h2>Relay</h2>', '<h2>Machines</h2>', '<h2 id="plans">Billing</h2>', '<h2>Delete account</h2>'].map((h) => body.indexOf(h));
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
@@ -595,9 +596,9 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
   const DAY = 86_400_000;
   const PAID_THROUGH = Date.UTC(2027, 0, 2);
 
-  async function billed(opts: { entitlement?: 'free' | 'tester'; billing?: boolean } = {}) {
+  async function billed(opts: { entitlement?: 'free' | 'tester'; billing?: boolean; vault?: boolean } = {}) {
     const directory = fakeDirectory(() => Response.json(viewOf([machine(1, true), machine(2, true), machine(3, true), machine(4, false)], 1_000_000_000)));
-    const env = makeEnv({ DIRECTORY: directory.namespace, ...(opts.billing === false ? {} : billingEnv()) });
+    const env = makeEnv({ DIRECTORY: directory.namespace, ...(opts.billing === false ? {} : billingEnv()), ...(opts.vault ? { VAULT: { deleteAccountData: async () => {} } } : {}) });
     const deps = makeDeps({ now: NOW });
     await seedGrant(env, TESS, opts.entitlement ?? 'free');
     const client = await makeAccountClient(env, deps, 'u-tess', TESS);
@@ -605,7 +606,7 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
   }
 
   function billingPart(body: string): string {
-    return body.slice(body.indexOf('<h2>Billing</h2>'), body.indexOf('<h2>Delete account</h2>'));
+    return body.slice(body.indexOf('<h2 id="plans">Billing</h2>'), body.indexOf('<h2>Delete account</h2>'));
   }
 
   function planPart(body: string): string {
@@ -615,7 +616,7 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
   it('billing unconfigured: the Billing section is BILLING_MESSAGE with no billing form', async () => {
     const { client } = await billed({ billing: false });
     const body = await (await client.get()).text();
-    expect(billingPart(body)).toBe(`<h2>Billing</h2>\n<p>${BILLING_MESSAGE}</p>\n`);
+    expect(billingPart(body)).toBe(`<h2 id="plans">Billing</h2>\n<p>${BILLING_MESSAGE}</p>\n`);
     expect(body).not.toContain('/account/billing/');
     expect(planPart(body)).toContain(INVITE_ONLY_PAID_MESSAGE);
   });
@@ -638,6 +639,12 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     }
     expect(planPart(body)).not.toContain(INVITE_ONLY_PAID_MESSAGE);
     expect(billing).not.toContain(MANAGE_BILLING_BUTTON);
+  });
+
+  it('one founding place left: the singular', async () => {
+    const { client, env } = await billed();
+    for (let i = 0; i < 499; i++) await seedSubscription(env, { subscriptionId: `sub_${i}`, userId: `other${i}`, productKey: 'founding_annual', founding: 1, paidThrough: PAID_THROUGH });
+    expect(billingPart(await (await client.get()).text())).toContain('1 founding place left');
   });
 
   it('founding sold out: the founding option is gone', async () => {
@@ -697,8 +704,50 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'canceled', paidThrough: PAID_THROUGH });
     const billing = billingPart(await (await client.get()).text());
     expect(billing).toContain('Cancelled. Ends on 2027-01-02.');
+    expect(billing).not.toContain('You can resume it');
     expect(billing).not.toContain('/account/billing/relay');
+    // PAN-8156: Creem cannot resume it, so a new plan is offered at once.
+    expect(billing).toContain('A new plan starts and is charged today. The days left on the cancelled plan are not added.');
+    expect(billing).toContain('action="/account/billing/checkout"');
+    expect(billing).toContain('value="founding"');
+    expect(billingPart(await (await client.get('/account?checkout=done')).text())).toContain(CHECKOUT_PENDING_MESSAGE);
     expect(billing).toContain(escapeHtml(MANAGE_BILLING_BUTTON));
+  });
+
+  it('cancelled at the end of the period: the end date, how to resume, no relay button and no plan choices (PAN-8156)', async () => {
+    const { client, env } = await billed();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'scheduled_cancel', paidThrough: PAID_THROUGH });
+    const billing = billingPart(await (await client.get()).text());
+    expect(billing).toContain('Cancelled. Ends on 2027-01-02. You can resume it in Manage billing.');
+    expect(billing).toContain(escapeHtml(MANAGE_BILLING_BUTTON));
+    expect(billing).not.toContain('/account/billing/relay');
+    expect(billing).not.toContain('/account/billing/checkout');
+  });
+
+  it('says above the plan choices what the plan has today, what it does not have yet, and the tax (PAN-8156)', async () => {
+    const { client } = await billed();
+    const billing = billingPart(await (await client.get()).text());
+    const at = [PLAN_TODAY_TEXT, PLAN_NOT_YET_TEXT, TAX_TEXT, '/account/billing/checkout'].map((text) => billing.indexOf(text));
+    expect(at[0]).toBeGreaterThan(0);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(PLAN_NOT_YET_TEXT).toContain('Not available yet: the 100 GB hosted vault and hosted agents.');
+  });
+
+  it.each([true, false])('has one element with id="plans" (billing configured: %s) (PAN-8156)', async (billing) => {
+    const { client } = await billed({ billing });
+    expect((await (await client.get()).text()).match(/id="plans"/g)).toHaveLength(1);
+  });
+
+  it.each([10, 40, 61])('%i days after the end no text names hosted data or the vault while there is none (PAN-8156)', async (days) => {
+    const { client, env } = await billed();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'expired', paidThrough: NOW - days * DAY });
+    const billing = billingPart(await (await client.get()).text());
+    const ended = new Date(NOW - days * DAY).toISOString().slice(0, 10);
+    expect(billing).toContain(`<p class="warn">Your Anywhere plan ended on ${ended}. You can subscribe again at any time.</p>`);
+    expect(billing).not.toContain('hosted data');
+    expect(billing).not.toContain('Hosted vault data');
+    expect(billing).not.toContain('pan vault');
+    expect(billing).toContain('/account/billing/checkout');
   });
 
   it('past due: the failed-payment warning while access lasts', async () => {
@@ -709,8 +758,8 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     expect(billingPart(body)).toContain(escapeHtml(PAST_DUE_MESSAGE));
   });
 
-  it('lapsed, in the grace period: the ended line with both dates, the subscribe form and Manage billing', async () => {
-    const { client, env } = await billed();
+  it('with a hosted vault, lapsed, in the grace period: the ended line with both dates, the subscribe form and Manage billing', async () => {
+    const { client, env } = await billed({ vault: true });
     const lapsedAt = NOW - 10 * DAY;
     await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'canceled', paidThrough: lapsedAt });
     const body = await (await client.get()).text();
@@ -722,8 +771,8 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     expect(billing).toContain(escapeHtml(MANAGE_BILLING_BUTTON));
   });
 
-  it('lapsed, in the export window: the deletion warning with its date', async () => {
-    const { client, env } = await billed();
+  it('with a hosted vault, lapsed, in the export window: the deletion warning with its date', async () => {
+    const { client, env } = await billed({ vault: true });
     const lapsedAt = NOW - 40 * DAY;
     await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'expired', paidThrough: lapsedAt });
     const billing = billingPart(await (await client.get()).text());
@@ -731,8 +780,8 @@ describe('account page billing states (PAN-4294 WI-6)', () => {
     expect(billing).toContain('/account/billing/checkout');
   });
 
-  it('lapsed, after the deletion date: the deleted line', async () => {
-    const { client, env } = await billed();
+  it('with a hosted vault, lapsed, after the deletion date: the deleted line', async () => {
+    const { client, env } = await billed({ vault: true });
     const lapsedAt = NOW - 61 * DAY;
     await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u-tess', status: 'expired', paidThrough: lapsedAt });
     const billing = billingPart(await (await client.get()).text());

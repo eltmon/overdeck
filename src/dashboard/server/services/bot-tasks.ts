@@ -7,7 +7,9 @@
  * or conversation) or a root credential (the operator, or the agent or
  * conversation named in `from`) may send. The `bot` argument resolves against
  * the active sign-ins: an exact client id, else the registered name, else the
- * known product name (Grok Bot registers as "Cursor"). Each file is confined
+ * known product name (Grok Bot registers as "Cursor"). A connected bot always
+ * wins; a name or id that only a managed bot has (PAN-8186) is refused with a
+ * code that says why, because a managed bot has no inbox. Each file is confined
  * (`src/lib/bot-tasks/files.ts`) and snapshotted under
  * `<overdeck home>/bot-tasks/<taskId>/`, so the bot downloads what was checked.
  *
@@ -56,7 +58,8 @@ import { randomBytes } from 'node:crypto';
 import { stat } from 'node:fs/promises';
 import { hostname } from 'node:os';
 
-import { knownMcpClient } from '@overdeck/contracts';
+import { grokPickup } from './grok-pickup.js';
+import { knownMcpClient, managedBotQualifiedId } from '@overdeck/contracts';
 
 import { type EmitActivityOptions, emitActivityEntry } from '../../../lib/activity-logger.js';
 import { readAccount } from '../../../lib/account/store.js';
@@ -101,6 +104,7 @@ import {
   setFileTokenHashes,
 } from '../../../lib/overdeck/bot-task-records.js';
 import { getConversationByAgentId, getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { listManagedBots } from '../../../lib/overdeck/managed-bot-records.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
@@ -130,6 +134,7 @@ export interface BotTaskResult {
 }
 
 export interface BotTaskServiceDeps {
+  notifyGrok?: (id: string) => void;
   now: () => number;
   listSignIns: () => Promise<SignInView[]>;
   /** D-8: the origin file links use, or null when no public address is up. */
@@ -271,6 +276,20 @@ function resolveBot(bot: string, signIns: readonly SignInView[]): BotResolution 
     }
   }
   return { ok: false, result: { status: 404, body: { error: 'no connected bot matches', code: 'unknown-bot', candidates } } };
+}
+
+/** PAN-8186: why a task cannot go to the managed bot `bot` names, or null when it names none. */
+function managedBotRefusal(bot: string): BotTaskResult | null {
+  const wanted = bot.trim().toLowerCase();
+  const matches = listManagedBots().filter((managed) => managed.id === wanted
+    || managedBotQualifiedId(managed) === wanted
+    || managed.handle === wanted.replace(/^@/, '')
+    || managed.name.toLowerCase() === wanted);
+  if (matches.length === 0) return null;
+  const refuse = (error: string, code: string): BotTaskResult => ({ status: 409, body: { error, code } });
+  if (matches.every((managed) => managed.status === 'archived')) return refuse('this managed bot is archived; restore it first', 'bot-archived');
+  if (matches.every((managed) => managed.status !== 'active')) return refuse('this managed bot is paused; resume it first', 'bot-paused');
+  return refuse('a managed bot cannot take tasks yet; send the task to a connected bot', 'managed-bot-no-inbox');
 }
 
 function iso(ms: number | null): string | null {
@@ -692,7 +711,7 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
 
     await sweep();
     const bot = resolveBot(input.bot, await deps.listSignIns());
-    if (!bot.ok) return bot.result;
+    if (!bot.ok) return (bot.result.status === 404 ? managedBotRefusal(input.bot) : null) ?? bot.result;
     if (countLiveForBot(bot.clientId) >= BOT_TASK_MAX_LIVE_PER_BOT) {
       return { status: 429, body: { error: `this bot already has ${BOT_TASK_MAX_LIVE_PER_BOT} open tasks`, code: 'inbox-full' } };
     }
@@ -753,11 +772,13 @@ export function createBotTaskService(deps: BotTaskServiceDeps): BotTaskService {
     // The limits again, inside the insert: a parallel send may have passed the early checks too.
     if (inserted !== 'inserted') {
       await removeSnapshot(id, home);
+      if (inserted === 'bot-unavailable') return { status: 409, body: { error: 'this bot is paused or archived', code: 'bot-unavailable' } };
       return inserted === 'inbox-full'
         ? { status: 429, body: { error: `this bot already has ${BOT_TASK_MAX_LIVE_PER_BOT} open tasks`, code: 'inbox-full' } }
         : { status: 507, body: { error: 'open bot tasks already hold 4 GiB of files', code: 'storage-full' } };
     }
     const task = getBotTask(id)!;
+    if (task.botName === 'Grok Bot') deps.notifyGrok?.(task.botClientId);
     deps.emitActivity({
       source: 'dashboard',
       level: 'info',
@@ -833,6 +854,7 @@ export function defaultBotTaskService(): BotTaskService {
   shared ??= createBotTaskService({
     now: () => Date.now(),
     listSignIns: () => mcpOAuthService.listSignIns(),
+    notifyGrok: id => { void grokPickup.notify(id); },
     publicBase: botTaskPublicBase,
     overdeckHome: getOverdeckHome,
     emitActivity: emitActivityEntry,

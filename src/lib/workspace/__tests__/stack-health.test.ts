@@ -329,6 +329,23 @@ describe('reclaim-aware health (PAN-5623)', () => {
     expect(health.reclaimed).toEqual([API]);
   });
 
+  it.each(['stack.reclaimed', 'stack.evicted'] as const)('finds no fault in a stack that %s left without containers, but only for reclaimAware reads (PAN-8174)', async (type) => {
+    const projectRoot = mkdtempSync(join(tmpdir(), 'pan-stack-health-'));
+    try {
+      const workspacePath = join(projectRoot, 'workspaces', 'feature-min-1144');
+      mkdirSync(join(workspacePath, '.devcontainer'), { recursive: true });
+      const options = { projectConfig: { ...dockerProject, path: projectRoot }, containers: [], workspacePath, now, stackExpected: true };
+      expect((await getWorkspaceStackHealth('MIN-1144', { ...options, reclaimAware: true })).healthy).toBe(false);
+
+      appendPipelineEntry(workspacePath, { type, issueId: 'MIN-1144', data: { containers: [API] } });
+
+      expect(await getWorkspaceStackHealth('MIN-1144', options)).toMatchObject({ healthy: false, stackExpected: true });
+      expect(await getWorkspaceStackHealth('MIN-1144', { ...options, reclaimAware: true })).toMatchObject({ healthy: true, stackExpected: false });
+    } finally {
+      rmSync(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('stays strict by default and turns lenient only for reclaimAware reads of an open reclaim', async () => {
     const projectRoot = mkdtempSync(join(tmpdir(), 'pan-stack-health-'));
     try {

@@ -18,7 +18,7 @@ import {
   parseChangelogEntry,
 } from '../../lib/release/changelog-fold.js';
 import { checkCiRun } from '../../lib/release/ci-run-check.js';
-import { checkDesktopBuild, readGitHub } from '../../lib/release/desktop-build-check.js';
+import { checkDesktopBuild, checkWindowsTrial, readGitHub } from '../../lib/release/desktop-build-check.js';
 import { changelogNotesForGitHub, updateGitHubNotes, type GitHubNotesDeps } from '../../lib/release/github-notes.js';
 
 type ReleaseChannel = 'stable' | 'canary';
@@ -584,14 +584,17 @@ async function releaseCheckCommand(): Promise<void> {
   console.log('');
 
   // First, so that a build that has to be started runs beside the local build.
-  let [ci, desktop] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot)]);
+  let [ci, desktop, trial] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot), checkWindowsTrial(repoRoot)]);
   console.log(`Tests on CI:     ${ci.detail}`);
-  console.log(`Desktop builds:  ${desktop.detail}\n`);
+  console.log(`Desktop builds:  ${desktop.detail}`);
+  console.log(`Windows trial:   ${trial.detail}\n`);
   const results = runPreflight(repoRoot);
   if (ci.isRunning) ci = await checkCiRun(repoRoot);
   results.push({ name: 'Tests on CI', ok: ci.ok, detail: ci.detail });
   if (desktop.isRunning) desktop = await checkDesktopBuild(repoRoot);
   results.push({ name: 'Desktop builds', ok: desktop.ok, detail: desktop.detail });
+  if (trial.isRunning) trial = await checkWindowsTrial(repoRoot);
+  results.push({ name: 'Windows trial', ok: trial.ok, detail: trial.detail });
   for (const result of results) {
     const marker = result.ok ? chalk.green('✓') : chalk.red('✗');
     console.log(`${marker} ${result.name}: ${result.detail}`);
@@ -720,11 +723,12 @@ async function releaseCreateCommand(
   }
   console.log('');
 
-  const [ci, desktop] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot)]);
+  const [ci, desktop, trial] = await Promise.all([checkCiRun(repoRoot), checkDesktopBuild(repoRoot), checkWindowsTrial(repoRoot)]);
   console.log(`${ci.ok ? chalk.green('✓') : chalk.red('✗')} Tests on CI: ${ci.detail}`);
   console.log(`${desktop.ok ? chalk.green('✓') : chalk.red('✗')} Desktop builds: ${desktop.detail}`);
-  if (!ci.ok || !desktop.ok) {
-    console.log(chalk.red('\nNo version is tagged without both.'));
+  console.log(`${trial.ok ? chalk.green('✓') : chalk.red('✗')} Windows trial: ${trial.detail}`);
+  if (!ci.ok || !desktop.ok || !trial.ok) {
+    console.log(chalk.red('\nNo version is tagged without all three.'));
     return exitCli(1);
   }
 

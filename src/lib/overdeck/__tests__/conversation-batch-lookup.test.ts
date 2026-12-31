@@ -46,8 +46,8 @@ describe('resolveConversationsByClaudeSessionIds', () => {
 
   it('resolves multiple session ids in one call', () => {
     const results = resolveConversationsByClaudeSessionIds(['session-a', 'session-b', 'session-missing']);
-    expect(results.get('session-a')).toEqual({ name: 'conv-a', projectKey: 'proj-key', title: 'Title A', archived: false, startedBy: 'unknown', startedFrom: null });
-    expect(results.get('session-b')).toEqual({ name: 'conv-b', projectKey: null, title: null, archived: true, startedBy: 'unknown', startedFrom: null });
+    expect(results.get('session-a')).toEqual({ name: 'conv-a', projectKey: 'proj-key', cwd: TEST_HOME, harness: null, model: null, title: 'Title A', archived: false, startedBy: 'unknown', startedFrom: null });
+    expect(results.get('session-b')).toEqual({ name: 'conv-b', projectKey: null, cwd: TEST_HOME, harness: null, model: null, title: null, archived: true, startedBy: 'unknown', startedFrom: null });
     expect(results.has('session-missing')).toBe(false);
   });
 

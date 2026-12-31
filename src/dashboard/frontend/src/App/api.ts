@@ -14,9 +14,14 @@ export interface TrackerStatusItem {
 
 /** Mirrors `JiraSiteStatus` in src/dashboard/server/routes/misc/trackers.ts. */
 export interface JiraSiteStatus {
-  site: string;
+  /** Null for Jira projects without a site anywhere. */
+  site: string | null;
+  /** The configured address of `site`, with its path; the token form starts with it. */
+  address: string | null;
   state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   message: string;
+  /** The step in Settings that works now; null when there is none (PAN-8217). */
+  repair: 'sign_in' | 'token' | 'account' | null;
 }
 
 export interface TrackerStatus {
@@ -32,8 +37,16 @@ interface ConversationMessageLocator {
   byteOffset: number;
 }
 
+/** PAN-2649: the conversation opens, but it does not show the message. */
+interface ConversationMessageNotShown {
+  messageId: null;
+  reason: 'other-transcript' | 'not-shown';
+}
+
 export interface CliproxyStatus {
   running: boolean;
+  /** A model goes through it, somebody has an account in it, and its first download is over (PAN-8132, PAN-8159). */
+  needed: boolean;
   pid: number | null;
   checkedAt: string;
 }
@@ -84,10 +97,14 @@ export async function fetchBackendHealth(): Promise<{ version: string; isDev?: b
   return data;
 }
 
-export async function fetchConversationMessageLocator(name: string, byteOffset: number, agentId?: string): Promise<ConversationMessageLocator> {
+/** `sessionId` is the hit's own transcript: a conversation can have more than the one it shows. */
+export async function fetchConversationMessageLocator(
+  name: string,
+  { byteOffset, sessionId, subagentId }: { byteOffset: number; sessionId: string; subagentId?: string | null },
+): Promise<ConversationMessageLocator | ConversationMessageNotShown> {
   // A subagent hit's byte offset points into the subagent transcript (PAN-3982).
-  const agentParam = agentId ? `&agentId=${encodeURIComponent(agentId)}` : '';
-  const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/message-locator?byteOffset=${byteOffset}${agentParam}`);
+  const params = new URLSearchParams({ byteOffset: String(byteOffset), session: sessionId, ...(subagentId ? { agentId: subagentId } : {}) });
+  const res = await fetch(`/api/conversations/${encodeURIComponent(name)}/message-locator?${params}`);
   if (!res.ok) throw new Error(`Unable to locate matching message (${res.status})`);
   return res.json();
 }

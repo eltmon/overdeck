@@ -57,8 +57,20 @@ export async function seedSimplePage(page: Page, issues: readonly SeededIssue[])
   await pollStatusRoutes(page);
   // The real server knows no question of a seeded agent.
   await pollNeedsYouRoutes(page);
+  await freePickupRoute(page);
   await page.route('**/api/agents/*/conversation?*', (route) => route.fulfill({ json: TRANSCRIPT }));
   await page.route('**/api/agents/*/output?*', (route) => route.fulfill({ json: { output: 'Which project should open first?\n> ' } }));
+}
+
+/** No issue waits for another one, so a start does not ask and the top shows a filled "Start work". A route that a spec adds later wins. */
+export async function freePickupRoute(page: Page): Promise<void> {
+  await page.route('**/api/backlog/issue-state?*', (route) => route.fulfill({
+    json: {
+      issueId: new URL(route.request().url()).searchParams.get('issueId'), gate: 'auto', planning: null, inSequence: false, rank: null, condition: null,
+      autoPickupBacklog: false, activeBookMember: false, constraint: null, constraintSentence: null, constraintUnread: false,
+      state: { ready: false, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto', epic: false },
+    },
+  }));
 }
 
 /** What the page finds after its next load. */

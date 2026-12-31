@@ -15,7 +15,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
-import { IssueButton } from '../../issue-link/IssueOpener';
+import { IssueNameLink } from '../../issue-link/IssueOpener';
 import { postJson } from '../mergeTrainApi';
 import type { StrikeState, TrainStrike } from './boardTypes';
 import { AutoMergeCancelledLine } from './AutoMergeCancelledLine';
@@ -99,8 +99,8 @@ function StrikeRow({ strike, run, onNavigateIssue }: {
             </button>
           ) : <span className="w-3.5 shrink-0" />}
           <IssuePeek issueId={strike.issueId}>
-            <IssueButton issueId={strike.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
-            <IssueButton issueId={strike.issueId} title={strike.title} className="min-w-0 truncate text-[12px] text-foreground">{strike.title}</IssueButton>
+            <IssueNameLink issueId={strike.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
+            <IssueNameLink issueId={strike.issueId} title={strike.title} className="min-w-0 truncate text-[12px] text-foreground">{strike.title}</IssueNameLink>
           </IssuePeek>
         </div>
         <a href={strike.prUrl} target="_blank" rel="noreferrer" className="shrink-0 font-mono text-[11px] text-primary-ink hover:underline">

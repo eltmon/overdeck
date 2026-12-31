@@ -1,0 +1,170 @@
+{
+  "version": "1",
+  "issueId": "PAN-8131",
+  "created": "2026-12-30T19:12:03.665Z",
+  "updated": "2026-12-30T22:49:47.745Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T20:37:46.627Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T22:49Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T22:49:47.745Z"
+    }
+  ],
+  "items": {
+    "managed-tools-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:12:03.665Z",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "managed-tools-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:19:46.518Z"
+    },
+    "first-start-windows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:19:47.861Z",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "first-start-windows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:22:26.718Z"
+    },
+    "packed-shell-lf": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:22:28.084Z",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "packed-shell-lf.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:23:19.966Z"
+    },
+    "cliproxy-on-demand": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:23:20.682Z",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "cliproxy-on-demand.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T19:26:45.611Z"
+    },
+    "setup-exe-proof": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T19:26:46.249Z",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "setup-exe-proof.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:37.398Z"
+    },
+    "windows-tools-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8131",
+      "claimedAt": "2026-12-30T22:10:38.543Z",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    },
+    "windows-tools-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:10:40.238Z"
+    }
+  },
+  "agentModel": "claude-opus-5-6",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T22:49:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8131\n\nPull request: https://github.com/eltmon/overdeck/pull/8226 (head `03146b17`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163610920336/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52850615884/job/163610920336  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/workflow-uploads.test.ts\u001b[2m > \u001b[22muploads in the workflows\u001b[2m > \u001b[22mfail their job only when something needs them\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: windows-conversation.yml, job packed-app: packed-app-${{ strategy.job-index }} is only for people, so its upload needs continue-on-error: true: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"windows-conversation.yml, job packed-app: packed-app-${{ strategy.job-index }} is only for people, so its upload needs continue-on-error: true\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/scripts/workflow-uploads.test.ts:\u001b[2m47:37\u001b[22m\u001b[39m\n    \u001b[90m 45|\u001b[39m     const actions = readdirSync(join(GITHUB, 'actions')).flatMap((name…\n    \u001b[90m 46|\u001b[39m     const wrong = wrongUploads(Object.fromEntries(files.map((name) => …\n    \u001b[90m 47|\u001b[39m     \u001b[34mexpect\u001b[39m(wrong\u001b[33m,\u001b[39m wrong\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                     \u001b[31m^\u001b[39m\n    \u001b[90m 48|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 49|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1279 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1281)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

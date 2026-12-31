@@ -1,0 +1,906 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T23:47:32.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8091: Private tickets, part 3 of 3: set up in the dashboard, forks, and folders without Git",
+    "updated": "2026-12-30T23:48:14.645Z"
+  },
+  "plan": {
+    "id": "pan-8091",
+    "title": "Private tickets, part 3 of 3: set up in the dashboard, forks, and folders without Git",
+    "status": "running",
+    "uid": "bf29ac7e-8be5-46ed-bf37-67bff4513d62",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T23:47:32.000Z",
+    "updated": "2026-12-30T23:48:14.645Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8091",
+        "label": "PAN-8091",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "projects",
+      "private-tickets",
+      "planning",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "A project can keep its tickets in another repository only by a hand edit that nothing checks, and a ticket of a folder without Git can be neither planned nor clearly refused.",
+      "Proposal": "One checked door sets the tickets repository from the command line, the settings and the Add-project dialog, planning works in a folder without Git, and each start there is refused early with the reason.",
+      "NonGoals": "- Pull requests from a fork to its original repository\n- Review or merge without a pull request in a project whose push_policy is not never\n- Building in a folder without Git, or making it a Git repository for the person\n- Moving issues between repositories, or changing issue_prefix with the setting\n- A tickets repository for GitLab, Jira, Linear, Rally or multi-repository projects\n- An option of pan project add or clone for the tickets repository\n- Committing a plan that was made before the folder became a Git repository"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One module checks and writes the setting for the command, the settings and the dialog",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The check uses githubRest; a missing repository and no answer both refuse, with different texts",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "For a project without a code repository or with push_policy never only the tickets repository is read",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A workspace is open when it holds work; removal is refused by the same rule",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The setting is refused where Overdeck would ignore it, and for GitLab projects",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The door does not change the issue prefix; it says what a number means now",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The dialog field reaches the server on blur or Enter; the plain-folder step has no field",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "A plan of a plain folder stays in the issue folder, whatever push_policy says",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "Forks and projects without pull requests are documentation, because the code already behaves as decided",
+        "rationale": "PRD D-13"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "eb-1",
+          "expected": "The Add-project dialog has a second field for the repository of the tickets",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a second field in the Add-project dialog"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "add-project-field",
+            "criterion": "add-project-field.ac1"
+          }
+        },
+        {
+          "id": "eb-2",
+          "expected": "The project's settings have the same field",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and in the project's settings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "settings-field",
+            "criterion": "settings-field.ac1"
+          }
+        },
+        {
+          "id": "eb-3",
+          "expected": "pan project issues-repo <key> <owner/repo> sets the tickets repository",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`pan project issues-repo <key> <owner/repo>`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-door",
+            "criterion": "issues-repo-door.ac2"
+          }
+        },
+        {
+          "id": "eb-4",
+          "expected": "One check reads both repositories, and nothing is saved when one cannot be reached",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One check reads both repositories: not reachable refuses"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-door",
+            "criterion": "issues-repo-door.ac1"
+          }
+        },
+        {
+          "id": "eb-5",
+          "expected": "A public tickets repository gives a warning and can be saved",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a public tickets repository warns and can be saved"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-door",
+            "criterion": "issues-repo-door.ac2"
+          }
+        },
+        {
+          "id": "eb-6",
+          "expected": "The change is refused while the project has open workspaces, and the refusal names their tickets",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It refuses while the project has open workspaces (D-9)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-door",
+            "criterion": "issues-repo-door.ac3"
+          }
+        },
+        {
+          "id": "eb-7",
+          "expected": "A person can read which fork setup works and which does not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "works when `github_repo` is the fork itself and pull requests stay inside it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-limits",
+            "criterion": "docs-and-limits.ac1"
+          }
+        },
+        {
+          "id": "eb-8",
+          "expected": "A person can read what works without pull requests, and that pan close closes the ticket",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "planning, building, local commits and local checks work"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-limits",
+            "criterion": "docs-and-limits.ac2"
+          }
+        },
+        {
+          "id": "eb-9",
+          "expected": "The page of a folder without Git says that planning and conversations work and that building needs a Git repository",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Planning and conversations work here. Building needs a Git repository."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "say-it-on-the-page",
+            "criterion": "say-it-on-the-page.ac1"
+          }
+        },
+        {
+          "id": "eb-10",
+          "expected": "pan plan works for a ticket of a folder without Git",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Part 3 lets it plan in the folder"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "plan-in-folder",
+            "criterion": "plan-in-folder.ac2"
+          }
+        },
+        {
+          "id": "eb-11",
+          "expected": "A start in such a folder is refused before anything is made or changed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "refuses a start early"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "refuse-build",
+            "criterion": "refuse-build.ac1"
+          }
+        },
+        {
+          "id": "eb-12",
+          "expected": "The text for no pull request names the exception push_policy never, where review, merge and close-out work on this computer",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Review, merge and automatic close-out do not"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-limits",
+            "criterion": "docs-and-limits.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "The operator scoped the three parts of PAN-8020 and this is the last one, decided as one piece. The setup half passes one value through library, command, route, settings and dialog, and stopping between them would leave surfaces with different rules. The plain-folder half is three small items. Both halves change the same project pages and the same documentation, so two issues would conflict there. Items without an edge can run in parallel.",
+      "integrationChecks": [
+        {
+          "interface": "issues-repo-view",
+          "owner": "settings-field",
+          "check": "A project with an open workspace gets the same refusal text from the command and from the route, and a public repository gives the same warning in both"
+        },
+        {
+          "interface": "plain-folder-rule",
+          "owner": "refuse-build",
+          "check": "A ticket of a plain folder passes start-planning without autoStart, and with autoStart gets 409 with the text of plainFolderBuildRefusal"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8091-private-tickets-part-3-of-3-set-up-in-the-dashboard-forks-and-folders-without-git.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issues-repo-door",
+        "title": "One door checks and writes the tickets repository, and pan project issues-repo uses it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/projects/issues-repo-setup.ts",
+            "src/lib/projects/__tests__/issues-repo-setup.test.ts",
+            "src/lib/projects/issues-repo.ts",
+            "src/lib/projects/__tests__/issues-repo.test.ts",
+            "src/lib/projects/tickets-mark.ts",
+            "src/cli/commands/project-issues-repo.ts",
+            "src/cli/commands/__tests__/project-issues-repo.test.ts",
+            "src/cli/commands/project.ts",
+            "src/cli/command-group-help-stubs.generated.ts",
+            "packages/contracts/src/composer-commands.generated.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/issues-repo-setup.test.ts src/lib/projects/__tests__/issues-repo.test.ts src/cli/commands/__tests__/project-issues-repo.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "issues-repo-setup.test.ts reports one passing case for each row of the text table in WI-1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ],
+          "owns": [
+            "issues-repo-view"
+          ],
+          "interfaces": [
+            {
+              "name": "issues-repo-view",
+              "expects": "issuesRepoView returns { value, code, unsupported, openWorkspaces }; setIssuesRepo returns { view, warning } and throws IssuesRepoRefusedError with the text for a person"
+            }
+          ],
+          "foundationFor": [
+            "settings-field",
+            "add-project-field"
+          ],
+          "inspectionDepth": "deep"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8091.md: write the check of both repositories, the one write door and the command."
+        },
+        "items": [
+          {
+            "id": "issues-repo-door.ac1",
+            "title": "Given a repository that GitHub answers with 404 or does not answer for, when setIssuesRepo runs with it as the tickets or the code repository, then it rejects with the text of the PRD table and projects.yaml keeps its content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-door.ac2",
+            "title": "Given a public tickets repository, when `pan project issues-repo web acme/tickets` runs, then projects.yaml persists issues_repo and the output has the line that the repository is public",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-door.ac3",
+            "title": "Given a project with the workspaces feature-web-3 and feature-web-9-strike that hold work, when the value is set, changed or removed, then the command exits 1 and names WEB-3 and WEB-9; a folder that holds only a journal does not block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-door.ac4",
+            "title": "Given tickets in Jira, Linear or Rally, code on GitLab, a project of several repositories, a value that is not owner/repo, or a repository with the tickets of another project, when the value is set, then the door rejects it before any GitHub read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-door.ac5",
+            "title": "Given a project with issues_repo, when the command runs with no value it returns the setting, and with --remove it deletes the key without a GitHub read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-field",
+        "title": "The project settings show and change the tickets repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/projects-issues-repo.ts",
+            "src/dashboard/server/routes/__tests__/projects-issues-repo.test.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/IssuesRepoSetting.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/IssuesRepoSetting.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectSettingsDisclosure.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/projects-issues-repo.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/__tests__/IssuesRepoSetting.test.tsx"
+          ],
+          "expected_outputs": [
+            "projects-issues-repo.test.ts reports passing cases for 200, 400, 404 and 409"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "reviews": [
+            "issues-repo-view"
+          ],
+          "interfaces": [
+            {
+              "name": "issues-repo-view",
+              "expects": "issuesRepoView returns { value, code, unsupported, openWorkspaces }; setIssuesRepo returns { view, warning } and throws IssuesRepoRefusedError with the text for a person"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8091.md: add the route pair and the settings field on the door of WI-1."
+        },
+        "items": [
+          {
+            "id": "settings-field.ac1",
+            "title": "Given a registered project, when the settings open, then they render a field Tickets repository with the saved value, and the read route asks GitHub nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-field.ac2",
+            "title": "Given a new value that the server accepts, when the person presses Save, then the field shows the saved value, and a public repository also renders the warning after the save",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-field.ac3",
+            "title": "Given a value that the server refuses with 409, when the person presses Save, then the refusal renders beside the field and the typed text survives",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-field.ac4",
+            "title": "Given a project with open workspaces or with its tickets in Jira, when the settings open, then the field is disabled or absent and the reason renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-field.ac5",
+            "title": "Given a POST without the dashboard mutation headers, for an unknown project, or with a value that is neither text nor null, when the route handles it, then it returns the refusal of the guard, 404 or 400 and projects.yaml keeps its content",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-project-field",
+        "title": "The Add-project dialog takes the tickets repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/projects/create.ts",
+            "src/lib/projects/create-perform.ts",
+            "src/lib/projects/issues-repo-setup.ts",
+            "src/dashboard/server/routes/projects.ts",
+            "src/dashboard/server/routes/project-create-routes.ts",
+            "src/dashboard/server/routes/project-create-jobs.ts",
+            "src/dashboard/frontend/src/components/project/new/useProjectCreateIntent.ts",
+            "src/dashboard/frontend/src/components/project/new/projectCreateTypes.ts",
+            "src/dashboard/frontend/src/components/project/new/ProjectCreateForm.tsx",
+            "src/dashboard/frontend/src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx",
+            "tests/unit/lib/projects/create-intent.test.ts",
+            "tests/unit/lib/projects/create-perform.test.ts",
+            "tests/unit/dashboard/routes/project-create-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/create-intent.test.ts tests/unit/lib/projects/create-perform.test.ts tests/unit/dashboard/routes/project-create-routes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "create-intent.test.ts reports passing cases for each new finding code and the public notice"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ],
+          "reviews": [
+            "issues-repo-view"
+          ],
+          "interfaces": [
+            {
+              "name": "issues-repo-view",
+              "expects": "issuesRepoView returns { value, code, unsupported, openWorkspaces }; setIssuesRepo returns { view, warning } and throws IssuesRepoRefusedError with the text for a person"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8091.md: carry the value from the dialog through resolve and create into projects.yaml."
+        },
+        "items": [
+          {
+            "id": "add-project-field.ac1",
+            "title": "Given a repository with a GitHub remote, when the person enters a private tickets repository and adds the project, then projects.yaml persists issues_repo and github_repo for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-project-field.ac2",
+            "title": "Given a repository that GitHub does not show, when the value is finished with Enter or by leaving the field, then Options opens with the refusal under the field and the add button stays disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-project-field.ac3",
+            "title": "Given a public tickets repository, when the value is finished, then the warning renders under the field and the project can still be added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-project-field.ac4",
+            "title": "Given a person who types ten characters in the field, when no blur and no Enter follows, then the dialog emits no resolve request for them; two resolves of the same pair within a minute read GitHub once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-project-field.ac5",
+            "title": "Given Jira as the tracker, when the form renders, then the field is absent; given a GitLab remote or several repositories, then resolve returns the finding issues-repo-invalid without a GitHub read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-in-folder",
+        "title": "A ticket of a folder without Git can be planned",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/lib/projects/plain-folder.ts",
+            "src/lib/projects/__tests__/plain-folder.test.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/planning/__tests__/spawn-planning-session.test.ts",
+            "src/lib/overdeck/planning-promotion.ts",
+            "src/lib/overdeck/planning-workspace-git.ts",
+            "src/lib/overdeck/__tests__/planning-promotion-plain-folder.test.ts",
+            "src/cli/commands/plan-finalize.ts",
+            "src/cli/commands/__tests__/plan-finalize-plain-folder.test.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/__tests__/start-inline.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/plain-folder.test.ts src/lib/planning/__tests__/spawn-planning-session.test.ts src/lib/overdeck/__tests__/planning-promotion-plain-folder.test.ts src/cli/commands/__tests__/plan-finalize-plain-folder.test.ts src/cli/commands/__tests__/start-inline.test.ts"
+          ],
+          "expected_outputs": [
+            "planning-promotion-plain-folder.test.ts reports passing cases with an extra .claude folder and with push_policy never"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-11"
+          ],
+          "owns": [
+            "plain-folder-rule"
+          ],
+          "interfaces": [
+            {
+              "name": "plain-folder-rule",
+              "expects": "isPlainFolderProject(project), isPlainFolderIssue(issueId) and plainFolderBuildRefusal(issueId), whose text ends with: Building needs a Git repository."
+            }
+          ],
+          "foundationFor": [
+            "refuse-build",
+            "say-it-on-the-page"
+          ],
+          "inspectionDepth": "deep"
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8091.md: add the plain-folder rule and let planning run and finalize without git."
+        },
+        "items": [
+          {
+            "id": "plan-in-folder.ac1",
+            "title": "Given a plain-folder project, when planning starts for its ticket, then it creates workspaces/feature-<id> as a normal directory, runs neither createWorkspace nor `pan workspace create`, and the prompt names the project folder and forbids git",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-in-folder.ac2",
+            "title": "Given a finished plan in an issue folder that also holds .claude/, when planning completes, then it returns success, runs no git command, and readIssuePlan returns the spec from the .pan/specs of that folder; the same holds with push_policy never",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-in-folder.ac3",
+            "title": "Given a plain folder, when `pan plan finalize` succeeds, then its output names the folder of the plan and does not name a feature branch or `pan start`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-in-folder.ac4",
+            "title": "Given a folder that became a Git repository and an issue folder with only .pan and .overdeck, when planning or `pan start` runs, then it creates the worktree and the plan files survive in it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-in-folder.ac5",
+            "title": "Given a missing project folder, a project with workspace.repos, or a folder with a .git file or directory, when isPlainFolderProject runs, then it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refuse-build",
+        "title": "A start in a folder without Git is refused early",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/start.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/lib/overdeck/__tests__/start-planning-plain-folder.test.ts",
+            "src/dashboard/server/routes/agents/spawn-helpers.ts",
+            "src/dashboard/server/routes/agents/__tests__/spawn-helpers-plain-folder.test.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "tests/unit/lib/agents/spawn-admission.test.ts",
+            "tests/unit/cli/plain-folder-doors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/start-planning-plain-folder.test.ts src/dashboard/server/routes/agents/__tests__/spawn-helpers-plain-folder.test.ts tests/unit/lib/agents/spawn-admission.test.ts tests/unit/cli/plain-folder-doors.test.ts"
+          ],
+          "expected_outputs": [
+            "start-planning-plain-folder.test.ts reports that no feed entry and no transition came before the 409"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ],
+          "reviews": [
+            "plain-folder-rule"
+          ],
+          "interfaces": [
+            {
+              "name": "plain-folder-rule",
+              "expects": "isPlainFolderProject(project), isPlainFolderIssue(issueId) and plainFolderBuildRefusal(issueId), whose text ends with: Building needs a Git repository."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8091.md: ask the refusal of WI-4 at each start door in its table."
+        },
+        "items": [
+          {
+            "id": "refuse-build.ac1",
+            "title": "Given a ticket of a plain folder, when `pan start` or `pan workspace create` runs, then it exits 1 with the refusal and creates no directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-build.ac2",
+            "title": "Given such a ticket, when start-planning is asked with autoStart or for a remote workspace, then it returns 409 with the refusal before a feed entry, an agent state or a tracker transition; without autoStart it accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-build.ac3",
+            "title": "Given such a ticket, when projectForStart runs, then it returns the refusal as its error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refuse-build.ac4",
+            "title": "Given such a ticket, when assertSpawnAdmitted runs for the roles work and strike, then it rejects with the refusal, and for plan and worker it accepts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "say-it-on-the-page",
+        "title": "The dashboard says what works in a folder without Git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8091",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/routes/__tests__/registered-project-rows.test.ts",
+            "src/dashboard/frontend/src/lib/registeredProjects.ts",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.test.tsx",
+            "src/dashboard/frontend/src/components/project/new/AddProjectFolderStep.tsx",
+            "src/dashboard/frontend/src/components/project/new/__tests__/AddProjectFolderStep.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/startProblem.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/registered-project-rows.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/ProjectHome.test.tsx src/components/project/new/__tests__/AddProjectFolderStep.test.tsx src/lib/simple/startProblem.test.ts"
+          ],
+          "expected_outputs": [
+            "ProjectHome.test.tsx reports a passing case with and without plainFolder"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ],
+          "reviews": [
+            "plain-folder-rule"
+          ],
+          "interfaces": [
+            {
+              "name": "plain-folder-rule",
+              "expects": "isPlainFolderProject(project), isPlainFolderIssue(issueId) and plainFolderBuildRefusal(issueId), whose text ends with: Building needs a Git repository."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8091.md: send plainFolder with the project rows and show the sentence on the project page and in the dialog."
+        },
+        "items": [
+          {
+            "id": "say-it-on-the-page.ac1",
+            "title": "Given a plain-folder project, when its page opens, then it renders \"Planning and conversations work here. Building needs a Git repository.\", and the page of a Git project does not render it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "say-it-on-the-page.ac2",
+            "title": "Given a plain folder in the Add-project dialog, when the review step opens, then it renders the same two sentences",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "say-it-on-the-page.ac3",
+            "title": "Given the refusal of a start in a plain folder, when startProblem reads it, then it returns the to-do to make the folder a Git repository, not the advice to start again unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-limits",
+        "title": "The docs explain the setting, forks, no pull requests and folders without Git",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T23:47:32.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8091",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "changelog.d/pan-8091.md",
+            "src/lib/__tests__/tracker-utils-github-repos.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/tracker-utils-github-repos.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "npm run lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8091.md: write the user and developer pages and the one test that keeps the exception true."
+        },
+        "items": [
+          {
+            "id": "docs-and-limits.ac1",
+            "title": "Given the page configuration/issue-trackers.mdx, when a person reads its part on forks, then it states that a fork works when github_repo is the fork, and that a pull request from the fork to the original repository is not counted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-limits.ac2",
+            "title": "Given the same part, when a person reads about no pull requests, then it states that planning, building, local commits and local checks work, that review, merge and automatic close-out do not, that `pan close` names each missing proof with its --accept option, and that push_policy never is the exception",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-limits.ac3",
+            "title": "Given a project with issues_repo and push_policy never, when resolveGitHubIssue and resolveGitHubPullRequestRepo read its ticket, then the first returns the tickets repository and the second returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-limits.ac4",
+            "title": "Given the pages configuration/projects.mdx and docs/WORKSPACES-AND-PROJECTS.md, when a person reads about a folder without Git, then they state that planning and conversations work, where the plan is kept and that building needs a Git repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issues-repo-door",
+        "to": "settings-field",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-repo-door",
+        "to": "add-project-field",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-in-folder",
+        "to": "refuse-build",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-in-folder",
+        "to": "say-it-on-the-page",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

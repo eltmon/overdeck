@@ -64,6 +64,41 @@ describe('statusCommand (PAN-4330 W-5)', () => {
     expect(parsed.accessToken).toBeUndefined();
   });
 
+  describe('the plan (PAN-8156)', () => {
+    const LAPSED_AT = Date.UTC(2026, 10, 5);
+    const cases: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
+      ['Free account', { plan: 'free', maxDevices: 3, relay: false, inbox: false, lapse: null }, { plan: 'free', relay: false, inbox: false, maxMachines: 3, lapsedAt: null }],
+      ['Tester', { plan: 'tester', maxDevices: null, relay: true, inbox: true, lapse: null }, { plan: 'tester', relay: true, inbox: true, maxMachines: null, lapsedAt: null }],
+      ['Anywhere', { plan: 'anywhere', maxDevices: null, relay: false, inbox: true, lapse: null }, { plan: 'anywhere', relay: false, inbox: true, maxMachines: null, lapsedAt: null }],
+      ['Anywhere with the relay', { plan: 'anywhere', maxDevices: null, relay: true, inbox: true, lapse: null }, { plan: 'anywhere', relay: true, inbox: true, maxMachines: null, lapsedAt: null }],
+      ['Free account', { plan: 'free', maxDevices: 3, relay: false, inbox: false, lapse: { lapsedAt: LAPSED_AT, graceEndsAt: 1, deletesAt: 2 } }, { plan: 'free', relay: false, inbox: false, maxMachines: 3, lapsedAt: LAPSED_AT }],
+    ];
+
+    async function status(entitlement: Record<string, unknown>, access = { status: 'active', expiresAt: null as number | null }) {
+      await writeAccount(sampleRecord());
+      const me = { userId: 'u1', githubId: 1, githubLogin: 'octocat', deviceId: 'device-1', entitlement, access };
+      const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(me), { status: 200 }));
+      const text = captureIo();
+      await runCli(() => statusCommand({}, text, { fetch: fetchMock }));
+      const json = captureIo();
+      await runCli(() => statusCommand({ json: true }, json, { fetch: fetchMock }));
+      return { lines: text.stdout, json: JSON.parse(json.stdout[0]!) as Record<string, unknown> };
+    }
+
+    it.each(cases)('prints %s for %j', async (name, entitlement, fields) => {
+      const { lines, json } = await status(entitlement);
+      expect(lines).toContain(`Plan:            ${name}`);
+      expect(json).toMatchObject(fields);
+      expect(lines.includes('Your Anywhere plan ended on 2026-11-05.')).toBe(fields.lapsedAt !== null);
+    });
+
+    it('names no plan when the access expired', async () => {
+      const { lines, json } = await status({ plan: 'tester', relay: true, inbox: true }, { status: 'grant_expired', expiresAt: 1 });
+      expect(lines.some((line) => line.startsWith('Plan:'))).toBe(false);
+      expect(json).toMatchObject({ plan: null, relay: null, inbox: null, maxMachines: null, lapsedAt: null });
+    });
+  });
+
   it('exits 1 with the "no longer valid" message on a 401 device_revoked, and keeps the file (ac3)', async () => {
     await writeAccount(sampleRecord());
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'device_revoked' }), { status: 401 }));

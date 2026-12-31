@@ -28,9 +28,9 @@ export async function loadDirectory(): Promise<DirectoryResponse> {
   return result.body;
 }
 
-/** The directory inbox needs a connected directory and the Anywhere plan. */
+/** The directory inbox needs a connected directory and a plan that includes the inbox. */
 export function inboxAvailable(directory: DirectoryResponse | undefined): boolean {
-  return directory?.state === 'online' && directory.plan === 'tester';
+  return directory?.state === 'online' && directory.inboxAllowed;
 }
 
 async function post<T>(path: string, body?: unknown): Promise<ApiResult<T>> {

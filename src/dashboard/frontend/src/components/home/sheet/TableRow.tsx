@@ -7,6 +7,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { IssueOpener } from '../../issue-link/IssueOpener';
+import { RowTitle } from './RowTitle';
 
 const GRID = 'grid grid-cols-[14px_minmax(0,1fr)] gap-x-3 px-3.5 @[760px]/home:grid-cols-[14px_72px_minmax(150px,1fr)_168px_64px_auto]';
 /** Below 760 px of page width every cell after the lead stacks in the second column. */
@@ -32,26 +33,18 @@ export interface TableRowProps extends Omit<HTMLAttributes<HTMLDivElement>, 'tit
   onOpen?: () => void;
   /** The hover card of this issue shows on the title and the line under it. */
   peekIssueId?: string;
+  /** The issue that a click on the title opens; null when it opens something else. Default `peekIssueId`. */
+  linkIssueId?: string | null;
   sub?: ReactNode;
   who?: ReactNode;
   when?: ReactNode;
   actions?: ReactNode;
 }
 
-export function TableRow({ lead, id, title, onOpen, peekIssueId, sub, who, when, actions, children, className, ...rest }: TableRowProps) {
+export function TableRow({ lead, id, title, onOpen, peekIssueId, linkIssueId = peekIssueId, sub, who, when, actions, children, className, ...rest }: TableRowProps) {
   const text = (
     <>
-      {onOpen ? (
-        <button
-          type="button"
-          onClick={onOpen}
-          className="block max-w-full truncate whitespace-normal text-left font-medium text-foreground hover:underline hover:underline-offset-[3px] @[760px]/home:whitespace-nowrap"
-        >
-          {title}
-        </button>
-      ) : (
-        <div className="truncate whitespace-normal font-medium text-foreground @[760px]/home:whitespace-nowrap">{title}</div>
-      )}
+      <RowTitle issueId={linkIssueId} onOpen={onOpen} className="truncate whitespace-normal font-medium text-foreground @[760px]/home:whitespace-nowrap">{title}</RowTitle>
       {sub && <div className="truncate whitespace-normal text-xs text-muted-foreground @[760px]/home:whitespace-nowrap">{sub}</div>}
     </>
   );

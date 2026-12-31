@@ -38,6 +38,7 @@ describe('admin screen: accounts, add, revoke (PAN-4293 account-admin-grants-scr
     const page = await res.text();
     expect(page).toContain('Overdeck accounts (invite-only)');
     expect(page).toContain('Owner (always allowed): GitHub id 1');
+    expect(page).toContain('<h2>Accounts</h2>');
     expect(page.indexOf('>bob<')).toBeLessThan(page.indexOf('>alice<'));
     expect(page).toContain('<a href="https://github.com/alice">alice</a>');
     expect(page).toContain('<td>100</td>');
@@ -172,7 +173,8 @@ describe('admin screen: accounts, add, revoke (PAN-4293 account-admin-grants-scr
     const { env, deps, admin } = await setup();
     const anon = await (await (await import('./helpers/harness.ts')).call('GET', '/admin', { env, deps })).text();
     expect(anon).toContain('Sign in with GitHub');
-    expect(anon).not.toContain('Allowlisted accounts');
+    expect(anon).toContain('<h1>Overdeck accounts</h1>');
+    expect(anon).not.toContain('<h2>Accounts</h2>');
     expect((await admin.post('/admin/grants', { username: 'octocat' }, { csrf: 'wrong' })).status).toBe(403);
     expect((await admin.post('/admin/grants/100/revoke', {}, { origin: 'https://evil.example' })).status).toBe(403);
   });
@@ -222,7 +224,7 @@ describe('admin screen billing view (PAN-4294 admin-billing-view)', () => {
     expect(page).toContain('Cancel these by hand in the Creem dashboard.');
     expect(page).toContain('<tr><td>founder0</td><td>sub_f0</td><td>2</td><td>500 &lt;boom&gt;</td></tr>');
     expect(page).toContain('<h2>Webhook events not matched to an account</h2>');
-    expect(page).toContain('Creem retries these for 24 hours. Match them by hand if they stay.');
+    expect(page).toContain('Creem stops after five attempts, about 6.6 hours. Correct the cause, then send the event again from the Creem dashboard.');
     expect(page).toContain('<tr><td>evt_lost</td><td>subscription.paid</td><td>sub_lost</td><td>2026-10-01 12:00 UTC</td><td>3</td></tr>');
     expect(page).toContain('<h2>Subscribers without an invite</h2>');
     expect(page).toContain(`<tr><td>founder1</td><td>501</td><td>Founding annual, paid through ${new Date(NOW + DAY).toISOString().slice(0, 10)}</td></tr>`);
