@@ -12,6 +12,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 const FOLDER = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../docs/design/pan-8158/step-1');
 const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const;
@@ -70,15 +71,19 @@ for (const viewport of VIEWPORTS) {
     let signedIn = false;
     const page = await (await browser.newContext({ viewport })).newPage();
     await page.route('**/api/prereqs/installs', async (route) => {
-      const answer = await (await route.fetch()).json() as { targets: Record<string, { block: null; job: unknown }> };
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { targets: Record<string, { block: null; job: unknown }> });
+      if (!fetched) return;
+      const answer = fetched.body;
       for (const part of ['herdr', 'tmux']) answer.targets[part] = { block: null, job: { state: 'idle' } };
       answer.targets.tools = { block: null, job: tools };
       await route.fulfill({ json: { ...answer, starting: false } });
     });
     await page.route('**/api/prerequisites*', async (route) => {
-      const report = await (await route.fetch()).json() as { checks: { found: boolean }[]; backend?: object; codingAgents: { agents: { harness: string; signIn: string; signInCommands: string[]; ready: boolean }[] } };
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { found: boolean }[]; backend?: object; codingAgents: { agents: { prerequisiteId: string; signIn: string; signInCommands: string[]; ready: boolean }[] } });
+      if (!fetched) return;
+      const report = fetched.body;
       for (const check of report.checks) check.found = true;
-      const claude = report.codingAgents.agents.find(({ harness }) => harness === 'claude-code')!;
+      const claude = report.codingAgents.agents.find(({ prerequisiteId }) => prerequisiteId === 'claude')!;
       if (signedIn) Object.assign(claude, { signIn: 'ok', signInCommands: [], ready: true });
       await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
     });
@@ -142,9 +147,11 @@ for (const viewport of VIEWPORTS) {
 
     await page.getByTestId('home-composer-input').click();
     await page.keyboard.type('A small game with a spaceship');
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
     await dashboard.stop();
     dashboard = null;
     await expect(simple).toContainText('Overdeck does not answer.', { timeout: 60_000 });
     await shoot('08-lost-connection');
+    await closeContextQuietly(page.context());
   });
 }
