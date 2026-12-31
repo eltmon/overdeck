@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8260",
   "created": "2026-12-31T02:45:45.098Z",
-  "updated": "2026-12-31T02:45:45.098Z",
+  "updated": "2026-12-31T02:45:59.320Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8260",
       "claimedAt": "2026-12-31T02:45:45.098Z"
+    },
+    "older-account-answer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8260",
+      "claimedAt": "2026-12-31T02:45:59.320Z"
     }
   }
 }
