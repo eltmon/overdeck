@@ -3,7 +3,7 @@ import { MergeTrain } from './train/MergeTrain';
 import { useMergeTrainConfig, useMergeTrainConfigMutation } from './config';
 
 /**
- * PAN-1696 fe-awaiting-merge: the merge train hosted on the merge gate.
+ * The merge train in Work, Merge (PAN-1696, PAN-8036).
  *
  * The merge train assembles the features that already passed review and tests
  * into one batch per project, so an operator can test that exact tree once and
@@ -31,7 +31,7 @@ export function MergeTrainSection({ onOpenProject, project, query = '' }: MergeT
   const enabled = config?.merge_train_enabled ?? false;
 
   return (
-    <section data-testid="awaiting-merge-merge-train">
+    <section data-testid="work-merge-train">
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 className="text-sm font-semibold text-foreground">Merge train</h2>
         <p className="text-xs text-muted-foreground">
@@ -43,7 +43,7 @@ export function MergeTrainSection({ onOpenProject, project, query = '' }: MergeT
           aria-checked={enabled}
           aria-label="Merge train"
           disabled={configMutation.isPending}
-          title="On: ready features are assembled into a per-project test batch you can open, test, and merge in one click. Off: features stay in the list below and merge one at a time. Individual projects can override this default in their cockpit settings."
+          title="On: ready features are assembled into a per-project test batch you can open, test, and merge in one click. Off: features stay in the list above and merge one at a time. Individual projects can override this default in their cockpit settings."
           onClick={() => configMutation.mutate({ merge_train_enabled: !enabled })}
           className="ml-auto flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground disabled:opacity-50"
         >

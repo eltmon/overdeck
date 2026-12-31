@@ -10,7 +10,6 @@
 1 src/dashboard/frontend/src/components/Agents/directory/DirectoryTranscript.tsx
 4 src/dashboard/frontend/src/components/Agents/directory/useDirectoryUrlState.ts
 3 src/dashboard/frontend/src/components/Agents/live/LiveAgentsView.tsx
-2 src/dashboard/frontend/src/components/AwaitingMergePage.tsx
 1 src/dashboard/frontend/src/components/CloisterStatusBar.tsx
 2 src/dashboard/frontend/src/components/CommandDeck/ActivityFeedSidebar.tsx
 3 src/dashboard/frontend/src/components/CommandDeck/ActivityView/AgentSection.tsx

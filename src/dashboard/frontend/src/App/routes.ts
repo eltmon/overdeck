@@ -30,7 +30,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   'god-view': '/god-view',
   deacon: '/deacon',
   sessions: '/sessions',
-  'awaiting-merge': '/awaiting-merge',
+  'awaiting-merge': '/work/merge',
   'workspace-new': '/workspaces/new',
   workspaces: '/workspaces',
   'project-new': '/projects/new',
@@ -76,7 +76,7 @@ export function getTabFromPath(): Tab {
   if (path.startsWith('/epics/')) return 'epic';
   const tab = PATH_TO_TAB[path];
   if (tab) return tab;
-  // PAN-6510: a legacy Work path (/board, /pipeline, /loop, /metrics, /work) still names its view.
+  // PAN-6510: a legacy Work path (/board, /pipeline, /awaiting-merge, /loop, /metrics, /work) still names its view.
   if (Object.prototype.hasOwnProperty.call(LEGACY_WORK_PATHS, path)) return WORK_TAB_BY_VIEW[LEGACY_WORK_PATHS[path]];
   return 'home';
 }
@@ -225,12 +225,6 @@ export function serializeConversationViewModes(viewModes: ConversationViewModeMa
     .join(',');
 }
 
-export function normalizeLegacyAwaitingMergeRoute(_path = window.location.pathname, _search = window.location.search): string | null {
-  // Awaiting Merge is its own dedicated page again — no redirect to /pipeline.
-  // Kept as a stub so existing imports/tests still resolve.
-  return null;
-}
-
 /** Retired page paths and where they live now (PAN-6056: the Costs page folded into Usage). */
 export const LEGACY_REDIRECTS: Record<string, string> = {
   '/costs': '/usage?metric=cost',
@@ -250,7 +244,7 @@ export function normalizeCurrentRoute() {
     window.history.replaceState(window.history.state, '', `/issues/${encodeURIComponent(ticket.toUpperCase())}?tab=gather`);
     return;
   }
-  // PAN-6510: the old Board, Pipeline, Loop and Metrics paths now live under /work/<view>.
+  // PAN-6510: the old Board, Pipeline, Loop and Metrics paths, and Awaiting Merge (PAN-8036), now live under /work/<view>.
   const workUrl = normalizeLegacyWorkUrl(pathname, search, hash);
   if (workUrl) window.history.replaceState(window.history.state, '', workUrl);
 }

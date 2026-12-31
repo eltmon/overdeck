@@ -1,7 +1,7 @@
 /**
  * The merge train (PAN-4753 WI-10, R10): one component, two placements.
  *
- * - `all-projects` (Flywheel rail, Awaiting Merge): project filter chips
+ * - `all-projects` (Flywheel rail; Work, Merge): project filter chips
  *   (persisted under `merge-train.projectFilter`), one `ProjectTrainCard`
  *   per shown project with something on its train, and a footer naming the
  *   enabled projects with nothing to merge. With `projectFilter` the page

@@ -1,10 +1,5 @@
 /**
- * Merge-gate API helpers, moved verbatim out of AwaitingMergePage.tsx.
- *
- * PAN-1696: the page is a baselined god file that the file-size guard requires
- * to shrink, not grow. Hosting the merge-train section there needed three
- * lines, so these self-contained fetch wrappers moved here unchanged to pay
- * for them. No behavior change — pure relocation.
+ * The requests of Work, Merge (`components/work/merge`) and of the forced merge (`lib/issueForce.ts`).
  */
 import type { WorkspaceContainerStatus, WorkspacePendingOperation, WorkspaceStackHealth } from './CommandDeck/ZoneCOverviewTabs/queries';
 

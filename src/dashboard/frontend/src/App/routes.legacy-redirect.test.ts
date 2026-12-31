@@ -40,6 +40,17 @@ describe('legacy redirects', () => {
     expect(getTabFromPath()).toBe('pipeline');
   });
 
+  // PAN-8036: Awaiting Merge is the view Merge of Work.
+  it('rewrites /awaiting-merge to /work/merge, with its query, and adds no history entry', () => {
+    window.history.replaceState(null, '', '/awaiting-merge?issue=PAN-1148&tab=changes');
+    const entries = window.history.length;
+    expect(getTabFromPath()).toBe('awaiting-merge');
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/merge?issue=PAN-1148&tab=changes');
+    expect(window.history.length).toBe(entries);
+    expect(getTabFromPath()).toBe('awaiting-merge');
+  });
+
   it('resolves /metrics to the metrics tab and rewrites it to /work/analytics', () => {
     window.history.replaceState(null, '', '/metrics');
     expect(getTabFromPath()).toBe('metrics');

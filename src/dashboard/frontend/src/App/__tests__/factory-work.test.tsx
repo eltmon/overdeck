@@ -34,6 +34,11 @@ function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
 vi.mock('../../components/KanbanBoard', () => ({ KanbanBoard: stub('board-stub', 'data-issue-id') }));
 vi.mock('../../components/Pipeline/PipelineView', () => ({ PipelineView: stub('list-stub', 'data-issue-id') }));
 vi.mock('../../components/loop/LoopPage', () => ({ LoopPage: stub('loop-stub', 'data-issue') }));
+vi.mock('../../components/work/merge/WorkMerge', () => ({
+  WorkMerge: ({ project, query, onOpenProject }: { project: string | null; query: string; onOpenProject: (key: string) => void }) => (
+    <button data-testid="merge-stub" data-project={project ?? ''} data-query={query} onClick={() => onOpenProject('Overdeck')} />
+  ),
+}));
 vi.mock('../../components/MetricsPage', () => ({
   MetricsPage: ({ project, query }: { project?: string | null; query?: string }) => (
     <div data-testid="metrics-stub" data-project={project ?? ''} data-query={query ?? ''} />
@@ -66,7 +71,8 @@ vi.mock('../../lib/selectors/needsYou', async (importOriginal) => ({
 }));
 
 /** Mirrors App: a tab change pushes the work tab's URL; Back re-reads the tab from the path. */
-function Host({ onOpenSettings = () => {} }: { onOpenSettings?: () => void }) {
+interface HostProps { onOpenSettings?: () => void; onOpenProject?: (key: string) => void }
+function Host({ onOpenSettings = () => {}, onOpenProject = () => {} }: HostProps) {
   const [tab, setTab] = useState<WorkTab>(() => getTabFromPath() as WorkTab);
   useEffect(() => {
     const onPopState = () => {
@@ -87,12 +93,13 @@ function Host({ onOpenSettings = () => {} }: { onOpenSettings?: () => void }) {
       onTabChange={onTabChange}
       onSearchOpen={() => {}}
       onOpenIssue={() => {}}
+      onOpenProject={onOpenProject}
       onOpenSettings={onOpenSettings}
     />
   );
 }
 
-function renderHost(path: string, props: { onOpenSettings?: () => void } = {}) {
+function renderHost(path: string, props: HostProps = {}) {
   window.history.replaceState(null, '', path);
   normalizeCurrentRoute();
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -172,6 +179,11 @@ describe('WorkView (PAN-6510)', () => {
     fireEvent.keyDown(screen.getByTestId('work-tab-list'), { key: 'ArrowRight' });
     document.removeEventListener('keydown', onDocumentKey);
     expect(seen).toEqual([true]);
+    expect((await screen.findByTestId('merge-stub')).dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
+    expect(document.activeElement).toBe(screen.getByTestId('work-tab-merge'));
+    fireEvent.click(screen.getByTestId('work-tab-list'));
+    fireEvent.click(screen.getByTestId('work-tab-loop'));
+    screen.getByTestId('work-tab-loop').focus();
     expect(screen.getByTestId('loop-stub').dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
     expect(document.activeElement).toBe(screen.getByTestId('work-tab-loop'));
 
@@ -272,6 +284,17 @@ describe('WorkView (PAN-6510)', () => {
     feedbackEnabled = { projects: [], loaded: false };
     renderHost('/work/feedback');
     expect(screen.getByTestId('work-feedback-loading')).toBeInTheDocument();
+  });
+
+  it('PAN-8036: the old address of Awaiting Merge opens Merge, and a project of the train opens', async () => {
+    const onOpenProject = vi.fn();
+    renderHost('/awaiting-merge?project=myn&q=login', { onOpenProject });
+    expect(currentUrl()).toBe('/work/merge?project=myn&q=login');
+    const page = await screen.findByTestId('merge-stub');
+    expect(page.dataset).toMatchObject({ project: 'myn', query: 'login' });
+    expect(screen.getByTestId('work-tab-merge')).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(page);
+    expect(onOpenProject).toHaveBeenCalledWith('Overdeck');
   });
 
   it('PAN-6522: reaches Feedback with ArrowRight and passes the project and query', async () => {

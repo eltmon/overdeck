@@ -92,7 +92,7 @@ describe('KnowledgePage', () => {
       'god-view': '/god-view',
       deacon: '/deacon',
       sessions: '/sessions',
-      'awaiting-merge': '/awaiting-merge',
+      'awaiting-merge': '/work/merge',
       flywheel: '/flywheel',
       workspace: '/workspace',
     });

@@ -1,6 +1,6 @@
 /**
- * The Work destination (PAN-6510): one page with Board, List, Loop, Analytics and Feedback tabs over
- * WorkIssues (Board and List are its two layouts, PAN-8035), LoopPage, MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
+ * The Work destination (PAN-6510): one page with Board, List, Merge, Loop, Analytics and Feedback tabs over
+ * WorkIssues (Board and List are its two layouts, PAN-8035), WorkMerge (PAN-8036), LoopPage, MetricsPage and FeedbackView (PAN-6522). The header owns the shared Work
  * filters (project, search); the URL holds them (lib/work/workRoute.ts), so every view reads the
  * same project and query, and a filter is never active without the filter indicator saying so.
  *
@@ -45,6 +45,7 @@ import {
 } from '../lib/work/workRoute';
 
 const MetricsPage = lazy(() => import('../components/MetricsPage').then((m) => ({ default: m.MetricsPage })));
+const WorkMerge = lazy(() => import('../components/work/merge/WorkMerge').then((m) => ({ default: m.WorkMerge })));
 const LoopPage = lazy(() => import('../components/loop/LoopPage').then((m) => ({ default: m.LoopPage })));
 const FeedbackView = lazy(() => import('../components/feedback/FeedbackView').then((m) => ({ default: m.FeedbackView })));
 
@@ -53,6 +54,8 @@ export interface WorkViewProps {
   onTabChange: (tab: Tab) => void;
   onSearchOpen: () => void;
   onOpenIssue: (issueId: string) => void;
+  /** The name of a project on the merge train opens that project. */
+  onOpenProject: (deckKey: string) => void;
   onOpenSettings: () => void;
   keyboardShortcutsDisabled?: boolean;
 }
@@ -88,6 +91,7 @@ export function WorkView({
   onTabChange,
   onSearchOpen,
   onOpenIssue,
+  onOpenProject,
   onOpenSettings,
   keyboardShortcutsDisabled = false,
 }: WorkViewProps) {
@@ -197,6 +201,8 @@ export function WorkView({
         onOpenIssue={onOpenIssue}
       />
     );
+  } else if (view === 'merge') {
+    panel = <WorkMerge project={project} query={query} onOpenProject={onOpenProject} />;
   } else if (view === 'loop') {
     panel = (
       <div className="h-full w-full overflow-hidden">

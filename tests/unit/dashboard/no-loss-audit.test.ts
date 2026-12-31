@@ -45,7 +45,6 @@ const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   'god-view': '/god-view',
   deacon: '/deacon',
   sessions: '/sessions',
-  'awaiting-merge': '/awaiting-merge',
 };
 
 // PAN-6510: the four Work views keep their tab ids; each old path still resolves to its tab
@@ -54,6 +53,7 @@ const PAN_6510_RELOCATED_PATHS: Record<string, { tab: string; legacy: string; pa
   pipeline: { tab: 'pipeline', legacy: '/pipeline', path: '/work/list' },
   kanban: { tab: 'kanban', legacy: '/board', path: '/work/board' },
   metrics: { tab: 'metrics', legacy: '/metrics', path: '/work/analytics' },
+  'awaiting-merge': { tab: 'awaiting-merge', legacy: '/awaiting-merge', path: '/work/merge' }, // PAN-8036
   loop: { tab: 'loop', legacy: '/loop', path: '/work/loop' },
 };
 
@@ -69,8 +69,9 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // +1 for `bots` (PAN-6218), +4 for the Work views (PAN-6510: pipeline, kanban
     // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522),
     // +1 for the All workspaces page (PAN-6979), +1 for the epic page (PAN-7139),
-    // +1 for the page Projects (PAN-7684), and +1 for the page that browses an organization (PAN-7686).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 14);
+    // +1 for the page Projects (PAN-7684), +1 for the page that browses an organization (PAN-7686),
+    // and +1 for Awaiting Merge, which became the Work view Merge (PAN-8036).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 15);
     expect(TAB_PATHS.projects).toBe('/projects');
     expect(TAB_PATHS['project-browse']).toBe('/projects/browse');
     expect(TAB_PATHS.epic).toBe('/epics');
