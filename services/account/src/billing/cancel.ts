@@ -1,5 +1,5 @@
 /**
- * Cancel Creem subscriptions on account deletion and operator revoke (PRD PAN-4294 WI-7, FR-11, D-11).
+ * Cancel Creem subscriptions on account deletion, operator revoke and End plan (PRD PAN-4294 WI-7, FR-11, D-11; PAN-8156 FR-7).
  *
  * A cancel is requested by setting `cancel_requested_at`; runPendingCancels sends it (mode immediate) and records
  * the outcome on the row. A failed cancel keeps its row pending, so the hourly cron sends it again, and the admin
@@ -47,4 +47,22 @@ export async function cancelForUser(rc: CancelContext, cfg: BillingConfig, userI
     .bind(rc.deps.now(), userId)
     .run();
   return (await runPendingCancels(rc, cfg, userId)) === 0;
+}
+
+/**
+ * End one paid plan now (PAN-8156 FR-7): its paid access stops and a cancel is requested unless Creem already ended
+ * the subscription. The grant and the sign-in stay. Returns the user's id, or null when nothing changed: the
+ * subscription is unknown, revoked or already ended.
+ */
+export async function endSubscription(rc: CancelContext, subscriptionId: string): Promise<string | null> {
+  const now = rc.deps.now();
+  return rc.env.DB.prepare(
+    `UPDATE subscriptions SET ended_at = ?, updated_at = ?,
+       cancel_requested_at = CASE WHEN cancel_done_at IS NULL AND status NOT IN ${ENDED_STATUSES}
+         THEN COALESCE(cancel_requested_at, ?) ELSE cancel_requested_at END
+     WHERE subscription_id = ? AND ended_at IS NULL AND revoked_at IS NULL
+     RETURNING user_id`,
+  )
+    .bind(now, now, now, subscriptionId)
+    .first<string>('user_id');
 }

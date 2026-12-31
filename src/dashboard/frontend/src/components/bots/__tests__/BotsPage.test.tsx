@@ -20,6 +20,8 @@ const ACCOUNT: AccountView = {
   githubLogin: 'someone',
   manageUrl: 'https://account.overdeck.ai/account',
   plan: 'tester',
+  relayIncluded: true,
+  lapsedAt: null,
   tokenRejected: false,
   relay: null,
   canSignIn: true,
@@ -207,12 +209,12 @@ describe('BotsPage', () => {
     expect(within(screen.getByTestId('bots-status-signin')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 
-  it('names the missing relay add-on without a link to buy it (PAN-8155)', async () => {
+  it('names the missing relay add-on and links the plans (PAN-8156)', async () => {
     stubFetch({ status: { ...STATUS, directory: { state: 'online', plan: 'free', url: null, refusal: null }, relay: null } });
     renderPage();
     const item = await screen.findByTestId('bots-status-addon');
     expect(item).toHaveTextContent('No relay add-on');
-    expect(within(item).queryByRole('link')).toBeNull();
+    expect(within(item).getByRole('link', { name: 'See the add-on' })).toHaveAttribute('href', 'https://account.overdeck.ai/account#plans');
   });
 
   it('a link starts nothing for a viewer the page calls forbidden', async () => {

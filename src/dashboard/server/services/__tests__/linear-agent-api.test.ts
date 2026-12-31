@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type IntegrationAccessToken, ProviderUnauthorizedError } from '../integration-tokens.js';
 import { createLinearAgentApi, LINEAR_CALL_TIMEOUT_MS, LinearApiError } from '../linear-agent-api.js';
 import { LINEAR_GRAPHQL_URL } from '../../../../lib/tracker/linear-client.js';
+import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
 const TOKEN_VALUE = 'lin_oauth_secret_token_value_0123456789';
 const APP_USER = 'app-user-1';
@@ -113,6 +114,13 @@ describe('linear agent api (PAN-6147)', () => {
         },
       },
     });
+  });
+
+  it.each(LINE_BREAK_ANSWERS)('keeps the line breaks of $name in the body (PAN-8221)', async ({ answer, posted }) => {
+    const h = harness();
+    h.answer(200, { data: { agentActivityCreate: { success: true } } });
+    await h.api.postActivity('ws-1', 'sess-1', { type: 'response', body: answer });
+    expect(h.sent[0]?.body.variables).toEqual({ input: { agentSessionId: 'sess-1', content: { type: 'response', body: posted } } });
   });
 
   it('posts a thought with no signal', async () => {

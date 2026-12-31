@@ -18,7 +18,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNeedsYouPolling } from '../../lib/needsYouPush';
 
 import { SignInArea } from '../Settings/anywhere/AccountCard';
-import { ACCOUNT_QUERY_KEY, loadAccount } from '../Settings/anywhere/accountApi';
+import { ACCOUNT_QUERY_KEY, loadAccount, plansUrl } from '../Settings/anywhere/accountApi';
 import {
   ANYWHERE_ENVIRONMENT_QUERY_KEY,
   ANYWHERE_MCP_RELAY_QUERY_KEY,
@@ -198,6 +198,11 @@ export function BotsPage() {
             <span aria-hidden="true" data-testid="bots-status-dot" data-tone={item.tone} className={`h-2 w-2 shrink-0 rounded-full ${DOT_CLASS[item.tone]}`} />
             <span>{item.text}</span>
             {item.id === 'signin' && item.tone !== 'ok' && !facts.signedIn && account.data && <SignInArea account={account.data} />}
+            {item.id === 'addon' && !forbidden && facts.relayAddon === 'no' && facts.manageUrl && (
+              <a href={plansUrl(facts.manageUrl)} target="_blank" rel="noreferrer" className="text-sm text-primary underline-offset-2 hover:underline">
+                See the add-on
+              </a>
+            )}
             {item.id === 'address' && item.host && item.url && (
               <>
                 <code className="font-mono text-xs text-foreground">{item.host}</code>

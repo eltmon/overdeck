@@ -15,14 +15,15 @@ export interface SubscriptionSeed {
   revokedAt?: number | null;
   customerId?: string;
   at?: number;
+  endedAt?: number | null;
 }
 
 /** Insert one `subscriptions` row with sensible defaults (an active annual plan, not revoked). */
 export async function seedSubscription(env: Env, seed: SubscriptionSeed): Promise<void> {
   const at = seed.at ?? 1;
   await env.DB.prepare(
-    `INSERT INTO subscriptions (subscription_id, user_id, customer_id, product_key, status, paid_through, founding, created_at, updated_at, last_event_at, revoked_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO subscriptions (subscription_id, user_id, customer_id, product_key, status, paid_through, founding, created_at, updated_at, last_event_at, revoked_at, ended_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       seed.subscriptionId,
@@ -36,6 +37,7 @@ export async function seedSubscription(env: Env, seed: SubscriptionSeed): Promis
       at,
       at,
       seed.revokedAt ?? null,
+      seed.endedAt ?? null,
     )
     .run();
 }
@@ -65,6 +67,8 @@ export function billingEnv(overrides: Partial<Env> = {}): Partial<Env> {
 export interface CreemRequest {
   method: string;
   path: string;
+  /** The query string without `?`; absent when there is none. */
+  query?: string;
   headers: Record<string, string>;
   body: unknown;
 }
@@ -84,7 +88,7 @@ export function fakeCreem(routes: Record<string, CreemRoute> = {}) {
       headers[k] = v;
     });
     const raw = typeof init?.body === 'string' ? init.body : '';
-    const req: CreemRequest = { method: init?.method ?? 'GET', path: url.pathname, headers, body: raw === '' ? null : JSON.parse(raw) };
+    const req: CreemRequest = { method: init?.method ?? 'GET', path: url.pathname, ...(url.search ? { query: url.search.slice(1) } : {}), headers, body: raw === '' ? null : JSON.parse(raw) };
     requests.push(req);
     const route = routes[`${req.method} ${req.path}`];
     const answer = route ? await route(req) : { status: 500, body: { error: `unrouted ${req.method} ${req.path}` } };

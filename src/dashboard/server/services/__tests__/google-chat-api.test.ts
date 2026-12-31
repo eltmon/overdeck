@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGoogleChatApi, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
 import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
+import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
 type ChatFrame = Extract<MachineToDirectoryFrame, { type: 'integration-chat' }>;
 type PostCall = Extract<ChatFrame['call'], { op: 'post' }>;
@@ -120,6 +121,21 @@ describe('a post', () => {
     }
     expect(texts[0]).toContain('[log](https://a.test/x)');
     expect(texts[1]!.startsWith('```sh\n')).toBe(true);
+  });
+});
+
+describe('the line breaks of an answer (PAN-8221)', () => {
+  it.each(LINE_BREAK_ANSWERS)('reach the frame for $name', async ({ answer, posted }) => {
+    expect(await settle(post('turn:1', answer))).toBeNull();
+    expect(calls().map(textOf)).toEqual([posted]);
+  });
+
+  it('count in the bytes of a part', async () => {
+    expect(await settle(post('turn:1', Array.from({ length: 1_500 }, () => 'ab').join('\n')))).toBeNull();
+    const texts = calls().map(textOf);
+    expect(texts.length).toBeGreaterThan(1);
+    for (const text of texts) expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PART_MAX_BYTES);
+    expect(texts[0]).toContain('ab  \nab');
   });
 });
 

@@ -1,0 +1,196 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T02:44:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8260: Connect Jira: after the account sign-in the page sometimes does not go on to Atlassian",
+    "updated": "2026-12-31T02:45:38.206Z"
+  },
+  "plan": {
+    "id": "pan-8260",
+    "title": "Connect Jira: after the account sign-in the page sometimes does not go on to Atlassian (browser test fails now and then)",
+    "status": "running",
+    "uid": "791d35fd-2926-4ffb-8482-50d365c48ee6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T02:44:49Z",
+    "updated": "2026-12-31T02:45:38.206Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8260",
+        "label": "PAN-8260",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "settings",
+      "jira",
+      "account",
+      "e2e"
+    ],
+    "narratives": {
+      "Problem": "The Settings page crashes when a signed-in account answer has no lapsedAt, as in the faked answer of the PAN-8217 browser test and in the answer of a server older than PAN-8156, so the Jira sign-in cannot go on.",
+      "Proposal": "The Account card reads a missing lapsedAt as no lapse, and the browser test fakes the whole account answer.",
+      "NonGoals": "- No change to JiraConnection.tsx or its polling; the three orders that the issue suspects did not reproduce.\n- No longer timeout, no added wait and no retry in the browser test.\n- No change to the server's GET /api/account answer.\n- No change to other readers of the account answer.\n- No new error boundary around Settings cards.\n- No 20 runs of the spec under load; one local run is the proof.\n- No changelog entry and no docs change: no release contains the crash."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The issue describes a page that waits forever; the CI page snapshots and a local run show a crash of the whole dashboard, so the plan repairs the crash.",
+        "rationale": "PRD Cause"
+      },
+      {
+        "summary": "The page is repaired and not only the test, because a new page can meet an older server between an update and the restart.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The faked account answer is completed as well, although the page repair alone turns the test green.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The unit test that the issue asks for covers the answer that crashes the card, not an order of polls.",
+        "rationale": "PRD Cause and D-3"
+      },
+      {
+        "summary": "One local run of the spec replaces the 20 runs under load that the issue asks for, by the Flywheel's decision.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "goes-on-after-sign-in",
+          "expected": "After an account sign-in that was started in the Jira box, the page goes on to Atlassian by itself",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the page must go on by itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "full-account-fake",
+            "criterion": "full-account-fake.ac1"
+          }
+        },
+        {
+          "id": "spec-stays-green",
+          "expected": "The browser test for this passes again, with the same waits and without a retry",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "repair the test, without a longer timeout and without a retry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "full-account-fake",
+            "criterion": "full-account-fake.ac2"
+          }
+        }
+      ],
+      "docsJustification": "The change repairs a crash that no release contains and a test's faked answer; no documented page, command or setting changes.",
+      "canonicalFilename": "2026-12-31-PAN-8260-connect-jira-after-the-account-sign-in-the-page-sometimes-does-not-go-on-to-atlassian-browser-test-fails-now-and-then.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "full-account-fake",
+        "title": "The PAN-8217 browser test fakes today's account answer",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:44:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8260",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8217-jira-setup.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs chain:build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8217-jira-setup"
+          ],
+          "expected_outputs": [
+            "the build exits 0 and writes dist/dashboard/server.js",
+            "Playwright reports 4 passed and none failed"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8260.md: add relayIncluded and lapsedAt to the faked account."
+        },
+        "items": [
+          {
+            "id": "full-account-fake.ac1",
+            "title": "Given the faked account answer with relayIncluded and lapsedAt set to null, when the faked sign-in finishes, then the Jira box shows the focused link 'Continue to Atlassian', and one local run of pan-8217-jira-setup.spec.ts against a build of this branch reports 4 passed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-account-fake.ac2",
+            "title": "The diff of the spec adds only the two fields to ACCOUNT and preserves every wait, timeout and retry setting.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "older-account-answer",
+        "title": "The Account card shows an older server's answer instead of crashing",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T02:44:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8260",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/accountApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/AccountCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AccountCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/AccountCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "AccountCard.test.tsx passes with the new PAN-8260 case"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8260.md: read a missing lapsedAt as no lapse, with one unit test."
+        },
+        "items": [
+          {
+            "id": "older-account-answer.ac1",
+            "title": "Given a signed-in account answer without the keys relayIncluded and lapsedAt, when the Account card renders, then it shows the GitHub name and shows neither 'Your Anywhere plan ended' nor a 'Manage billing' link; one new test in AccountCard.test.tsx covers this and fails with the old '!== null' comparison.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "older-account-answer.ac2",
+            "title": "Given an account answer with a lapsedAt date, when the Account card renders, then it still shows 'Your Anywhere plan ended on <date>.' and the 'Manage billing' link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
