@@ -4,17 +4,17 @@
     "created": "2026-12-31T11:34:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8227: Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice",
-    "updated": "2026-12-31T11:34:46.859Z"
+    "updated": "2026-12-31T11:35:09.831Z"
   },
   "plan": {
     "id": "pan-8227",
     "title": "Windows: the installer takes 4 to 9 minutes and writes 21,000 files twice",
-    "status": "proposed",
+    "status": "running",
     "uid": "601484b2-9762-4e9c-9712-8ac65c20f7bc",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T11:34:28Z",
-    "updated": "2026-12-31T11:34:46.859Z",
+    "updated": "2026-12-31T11:35:09.831Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8227",
@@ -364,5 +364,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
