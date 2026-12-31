@@ -2016,7 +2016,7 @@ numbers that count per issue. Every file is created once and never rewritten.
 | Delivery state | Meaning |
 | --- | --- |
 | `delivered` | The agent's session took the message. |
-| `queued` | The target went on hold during the send. The message is in its mail folder, and nothing delivers it later by itself. |
+| `queued` | The target went on hold during the send. The message is in its mail folder, and the next resume of the agent delivers it ([saved messages](MONITOR-TRANSPORT.md#saved-messages)). |
 | `not-sent` | Nothing arrived; `reason` says why. |
 | `unknown` | No outcome is recorded: the message may have arrived. |
 
@@ -3658,8 +3658,8 @@ Auto-resume is intentionally suppressible:
     agent row lists. A close that fails is reported by `pan pause` (exit 1)
     and in the dashboard response (`warnings`), never as a stop.
   - Stops them with cause `'system'`. `'operator'` would set `stoppedByUser`
-    on each one, and `messageAgent` answers that gate by queueing mail that
-    nothing drains. The hold is the issue gate (`getIssuePause`) instead.
+    on each one, and `messageAgent` answers that gate by saving mail for
+    the next resume. The hold is the issue gate (`getIssuePause`) instead.
     `messageAgent` reads it and queues, rather than resumes, a message to a
     reviewer the pause stopped (listed in `pauseStoppedAgents`) while the
     issue is paused. Other roles, other reviewers, and an issue whose pause
