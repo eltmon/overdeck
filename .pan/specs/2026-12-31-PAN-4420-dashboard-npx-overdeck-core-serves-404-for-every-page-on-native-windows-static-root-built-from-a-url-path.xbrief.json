@@ -4,17 +4,17 @@
     "created": "2026-12-31T22:40:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4420: Dashboard: npx @overdeck/core serves 404 for every page on native Windows (static root built from a URL path)",
-    "updated": "2026-12-31T22:35:25.438Z"
+    "updated": "2026-12-31T22:36:12.397Z"
   },
   "plan": {
     "id": "pan-4420",
     "title": "Dashboard: npx @overdeck/core serves 404 for every page on native Windows (static root built from a URL path)",
-    "status": "proposed",
+    "status": "running",
     "uid": "6c1a10a8-6e90-4da3-920b-075c25420ebf",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T22:40:00Z",
-    "updated": "2026-12-31T22:35:25.438Z",
+    "updated": "2026-12-31T22:36:12.397Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4420",
@@ -405,5 +405,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
