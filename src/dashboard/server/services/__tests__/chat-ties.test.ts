@@ -486,7 +486,7 @@ describe('the threads of earlier messages (PAN-8348)', () => {
 });
 
 describe('the texts', () => {
-  const message = { id: 'marker-1', writer: { id: OWNER, name: 'Olive', owner: true }, text: 'why is CI red?', files: [] as string[], noFiles: null };
+  const message = { id: 'marker-1', writer: { id: OWNER, name: 'Olive', owner: true }, text: 'why is CI red?', files: [] as string[], noFiles: null, canPrepare: true };
 
   it('names the place as its provider does', () => {
     expect(tieText('intro', 'space')).toBe(

@@ -809,6 +809,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'DELETE /api/self/pull-request-watches/:id',  kind: 'http', disposition: 'WRITE',       door: 'lib/overdeck/pull-request-watches store, agent tokens only (PAN-4943 W-PR1)' },
   { surface: 'POST /api/self/pull-requests',                kind: 'http', disposition: 'WRITE',       door: 'linkPullRequestToConversation (lib/overdeck/conversation-pull-request-commands.js), agent tokens only (PAN-4943 W-PR1)' },
   { surface: 'POST /api/self/chat-answer-files',           kind: 'http', disposition: 'WRITE',       door: 'services/chat-answer-files.AnswerFiles.attach, conversation tokens only (PAN-8250)' },
+  { surface: 'POST /api/self/chat-messages',               kind: 'http', disposition: 'WRITE',       door: 'services/chat-prepared-messages.PreparedMessages.prepare, conversation tokens only (PAN-8348)' },
   { surface: 'POST /api/self/memory/facts',                kind: 'http', disposition: 'WRITE',       door: 'services/self-jobs.start pan memory add in the caller cwd, agent tokens only (PAN-4927 W-MEM1)' },
   { surface: 'POST /api/self/memory/search',               kind: 'http', disposition: 'READ',        door: 'services/self-jobs.start pan memory search --facts in the caller cwd, agent tokens only (PAN-4927 W-MEM1)' },
   { surface: '* /api/conversations/@<machine>/*',          kind: 'http', disposition: 'RELOCATE',    door: "linked-conversation-proxy -> owner's /api/conversations/* over the machine link (PAN-4650)" },

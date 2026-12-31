@@ -369,8 +369,9 @@ export class ChatTieRunner {
       }
     }
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
-    const noFiles = this.deps.answerFiles.refusal(message, tie) ?? ((await doors.canAttach(conversation)) ? null : 'You cannot send files with this answer.');
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles }) + copies.below;
+    const hasTools = await doors.canAttach(conversation);
+    const noFiles = this.deps.answerFiles.refusal(message, tie) ?? (hasTools ? null : 'You cannot send files with this answer.');
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles, canPrepare: hasTools }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {

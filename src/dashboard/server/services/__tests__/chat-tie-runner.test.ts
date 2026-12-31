@@ -344,6 +344,27 @@ describe('files with the answer (PAN-8250)', () => {
   });
 });
 
+describe('something that comes later than the answer (PAN-8348)', () => {
+  it.each([['slack', 'channel'], ['google-chat', 'space']] as const)('the message names the tool for later: %s', async (provider, room) => {
+    // Also where files are refused: a text can still come later.
+    placeRefuses = true;
+    await tie(provider);
+    await say('and the budget?', provider);
+    await passes(1);
+    expect(delivered[0]!.message).toContain(
+      `If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message with reply_to "${(await only()).id}", or without reply_to for a new message in the ${room}. Your operator reads it first and may not send it, so promise no time.`,
+    );
+  });
+
+  it('a conversation without the tool does not read about it', async () => {
+    canAttach = false;
+    await tie();
+    await say('and the budget?');
+    await passes(1);
+    expect(delivered[0]!.message).not.toContain('prepare_chat_message');
+  });
+});
+
 describe('rule 1: a message waits until its conversation is free', () => {
   it.each<[string, Partial<Conversation>]>([
     ['a turn runs', { activity: working }],

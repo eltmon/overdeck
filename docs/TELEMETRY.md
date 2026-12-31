@@ -703,6 +703,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/resources/actions/execute`
 - `/api/resources/actions/preview`
 - `/api/self/chat-answer-files`
+- `/api/self/chat-messages`
 - `/api/self/cli`
 - `/api/self/done`
 - `/api/self/handoff`
@@ -1059,6 +1060,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_workers`
 - `memory_add`
 - `memory_search`
+- `prepare_chat_message`
 - `preview_order_book_brief`
 - `preview_skill_pack`
 - `read_bot_skill`
