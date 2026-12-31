@@ -3180,9 +3180,11 @@ server is now running, and offers a one-click way to catch up.
   machine's HTTPS address (`secureUrl`), so the page start reads the route
   once. `buildDrift.ts` fetches it itself, once per
   `useConnectionState` stream rising edge (`streamLive` going `false` →
-  `true`, on first bootstrap and every reconnect) — never polled. A failed or
-  timed-out fetch (3 s, `fetchServerBuildCommit`) keeps the previous value and
-  tries again on the next rising edge.
+  `true`, on first bootstrap and every reconnect). A failed or timed-out fetch
+  (3 s, `fetchServerBuildCommit`) keeps the previous value and is repeated every
+  5 s (`BUILD_DRIFT_RETRY_DELAY_MS`) while the stream is live, until one read is
+  answered; a reconnect asks at once. An answered read is not repeated on the
+  same stream (PAN-8257).
 
 **Drift rule:** both commits are non-null, non-empty strings and they differ
 (`isBuildDrift`). Either side `null` — dev server, native phone bundle, or a
