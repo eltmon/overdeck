@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8349",
   "created": "2026-12-31T20:05:48.054Z",
-  "updated": "2026-12-31T20:11:34.546Z",
+  "updated": "2026-12-31T20:11:35.212Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "tool-server-follow.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T20:11:34.546Z"
+    },
+    "idle-restart": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8349",
+      "claimedAt": "2026-12-31T20:11:35.212Z"
     }
   }
 }
