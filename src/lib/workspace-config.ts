@@ -61,6 +61,8 @@ export interface DockerConfig {
   traefik?: string;
   /** Path to devcontainer template directory */
   compose_template?: string;
+  /** Work agents start on the host when the workspace's containers cannot be started (PAN-8174). Default false. */
+  work_without_containers?: boolean;
 }
 
 export interface AgentTemplateConfig {

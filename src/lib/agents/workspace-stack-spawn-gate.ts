@@ -3,9 +3,9 @@ import { Effect } from 'effect';
 import { emitActivityEntry, emitFinalFailure, emitFinalRecovery } from '../activity-logger.js';
 import { getWorkspaceStackHealth, listDockerContainersSince, type DockerContainerLifecycle } from '../workspace/stack-health.js';
 import { ensureUiContainersRunning, restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
+import { workMayRunWithoutContainersForIssue } from '../workspace/stack-idle-config.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import {
-  DOCKER_DAEMON_JSON_PATH,
   EVICTION_SPENT_PHRASE,
   isBridgePoolExhaustedError,
   isEvictionSpentError,
@@ -133,9 +133,8 @@ function summarizeRebuildError(error: string): string {
  * (`isBridgePoolExhaustedError` is shared with it), so a refusal that reaches
  * this gate means it found none to bring down, or Docker still refused.
  */
-const BRIDGE_POOL_FIX = 'Docker\'s bridge network pool is full and the rebuild found no stopped workspace stack to bring down: '
-  + 'bring down an idle workspace stack (\'docker compose -p <project> down\'), or add default-address-pools to '
-  + `${DOCKER_DAEMON_JSON_PATH} and restart Docker (see 'pan doctor').`;
+const BRIDGE_POOL_FIX = 'Docker has no free network, and no stopped workspace could give one back. '
+  + 'Stop a workspace that you do not need.';
 
 /**
  * Spawn a role-based Overdeck run. Work delegates to the existing work-agent
@@ -235,8 +234,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
   //
   // `work` is different: a work agent may rely on the dev container's services,
   // so silently running it on the host could build/test against a missing
-  // environment. work keeps the hard gate (rebuild → escalate to a human).
-  const hostFallbackEligible = role !== 'work';
+  // environment. work keeps the hard gate (rebuild → escalate to a human),
+  // unless its project says that it needs no containers (PAN-8174).
+  const hostFallbackEligible = role !== 'work' || workMayRunWithoutContainersForIssue(normalizedIssue);
 
   const record = spawnStackRebuildState.get(normalizedIssue)
     ?? { lastAttempt: 0, attempts: 0, escalated: false };
@@ -338,7 +338,8 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // PAN-4961: a rebuild that would breach the disk floor is held; it counts no attempt.
   const diskHold = await resolveIssueStackDiskHold(issueId);
   if (diskHold) {
-    if (hostFallbackEligible) { fallbackToHost(diskHold); return; }
+    // The hold protects the disk, not the containers, so no project setting passes it (PAN-8174).
+    if (role !== 'work') { fallbackToHost(diskHold); return; }
     throw new Error(diskHold);
   }
   record.lastAttempt = now;
