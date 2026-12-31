@@ -4,17 +4,17 @@
     "created": "2026-12-31T11:50:02.538Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8304: CI: a part of the browser tests is cut off at 20 minutes on a slow machine; split them into smaller parts",
-    "updated": "2026-12-31T11:51:34.143Z"
+    "updated": "2026-12-31T11:52:01.054Z"
   },
   "plan": {
     "id": "pan-8304",
     "title": "CI: a part of the browser tests is cut off at 20 minutes on a slow machine; split them into smaller parts",
-    "status": "proposed",
+    "status": "running",
     "uid": "52229ee3-b611-470b-9462-8aacb7ea3863",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T11:50:02.538Z",
-    "updated": "2026-12-31T11:51:34.143Z",
+    "updated": "2026-12-31T11:52:01.054Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8304",
@@ -343,5 +343,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
