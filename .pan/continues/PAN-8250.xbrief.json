@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T01:31:28.276Z",
+  "updated": "2026-12-31T01:31:35.646Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "worker-upload.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T01:31:28.276Z"
+    },
+    "name-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8250",
+      "claimedAt": "2026-12-31T01:31:35.646Z"
     }
   }
 }
