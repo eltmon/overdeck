@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8266",
+  "created": "2026-12-31T13:52:13.974Z",
+  "updated": "2026-12-31T13:52:13.974Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "unpack-without-pipe": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8266",
+      "claimedAt": "2026-12-31T13:52:13.974Z"
+    }
+  }
+}
