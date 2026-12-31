@@ -110,7 +110,7 @@ const listBots: OverdeckTool = {
   description:
     'List the bots of this Overdeck. kind "managed" is a bot Overdeck keeps for a chosen computer, with its purpose, agent, projects, status and availability; '
     + 'kind "connected" is an external app that signed in. Two bots can have one name, so use the id. '
-    + 'A managed bot cannot take tasks yet: send_bot_task reaches connected bots only.',
+    + 'A managed bot works in chats with people: send_bot_task reaches connected bots only.',
   scope: 'read:state',
   audience: 'any',
   fencedForIsolated: true,

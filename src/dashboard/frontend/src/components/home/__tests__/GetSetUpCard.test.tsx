@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSetupInstaller, SETUP_INSTALL_TARGETS } from '../../../../../../lib/setup-installer.js';
 import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport } from '../GetSetUpCard';
 import type { GetSetUpReport } from '../setUpReport';
-import { useUiMode } from '../../../lib/simple/uiMode';
 import {
   CODING_AGENT_CASE_INSTALLED,
   CODING_AGENT_CASES,
@@ -125,11 +124,9 @@ describe('GetSetUpCard', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    useUiMode.setState({ mode: 'advanced' });
   });
 
-  it('renders the "Connect GitHub" to-do in Simple mode with a Sign in button', async () => {
-    useUiMode.setState({ mode: 'simple' });
+  it('renders the "Connect GitHub" to-do with a Sign in button', async () => {
     renderCard(baseReport({ auth: { claude: { ok: true, detail: 'Signed in' }, gh: { installed: true, ok: false } } }));
     expect(within(await findRow('Connect GitHub')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
@@ -153,25 +150,19 @@ describe('GetSetUpCard', () => {
   describe('coding agent rows (PAN-6202)', () => {
     const asReport = (report: unknown) => report as GetSetUpReport;
 
-    it('case C (Advanced): Claude installed but signed out fails setup with the Claude sign-in row', async () => {
+    it('case C: Claude installed but signed out fails setup with the Claude sign-in row', async () => {
       const report = caseReport('C');
       renderCard(report);
-      expect(within(await findRow('Log in to Claude Code')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+      expect(within(await findRow('Sign in to Claude')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(true);
-    });
-
-    it('case C (Simple): the sign-in row says "Sign in to Claude"', async () => {
-      useUiMode.setState({ mode: 'simple' });
-      renderCard(caseReport('C'));
-      expect(await screen.findByText('Sign in to Claude')).toBeInTheDocument();
     });
 
     it('case A: Codex ready with a Claude default is not failing and names the missing default agent', async () => {
       const report = caseReport('A');
       renderCard(report);
-      const row = within(await findRow('Your default model needs Claude Code. Ready now: Codex'));
+      const row = within(await findRow('Your default model needs Claude. Ready now: Codex'));
       expect(row.getByRole('button', { name: 'Install' })).toBeInTheDocument();
-      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Sign in to/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
@@ -181,7 +172,7 @@ describe('GetSetUpCard', () => {
       const note = await findRow(/^Agents need a coding agent/);
       expect(note.querySelector('[aria-label="note"]')).not.toBeNull();
       expect(within(note).queryByRole('button')).not.toBeInTheDocument();
-      for (const [label, target] of [['Claude Code', 'claude'], ['Codex', 'codex'], ['Pi', 'pi'], ['OpenCode', 'opencode']] as const) {
+      for (const [label, target] of [['Claude', 'claude'], ['Codex', 'codex'], ['Pi', 'pi'], ['OpenCode', 'opencode']] as const) {
         expect(posted(target)).toBe(0);
         fireEvent.click(within(await findRow(label)).getByRole('button', { name: 'Install' }));
         await waitFor(() => expect(posted(target)).toBe(1));
@@ -202,20 +193,19 @@ describe('GetSetUpCard', () => {
     it('case D: Codex installed but signed out shows the Codex sign-in row', async () => {
       const report = caseReport('D');
       renderCard(report);
-      expect(within(await findRow('Log in to Codex')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+      expect(within(await findRow('Sign in to Codex')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(true);
     });
 
     it('case E: a signed-out Claude default is a to-do but not failing while Codex is ready', async () => {
       const report = caseReport('E');
       renderCard(report);
-      expect(await screen.findByText('Log in to Claude Code')).toBeInTheDocument();
+      expect(await screen.findByText('Sign in to Claude')).toBeInTheDocument();
       expect(screen.getByText('Coding agent ready: Codex')).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
     it('case F: Claude signed in shows both rows done', async () => {
-      useUiMode.setState({ mode: 'simple' });
       renderCard(caseReport('F'));
       expect(await screen.findByText('Claude is signed in')).toBeInTheDocument();
       expect(screen.getByText('Coding agent ready: Claude')).toBeInTheDocument();
@@ -225,7 +215,7 @@ describe('GetSetUpCard', () => {
       const report = baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } });
       renderCard(report);
       await screen.findByText('Get set up');
-      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Sign in to/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Coding agent/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
@@ -234,7 +224,7 @@ describe('GetSetUpCard', () => {
   describe('installs (PAN-6557)', () => {
     it('Set up on macOS installs Herdr and tmux on the server and shows no command', async () => {
       const { posted } = renderWithInstalls(missingReport(['herdr', 'tmux'], { platform: 'darwin' }), installTargets());
-      for (const [label, target, button] of [['Herdr is not ready', 'herdr', 'Set up'], ['Install tmux (plain terminals)', 'tmux', 'Install']] as const) {
+      for (const [label, target, button] of [['Finish setup so agents can start', 'herdr', 'Set up'], ['Install the terminal helper', 'tmux', 'Install']] as const) {
         const row = within(await findRow(label));
         fireEvent.click(row.getByRole('button', { name: button }));
         await waitFor(() => expect(posted(target)).toBe(1));
@@ -246,7 +236,7 @@ describe('GetSetUpCard', () => {
       const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux', missing: null } as const;
       renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: { block: null, job } }));
       await screen.findByText('==> Pouring tmux');
-      const row = within(await findRow('Install tmux (plain terminals)'));
+      const row = within(await findRow('Install the terminal helper'));
       expect(row.getByLabelText('installing')).toBeInTheDocument();
       expect(row.getByText('Installing…')).toBeInTheDocument();
       expect(row.queryByRole('button')).not.toBeInTheDocument();
@@ -259,7 +249,7 @@ describe('GetSetUpCard', () => {
         installTargets({ tmux: { block: null, job } }),
       );
       await screen.findByText('The install did not finish: Error: no bottle');
-      const row = within(await findRow('Install tmux (plain terminals)'));
+      const row = within(await findRow('Install the terminal helper'));
       expectNoCommand();
       fireEvent.click(row.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(posted('tmux')).toBe(1));
@@ -270,7 +260,7 @@ describe('GetSetUpCard', () => {
       const answer = fetchMock.getMockImplementation()!;
       fetchMock.mockImplementation(async (url, init) =>
         init?.method === 'POST' ? { ok: false, status: 401, json: async () => IDLE } : answer(url, init));
-      const row = within(await findRow('Install tmux (plain terminals)'));
+      const row = within(await findRow('Install the terminal helper'));
       fireEvent.click(row.getByRole('button', { name: 'Install' }));
       expect(await row.findByText('The install did not finish: Overdeck could not start it (HTTP 401).')).toBeInTheDocument();
       expect(row.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -300,10 +290,10 @@ describe('GetSetUpCard', () => {
         missingReport(['git', 'tmux', 'gh'], { auth }),
         JSON.parse(JSON.stringify(installer.report().targets)) as SetupInstallTargets,
       );
-      for (const label of ['Get the tools Overdeck needs: git', 'Install tmux (plain terminals)']) {
+      for (const label of ['Get the tools Overdeck needs: git', 'Install the terminal helper']) {
         expect(within(await findRow(label)).getByText('No network. Overdeck tries again by itself.')).toBeInTheDocument();
       }
-      const gh = within(await findRow('Log in to the GitHub CLI (gh)'));
+      const gh = within(await findRow('Connect GitHub'));
       expect(gh.getByText('The install did not finish: HTTP 404 from https://example.invalid/gh')).toBeInTheDocument();
       fireEvent.click(within(await findRow(/^Get the tools/)).getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(posted('tools')).toBe(1));
@@ -311,7 +301,7 @@ describe('GetSetUpCard', () => {
 
     it('says so when this operating system has no build', async () => {
       renderWithInstalls(missingReport(['tmux']), installTargets({ tmux: { block: 'unsupported-platform', job: { state: 'idle' } } }));
-      const row = within(await findRow('Install tmux (plain terminals)'));
+      const row = within(await findRow('Install the terminal helper'));
       expect(await row.findByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
       expect(row.queryByRole('button')).not.toBeInTheDocument();
     });
@@ -323,10 +313,10 @@ describe('GetSetUpCard', () => {
         { ...report, checks: report.checks.filter(({ id }) => id !== 'tmux') },
         installTargets({ codex: { block: 'unsupported-platform', job: { state: 'idle' } } }),
       );
-      fireEvent.click(within(await findRow('Claude Code')).getByRole('button', { name: 'Install' }));
+      fireEvent.click(within(await findRow('Claude')).getByRole('button', { name: 'Install' }));
       await waitFor(() => expect(posted('claude')).toBe(1));
       expect(within(await findRow('Codex')).getByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
-      expect(screen.queryByText(/tmux/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/terminal helper/)).not.toBeInTheDocument();
     });
 
     it("Docker opens Docker's own page", async () => {
@@ -364,17 +354,17 @@ describe('GetSetUpCard', () => {
     it('Sign in opens the window, and the row turns done by itself within 10 seconds', async () => {
       const report: { current: unknown } = { current: caseReport('C') };
       const { fetchMock, refreshes } = renderWithTerminals(report, { ok: true, status: 200, body: { sessionName: 'reauth-1' } });
-      const row = within(screen.getByText('Log in to Claude Code').closest<HTMLElement>('[data-setup-row]')!);
+      const row = within(screen.getByText('Sign in to Claude').closest<HTMLElement>('[data-setup-row]')!);
       fireEvent.click(row.getByRole('button', { name: 'Sign in' }));
       await advance(100);
       expect(fetchMock).toHaveBeenCalledWith('/api/prereqs/terminals/claude', { method: 'POST', headers: { 'x-overdeck-csrf-token': 'csrf' } });
-      expect(popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Log in to Claude Code');
+      expect(popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Sign in to Claude');
 
       await advance(20_000);
-      expect(screen.getByText('Log in to Claude Code')).toBeInTheDocument();
+      expect(screen.getByText('Sign in to Claude')).toBeInTheDocument();
       report.current = caseReport('F');
       await advance(10_000);
-      expect(screen.getByText('Claude Code is signed in')).toBeInTheDocument();
+      expect(screen.getByText('Claude is signed in')).toBeInTheDocument();
       const reads = refreshes();
       await advance(60_000);
       expect(refreshes()).toBe(reads);
@@ -394,7 +384,7 @@ describe('GetSetUpCard', () => {
     it('bubblewrap says that it asks for a password, and shows why its window did not open', async () => {
       const isolation = { inUse: true, ready: false, bubblewrap: { found: false, command: 'x' }, socat: { ready: true, command: null } };
       renderWithTerminals({ current: baseReport({ isolation }) }, { ok: false, status: 409, body: { error: 'no package manager' } });
-      const row = within(screen.getByText('Install bubblewrap (agent isolation)').closest<HTMLElement>('[data-setup-row]')!);
+      const row = within(screen.getByText('Install the agent sandbox (bubblewrap)').closest<HTMLElement>('[data-setup-row]')!);
       expect(row.getByText("This opens a window that asks for your computer's password.")).toBeInTheDocument();
       fireEvent.click(row.getByRole('button', { name: 'Set up' }));
       await advance(100);
@@ -427,16 +417,16 @@ describe('GetSetUpCard', () => {
       const report = baseReport({ isolation: { inUse: false, ...missing } });
       renderCard(report);
       await screen.findByText('Get set up');
-      expect(screen.queryByText(/bubblewrap/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/socat/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/agent sandbox/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/network helper/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
 
     it('shows each missing tool with one button while agent isolation will be used', async () => {
       const report = baseReport({ isolation: { inUse: true, ...missing } });
       renderCard(report);
-      expect(within(await findRow('Install bubblewrap (agent isolation)')).getByRole('button', { name: 'Set up' })).toBeInTheDocument();
-      expect(within(await findRow('Install socat (agent isolation)')).getByRole('button', { name: 'Install' })).toBeInTheDocument();
+      expect(within(await findRow('Install the agent sandbox (bubblewrap)')).getByRole('button', { name: 'Set up' })).toBeInTheDocument();
+      expect(within(await findRow('Install the sandbox network helper (socat)')).getByRole('button', { name: 'Install' })).toBeInTheDocument();
       expectNoCommand();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(true);
     });
@@ -446,8 +436,8 @@ describe('GetSetUpCard', () => {
         isolation: { inUse: true, ready: true, bubblewrap: { found: true, command: null }, socat: { ready: true, command: null } },
       });
       renderCard(report);
-      expect(await screen.findByText('bubblewrap is installed (agent isolation)')).toBeInTheDocument();
-      expect(screen.getByText('socat is installed (agent isolation)')).toBeInTheDocument();
+      expect(await screen.findByText('The agent sandbox is installed')).toBeInTheDocument();
+      expect(screen.getByText('The sandbox network helper is installed')).toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
   });
@@ -502,7 +492,7 @@ describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
     expect(await screen.findByLabelText('installing')).toBeInTheDocument();
     finished = true;
     await act(() => queryClient.invalidateQueries({ queryKey: ['setup-installs'] }));
-    expect(await screen.findByText('Herdr is ready')).toBeInTheDocument();
+    expect(await screen.findByText('Agents can start')).toBeInTheDocument();
     expect(screen.getByTestId('probe')).toHaveTextContent('showCard:true requiredFailing:false');
   });
 

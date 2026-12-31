@@ -85,6 +85,7 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * PAN-6147: and for integrations (whether a Linear user can start agents here is the operator's call).
  * PAN-6698: and for github_reader (the dashboard has one GitHub reader for every project).
  * PAN-7396: and for network (whether to spare the link is a fact about the machine).
+ * PAN-8211: and for delegation_log (what is kept of a task, and how long, is the operator's call).
  * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
  * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
  * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
@@ -93,7 +94,7 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
-  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, github_reader: _githubReader, network: _network, ...stripped } = config;
+  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, github_reader: _githubReader, network: _network, delegation_log: _delegationLog, ...stripped } = config;
   // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
   // PAN-6231: the launched program and its permission mode are the operator's choice too.
   const rest = stripLaunchKeys(stripAgentIsolation(stripped));

@@ -1,0 +1,84 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T12:30:00Z",
+    "updated": "2026-12-31T12:23:12.512Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8308"
+  },
+  "plan": {
+    "id": "pan-8308",
+    "title": "Focus checks in frontend tests wait for the effect that sets the focus",
+    "status": "running",
+    "uid": "ca681e1c-58f2-48c5-aa6e-26a193c28ae9",
+    "created": "2026-12-31T12:30:00Z",
+    "updated": "2026-12-31T12:23:12.512Z",
+    "narratives": {
+      "Problem": "Focus set in a React effect arrives after the element is in the page. A test that checks toHaveFocus right after findBy or a waitFor on something else fails when the effect has not run yet (CI run 52960228573, JiraConnection.test.tsx line 428).",
+      "Proposal": "Wrap those checks in waitFor. In JiraConnection.test.tsx: lines 428, 440, 469 and 506. In chats-inbox.test.tsx: line 458 (DialogProvider focuses Cancel in an effect). Survey method: a temporary, uncommitted setup file that delays React's scheduler (setImmediate) by 40 ms, run over every frontend test file with a focus check after an async wait; 428, 440, 506 and chats-inbox 458 failed. Decisions: 469 did not fail (its updates render in the sync batch of the store update) but has the same order and the issue names it, so it waits too. Line 354 stays: the focus comes from the user's typing and the check says it is kept. Risk: none for product code.",
+      "NonGoals": "Product code, timeouts, quarantine. Other effect-timing races that are not focus checks."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "focus-waits",
+        "title": "Wait for the focus in JiraConnection and chats-inbox tests",
+        "status": "pending",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx (lines 428, 440, 469, 506) and src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx (line 458) replace the immediate toHaveFocus / activeElement check with await waitFor(() => expect(...).toHaveFocus()). No docs change: tests only."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8308",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "expected_outputs": [
+            "20 runs in a row report no failed test"
+          ],
+          "readiness": "ready"
+        },
+        "subItems": [
+          {
+            "id": "focus-waits.ac1",
+            "title": "Given React effects run late, the focus checks of JiraConnection.test.tsx after findBy or waitFor still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-waits.ac2",
+            "title": "Given React effects run late, the Cancel focus check of chats-inbox.test.tsx still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-waits.ac3",
+            "title": "Given the two changed test files, vitest run 20 times in a row reports 20 passing runs, and the diff adds no timeout and no skip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "docsJustification": "Only test files change; no documented behavior, command or setting changes.",
+      "canonicalFilename": "2026-12-31-PAN-8308-focus-checks-in-frontend-tests-wait-for-the-effect-that-sets-the-focus.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

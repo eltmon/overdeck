@@ -102,6 +102,13 @@ function isIn(list: BlockList, host: string): boolean {
   return version !== 0 && list.check(host, version === 6 ? 'ipv6' : 'ipv4');
 }
 
+/** Where a URL's host is: `local` is this computer or a private network, `refused` a link-local or unspecified address. */
+export function hostReach(hostname: string): 'public' | 'local' | 'refused' {
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  if (isIn(REFUSED_ADDRESSES, host)) return 'refused';
+  return host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || isIn(LOCAL_ADDRESSES, host) ? 'local' : 'public';
+}
+
 class GatewayConfigError extends Error {}
 
 function refuse(message: string): never {
@@ -128,10 +135,9 @@ function parseBaseUrl(value: unknown): string {
   if (url.protocol !== 'https:' && url.protocol !== 'http:') refuse('baseUrl must start with https://');
   if (url.username !== '' || url.password !== '') refuse('baseUrl must not hold a user name or a password');
   if (url.search !== '' || url.hash !== '') refuse('baseUrl must not hold a query or a fragment');
-  const host = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
-  if (isIn(REFUSED_ADDRESSES, host)) refuse('baseUrl must not be a link-local or unspecified address');
-  const local = host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || isIn(LOCAL_ADDRESSES, host);
-  if (url.protocol === 'http:' && !local) refuse('baseUrl must use https://; http:// is only for this computer and the local network');
+  const reach = hostReach(url.hostname);
+  if (reach === 'refused') refuse('baseUrl must not be a link-local or unspecified address');
+  if (url.protocol === 'http:' && reach !== 'local') refuse('baseUrl must use https://; http:// is only for this computer and the local network');
   return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 

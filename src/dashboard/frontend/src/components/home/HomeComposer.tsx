@@ -1,6 +1,5 @@
 /**
- * PAN-4280 (WI-9) / PAN-6032 — the Home composer, mounted on both Simple and
- * Advanced Home. It is the conversation composer's card adapted for Home: a
+ * PAN-4280 (WI-9) / PAN-6032 — the Home composer, on Home. It is the conversation composer's card adapted for Home: a
  * `ComposerPromptEditor` (draft key `home-composer`, no `/` commands, `@`
  * files only inside a project) over a toolbar with the project chip, model
  * and Thinking pickers, and a split send button. Enter starts a conversation,
@@ -47,7 +46,6 @@ import { pickerEffortLevels } from '../shared/ModelPicker';
 import { ensureDefaultConversationModel, getDefaultConversationModel } from '../chat/defaultConversationModel';
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState';
 import { NO_PROJECT_KEY } from '../CommandDeck/projectsData';
-import type { UiMode } from '../../lib/simple/uiMode';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 import { FallbackModelNotice } from '../chat/FallbackModelNotice';
 import { RetiredDraftNotice } from '../chat/RetiredDraftNotice';
@@ -96,11 +94,10 @@ function isOtherInputFocused(): boolean {
   return active instanceof HTMLElement && active.isContentEditable;
 }
 
-export interface HomeComposerProps {
-  mode: UiMode;
-}
-
-export function HomeComposer({ mode }: HomeComposerProps) {
+export function HomeComposer({ shownProject }: {
+  /** PAN-8034: the one project that Home shows. The box starts there until the person picks another project in it. */
+  shownProject?: string;
+}) {
   const editorRef = useRef<LexicalEditor | null>(null);
   // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -114,6 +111,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   const [model, setModel] = useState(getDefaultConversationModel);
+  const [modelsRead, setModelsRead] = useState(false);
   const [harness, setHarness] = useState<Harness>();
   const [effort, setEffort] = useState<EffortLevel>(loadStoredEffort);
   useEffect(() => {
@@ -129,10 +127,12 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     staleTime: 60_000,
   });
   const projects = projectsQuery.data ?? [];
-  // undefined = no explicit choice yet (fall back to the remembered/first
-  // project); null = the user explicitly chose "no project".
-  const [projectChoice, setProjectChoice] = useState<string | null | undefined>(undefined);
-  const projectKey = projectChoice === undefined ? initialProjectKey(projects) : (projectChoice ?? undefined);
+  // What the person picked in the box, and what Home showed then: a pick ends when Home shows another project.
+  // A pick without a key is "no project"; without a pick, the shown, the remembered or the first project counts.
+  const [pick, setPick] = useState<{ key?: string; shown?: string } | null>(null);
+  const picking = pick !== null && pick.shown === shownProject;
+  const followsHome = !picking && projects.some((p) => p.key === shownProject);
+  const projectKey = picking ? pick.key : followsHome ? shownProject : initialProjectKey(projects);
   const selectedProject = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
   const selectedProjectLabel = projectKey ? (selectedProject?.name ?? projectKey) : undefined;
 
@@ -189,7 +189,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
       return conv;
     },
     onSuccess: (conv, params) => {
-      rememberProjectChoice(projectKey);
+      // Home showed this project; nobody picked it for the next message.
+      if (!followsHome) rememberProjectChoice(projectKey);
       // FR-2: a /pan command waits in the new conversation's composer and runs once its session is alive.
       if (params.command !== undefined) {
         saveDraft(conv.name, params.command);
@@ -324,8 +325,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     return true;
   });
   useEffect(() => {
-    // Checked again: a search box (PAN-7374) can take the focus after the render.
-    if (autoFocus && !isOtherInputFocused()) editorRef.current?.focus();
+    // Checked again: a search box (PAN-7374) can take the focus after the render. Under an open drawer it stays away (PAN-8037).
+    if (autoFocus && !isOtherInputFocused() && !document.querySelector('[role="dialog"]')) editorRef.current?.focus();
   }, [autoFocus]);
 
   // PAN-6033 (C-1): a "Things to try" chip puts its text in the editor,
@@ -410,13 +411,13 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               <HomeComposerProjectChip
                 projects={projects}
                 value={projectKey}
-                onChange={(key) => setProjectChoice(key ?? null)}
+                onChange={(key) => setPick({ key, shown: shownProject })}
                 disabled={busy}
               />
             </div>
             <div className="flex min-w-0 flex-1 order-first basis-full items-center @[570px]/home-composer:order-none @[570px]/home-composer:basis-0 @[570px]/home-composer:min-w-[300px]" data-testid="home-composer-pickers">
               <div className={`${styles.homeModelSlot} min-w-0`} data-testid="home-composer-model">
-                <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={busy} />
+                <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} onModelsRead={() => setModelsRead(true)} followProviderDefault disabled={busy} />
               </div>
               <div className={`${styles.homeCollapsibleSlot} shrink @[570px]/home-composer:shrink-0`} data-testid="home-composer-effort">
                 <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={busy} collapsible />
@@ -466,29 +467,26 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             {runsSkills && <> and runs {runsSkills}</>}
             {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
           </span>
-          {mode === 'advanced' && (
-            <span className="hidden gap-x-3 @[640px]/home:inline-flex">
-              {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
-              {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
-            </span>
-          )}
-          {mode === 'simple' && (
-            <button
-              type="button"
-              className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
-              disabled={!text.trim() || busy}
-              onClick={() => send('talk')}
-            >
-              {HOME_TALK_LINK}
-            </button>
-          )}
+          <span className="hidden gap-x-3 @[640px]/home:inline-flex">
+            {terminalRoute?.keycap && <span><kbd className="mr-1">{terminalRoute.keycap}</kbd>terminal</span>}
+            {codexRoute?.keycap && <span><kbd className="mr-1">{codexRoute.keycap}</kbd>Codex</span>}
+          </span>
+          <button
+            type="button"
+            className="ml-auto text-primary hover:underline disabled:opacity-50 disabled:hover:no-underline"
+            disabled={!text.trim() || busy}
+            onClick={() => send('talk')}
+          >
+            {HOME_TALK_LINK}
+          </button>
         </div>
       </div>
       <SkillOffWarning skills={pickedInUse} states={skillStates} projectKey={projectKey} projectLabel={selectedProjectLabel} form={skillForm} />
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
       {terminalError && <p role="alert" className="mt-1.5 text-xs text-destructive">{terminalError}</p>}
       {planError && <p role="alert" className="mt-1.5 text-xs text-destructive">{planError}</p>}
-      {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
+      {/* PAN-8285: before that, the line would come and go, and move the whole page. */}
+      {!model && modelsRead && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
     </div>
   );
 }

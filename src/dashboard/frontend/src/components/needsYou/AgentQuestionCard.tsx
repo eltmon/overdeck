@@ -23,6 +23,7 @@ import { cn } from '../../lib/utils';
 import form from '../shared/ModalForm.module.css';
 import { DialogChoice } from '../shared/DialogChoice';
 import { RowButton } from '../home/sheet/RowButton';
+import { SELECTED_ROW } from '../home/sheet/selectedRow';
 
 /** `RowButton` is 28 px high; a finger needs `touch`. */
 const TOUCH_BUTTONS = 'max-sm:[&_button]:min-h-touch';
@@ -47,7 +48,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
 
   if (question.askerEnded) {
     return (
-      <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
+      <div data-key-block="" className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
         <p className="text-body-foreground">
           {question.answer === null
             ? 'The conversation that asked has ended, so an answer would reach nobody.'
@@ -60,7 +61,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
   }
   if (question.status !== 'open') {
     return (
-      <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
+      <div data-key-block="" data-answered="" className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
         <p role="status" className="text-body-foreground">
           <span className="font-medium text-foreground">{question.status === 'sent' ? 'Sent' : 'Sending'}</span>
           {`: ${question.answer ?? ''}. This card goes away when the agent has read it.`}
@@ -81,7 +82,8 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
   const problem = error ?? question.lastError;
 
   return (
-    <div className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
+    // PAN-8037: from the send on, a key goes to the next question; a failed send takes the mark away.
+    <div data-key-block="" data-answered={busy !== null ? '' : undefined} className={cn('space-y-2 text-[12.5px]', TOUCH_BUTTONS)}>
       <p className="whitespace-pre-line break-words text-muted-foreground">{question.context}</p>
       {question.link ? (
         <a href={question.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">
@@ -93,6 +95,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
         {orderedChoices(question).map((choice) => (
           <DialogChoice
             key={choice.label}
+            keyTarget="choice"
             label={choice.label}
             effect={choice.effect}
             recommended={choice.recommended}
@@ -105,7 +108,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
       </div>
       {question.careful && chosen !== null ? (
         <div className="flex flex-wrap items-center gap-2">
-          <RowButton variant="primary" disabled={busy !== null} onClick={() => void post('answer', chosen)}>{`Confirm: ${chosen}`}</RowButton>
+          <RowButton keyTarget="approve" variant="primary" disabled={busy !== null} onClick={() => void post('answer', chosen)}>{`Confirm: ${chosen}`}</RowButton>
           <RowButton variant="quiet" disabled={busy !== null} onClick={() => setChosen(null)}>Cancel</RowButton>
         </div>
       ) : null}
@@ -113,6 +116,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
         <div className="flex items-center gap-2">
           <input
             aria-label="Your answer"
+            data-key="reply"
             value={typed}
             maxLength={2000}
             disabled={busy !== null}
@@ -126,9 +130,9 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
             className={inDialog ? cn(form.input, 'max-sm:min-h-touch') : cn('h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-touch', FOCUS_RING)}
           />
           {inDialog ? (
-            <button type="button" className={form.primaryButton} disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</button>
+            <button type="button" data-key="send" className={form.primaryButton} disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</button>
           ) : (
-            <RowButton disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</RowButton>
+            <RowButton keyTarget="send" disabled={busy !== null || !free} onClick={() => void post('answer', free)}>Send</RowButton>
           )}
         </div>
       ) : null}
@@ -137,7 +141,13 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
   );
 }
 
-export function AgentQuestionCard({ question, className, startOpen = false }: { question: AgentQuestion; className?: string; startOpen?: boolean }) {
+export function AgentQuestionCard({ question, className, startOpen = false, rowKey }: {
+  question: AgentQuestion;
+  className?: string;
+  startOpen?: boolean;
+  /** Names the card as a row of Home, so that keys can select it (PAN-8037). */
+  rowKey?: string;
+}) {
   const [open, setOpen] = useState(startOpen);
   const now = useNow(60_000);
   const state = question.askerEnded ? 'Conversation ended' : question.status === 'open' ? null : question.status === 'sent' ? 'Sent' : 'Sending…';
@@ -147,12 +157,16 @@ export function AgentQuestionCard({ question, className, startOpen = false }: { 
     <div
       data-testid="agent-question-card"
       data-question-id={question.id}
+      data-key-row={rowKey}
+      // The open card's answer says it itself (PAN-8037).
+      data-answered={!open && question.status !== 'open' && !question.askerEnded ? '' : undefined}
       // The board's and the Flywheel page's own click and key handlers must not act on this card.
       onClick={(event) => event.stopPropagation()}
-      className={cn('min-w-0 rounded-md border border-border bg-card px-3 py-2', className)}
+      className={cn('min-w-0 rounded-md border border-border bg-card px-3 py-2', rowKey && SELECTED_ROW, className)}
     >
       <button
         type="button"
+        data-key={open ? undefined : 'open'}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className={cn('flex w-full items-start gap-2 rounded-sm text-left max-sm:min-h-touch', FOCUS_RING)}

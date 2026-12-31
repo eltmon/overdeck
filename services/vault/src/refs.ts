@@ -38,6 +38,13 @@ export type RefBatchResult =
   | { status: 'closed' }
   | { status: 'conflict' | 'duplicate' | 'expired' | 'too_many_ops' | 'ref_limit' };
 
+/** What a plan allows. */
+export interface RefLimits {
+  bytes: number;
+  /** Live refs. */
+  refs: number;
+}
+
 export interface RefsPage {
   vaultId: string | null;
   reset: boolean;
@@ -48,6 +55,18 @@ export interface RefsPage {
 /** An op with the version its value gets. */
 interface HashedOp extends RefWriteOp {
   version: string | null;
+}
+
+/** What decides whether a batch stays within the limits. */
+interface BatchSums {
+  /** Bytes that the refs grow by. */
+  growth: number;
+  /** New refs. */
+  created: number;
+  /** Refs that get a value as small as a marker, without the header. */
+  marked: number;
+  /** Whether the header gets another value, as in a key rotation. */
+  rotates: boolean;
 }
 
 interface BatchRow {
@@ -69,7 +88,7 @@ export class RefStore {
     private readonly meta: VaultMeta,
   ) {}
 
-  async batch(input: RefBatchPart, capBytes: number): Promise<RefBatchResult> {
+  async batch(input: RefBatchPart, limits: RefLimits): Promise<RefBatchResult> {
     if (new Set(input.ops.map((op) => op.name)).size !== input.ops.length) {
       this.drop(input.batchId);
       return { status: 'duplicate' };
@@ -77,14 +96,13 @@ export class RefStore {
     const ops: HashedOp[] = [];
     for (const op of input.ops) ops.push({ ...op, version: op.value === undefined ? null : await sha256Hex(op.value) });
 
-    const allowance = refAllowance(capBytes);
     const direct = input.commit && input.part === 0;
     const result = this.storage.transactionSync((): RefBatchResult => {
       if (this.meta.isClosed()) return { status: 'closed' };
-      if (direct) return this.commitDirect(ops, allowance);
-      const refusal = this.stage(input, ops, allowance);
+      if (direct) return this.commitDirect(ops, limits);
+      const refusal = this.stage(input, ops, limits.bytes);
       if (refusal !== null) return { status: refusal };
-      return input.commit ? this.commitStaged(input.batchId, allowance) : { status: 'staged' };
+      return input.commit ? this.commitStaged(input.batchId, limits) : { status: 'staged' };
     });
     if (!direct && result.status !== 'staged') this.drop(input.batchId);
     return result;
@@ -148,22 +166,30 @@ export class RefStore {
   }
 
   /**
-   * Whether refs may change by `growth` bytes. A vault above its allowance after a downgrade may still
-   * rewrite refs, and a key rotation, the batch that replaces the header, may add its markers.
+   * How many live refs a batch adds, or null when it passes a limit. A vault above its limits after a
+   * downgrade may still rewrite refs. A key rotation may also add its markers: each takes the place of a
+   * live ref that the same batch writes under a new name, so the number of live refs stays the same.
    */
-  private fits(growth: number, allowance: number, rotatedRefs: number): boolean {
-    return growth <= rotatedRefs * MARKER_MAX_BYTES || this.refBytes() + growth <= allowance;
+  private addedRefs({ growth, created, marked, rotates }: BatchSums, limits: RefLimits): number | null {
+    const { refs, ref_bytes } = this.meta.read()!;
+    if (growth > (rotates ? marked * MARKER_MAX_BYTES : 0) && ref_bytes + growth > limits.bytes) return null;
+    const added = rotates ? Math.max(0, created - marked) : created;
+    return added > 0 && refs + added > limits.refs ? null : added;
   }
 
-  private commitDirect(ops: HashedOp[], allowance: number): RefBatchResult {
-    let growth = 0;
+  private commitDirect(ops: HashedOp[], limits: RefLimits): RefBatchResult {
+    const sums: BatchSums = { growth: 0, created: 0, marked: 0, rotates: false };
     for (const op of ops) {
       const current = this.first<{ version: string; size: number }>('SELECT version, length(value) AS size FROM vault_refs WHERE name = ?', op.name);
       if ((current?.version ?? null) !== op.expected) return { status: 'conflict' };
-      if (op.value !== undefined) growth += op.value.length - (current?.size ?? 0);
+      if (op.value === undefined) continue;
+      sums.growth += op.value.length - (current?.size ?? 0);
+      if (op.expected === null) sums.created++;
+      else if (op.name === HEADER_REF) sums.rotates = op.version !== op.expected;
+      else if (op.value.length <= MARKER_MAX_BYTES) sums.marked++;
     }
-    const rotates = ops.some((op) => op.name === HEADER_REF && op.expected !== null && op.value !== undefined);
-    if (!this.fits(growth, allowance, rotates ? ops.length : 0)) return { status: 'ref_limit' };
+    const added = this.addedRefs(sums, limits);
+    if (added === null) return { status: 'ref_limit' };
     const prevSeq = this.seq();
     let seq = prevSeq;
     for (const op of ops) {
@@ -177,7 +203,7 @@ export class RefStore {
         op.value,
       );
     }
-    if (seq > prevSeq) this.addRefBytes(growth);
+    if (seq > prevSeq) this.count(added, sums.growth);
     return { status: 'committed', prevSeq, seq };
   }
 
@@ -209,18 +235,21 @@ export class RefStore {
   }
 
   /** Commits over the staged rows with SQL alone: together they may be larger than the memory. */
-  private commitStaged(batchId: string, allowance: number): RefBatchResult {
-    const sums = this.first<{ wrong: number; growth: number; first_id: number | null; rotated: number }>(
+  private commitStaged(batchId: string, limits: RefLimits): RefBatchResult {
+    const sums = this.first<{ wrong: number; growth: number; created: number; marked: number; rotates: number; first_id: number | null }>(
       `SELECT COALESCE(SUM(r.version IS NOT p.expected), 0) AS wrong,
               COALESCE(SUM(CASE WHEN p.value IS NULL THEN 0 ELSE length(p.value) - COALESCE(length(r.value), 0) END), 0) AS growth,
-              MIN(CASE WHEN p.value IS NULL THEN NULL ELSE p.id END) AS first_id,
-              CASE WHEN MAX(p.name = '${HEADER_REF}' AND p.expected IS NOT NULL AND p.value IS NOT NULL) THEN COUNT(*) ELSE 0 END AS rotated
+              COALESCE(SUM(p.value IS NOT NULL AND p.expected IS NULL), 0) AS created,
+              COALESCE(SUM(p.value IS NOT NULL AND p.expected IS NOT NULL AND p.name <> '${HEADER_REF}' AND length(p.value) <= ${MARKER_MAX_BYTES}), 0) AS marked,
+              COALESCE(MAX(p.name = '${HEADER_REF}' AND p.value IS NOT NULL AND p.expected IS NOT NULL AND p.version IS NOT p.expected), 0) AS rotates,
+              MIN(CASE WHEN p.value IS NULL THEN NULL ELSE p.id END) AS first_id
        FROM vault_ref_parts p LEFT JOIN vault_refs r ON r.name = p.name
        WHERE p.batch_id = ? AND p.name <> ''`,
       batchId,
     )!;
     if (sums.wrong > 0) return { status: 'conflict' };
-    if (!this.fits(sums.growth, allowance, sums.rotated)) return { status: 'ref_limit' };
+    const added = this.addedRefs({ ...sums, rotates: sums.rotates > 0 }, limits);
+    if (added === null) return { status: 'ref_limit' };
     const prevSeq = this.seq();
     if (sums.first_id === null) return { status: 'committed', prevSeq, seq: prevSeq };
     // The staged row ids rise, so they give every ref its own number; gaps between them do no harm.
@@ -231,12 +260,12 @@ export class RefStore {
       prevSeq + 1 - sums.first_id,
       batchId,
     );
-    this.addRefBytes(sums.growth);
+    this.count(added, sums.growth);
     return { status: 'committed', prevSeq, seq: this.seq() };
   }
 
-  private addRefBytes(growth: number): void {
+  private count(refs: number, bytes: number): void {
     this.meta.markWritten();
-    if (growth !== 0) this.meta.add({ ref_bytes: growth });
+    if (refs !== 0 || bytes !== 0) this.meta.add({ refs, ref_bytes: bytes });
   }
 }

@@ -1,10 +1,7 @@
 /**
- * PAN-6033 (D-5) — the Home derivations shared by Simple and Advanced Home.
- *
- * Both modes build their Needs-you, Ready, Working, Finished, Just filed and
- * Having-trouble rows from this one hook, so the Simple card list and the
- * Advanced table are the same list in two densities. Needs-you rows come from
- * the shared selector (PAN-5371), so Home's count equals the top bar's.
+ * PAN-6033 (D-5) — the derivations of Home: its Needs-you, Ready, Working,
+ * Finished, Just filed and Having-trouble rows. Needs-you rows come from the
+ * shared selector (PAN-5371), so Home's count equals the top bar's.
  * No manual memoization: the React Compiler memoizes this hook.
  */
 import type { AgentSnapshot } from '@overdeck/contracts';

@@ -34,7 +34,11 @@ test.afterEach(async ({ context }) => {
 });
 
 /** How the server answers `GET /api/registered-projects`. A test changes it. */
-interface ProjectList { answer: 'list' | 'error' | Promise<void> }
+interface ProjectList {
+  answer: 'list' | 'error' | Promise<void>;
+  /** Called when a read arrives that has to wait for its answer. */
+  onHeld?: () => void;
+}
 
 /** Opens the list of Work, so that it is the page that was open last. */
 async function prepare(page: Page, list: ProjectList, width: number): Promise<void> {
@@ -52,7 +56,10 @@ async function prepare(page: Page, list: ProjectList, width: number): Promise<vo
   });
   await page.route('**/api/registered-projects', async (route) => {
     if (list.answer === 'error') return route.fulfill({ status: 500, json: { error: 'Internal error' } });
-    if (list.answer !== 'list') await list.answer;
+    if (list.answer !== 'list') {
+      list.onHeld?.();
+      await list.answer;
+    }
     return route.fulfill({ json: PROJECTS });
   });
   // The search window reads the issues itself.
@@ -78,6 +85,14 @@ async function prepare(page: Page, list: ProjectList, width: number): Promise<vo
   await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
   await page.goto(`${dashboard.baseUrl}/work/list`, { waitUntil: 'domcontentloaded' });
   await expect(page.locator('main')).toContainText('PAN-1', { timeout: 30_000 });
+}
+
+/** From now on every read of the list waits for `release`. `held` resolves when the first such read has arrived. */
+function hold(list: ProjectList): { release: () => void; held: Promise<void> } {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { list.onHeld = resolve; });
+  list.answer = new Promise<void>((resolve) => { release = resolve; });
+  return { release, held };
 }
 
 const drawer = (page: Page): Locator => page.getByTestId('issue-drawer');
@@ -116,12 +131,23 @@ async function picture(page: Page, name: string): Promise<void> {
   }
 }
 
+/** Presses Try again while the answer of the list is held, and only then gives the answer with `release`. */
+async function tryAgain(page: Page, release: () => void): Promise<void> {
+  await notice(page).getByRole('button', { name: 'Try again' }).click();
+  // Only the press gives these words: a read the page sends on its own after a failure does not show them. Check them
+  // before the release, because after it such a read gets the list too and the notice goes away without a press.
+  await expect(notice(page).getByRole('button', { name: 'Trying again…' })).toBeVisible();
+  release();
+  await expect(notice(page)).toHaveCount(0);
+  await expect(drawer(page).getByRole('button', { name: 'Full page' })).toBeVisible();
+  await expect(drawer(page).getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
+}
+
 for (const width of WIDTHS) {
   test(`a slow list: the line, then the drawer, and Full page when the list comes, at ${width} px`, async ({ page }) => {
     const list: ProjectList = { answer: 'list' };
     await prepare(page, list, width);
-    let release = () => {};
-    list.answer = new Promise((resolve) => { release = resolve; });
+    const { release } = hold(list);
     await openAddress(page);
     await picture(page, `opening-${width}`);
 
@@ -147,15 +173,12 @@ for (const width of WIDTHS) {
     list.answer = 'error';
     await openAddress(page);
     await expect(notice(page)).toContainText(FAILED, DRAWER_WAIT);
+    // At once: a read the page sends on its own must not get the list before the press.
+    const { release } = hold(list);
     await expect(notice(page)).not.toContainText(/500|HTTP|Internal/);
     await fits(page, drawer(page));
     await picture(page, `failed-${width}`);
-
-    list.answer = 'list';
-    await notice(page).getByRole('button', { name: 'Try again' }).click();
-    await expect(notice(page)).toHaveCount(0);
-    await expect(drawer(page).getByRole('button', { name: 'Full page' })).toBeVisible();
-    await expect(drawer(page).getByRole('heading', { level: 2, name: TITLE })).toBeVisible();
+    await tryAgain(page, release);
   });
 
   test(`a failing list, and an issue from the search window: the same sentence, at ${width} px`, async ({ page }) => {
@@ -169,3 +192,16 @@ for (const width of WIDTHS) {
     await expect(notice(page).getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 }
+
+test('a failing list, and an automatic read just before the press: Try again still reads it', async ({ page }) => {
+  const list: ProjectList = { answer: 'list' };
+  await prepare(page, list, 1440);
+  list.answer = 'error';
+  await openAddress(page);
+  await expect(notice(page)).toContainText(FAILED, DRAWER_WAIT);
+  const { release, held } = hold(list);
+  // The page asks again by itself, up to 16 seconds later.
+  await held;
+  await expect(notice(page).getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
+  await tryAgain(page, release);
+});

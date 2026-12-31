@@ -21,6 +21,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 // Set up all mocks BEFORE any imports to ensure hoisted vi.mock works
 vi.mock('../lib/store', () => ({
   useDashboardStore: vi.fn(),
+  selectLatestMemoryFailure: () => null,
 }));
 
 vi.mock('../lib/useDecisions', () => ({
@@ -81,18 +82,18 @@ vi.mock('../components/home/HomeComposer', () => ({
 }));
 
 // Mock GetSetUpCard (PAN-4282): it fetches /api/prerequisites on mount, which
-// this file's SimpleHomePage case does not stub — the fetch guard in
+// this file's HomePage case does not stub — the fetch guard in
 // test-setup.ts fails any unmocked request.
 vi.mock('../components/home/GetSetUpCard', () => ({
   GetSetUpCard: () => null,
-  // PAN-6033: Simple Home reads the report to place the card or the strip.
+  // PAN-6033: Home reads the report to place the card or the strip.
   useGetSetUpReport: () => ({ report: undefined, valid: false, requiredFailing: false, dockerMissing: false, recheck: async () => {}, isRefreshing: false }),
 }));
 
 // Now import after all mocks are in place
 import { NeedsYouStrip } from '../components/KanbanBoard/NeedsYouStrip';
 import { ConversationDock } from '../components/dock/ConversationDock';
-import { SimpleHomePage } from '../components/simple/SimpleHomePage';
+import { HomePage } from '../pages/HomePage';
 import * as store from '../lib/store';
 import * as decisions from '../lib/useDecisions';
 import * as simpleActions from '../lib/simple/useSimpleActions';
@@ -134,7 +135,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         agentsById: {},
         derivedIssueStateByIssueId: {},
         backendPanesById: {},
-        // PAN-7685: Simple Home says whether a project's main is failing.
+        // PAN-7685: Home says whether a project's main is failing.
         ciByProjectKey: {},
         activityFeedByKey: {},
         // PAN-6511: NeedsYouStrip reads drawer.issueId for the board hold.
@@ -150,7 +151,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
       unpause: { mutate: vi.fn(), isPending: false },
-      allowOnce: { mutate: vi.fn(), isPending: false },
     } as any);
 
     // Default: no agent-backed needs-you items, just an empty derivation
@@ -518,9 +518,9 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
     });
   });
 
-  describe('SimpleHomePage: AC-1', () => {
-    it('AC-1: renders conversation-only pending subject via the shared Needs-you list in SimpleHomePage', () => {
-      // Set up SimpleHomePage with a conversation-only pending subject via the shared Needs-you list
+  describe('HomePage: AC-1', () => {
+    it('AC-1: renders conversation-only pending subject via the shared Needs-you list in HomePage', () => {
+      // Set up HomePage with a conversation-only pending subject via the shared Needs-you list
       const convSimpleDerivation = {
         issue: mockIssue,
         primaryAgent: undefined,
@@ -537,7 +537,7 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
         pendingAskUserQuestion: {
           toolUseId: 'tool-simple-1',
           askedAt: '2026-12-29T00:00:00.000Z',
-          questions: [{ question: 'SimpleHomePage conversation question', options: [] }],
+          questions: [{ question: 'HomePage conversation question', options: [] }],
         },
       } as any;
 
@@ -559,29 +559,29 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
           key: 'issue:PAN-1',
           kind: 'pending-input',
           title: 'PAN-1',
-          ask: 'SimpleHomePage conversation question',
+          ask: 'HomePage conversation question',
           open: vi.fn(),
           subject,
         } as any,
       ]);
 
-      // SimpleHomePage reads the project list (PAN-6033 fresh-install layout).
+      // HomePage reads the project list (PAN-6033 fresh-install layout).
       vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url === '/api/issues/resource-allocated?scan=1&kept=1' || url === '/api/registered-projects') return Response.json([]);
         return new Response('not found', { status: 404 });
       }));
 
-      // Wrap with QueryClientProvider because SimpleHomePage calls useQuery
+      // Wrap with QueryClientProvider because HomePage calls useQuery
       const queryClient = new QueryClient();
       render(
         <QueryClientProvider client={queryClient}>
-          <SimpleHomePage />
+          <HomePage />
         </QueryClientProvider>
       );
 
-      // Verify conversation question appears as actionable card in SimpleHomePage
-      expect(screen.getByText('SimpleHomePage conversation question')).toBeInTheDocument();
+      // Verify conversation question appears as actionable card in HomePage
+      expect(screen.getByText('HomePage conversation question')).toBeInTheDocument();
       // Issue ID is part of a larger text node (e.g., "Question · PAN-1")
       expect(screen.getByText(/PAN-1/)).toBeInTheDocument();
     });

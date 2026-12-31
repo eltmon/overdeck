@@ -5,7 +5,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import type { MemoryCitationView, MemoryFactsResponse, MemoryFactView } from '@overdeck/contracts';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 
 type Store = MemoryFactsResponse['stores'][number];
 

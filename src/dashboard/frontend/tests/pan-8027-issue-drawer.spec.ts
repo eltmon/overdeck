@@ -48,10 +48,9 @@ interface Place {
   before?: (page: Page) => Promise<void>;
   /** The page is short, or the list is in a panel that closes, so nothing has to be scrolled. */
   short?: true;
-  /** Only in a wide window: the left column is an overlay in a narrow one, the Loop shows one column, and the table of finished agents has no room for its first column. */
+  /** Only in a wide window: the left column is an overlay in a narrow one, and the table of finished agents has no room for its first column. */
   wide?: true;
   leftColumn?: true;
-  mode?: 'simple';
   /** The place has no hover card. */
   noCard?: true;
   /** Why the place has no link to `/issues/<ID>` that opens in a new tab (PAN-8072). */
@@ -83,8 +82,7 @@ const PLACES: Place[] = [
   { name: 'left-column-issues', path: '/command-deck/overdeck', issue: 'PAN-125', leftColumn: true, wide: true, target: (page) => page.getByTestId('left-issues').getByText('PAN-125', { exact: true }).first() },
   { name: 'left-column-workspaces', path: '/resources', issue: 'PAN-103', leftColumn: true, wide: true, short: true, target: (page) => page.getByTestId('sidebar-ticket-workspace-ws-pan-103') },
   { name: 'workspaces', path: '/workspaces', issue: 'PAN-120', before: filter('Filter by key, title or project', 'e'), target: (page) => page.locator('[data-testid="ticket-workspaces-row-ws-pan-120"] td:nth-child(2) a, [data-testid="ticket-workspaces-card-ws-pan-120"]').filter({ visible: true }) },
-  { name: 'home-simple', path: '/', issue: 'PAN-106', mode: 'simple', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
-  { name: 'home-advanced', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
+  { name: 'home', path: '/', issue: 'PAN-106', target: (page) => main(page).getByText(titleOf('PAN-106')).first() },
   {
     name: 'project-home-changes', path: '/command-deck/overdeck', issue: 'PAN-113',
     // A narrow list hides the number, so the row itself is pressed there.
@@ -100,12 +98,6 @@ const PLACES: Place[] = [
     before: unlessOpen((page) => page.getByTestId('needs-you-panel'), (page) => page.getByTestId('flywheel-needs-you-indicator').click()),
     target: (page) => page.getByTestId('needs-you-panel').getByTestId('needs-you-row').filter({ hasText: titleOf('PAN-105') }),
   },
-  {
-    name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true,
-    target: (page) => page.getByTestId('loop-col-0').locator('[data-group="todo"][data-issue="PAN-120"]').getByRole('link', { name: titleOf('PAN-120'), exact: true }),
-  },
-  { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').getByRole('link', { name: titleOf('PAN-105') }) },
-  { name: 'loop-pull-requests', path: '/work/loop', issue: 'PAN-102', wide: true, short: true, target: (page) => page.getByTestId('loop-col-2').getByRole('link', { name: titleOf('PAN-102') }) },
   { name: 'resources-held', path: '/resources', issue: 'PAN-112', before: filter('Filter resources', 'pan-1'), target: (page) => main(page).getByRole('link', { name: 'PAN-112', exact: true }) },
   { name: 'resources-paid', path: '/resources', issue: 'PAN-102', short: true, target: (page) => main(page).getByRole('region', { name: "What you're paying for" }).getByRole('link', { name: 'PAN-102', exact: true }) },
   {
@@ -122,16 +114,17 @@ const PLACES: Place[] = [
   { name: 'usage-sessions', path: '/usage?metric=cost', issue: 'PAN-102', target: (page) => page.getByTitle('Open PAN-102').first() },
   { name: 'usage-limits', path: '/usage?metric=limits', issue: 'PAN-101', short: true, target: (page) => page.getByTestId('limits-section-claude').getByRole('link', { name: 'PAN-101', exact: true }).first() },
   { name: 'epic', path: `/epics/${EPIC.toLowerCase()}`, issue: 'PAN-118', target: (page) => page.getByTestId('epic-row-PAN-118').getByText(titleOf('PAN-118')).first() },
-  { name: 'awaiting-merge', path: '/awaiting-merge', issue: 'PAN-103', short: true, target: (page) => page.getByTestId('merge-row-PAN-103').getByRole('link', { name: titleOf('PAN-103') }) },
-  { name: 'awaiting-merge-blocked', path: '/awaiting-merge', issue: 'PAN-104', short: true, target: (page) => main(page).getByRole('link', { name: titleOf('PAN-104'), exact: true }).last() },
+  { name: 'work-merge', path: '/work/merge', issue: 'PAN-103', short: true, target: (page) => page.getByTestId('merge-row-PAN-103').getByRole('link', { name: titleOf('PAN-103') }) },
+  { name: 'work-merge-blocked', path: '/work/merge', issue: 'PAN-104', short: true, target: (page) => page.getByTestId('merge-blocked-PAN-104').getByRole('link', { name: titleOf('PAN-104') }) },
+  { name: 'merge-policy-number', path: '/work/merge', issue: 'PAN-102', short: true, target: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('link', { name: 'PAN-102', exact: true }) },
   {
-    name: 'merge-train', path: '/awaiting-merge', issue: 'PAN-103', short: true,
+    name: 'merge-train', path: '/work/merge', issue: 'PAN-103', short: true,
     target: (page) => page.getByTestId('train-car-PAN-103').getByRole('link', { name: titleOf('PAN-103') }),
   },
   // The chip of a batch that no longer goes on opens the issue at once; the one of a live batch opens its menu.
-  { name: 'merge-batch', path: '/awaiting-merge', issue: 'PAN-102', short: true, noCard: true, target: (page) => page.getByTestId('batch-member-PAN-102') },
+  { name: 'merge-batch', path: '/work/merge', issue: 'PAN-102', short: true, noCard: true, target: (page) => page.getByTestId('batch-member-PAN-102') },
   {
-    name: 'agents-menu', path: '/orders?project=overdeck', issue: 'PAN-101', short: true, noCard: true,
+    name: 'agents-menu', path: '/backlog/orders?project=overdeck', issue: 'PAN-101', short: true, noCard: true,
     before: unlessOpen((page) => page.getByTestId('agents-menu'), (page) => page.getByTestId('agents-menu-trigger').click()),
     target: (page) => page.getByTestId('agents-menu-row').getByText(titleOf('PAN-101')),
   },
@@ -141,7 +134,7 @@ const PLACES: Place[] = [
     target: (page) => page.getByRole('option').filter({ hasText: 'PAN-118' }).getByText(titleOf('PAN-118')),
   },
   {
-    name: 'to-approve', path: '/orders?project=overdeck', issue: 'PAN-106', short: true,
+    name: 'to-approve', path: '/backlog/orders?project=overdeck', issue: 'PAN-106', short: true,
     before: async (page) => { if (!await page.getByTestId('to-approve-card').isVisible()) await page.getByTestId('to-approve-indicator').click(); },
     target: (page) => page.getByTestId('to-approve-card').getByRole('link', { name: /PAN-106/ }).first(),
   },
@@ -157,7 +150,7 @@ const PLACES: Place[] = [
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
   { name: 'board-strip-title', path: '/work/board', issue: 'PAN-106', short: true, target: (page) => page.getByTestId('needs-you-strip-ready-to-start').getByTestId('board-strip-title').filter({ hasText: titleOf('PAN-106') }) },
-  { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
+  { name: 'order-book', path: '/backlog/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
   { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
   { name: 'backlog-forecast', path: BACKLOG, issue: 'PAN-128', short: true, noCard: true, before: openForecast, target: (page) => forecastBlock(page, 'PAN-128').getByText(titleOf('PAN-128')) },
@@ -204,7 +197,7 @@ async function settled(page: Page): Promise<void> {
   }, { intervals: [300] }).toBe(true);
 }
 
-async function open(page: Page, place: Pick<Place, 'path' | 'mode' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
+async function open(page: Page, place: Pick<Place, 'path' | 'leftColumn'> & { liveTab?: boolean }, width: Width): Promise<void> {
   await seedIssuePlaces(page, { ...place, backlog: place.path.startsWith('/backlog'), ...(place.path.includes('limits') ? { planUsage: usage.planUsage } : {}) });
   await page.setViewportSize(WINDOWS[width]);
   await page.goto(`${dashboard.baseUrl}${place.path}`, { waitUntil: 'domcontentloaded' });
@@ -246,7 +239,7 @@ for (const width of [1440, 390] as const) {
       for (const leave of ['Escape', 'Back'] as const) {
         const target = place.target(page, width);
         if (leave === 'Escape' || place.short) {
-          if (place.name === 'loop-issues' || place.name === 'god-view-feed') {
+          if (place.name === 'god-view-feed') {
             await expect(target).toBeVisible({ timeout: 25_000 });
           } else {
             await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
@@ -387,24 +380,20 @@ test('the search window: after a Ctrl click the field keeps the focus, and Enter
 });
 
 /** Rows in which the number and the title are two links, or in which only a link of the row opens the issue. */
-const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
+const ROWS: { name: string; path: string; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
   { name: 'project home, Needs you', path: '/command-deck/overdeck', issue: 'PAN-105', row: (page) => page.getByTestId('project-home').getByTestId('needs-you-row') },
-  { name: 'Loop, Queue', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-queue-row') },
-  { name: 'Loop, Issues', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-issue-row') },
-  { name: 'Loop, PRs', path: '/work/loop', issue: 'PAN-102', row: (page) => page.getByTestId('loop-col-2').locator('[data-row-key]') },
-  { name: 'merge train on Awaiting merge', path: '/awaiting-merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
+  { name: 'merge train in Work, Merge', path: '/work/merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
   { name: 'merge train on Flywheel', path: '/flywheel', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
-  { name: 'Merge policy', path: '/awaiting-merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },
+  { name: 'Merge policy', path: '/work/merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },
   { name: 'Board strip, waiting', path: '/work/board', issue: 'PAN-105', oneLink: true, row: (page) => page.getByTestId('needs-you-strip-row') },
   { name: 'Board strip, planned', path: '/work/board', issue: 'PAN-106', row: (page) => page.locator('[data-needs-you="PAN-106"]') },
   { name: 'Resources, held', path: '/resources', issue: 'PAN-112', row: (page) => page.locator('[data-row-id="issue:PAN-112"]') },
-  { name: 'Home, Simple', path: '/', mode: 'simple', issue: 'PAN-105', row: (page) => page.getByTestId('simple-needs-you-card') },
-  { name: 'Home, Advanced', path: '/', issue: 'PAN-105', row: (page) => page.getByTestId('advanced-needs-you-row') },
+  { name: 'Home', path: '/', issue: 'PAN-105', row: (page) => page.getByTestId('home-needs-you-row') },
 ];
-for (const { name, path: address, mode, issue, row, oneLink } of ROWS) {
+for (const { name, path: address, issue, row, oneLink } of ROWS) {
   test(`${name}: the number and the title open the drawer, and a new tab with Ctrl`, async ({ page }) => {
     await emptyIssuePages(page);
-    await open(page, { path: address, ...(mode ? { mode } : {}) }, 1440);
+    await open(page, { path: address }, 1440);
     if (issue === 'PAN-112') await page.getByPlaceholder('Filter resources').fill('pan-112', { timeout: 30_000 });
     const one = row(page).filter({ hasText: titleOf(issue) }).first();
     await expect(one).toBeVisible({ timeout: 30_000 });
@@ -433,7 +422,8 @@ for (const [name, issue, row, before] of [
       await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`);
       await page.keyboard.press('Escape');
       await expect(drawer(page)).toHaveCount(0);
-      expect(pathOf(page)).toBe(BACKLOG);
+      // The Forecast has an address of its own (PAN-8038), and closing the drawer returns to it.
+      expect(pathOf(page)).toBe(before === openForecast ? `${BACKLOG}&view=forecast` : BACKLOG);
     }
   });
 }
@@ -512,7 +502,7 @@ for (const [name, path_, shown] of [
 }
 
 test('the arrow of a merge-train row unfolds it, and opens nothing', async ({ page }) => {
-  await open(page, { path: '/awaiting-merge' }, 1440);
+  await open(page, { path: '/work/merge' }, 1440);
   await page.getByRole('button', { name: 'Expand PAN-103' }).click({ timeout: 30_000 });
   await expect(page.getByTestId('train-car-detail-PAN-103')).toBeVisible();
   await expect(drawer(page)).toHaveCount(0);

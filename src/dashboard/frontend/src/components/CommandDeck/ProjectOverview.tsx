@@ -10,14 +10,18 @@ import {
   bucketFeaturePhase,
   groupPipelineEntries,
   laneIssueIds,
+  pipelineRowStatus,
 } from './pipeline-helpers';
 import { PipelineSection } from './PipelineSection';
+import type { HeldLanes } from './useHeldLanes';
 import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
 import { NextTry } from './NextTry';
 import { workLink } from '../../lib/work/workRoute';
+import { NOT_READY_ID } from '../work/merge/notReadyLink';
 import { useAcceptanceProject } from '../factory-results';
 import { useFeedbackEnabledProjects } from '../feedback/feedbackApi';
 import { MergeTrainLine } from '../merge-train/train/MergeTrainLine';
+import { TRAIN_PLACE } from '../merge-train/train/useMergeTrainBoard';
 import { BacklogPanel } from '../backlog/list/BacklogPanel';
 import { writePickupLabels } from '../backlog/pickupWrites';
 import { IssueTableHead } from '../backlog/list/IssueTableHead';
@@ -28,6 +32,9 @@ import tableStyles from '../backlog/list/issueTable.module.css';
 import { openStartIssueDialog } from '../Stage/HomePane/startIssueDialogStore';
 import { useWordsOf } from '../issue-times/useWordsOf';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
+import { issueByIdentifier } from '../../lib/selectors/issueIndex';
+import { useSharedTick } from '../../lib/useSharedTick';
+import { ListChanges } from '../shared/ListChanges';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 
 export type { IssueCostBreakdown };
@@ -62,6 +69,8 @@ interface ProjectOverviewProps {
   isElsewhere?: (issueId: string) => boolean;
   /** Opens the Start an issue dialog for the project (the empty line's link). */
   onStartIssue?: () => void;
+  /** PAN-8285: the lanes of these `features`, which keep their places while the page reads. */
+  held?: HeldLanes;
 }
 
 export const BACKLOG_LOADING = 'Loading the backlog…';
@@ -83,9 +92,9 @@ function openInWork(projectKey: string | null) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** PAN-6515 D-12: Loop's PR rows carry the acceptance summaries. */
+/** PAN-6515 D-12: the rows of Work, Merge carry the acceptance summaries; most open pull requests are not ready yet (PAN-8037). */
 function openAcceptanceInWork(projectKey: string) {
-  window.history.pushState({ tab: 'loop' }, '', workLink('loop', { project: projectKey }));
+  window.history.pushState({ tab: 'awaiting-merge' }, '', `${workLink('merge', { project: projectKey })}#${NOT_READY_ID}`);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
@@ -109,18 +118,19 @@ function openBacklogPage(projectKey: string | null) {
 }
 
 /** PAN-6977: a lane of one uses the singular. Only one lane title is a plural noun. */
-const laneWords = (title: string, count: number) => (count === 1 && title === 'Parent tickets' ? 'parent ticket' : title.toLowerCase());
+const laneWords = (title: string, count: number | '–') => (count === 1 && title === 'Parent tickets' ? 'parent ticket' : title.toLowerCase());
 
 /** FR-17: the lane counts, for example "1 building · 2 in review", empty lanes left out. */
-export function laneSummary(groups: ReadonlyArray<{ title: string; entries: readonly unknown[] }>): string {
-  const parts = groups.filter((g) => g.entries.length > 0).map((g) => `${g.entries.length} ${laneWords(g.title, g.entries.length)}`);
+export function laneSummary(groups: ReadonlyArray<{ title: string; entries: readonly unknown[]; count?: number | '–' }>): string {
+  const parts = groups.map(({ title, entries, count = entries.length }) => ({ title, count }))
+    .filter(({ count }) => count !== 0).map(({ title, count }) => `${count} ${laneWords(title, count)}`);
   return parts.length > 0 ? parts.join(' · ') : 'nothing in flight';
 }
 
 /** PAN-7251: the counts so far, and that they are not all of them. */
 function scanSummary(groups: Parameters<typeof laneSummary>[0], scan: ProjectScanGap, keptAt: string | undefined, nextTryAt: string | undefined): ReactNode {
   if (keptAt) return nextTryAt ? <>{laneSummary(groups)} · as of {scanTime(keptAt)}, <NextTry at={nextTryAt} /></> : `${laneSummary(groups)} · ${keptWords(scan, keptAt)}`;
-  const some = groups.some((group) => group.entries.length > 0);
+  const some = groups.some(({ entries, count = entries.length }) => count !== 0);
   if (nextTryAt) return <>{some ? `${laneSummary(groups)} · ` : ''}<NextTry at={nextTryAt} /></>;
   return some ? `${laneSummary(groups)} · more ${scan === 'waiting' ? 'may be loading' : SCAN_WORDS[scan].short}` : SCAN_WORDS[scan].short;
 }
@@ -186,6 +196,7 @@ export function ProjectOverview({
   issuePrefixes,
   isElsewhere,
   onStartIssue,
+  held,
 }: ProjectOverviewProps) {
   const derivedByIssueId = useDashboardStore(state => state.derivedIssueStateByIssueId);
   const { builders, loaded: buildersLoaded } = useIssueBuilders();
@@ -201,9 +212,23 @@ export function ProjectOverview({
     const derived = derivedForFeature(feature, derivedByIssueId);
     return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] };
   });
-  const groups = groupPipelineEntries(bucketedFeatures, { agentsPending });
+  const groups = held?.groups ?? groupPipelineEntries(bucketedFeatures, { agentsPending });
   const wordsOf = useWordsOf();
-  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: laneIssueIds(groups), wordsOf });
+  const backlog = useProjectBacklog({ projectKey: projectKey ?? null, prefixes: issuePrefixes, isElsewhere, laneIssueIds: held?.ids ?? laneIssueIds(groups), wordsOf });
+  const issuesRaw = useDashboardStore((state) => state.issuesRaw);
+  const now = useSharedTick().getTime();
+  // An issue that runs already keeps its place in the backlog until the step, but not its reason to wait or its button Start.
+  const running = new Map(bucketedFeatures.filter(({ feature }) => held?.unplaced.has(feature.issueId.toUpperCase())).map((entry) => [entry.feature.issueId.toUpperCase(), entry] as const));
+  const rows = running.size === 0 ? backlog.rows : backlog.rows.map((row) => {
+    const entry = running.get(row.issueId.toUpperCase());
+    return entry ? { ...row, status: pipelineRowStatus(entry, false, { agentsPending }, { issue: issueByIdentifier(issuesRaw, row.issueId), now }) } : row;
+  });
+  const trainPlace = !held?.held ? undefined : held.below.has(TRAIN_PLACE) ? { height: held.below.get(TRAIN_PLACE) } : null;
+  const nothingShown = held?.held === true && groups.length === 0;
+
+  // What the person asks of the list shows in the true groups.
+  const onFilter = (text: string) => { held?.release(); setFilter(text); };
+  const onSort: typeof setSort = (next) => { held?.release(); setSort(next); };
 
   const onRowAction = (row: BacklogRow, action: RowAction) => {
     if (action === 'start') openStartIssueDialog({ projectKey, query: row.issueId });
@@ -216,7 +241,7 @@ export function ProjectOverview({
     <section aria-label="Pipeline" className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
         <h3 className="shrink-0 text-[14px] font-semibold text-foreground">Pipeline</h3>
-        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{scan ? scanSummary(groups, scan, keptAt, nextTryAt) : laneSummary(groups)}</span>
+        <span className="min-w-0 text-[12px] text-muted-foreground" data-testid="pipeline-summary">{scan ? scanSummary(groups, scan, keptAt, nextTryAt) : nothingShown ? 'reading what is running' : laneSummary(groups)}</span>
         {/* PAN-6977: the links keep their words on one line and wrap as whole links. */}
         <div className="ml-auto flex flex-wrap justify-end gap-x-1">
         <button
@@ -259,15 +284,17 @@ export function ProjectOverview({
         </div>
       </div>
 
+      <div className="flex flex-col">
+      {held && <ListChanges count={held.changes(backlog.rows)} onShow={held.release} />}
       <div className={tableStyles.card} data-testid="pipeline-section">
         <IssueTableHead
           filter={filter}
-          onFilter={setFilter}
+          onFilter={onFilter}
           placeholder={backlog.state === 'ready' ? 'Filter the pipeline and backlog' : 'Filter the pipeline'}
           sort={sort}
-          onSort={(key) => setSort((current) => nextIssueSort(current, key))}
-          onResetSort={() => setSort(PICKUP_ORDER)}
-          onPickOrder={setSort}
+          onSort={(key) => onSort((current) => nextIssueSort(current, key))}
+          onResetSort={() => onSort(PICKUP_ORDER)}
+          onPickOrder={onSort}
         />
         <PipelineSection
           entries={bucketedFeatures}
@@ -283,18 +310,20 @@ export function ProjectOverview({
           nodeById={backlog.nodeById}
           onOpenIssue={onOpenIssue}
           onStartIssue={onStartIssue}
+          held={held}
           peek
         />
-        {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} />}
+        {projectKey && <MergeTrainLine projectKey={projectKey} active onNavigateIssue={onOpenIssue} place={trainPlace} />}
         <BacklogArea
-          backlog={backlog}
+          backlog={{ ...backlog, rows }}
           projectKey={projectKey ?? null}
           filter={filter}
-          onClearFilter={() => setFilter('')}
+          onClearFilter={() => onFilter('')}
           sort={sort}
           onOpenIssue={onOpenIssue}
           onRowAction={onRowAction}
         />
+      </div>
       </div>
     </section>
   );

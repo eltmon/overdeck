@@ -263,3 +263,9 @@ export function listReviewRoutes(issueId: string): ReviewRouteView[] {
     };
   });
 }
+
+/** The newest routing decision of an issue, as other records name it; null when there is none. */
+export function reviewRouteRef(issueId: string): string | null {
+  const row = getOverdeckDatabase().prepare('SELECT MAX(id) AS id FROM review_route_decisions WHERE issue_id = ?').get<{ id: number | null }>(issueId.toUpperCase());
+  return row?.id == null ? null : `review-route:${row.id}`;
+}

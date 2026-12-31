@@ -29,8 +29,8 @@ pan bot tell <bot> "<task>" [--file <path>]... [--expires <hours>] [--from <conv
 id (`odc_…`), then the name the client registered, then its product name (Grok Bot registers
 as `Cursor`, so `pan bot tell "Grok Bot" …` finds it). When more than one bot matches, the
 command prints `ambiguous-bot` and the connected bots; when none matches, it prints
-`unknown-bot` and the same list. A managed bot cannot take tasks yet: naming one answers
-`managed-bot-no-inbox`, or `bot-paused` or `bot-archived` when it is stopped.
+`unknown-bot` and the same list. A managed bot takes no tasks from the shell; [write to it in its
+chat](/configuration/bots#chat-with-it). Naming one answers `managed-bot-no-inbox`, or `bot-paused` or `bot-archived` when it is stopped.
 
 ```
 more than one connected bot matches; pass one clientId (ambiguous-bot)

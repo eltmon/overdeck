@@ -45,6 +45,6 @@ describe('conversation list worker costs', () => {
       nextScheduledRunAt: null, scheduleCount: 0,
     })));
     expect(ledger).toHaveBeenCalledOnce();
-    expect(list).toHaveBeenCalledWith({ limit: 500, offset: 0 });
+    expect(list).toHaveBeenCalledWith({ limit: 500, offset: 0, withoutBots: true });
   });
 });

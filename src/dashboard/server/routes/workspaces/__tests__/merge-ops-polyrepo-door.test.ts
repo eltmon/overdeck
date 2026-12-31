@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   workspaceHeads: new Map<string, string>(),
   bringMembersUpToDate: vi.fn(),
   doorMergeChainRefusal: vi.fn(),
+  /** PAN-8279: the real one is in workspace-notes.test.ts. */
+  setNotesAside: vi.fn(),
   reviewedHeadsForMerge: vi.fn(),
   mergeSetDoorGate: vi.fn(),
   vanishedReviewedChange: vi.fn(),
@@ -63,6 +65,7 @@ vi.mock('../polyrepo-member-update.js', async (importOriginal) => ({
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
 // reaches the record plane W3 is deleting. Stub the one constant it needs.
 // lib/agents pulls agents/spawn, which imports the removed `state-home`.
+vi.mock('../workspace-notes.js', () => ({ setNotesAside: mocks.setNotesAside }));
 vi.mock('../../../../../lib/agents.js', () => ({
   getAgentState: vi.fn(),
   messageAgent: vi.fn(),
@@ -564,8 +567,8 @@ describe('polyrepo merge door (PAN-5815)', () => {
     expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-5815', { phase: 'failed', notes: error });
   });
 
-  // PAN-5814: sync-main's pre-sync commit of plan state is never pushed; the door starts from it and pushes it.
-  it('hands the door a workspace ahead of its pushed branch by bookkeeping commits, to push, and merges that head pinned', async () => {
+  // PAN-5814: sync-main's merge of the target is never pushed; the door starts from it and pushes it.
+  it('hands the door a workspace ahead of its pushed branch by bookkeeping commits and a clean merge, to push, and merges that head pinned', async () => {
     mocks.workspaceHeads.set('repo-b', 'bookkeeping-b');
     const bring = mocks.bringMembersUpToDate.getMockImplementation()!;
     mocks.bringMembersUpToDate.mockImplementation(async (...args: unknown[]) => {
@@ -578,11 +581,13 @@ describe('polyrepo merge door (PAN-5815)', () => {
     const exec = mocks.exec.getMockImplementation()!;
     mocks.exec.mockImplementation(async (command, options) => {
       if (command.includes('merge-base --is-ancestor bookkeeping-b old-b')) throw Object.assign(new Error('not an ancestor'), { code: 1 });
+      if (command.includes('rev-list --min-parents=2')) return { stdout: 'merge-b\n', stderr: '' };
       return exec(command, options);
     });
 
     const result = await triggerMerge('PAN-5815');
 
+    expect(mocks.setNotesAside).not.toHaveBeenCalled();
     expect(mocks.bringMembersUpToDate).toHaveBeenCalledWith(expect.arrayContaining([
       expect.objectContaining({ repoKey: 'repo-a', pushedHead: 'old-a', workspaceHead: 'old-a', unpushed: undefined }),
       expect.objectContaining({ repoKey: 'repo-b', reviewedHead: 'old-b', pushedHead: 'bookkeeping-b', workspaceHead: 'bookkeeping-b', unpushed: true }),
@@ -590,6 +595,55 @@ describe('polyrepo merge door (PAN-5815)', () => {
     expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-a' }));
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'bookkeeping-b' }));
+  });
+
+  describe('a repository with only notes ahead (PAN-8279)', () => {
+    const putBack = vi.fn(async () => {});
+    beforeEach(() => {
+      putBack.mockClear();
+      mocks.workspaceHeads.set('repo-b', 'notes-b');
+      mocks.doorMergeChainRefusal.mockImplementation(async (_git: unknown, check: { head: string; reviewedHead: string }) => (
+        check.head === check.reviewedHead || check.head === 'notes-b' ? null : 'not reviewed'
+      ));
+      const exec = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation(async (command, options) => {
+        if (command.includes('merge-base --is-ancestor notes-b old-b')) throw Object.assign(new Error('not an ancestor'), { code: 1 });
+        if (command.includes('rev-list --min-parents=2')) return { stdout: '', stderr: '' };
+        return exec(command, options);
+      });
+      mocks.setNotesAside.mockReset().mockImplementation(async () => {
+        mocks.workspaceHeads.set('repo-b', 'old-b');
+        return putBack;
+      });
+    });
+
+    it('merges the pushed head of a repository with only notes ahead, pushes nothing, and puts the notes back', async () => {
+      const result = await triggerMerge('PAN-5815');
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.setNotesAside).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ issueId: 'PAN-5815', repoKey: 'repo-b', prHead: 'old-b', env: { GIT_DIR: '/trusted/repo-b' } }));
+      expect(mocks.bringMembersUpToDate).toHaveBeenCalledWith(expect.arrayContaining([
+        expect.objectContaining({ repoKey: 'repo-b', pushedHead: 'old-b', workspaceHead: 'old-b', unpushed: undefined }),
+      ]), expect.any(Function), expect.any(Function));
+      expect(pushes().filter(command => !command.startsWith('git merge-base'))).toEqual([]);
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: 'old-b' }));
+      expect(putBack).toHaveBeenCalledOnce();
+      expect(putBack.mock.invocationCallOrder[0]).toBeLessThan(mocks.postMergeLifecycle.mock.invocationCallOrder[0]!);
+    });
+
+    it('puts the notes back after a refusal', async () => {
+      mocks.bringMembersUpToDate.mockResolvedValue({ refusal: 'Cannot merge: a later check' });
+      await expect(triggerMerge('PAN-5815')).resolves.toMatchObject({ success: false, statusCode: 409 });
+      expect(putBack).toHaveBeenCalledOnce();
+    });
+
+    it('refuses, and merges nothing, when the workspace changed meanwhile', async () => {
+      mocks.setNotesAside.mockReset().mockResolvedValue(null);
+      await expect(triggerMerge('PAN-5815')).resolves.toMatchObject({
+        success: false, error: "repo-b: Cannot merge: repo-b's workspace changed while the merge began; merge again",
+      });
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
   });
 
   // PAN-5782: every repo merges only the head its review approval recorded, never "the pushed branch".

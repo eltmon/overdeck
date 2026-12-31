@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const labelsByIssue: Record<string, string[]> = {};
 const projectDefaultByIssue: Record<string, 'auto' | 'hold' | undefined> = {};
 let globalRequireUat = true;
+let shownStates: Array<{ issueId: string; state: string; staysLocal?: true }> = [];
 
 vi.mock('../../../../lib/activity-logger.js', () => ({ emitActivityTts: vi.fn() }));
 vi.mock('../../../../lib/cloister/merge-eligibility.js', () => ({
@@ -45,6 +46,7 @@ vi.mock('../../../../lib/cloister/auto-merge-policy.js', async (importOriginal) 
 }));
 vi.mock('../../services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({
+    listDerivedStates: () => shownStates,
     getTrackerIssue: (issueId: string) =>
       labelsByIssue[issueId] ? { open: true, labels: labelsByIssue[issueId] } : null,
   }),
@@ -73,6 +75,7 @@ describe('GET /api/merge-train/auto-merge (PAN-3932)', () => {
     for (const key of Object.keys(labelsByIssue)) delete labelsByIssue[key];
     for (const key of Object.keys(projectDefaultByIssue)) delete projectDefaultByIssue[key];
     globalRequireUat = true;
+    shownStates = [];
     projects.list = [{ key: 'overdeck', config: { name: 'Overdeck', path: '/repos/overdeck' } }];
     vi.mocked(derivedStateModule.listRepoPullRequestsStaleOk).mockImplementation(async () => openPrRows as never);
   });
@@ -161,5 +164,31 @@ describe('GET /api/merge-train/auto-merge (PAN-3932)', () => {
       'PAN-3': true,
       'PAN-4': false,
     });
+  });
+
+  it('also reports an open issue without a pull request, and leaves out one that has no rule or whose labels are unknown (PAN-8036)', async () => {
+    labelsByIssue['PAN-1'] = ['auto-merge'];
+    labelsByIssue['PAN-10'] = ['hold-for-uat'];
+    projectDefaultByIssue['PAN-10'] = 'auto';
+    labelsByIssue['PAN-11'] = [];
+    projectDefaultByIssue['PAN-11'] = 'auto';
+    for (const id of ['PAN-12', 'PAN-13', 'PAN-14']) labelsByIssue[id] = ['auto-merge'];
+    shownStates = [
+      { issueId: 'PAN-1', state: 'in-review' },
+      { issueId: 'PAN-10', state: 'working' },
+      { issueId: 'PAN-11', state: 'planned' },
+      { issueId: 'PAN-12', state: 'merged' },
+      { issueId: 'PAN-13', state: 'closed' },
+      { issueId: 'PAN-14', state: 'working', staysLocal: true },
+      { issueId: 'PAN-15', state: 'working' },
+    ];
+
+    const { issues } = await getAutoMergePolicyPayload();
+
+    expect(issues.filter(({ issueId }) => /^PAN-1/.test(issueId))).toEqual([
+      { issueId: 'PAN-1', autoMerge: true },
+      { issueId: 'PAN-10', autoMerge: false },
+      { issueId: 'PAN-11', autoMerge: true },
+    ]);
   });
 });

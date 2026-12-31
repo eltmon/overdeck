@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LAST_WORK_URL_KEY,
   WORK_ROUTE_EVENT,
+  WORK_VIEWS,
   bouncesWhenExperimentalOff,
   clearWorkFilters,
   isWorkTab,
@@ -40,7 +41,7 @@ describe('Work route model (PAN-6510)', () => {
   describe('normalizeLegacyWorkUrl', () => {
     it('maps legacy paths to Work paths and keeps the query and hash', () => {
       expect(normalizeLegacyWorkUrl('/pipeline', '?phase=ship&issue=PAN-1')).toBe('/work/list?phase=ship&issue=PAN-1');
-      expect(normalizeLegacyWorkUrl('/loop', '', '#queue')).toBe('/work/loop#queue');
+      expect(normalizeLegacyWorkUrl('/pipeline', '', '#top')).toBe('/work/list#top');
       expect(normalizeLegacyWorkUrl('/metrics', '')).toBe('/work/analytics');
       expect(normalizeLegacyWorkUrl('/work', '')).toBe('/work/board');
     });
@@ -64,7 +65,7 @@ describe('Work route model (PAN-6510)', () => {
 
   it('PAN-8035: workUrlFor carries the filters to every Work tab, in their present form', () => {
     const filters = 'show=canceled&phase=building&blocked=1&noPr=1&ready=1&closedOut=1&done=all&sort=open&group=label';
-    for (const view of ['board', 'list', 'loop', 'analytics', 'feedback'] as const) {
+    for (const view of ['board', 'list', 'merge', 'analytics', 'feedback'] as const) {
       expect(workUrlFor(view, `?project=a&q=fix&${filters}`)).toBe(`/work/${view}?project=a&q=fix&${filters}`);
     }
     expect(workUrlFor('board', '?phase=ship&blocked')).toBe('/work/board?phase=review&blocked=1');
@@ -101,17 +102,19 @@ describe('Work route model (PAN-6510)', () => {
       vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
         throw new Error('denied');
       });
-      expect(workUrlForTab('loop')).toBe('/work/loop');
+      expect(workUrlForTab('pipeline')).toBe('/work/list');
       expect(lastWorkTab()).toBe('kanban');
     });
   });
 
   it('lastWorkTab reads the view of the last Work URL, else Board', () => {
     expect(lastWorkTab()).toBe('kanban');
+    rememberWorkUrl('/work/list?q=x');
+    expect(lastWorkTab()).toBe('pipeline');
+    // PAN-8037: Loop ended, so a Work URL of it opens the Board, and no page keeps its address.
     rememberWorkUrl('/work/loop?q=x');
-    expect(lastWorkTab()).toBe('loop');
-    rememberWorkUrl('/work/nope');
     expect(lastWorkTab()).toBe('kanban');
+    expect(workUrlForTab(lastWorkTab())).toBe('/work/board?q=x');
   });
 
   it('bouncesWhenExperimentalOff exempts work tabs only', () => {
@@ -138,6 +141,16 @@ describe('Work route model (PAN-6510)', () => {
     expect(isWorkTab('feedback')).toBe(true);
     expect(workLink('feedback', { project: 'p', issue: 'PAN-1' })).toBe('/work/feedback?project=p&issue=PAN-1');
     expect(workUrlFor('feedback', '?project=p&x=1')).toBe('/work/feedback?project=p');
+  });
+
+  it('PAN-8036: Merge is a Work tab after List, and keeps the shared parameters', () => {
+    expect(WORK_VIEWS).toEqual(['board', 'list', 'merge', 'analytics', 'feedback']);
+    expect(isWorkTab('awaiting-merge')).toBe(true);
+    expect(normalizeLegacyWorkUrl('/awaiting-merge', '?issue=PAN-1')).toBe('/work/merge?issue=PAN-1');
+    goTo('/work/list?project=a&q=fix&show=canceled');
+    expect(workUrlForTab('awaiting-merge')).toBe('/work/merge?project=a&q=fix&show=canceled');
+    rememberWorkUrl('/work/merge?q=x');
+    expect(lastWorkTab()).toBe('awaiting-merge');
   });
 
   it('PAN-6515: workLink adds the issue drawer tab after the issue', () => {

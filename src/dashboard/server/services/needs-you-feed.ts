@@ -13,9 +13,13 @@
  */
 import { createHash } from 'node:crypto';
 
+import type { FeedEntryRow, ManagedBotEffect } from '@overdeck/contracts';
+
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
+import { listWaitingManagedBotEffects } from '../../../lib/overdeck/managed-bot-effect-records.js';
+import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { type AgentPendingRow, type NeedsYouAgent, readAgentSnapshots } from './agent-snapshots-access.js';
 
 export type { NeedsYouAgent } from './agent-snapshots-access.js';
@@ -114,6 +118,21 @@ export async function conversationApprovalWaits(): Promise<ReadonlyMap<string, s
     if (since) waits.set(row.name, since);
   }
   return waits;
+}
+
+/**
+ * PAN-8187: one row for each managed bot with a step that waits for the operator, for this computer's own
+ * Needs you list. It says which bot waits and nothing about the step: the Bots page shows that, to the
+ * operator only. Not part of `buildNeedsYou`, because linked machines read that feed.
+ */
+export function managedBotNeedsYouRows(nowMs: number = Date.now()): FeedEntryRow[] {
+  const byBot = new Map<string, ManagedBotEffect[]>();
+  for (const effect of listWaitingManagedBotEffects(nowMs)) byBot.set(effect.botId, [...(byBot.get(effect.botId) ?? []), effect]);
+  return [...byBot].map(([botId, [first, ...more]]) => ({
+    kind: 'entry', key: `entry:managed-bot:${botId}`, family: 'other', source: 'managed-bots', level: 'info',
+    message: `${getManagedBot(botId)?.name ?? 'A bot'} asks to do ${more.length === 0 ? 'one step' : `${more.length + 1} steps`}. Approve or deny on the Bots page.`,
+    details: null, at: first!.createdAt, since: first!.createdAt, needsYou: true, link: '/bots',
+  }));
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };

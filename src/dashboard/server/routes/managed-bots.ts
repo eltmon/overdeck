@@ -9,13 +9,47 @@
  * - `PATCH /api/managed-bots/:id` `{ changes, revision, operationId }`
  * - `POST /api/managed-bots/:id/state` `{ action, revision, operationId }`: pause, resume, archive, restore.
  *
- * The four writes have no row in `route-scopes.ts`: root credentials only, and the service refuses
- * every other credential as well. Answers are `no-store`.
+ * Who may ask a bot for work, and who may approve (PAN-8187, `services/managed-bots/authority-admission.ts`):
+ *
+ * - `POST /api/managed-bots/:id/requests` (`tell`; also a teammate) `{ text, project?, operationId }`: ask for work.
+ * - `GET /api/managed-bots/jobs/:id` (`read:state`; also a teammate): the caller's own job.
+ * - `POST /api/managed-bots/jobs/:id/stop` (`operate`; also a teammate): stop it, and what it asked for.
+ * - `POST /api/managed-bots/effects` (`tell`; only the session of a bot, `services/managed-bots/authority-effects.ts`)
+ *   `{ action, resource, args?, revision?, operationId }`: one exact step.
+ * - `POST /api/managed-bots/effects/:id/decide` (`approve`) `{ decision, digest }`: the operator's yes or no to it.
+ * - `GET /api/managed-bots/authority` (`approve`): the operator's private view.
+ * - `POST /api/managed-bots/:id/grants` `{ principal, rights, projects?, expiresInHours? }`: let somebody ask.
+ * - `POST /api/managed-bots/grants/:id/revoke` (`approve`): take it away. Open jobs behind it stop.
+ *
+ * The chats of a person with a bot (PAN-8188, `services/managed-bots/chats-binding.ts`). All of them also for a teammate,
+ * except adopting:
+ *
+ * - `GET /api/managed-bots/chats` (`read:state`): the chats the caller is in.
+ * - `POST /api/managed-bots/:id/chats` (`tell`) `{ kind, title?, project?, thread?, operationId? }`: the caller's Home or a side chat.
+ * - `GET /api/managed-bots/chats/:id[?before=<seq>]` (`read:state`): its messages, as far as the caller may read them.
+ * - `POST /api/managed-bots/chats/:id/messages` (`tell`) `{ text, files?, operationId }`: 202 when it is stored.
+ * - `POST /api/managed-bots/chats/:id/files` (`tell`) `{ name, type, contentBase64 }`: a file for a message that follows.
+ * - `GET /api/managed-bots/files/:id` (`read:state`): the file of a message the caller may read, always as a download.
+ * - `POST /api/managed-bots/chats/:id/state` (`tell`) `ManagedBotChatAction` (`services/managed-bots/chats-resume.ts`): cancel, retry, steer or
+ *   interrupt a message; read, rename, close or reopen the chat.
+ * - `POST /api/managed-bots/chats/:id/invite` and `/remove` (`tell`) `{ principal }`: who else is in a side chat.
+ * - `POST /api/managed-bots/:id/chats/preview-adoption` `{ conversation }` and `/adopt` `{ conversation, kind, token }`: go on with an
+ *   existing conversation. The operator in person.
+ *
+ * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
+ *
+ * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * refuse every credential that is not the operator's as well. Answers are `no-store`.
  */
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
+import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
+import { effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
+import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChats } from '../services/managed-bots/chats-binding.js';
+import { hostManagedBotChats, type ManagedBotChatHost } from '../services/managed-bots/chats-host.js';
+import { type ManagedBotChatResume, resumeManagedBotChats } from '../services/managed-bots/chats-resume.js';
 import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDirectory } from '../services/managed-bots/identity-directory.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -32,13 +66,14 @@ function parseJson(text: string): unknown {
   }
 }
 
-const read = (run: (credential: DashboardCredential | null, query: URLSearchParams) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
+const read = (run: (credential: DashboardCredential | null, query: URLSearchParams, id: string) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const authError = rejectUnauthorizedDashboardRequest(request);
   if (authError) return noStore(authError);
   const url = HttpServerRequest.toURL(request);
   const query = Option.isSome(url) ? url.value.searchParams : new URLSearchParams();
-  return answered(yield* Effect.promise(() => run(resolveRequestCredential(request), query)));
+  const id = (yield* HttpRouter.params)['id'] ?? '';
+  return answered(yield* Effect.promise(() => run(resolveRequestCredential(request), query, id)));
 }));
 
 const write = (run: (credential: DashboardCredential | null, id: string, body: unknown) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
@@ -61,4 +96,66 @@ export function makeManagedBotsRouteLayer(directory: ManagedBotDirectory) {
   );
 }
 
-export const managedBotsRouteLayer = makeManagedBotsRouteLayer(directoryManagedBotIdentity());
+export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission, effects: ManagedBotEffects) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/:id/requests', write((credential, id, body) => admission.request({ via: 'credential', credential }, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/jobs/:id', read((credential, _query, id) => admission.job(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/jobs/:id/stop', write((credential, id) => admission.stop(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/authority', read((credential) => {
+      effects.reconcile();
+      return admission.overview(credential);
+    })),
+    HttpRouter.add('POST', '/api/managed-bots/:id/grants', write((credential, id, body) => admission.grant(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/grants/:id/revoke', write((credential, id) => admission.revoke(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/effects', write((credential, _id, body) => effects.propose(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/effects/:id/decide', write((credential, id, body) => effects.decide(credential, id, body))),
+  );
+}
+
+export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pick<ManagedBotChatResume, 'act'>) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/chats', read((credential) => chats.list(credential))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/chats', write((credential, id, body) => chats.open(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/chats/:id', read((credential, query, id) => chats.read(credential, id, query))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/files', write((credential, id, body) => chats.addFile(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/files/:id', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const id = (yield* HttpRouter.params)['id'] ?? '';
+      const file = yield* Effect.promise(() => chats.file(resolveRequestCredential(request), id));
+      if (!file) return answered({ status: 404, body: { error: 'There is no such file.', code: 'unknown-file' } });
+      // Somebody else put it here, so a browser must never show it as a page of this server.
+      return noStore(HttpServerResponse.uint8Array(file.bytes, {
+        contentType: 'application/octet-stream',
+        headers: { 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(file.name)}`, 'X-Content-Type-Options': 'nosniff' },
+      }));
+    }))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/messages', write((credential, id, body) => chats.send(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/state', write((credential, id, body) => resume.act(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/invite', write((credential, id, body) => chats.invite(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/chats/:id/remove', write((credential, id, body) => chats.remove(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/chats/preview-adoption', write((credential, id, body) => chats.previewAdoption(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/chats/adopt', write((credential, id, body) => chats.adopt(credential, id, body))),
+  );
+}
+
+export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
+    HttpRouter.add('GET', '/api/machines/work/bot-turns/:id', read((credential, query, id) => host.state(credential, id, Number(query.get('attempt'))))),
+    HttpRouter.add('POST', '/api/machines/work/bot-turns/stop', write((credential, _id, body) => host.stop(credential, body))),
+  );
+}
+
+const admission = admissionManagedBotAuthority();
+const effects = effectsManagedBotAuthority(admission);
+/** `main.ts` starts it on the one server that may talk to agents. */
+export const managedBotChatResume = resumeManagedBotChats(admission, effects);
+
+export const managedBotsRouteLayer = Layer.mergeAll(
+  makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
+  makeManagedBotAuthorityRouteLayer(admission, effects),
+  makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake)), managedBotChatResume),
+  makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
+);

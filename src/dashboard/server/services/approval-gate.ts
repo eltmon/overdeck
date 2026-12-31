@@ -923,6 +923,14 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
         if (doors.get(door.name) === door as GateDoor<unknown>) doors.delete(door.name);
       };
     },
+    /** Who wrote a stored message, for a job made from it (PAN-8187). Null for an unknown one, and while its service is off. */
+    originOf(id: string): { door: string; account: string; writer: { id: string; name: string | null } } | null {
+      const record = getForeignMessage(id);
+      const account = record?.kind === 'message' ? accountOf(record) : null;
+      return record && account !== null
+        ? { door: record.door, account, writer: { id: record.writerId, name: record.writerName } }
+        : null;
+    },
     admit,
     holdAnswer,
     holdMixed,
