@@ -1,6 +1,6 @@
 # Privacy policy
 
-In force from December 30, 2026. <!-- P1 -->
+In force from December 31, 2026. <!-- P1 -->
 
 This page says what the overdeck.ai services keep about you, what for, for how long, and how to have it deleted. <!-- P2 -->
 
