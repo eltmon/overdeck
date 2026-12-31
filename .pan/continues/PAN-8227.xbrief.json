@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8227",
   "created": "2026-12-31T11:35:18.844Z",
-  "updated": "2026-12-31T11:39:42.347Z",
+  "updated": "2026-12-31T11:39:43.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "prune-packages.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T11:39:42.346Z"
+    },
+    "unpack-in-place": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8227",
+      "claimedAt": "2026-12-31T11:39:43.464Z"
     }
   }
 }
