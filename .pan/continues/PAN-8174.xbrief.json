@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8174",
   "created": "2026-12-31T02:07:27.845Z",
-  "updated": "2026-12-31T02:14:58.641Z",
+  "updated": "2026-12-31T02:19:41.077Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-31T02:14:57.936Z"
     },
     "idle-eviction": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8174",
-      "claimedAt": "2026-12-31T02:14:58.641Z"
+      "claimedAt": "2026-12-31T02:14:58.641Z",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
+    },
+    "idle-eviction.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:19:41.077Z"
     }
   }
 }
