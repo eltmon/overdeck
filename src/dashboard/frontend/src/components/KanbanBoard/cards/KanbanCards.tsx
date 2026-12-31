@@ -283,6 +283,8 @@ interface IssueCardProps {
   issue: Issue;
   /** Who works on it, from the board's one `useStandingOf`. */
   standing: IssueStanding | null;
+  /** From the board's one `useStandingsReading`. */
+  reading?: boolean;
   workAgent?: Agent;
   workAgents?: Agent[];
   planningAgent?: Agent;
@@ -303,7 +305,7 @@ interface IssueCardProps {
   workspace?: WorkspaceData;
 }
 
-export function IssueCard({ issue, standing, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
+export function IssueCard({ issue, standing, reading, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
   const [showCostModal, setShowCostModal] = useState(false);
   const [actionOpenSignal, setActionOpenSignal] = useState(0);
   const addToDock = useConvoDock((s) => s.add);
@@ -504,7 +506,7 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
               </span>
             )}
           </span>
-          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" />
+          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" reading={reading} />
         </div>
 
         {/* Title */}

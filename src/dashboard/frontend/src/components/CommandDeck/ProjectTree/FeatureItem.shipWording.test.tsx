@@ -78,6 +78,7 @@ function makeFeature(overrides?: Partial<ProjectFeature>): ProjectFeature {
 
 function renderFeature(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['conversations'], []); // Read, so the unfolded row shows its rows (PAN-8276).
   return render(
     <QueryClientProvider client={client}>
       <DialogProvider>{ui}</DialogProvider>

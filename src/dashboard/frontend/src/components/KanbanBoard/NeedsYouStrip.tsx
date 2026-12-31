@@ -73,16 +73,17 @@ export function NeedsYouRow({
 
   return (
     <div className={`flex-none w-[340px] rounded-xl border bg-card p-3 shadow-sm ${KIND_TONE[kind]}`} data-needs-you={item.issue.identifier}>
+      {/* PAN-8276: the words stay on one line and the sentence below has two, so the board keeps its place when they change. */}
       <div className="flex items-center gap-2">
-        <IssueOpener issueId={item.issue.identifier} className="font-mono text-[10px] text-muted-foreground" />
-        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+        <IssueOpener issueId={item.issue.identifier} className="shrink-0 font-mono text-[10px] text-muted-foreground" />
+        <span title={label} className="min-w-0 truncate text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
         {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
       <IssueOpener issueId={item.issue.identifier} data-testid="board-strip-title" className="mt-1 block w-fit max-w-full truncate text-xs font-medium">
         {item.issue.title}
       </IssueOpener>
       {asks ? <QuestionCard item={asks} className="mt-2 max-h-60 overflow-y-auto" /> : (
-        <div className="mt-1 text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
+        <div className="mt-1 min-h-[2lh] text-[11.5px] text-muted-foreground line-clamp-2" title={startProblem?.raw ?? undefined}>
           {startProblem ? `${startProblem.text} ${startProblem.todo}` : item.display.sentence}
         </div>
       )}
