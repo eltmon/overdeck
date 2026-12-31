@@ -4,17 +4,17 @@
     "created": "2026-12-31T21:44:06.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8079: CodeRabbit follow-up for PAN-8030 (PR #8077): 6 unsettled finding(s)",
-    "updated": "2026-12-31T21:44:08.173Z"
+    "updated": "2026-12-31T21:44:33.452Z"
   },
   "plan": {
     "id": "pan-8079",
     "title": "CodeRabbit follow-up for PAN-8030 (PR #8077): 6 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "447d8741-11dc-413f-9235-3fcd9066fef5",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T21:44:06.000Z",
-    "updated": "2026-12-31T21:44:08.173Z",
+    "updated": "2026-12-31T21:44:33.452Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8079",
@@ -403,5 +403,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
