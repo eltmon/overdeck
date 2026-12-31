@@ -52,32 +52,22 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 
 ### Files of an answer (PAN-8250)
 
-**What Google documents** (read on 2026-12-31: the [method](https://developers.google.com/workspace/chat/api/reference/rest/v1/media/upload), Google's own API description `chat.googleapis.com/$discovery/rest?version=v1`, and the [release note](https://developers.google.com/workspace/chat/release-notes) of December 15, 2026):
+**Result of 2026-12-31: Google takes no file from our app.** Two trials ran through a Worker that was live for a few minutes. No file was posted in either. The second one printed Google's answers:
 
-- An app may upload with its own sign-in and the scope `chat.bot`. That is the sign-in and the scope of the Worker (`CHAT_SCOPE`).
-- With the app's sign-in it works "only for private apps", which are "only available to a single Google Workspace organization" and are not published to the Marketplace. They can upload only to spaces "that belong to that organization and don't allow external users".
-- With a person's sign-in the scopes are `chat.messages.create` or `chat.messages`, and that limit is not named. The person is then the sender. The Worker asks no person for them.
-- The API description names both ways, resumable and multipart. No page names the answer to a refused upload.
-
-The test app belongs to a personal account without an organization, and the app for everybody ([PAN-7676](https://github.com/eltmon/overdeck/issues/7676)) would be a public one. So by the documentation neither may upload with its own sign-in.
-
-**First trial, 2026-12-31, 09:31 EST:** `google-chat-file-trial.ts` said `ok` for `files`, `connect`, `connection` and `space`, and then `FAILED upload: files_refused`. No file was posted. The status is not known: `wrangler tail` showed nothing, and a missing scope then looked like the same refusal. Since then the Worker answers a fault of our own project with `upstream_unavailable`.
-
-**Do not rely on `wrangler tail` here.** A file goes through the handler of a hibernating WebSocket. Cloudflare says that logs of such handlers "are hidden until the WebSocket client closes the connection", and [an open issue](https://github.com/cloudflare/workerd/issues/2089) reports that they are missing without a pattern. That it is the cause of the empty tail is likely and not proven.
-
-**Second trial.** The branch `trial/pan-8250` holds a Worker and a script for one run that print Google's status themselves. It is never merged. The command and the meaning of each result are in the comments of [#8258](https://github.com/eltmon/overdeck/pull/8258).
-
-**The script** `npx tsx scripts/anywhere/google-chat-file-trial.ts --space <the space's name or id>` sends one made-up patch with the code of the dashboard, through the live Worker. It speaks as this computer, and overdeck.ai keeps one connection for each computer. So the running dashboard loses its connection (close code 4011) and does not take it back by itself: `pan restart` afterwards, also when a step failed. Nothing is lost: messages and webhooks wait at overdeck.ai, for up to 24 hours. The script reads four files of the Overdeck home and writes nothing. Each run that gets through posts one more message. The deploy before it needs the operator's yes at an exact commit, and to everything else that this commit makes live.
-
-| The script says | Meaning |
+| Request | Google's answer |
 | --- | --- |
-| `ok post` | Google took the file |
-| `FAILED upload: files_refused` | Google does not take a file of the app in this space |
-| `FAILED post: files_refused` | The upload works, and Google does not take the message with the file |
-| `FAILED …: upstream_unavailable` | Trouble at Google, a scope or service that is missing in our own project, or no `INTEGRATION_TOKEN_KEYS` |
-| `FAILED upload: upload_unanswered` | The Worker that runs is older than PAN-8250 |
+| Sign-in of the app | 200 |
+| The space | 200; it belongs to no organization, and people from outside are allowed |
+| Resumable upload at `/resumable/upload/v1/…` | 404 without JSON |
+| Multipart upload at `/upload/v1/…` | 403 `PERMISSION_DENIED`: "When authenticating as an app with a service account, apps created by a consumer account cannot use this API." |
 
-With a key file, `google-chat-live-check.ts upload` tries both ways of Google without the Worker: once in a space with only the maker, and once in a space with a person of another account. Write the statuses here, and no space id or name.
+**The refusal is about the app, not the space.** A personal Google account made the app. Google [documents](https://developers.google.com/workspace/chat/api/reference/rest/v1/media/upload) that an app may upload with its own sign-in and the scope `chat.bot`, which the Worker uses, but "only for private apps": they belong to one Workspace organization, are not published in the Marketplace, and upload only to spaces of that organization that "don't allow external users". A public app ([PAN-7676](https://github.com/eltmon/overdeck/issues/7676)) is therefore excluded too. With a person's sign-in and `chat.messages.create` or `chat.messages`, that limit is not named, but the person is then the sender. So files are off in Google Chat; [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-with-an-answer-pan-8250) says how to switch them on.
+
+**The 404 was a wrong address.** Google's API description (`chat.googleapis.com/$discovery/rest?version=v1`) names `/resumable/upload/v1/…`, but a request without a sign-in gets the same 404 there as at a made-up path. `/upload/v1/…?uploadType=resumable` answers 401, and Google's own client library for Python uses that way. The Worker uses it now. That a resumable upload gets through there is not proven, because no app of an organization has tried it.
+
+**With an app of an organization**, `google-chat-live-check.ts upload` tries both ways with its key file and without the Worker: once in a space with only people of the organization, and once in a space with a person from outside. Write the statuses here, and no space id or name.
+
+**Do not rely on `wrangler tail` for this.** In the first trial it showed nothing. A file goes through the handler of a hibernating WebSocket. Cloudflare says that logs of such handlers "are hidden until the WebSocket client closes the connection", and [an open issue](https://github.com/cloudflare/workerd/issues/2089) reports that they are missing without a pattern. That this is the cause is likely and not proven.
 
 ## 1. Dark deploy
 

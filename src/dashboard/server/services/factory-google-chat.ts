@@ -31,7 +31,8 @@
  * PAN-7895: the owner's first mention in a space offers it to them, so that they can allow its people.
  *
  * PAN-8250: the files of an answer that the owner let through go one by one to the place of its text. Google allows
- * that only in some spaces, and what it refuses the gate tells the owner.
+ * that only to the app of an organization, which ours is not, so nothing comes here while `GOOGLE_CHAT_TAKES_FILES` is
+ * false. What Google refuses the gate tells the owner.
  *
  * The request is read without the space's default project first, because the default must not decide
  * which work a message belongs to.

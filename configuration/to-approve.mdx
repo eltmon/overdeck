@@ -177,7 +177,7 @@ A message for an issue has no box, because the issue's agent posts no answer in 
 
 ### An answer with files
 
-**An answer with files waits without the tick too.** A conversation that is connected to a channel or space can attach files to its answer ([Slack](/configuration/slack#files-with-an-answer), [Google Chat](/configuration/google-chat#files-with-an-answer)). Everybody there can open them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters, and **Download** for the whole file.
+**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In Google Chat it [cannot](/configuration/google-chat#files-with-an-answer). Everybody in the channel can open them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters, and **Download** for the whole file.
 
 - **Send with 2 files** posts the files first and then the text. The button names how many files go along. After an edit it reads **Send the edited answer with 2 files**.
 - **Send without the files** posts only the text.
@@ -185,7 +185,7 @@ A message for an issue has no box, because the issue's agent posts no answer in 
 
 A file that Overdeck does not attach is listed with the reason, for example "Not attached: .env (it may hold a key, a password or a sign-in)". The text that is posted says that a file is missing and why. It does not name one that may hold a secret or that lies outside the conversation's folders. When no file is left, the button is **Send** as usual.
 
-**Example.** You ask in the space `Launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer has files, so it waits for Ed." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
+**Example.** You ask in the channel `#launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer has files, so it waits for Ed." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
 
 If a file does not arrive, the text is not posted either. The card says why and which files arrived. Press **Send** again to send the rest, or **Send without the files**. When it says that Slack did not confirm the files, look in the channel first, or they may stand there twice.
 

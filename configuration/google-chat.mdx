@@ -184,21 +184,11 @@ Google Chat folds the replies of a thread away. So the answer to a new question 
 
 ### Files with an answer
 
-The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". Nothing goes out by itself: **an answer with files always waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**. The thread reads "The answer has files, so it waits for Ed."
+**The conversation cannot send files here.** Google takes files only from an app that belongs to a Google Workspace organization, and Overdeck's app does not belong to one. So Overdeck offers no attachment in Google Chat and does not try one.
 
-| | What the conversation can attach |
-| --- | --- |
-| Kinds | The same as above: pictures, PDF files and text files, which includes patches and source code. Google Chat refuses some kinds; the card names a file that it does not take. |
-| Size and number | At most 5 MB for a file, 10 files and 20 MB for an answer |
-| Folders | Files in the conversation's own folder, in its project, and in its scratch folder |
-| Left out | A file that may hold a key, a password or a sign-in, such as `.env`, and a patch that changes such a file |
-| Where they appear | One message for each file, and the text after them, where the answer [would stand anyway](#where-the-answer-stands) |
+If you ask for a file, the conversation names it and says where you find it: a link if the file is online already, or its path in the project on the computer of the person who connected Google Chat. It can put a short patch into the answer as a code block. Files that you attach to your own message [go along](#pictures-and-files) as before.
 
-Everybody in the space can open the files. Overdeck copies each file when the conversation attaches it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
-
-**Google allows this only inside your organization.** An app may upload files only to a space that belongs to the organization of the app, with nobody from outside in it. Google decides that, and Overdeck cannot see it before. When Google refuses, nothing is posted: the card stays in To approve and says why, and you can send the answer without the files. For the next 7 days, Overdeck tells the conversation that this space takes no files, so it describes the content in its text instead.
-
-The files pass through overdeck.ai on their way to Google and are not stored there. Only a conversation that is connected to the space can attach files, not one that Overdeck opened for a request.
+In [Slack](/configuration/slack#files-with-an-answer), a conversation can send files.
 
 ### Send an answer again
 
@@ -223,7 +213,7 @@ While the space is connected:
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the space's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them.
 - **The text of a message that you quote goes along** with the name of its writer, as background, also when somebody else wrote it. When another person quotes a message, the card in To approve shows it, and it goes along only after you approve. A mention with a quote and no other word is a request about the quoted message.
-- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation can also [send files back](#files-with-an-answer), after you allow it.
+- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation [cannot send files back](#files-with-an-answer).
 - **Questions and permission requests of the conversation never go to the space.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then the same line says that the conversation still works on it.
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival. The space gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a space, each for at most a day. Write "stop" in the thread to drop your messages that wait there. When you or anything else writes in the conversation while it works on a message from the space, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the space hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the space** or **Do not send**.
@@ -319,6 +309,6 @@ Overdeck deletes the connection, its allowlist, its list of spaces and any held 
 
 ## What overdeck.ai stores
 
-overdeck.ai keeps your Google id and name, the ids and names of the people you allow, the spaces and people your connection serves, and which machine receives the messages. It keeps no token for your Google account. Messages for your machine are stored only sealed to its key, for at most 24 hours. Your machine's answers, with the files that you send with them, and its questions and permission requests pass through overdeck.ai to Google and are not stored there. Space defaults stay on your machine, and so do messages that wait for approval.
+overdeck.ai keeps your Google id and name, the ids and names of the people you allow, the spaces and people your connection serves, and which machine receives the messages. It keeps no token for your Google account. Messages for your machine are stored only sealed to its key, for at most 24 hours. Your machine's answers, questions and permission requests pass through overdeck.ai to Google and are not stored there. Space defaults stay on your machine, and so do messages that wait for approval.
 
 The [privacy policy](https://overdeck.ai/privacy/) says how long each part stays and how to have it deleted. See also [Remote access](/configuration/remote-access).

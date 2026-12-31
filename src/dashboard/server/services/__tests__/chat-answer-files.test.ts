@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { PASSED_OWNER, passedByApproval } from '../../../../../tests/helpers/passed.js';
 import { getAgentTmpDir, shortScratchName } from '../../../../lib/agent-tmpdir.js';
 import { encodeClaudeProjectDir } from '../../../../lib/runtimes/storage/claude-code.js';
-import { AnswerFiles, answerFolders, type AttachResult } from '../chat-answer-files.js';
+import { AnswerFiles, answerFolders, providerTakesFiles, type AttachResult } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
 import { answerFileKey, ChatTies, ChatTieStore, type ChatTie, type ChatTieProvider, type TiedMessage, type TieSaid } from '../chat-ties.js';
 
@@ -22,13 +22,14 @@ let files: ChatFiles;
 let ties: ChatTies;
 let answers: AnswerFiles;
 let refusing: string[];
+let takes: (provider: ChatTieProvider) => boolean;
 
 function open(): void {
   files = new ChatFiles({ root: () => join(dir, 'chat-files') });
   ties = new ChatTies({
     store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs: { get: async () => null }, files, queued: () => undefined, now: () => 1, newId: () => `id-${(next += 1)}`,
   });
-  answers = new AnswerFiles({ ties, files, folders: async () => ({ cwd: project, folders: [project, scratch] }), placeRefuses: (door, place) => refusing.includes(`${door} ${place}`) });
+  answers = new AnswerFiles({ ties, files, folders: async () => ({ cwd: project, folders: [project, scratch] }), takesFiles: (provider) => takes(provider), placeRefuses: (door, place) => refusing.includes(`${door} ${place}`) });
 }
 
 /** A message that otter answers now. */
@@ -59,6 +60,7 @@ beforeEach(async () => {
   await mkdir(scratch);
   next = 0;
   refusing = [];
+  takes = () => true;
   open();
 });
 afterEach(async () => {
@@ -212,6 +214,14 @@ describe('who may name files, and until when', () => {
     };
     expect(kept(await answers.attach('otter', id, ['fix.patch']))).toEqual(['fix.patch']);
     expect(await messageOf(id)).toMatchObject({ state: 'sent', attached: true });
+  });
+
+  it('answers 409 in Google Chat, which takes no files from the app of a personal account, and not in Slack', async () => {
+    takes = providerTakesFiles;
+    const { tie, id } = await asked();
+    expect(await answers.attach('otter', id, ['fix.patch'])).toEqual({ ok: false, status: 409, code: 'no-files-here', error: 'Google Chat does not let Overdeck send files, so this answer cannot have any.' });
+    expect(files.view(answerFileKey(tie, id))).toBeNull();
+    expect(kept(await answers.attach('otter', (await asked('slack')).id, ['fix.patch']))).toEqual(['fix.patch']);
   });
 
   it("answers 409 in a place that refused files, and for the owner's message without a thread, but not for one that was approved", async () => {

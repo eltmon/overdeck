@@ -39,6 +39,14 @@ export const POST_PATIENCE_MS = 30_000;
 /** How long one piece of a file may take. The Worker itself gives Google 20 seconds. */
 export const FILE_PIECE_TIMEOUT_MS = 30_000;
 
+/**
+ * Whether Google takes files from Overdeck's app. It takes them only from the app of a Google Workspace organization,
+ * and ours was made with a personal account: a trial on 2026-12-31 was refused (docs/GOOGLE-CHAT-LIVE-CHECK.md). While
+ * this is false, no conversation is offered to attach files in Google Chat, and none is uploaded. With an app of an
+ * organization, make it true; `google-chat-live-check.ts upload` shows first whether Google agrees.
+ */
+export const GOOGLE_CHAT_TAKES_FILES: boolean = false;
+
 /** `upload_unanswered`: nobody answered the first piece of a file. A Worker from before PAN-8250 does that. */
 export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'upload_unanswered' | 'unknown';
 

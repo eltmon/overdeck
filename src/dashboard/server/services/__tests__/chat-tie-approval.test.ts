@@ -202,7 +202,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), takesFiles: () => true, placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -650,7 +650,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       expect(await approval.entries()).toMatchObject([{ lastError: 'Not sent: Not in this space. Press Send to try again, or Send without the files.' }]);
       await deliver({ text: 'and now?', by: 'ada' });
       await passes(1);
-      expect(read.at(-1)).toContain('You cannot send files with this answer.');
+      expect(read.at(-1)).toContain('refused files in this place, so this answer cannot have any. If somebody needs one,');
       expect(await attach('fix.patch')).toMatchObject({ status: 409, code: 'no-files-here' });
       expect((await approve({ withoutFiles: true })).status).toBe(200);
       expect(posts.at(-1)).toContain('Not sent with this answer: fix.patch.');

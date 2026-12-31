@@ -57,7 +57,7 @@ import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import type { KeptAnswer } from './approval-answer-files.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
-import { AnswerFiles, foldersOfConversation } from './chat-answer-files.js';
+import { AnswerFiles, foldersOfConversation, providerTakesFiles } from './chat-answer-files.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
 import { withNotAttached, withNotSent } from './chat-file-lines.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
@@ -356,8 +356,8 @@ export class ChatTieRunner {
       }
     }
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
-    const canAttach = this.deps.answerFiles.refusal(message, tie) === null && (await doors.canAttach(conversation));
-    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), canAttach }) + copies.below;
+    const noFiles = this.deps.answerFiles.refusal(message, tie) ?? ((await doors.canAttach(conversation)) ? null : 'You cannot send files with this answer.');
+    const text = tiedMessage(this.ports.get(tie.provider)!.name, tie, { ...message, files: copies.set.kept.map(({ name }) => name), noFiles }) + copies.below;
     const answer = await doors.deliver(conversation.name, text).catch(() => null);
     const status = answer?.status ?? 0;
     if (status >= 200 && status < 300) {
@@ -714,7 +714,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     files: chatFiles,
     fileDoors: chatFileDoors(),
-    answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, placeRefuses: approvalGate.refusesFiles }),
+    answerFiles: new AnswerFiles({ ties, files: chatFiles, folders: foldersOfConversation, takesFiles: providerTakesFiles, placeRefuses: approvalGate.refusesFiles }),
     status: chatStatusLines,
     now: Date.now,
     log: (line) => console.info(line),
