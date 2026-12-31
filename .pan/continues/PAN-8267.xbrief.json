@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:51:35.917Z",
+  "updated": "2026-12-31T21:52:43.964Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-31T21:51:35.237Z"
     },
     "picker-refresh": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8267",
-      "claimedAt": "2026-12-31T21:51:35.916Z"
+      "claimedAt": "2026-12-31T21:51:35.916Z",
+      "doneAt": "2026-12-31T21:52:43.963Z"
+    },
+    "picker-refresh.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:52:43.963Z"
+    },
+    "picker-refresh.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:52:43.963Z"
+    },
+    "picker-refresh.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:52:43.963Z"
+    },
+    "picker-refresh.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:52:43.963Z"
+    },
+    "picker-refresh.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:52:43.963Z"
     }
   }
 }
