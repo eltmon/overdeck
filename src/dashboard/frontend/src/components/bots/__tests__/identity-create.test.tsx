@@ -187,7 +187,8 @@ describe('create.ac2', () => {
     fireEvent.click(within(form).getByRole('button', { name: 'Create bot' }));
     const handle = within(form).getByLabelText('Handle');
     await waitFor(() => expect(handle).toHaveAccessibleDescription('another bot on this computer has this handle'));
-    expect(handle).toHaveFocus();
+    // The focus moves in an effect, just after the error text is on the page.
+    await waitFor(() => expect(handle).toHaveFocus());
     expect(name).toHaveValue('Ops');
     expect(rows()).toHaveLength(1);
   });
