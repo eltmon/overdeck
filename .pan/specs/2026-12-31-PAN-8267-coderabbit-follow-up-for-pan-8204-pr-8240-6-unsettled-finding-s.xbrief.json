@@ -4,17 +4,17 @@
     "created": "2026-12-31T21:47:29.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8267: CodeRabbit follow-up for PAN-8204 (PR #8240): 6 unsettled finding(s)",
-    "updated": "2026-12-31T21:47:36.773Z"
+    "updated": "2026-12-31T21:48:06.755Z"
   },
   "plan": {
     "id": "pan-8267",
     "title": "CodeRabbit follow-up for PAN-8204 (PR #8240): 6 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "828c65d9-85b5-4522-9651-5f0b6582b549",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T21:47:29.000Z",
-    "updated": "2026-12-31T21:47:36.773Z",
+    "updated": "2026-12-31T21:48:06.755Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8267",
@@ -605,5 +605,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
