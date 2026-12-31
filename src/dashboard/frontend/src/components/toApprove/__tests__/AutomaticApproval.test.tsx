@@ -140,15 +140,35 @@ describe('the countdown on the card', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('goes on already');
   });
 
-  it('stops one time when it was switched on elsewhere while a field is open here', async () => {
-    const { sent, again } = await show(feedOf(entry({ automatic: NO_RULE })), (path) => (path.endsWith('/hold') ? Response.json({ error: 'no' }, { status: 502 }) : undefined));
+  it('stops when it was switched on elsewhere while a field is open here, and tries again when that failed', async () => {
+    let isDown = true;
+    const { sent, again } = await show(feedOf(entry({ automatic: NO_RULE })), (path) => (isDown && path.endsWith('/hold') ? Response.json({ error: 'No answer.' }, { status: 502 }) : undefined));
+    const holds = () => sent.filter(({ path }) => path === '/api/to-approve/m-1/hold').length;
     await click('Edit');
     expect(sent).toEqual([]);
     const now = counting();
     await again(feedOf(now));
     await again(feedOf({ ...now, repeats: 2 }));
-    expect(sent.map(({ path }) => path)).toEqual(['/api/to-approve/m-1/hold']);
+    expect(holds()).toBe(1);
+    expect(screen.getByRole('alert')).toHaveTextContent('No answer. The countdown still runs, and Overdeck tries again to stop it.');
+    isDown = false;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    await settle();
+    expect(holds()).toBe(2);
+    expect(screen.queryByTestId('to-approve-countdown')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(holds()).toBe(2);
     expect(screen.getByRole('textbox')).toHaveValue('Please fix the login page');
+  });
+
+  it('does not try to stop it after zero', async () => {
+    const { sent, again } = await show(feedOf(entry({ automatic: NO_RULE })), () => Response.json({ error: 'No answer.' }, { status: 502 }));
+    await click('Edit');
+    await again(feedOf(counting(5)));
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.length).toBeLessThanOrEqual(3);
   });
 
   it('says that automatic approval is paused', async () => {
@@ -221,6 +241,18 @@ describe('Show me the answer first', () => {
     await settle();
     expect(answerBox()).toBeEnabled();
     expect(answerBox()).toBeChecked();
+  });
+
+  it('is stored before Approve selected can send the message', async () => {
+    const { sent } = await show(feedOf(entry({ automatic: NO_RULE }), entry({ id: 'm-2', writerName: 'Tom', automatic: NO_RULE })));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select the message of Mia' }));
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Show me the answer first' })[0]!);
+    const all = screen.getByRole('button', { name: 'Approve selected (1)' });
+    expect(all).toBeDisabled();
+    fireEvent.click(all);
+    await settle();
+    expect(sent.map(({ path }) => path)).toEqual(['/api/to-approve/m-1/answer-first']);
+    expect(all).toBeEnabled();
   });
 
   it('stays as it was when the machine refuses', async () => {

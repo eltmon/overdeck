@@ -26,6 +26,9 @@ const TEXT = 'whitespace-pre-wrap break-words text-[13px] text-foreground';
 /** Long text scrolls and is never cut. */
 const LONG = 'max-h-64 overflow-y-auto overscroll-contain';
 
+/** How long the card waits before it tries again to stop a countdown for an open field. */
+const HOLD_RETRY_MS = 2_000;
+
 const NO_DRAFT: ToApproveDraft = {};
 
 function Folded({ label, open = false, children }: { label: string; open?: boolean; children: ReactNode }) {
@@ -161,13 +164,21 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
     requestAnimationFrame(() => field.current?.focus());
   });
 
-  // It was switched on somewhere else while a field is open here.
+  // It was switched on somewhere else while a field is open here. A stop that failed is tried again until zero.
+  // It looks after every render, and `stoppedFor` lets each countdown through once.
   const isWriting = editing || declining;
+  const [, setFailedStops] = useState(0);
   useEffect(() => {
     if (!isWriting || countsUntil === null || stoppedFor.current === countsUntil) return;
     stoppedFor.current = countsUntil;
-    void onAdjust(entry, () => holdEntry(entry));
-  }, [isWriting, countsUntil, entry, onAdjust]);
+    void onAdjust(entry, () => holdEntry(entry)).then((isStopped) => {
+      if (isStopped || Date.now() + HOLD_RETRY_MS > Date.parse(countsUntil)) return;
+      setTimeout(() => {
+        stoppedFor.current = null;
+        setFailedStops((times) => times + 1);
+      }, HOLD_RETRY_MS);
+    });
+  });
 
   return (
     <article
@@ -247,7 +258,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         </label>
       )}
 
-      {trouble && <p role="alert" className="break-words text-xs text-destructive">{trouble}</p>}
+      {trouble && <p role="alert" className="break-words text-xs text-destructive">{trouble}{problem && counting && isWriting ? ' The countdown still runs, and Overdeck tries again to stop it.' : ''}</p>}
 
       {answerFirst !== null && (
         <label className="flex items-center gap-2 text-xs text-foreground max-sm:min-h-touch">

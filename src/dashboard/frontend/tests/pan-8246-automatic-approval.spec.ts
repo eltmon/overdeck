@@ -91,11 +91,12 @@ for (const { name, width, phone, path } of [
     await page.screenshot({ path: `${SHOT_DIR}/${name}-before.png` });
 
     await box.click();
+    // Now the line of the countdown is there, so nothing moves between the two measurements.
+    await expect(first.getByTestId('to-approve-countdown')).toBeVisible();
     // The long name wraps beside the box, not under it.
     const [tick, words] = [await box.boundingBox(), await first.getByText(/^Approve messages of .* 30 seconds$/).boundingBox()];
     expect(words!.x).toBeGreaterThan(tick!.x + tick!.width);
     expect(words!.y).toBeLessThan(tick!.y + tick!.height);
-    await expect(first.getByTestId('to-approve-countdown')).toBeVisible();
     await expect(page.getByTestId('to-approve-automatic-summary')).toHaveText(/^2 messages go on automatically, the next one in \d+ seconds\.$/);
     const started = await secondsOf(page);
     expect(started).toBeGreaterThan(20);

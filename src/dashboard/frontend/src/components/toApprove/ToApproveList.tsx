@@ -64,6 +64,8 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
   const dropDraft = useToApproveDrafts((state) => state.drop);
   const change = useToApproveDrafts((state) => state.change);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  /** How many changes the machine has not answered yet, such as "Show me the answer first". */
+  const [adjusting, setAdjusting] = useState(0);
   // Entry id → what the last try answered.
   const [notes, setNotes] = useState<Record<string, string>>({});
   const { entries, decided } = feed;
@@ -87,9 +89,11 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
   /** The entry goes on waiting, so what the owner typed stays. */
   const adjust = async ({ id }: ToApproveEntry, run: () => Promise<Decision>): Promise<boolean> => {
     setNotes((now) => Object.fromEntries(Object.entries(now).filter(([other]) => other !== id)));
+    setAdjusting((count) => count + 1);
     const result = await run();
     if (!result.ok) setNotes((now) => ({ ...now, [id]: result.problem }));
     await queryClient.invalidateQueries({ queryKey: TO_APPROVE_QUERY_KEY });
+    setAdjusting((count) => count - 1);
     return result.ok;
   };
   const approve = (chosen: readonly ToApproveEntry[]) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id]));
@@ -107,7 +111,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
       {ended.map(([id, note]) => <p key={id} role="alert" className="break-words px-1 text-xs text-foreground">{note}</p>)}
       {several && selected.length > 0 && (
         <div className="flex items-center gap-2 max-sm:[&_button]:min-h-touch">
-          <RowButton variant="primary" disabled={busy.size > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
+          <RowButton variant="primary" disabled={busy.size > 0 || adjusting > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
         </div>
       )}
       <AutomaticSummary entries={entries} />

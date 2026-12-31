@@ -11,8 +11,12 @@ import { wakeNeedsYouWatch } from './needs-you-state.js';
 export const APPROVAL_SWEEP_MS = 10 * 60_000;
 export const APPROVAL_TICK_MS = 1_000;
 
+let announced = 0;
+
 function announce(): void {
-  approvalGate.feed().then(({ entries }) => pushToApprove(entries)).catch((error: unknown) => {
+  const own = ++announced;
+  // Two reads can end in the other order, and an older countdown must not replace the newer one.
+  approvalGate.feed().then(({ entries }) => { if (own === announced) pushToApprove(entries); }).catch((error: unknown) => {
     console.warn('[to-approve] no notification was sent:', error instanceof Error ? error.message : error);
   });
 }
