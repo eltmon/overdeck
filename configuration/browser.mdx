@@ -295,6 +295,10 @@ message, then `Fix: <command>`, and exits 1. The routes answer `503` with
 
 Overdeck never refuses to start the engine or open a tab because the machine is busy: it does not check CPU or memory pressure.
 
+Chromium's own messages are not in the dashboard log. They are in
+`~/.overdeck/logs/browser-engine.log`, one line each with the time and the profile (`shared` for the
+browser that Incognito and isolated agent contexts use), also for a start that failed.
+
 ## Memory Saver
 
 A tab nobody views keeps a whole Chromium renderer alive. Memory Saver frees it after

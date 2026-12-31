@@ -49,6 +49,7 @@ import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
+import type { EngineLog } from "./engine-log.js";
 import { dropPushSubscriptions } from "./network/profile-preferences.js";
 import { ensureWebRtcPreference } from "./network/webrtc-preference.js";
 import {
@@ -144,6 +145,8 @@ interface Options {
     executable: string,
   ) => Promise<{ readonly path: string; readonly release: () => Promise<void> } | undefined>;
   readonly diagnose?: (executable: string, cause: unknown) => Promise<unknown>;
+  /** PAN-8201: takes each browser process's own output. */
+  readonly engineLog?: EngineLog;
   readonly env?: NodeJS.ProcessEnv;
   /** `browser.sandbox`; only an explicit false disables Chromium's sandbox. */
   readonly sandbox?: boolean;
@@ -310,13 +313,15 @@ export class ServerBrowserContexts {
     if (host.kind === "linked") this.options.releaseLinkedProxy?.(host.environmentId, linkedPolicyClass(profileId));
   }
 
-  private async launch<A>(executable: string, start: (executablePath: string) => Promise<A>) {
+  /** `name` labels the process in the engine log: its profile, or `shared`. */
+  private async launch<A>(executable: string, name: string, start: (executablePath: string) => Promise<A>) {
     let release: (() => Promise<void>) | undefined;
     try {
       const launcher = await this.options.launcher?.(executable);
       release = launcher?.release;
       return await start(launcher?.path ?? executable);
     } catch (cause) {
+      this.options.engineLog?.launchFailed(cause, name);
       throw (await this.options.diagnose?.(executable, cause)) ?? cause;
     } finally {
       await release?.().catch(constVoid);
@@ -327,10 +332,11 @@ export class ServerBrowserContexts {
     if (!this.browser) {
       const launched = this.launchOptions().then(async ({ executable, ...options }) => {
         const { chromium } = loadPlaywright();
-        const browser = await this.launch(executable, (executablePath) =>
+        const browser = await this.launch(executable, "shared", (executablePath) =>
           chromium.launch({ ...options, executablePath }),
         );
         stubWorkerBadges(browser);
+        this.options.engineLog?.attach(browser, "shared");
         browser.on("disconnected", () => {
           if (this.browser === launched) this.browser = undefined;
         });
@@ -437,7 +443,7 @@ export class ServerBrowserContexts {
       // PAN-8201: a profile that cannot be edited still opens.
       await dropPushSubscriptions(directory).catch(constVoid);
       const { chromium } = loadPlaywright();
-      context = await this.launch(executable, (executablePath) =>
+      context = await this.launch(executable, profileId, (executablePath) =>
         chromium.launchPersistentContext(directory, {
           ...options,
           ...contextOptions,
@@ -451,6 +457,7 @@ export class ServerBrowserContexts {
     // PAN-6047: a linked partition holds its SOCKS server until its context closes.
     if (host.kind === "linked") context.on("close", () => this.releaseLinked(host, profileId));
     stubWorkerBadges(context);
+    this.options.engineLog?.attach(context, profileId);
     return context;
   }
 

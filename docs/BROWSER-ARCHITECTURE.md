@@ -156,6 +156,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/execution-host.ts`, `host-errors.ts`, `stored-tabs.ts` | The owner's default execution host (D-10), explicit-host validation (D-12) and its errors, the stored `execution_environment_id`. |
 | `src/lib/browser/partition-contexts.ts`, `network/webrtc-preference.ts` | Partitions keyed by (profile, execution host); the WebRTC preference written before each linked launch. |
 | `src/lib/browser/network/profile-preferences.ts` | Reads and writes a partition's `Default/Preferences` before a launch; removes stored web push subscriptions (PAN-8201). |
+| `src/lib/browser/engine-log.ts` | Chromium's own lines in `~/.overdeck/logs/browser-engine.log`, and `browserWarn`, which keeps them out of the dashboard log (PAN-8201). |
 | `tests/e2e/browser/engine-connections.slow.test.ts` | Reads Chromium's net log and fails on a host that the engine contacts by itself (PAN-8201). |
 | `src/lib/browser/network/tunnel-protocol.ts`, `tunnel-destination-policy.ts`, `upstream-proxy.ts`, `proxy-bypass-rules.ts` | The tunnel's frames and limits; the owner's destination policy and upstream proxy (Orca ports). |
 | `src/lib/browser/network/linked-socks.ts`, `socks-request.ts`, `linked-failures.ts` | Home's loopback SOCKS5 servers, warm tunnels and recent failures (Orca ports), and the failure texts a linked tab shows. |
@@ -195,6 +196,8 @@ Against the second one:
 - An extension opens no GCM connection by being installed, also with the `gcm` permission. It does when its own code asks for a token (`chrome.instanceID.getToken`), and Overdeck does not block that.
 
 **Other connections.** Measured on Linux with Chromium 161: none in 10 minutes with one blank tab (default profile, shared browser, default profile with an extension) on a computer with a local resolver. With `8.8.8.8` or `1.1.1.1` as the system resolver, Chromium uses the encrypted DNS service of that provider. Overdeck keeps that, because it goes to the provider the computer already uses. It downloads no Safe Browsing lists, and Overdeck passes no argument about Safe Browsing.
+
+**The engine's output.** Overdeck never streams Chromium's stderr, but Playwright appends its last lines to the message of an error ("Browser logs:", "Call log:"). So `browserWarn` (`engine-log.ts`), which every browser module uses as its `warn`, cuts an error's message before that part. The lines themselves go to `~/.overdeck/logs/browser-engine.log` (`<ISO time> [<profile or shared>] <line>`, cut at 2,000 characters, mode 0600); `log-rotation.ts` rotates it with the other logs of that folder. `ServerBrowserContexts` attaches each process to the file right after its launch, and writes the message of a failed launch before `diagnose` reads it. The lines come from Playwright's in-process `browserLogsCollector`, reached the way `stubWorkerBadges` reaches the session, because the public `logger` option gives only `api` lines. With another playwright-core shape nothing is written and the engine still runs; the browser spec pins the shape.
 
 **When `engine-connections.slow.test.ts` names a host:** find out which feature of Chromium contacts it and switch that off. A host that has to stay goes into `ENGINE_OWN_HOSTS` in the test and into `configuration/network.mdx`.
 

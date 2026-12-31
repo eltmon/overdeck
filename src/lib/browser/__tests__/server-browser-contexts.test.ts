@@ -343,6 +343,39 @@ describe("ServerBrowserContexts", () => {
     expect(launches.launch).not.toHaveBeenCalled();
   });
 
+  // PAN-8201: a failed launch leaves its output in the engine log, and diagnose still reads all of it.
+  it("gives a failed launch to the engine log before diagnosing the same cause", async () => {
+    const cause = new Error("launch failed\nBrowser logs:\nsandboxing failed");
+    launches.persistent.mockRejectedValue(cause);
+    const order: unknown[] = [];
+    const engineLog = {
+      attach: vi.fn(() => true),
+      launchFailed: vi.fn((failure: unknown, name: string) => void order.push(["log", failure, name])),
+    };
+    const diagnose = vi.fn(async (_executable: string, failure: unknown) => {
+      order.push(["diagnose", failure]);
+      return undefined;
+    });
+    const pool = new ServerBrowserContexts({ ...options(), engineLog, diagnose });
+    await expect(pool.contextFor("p-1")).rejects.toBe(cause);
+    expect(order).toEqual([["log", cause, "p-1"], ["diagnose", cause]]);
+    expect(engineLog.attach).not.toHaveBeenCalled();
+    await pool.close();
+  });
+
+  it("attaches each process to the engine log under its profile, or as shared", async () => {
+    const human = makeContext();
+    const browser = makeBrowser();
+    launches.persistent.mockResolvedValue(human as unknown as BrowserContext);
+    launches.launch.mockResolvedValue(browser as unknown as Browser);
+    const engineLog = { attach: vi.fn(() => false), launchFailed: vi.fn() };
+    const pool = new ServerBrowserContexts({ ...options(), engineLog });
+    await expect(pool.contextFor("default")).resolves.toBe(human);
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    expect(engineLog.attach.mock.calls).toEqual([[human, "default"], [browser, "shared"]]);
+    await pool.close();
+  });
+
   it("creates no launcher for a profile whose storage cannot be created", async () => {
     launches.mkdir.mockRejectedValueOnce(new Error("EACCES"));
     const { configuration } = withLauncher();

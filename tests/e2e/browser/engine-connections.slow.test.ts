@@ -17,8 +17,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { chromium, type BrowserContext } from 'playwright-core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { createEngineLog, type EngineLog } from '../../../src/lib/browser/engine-log.js';
 import { navigationPolicyArgs, type NavigationPolicyInput } from '../../../src/lib/browser/navigation-policy.js';
 import { ServerBrowserContexts } from '../../../src/lib/browser/server-browser-contexts.js';
 
@@ -95,13 +96,14 @@ describe("the engine's own connections (PAN-8201)", () => {
   });
 
   /** One pool for one browser process, so that each process writes its own net log. */
-  const engine = (name: string) => {
+  const engine = (name: string, engineLog?: EngineLog) => {
     const netLog = join(home, `${name}.json`);
     const pool = new ServerBrowserContexts({
       profilesDir: join(home, name),
       executable: async () => chromium.executablePath(),
       sandbox: false,
       chrome: { version: '161.0.0.0', platform: process.platform },
+      engineLog,
       policyArgs: async (options) => [...navigationPolicyArgs(OPEN_POLICY, options), `--log-net-log=${netLog}`],
     });
     return { pool, netLog };
@@ -160,6 +162,23 @@ describe("the engine's own connections (PAN-8201)", () => {
       expect(foreign, `${name}: hosts that are not on the list`).toEqual([]);
     }
   }, 90_000);
+
+  // D-6: pins the in-process shape of playwright-core that the engine log reads.
+  it("writes the engine's own lines to the log file, for a partition and for the shared browser", async () => {
+    const file = join(home, 'logs', 'browser-engine.log');
+    const { pool } = engine('log', createEngineLog({ file: () => file, warn: () => undefined }));
+    try {
+      await pool.contextFor('default');
+      await pool.contextFor('incognito');
+      await vi.waitFor(() => {
+        const text = readFileSync(file, 'utf8');
+        expect(text).toMatch(/ \[default\] <launched> pid=\d+/);
+        expect(text).toMatch(/ \[shared\] <launched> pid=\d+/);
+      });
+    } finally {
+      await pool.close();
+    }
+  }, 60_000);
 
   it('a site gets no push manager, keeps Notification, and no push service is contacted', async () => {
     const { pool, netLog } = engine('push');
