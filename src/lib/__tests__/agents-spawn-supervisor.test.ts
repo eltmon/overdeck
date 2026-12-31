@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentState } from '../agents.js';
+import { eventually } from '../../../tests/helpers/eventually.js';
 import { createOverdeckDatabase } from '../../../scripts/create-overdeck-db.js';
 import { closeOverdeckDatabase } from '../overdeck/infra.js';
 
@@ -1133,7 +1134,7 @@ describe('spawnAgent PTY supervisor wiring', () => {
       const launcher = readFileSync(join(agentDir, 'launcher.sh'), 'utf8');
       const persisted = JSON.parse(readFileSync(join(agentDir, 'state.json'), 'utf8'));
       // PAN-8345: the dismissal loads its pane backend first, so wait for its key press.
-      await vi.waitFor(() => expect(sendRawKeystrokeMock).toHaveBeenCalled());
+      await eventually(() => expect(sendRawKeystrokeMock).toHaveBeenCalled());
       expect(existsSync(join(workspace, '.pan', 'agent-mcp.json'))).toBe(true);
       expect(existsSync(join(tmpHome, 'bridge-tokens', 'agent-pan-1405.token'))).toBe(true);
       expect(state.channelsEnabled).toBe(true);
