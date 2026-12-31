@@ -267,11 +267,99 @@ describe('during the launch', () => {
     await pass(20_000);
     expect(delivered(world)).toEqual(['first']);
     expect(conv().awaitingStart).toBeNull();
-    expect(deps.resume).toHaveBeenCalledExactlyOnceWith(NAME);
+    expect(deps.resume).toHaveBeenCalledExactlyOnceWith(NAME, 'operator');
+  });
+});
+
+describe('a message that arrived in a session that is gone (PAN-8248)', () => {
+  /** What a killed process leaves: the attempt, its claimed message, and a transcript that has it. */
+  function arrived(...others: string[]): void {
+    kept.createKeptConversation({ name: NAME, tmuxSession: `conv-${NAME}`, cwd: home, harness: 'claude-code', claudeSessionId: `id-${NAME}` }, 'first');
+    kept.claimKeptMessages(NAME, kept.beginStartAttempt(NAME)!);
+    for (const text of others) kept.keepMessageForStart(NAME, text);
+    world.transcripts.set(`id-${NAME}`, ['first']);
+  }
+
+  it('is resumed once at boot', async () => {
+    arrived();
+    const { driver, deps } = await drive({ resume: vi.fn(async () => { expect(conv().awaitingStart).toBeNull(); }) });
+    driver.start();
+    await pass(10 * 60_000);
+    expect(deps.resume).toHaveBeenCalledExactlyOnceWith(NAME, 'system');
+    expect(delivered(world)).toEqual(['first']);
+    expect(world.launches).toEqual([]);
+    expect(rows()).toEqual([['first', 'delivered', 'start']]);
+  });
+
+  it.each([
+    ['when a message is left, because its delivery resumes', () => arrived('second'), {}],
+    ['when the session is alive', () => { arrived(); world.live.set(NAME, `id-${NAME}`); }, {}],
+    ['while Overdeck shuts down', arrived, { isDraining: () => true }],
+  ])('is not resumed %s', async (_case, seed, overrides) => {
+    seed();
+    const { driver, deps } = await drive(overrides);
+    driver.start();
+    await pass(10 * 60_000);
+    expect(conv().awaitingStart).toBeNull();
+    expect(deps.resume).not.toHaveBeenCalled();
+    expect(vi.mocked(deps.deliverNext).mock.calls).toEqual(rows().length > 1 ? [[NAME]] : []);
+  });
+
+  it.each([
+    ['the launch then fails', 0],
+    ['the settling of the failed launch is interrupted', 1],
+  ])('is resumed once when %s', async (_case, interruptions) => {
+    const base = await fakeDeps(world);
+    let left = interruptions;
+    const { deps } = await drive({
+      deliver: vi.fn(async (...args: Parameters<KeptStartDriverDeps['deliver']>) => {
+        await base.deliver(...args);
+        world.live.delete(NAME);
+        return { ok: false, path: 'tmux' as const, failure: 'session gone' };
+      }),
+      stopRuntime: vi.fn(async (row) => {
+        if (left-- > 0) throw new Error('backend away');
+        await base.stopRuntime(row);
+      }),
+    });
+    create();
+    await pass(10 * 60_000);
+    expect(deps.resume).toHaveBeenCalledExactlyOnceWith(NAME, 'system');
+    expect(delivered(world)).toEqual(['first']);
+    expect(world.launches).toHaveLength(1);
   });
 });
 
 describe('a launch that fails', () => {
+  /** A launch that fails only when `fail` is called. */
+  async function failsLater() {
+    const fails: (() => void)[] = [];
+    const { deps } = await drive({
+      startRuntime: vi.fn(() => new Promise<{ ok: false; error: string }>((resolve) => { fails.push(() => resolve({ ok: false, error: 'the pane is gone' })); })),
+    });
+    create();
+    await pass(1_000);
+    return { deps, fail: () => fails.at(-1)!() };
+  }
+
+  it('waits out the pause also when a message is added while it runs (PAN-8248)', async () => {
+    const { deps, fail } = await failsLater();
+    kept.keepMessageForStart(NAME, 'second');
+    fail();
+    await pass(4_999);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(1);
+    await pass(1);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts again at once when a person pressed Try again while it ran (PAN-8248)', async () => {
+    const { deps, fail } = await failsLater();
+    kept.wakeKeptStart(NAME, { retry: true });
+    fail();
+    await pass(0);
+    expect(deps.startRuntime).toHaveBeenCalledTimes(2);
+  });
+
   it.each([
     ['Try again', () => { kept.retryStart(NAME); kept.wakeKeptStart(NAME, { retry: true }); }, 'first'],
     ['a new message', () => { kept.keepMessageForStart(NAME, 'again'); }, 'first\n\nagain'],

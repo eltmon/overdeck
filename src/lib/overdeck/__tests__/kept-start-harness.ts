@@ -18,10 +18,12 @@ export interface FakeWorld {
   launches: string[];
   ready: { agent: boolean; signedIn: boolean; installFails: boolean };
   launchError: string | null;
+  /** The last holder of each conversation's pane lock. */
+  paneLocks: Map<string, Promise<unknown>>;
 }
 
 export function newWorld(): FakeWorld {
-  return { transcripts: new Map(), live: new Map(), launches: [], ready: { agent: true, signedIn: true, installFails: false }, launchError: null };
+  return { transcripts: new Map(), live: new Map(), launches: [], ready: { agent: true, signedIn: true, installFails: false }, launchError: null, paneLocks: new Map() };
 }
 
 export const delivered = (world: FakeWorld): string[] => [...world.transcripts.values()].flat();
@@ -89,8 +91,10 @@ export async function fakeDeps(world: FakeWorld, overrides: Partial<KeptStartDri
     startRuntime: vi.fn(async (input, seams = {}) => {
       try {
         if (world.launchError) throw new Error(world.launchError);
-        world.launches.push(input.claudeSessionId);
-        world.live.set(input.conv.name, input.claudeSessionId);
+        await (seams.placePane ?? ((place) => place()))(async () => {
+          world.launches.push(input.claudeSessionId);
+          world.live.set(input.conv.name, input.claudeSessionId);
+        });
         await Promise.resolve();
         if (input.message) await seams.deliver!(input.tmuxSession, input.message, 'conversation-message', 'auto', { origin: 'typed' });
         return { ok: true as const };
@@ -113,6 +117,11 @@ export async function fakeDeps(world: FakeWorld, overrides: Partial<KeptStartDri
     prepareText: async (_conv, text) => text,
     deliverNext: vi.fn(async () => undefined),
     resume: vi.fn(async () => undefined),
+    withPaneLock: async (conv, run) => {
+      const turn = (world.paneLocks.get(conv.name) ?? Promise.resolve()).then(run);
+      world.paneLocks.set(conv.name, turn.catch(() => undefined));
+      return turn;
+    },
     newSessionId: () => `session-${++sessions}`,
     isDraining: () => false,
     notify: vi.fn(),
