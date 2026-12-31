@@ -263,11 +263,22 @@ describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () =>
   const added = { name: 'made_by_the_update', description: 'New.', inputSchema: { type: 'object' as const }, annotations: {} };
   let tools = builtIn;
   let asked: string[] = [];
+  let waiting: (() => void)[] = [];
+  /** Looks at the condition again after each request and each message, so no clock decides the result. */
+  async function until(met: () => boolean): Promise<void> {
+    while (!met()) await new Promise<void>((resolve) => { waiting.push(resolve); });
+  }
+  function changed(): void {
+    const woken = waiting;
+    waiting = [];
+    for (const wake of woken) wake();
+  }
   const dashboard = createServer((request, response) => {
     let body = '';
     request.on('data', (chunk: Buffer) => { body += chunk.toString('utf8'); });
     request.on('end', () => {
       asked.push(request.url ?? '');
+      changed();
       const send = (status: number, json: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(json));
       const message = JSON.parse(body) as { digest?: string; params?: { name: string; arguments: unknown } };
       if (request.url === '/api/self/mcp-tools') {
@@ -284,6 +295,7 @@ describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () =>
   beforeEach(async () => {
     tools = builtIn;
     asked = [];
+    waiting = [];
     _setAgentIsolationEnabledForTests(false);
     await new Promise<void>((resolve) => { dashboard.listen(0, '127.0.0.1', resolve); });
     dashboardUrl = `http://127.0.0.1:${(dashboard.address() as AddressInfo).port}`;
@@ -305,6 +317,7 @@ describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () =>
       const parts = (buffered + chunk.toString('utf8')).split('\n');
       buffered = parts.pop() ?? '';
       seen.push(...parts.map((line) => JSON.parse(line) as (typeof seen)[number]));
+      changed();
     });
     const serving = runMcpServe(deps);
     let id = 0;
@@ -312,11 +325,8 @@ describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () =>
       id += 1;
       const mine = id;
       deps.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: mine, method, params })}\n`);
-      return vi.waitFor(() => {
-        const answer = seen.find((message) => message.id === mine);
-        expect(answer).toBeDefined();
-        return answer!.result!;
-      });
+      await until(() => seen.some((message) => message.id === mine));
+      return seen.find((message) => message.id === mine)!.result!;
     }
     const start = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0.0.0' } });
     deps.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
@@ -328,11 +338,13 @@ describe('pan mcp serve follows the dashboard after an update (PAN-8349)', () =>
     const { ask, seen, capabilities, stop } = await serve(token);
     expect(capabilities).toEqual({ tools: { listChanged: true } });
     await expect(ask('tools/list')).resolves.toEqual({ tools: builtIn });
-    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(2));
-    expect(seen.filter((message) => message.method)).toEqual([]);
+    const notices = () => seen.filter((message) => message.method).map((message) => message.method);
+    await until(() => asked.length > 2);
+    expect(notices()).toEqual([]);
 
     tools = [...builtIn, added];
-    await vi.waitFor(() => expect(seen.filter((message) => message.method).map((message) => message.method)).toEqual(['notifications/tools/list_changed']));
+    await until(() => notices().length > 0);
+    expect(notices()).toEqual(['notifications/tools/list_changed']);
     await expect(ask('tools/list')).resolves.toEqual({ tools });
     const result = await ask('tools/call', { name: added.name, arguments: { a: 1 } });
     expect(result).toEqual({ content: [{ type: 'text', text: JSON.stringify({ name: added.name, arguments: { a: 1 } }) }] });
