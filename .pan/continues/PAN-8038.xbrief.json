@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8038",
   "created": "2026-12-31T07:10:19.628Z",
-  "updated": "2026-12-31T07:14:32.962Z",
+  "updated": "2026-12-31T07:15:53.338Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-31T07:14:32.104Z"
     },
     "row-links-and-touch": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8038",
-      "claimedAt": "2026-12-31T07:14:32.962Z"
+      "claimedAt": "2026-12-31T07:14:32.962Z",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
+    },
+    "row-links-and-touch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:15:53.338Z"
     }
   }
 }
