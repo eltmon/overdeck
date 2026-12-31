@@ -1,0 +1,712 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T00:46:11.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8242: The one-hour Windows trial runs for nearly every pull request and holds up all other checks",
+    "updated": "2026-12-31T00:51:17.283Z"
+  },
+  "plan": {
+    "id": "pan-8242",
+    "title": "The one-hour Windows trial runs for nearly every pull request and holds up all other checks",
+    "status": "running",
+    "uid": "a167e222-b626-4dcb-8e33-10eb16aa6644",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T00:46:11.000Z",
+    "updated": "2026-12-31T00:51:17.283Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8242",
+        "label": "PAN-8242",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "windows",
+      "github-actions",
+      "release"
+    ],
+    "narratives": {
+      "Problem": "The Windows trial of about 40 runner minutes starts for branches that change nothing for Windows, because its push trigger reacts to merges of main and its paths are too wide, so the required CI waits 30 to 60 minutes for a runner.",
+      "Proposal": "The trial runs for pull requests and merges that change a named file, by hand, and before each release; the short terminal job gets its own workflow, windows-smoke loses the same push trigger, and a cancelled optional check no longer blocks a merge.",
+      "NonGoals": "- Do not change a step, a question or a script of the trial, of windows-smoke or of desktop-build\n- Do not start the installer after an approval, and do not add a required check (PRD D-5)\n- Do not let a failed or running check of an optional workflow pass the merge gate, and add no setting for it (PRD D-10)\n- Do not change desktop-build.yml, its three systems or its paths; bun.lock stays a trigger (PRD D-7)\n- Do not change computer-use-windows.yml and computer-use-macos.yml. They have the same push trigger (computer-use-windows: 565 of its 662 minutes in 7 days), but the issue does not name them; that is a ticket of its own\n- Do not build the installer once for both desktop-build and the trial\n- Do not change what the CI chip of a project counts (PRD D-9)\n- Do not measure the minutes again after a week as part of this issue\n- Do not add a setting, a flag or an option that skips the trial of a release"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The job terminal gets its own workflow file instead of a job that asks which files changed",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The start of the installer after an approval is left out",
+        "rationale": "PRD D-5: the issue allows this when it would need a new required check"
+      },
+      {
+        "summary": "pan release refuses a version without a green trial, as it does for the desktop builds",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "conversation-runtime.ts stays in the list, although it changes often",
+        "rationale": "It holds start, stop and resume, which are steps 6 and 7 of the trial"
+      },
+      {
+        "summary": "windows-terminal does not run on main",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "desktop-build stays unchanged",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A cancelled check is ignored by the merge gate unless its run holds the CI test job",
+        "rationale": "PRD D-10: main has no list of required checks, and the gate already merges when a path-filtered workflow never ran"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-run-from-main",
+          "expected": "A branch that takes in main starts no Windows trial",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so every merge of main starts the trial"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac1"
+          }
+        },
+        {
+          "id": "start-by-hand",
+          "expected": "A branch without a pull request starts the trial by hand",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A branch without a pull request starts it by hand (`workflow_dispatch`)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac3"
+          }
+        },
+        {
+          "id": "named-files",
+          "expected": "The trial names the files that it covers, and a table says which file is there for which step",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Name the files that the trial really covers instead of `c*.ts`; list in the plan which file is there for which step."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac2"
+          }
+        },
+        {
+          "id": "trial-only-when",
+          "expected": "The installer and the two trials run only when a file of the installer, the tools, the first conversation or apps/desktop changed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The installer and the two trials run only when a file of the installer, the tools, the first conversation or `apps/desktop/**` changed"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac2"
+          }
+        },
+        {
+          "id": "trial-on-main",
+          "expected": "The trial runs on main after a merge that touches its files",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "on `main` after a merge that touches them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac3"
+          }
+        },
+        {
+          "id": "trial-before-release",
+          "expected": "The trial runs before each release",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "before each release"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "release-trial",
+            "criterion": "release-trial.ac1"
+          }
+        },
+        {
+          "id": "one-run-per-pr",
+          "expected": "A newer push to a pull request cancels the older run",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One run per pull request: a newer push cancels the older run"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac3"
+          }
+        },
+        {
+          "id": "after-approval",
+          "expected": "The installer starts only after the approval, or the docs say why not",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the installer job starts only after the review approved the head, if that can be done without a new required check; otherwise leave this point out and say why"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac5"
+          }
+        },
+        {
+          "id": "other-workflows",
+          "expected": "windows-smoke and desktop-build are checked for the same mistakes, and the minutes before and after are written down",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look at `windows-smoke` and `desktop-build` for the same mistakes and write down the minutes per week before and after."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-trigger",
+            "criterion": "smoke-trigger.ac2"
+          }
+        },
+        {
+          "id": "same-checks",
+          "expected": "The trial checks what it checked before",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No change of what the trial checks."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac4"
+          }
+        },
+        {
+          "id": "cancelled-optional-check-merges",
+          "expected": "A cancelled check that is not required does not block the merge door or the scheduler",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a check that is not required and was cancelled must not block a merge, or the run must not report on heads that it did not finish. Decide it in the plan with the code of the merge check at hand."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cancelled-check",
+            "criterion": "cancelled-check.ac1",
+            "added": true
+          }
+        },
+        {
+          "id": "docs-say-when",
+          "expected": "The docs say when the trial runs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/BUILD.md` or `docs/WINDOWS.md` says when it runs."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac5"
+          }
+        },
+        {
+          "id": "pr-and-manual-triggers",
+          "expected": "The Windows conversation trial starts for a pull request or by manual dispatch on a branch without a pull request, without a separate push-triggered run.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Remove the `push` trigger. A branch without a pull request starts it by hand (`workflow_dispatch`)."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac1"
+          }
+        },
+        {
+          "id": "specific-trial-paths",
+          "expected": "The trial's path filters name the files it actually covers, with each file tied to the step it serves in the plan.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Name the files that the trial really covers instead of `c*.ts`; list in the plan which file is there for which step."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac2"
+          }
+        },
+        {
+          "id": "expensive-jobs-limited",
+          "expected": "The installer and two trial jobs run for relevant pull-request changes, on main after a relevant merge, and before each release; the short terminal job may run for the selected paths.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The short job `terminal` may stay for these paths. The installer and the two trials run only when a file of the installer, the tools, the first conversation or `apps/desktop/**` changed, on `main` after a merge that touches them, and before each release."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers"
+          }
+        },
+        {
+          "id": "superseded-pr-runs-cancel",
+          "expected": "A newer push to a pull request cancels its older Windows conversation run, leaving one active run for that pull request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One run per pull request: a newer push cancels the older run (`concurrency`, `cancel-in-progress`)"
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac3"
+          }
+        },
+        {
+          "id": "review-gated-installer-decision",
+          "expected": "The installer starts only after review approval of the pull-request head if that needs no new required check; otherwise the plan explains why it omits the gate.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the installer job starts only after the review approved the head, if that can be done without a new required check; otherwise leave this point out and say why."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac5"
+          }
+        },
+        {
+          "id": "other-workflows-and-time-savings",
+          "expected": "The plan examines windows-smoke and desktop-build for the same trigger problems and states estimated minutes per week before and after.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Look at `windows-smoke` and `desktop-build` for the same mistakes and write down the minutes per week before and after."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-trigger",
+            "criterion": "smoke-trigger.ac2"
+          }
+        },
+        {
+          "id": "trial-coverage-preserved",
+          "expected": "The Windows trial still performs the same checks when it runs.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No change of what the trial checks."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac4"
+          }
+        },
+        {
+          "id": "run-policy-documented",
+          "expected": "BUILD.md or WINDOWS.md explains when the Windows trial runs.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/BUILD.md` or `docs/WINDOWS.md` says when it runs."
+          },
+          "foundBy": "critic",
+          "decision": {
+            "type": "covered",
+            "item": "trial-triggers",
+            "criterion": "trial-triggers.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "About 25 files for about 700 changed lines: four workflow files, two release sources, three sources of the merge check, their tests, and the docs that name them. The merge check is here because the owner asked for its decision in this plan: cancel-in-progress and the check it leaves belong together. The count of subsystems comes from the docs, the tests and two comments that name a workflow. Split into sibling issues, the docs and the shared workflow test would describe triggers that are not there yet.",
+      "integrationChecks": [
+        {
+          "interface": "release run of the trial",
+          "owner": "release-trial",
+          "check": "The command that checkWindowsTrial sends names windows-conversation.yml and the branch main, and that file has a workflow_dispatch trigger and no job with a condition that skips it"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8242-the-one-hour-windows-trial-runs-for-nearly-every-pull-request-and-holds-up-all-other-checks.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "trial-triggers",
+        "title": "The Windows trial starts only for its files, on main after such a merge, and by hand",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:46:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8242",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/windows-conversation.yml",
+            ".github/workflows/windows-terminal.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "tests/unit/lib/herdr-setup/windows.test.ts",
+            "docs/WINDOWS.md",
+            "docs/BUILD.md",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts tests/unit/scripts/workflow-installs.test.ts tests/unit/scripts/workflow-uploads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four workflow test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "when windows-conversation and windows-terminal run"
+          ],
+          "excludes": [
+            "ask for a green trial before a release"
+          ],
+          "interfaces": [
+            {
+              "name": "release run of the trial",
+              "expects": "windows-conversation.yml accepts workflow_dispatch on main, and such a run always runs installer and both packed-app jobs"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8242.md: give the installer and the two trials one named path list for pull requests and main, and move the job terminal into windows-terminal.yml. Take in origin/main first."
+        },
+        "items": [
+          {
+            "id": "trial-triggers.ac1",
+            "title": "Given a branch that only takes in main, when it is pushed, then no Windows workflow starts: windows-conversation.yml has a push trigger for the branch main only, windows-terminal.yml has none, and a test in ci-workflow.test.ts rejects a push trigger that reaches feature branches or tags.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-triggers.ac2",
+            "title": "The path lists name single files of src/lib/overdeck and launcher files instead of c*.ts and launcher-*.ts: a test shows that cost.ts, conversation-row-timing.ts, launcher-pi-command.ts and launcher-git-guard-private-tickets.ts start nothing, terminal-backends/herdr.ts starts only windows-terminal, and apps/desktop/src/main.ts and managed-tools/pins.ts start windows-conversation. Every path that PR #8232 or PAN-8238 added and whose file is on main is in one of the lists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-triggers.ac3",
+            "title": "windows-conversation.yml applies the same path list on pull_request and on push to main, accepts workflow_dispatch, and cancels an older run only for a pull request; a run on main goes on when a newer merge arrives.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-triggers.ac4",
+            "title": "The steps of terminal, installer and packed-app are the same as on main: the diff only moves the job terminal with its HERDR_ variables, and changes triggers, comments and concurrency. On the head of this pull request GitHub shows one run each of windows-conversation and windows-terminal, both with the event pull_request.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "trial-triggers.ac5",
+            "title": "docs/WINDOWS.md names the occasions on which each of the two workflows runs, shows the gh command that starts one by hand on a branch, and gives the reason why the installer does not wait for the approval; docs/BUILD.md and docs/TELEMETRY.md name windows-terminal.yml.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-trigger",
+        "title": "windows-smoke starts only for its own files, and the docs hold the minutes before and after",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:46:11.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-8242",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/windows-smoke.yml",
+            ".github/workflows/socat-build.yml",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/BUILD.md",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8242.md: replace the push trigger of windows-smoke with pull_request, and write the rule and the minutes into docs/BUILD.md."
+        },
+        "items": [
+          {
+            "id": "smoke-trigger.ac1",
+            "title": "Given a branch that only takes in main, or a new tag, when it is pushed, then windows-smoke does not start: it runs on pull_request with its present paths and on workflow_dispatch, a newer push cancels the older run of the pull request, and the tests of trial-triggers cover it too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-trigger.ac2",
+            "title": "docs/BUILD.md shows when windows-conversation, windows-terminal, windows-smoke and desktop-build run, and a table with their runner minutes before and after, with the date range of each figure, a before and an after for a week of windows-conversation that is marked as a projection, and the words that the after figures are a replay of past runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-trigger.ac3",
+            "title": "docs/BUILD.md shows for desktop-build its minutes per week and the finding that it has none of these mistakes, and the diff preserves desktop-build.yml as it is on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-trigger.ac4",
+            "title": "docs/SESSION-VAULT.md shows pull requests that change its paths and a start by hand as the only triggers of windows-smoke, and the comment in socat-build.yml shows computer-use-windows.yml as the only smoke that a tag starts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-trial",
+        "title": "pan release makes no version without a green Windows trial of its files",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:46:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8242",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/release/desktop-build-check.ts",
+            "src/lib/release/__tests__/desktop-build-check.test.ts",
+            "src/cli/commands/release.ts",
+            "tests/unit/cli/release-ci-proof.test.ts",
+            "docs/RELEASING.md",
+            "sync-sources/skills/pan-release/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/release/__tests__/desktop-build-check.test.ts src/lib/release/__tests__/ci-run-check.test.ts tests/unit/cli/release-ci-proof.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three release test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "ask for a green trial before a release"
+          ],
+          "excludes": [
+            "when windows-conversation and windows-terminal run"
+          ],
+          "interfaces": [
+            {
+              "name": "release run of the trial",
+              "expects": "windows-conversation.yml accepts workflow_dispatch on main, and such a run always runs installer and both packed-app jobs"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8242.md: let the check for the desktop builds also ask for a green windows-conversation run."
+        },
+        "items": [
+          {
+            "id": "release-trial.ac1",
+            "title": "Given no windows-conversation run that was started by hand for these files, when `pan release check` runs on the main of GitHub, then it starts one with workflow run windows-conversation.yml on main, prints that it takes about 35 minutes, and exits 1.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-trial.ac2",
+            "title": "Given a green run that was started by hand on a commit that differs only in .pan, .overdeck/memory, changelog.d or changelog.mdx, when `pan release check` runs, then it starts no trial and shows the address of that run beside a green mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-trial.ac3",
+            "title": "Given a trial that failed or still runs, when `pan release stable` or `pan release canary` runs, then it exits 1 before the build, creates no commit and no tag, names the run, and starts no second one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-trial.ac4",
+            "title": "The check of the desktop builds returns and prints the same texts as before: the present expectations for it in desktop-build-check.test.ts stay unedited and are green.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-trial.ac5",
+            "title": "Given a person who follows docs/RELEASING.md or the pan-release skill, when the trial is missing or failed, then the text shows that pan release check starts a missing one, that it takes about 35 minutes, and that a failed one is started again on GitHub and never by the check.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cancelled-check",
+        "title": "A cancelled check of an optional workflow no longer blocks a merge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T00:46:11.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8242",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/ci/checks-rule.ts",
+            "src/lib/ci/__tests__/checks-rule.test.ts",
+            "src/lib/github-state/store.ts",
+            "src/lib/github-state/__tests__/store.test.ts",
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/check-failures.test.ts",
+            "src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-8242.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/ci/__tests__/checks-rule.test.ts src/lib/github-state/__tests__/store.test.ts src/lib/cloister/__tests__/check-failures.test.ts src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts src/dashboard/server/services/__tests__/auto-merge-scheduler.test.ts",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the five test files pass",
+            "lint:circular and lint:docs exit 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8242.md: let the shared checks rule and the merge gate ignore a cancelled check whose run does not hold the CI test job."
+        },
+        "items": [
+          {
+            "id": "cancelled-check.ac1",
+            "title": "Given an approved, mergeable pull request whose CI run is green and whose windows-conversation run was cancelled on the same head, when the merge gate judges it, then it returns ready, and the scheduler's listing accepts it as a candidate.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancelled-check.ac2",
+            "title": "Given the same head, when an agent waits for the checks with pan pr wait, then the shared rule returns green once the CI run has finished, and does not stay pending.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancelled-check.ac3",
+            "title": "Given a cancelled job in the run that holds the CI test job, a check that failed or still runs in any workflow, or rows that name no run, when the gate judges them, then it refuses as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cancelled-check.ac4",
+            "title": "docs/MERGE-WORKFLOW.md shows which cancelled checks are ignored and which still block, and changelog.d/pan-8242.md contains one Fixed entry for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "trial-triggers",
+        "to": "smoke-trigger",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8238",
   "created": "2026-12-31T00:14:40.117Z",
-  "updated": "2026-12-31T01:09:05.417Z",
+  "updated": "2026-12-31T05:20:32.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T05:20Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-12-31T05:20:32.769Z"
+    }
+  ],
   "items": {
     "windows-proof-steps": {
       "status": "completed",
@@ -131,5 +137,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T01:09:05.416Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T05:20:32Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8238 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - .github/workflows/windows-conversation.yml\n  - .github/workflows/windows-smoke.yml\n  - docs/SESSION-VAULT.md\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-8238 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    }
+  ]
 }
