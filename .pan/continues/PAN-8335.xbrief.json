@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8335",
   "created": "2026-12-31T16:16:15.542Z",
-  "updated": "2026-12-31T16:18:28.925Z",
+  "updated": "2026-12-31T16:18:30.053Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "one-line-failed-reading.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T16:18:28.924Z"
+    },
+    "windows-trial-check": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8335",
+      "claimedAt": "2026-12-31T16:18:30.053Z"
     }
   }
 }
