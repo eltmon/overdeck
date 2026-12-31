@@ -1,5 +1,5 @@
 /**
- * PAN-2908 · C-SIMPLE — shared simple-mode presentational parts.
+ * PAN-2908 · C-SIMPLE — shared presentational parts.
  * Copy comes from SIMPLE_STRINGS (a copy-linted catalog);
  * no internal jargon in this file (guarded by simple-copy-lint).
  */

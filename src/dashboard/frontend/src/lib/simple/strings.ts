@@ -1,10 +1,10 @@
 /**
- * PAN-2908 · C-SIMPLE §3.1.6 — simple-mode string catalog + banned-words lint.
+ * PAN-2908 · C-SIMPLE §3.1.6 — the plain string catalog + banned-words lint.
  *
- * Simple-mode UI copy must live in this catalog (or in userFacingState.ts) and
+ * The copy of Home and the words of an issue must live in this catalog (or in userFacingState.ts) and
  * must not contain internal jargon. The lint test
  * (src/lib/__tests__/simple-foundations.test.ts) scans both this catalog and
- * the simple components' source. Internal terms belong to Advanced mode only.
+ * the source of the plain components.
  */
 import { PLANNED_NOT_STARTED } from '../issueStateWords';
 
@@ -15,7 +15,7 @@ export const RECOVER_LABEL = 'Recover agent';
 export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
 export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
 
-/** Internal jargon that must never appear in simple-mode user-facing strings. */
+/** Internal jargon that must never appear in these user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
   /\bconvoy\b/i,
   /\bspecialists?\b/i,
@@ -42,7 +42,7 @@ export function findBannedWords(text: string): string[] {
 }
 
 /**
- * Simple-mode chrome strings (section titles, hints, empty states).
+ * Chrome strings of Home and set-up (section titles, hints, empty states).
  * State-specific labels live in ./userFacingState.ts and are linted too.
  */
 export const SIMPLE_STRINGS = {

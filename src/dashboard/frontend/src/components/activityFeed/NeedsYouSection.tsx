@@ -16,7 +16,7 @@ import { openIssueFromClick } from '../../lib/openIssue';
 import type { Decision } from '../../lib/useDecisions';
 import { DecisionCard, DeftExternalNotes } from '../DecisionCard';
 import { describeDecision } from '../describeDecision';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
 import { IssueRowActions } from '../needsYou/NeedsYouRowActions';
 import { FeedBadge, FeedButton, FeedRow, StageBadge } from './FeedRow';

@@ -1,13 +1,13 @@
 /**
- * PAN-2908 · C-SIMPLE — the five user-facing states for simple mode.
+ * PAN-2908 · C-SIMPLE — the five user-facing states of an issue.
  *
- * Simple mode answers three questions only: what is it doing, does it need me,
+ * They answer three questions only: what is it doing, does it need me,
  * is it done. The internal machine lifecycle (PipelineState) projects onto
- * five plain-English states; simple-mode UI never renders internal phase names
+ * five plain-English states; Home never renders internal phase names
  * (enforced by the copy lint — see ./strings.ts).
  *
  * PAN-8028: the word and the sentence of a state come from `issueStateWords`, so
- * simple mode says what every list says. Only the answer to a press of Start and
+ * Home says what every list says. Only the answer to a press of Start and
  * the reason why nothing starts it are written here, and they must pass the
  * banned-words lint.
  */

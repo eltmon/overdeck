@@ -12,7 +12,7 @@ import { FeedButton } from '../activityFeed/FeedRow';
 import { linkLabel } from '../activityFeed/feedText';
 import { RetryStartButton } from '../activityFeed/RetryStartButton';
 import { StartAgentButton } from '../activityFeed/StartAgentButton';
-import { openPath } from '../home/advanced/homeLinks';
+import { openPath } from '../home/homeLinks';
 
 interface ActionProps {
   /** Called by a button that goes elsewhere or opens a dialog, so that a panel around it closes. */

@@ -7,7 +7,7 @@ import type { AgentSnapshot } from '@overdeck/contracts';
 import { useMoneyFormat } from '../../lib/displayCurrency';
 import { useHomeColumns } from '../../lib/homeColumns';
 import { useIssueCosts } from '../frame/deck/useIssueCosts';
-import { agentLabel } from './advanced/homeLinks';
+import { agentLabel } from './homeLinks';
 
 const UNKNOWN = '—';
 

@@ -1,12 +1,12 @@
 /**
  * PAN-6033 (FR-4, FR-14) — the memory-extraction failure alert, moved from the
- * Activity Feed to the top of Advanced Home. Same guidance text and the same
+ * Activity Feed to the top of Home. Same guidance text and the same
  * button to the memory settings; below 640 px of page width the button sits under the text.
  */
 import { AlertTriangle } from 'lucide-react';
 import { settingsPathText, type MemoryHealthSnapshot } from '@overdeck/contracts';
-import { SettingsPathText } from '../../settings-path/SettingsPathText';
-import { RowButton } from '../sheet/RowButton';
+import { SettingsPathText } from '../settings-path/SettingsPathText';
+import { RowButton } from './sheet/RowButton';
 
 /** Map a memory-extraction failure into one actionable sentence for the operator. */
 export function explainMemoryFailure(failure: MemoryHealthSnapshot): string {

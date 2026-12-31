@@ -1,9 +1,9 @@
 /**
- * PAN-6033 — Advanced Home's small shared helpers: the URL door (pushState
+ * PAN-6033 — small shared helpers of Home: the URL door (pushState
  * plus popstate, as navigateToDecisionSubject does) and the agent label.
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
-import { openIssueAddress } from '../../../lib/openIssue';
+import { openIssueAddress } from '../../lib/openIssue';
 
 /** Navigate inside the dashboard without a reload (the URL door). An issue opens the drawer, a page on GitHub a new tab. */
 export function openPath(path: string): void {
@@ -14,11 +14,6 @@ export function openPath(path: string): void {
   if (openIssueAddress(path)) return;
   window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
-}
-
-export function openIssueTab(issueId: string, tab: 'terminal' | 'files', agentId?: string): void {
-  const agent = tab === 'terminal' && agentId ? `&agent=${encodeURIComponent(agentId)}` : '';
-  openPath(`/issues/${encodeURIComponent(issueId)}?tab=${tab}${agent}`);
 }
 
 /** "<role> · <runtime> · <model>", leaving out the missing parts. */

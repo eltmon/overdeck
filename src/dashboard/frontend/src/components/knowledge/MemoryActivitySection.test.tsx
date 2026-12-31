@@ -1,17 +1,14 @@
-/** PAN-6033 WI-17a — Memory activity replaces the Activity Feed and links to the Feature registry. */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+/** PAN-6033 WI-17a, PAN-8034 — Memory activity on the page Knowledge. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { MemoryObservation } from '@overdeck/contracts';
-import { captureNavigation } from './fixtures';
-import { MemoryActivity, selectActionObservations } from '../MemoryActivity';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { useDashboardStore } from '../../lib/store';
+import { MemoryActivitySection } from './MemoryActivitySection';
 
-let nav: ReturnType<typeof captureNavigation> | null = null;
 afterEach(() => {
-  nav?.restore();
-  nav = null;
   cleanup();
-  vi.unstubAllGlobals();
+  useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
 });
 
 function makeObservation(overrides: Partial<MemoryObservation> = {}): MemoryObservation {
@@ -38,17 +35,13 @@ function makeObservation(overrides: Partial<MemoryObservation> = {}): MemoryObse
   };
 }
 
-function renderActivity(observations: MemoryObservation[], registry: unknown = { entries: [] }) {
-  vi.stubGlobal('fetch', vi.fn(async () => Response.json(registry)));
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <MemoryActivity observations={selectActionObservations({ 'PAN-1204': observations })} now={new Date('2026-05-25T12:00:00.000Z')} />
-    </QueryClientProvider>,
-  );
+function renderActivity(observations: MemoryObservation[]) {
+  const byIssue = Object.groupBy(observations, (observation) => observation.issueId!);
+  useDashboardStore.setState({ observationsByIssueId: byIssue } as never);
+  return render(<MemoryActivitySection />);
 }
 
-describe('MemoryActivity', () => {
+describe('MemoryActivitySection', () => {
   it('lists action observations newest first and leaves out the rest', () => {
     renderActivity([
       makeObservation({ id: 'ignored', timestamp: '2026-05-25T11:59:00.000Z', actionStatus: null, summary: 'Ignored' }),
@@ -56,7 +49,7 @@ describe('MemoryActivity', () => {
       makeObservation({ id: 'new', timestamp: '2026-05-25T11:55:00.000Z', summary: 'New summary' }),
       makeObservation({ id: 'mid', timestamp: '2026-05-25T10:00:00.000Z', summary: 'Mid summary' }),
     ]);
-    const rows = screen.getAllByTestId('home-memory-activity-row');
+    const rows = screen.getAllByTestId('memory-activity-row');
     expect(rows.map((r) => within(r).getByText(/summary$/).textContent)).toEqual(['New summary', 'Mid summary', 'Old summary']);
     expect(screen.queryByText('Ignored')).not.toBeInTheDocument();
   });
@@ -71,7 +64,7 @@ describe('MemoryActivity', () => {
       files: ['src/dashboard/frontend/src/pages/HomePage.tsx'],
       tags: ['home', 'memory'],
     })]);
-    const row = screen.getByTestId('home-memory-activity-row');
+    const row = screen.getByTestId('memory-activity-row');
     expect(row).toHaveTextContent('PAN-1204 · workspace-3k8n');
     expect(row).toHaveTextContent('Verified Home route');
     const details = row.querySelector('details')!;
@@ -82,17 +75,16 @@ describe('MemoryActivity', () => {
     expect(details).toHaveTextContent('home · memory');
   });
 
-  it('counts the registry and links to the Knowledge page', async () => {
-    nav = captureNavigation();
-    renderActivity([], { entries: [{ featureId: 'a' }, { featureId: 'b' }] });
-    expect(await screen.findByText('2 features in the registry')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Feature registry' }));
-    expect(nav.paths).toEqual(['/knowledge']);
+  it('shows three observations of all issues, and the rest behind a button', () => {
+    renderActivity(Array.from({ length: 5 }, (_, i) => makeObservation({ id: `o${i}`, issueId: `PAN-${i}`, timestamp: `2026-05-25T0${i}:00:00.000Z`, summary: `Note ${i}` })));
+    const notes = () => screen.getAllByText(/^Note/).map((note) => note.textContent);
+    expect(notes()).toEqual(['Note 4', 'Note 3', 'Note 2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Show 2 more' }));
+    expect(notes()).toHaveLength(5);
   });
 
-  it('shows the empty state with no observations', () => {
+  it('says when an entry appears while there is none', () => {
     renderActivity([]);
-    expect(screen.getByText('No actionable observations yet.')).toBeInTheDocument();
-    expect(screen.getByTestId('home-memory-activity')).toBeInTheDocument();
+    expect(screen.getByTestId('memory-activity-section')).toHaveTextContent('Nothing yet. An entry appears here when an agent makes a change that is worth keeping.');
   });
 });

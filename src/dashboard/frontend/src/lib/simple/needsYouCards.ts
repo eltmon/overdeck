@@ -1,7 +1,7 @@
 /**
  * PAN-5371 · C-SIMPLE — one Needs-you card per shared selector item, plus
  * the two secondary sections (Planned, not started / Having trouble) for the
- * Simple reasons the shared selector does not count (N-D3, N-D5, N-D6).
+ * reasons of Home that the shared selector does not count (N-D3, N-D5, N-D6).
  *
  * Pure functions only — `HomePage` composes them. Imports only types
  * from ./derive and ../selectors/needsYou: `fr7-conversation-pending-input.test.tsx`
@@ -80,7 +80,7 @@ export interface SimpleSecondarySections {
   trouble: { derivation: SimpleIssueDerivation; kind: 'stuck' | 'problems' }[];
 }
 
-/** N-D6: the displaced Simple reasons, minus issues already listed as Needs-you cards. */
+/** N-D6: the displaced reasons, minus issues already listed as Needs-you cards. */
 export function simpleSecondarySections(
   bucketNeedsYou: SimpleHomeBuckets['needsYou'],
   items: readonly NeedsYouItem[],

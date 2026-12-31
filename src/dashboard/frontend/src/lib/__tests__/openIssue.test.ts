@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { navigateToIssue } from '../../components/AgentPillPopoverRow';
-import { openPath } from '../../components/home/advanced/homeLinks';
+import { openPath } from '../../components/home/homeLinks';
 import { navigateToDecisionSubject } from '../navigateToDecision';
 import { issueAddress, issueOfAddress, openIssueAddress, registerDrawerHost } from '../openIssue';
 import { useDashboardStore } from '../store';

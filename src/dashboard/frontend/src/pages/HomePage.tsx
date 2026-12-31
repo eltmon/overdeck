@@ -33,7 +33,7 @@ import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, fetchProjects } from '../componen
 import { ProjectChoiceButton } from '../components/frame/ProjectChoiceButton';
 import { HomeComposer } from '../components/home/HomeComposer';
 import { HomeProjectNews } from '../components/home/HomeProjectNews';
-import { MemoryFailureAlert } from '../components/home/advanced/MemoryFailureAlert';
+import { MemoryFailureAlert } from '../components/home/MemoryFailureAlert';
 import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard';
 import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
