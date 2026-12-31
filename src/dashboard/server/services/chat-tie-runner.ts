@@ -57,10 +57,11 @@ import { withNetworkLane } from '../../../lib/network/network-call.js';
 import { knownNotTyped } from '../../../lib/overdeck/door-answer.js';
 import type { KeptAnswer } from './approval-answer-files.js';
 import { approvalGate, type ApprovalGate } from './approval-gate.js';
-import { AnswerFiles, foldersOfConversation } from './chat-answer-files.js';
+import { AnswerFiles, foldersOfConversation, keptFiles } from './chat-answer-files.js';
 import { afterDoor, chatFileDoors, noteFiles, type ChatFileDoors } from './chat-file-delivery.js';
-import { withNotAttached, withNotSent } from './chat-file-lines.js';
+import { ONLY_FILES, withNotAttached, withNotSent } from './chat-file-lines.js';
 import { chatFileRefs, chatFiles, NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet, type LeftChatFile } from './chat-files.js';
+import { PreparedMessages } from './chat-prepared-messages.js';
 import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
@@ -81,8 +82,6 @@ export const TIE_STILL_WORKING_MS = 30 * 60_000;
 export const TIE_GIVE_UP_MS = 24 * 3_600_000;
 /** How many passes in a row must see a turn that is over. */
 const QUIET_PASSES = 2;
-/** The text of an answer that has only files. */
-const ONLY_FILES = 'Here are the files.';
 
 export interface ChatTieTarget {
   readonly installationId: string;
@@ -115,7 +114,7 @@ export interface ChatTiePort {
 export interface ChatTieRunnerDeps {
   readonly ties: ChatTies;
   readonly doors: TieDoors;
-  readonly files: Pick<ChatFiles, 'load' | 'view' | 'read'>;
+  readonly files: Pick<ChatFiles, 'load' | 'view' | 'read' | 'forget'>;
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
   readonly answerFiles: AnswerFiles;
   /** The one status line of a question; the approval gate writes to the same one. */
@@ -126,6 +125,8 @@ export interface ChatTieRunnerDeps {
   readonly holdAnswer: ApprovalGate['holdAnswer'];
   /** Keeps the answer of a turn in which something else spoke, or one with files. False: nobody can send it later. */
   readonly keepAnswer: ApprovalGate['keepAnswer'];
+  /** Keeps a message that a conversation prepared by itself (PAN-8348). */
+  readonly keepPrepared: ApprovalGate['keepPrepared'];
   /** A post that the provider refused; `conversationId` is where its answer can be read. */
   refused(provider: ChatTieProvider, conversation: string | null): void;
 }
@@ -155,9 +156,7 @@ function leftLineOf({ files, left, fileRefs }: TiedMessage): string | null {
 
 /** What the gate keeps with an answer whose conversation named files. */
 function filesToKeep(tie: ChatTie, { id }: TiedMessage, files: ChatFileSet | null): KeptAnswer {
-  if (files === null) return {};
-  const kept = files.kept.map(({ name }) => name);
-  return { files: { key: answerFileKey(tie, id), names: [...kept, ...files.left.map(({ name }) => name)], kept } };
+  return files === null ? {} : { files: keptFiles(answerFileKey(tie, id), files) };
 }
 
 function lineText(message: TiedMessage, line: TieLine, place: string): string {
@@ -181,7 +180,21 @@ export class ChatTieRunner {
   private unreached = new Set<ChatTieProvider>();
   private enabled = new Map<ChatTieProvider, boolean>();
 
-  constructor(private readonly deps: ChatTieRunnerDeps) {}
+  /** The messages that a conversation prepares for its places (PAN-8348). */
+  readonly preparedMessages: PreparedMessages;
+
+  constructor(private readonly deps: ChatTieRunnerDeps) {
+    const { ties, doors, answerFiles, files, keepPrepared, now } = deps;
+    this.preparedMessages = new PreparedMessages({
+      ties, answerFiles, files, keepPrepared, now,
+      resolve: (name) => doors.resolve(name),
+      port: ({ provider }) => this.ports.get(provider) ?? null,
+      hintFor: async ({ provider, id }) => {
+        const port = this.ports.get(provider);
+        return port === undefined ? '' : this.hintFor(port, id);
+      },
+    });
+  }
 
   get ties(): ChatTies {
     return this.deps.ties;
@@ -720,6 +733,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,
     keepAnswer: approvalGate.keepAnswer,
+    keepPrepared: approvalGate.keepPrepared,
     refused(provider, name) {
       const conversation = name === null ? null : doors.conversation(name);
       emitActivityEntry({

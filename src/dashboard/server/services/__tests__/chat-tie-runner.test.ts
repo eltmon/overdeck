@@ -171,7 +171,7 @@ function open(): void {
   });
   runner?.stop();
   status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, refused: (provider, name) => refused.push(`${provider} ${name}`) });
+  runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: () => placeRefuses }), now: () => clock, log: (line) => logs.push(line), holdAnswer: (...asked) => { offered.push(asked); return holds; }, keepAnswer: (from, answer, text) => { mixed.push({ from, answer, text }); return keepsMixed; }, keepPrepared: () => 'waits', refused: (provider, name) => refused.push(`${provider} ${name}`) });
 }
 
 function register(): void {

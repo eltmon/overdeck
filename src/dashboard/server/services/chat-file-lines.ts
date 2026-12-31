@@ -3,6 +3,9 @@ import { chatFileWhyText, notSentLine, postedName, UNNAMED_FILE } from '@overdec
 
 import type { LeftChatFile } from './chat-files.js';
 
+/** The text of an answer, or of a prepared message, that has only files. */
+export const ONLY_FILES = 'Here are the files.';
+
 /**
  * The answer with a line for each file that its conversation named and that was refused. The place does not learn the
  * name of one that may hold a secret or lies elsewhere on the computer.
