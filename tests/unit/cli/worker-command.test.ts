@@ -105,6 +105,10 @@ describe('one repository of several, and the work of a bot (PAN-8191)', () => {
     const { deps, err } = makeDeps();
     expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', repo: 'api' }, deps)).toBe(WORKER_EXIT.done);
     expect(deps.startWorker).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repo: 'api' }));
+    // With a capability the dashboard chooses who gets it, and it needs the repository as well.
+    const chosen = makeDeps({ startAtDashboard: vi.fn(async () => ({ id: ID, message: 'started on this computer' })) });
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', repo: 'api', capability: 'mobile-qa' }, chosen.deps)).toBe(WORKER_EXIT.done);
+    expect(chosen.deps.startAtDashboard).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repo: 'api', capabilities: ['mobile-qa'] }));
     for (const other of [{ cwd: 'api' }, { machine: 'auto' }]) expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', repo: 'api', ...other }, deps)).toBe(WORKER_EXIT.usage);
     expect(err.at(-1)).toContain('--repo cannot be combined');
     expect(deps.startWorker).toHaveBeenCalledOnce();

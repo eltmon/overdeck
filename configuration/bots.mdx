@@ -94,7 +94,7 @@ can read what you wrote there.
 
 ### Send it an issue or a pull request
 
-Send a bot something from GitHub, GitLab, Jira, Linear or Rally, and follow in one chat what becomes of it: the issue, its pull
+Send a bot something from GitHub, GitLab, Jira or Linear by its address, or any issue in Overdeck by its ID, such as `US100` from Rally, and follow in one chat what becomes of it: the issue, its pull
 requests with their checks, and each worker with its report.
 
 **Before you start:** you have a managed bot that may work on the project, and Overdeck has the project the issue or the pull
@@ -147,6 +147,7 @@ chat shows only the issue and its pull requests.
 | `Overdeck could not read this pull request now` (`unreadable`) | Nothing started. Try again. |
 | `The bot may not work on this project for you.` | Add the project to the bot. For another person, allow it under **Requests and approvals**. |
 | `… is held, so nothing started` (`issue-held`) | Resume the issue, then send it again. |
+| `The worker lacks a capability that this task needs.` (`capability-mismatch`) | Open **Delegations** on the Agents page to allow this one job, and Overdeck starts it within a few minutes. Or [give the worker the capability](/reference/agents-directory#tag-an-agent-and-find-it), or ask the bot for a task without it. |
 | `Overdeck does not answer.` | Click **Send** again. The same request is not sent twice. |
 | A step waited for more than an hour | It is over. Tell the bot to ask again. |
 | `The agent … did not start` in the chat | Look at the activity of the issue. Remove the cause, then tell the bot to ask again. |

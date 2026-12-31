@@ -45,9 +45,12 @@ import { isAlive } from '../../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerWork } from '../../../../lib/agents/worker/facts.js';
 import { listWorkers } from '../../../../lib/agents/worker/list.js';
 import { latestWorkerReport, type WorkerReport } from '../../../../lib/agents/worker/report.js';
-import type { StartWorkerOptions } from '../../../../lib/agents/worker/start.js';
 import { endWithoutReport, WAIT_STARTUP_GRACE_MS, workerTranscriptPath } from '../../../../lib/agents/worker/wait.js';
+import { MatchRefusedError } from '../../../../lib/fleet/match-guard.js';
+import { requiredTags } from '../../../../lib/fleet/match-resolve.js';
+import { TagError } from '../../../../lib/fleet/tags-catalog.js';
 import { gitHubLocalState } from '../../../../lib/github-state/local-state.js';
+import { isRallyId } from '../../../../lib/issue-id-pattern.js';
 import { requireStartableIssue } from '../../../../lib/issue-home.js';
 import { getAgentCostSplit } from '../../../../lib/overdeck/cost-agent-stats.js';
 import { getManagedBotJob, liveManagedBotGrant, managedBotJobAccess, type ManagedBotJobRecord, wasManagedBotJobCalledOff } from '../../../../lib/overdeck/managed-bot-authority-records.js';
@@ -85,6 +88,7 @@ import { chatAnswer as answer, isSamePrincipal, mayUseManagedBotProject } from '
 import type { ManagedBotAnswer } from './identity-directory.js';
 import { defaultManagedBotItemsDeps, isManagedBotChatOfOne } from './items-commitments.js';
 import { managedBotIssueHold, managedBotWorkView } from './work-dispatch.js';
+import type { ManagedBotWorkerRequest } from './work-launch.js';
 import { defaultManagedBotWorkSources, type ManagedBotWorkSources, resolveManagedBotWork } from './work-targets.js';
 
 /** The workspace of an issue: its repositories, or why no worker may start there. */
@@ -112,18 +116,20 @@ export interface ManagedBotWorkSuperviseDeps {
   messageAgent: MessageAgent;
   workspace: (issueId: string) => Promise<ManagedBotWorkspace>;
   repoKeys: (issueId: string) => readonly string[];
-  /** The body of `POST /api/workers`, with what no body can say. `actorId`: the session of the bot, for the delegation log. */
-  launchWorker: (body: Record<string, unknown>, trusted: Pick<StartWorkerOptions, 'parentId' | 'work'>, actorId: string | null) => Promise<{ status: number; body: object }>;
+  launchWorker: (request: ManagedBotWorkerRequest) => Promise<{ status: number; body: object }>;
   /** The worker that was started for a task, also when the answer to its start was lost. */
   findWorker: (issueId: string, work: WorkerWork) => Promise<string | null>;
   worker: (id: string) => Promise<ManagedBotSupervisedWorker>;
   stopWorker: (id: string) => Promise<void>;
   /** Opens the session of a lost worker again. False when it cannot be. */
   resumeWorker: (id: string, message: string) => Promise<boolean>;
-  helpers: (issueId: string, workerId: string) => Promise<ManagedBotWorkTaskView['helpers']>;
+  /** By the id of the worker that asked them. */
+  helpers: (issueId: string, workerIds: readonly string[]) => Promise<ReadonlyMap<string, ManagedBotWorkTaskView['helpers']>>;
   costUsd: (workerIds: readonly string[]) => ReadonlyMap<string, number>;
   transcript: (workerId: string) => Promise<string | null>;
-  pullRequests: (projectKey: string, branch: string) => Promise<readonly ManagedBotWorkPullRequest[]>;
+  /** The branches the issue has in its repositories. */
+  branches: (issueId: string) => readonly string[];
+  pullRequests: (projectKey: string, branches: readonly string[]) => Promise<readonly ManagedBotWorkPullRequest[]>;
   wakeChat: (chatId: string) => void;
 }
 
@@ -142,30 +148,43 @@ export interface ManagedBotWorkSupervision {
 }
 
 export const MANAGED_BOT_WORK_TICK_MS = 10_000;
-/** After a budget without room. Each try is a line in the delegation log. */
+/** After a budget without room, or a worker without a capability. All tries are one row in the delegation log. */
 export const MANAGED_BOT_WORK_RETRY_MS = 300_000;
+/** How long a task waits for a capability, or for the operator to allow it without. */
+export const MANAGED_BOT_WORK_CAPABILITY_MS = 86_400_000;
 const LIST_SCANNED = 300;
 const LIST_SHOWN = 20;
 const REPORT_PASSED = 8_000;
 
-const ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+const DASHED_ISSUE_ID = /^[A-Z][A-Z0-9]*-\d+$/;
+const isIssueId = (text: string): boolean => DASHED_ISSUE_ID.test(text) || (isRallyId(text) && text === text.toUpperCase());
 const TASK_NAME = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const UNKNOWN_WORK = answer(404, 'unknown-work', 'There is no such work.');
-const TASK_FIELDS: ReadonlySet<string> = new Set(['name', 'brief', 'repo', 'after', 'kind', 'model', 'harness']);
+const TASK_FIELDS: ReadonlySet<string> = new Set(['name', 'brief', 'repo', 'after', 'kind', 'model', 'harness', 'capabilities']);
 const isShort = (value: unknown): boolean => value === undefined || (typeof value === 'string' && value.trim() !== '' && value.length <= 200);
 const isLive = (state: ManagedBotWorkTaskState): boolean => state === 'running' || state === 'blocked' || state === 'unknown';
 const describe = (error: unknown): string => redactSensitiveText(error instanceof Error ? error.message : String(error)).slice(0, 500);
 
-function tasksFrom(value: unknown): ManagedBotWorkTask[] | 'bad-tasks' | 'too-many-tasks' {
+function areTags(value: unknown[]): boolean {
+  try {
+    return requiredTags(value).length > 0;
+  } catch (error) {
+    if (error instanceof TagError) return false;
+    throw error;
+  }
+}
+
+function tasksFrom(value: unknown): ManagedBotWorkTask[] | 'bad-tasks' | 'bad-capabilities' | 'too-many-tasks' {
   if (!Array.isArray(value) || value.length === 0) return 'bad-tasks';
   if (value.length > MANAGED_BOT_WORK_MAX_TASKS) return 'too-many-tasks';
   for (const task of value as unknown[]) {
     if (task === null || typeof task !== 'object' || Array.isArray(task) || Object.keys(task).some((field) => !TASK_FIELDS.has(field))) return 'bad-tasks';
-    const { name, brief, repo, after = [], kind = 'change', model, harness } = task as Record<string, unknown>;
+    const { name, brief, repo, after = [], kind = 'change', model, harness, capabilities } = task as Record<string, unknown>;
     if (typeof name !== 'string' || !TASK_NAME.test(name) || typeof brief !== 'string' || brief.trim() === '' || brief.length > MANAGED_BOT_WORK_BRIEF_MAX) return 'bad-tasks';
     if (!Array.isArray(after) || after.length > MANAGED_BOT_WORK_MAX_ALL_TASKS || !after.every((other) => typeof other === 'string')) return 'bad-tasks';
     if ((kind !== 'change' && kind !== 'read' && kind !== 'review') || (kind === 'review' && after.length === 0)) return 'bad-tasks';
     if (![repo, model, harness].every(isShort)) return 'bad-tasks';
+    if (capabilities !== undefined && !(Array.isArray(capabilities) && areTags(capabilities))) return 'bad-capabilities';
   }
   return value as ManagedBotWorkTask[];
 }
@@ -213,7 +232,7 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
   async function issueRefusal(effect: ManagedBotEffect): Promise<string | null> {
     const job = getManagedBotJob(effect.jobId);
     const issueId = effect.resource;
-    if (!job || !ISSUE_ID.test(issueId)) return 'issue-unknown';
+    if (!job || !isIssueId(issueId)) return 'issue-unknown';
     const work = workFor(job, issueId);
     if (typeof work === 'string') return work;
     const found = await resolveManagedBotWork(issueId, deps.sources);
@@ -337,13 +356,14 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
         return { task, state: code === 'stopped' ? 'stopped' : task.isOver ? 'failed' : launchedAtMs === null ? 'waiting' : 'unknown', code, worker: null };
       }
       const worker = await deps.worker(workerId);
-      if (worker.report) return { task, state: worker.report.status, code, worker };
+      const { report: said, status } = worker;
+      // `blocked` waits for an answer, and only a worker that is still there can go on with one.
+      if (said && (said.status !== 'blocked' || status === 'running' || status === 'unknown')) return { task, state: said.status, code, worker };
       if (code === 'stopped') return { task, state: 'stopped', code, worker };
-      const { status } = worker;
       // Right after a start the pane can be there before the process is.
-      if (status === 'lost' && deps.now() - Math.max(launchedAtMs ?? 0, task.resumedAtMs ?? 0) < WAIT_STARTUP_GRACE_MS) return { task, state: 'running', code, worker };
+      if (status === 'lost' && deps.now() - Math.max(launchedAtMs ?? 0, task.resumedAtMs ?? 0) < WAIT_STARTUP_GRACE_MS) return { task, state: said ? 'blocked' : 'running', code, worker };
       if (status === 'lost' && task.resumedAtMs === null && !task.isOver) return { task, state: 'unknown', code: 'interrupted', worker };
-      return status === 'stopped' || status === 'lost' ? { task, state: 'failed', code: code ?? 'ended-without-report', worker } : { task, state: status, code, worker };
+      return status === 'stopped' || status === 'lost' ? { task, state: 'failed', code: code ?? (said ? 'ended-blocked' : 'ended-without-report'), worker } : { task, state: status, code, worker };
     }));
     const stateOf = new Map(first.map(({ task, state }) => [task.name, state]));
     return first.map((seen) => {
@@ -362,11 +382,11 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
   }
 
   async function wind(work: ManagedBotWorkRecord): Promise<void> {
-    for (const { task, state } of await seenOf(work)) {
+    for (const { task, state, worker } of await seenOf(work)) {
       if (task.isOver || launching.has(`${work.id}/${task.name}`)) continue;
       const workerId = task.workerId ?? (task.launchedAtMs === null ? null : await deps.findWorker(work.issueId!, { id: work.id, task: task.name }));
-      // Throws when it still runs, and the next look tries again.
-      if (workerId !== null && (isLive(state) || task.workerId === null)) await deps.stopWorker(workerId);
+      // One that reported its end can still be there. Throws when it still runs, and the next look tries again.
+      if (workerId !== null && (isLive(state) || worker === null || worker.status === 'running' || worker.status === 'unknown')) await deps.stopWorker(workerId);
       changeManagedBotWorkTask(work.id, task.name, { ...(workerId === null ? {} : { workerId }), ...(state === 'done' || state === 'failed' ? {} : { code: 'stopped' }), isOver: true });
     }
   }
@@ -378,7 +398,8 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     const { task, state, code, worker } = seen;
     const words = worker?.report?.body.slice(0, REPORT_PASSED) ?? null;
     const what = `The task "${task.name}" on ${work.issueId} is ${state}${code ? ` (${code})` : ''}. Work id: ${work.id}\n${branchLine(seen)}`;
-    const key = `${task.name}:${worker?.report?.seq ?? 'end'}`;
+    // A worker that ended after it said `blocked` is news of its own.
+    const key = `${task.name}:${worker?.report?.status === state ? worker.report.seq : 'end'}`;
     if (state === 'done' && (task.kind ?? 'change') === 'change') {
       const agentId = await deps.runningAgent(work.issueId!);
       if (agentId === `agent-${work.issueId!.toLowerCase()}`) {
@@ -416,20 +437,29 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     const key = `${work.id}/${task.name}`;
     launching.add(key);
     try {
-      const { repo, model, harness, kind = 'change' } = task;
+      const { repo, model, harness, capabilities, kind = 'change' } = task;
       const runner = getManagedBotJob(task.jobId)?.runner ?? null;
-      const result = await deps.launchWorker(
-        { issueId, prompt: promptFor(work, task, all), name: task.name, readOnly: kind !== 'change', ...(repo ? { repo } : {}), ...(model ? { model } : {}), ...(harness ? { harness } : {}) },
-        { parentId: `agent-${issueId.toLowerCase()}`, work: mark },
-        runner && (runner.kind === 'conversation' ? `conv-${runner.id}` : runner.id),
-      );
+      const result = await deps.launchWorker({
+        issueId, name: task.name, brief: task.brief, prompt: promptFor(work, task, all), readOnly: kind !== 'change', repo, model, harness, capabilities,
+        parentId: `agent-${issueId.toLowerCase()}`, work: mark, actorId: runner && (runner.kind === 'conversation' ? `conv-${runner.id}` : runner.id),
+        async confirm() {
+          const live = getManagedBotWork(work.id)!;
+          if (live.stoppedAtMs !== null || isCalledOff(live)) throw new MatchRefusedError('access-lost', 'The work was stopped, or the access behind it was taken away, so nothing was started.');
+        },
+      });
       // A start that failed late can have left a worker behind.
       const workerId = result.status === 200 ? (result.body as { id: string }).id : await deps.findWorker(issueId, mark);
       if (workerId !== null) changeManagedBotWorkTask(work.id, task.name, { workerId });
-      else if (result.status === 409 || result.status === 503) releaseManagedBotWorkTask(work.id, task.name, 'budget-paused', deps.now() + MANAGED_BOT_WORK_RETRY_MS);
       else {
-        console.error(`[managed-bot-work] ${work.id} ${task.name} did not start: ${describe((result.body as { error?: unknown }).error)}`);
-        changeManagedBotWorkTask(work.id, task.name, { code: 'start-failed' });
+        const { code, error } = result.body as { code?: string; error?: unknown };
+        const lacks = code === 'capability-mismatch';
+        // The same request again: the word of the operator is for exactly this job (`fleet/match-guard.ts`).
+        if (code?.startsWith('budget-') || (lacks && deps.now() - task.createdAtMs < MANAGED_BOT_WORK_CAPABILITY_MS)) releaseManagedBotWorkTask(work.id, task.name, lacks ? code : 'budget-paused', deps.now() + MANAGED_BOT_WORK_RETRY_MS);
+        else {
+          console.error(`[managed-bot-work] ${work.id} ${task.name} did not start: ${describe(error)}`);
+          changeManagedBotWorkTask(work.id, task.name, { code: lacks ? code : 'start-failed' });
+        }
+        if (lacks) tellBot(work, `The task "${task.name}" on ${issueId} has not started: the worker lacks a capability that it needs (${capabilities!.join(', ')}). The operator can allow this one job on the Agents page under Delegations, or you ask for a new task that needs less. Work id: ${work.id}`, `${task.name}:capability`);
       }
     } finally {
       launching.delete(key);
@@ -453,7 +483,7 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
       }
       if (seen.code === 'interrupted' && state === 'unknown') {
         if (!claimManagedBotWorkResume(work.id, task.name, deps.now())) continue;
-        const isBack = await deps.resumeWorker(task.workerId!, `You were interrupted while you did the task "${task.name}" on ${work.issueId}. First look at what you have done already: your notes, git status and git log here. Go on from there and do nothing twice. Then report as you were told.`);
+        const isBack = await deps.resumeWorker(task.workerId!, `You were interrupted while you did the task "${task.name}" on ${work.issueId}. First look at what you have done already: your notes, git status and git log here. Go on from there and do nothing twice.${worker?.report ? ' You had reported that you cannot go on. If that is still so, report it again.' : ''} Then report as you were told.`);
         if (!isBack) changeManagedBotWorkTask(work.id, task.name, { code: 'interrupted' });
         continue;
       }
@@ -491,7 +521,7 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     const issue = issueId === null ? null : { id: issueId, state: await deps.issueState(issueId).catch(() => null) };
     // The bot can know the project under another key on its own computer.
     const home = issueId === null ? null : deps.sources.home(issueId);
-    const pullRequests = home?.kind === 'home' ? await deps.pullRequests(home.project.projectKey, `feature/${issueId!.toLowerCase()}`) : [];
+    const pullRequests = home?.kind === 'home' ? await deps.pullRequests(home.project.projectKey, deps.branches(issueId!)) : [];
     if (issue && issue.state !== 'closed' && issue.state !== 'merged') open.push({ kind: 'issue', ref: issue.id, state: issue.state ?? 'not known now' });
     for (const { repository, number, state, checks } of pullRequests) if (state === 'open') open.push({ kind: 'pull-request', ref: `${repository}#${number}`, state: checks === null ? 'open' : `open, checks ${checks}` });
     for (const { task, state } of tasks) if (state === 'waiting' || isLive(state)) open.push({ kind: 'task', ref: task.name, state });
@@ -507,12 +537,13 @@ export function superviseManagedBotWork(admission: Pick<ManagedBotAdmission, 'id
     const { issueId } = work;
     const agentId = issueId === null ? null : await deps.runningAgent(issueId);
     const { issue, pullRequests, open } = await openOf(work, seen);
+    const helpers = issueId === null || ids.length === 0 ? null : await deps.helpers(issueId, ids);
     const tasks = await Promise.all(seen.map(async ({ task, state, code, worker }): Promise<ManagedBotWorkTaskView> => ({
       name: task.name, kind: task.kind ?? 'change', repo: task.repo ?? null, after: task.after ?? [], state, code: code === state ? null : code, workerId: task.workerId, branch: worker?.branch ?? null,
       report: worker?.report ? { status: worker.report.status, at: worker.report.at, text: sees.texts ? worker.report.body : null } : null,
       costUsd: task.workerId === null ? null : costs.get(task.workerId) ?? null,
       transcript: sees.inner && task.workerId !== null ? await deps.transcript(task.workerId) : null,
-      helpers: task.workerId === null ? [] : await deps.helpers(issueId!, task.workerId),
+      helpers: (task.workerId === null ? null : helpers?.get(task.workerId)) ?? [],
     })));
     const iso = (ms: number | null): string | null => (ms === null ? null : new Date(ms).toISOString());
     return {
@@ -630,15 +661,17 @@ async function defaultWorkspace(issueId: string): Promise<ManagedBotWorkspace> {
 }
 
 /** Those the worker started, and those these started. One at an external agent names its parent in its stand-in. */
-async function defaultHelpers(issueId: string, workerId: string): Promise<ManagedBotWorkTaskView['helpers']> {
+async function defaultHelpers(issueId: string, workerIds: readonly string[]): Promise<Map<string, ManagedBotWorkTaskView['helpers']>> {
   const all = await listWorkers({ issueId });
-  const found = new Set([workerId]);
-  for (let size = 0; size !== found.size;) {
-    size = found.size;
-    for (const { id, facts, standIn } of all) if (found.has((facts ?? standIn)?.parentId ?? '')) found.add(id);
-  }
-  found.delete(workerId);
-  return all.filter(({ id }) => found.has(id)).map(({ id, standIn, latestReport }) => ({ id, external: standIn !== undefined, status: latestReport?.status ?? null }));
+  return new Map(workerIds.map((workerId) => {
+    const found = new Set([workerId]);
+    for (let size = 0; size !== found.size;) {
+      size = found.size;
+      for (const { id, facts, standIn } of all) if (found.has((facts ?? standIn)?.parentId ?? '')) found.add(id);
+    }
+    found.delete(workerId);
+    return [workerId, all.filter(({ id }) => found.has(id)).map(({ id, standIn, latestReport }) => ({ id, external: standIn !== undefined, status: latestReport?.status ?? null }))];
+  }));
 }
 
 export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) => void): ManagedBotWorkSuperviseDeps {
@@ -660,10 +693,7 @@ export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) =>
     messageAgent: messageIssueAgent,
     workspace: defaultWorkspace,
     repoKeys: (issueId) => resolveProjectReposForIssue(issueId)?.map(({ repoKey }) => repoKey) ?? [],
-    async launchWorker(body, trusted, actorId) {
-      const [{ startWorkerFromBody }, { startWorker }] = await Promise.all([import('../../routes/workers.js'), import('../../../../lib/agents/worker/start.js')]);
-      return startWorkerFromBody(body, (options) => startWorker({ ...options, ...trusted }), actorId);
-    },
+    launchWorker: async (request) => (await import('./work-launch.js')).launchManagedBotWorker(request),
     findWorker: async (issueId, { id, task }) =>
       (await listWorkers({ issueId, workId: id, parentId: `agent-${issueId.toLowerCase()}` })).find(({ facts }) => facts?.work?.task === task)?.id ?? null,
     async worker(id) {
@@ -683,15 +713,17 @@ export function defaultManagedBotWorkSuperviseDeps(wakeChat: (chatId: string) =>
     helpers: defaultHelpers,
     costUsd: (ids) => new Map([...getAgentCostSplit(ids)].map(([id, { billedUsd }]) => [id, billedUsd])),
     transcript: workerTranscriptPath,
-    async pullRequests(projectKey, branch) {
+    // A repository can have its own `branch_prefix`.
+    branches: (issueId) => [...new Set([`feature/${issueId.toLowerCase()}`, ...(resolveProjectReposForIssue(issueId) ?? []).map(({ sourceBranch }) => sourceBranch)])],
+    async pullRequests(projectKey, branches) {
       const state = gitHubLocalState();
       const repos = (await items.sources.repositoriesOf(projectKey)).filter(({ host }) => host === 'github.com');
-      return repos.flatMap(({ repository }) => {
+      return repos.flatMap(({ repository }) => branches.flatMap((branch) => {
         const known = state?.pullRequestByHead(repository, branch)?.value ?? state?.finishedPullRequests(repository)?.value.find(({ headBranch }) => headBranch === branch);
         if (!known || known.fromFork) return [];
         const { key: { number }, headSha, checksRead, statusUnknown, checks } = known;
         return [{ repository, number, url: `https://github.com/${repository}/pull/${number}`, state: known.state, head: headSha, checks: checksRead && !statusUnknown ? checks : null }];
-      });
+      }));
     },
     wakeChat,
   };

@@ -39,6 +39,7 @@ export interface ManagedBotWorkTaskRecord extends ManagedBotWorkTask {
   readonly workId: string;
   /** The job whose step the operator approved. */
   readonly jobId: string;
+  readonly createdAtMs: number;
   readonly launchedAtMs: number | null;
   /** When its worker was gone without a report and its session was opened again. That happens once. */
   readonly resumedAtMs: number | null;
@@ -87,6 +88,7 @@ interface TaskRow {
   name: string;
   job_id: string;
   spec: string;
+  created_at: number;
   launched_at: number | null;
   resumed_at: number | null;
   retry_at: number | null;
@@ -122,7 +124,7 @@ const workFromRow = (row: WorkRow): ManagedBotWorkRecord => ({
 });
 
 const taskFromRow = (row: TaskRow): ManagedBotWorkTaskRecord => ({
-  ...JSON.parse(row.spec) as ManagedBotWorkTask, name: row.name, workId: row.work_id, jobId: row.job_id, launchedAtMs: row.launched_at, resumedAtMs: row.resumed_at, retryAtMs: row.retry_at,
+  ...JSON.parse(row.spec) as ManagedBotWorkTask, name: row.name, workId: row.work_id, jobId: row.job_id, createdAtMs: row.created_at, launchedAtMs: row.launched_at, resumedAtMs: row.resumed_at, retryAtMs: row.retry_at,
   workerId: row.worker_id, code: row.code, toldSeq: row.told_seq, isOver: row.over === 1,
 });
 
@@ -158,6 +160,12 @@ export function insertManagedBotWork(work: NewManagedBotWork, operation: Managed
 /** The chat or the agent has it. */
 export function markManagedBotWorkSent(id: string, chatId: string | null, nowMs: number): ManagedBotWorkRecord {
   database().prepare('UPDATE managed_bot_work SET chat_id = ?, sent_at = ? WHERE id = ? AND sent_at IS NULL').run(chatId, nowMs, id);
+  return getManagedBotWork(id)!;
+}
+
+/** Another way for work that nobody got yet: to the agent that runs now, or null for a chat. */
+export function rerouteManagedBotWork(id: string, agentId: string | null): ManagedBotWorkRecord {
+  database().prepare('UPDATE managed_bot_work SET route = ?, agent_id = ? WHERE id = ? AND sent_at IS NULL').run(agentId === null ? 'chat' : 'agent', agentId, id);
   return getManagedBotWork(id)!;
 }
 

@@ -44,10 +44,12 @@ function whyOf({ code, after }: ManagedBotWorkTaskView): string | null {
     case 'after': return `It starts when ${after.join(' and ')} ${after.length === 1 ? 'is' : 'are'} done.`;
     case 'after-failed': return 'A task that had to be done first was not.';
     case 'budget-paused': return 'It cannot start now, for example because the budget is used up. Overdeck tries again.';
+    case 'capability-mismatch': return 'The worker lacks a capability that this task needs. You can allow this one job on the Agents page under Delegations, or ask the bot for a task without it.';
     case 'start-failed': return 'The worker could not start.';
     case 'start-unknown': return 'Overdeck stopped while the worker started, so nobody knows whether it did. It is not started twice.';
     case 'interrupted': return 'The worker was interrupted.';
     case 'ended-without-report': return 'The worker ended without a report.';
+    case 'ended-blocked': return 'The worker ended while it waited for an answer.';
     default: return `Reason: ${plain(code)}.`;
   }
 }

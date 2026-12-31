@@ -15,8 +15,8 @@ it through review and merge. No step of a bot approves, pushes, merges or releas
 
 ## What exists and what does not
 
-- A target is an issue or a pull request at GitHub, an issue or a merge request at GitLab, an issue at Jira, Linear or Rally, a row of a
-  GitHub project that names an issue, or an Overdeck id. Overdeck cannot start work on GitLab issues, so those are read only.
+- A target is an issue or a pull request at GitHub, an issue or a merge request at GitLab, an issue at Jira or Linear, a row of a
+  GitHub project that names an issue, or an Overdeck id. An issue of Rally is sent by its id (`US100`), because no address of Rally is read. Overdeck cannot start work on GitLab issues, so those are read only.
 - Without an issue of Overdeck behind the target, the work is `investigate`: the bot reads and reports, and both steps are refused. That includes a
   pull request from a fork, because anybody can name a branch of a fork.
 - The checks of a pull request are what this computer already read from GitHub. A pull request on another forge is not shown with the work. The
@@ -51,7 +51,8 @@ Rules the store and the driver keep:
 - **One agent for an issue.** When one runs, it gets the request. When it stopped, `issue.start` resumes it; else it runs `pan start <id> --plan auto`.
 - **No task gets a second worker.** The start is claimed with one conditional update. After a crash the driver looks for the worker by the id of the work and the
   name of the task. When there is none, the task ends with `start-unknown`.
-- **A lost worker comes back once.** Its own session is opened again in the same worktree. After that the task has failed.
+- **A lost worker comes back once**, also one that had reported `blocked`. Its own session is opened again in the same worktree. After that the task has failed.
+  A `blocked` task keeps its place only while its worker is there to get the answer.
 - **A failed task holds back what waits for it.** Independent tasks go on.
 - **Every rule is asked twice**: when the step is filed, and before it runs.
 - **A lost right ends the work.** When the person loses `request`, or a job behind a task is stopped, no more tasks start and the workers are stopped. A paused bot and a held issue only wait.
@@ -61,7 +62,15 @@ The driver looks every 10 seconds and after each change. A second dashboard on t
 
 **One id for all of it.** The id of the work (`mbw_…`) is in the message to the bot or the agent, in every brief, in `worker.json` and in the news to the chat.
 `pan worker list --work <id>` lists its workers. The parent of a worker is the agent of the issue (`agent-<id>`), so it is not a session of the bot. The delegation log
-([log](../agent-fleets/log.md)) records each start with the session of the bot as its actor.
+([log](../agent-fleets/log.md)) records each start with the session of the bot as its actor. All tries of one task are one row.
+
+**The same rules as every delegation** ([capabilities](../agent-fleets/match.md)). A task may name `capabilities`. `work-launch.ts` then starts it through `startMatchedWorker`, so its worker
+must have all of them, now and again just before the launch, and the decision is in the log. A task without capabilities is a plain worker, as at every other door.
+
+- The target is always the worker of this computer. The operator allowed a brief for a worker in the workspace of the issue, so a tag cannot send it to an external agent.
+- The session of a bot sees no agents. The match uses the view of the operator, and only the operator reads the names in the decision.
+- The yes to the step is no exception to a capability. The operator allows one with a reason on the Agents page, for exactly this job: the brief, the tags, the task and the work.
+- The start of an issue (`issue.start`) goes through `pan start`. That is no delegation to a worker, so no capability is asked and no row is written.
 
 ## Limits
 
@@ -96,10 +105,12 @@ What a person sees is on the [user page](../../configuration/bots.mdx#when-a-pie
 | `after` | A task named in `after` is not done. | Waits. |
 | `after-failed` | One of those failed or was stopped. | Ends the task. |
 | `budget-paused` | The start found no room. | Tries again after five minutes. |
+| `capability-mismatch` | The worker lacks a capability of the task. | Tells the bot once and tries again every five minutes, so that an exception of the operator counts. Ends the task after a day. |
 | `start-failed` | The start was refused. The server log says why, without secrets. | Ends the task and tells the bot. |
 | `start-unknown` | Overdeck stopped during the start and no worker is there. | Ends the task. |
-| `interrupted` | The worker was gone without a report. | Opens its session once. |
+| `interrupted` | The worker was gone without a final report. | Opens its session once. |
 | `ended-without-report` | It ended again, or somebody stopped it. | Ends the task. |
+| `ended-blocked` | The same, after it had reported `blocked`. | Ends the task. |
 
 To do a failed task again, the bot asks for a new one under a new name, and the operator decides again.
 
@@ -114,6 +125,7 @@ To stop it all, stop the work, or pause or archive the bot. Stopping the work st
 | `dispatch`: the project and issue of a target | `src/dashboard/server/services/managed-bots/work-targets.ts` |
 | `dispatch`: which bot can take it, and the hand-over | `src/dashboard/server/services/managed-bots/work-dispatch.ts` |
 | `supervise`: the two steps, the driver, progress, stop | `src/dashboard/server/services/managed-bots/work-supervise.ts`, started in `src/dashboard/server/main.ts` |
+| `supervise`: the door one worker goes through | `src/dashboard/server/services/managed-bots/work-launch.ts` |
 | A worker in one repository of several | `src/lib/agents/worker/start.ts` (`repo`), `src/lib/workspaces/worker-worktrees.ts` |
 | MCP tools of a bot's session | `start_bot_issue`, `start_bot_workers`, `read_bot_work` in `src/lib/mcp/tools-bot-tasks.ts` |
 | Routes | `src/dashboard/server/routes/managed-bots.ts`; the fences are `isolated-agent-fence.ts` and `team-member-fence.ts` in `src/dashboard/server/` |
@@ -130,7 +142,8 @@ Run from the repository root, except where noted. All of them use temporary home
 | Item | Test | Proves |
 | --- | --- | --- |
 | dispatch | `src/dashboard/server/services/managed-bots/__tests__/work-dispatch.test.ts` | A running issue keeps its one agent; equal numbers in two repositories stay apart; one request makes one chat, also after a cut; outside text stays between markers; an unlinked pull request is an investigation; paused, held, away and unreadable start nothing; a session of a bot cannot send. |
-| supervise | `src/dashboard/server/services/managed-bots/__tests__/work-supervise.test.ts` | Report, branch, cost, session and pull request of each worker in two repositories; a red check keeps the work open whatever a report says; nothing starts before the yes, and everything is asked again after it; no second worker after a crash; one resume; no approval and no release; stop and lost access end the workers and leave the agent; who sees what. |
+| supervise | `src/dashboard/server/services/managed-bots/__tests__/work-supervise.test.ts` | Report, branch, cost, session and pull request of each worker in two repositories; a red check keeps the work open whatever a report says; nothing starts before the yes, and everything is asked again after it; no second worker after a crash; one resume; no approval and no release; a blocked worker that is gone ends or comes back once; stop and lost access end the workers and leave the agent; who sees what. |
+| supervise | `src/dashboard/server/services/managed-bots/__tests__/work-launch.test.ts` | With the real guard, log and worker start: the capabilities hold twice, the decision and the bot are in one row, no external agent, an exception for one job. |
 | supervise | `src/lib/agents/worker/__tests__/start.test.ts`, `src/lib/workspaces/__tests__/worker-worktrees.test.ts` | A worker in one repository of several, and the clean-up of its worktree. |
 | supervise | `tests/unit/cli/worker-command.test.ts` | `--repo` and `--work`. |
 | both | `tests/unit/lib/mcp/tools-bot-tasks.test.ts`, `visibility.test.ts`, `tool-annotations.test.ts` | The tools of a session and the routes they use. |

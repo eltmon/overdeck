@@ -366,8 +366,11 @@ The bot is also refused when it asks for more than six tasks at once (`too-many-
 - At most three of one piece of work run at the same time, and 18 can belong to it.
 - Overdeck stops a worker after its final report. Its worktree and its branch stay.
 - A report approves nothing. The issue still needs its review and its checks.
+- A task can name capabilities, as [everywhere else](#whoever-has-the-capabilities). The worker must have all of them. If it lacks one, nothing starts until you allow this one job on the
+  Agents page, under **Delegations**, or the worker has it. After a day the task has failed. **Approve once** alone does not allow it.
+- Each start is in the [delegation log](/reference/agents-directory#delegations), with the bot as the one who asked.
 
-**When one fails,** tasks that wait for it do not start. A worker that is gone without a report is opened again once. To try a failed task again, tell the bot; it
+**When one fails,** tasks that wait for it do not start. A worker that is gone without a final report is opened again once. To try a failed task again, tell the bot; it
 asks you anew. **To stop them all,** click **Stop** in the chat, or run `pan kill <worker-id>` for one.
 
 ## Waiting from each harness

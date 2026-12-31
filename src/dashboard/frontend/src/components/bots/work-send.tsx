@@ -56,7 +56,7 @@ function AddressForm() {
         <span className={formStyles.label}>Address or ID</span>
         <input autoFocus required className={`${formStyles.input} max-md:min-h-11`} maxLength={MANAGED_BOT_WORK_TARGET_MAX} placeholder="https://github.com/owner/repository/pull/12" value={address} onChange={(event) => setAddress(event.target.value)} />
       </label>
-      <p className={`mt-2 ${HINT}`}>An issue or a pull request of GitHub or GitLab, or an issue of Jira or Linear, in a project of Overdeck.</p>
+      <p className={`mt-2 ${HINT}`}>An issue or a pull request of GitHub or GitLab, or an issue of Jira or Linear, in a project of Overdeck. For an issue of Rally, type its ID, such as US100.</p>
       <button type="submit" className={`${PRIMARY} mt-4`}>Go on</button>
     </form>
   );

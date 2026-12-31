@@ -444,6 +444,7 @@ const startBotWorkers: OverdeckTool = {
             kind: { type: 'string', enum: ['change', 'read', 'review'], description: '"change" (default) works on its own branch. "read" looks and reports. "review" looks at what the tasks in `after` did.' },
             model: { type: 'string', description: 'Only when the person names one.' },
             harness: { type: 'string', description: 'Only when the person names one.' },
+            capabilities: { type: 'array', items: { type: 'string' }, description: 'Tags the worker must have, all of them, such as "mobile-qa". Only when the task cannot be done without them: if the worker lacks one, nothing starts.' },
           },
           required: ['name', 'brief'],
         },

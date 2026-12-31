@@ -23,7 +23,7 @@ export const useManagedBotWorkChoices = (target: string) =>
     enabled: target !== '', refetchInterval: 10_000, retry: false, networkMode: 'always',
   });
 
-/** The work of a chat, or one piece of work. A chat that has none never gets any. */
+/** The work of a chat, or one piece of work. A chat that has none can get some: the bot asks for a start, and the operator allows it. */
 export const useManagedBotWork = (of: { chat: string } | { id: string }) =>
   useQuery({
     queryKey: [...MANAGED_BOT_WORK_QUERY_KEY, of],
@@ -32,7 +32,7 @@ export const useManagedBotWork = (of: { chat: string } | { id: string }) =>
       const { work } = await read<{ work?: ManagedBotWorkProgress[] }>(`/api/managed-bots/work?chat=${encodeURIComponent(of.chat)}`);
       return Array.isArray(work) ? work : [];
     },
-    refetchInterval: ({ state: { data, error } }) => (error || data?.some(({ state }) => state === 'open') ? OPEN_POLL_MS : data?.length ? QUIET_POLL_MS : false),
+    refetchInterval: ({ state: { data, error } }) => (error || data?.some(({ state }) => state === 'open') ? OPEN_POLL_MS : QUIET_POLL_MS),
     retry: false, networkMode: 'always',
   });
 

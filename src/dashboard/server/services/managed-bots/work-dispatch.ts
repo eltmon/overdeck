@@ -37,7 +37,7 @@ import {
 import { getIssuePause, isAgentTroubled, issuePauseAgentId } from '../../../../lib/agents/agent-state.js';
 import { sameGitOrigin } from '../../../../lib/anywhere/project-origin.js';
 import { getManagedBot, listManagedBots, managedBotMirrorOf } from '../../../../lib/overdeck/managed-bot-records.js';
-import { insertManagedBotWork, managedBotWorkReplay, type ManagedBotWorkRecord, markManagedBotWorkSent } from '../../../../lib/overdeck/managed-bot-work-records.js';
+import { insertManagedBotWork, managedBotWorkReplay, type ManagedBotWorkRecord, markManagedBotWorkSent, rerouteManagedBotWork } from '../../../../lib/overdeck/managed-bot-work-records.js';
 import { buildTrackerTextEnvelope } from '../../../../lib/tracker/untrusted-text.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { deliverOnce, type MessageAgent, messageIssueAgent, runningAgentOf } from '../delegation-agents.js';
@@ -179,12 +179,15 @@ export function dispatchManagedBotWork(
 
   /** The project the bot works on for this target, or why it cannot. */
   async function place(caller: ManagedBotCaller, bot: ManagedBotProfile, work: ResolvedManagedBotWork): Promise<string | ManagedBotAnswer> {
+    const projectKey = await projectAt(bot, work.projectKey);
+    const mayUse = typeof projectKey === 'string' && mayUseManagedBotProject(caller, bot, projectKey, deps.now());
+    // Before everything else: any other answer tells somebody without this right that the project is here.
+    if (caller.own === null && !mayUse) return refusals.blocked('project-not-allowed');
     if (bot.status !== 'active') return bot.status === 'paused' ? BOT_PAUSED : BOT_ARCHIVED;
     const availability = await deps.availability(bot.hostId);
     if (availability !== 'available') return HOST_AWAY[availability];
-    const projectKey = await projectAt(bot, work.projectKey);
     if (typeof projectKey !== 'string') return projectKey;
-    if (!mayUseManagedBotProject(caller, bot, projectKey, deps.now())) return refusals.blocked('project-not-allowed');
+    if (!mayUse) return refusals.blocked('project-not-allowed');
     return (work.issueId === null ? null : heldBy(caller, work.issueId)) ?? projectKey;
   }
 
@@ -234,7 +237,8 @@ export function dispatchManagedBotWork(
       const projectKey = await place(caller, bot, resolved);
       if (typeof projectKey !== 'string') return projectKey;
       const { issueId, targetKey, mode, target } = resolved;
-      const agentId = before ? before.work.agentId : issueId === null ? null : await deps.runningAgent(issueId);
+      // A chat of an earlier try stays. An agent that did not get the message and went away never will.
+      const agentId = issueId === null || before?.work.agentId === null ? null : await deps.runningAgent(issueId);
       if (agentId !== null && caller.own === null) return WORK_RUNS;
       if (agentId !== null && request.files.length > 0) return NO_FILES;
 
@@ -244,7 +248,7 @@ export function dispatchManagedBotWork(
         targetKey, target, projectKey, issueId, mode, route: agentId === null ? 'chat' : 'agent', agentId, workers: request.workers, track: request.track,
       }, operation, deps.now());
       if (outcome.kind === 'operation-reused') return refusals.operationReused;
-      const { work } = outcome;
+      const work = before && before.work.agentId !== agentId ? rerouteManagedBotWork(before.work.id, agentId) : outcome.work;
       const message = messageFor(work, request, text);
       const isToAgent = work.route === 'agent';
       const title = [target.ref, text?.title].filter(Boolean).join(' · ').slice(0, MANAGED_BOT_CHAT_TITLE_MAX);

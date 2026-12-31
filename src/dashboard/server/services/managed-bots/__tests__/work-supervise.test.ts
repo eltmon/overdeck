@@ -27,10 +27,11 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
   resolveRequestCredential: () => auth.credential,
 }));
 
-for (const key of ['overdeck', 'site']) mkdirSync(join(TEST_HOME, key), { recursive: true });
+for (const key of ['overdeck', 'site', 'plant']) mkdirSync(join(TEST_HOME, key), { recursive: true });
 writeFileSync(join(TEST_HOME, 'projects.yaml'), [
   'projects:',
   ...[['overdeck', 'PAN'], ['site', 'SITE']].flatMap(([key, prefix]) => [`  ${key}:`, `    name: ${key}`, `    path: ${join(TEST_HOME, key!)}`, `    issue_prefix: ${prefix}`, `    github_repo: acme/${key}`]),
+  '  plant:', '    name: plant', `    path: ${join(TEST_HOME, 'plant')}`, '    issue_prefix: US', '    rally_project: "100"',
 ].join('\n'));
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
@@ -39,7 +40,7 @@ const authority = await import('../../../../../lib/overdeck/managed-bot-authorit
 const { bindManagedBotChat, listManagedBotChatMessages } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { getManagedBotEffect } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
 const { listManagedBotItems } = await import('../../../../../lib/overdeck/managed-bot-item-records.js');
-const { claimManagedBotWorkTask } = await import('../../../../../lib/overdeck/managed-bot-work-records.js');
+const { claimManagedBotWorkTask, stopManagedBotWork } = await import('../../../../../lib/overdeck/managed-bot-work-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const { makeManagedBotWorkRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
@@ -47,7 +48,7 @@ const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await impor
 const { bindingManagedBotChats } = await import('../chats-binding.js');
 const { defaultManagedBotWorkDispatchDeps, dispatchManagedBotWork } = await import('../work-dispatch.js');
 const { defaultManagedBotWorkSources } = await import('../work-targets.js');
-const { defaultManagedBotWorkSuperviseDeps, MANAGED_BOT_WORK_RETRY_MS, superviseManagedBotWork, withOpenWork } = await import('../work-supervise.js');
+const { defaultManagedBotWorkSuperviseDeps, MANAGED_BOT_WORK_CAPABILITY_MS, MANAGED_BOT_WORK_RETRY_MS, superviseManagedBotWork, withOpenWork } = await import('../work-supervise.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const OPS = `mb_${'a'.repeat(32)}`;
@@ -68,7 +69,9 @@ let workspace: ManagedBotWorkspace;
 let pulls: ManagedBotWorkPullRequest[];
 let workers: Map<string, FakeWorker>;
 /** What the next starts of a worker answer instead of 200. `orphan`: it starts, and the server dies before it knows. */
-let startAnswers: (number | 'orphan')[];
+let startAnswers: (number | 'orphan' | { status: number; code: string })[];
+/** Runs between the claim of a task and the launch of its worker. */
+let meanwhile: () => void;
 let resumes: boolean;
 let log: string[];
 let launchEnds: { resolve: () => void; reject: (error: Error) => void };
@@ -107,12 +110,16 @@ function server(serverRun = 'run-1') {
     messageAgent,
     workspace: async () => workspace,
     repoKeys: () => ('repos' in workspace ? workspace.repos : []),
-    async launchWorker(body, { parentId, work }) {
+    async launchWorker({ parentId, work, confirm, ...body }) {
       const answer = startAnswers.shift() ?? 200;
+      if (typeof answer === 'object') return { status: answer.status, body: { code: answer.code, error: 'no' } };
       if (typeof answer === 'number' && answer !== 200) return { status: answer, body: { error: 'no' } };
+      meanwhile();
+      const refused = await confirm().then(() => null, (error: Error) => ({ status: 409, body: { code: 'access-lost', error: error.message } }));
+      if (refused) return refused;
       const id = `agent-pan-12-worker-${workers.size + 1}`;
-      log.push(`worker ${body['name'] as string}`);
-      workers.set(id, { report: null, status: 'running', branch: body['readOnly'] ? null : `feature/pan-12-worker-${workers.size + 1}`, work: work!, body, parentId });
+      log.push(`worker ${body.name}`);
+      workers.set(id, { report: null, status: 'running', branch: body.readOnly ? null : `feature/pan-12-worker-${workers.size + 1}`, work, body, parentId });
       if (answer === 'orphan') return new Promise(() => undefined);
       return { status: 200, body: { id } };
     },
@@ -120,10 +127,10 @@ function server(serverRun = 'run-1') {
     worker: async (id) => workers.get(id)!,
     async stopWorker(id) { log.push(`stop ${id}`); change(id, { status: 'stopped' }); },
     async resumeWorker(id, message) { log.push(`resume ${id}`); expect(message).toContain('interrupted'); if (resumes) change(id, { status: 'running' }); return resumes; },
-    helpers: async (_issue, id) => (id.endsWith('-1') ? [{ id: 'agent-pan-12-worker-9', external: true, status: 'done' }] : []),
+    helpers: async (_issue, ids) => new Map(ids.filter((id) => id.endsWith('-1')).map((id) => [id, [{ id: 'agent-pan-12-worker-9', external: true, status: 'done' }]])),
     costUsd: (ids) => new Map(ids.map((id) => [id, Number(id.split('-').at(-1)) / 4])),
     transcript: async (id) => `/sessions/${id}.jsonl`,
-    pullRequests: async (projectKey, branch) => { expect([projectKey, branch]).toEqual(['overdeck', 'feature/pan-12']); return pulls; },
+    pullRequests: async (projectKey, branches) => { if (projectKey === 'overdeck') expect(branches).toEqual(['feature/pan-12']); return pulls; },
     wakeChat: wake,
   });
   const defaults = defaultManagedBotEffectsDeps(() => now);
@@ -159,8 +166,8 @@ async function call(credential: DashboardCredential | null, method: string, path
 /** Sends the issue to the bot, and gives the chat a session like the one the chat service starts. */
 async function sent(who: DashboardCredential = OWNER, fields: Record<string, unknown> = {}, target = 'https://github.com/acme/overdeck/issues/12') {
   const { json } = await call(who, 'POST', `/${OPS}/work`, { target, operationId: op(), ...fields });
-  const work = json['work'] as { id: string; chatId: string };
-  const { body } = await admission.request({ via: 'credential', credential: who }, OPS, { text: 'Work', project: 'overdeck', operationId: op() });
+  const work = json['work'] as { id: string; chatId: string; projectKey: string };
+  const { body } = await admission.request({ via: 'credential', credential: who }, OPS, { text: 'Work', project: work.projectKey, operationId: op() });
   const jobId = (body as { job: { id: string } }).job.id;
   const runner = { kind: 'conversation', id: `mbot-${operations}` } as const;
   expect(authority.startManagedBotJob(jobId, runner, now).ok).toBe(true);
@@ -196,6 +203,7 @@ const pull = (repository: string, checks: string | null, state: 'open' | 'merged
 beforeEach(() => {
   [now, issueState, held, ours, action, runningAgent, workspace, pulls] = [T0, 'in_progress', null, true, 'start', 'agent-pan-12', { repos: ['main'] }, []];
   [workers, startAnswers, resumes, log, launchFails] = [new Map(), [], true, [], false];
+  meanwhile = () => undefined;
   wake.mockReset();
   messageAgent.mockReset().mockResolvedValue({ delivered: true } as Awaited<ReturnType<MessageAgent>>);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -203,7 +211,7 @@ beforeEach(() => {
   for (const name of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, name), { force: true });
   insertManagedBot({
     ownerId: `operator:${HERE}`, purpose: '', avatar: 'bot', runtime: { harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'high' }, skills: [],
-    id: OPS, hostId: HERE, hostLabel: 'Desk', hostIsLocal: true, handle: 'ops', name: 'Ops', projects: ['overdeck', 'site'],
+    id: OPS, hostId: HERE, hostLabel: 'Desk', hostIsLocal: true, handle: 'ops', name: 'Ops', projects: ['overdeck', 'site', 'plant'],
   }, { id: op(), fingerprint: 'ops' }, now);
   authority.insertManagedBotGrant({ id: 'mbg_ada', botId: OPS, principal: { kind: 'member', id: 'org/ada', label: 'ada' }, rights: ['view', 'request', 'reply', 'stop'], projects: ['overdeck'] }, null, now);
   current = server();
@@ -348,7 +356,7 @@ describe('supervise.ac2', () => {
 
   it('says that nobody knows when a cut-off start left nothing, and does not try again', async () => {
     const work = await sent();
-    startAnswers = [503];
+    startAnswers = [{ status: 503, code: 'budget-ledger-unavailable' }];
     await workersFor(work, [task('fix')]);
     now += MANAGED_BOT_WORK_RETRY_MS;
     expect(claimManagedBotWorkTask(work.id, 'fix', now)).toBe(true);
@@ -382,6 +390,42 @@ describe('supervise.ac2', () => {
     expect((await propose(work, 'workers.start', { tasks: [task('fix')] })).code).toBe('task-name-taken');
   });
 
+  it('ends a worker that reported blocked and was stopped, and holds back what waits for it', async () => {
+    const work = await sent();
+    await workersFor(work, [task('a'), task('b', { after: ['a'] })]);
+    reportOf('a', 'blocked', 'Which color?');
+    await current.supervision.pass();
+    expect(await states(work)).toEqual({ a: 'blocked', b: 'waiting after' });
+
+    change(workerOf('a'), { status: 'stopped' });
+    now += 61_000;
+    await current.supervision.pass();
+    await current.supervision.pass();
+    expect(await states(work)).toEqual({ a: 'failed ended-blocked', b: 'failed after-failed' });
+    expect(log.filter((line) => line.startsWith('resume'))).toEqual([]);
+    expect(told(work).map((text) => text.split('\n')[0])).toEqual([
+      expect.stringContaining('"a" on PAN-12 is blocked'), expect.stringContaining('"a" on PAN-12 is failed (ended-blocked)'), expect.stringContaining('"b" on PAN-12 is failed (after-failed)'),
+    ]);
+  });
+
+  it('opens a lost worker that reported blocked once, and then gives its place to the next task', async () => {
+    const work = await sent();
+    await workersFor(work, ['a', 'b', 'c', 'd'].map((name) => task(name)));
+    for (const name of ['a', 'b', 'c']) reportOf(name, 'blocked');
+    await current.supervision.pass();
+    for (const name of ['a', 'b', 'c']) change(workerOf(name), { status: 'lost' });
+    now += 61_000;
+    await current.supervision.pass();
+    expect(log.filter((line) => line.startsWith('resume'))).toHaveLength(3);
+    expect(await states(work)).toEqual({ a: 'blocked', b: 'blocked', c: 'blocked', d: 'waiting' });
+
+    change(workerOf('a'), { status: 'lost' });
+    now += 61_000;
+    await current.supervision.pass();
+    expect(await states(work)).toEqual({ a: 'failed ended-blocked', b: 'blocked', c: 'blocked', d: 'running' });
+    expect(log.filter((line) => line.startsWith('resume'))).toHaveLength(3);
+  });
+
   it('gives a task up when its session cannot be opened again', async () => {
     resumes = false;
     const work = await sent();
@@ -408,7 +452,7 @@ describe('supervise.ac2', () => {
   });
 
   it('waits when the budget has no room, and tries again later', async () => {
-    startAnswers = [409];
+    startAnswers = [{ status: 409, code: 'budget-paused' }];
     const work = await sent();
     await workersFor(work, [task('fix')]);
     await current.supervision.pass();
@@ -430,7 +474,58 @@ describe('supervise.ac2', () => {
   });
 });
 
+describe('a task with capabilities', () => {
+  const lacks = { status: 409, code: 'capability-mismatch' };
+
+  it('waits for the operator when the worker lacks one, says so once, and tries the same job again', async () => {
+    startAnswers = [lacks, lacks];
+    const work = await sent();
+    await workersFor(work, [task('phone', { capabilities: ['mobile-qa'] })]);
+    expect(await states(work)).toEqual({ phone: 'waiting capability-mismatch' });
+    now += MANAGED_BOT_WORK_RETRY_MS;
+    await current.supervision.pass();
+    expect(started()).toEqual([]);
+    expect(told(work)).toEqual([expect.stringContaining('lacks a capability that it needs (mobile-qa)')]);
+    now += MANAGED_BOT_WORK_RETRY_MS;
+    await current.supervision.pass();
+    expect(workers.get(workerOf('phone'))).toMatchObject({ parentId: 'agent-pan-12', work: { id: work.id }, body: { brief: 'Do phone.', capabilities: ['mobile-qa'] } });
+  });
+
+  it('ends after a day', async () => {
+    startAnswers = [lacks, lacks];
+    const work = await sent();
+    await workersFor(work, [task('phone', { capabilities: ['mobile-qa'] })]);
+    now += MANAGED_BOT_WORK_CAPABILITY_MS;
+    await current.supervision.pass();
+    await current.supervision.pass();
+    expect(await states(work)).toEqual({ phone: 'failed capability-mismatch' });
+    expect(started()).toEqual([]);
+  });
+
+  it('starts nothing when the work was stopped, or the access was lost, just before the launch', async () => {
+    const work = await sent();
+    meanwhile = () => { stopManagedBotWork(work.id, now); };
+    await workersFor(work, [task('fix')]);
+    await current.supervision.pass();
+    expect(started()).toEqual([]);
+    expect(await states(work)).toEqual({ fix: 'stopped' });
+
+    const hers = await sent(ADA);
+    meanwhile = () => { authority.revokeManagedBotGrant('mbg_ada', now); };
+    await workersFor(hers, [task('fix')]);
+    expect(started()).toEqual([]);
+  });
+});
+
 describe('what may start', () => {
+  it('starts an issue of Rally, whose id has no dash', async () => {
+    const work = await sent(OWNER, {}, 'US100');
+    const { json } = await call(OWNER, 'GET', `/work/${work.id}`);
+    expect(json['work'].work).toMatchObject({ issueId: 'US100', projectKey: 'plant', mode: 'change', target: { provider: 'rally', ref: 'US100' } });
+    await decide((await propose(work, 'issue.start', {}, 'US100')).effect);
+    expect(log).toEqual(['start US100 --plan auto']);
+  });
+
   it.each([
     ['issue-unknown', () => undefined, 'PAN-404'],
     ['issue-unknown', () => undefined, 'SITE-12'],
@@ -450,6 +545,9 @@ describe('what may start', () => {
     ['bad-tasks', [task('a', { cwd: '/' })]],
     ['bad-tasks', [task('a', { kind: 'review' })]],
     ['bad-tasks', []],
+    ['bad-capabilities', [task('a', { capabilities: 'mobile-qa' })]],
+    ['bad-capabilities', [task('a', { capabilities: [] })]],
+    ['bad-capabilities', [task('a', { capabilities: ['write:slack'] })]],
     ['too-many-tasks', Array.from({ length: 7 }, (_, index) => task(`t${index}`))],
     ['task-name-taken', [task('a'), task('a')]],
     ['unknown-dependency', [task('a', { after: ['b'] }), task('b', { after: ['a'] })]],
@@ -502,6 +600,15 @@ describe('what may start', () => {
 });
 
 describe('how it stops', () => {
+  it('stops a worker that has reported its end and is still there', async () => {
+    const work = await sent();
+    await workersFor(work, [task('a')]);
+    reportOf('a');
+    await call(OWNER, 'POST', `/work/${work.id}/stop`);
+    expect(log).toEqual(['worker a', `stop ${workerOf('a')}`]);
+    expect(await states(work)).toEqual({ a: 'done' });
+  });
+
   it('stops the workers and what waits, and leaves the agent of the issue alone', async () => {
     const work = await sent(ADA);
     await workersFor(work, [task('a'), task('b', { after: ['a'] })]);

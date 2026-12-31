@@ -160,6 +160,8 @@ export interface ManagedBotWorkTask {
   readonly kind?: "change" | "read" | "review"
   readonly model?: string
   readonly harness?: string
+  /** What the worker must be able to do, as tags of the agent directory. It starts only when it has all of them (PAN-8208). */
+  readonly capabilities?: readonly string[]
 }
 
 export type ManagedBotWorkTaskState = "waiting" | "running" | "done" | "blocked" | "failed" | "stopped" | "unknown"

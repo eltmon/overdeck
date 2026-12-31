@@ -106,11 +106,13 @@ export async function startWorkerFromBody(
   start: (options: StartWorkerOptions) => Promise<{ id: string; cwd: string; branch: string | null }> = startWorker,
   /** The agent or conversation whose token asks, for the delegation log; null is the operator. */
   actorId: string | null = null,
+  /** PAN-8191: what the log keeps instead, when `start` knows more than the body. */
+  logged: Partial<Pick<Parameters<typeof openDelegation>[0], 'parentId' | 'task' | 'inputs'>> = {},
 ): Promise<StartWorkerRouteResult> {
   const parsed = parseStartWorkerBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
   try {
-    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId }) });
+    const { id, cwd, branch } = await start(actorId === null ? parsed.value : { ...parsed.value, delegationId: await openDelegation({ ...parsed.value, task: parsed.value.prompt, actorId, ...logged }) });
     emitActivityEntry({
       source: 'dashboard',
       level: 'info',

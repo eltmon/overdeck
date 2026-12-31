@@ -291,4 +291,20 @@ describe('send.ac2', () => {
     await screen.findByText('Text of the issue');
     expect(screen.queryByRole('region', { name: 'Work' })).toBeNull();
   });
+
+  it('shows work that begins in an open chat, and why a task waits for a capability', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      work = [];
+      show('/bots?bot=mb_ops&chat=mbc_1');
+      await screen.findByText('Text of the issue');
+      expect(screen.queryByRole('region', { name: 'Work' })).toBeNull();
+      work = [progress({ tasks: [task('phone', { state: 'waiting', code: 'capability-mismatch', workerId: null, branch: null })] })];
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      fireEvent.click(await screen.findByRole('button', { name: 'Progress of LIN-12' }));
+      expect(screen.getByTestId('bot-work-task').textContent).toContain('The worker lacks a capability that this task needs.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

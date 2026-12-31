@@ -173,6 +173,22 @@ describe('dispatch.ac1', () => {
     expect(second?.[3]).toEqual(first?.[3]);
   });
 
+  it('sends it to a chat, or to the agent that runs now, when the agent that did not get it went away', async () => {
+    messageAgent.mockResolvedValue({ delivered: false } as Awaited<ReturnType<MessageAgent>>);
+    const [first, second] = [op(), op()];
+    running = { 'PAN-12': 'agent-pan-12' };
+    for (const operationId of [first, second]) expect((await send(OWNER, PAN_12, { operationId })).status).toBe(503);
+    running = {};
+    const again = await send(OWNER, PAN_12, { operationId: first });
+    expect(again).toMatchObject({ status: 200, json: { work: { route: 'chat', agentId: null } } });
+    expect(listManagedBotChatMessages(again.json['work'].chatId, 0, 10)).toHaveLength(1);
+
+    messageAgent.mockResolvedValue({ delivered: true } as Awaited<ReturnType<MessageAgent>>);
+    running = { 'PAN-12': 'agent-pan-12-b' };
+    expect(await send(OWNER, PAN_12, { operationId: second })).toMatchObject({ status: 200, json: { work: { route: 'agent', agentId: 'agent-pan-12-b', chatId: null } } });
+    expect((await send(OWNER, PAN_12, { operationId: first })).json['work']).toMatchObject({ route: 'chat', id: again.json['work'].id });
+  });
+
   it('keeps the same number in two repositories apart', async () => {
     running = { 'PAN-12': 'agent-pan-12' };
     const site = await send(OWNER, 'https://github.com/acme/site/issues/12');
@@ -293,6 +309,19 @@ describe('dispatch.ac2', () => {
     expect((await check(EVE, PAN_12)).status).toBe(403);
     expect((await call(null, 'POST', `/${OPS}/work`, { target: PAN_12, operationId: op() })).status).toBe(403);
     expectNothingStarted();
+  });
+
+  it('tells somebody without the project nothing about it at a paused bot either', async () => {
+    running = { 'SITE-12': 'agent-site-12' };
+    setManagedBotState(OPS, getManagedBot(OPS)!.revision, 'pause', { id: op(), fingerprint: 'pause' }, now);
+    authority.insertManagedBotGrant({ id: 'mbg_ada_far', botId: FAR, principal: { kind: 'member', id: 'org/ada', label: 'ada' }, rights: ['view', 'request'], projects: ['deck'] }, null, now);
+    availability = 'unavailable';
+    const answers = await Promise.all(['https://github.com/acme/site/issues/12', 'https://github.com/acme/unknown/issues/12'].flatMap((address) => [send(ADA, address), send(ADA, address, {}, FAR), check(ADA, address)]));
+    for (const answer of answers) expect(answer).toEqual(answers[0]);
+    expect(answers[0]).toMatchObject({ status: 403, json: { code: 'project-not-allowed' } });
+    // Their own project says what is wrong.
+    expect((await send(ADA, PAN_12)).json['code']).toBe('bot-paused');
+    expect((await check(ADA, PAN_12)).json).toMatchObject({ issueId: 'PAN-12' });
   });
 
   it('refuses the session of a bot, and fields that claim something', async () => {
