@@ -36,7 +36,7 @@ import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
 import { findSecretMatches } from '../../../../lib/secret-redaction.js';
 import { credentialKey } from '../../person-credential.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission } from './authority-admission.js';
+import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotEffectExecutor {
@@ -92,6 +92,7 @@ const REASONS: Readonly<Record<string, string>> = {
   'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
   'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
   'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'outside-caller': OUTSIDE_CALLER,
   'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
 };
 
@@ -232,7 +233,10 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
         serverRun,
         ({ job: live, rights }) => {
           if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
-          return blocked ?? { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
+          if (blocked) return blocked;
+          if (executorOf(action)?.standing?.(rights, draft)) return { status: 'running' };
+          // Nothing a caller from outside asked for ever waits for a yes (PAN-8206): one click could then do what a stranger wrote.
+          return job.principal.kind === 'a2a' ? { status: 'refused', code: 'outside-caller' } : { status: 'waiting' };
         },
         now(),
       );

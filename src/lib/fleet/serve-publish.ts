@@ -108,6 +108,8 @@ export interface ServedCallerRecord {
   servedId: string;
   botId: string;
   label: string;
+  /** The one project the agent may read for this caller; null when there is none. */
+  project: string | null;
   createdAtMs: number;
   lastUsedAtMs: number | null;
 }
@@ -301,11 +303,14 @@ function unpublish(operator: TagEditor | null, id: string, deps: Pick<ServePubli
   deps.changed();
 }
 
-/** Lets one outside caller ask one published agent. `token` is in this answer only. */
-function addCaller(operator: TagEditor | null, servedId: string, input: { label?: unknown; projects?: unknown }, deps: Pick<ServePublishDeps, 'now'>): { id: string; token: string } {
+/**
+ * Lets one outside caller ask one published agent. `token` is in this answer only. A request over A2A cannot say which
+ * project it is about, so a caller has at most one, and somebody who needs two gets two credentials.
+ */
+function addCaller(operator: TagEditor | null, servedId: string, input: { label?: unknown; project?: unknown }, deps: Pick<ServePublishDeps, 'now'>): { id: string; token: string } {
   requireServeOperator(operator);
   const label = oneLine(input.label, 'label', NAME_MAX);
-  const { projects = [] } = input;
+  const { project = null } = input;
   const db = database();
   const nowMs = deps.now();
   const caller = { id: `sc_${randomBytes(12).toString('hex')}`, label };
@@ -313,11 +318,11 @@ function addCaller(operator: TagEditor | null, servedId: string, input: { label?
   db.transaction(() => {
     const served = live(servedId);
     if (!served) throw new ServeError('not-published', 'This agent is not published any more.');
-    if (!Array.isArray(projects) || !projects.every((key) => served.bot.projects.includes(key as string))) throw new ServeError('invalid-request', 'projects must be projects the bot may work in.');
+    if (project !== null && !served.bot.projects.includes(project as string)) throw new ServeError('invalid-request', 'project must be a project the bot may work in.');
     if (openCallers(db, servedId).length >= SERVED_CALLERS_MAX) throw new ServeError('too-many-callers', `An agent has at most ${SERVED_CALLERS_MAX} callers. Take one away first.`);
     const grantId = `mbg_${randomBytes(16).toString('hex')}`;
     // An empty list, not null: null would mean every project of the bot.
-    insertManagedBotGrant({ id: grantId, botId: served.botId, principal: servedPrincipal(caller), rights: [...MANAGED_BOT_JOB_RIGHTS], projects: [...new Set(projects as string[])].sort() }, null, nowMs);
+    insertManagedBotGrant({ id: grantId, botId: served.botId, principal: servedPrincipal(caller), rights: [...MANAGED_BOT_JOB_RIGHTS], projects: project === null ? [] : [project as string] }, null, nowMs);
     db.prepare('INSERT INTO served_callers (id, served_id, bot_id, label, token_hash, grant_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(caller.id, servedId, served.botId, label, hashOf(token), grantId, nowMs);
   })();
@@ -334,17 +339,19 @@ function revokeCaller(operator: TagEditor | null, callerId: string, deps: Pick<S
   })();
 }
 
-/** Whether a caller may ask its agent now. */
-const callerCounts = (row: CallerRow, nowMs: number): boolean =>
-  liveRow(row.served_id) !== null && liveManagedBotGrant(row.bot_id, { kind: 'a2a', id: row.id }, nowMs)?.rights.includes('request') === true;
+/** The caller, while it may ask its agent. */
+function counting(row: CallerRow, nowMs: number): ServedCallerRecord | null {
+  const grant = liveRow(row.served_id) && liveManagedBotGrant(row.bot_id, { kind: 'a2a', id: row.id }, nowMs);
+  if (!grant?.rights.includes('request')) return null;
+  return { id: row.id, servedId: row.served_id, botId: row.bot_id, label: row.label, project: grant.projects?.[0] ?? null, createdAtMs: row.created_at, lastUsedAtMs: row.last_used_at };
+}
 
 /** Whose credential this is, while it counts. It says nothing about which agent was asked. */
 function callerOf(token: string | null, nowMs: number): ServedCallerRecord | null {
   if (token === null || !token.startsWith(SERVED_TOKEN_PREFIX)) return null;
   // The lookup is by a hash of 256 random bits, so its timing says nothing about a token.
   const row = database().prepare('SELECT * FROM served_callers WHERE token_hash = ? AND revoked_at IS NULL').get<CallerRow>(hashOf(token));
-  if (!row || !callerCounts(row, nowMs)) return null;
-  return { id: row.id, servedId: row.served_id, botId: row.bot_id, label: row.label, createdAtMs: row.created_at, lastUsedAtMs: row.last_used_at };
+  return row ? counting(row, nowMs) : null;
 }
 
 function noteUse(callerId: string, nowMs: number): void {
@@ -352,11 +359,8 @@ function noteUse(callerId: string, nowMs: number): void {
 }
 
 function callersOf(servedId: string, nowMs: number): ServedCaller[] {
-  return openCallers(database(), servedId).filter((row) => callerCounts(row, nowMs)).map((row) => ({
-    id: row.id, label: row.label, createdAt: iso(row.created_at),
-    projects: [...liveManagedBotGrant(row.bot_id, { kind: 'a2a', id: row.id }, nowMs)?.projects ?? []],
-    lastUsedAt: row.last_used_at === null ? null : iso(row.last_used_at),
-  }));
+  return openCallers(database(), servedId).flatMap((row) => counting(row, nowMs) ?? []).map(({ id, label, project, createdAtMs, lastUsedAtMs }) => (
+    { id, label, project, createdAt: iso(createdAtMs), lastUsedAt: lastUsedAtMs === null ? null : iso(lastUsedAtMs) }));
 }
 
 /** Everything the operator sees and can publish. */

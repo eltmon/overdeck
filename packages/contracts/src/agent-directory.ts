@@ -327,8 +327,8 @@ export type ServedReach = typeof ServedReach.Type
 export const ServedCaller = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
-  /** The projects the agent may read for this caller. None unless the operator chose them. */
-  projects: Schema.Array(Schema.String),
+  /** The project the agent may read for this caller. Null unless the operator chose one. */
+  project: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   lastUsedAt: Schema.NullOr(Schema.String),
 })

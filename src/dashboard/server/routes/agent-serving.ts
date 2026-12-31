@@ -7,11 +7,15 @@
  * - `POST /api/agent-directory/serving` `{ target, name?, description, skills?, reach?, origin?, confirmPublic? }`: publish one bot.
  * - `DELETE /api/agent-directory/serving/:id`: end the address, its credentials and the work behind them.
  *
+ * - `POST /api/agent-directory/serving/:id/callers` `{ label, project? }`: let one caller ask it. Only this answer has the credential.
+ * - `DELETE /api/agent-directory/serving/callers/:id`: end one credential and the work behind it.
+ *
  * Each answers with the whole view, so the page never shows what was true before.
  *
  * For callers, outside `/api`:
  *
  * - `GET /a2a/:id/.well-known/agent-card.json`: the card. It needs no credential, as A2A clients read it first.
+ * - `POST /a2a/:id`: one A2A request with a caller's credential (`lib/fleet/serve-receive.ts`).
  *
  * An agent that is not published, was unpublished, or does not reach as far as the request came from is the same 404.
  */
@@ -19,6 +23,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { publishServe, reachesServed, ServeError, type ServeErrorCode, type ServePublishDeps, type ServedRequestFacts } from '../../../lib/fleet/serve-publish.js';
+import { receiveServe, SERVED_BODY_MAX_BYTES, type ServeReceiveDeps } from '../../../lib/fleet/serve-receive.js';
 import type { TagEditor } from '../../../lib/fleet/tags-catalog.js';
 import { isPublicIngressOpen, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { triggerDashboardPort, triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
@@ -26,14 +31,17 @@ import { triggerDashboardPort, triggerFunnelBaseUrl } from '../../../lib/trigger
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publicIngressOf } from '../public-ingress.js';
+import { createFixedWindowLimiter } from '../public-mcp-rate-limit.js';
 import { isCrossSiteBrowserRequest } from '../remote-request-gate.js';
 import { forgetAgentDirectory } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
 import { directCallerIp, isTrustedLocalCaller, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { managedBotServedDoor } from './managed-bots.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
+import { readCappedTriggerBody } from './trigger-hooks.js';
 
-export interface AgentServingDeps extends ServePublishDeps {
+export interface AgentServingDeps extends ServePublishDeps, ServeReceiveDeps {
   editor: TargetDirectory['editor'];
   factsOf: (request: HttpServerRequest.HttpServerRequest) => ServedRequestFacts;
 }
@@ -102,6 +110,27 @@ export function makeAgentServingRouteLayer(deps: AgentServingDeps) {
       ({ servedId: publishServe.publish(operator, { target, name, description, skills, reach, origin, confirmPublic }, deps) })),
     manage('DELETE', `${path}/:id`, (operator, _body, id) => publishServe.unpublish(operator, id, deps)),
 
+    manage('POST', `${path}/:id/callers`, (operator, { label, project }, id) => {
+      const { id: callerId, token } = publishServe.addCaller(operator, id, { label, project }, deps);
+      return { callerId, token };
+    }),
+    manage('DELETE', `${path}/callers/:id`, (operator, _body, id) => publishServe.revokeCaller(operator, id, deps)),
+
+    HttpRouter.add('POST', '/a2a/:id', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const servedId = (yield* HttpRouter.params)['id'] ?? '';
+      if (servedFor(deps, request, servedId) === null) return answer(NOT_SERVED, 404);
+      const header = (name: string) => getHeaderFromMap(request.headers as HeaderMap, name);
+      const { status, body, retryAfterSeconds } = yield* Effect.promise(() => receiveServe({
+        servedId, version: header('a2a-version'), token: /^Bearer +(\S+)$/i.exec(header('authorization') ?? '')?.[1] ?? null,
+        read: () => Effect.runPromise(readCappedTriggerBody(request, SERVED_BODY_MAX_BYTES)),
+      }, deps));
+      return answer(body, status, {
+        ...(retryAfterSeconds === undefined ? {} : { 'Retry-After': String(retryAfterSeconds) }),
+        ...(status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {}),
+      });
+    }))),
+
     HttpRouter.add('GET', '/a2a/:id/.well-known/agent-card.json', httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const served = servedFor(deps, request, (yield* HttpRouter.params)['id'] ?? '');
@@ -111,6 +140,7 @@ export function makeAgentServingRouteLayer(deps: AgentServingDeps) {
 }
 
 export function defaultAgentServingDeps(): AgentServingDeps {
+  const [minute, hour] = [createFixedWindowLimiter(), createFixedWindowLimiter({ windowMs: 3_600_000 })];
   return {
     now: Date.now,
     loopbackOrigin: () => `http://127.0.0.1:${triggerDashboardPort()}`,
@@ -118,6 +148,9 @@ export function defaultAgentServingDeps(): AgentServingDeps {
     changed: forgetAgentDirectory,
     editor: buildTargetDirectory().editor,
     factsOf: servedFactsOf,
+    door: managedBotServedDoor,
+    perMinute: (key, limit) => minute.hit(key, limit).allowed,
+    perHour: (key, limit) => hour.hit(key, limit).allowed,
   };
 }
 

@@ -41,6 +41,7 @@ let now: number;
 let facts: ServedRequestFacts;
 let publicOrigins: string[];
 let changed: ReturnType<typeof vi.fn<() => void>>;
+const NO_CALLS = { door: null as never, perMinute: () => true, perHour: () => true };
 const deps = (): ServePublishDeps => ({ now: () => now, loopbackOrigin: () => 'http://127.0.0.1:3011', publicOrigins: () => publicOrigins, changed });
 
 let revision = 0;
@@ -53,7 +54,7 @@ function bot(id: string, name: string): void {
 }
 
 async function door(method: string, path: string, body?: unknown, operator: unknown = OWNER): Promise<{ status: number; text: string; json: any }> {
-  const layer = makeAgentServingRouteLayer({ ...deps(), editor: async () => operator as never, factsOf: () => facts });
+  const layer = makeAgentServingRouteLayer({ ...NO_CALLS, ...deps(), editor: async () => operator as never, factsOf: () => facts });
   const init = body === undefined ? { method } : { method, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } };
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(HttpRouter.toHttpEffect(layer), (app) => Effect.provideService(app, HttpServerRequest.HttpServerRequest, request))));

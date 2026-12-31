@@ -279,6 +279,7 @@ export function abilitiesManagedBotMemory(
       const session = await sessionOf(credential);
       if (!session) return refusals.notAllowed;
       const { bot, job } = session;
+      if (job.principal.kind === 'a2a') return refusals.outsideCaller;
       if (managedBotMirrorOf(bot.id) !== null) return answer(409, 'other-computer', 'Your notes are kept on another computer, so you cannot suggest one here. Tell the person what to save.');
       const input = objectWith(body, ['kind', 'text', 'operationId']);
       if (!input) return refusals.badRequest('a suggestion has only these fields: kind, text, operationId');
