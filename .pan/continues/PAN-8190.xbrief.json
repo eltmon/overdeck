@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8190",
   "created": "2026-12-31T17:48:27.001Z",
-  "updated": "2026-12-31T18:43:31.410Z",
+  "updated": "2026-12-31T19:55:54.709Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T19:55Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-31T19:55:54.708Z"
+    }
+  ],
   "items": {
     "commitments": {
       "status": "completed",
@@ -65,5 +71,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T18:43:31.410Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-31T19:55:54Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8190 (PR #8351)\n\nCodeRabbit posted 15 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5112313805 · changelog.d/pan-8190.md:3 [Minor]: Describe three days as the default, not the maximum.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313805\n- Thread 5112313815 · docs/managed-bots/items.md:62 [Minor]: Require `request` access for item changes in this table.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313815\n- Thread 5112313825 · features/conversations.mdx:1884 [Minor]: Describe shared summaries and bot access.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313825\n- Thread 5112313836 · features/conversations.mdx:1889 [Minor]: Explain that a handover preserves a wait.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313836\n- Thread 5112313848 · src/dashboard/frontend/src/components/bots/items-board.tsx:163 [Minor]: Tell the user when the selected handover target is no longer available.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313848\n- Thread 5112313859 · src/dashboard/frontend/src/components/bots/items-board.tsx:368 [Minor]: Check the busy flag before starting the request.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313859\n- Thread 5112313866 · src/dashboard/frontend/src/components/bots/items-board.tsx:434 [Minor]: Preserve drafts when an item changes section.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313866\n- Thread 5112313874 · src/dashboard/server/services/managed-bots/items-commitments.ts:166 [Minor]: Keep caller operation IDs out of the internal `answer_…` and `wake_…` namespace.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313874\n- Thread 5112313881 · src/dashboard/server/services/managed-bots/items-resume.ts:151 [Minor]: Retain intermediate CI observations.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313881\n- Thread 5112313887 · src/dashboard/server/services/managed-bots/items-resume.ts:188 [Major]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313887\n- Thread 5112313897 · src/dashboard/server/services/managed-bots/items-resume.ts:205 [Major]: Let the chat owner stop, cancel and retry item messages.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313897\n- Thread 5112313906 · src/dashboard/server/services/managed-bots/items-resume.ts:390 [Minor]: Record replay information for live-worker answers too.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313906\n- Thread 5112313918 · src/dashboard/server/services/managed-bots/items-resume.ts:418 [Minor]: Recover recorded operations before revalidating the wait.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313918\n- Thread 5112313924 · src/lib/mcp/tools-bot-tasks.ts:343 [Minor]: Describe three days as the default, not the maximum.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313924\n- Thread 5112313934 · src/lib/mcp/tools-bot-tasks.ts:376 [Minor]: Allow `null` to clear an existing due time.\n  https://github.com/eltmon/overdeck/pull/8351#discussion_r5112313934\n\n## What to do\n\nPR #8351 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8351/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8190 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    }
+  ]
 }
