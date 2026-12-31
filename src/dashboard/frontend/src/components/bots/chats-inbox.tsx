@@ -38,15 +38,17 @@ function lastChats(): Record<string, string> {
   }
 }
 
-function rememberChat(botId: string, chatId: string): void {
+function storeLastChats(last: Record<string, string>): void {
   try {
-    localStorage.setItem(LAST_CHAT_KEY, JSON.stringify({ ...lastChats(), [botId]: chatId }));
+    localStorage.setItem(LAST_CHAT_KEY, JSON.stringify(last));
   } catch {
     // Without storage the switch goes to Home.
   }
 }
 
-const blankDraft = (): ChatDraft => ({ text: '', files: [], project: '', operationId: crypto.randomUUID() });
+/** The first change of a draft gives it an id of its own, so two new chats never share one. */
+const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
+const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
 const byNewest = (a: ManagedBotChatView, b: ManagedBotChatView): number => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
 
 /** The arrow keys go through the rows of the list; Enter opens one, as every button. */
@@ -70,6 +72,7 @@ export function InboxManagedBotChats() {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
   const wentBack = useRef(false);
+  const [last, setLast] = useState(lastChats);
   const [focus, setFocus] = useState<'composer' | 'heading' | null>(null);
   const directory = useQuery({ queryKey: MANAGED_BOTS_QUERY_KEY, queryFn: loadBotDirectory, refetchInterval: LIST_POLL_MS, retry: false, networkMode: 'always' });
   const list = useQuery({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY, queryFn: loadManagedBotChats, refetchInterval: LIST_POLL_MS, retry: false, networkMode: 'always' });
@@ -80,12 +83,12 @@ export function InboxManagedBotChats() {
   const chats = all.filter((chat) => chat.botId === bot?.id);
   const home = chats.find(({ kind }) => kind === 'home');
   const sides = chats.filter(({ kind }) => kind === 'side').sort(byNewest);
-  const remembered = sides.find(({ id }) => id === lastChats()[bot?.id ?? '']);
+  const remembered = sides.find(({ id }) => id === last[bot?.id ?? '']);
   const wanted = address.chat ?? remembered?.id ?? 'home';
   const isHome = wanted === 'home' || wanted === home?.id;
   const chatId = isHome ? home?.id ?? null : wanted === 'new' ? null : wanted;
   const draftKey = `${bot?.id}/${isHome ? 'home' : wanted}`;
-  const draft = drafts[draftKey] ?? blankDraft();
+  const draft = drafts[draftKey] ?? BLANK_DRAFT;
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -99,9 +102,8 @@ export function InboxManagedBotChats() {
 
   const botId = bot?.id;
   const sideId = sides.find(({ id }) => id === chatId)?.id;
-  useEffect(() => {
-    if (botId !== undefined && sideId !== undefined) rememberChat(botId, sideId);
-  }, [botId, sideId]);
+  if (botId !== undefined && sideId !== undefined && last[botId] !== sideId) setLast({ ...last, [botId]: sideId });
+  useEffect(() => storeLastChats(last), [last]);
   // Without room for both the list comes back in place of the chat, and the keyboard goes on where it was.
   useEffect(() => {
     if (!wentBack.current || address.chat !== null) return;
@@ -111,46 +113,48 @@ export function InboxManagedBotChats() {
 
   const patch = (change: Partial<ChatDraft>) => {
     setFailed(null);
-    setDrafts((current) => ({ ...current, [draftKey]: { ...(current[draftKey] ?? draft), ...change } }));
+    const fresh = { ...BLANK_DRAFT, operationId: crypto.randomUUID() };
+    setDrafts((current) => ({ ...current, [draftKey]: { ...(current[draftKey] ?? fresh), ...change } }));
   };
 
-  async function send() {
+  const fail = (error: string) => setFailed({ key: draftKey, error });
+
+  async function deliver(to: ManagedBotEntry) {
+    let target = chatId;
+    if (target === null) {
+      const project = draft.project === '' ? {} : { project: draft.project };
+      const opened = await openManagedBotChat(to.id, isHome ? { kind: 'home', ...project } : { kind: 'side', operationId: draft.operationId, ...project });
+      if (!opened.ok) return fail(opened.failure.error);
+      target = opened.value.id;
+    }
+    const files: string[] = [];
+    for (const entry of draft.files) {
+      if (entry.id !== undefined) {
+        files.push(entry.id);
+        continue;
+      }
+      const kept = await addManagedBotChatFile(target, entry.file);
+      if (!kept.ok) return fail(`${entry.file.name}: ${kept.failure.error}`);
+      files.push(kept.value.id);
+      // A second try does not send this file again.
+      setDrafts((current) => {
+        const now = current[draftKey];
+        return now ? { ...current, [draftKey]: { ...now, files: now.files.map((other) => (other === entry ? { ...entry, id: kept.value.id } : other)) } } : current;
+      });
+    }
+    const sent = await sendManagedBotChatMessage(target, draft.text, files);
+    if (!sent.ok) return fail(sent.failure.error);
+    setDrafts((current) => without(current, draftKey));
+    await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
+    if (!isHome && chatId === null) goTo({ bot: to.id, chat: target }, 'composer');
+  }
+
+  function send() {
     if (!bot || sending !== null) return;
-    const fail = (error: string) => setFailed({ key: draftKey, error });
     if (draft.text.trim() === '') return fail(draft.files.length > 0 ? 'Write what the bot should do with the files.' : 'Write a message first.');
     setSending(draftKey);
     setFailed(null);
-    try {
-      let target = chatId;
-      if (target === null) {
-        const project = draft.project === '' ? {} : { project: draft.project };
-        const opened = await openManagedBotChat(bot.id, isHome ? { kind: 'home', ...project } : { kind: 'side', operationId: draft.operationId, ...project });
-        if (!opened.ok) return fail(opened.failure.error);
-        target = opened.value.id;
-      }
-      const files: string[] = [];
-      for (const [index, { file, id }] of draft.files.entries()) {
-        if (id !== undefined) {
-          files.push(id);
-          continue;
-        }
-        const kept = await addManagedBotChatFile(target, file);
-        if (!kept.ok) return fail(`${file.name}: ${kept.failure.error}`);
-        files.push(kept.value.id);
-        // A second try does not send this file again.
-        setDrafts((current) => {
-          const now = current[draftKey];
-          return now ? { ...current, [draftKey]: { ...now, files: now.files.map((entry, other) => (other === index ? { ...entry, id: kept.value.id } : entry)) } } : current;
-        });
-      }
-      const sent = await sendManagedBotChatMessage(target, draft.text, files);
-      if (!sent.ok) return fail(sent.failure.error);
-      setDrafts(({ [draftKey]: _sent, ...others }) => others);
-      await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
-      if (!isHome && chatId === null) goTo({ bot: bot.id, chat: target }, 'composer');
-    } finally {
-      setSending(null);
-    }
+    void deliver(bot).finally(() => setSending(null));
   }
 
   const goTo = (target: { bot?: string; chat?: string }, next: typeof focus) => {
@@ -227,7 +231,7 @@ export function InboxManagedBotChats() {
             sending={sending === draftKey}
             error={failed?.key === draftKey ? failed.error : null}
             onDraft={patch}
-            onSend={() => void send()}
+            onSend={send}
             onBack={isWide ? null : () => { wentBack.current = true; goTo({ bot: bot.id }, null); }}
           />
         </div>

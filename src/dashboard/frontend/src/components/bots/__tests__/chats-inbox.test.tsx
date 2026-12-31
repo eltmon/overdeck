@@ -279,6 +279,21 @@ describe('a new chat', () => {
     expect(window.location.search).toContain('chat=side-');
   });
 
+  it('is another one each time, also in one visit', async () => {
+    show();
+    for (const [index, text] of ['First', 'Second'].entries()) {
+      // The first match is the button above the list; a row can have the same name.
+      fireEvent.click((await screen.findAllByRole('button', { name: 'New chat' }))[0]!);
+      await waitFor(() => expect(window.location.search).toContain('chat=new'));
+      const field = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+      expect(field.value).toBe('');
+      fireEvent.change(field, { target: { value: text } });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(chats.filter(({ id }) => id.startsWith('side-'))).toHaveLength(index + 1));
+      await waitFor(() => expect(window.location.search).toContain('chat=side-'));
+    }
+  });
+
   it('says so when there is no bot, and when the chats cannot be read', async () => {
     bots = [];
     show(undefined, '/bots?bot=mb_gone');
