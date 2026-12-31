@@ -1,0 +1,431 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T06:26:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8277: pan up says that the dashboard is not healthy on a slow first start, although it runs",
+    "updated": "2026-12-31T06:26:50.545Z"
+  },
+  "plan": {
+    "id": "pan-8277",
+    "title": "pan up says that the dashboard is not healthy on a slow first start, although it runs",
+    "status": "running",
+    "uid": "d4191bdb-3c7d-41d2-80ec-4cf0e1fd5147",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T06:26:08Z",
+    "updated": "2026-12-31T06:26:50.545Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8277",
+        "label": "PAN-8277",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cli",
+      "dashboard",
+      "first-start",
+      "desktop"
+    ],
+    "narratives": {
+      "Problem": "On a computer with a slow disk the first start creates overdeck.db with about 120 separate commits before the port opens, and pan up gives up after 15 seconds with a warning that helps no new user.",
+      "Proposal": "Create the database in one transaction, and let pan up and the desktop app wait while the server lives, say that they wait, and warn only when it ended or 90 seconds passed.",
+      "NonGoals": "- No new flag, environment variable or setting for the notice or the limit.\n- No change of the exit code of pan up: it stays 0 when the dashboard did not start.\n- No change of the waits of pan restart, pan reload, pan dev, pan connect or the shared-session start; waitForDashboardHealth keeps its default of 15 seconds.\n- pan serve (npx @overdeck/core) keeps opening the browser after 1.5 seconds without a health check.\n- No repair of a home that already holds a cut-off overdeck.db from an older version.\n- No new window or crash screen in the desktop app; its restart after a crash stays as it is.\n- No change to scripts/bare-host-smoke.sh or its budgets.\n- The npx-replace-linux-logs upload, whose .overdeck/logs paths upload nothing today, stays as it is."
+    },
+    "autoDecisions": [
+      {
+        "summary": "pan up gives the notice after 10 seconds and the warning after 90 seconds.",
+        "rationale": "PRD D-2: the SSH helper gives all of pan up 120 seconds, the bare-host smoke 180."
+      },
+      {
+        "summary": "The desktop app is included, although it has its own check and not the one of pan up.",
+        "rationale": "PRD D-7: it has the same fault, and the repair needs no new window."
+      },
+      {
+        "summary": "The database is created atomically, but homes with a cut-off database from an older version are not repaired.",
+        "rationale": "PRD D-1 and D-8."
+      },
+      {
+        "summary": "The warning names no restart command while the server is alive.",
+        "rationale": "PRD D-5: those commands find a server only by its open port."
+      },
+      {
+        "summary": "The logs of the server that pan up starts join the bare-host artifact.",
+        "rationale": "PRD Cause: the uploaded server.log is that of another start, so the logs could not show where the time went."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "cause-found-and-fixed",
+          "expected": "The step that takes the time on a fresh machine is known and repaired.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Repair it if it is ours."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "one-commit-database",
+            "criterion": "one-commit-database.ac1"
+          }
+        },
+        {
+          "id": "says-it-takes-longer",
+          "expected": "While the server is alive, pan up says that the first start can take a little longer, and goes on waiting.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "says in plain words that the first start can take a little longer, and goes on waiting up to a limit that fits a slow computer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac1"
+          }
+        },
+        {
+          "id": "warns-only-at-end-or-limit",
+          "expected": "The warning comes only when the process ended or the limit passed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It shows the warning only when the process ended or that limit passed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac3"
+          }
+        },
+        {
+          "id": "fast-stays-fast",
+          "expected": "A fast computer waits no longer than today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a fast computer waits no longer than today"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac4"
+          }
+        },
+        {
+          "id": "warning-helps",
+          "expected": "The warning names what a new user can do.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The warning names what a new user can do."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac3"
+          }
+        },
+        {
+          "id": "windows-same",
+          "expected": "pan up on Windows behaves the same.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for the desktop app and for Windows, if they use the same check."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac2"
+          }
+        },
+        {
+          "id": "desktop-same",
+          "expected": "The desktop app waits for a slow server too and says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The same for the desktop app and for Windows, if they use the same check."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "desktop-waits",
+            "criterion": "desktop-waits.ac1"
+          }
+        },
+        {
+          "id": "late-server-ends-well",
+          "expected": "With a server that answers after 20 seconds, pan up ends well and says so.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test with a server that answers after 20 seconds: `pan up` ends well and says so."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac1"
+          }
+        },
+        {
+          "id": "ended-server-warns-at-once",
+          "expected": "With a server that ends at once, the warning comes at once.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test with a server that ends at once: the warning comes at once."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "up-waits",
+            "criterion": "up-waits.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "About 480 changed lines. The subsystem count comes from one-line or one-paragraph edits that belong to the change: four doc pages, the changelog entry, two workflow files and the test folders. The code is one database module with its two callers, the start wait of pan up, and the start wait of the desktop app. All three are one behavior of the same issue, the slow first start; its item 4 asks for the desktop app too, so sibling issues would each ship a part of one ticket.",
+      "canonicalFilename": "2026-12-31-PAN-8277-pan-up-says-that-the-dashboard-is-not-healthy-on-a-slow-first-start-although-it-runs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "one-commit-database",
+        "title": "The first start creates overdeck.db in one transaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:26:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8277",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/init-migration.ts",
+            "src/lib/overdeck/__tests__/init-migration.test.ts",
+            "src/lib/overdeck/infra.ts",
+            "scripts/create-overdeck-db.ts",
+            "tests/unit/scripts/create-overdeck-db.test.ts",
+            "src/dashboard/server/main.ts",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/init-migration.test.ts tests/unit/scripts/create-overdeck-db.test.ts tests/unit/scripts/workflow-uploads.test.ts",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint-file-size.sh exits 0 with src/lib/overdeck/infra.ts at or under 1000 lines"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8277.md: create all tables in one transaction through one function that both creators use, log how long it took, and upload the log of the server that pan up starts."
+        },
+        "items": [
+          {
+            "id": "one-commit-database.ac1",
+            "title": "Given an init migration whose last statement fails, when createOverdeckDatabase runs, then it throws and leaves a database file with zero tables.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-commit-database.ac2",
+            "title": "Given the file that such a cut-off creation leaves, when getOverdeckDatabase opens it, then it creates all tables, events and flywheel_substrate_bugs included, and returns a working connection.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-commit-database.ac3",
+            "title": "Given a database that has its tables, while a second connection holds a write lock, applyOverdeckInitMigration returns false without waiting for the lock and without an error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-commit-database.ac4",
+            "title": "On a fresh home the server log shows one [boot-timing] line with the milliseconds that the creation of overdeck.db took, and a fresh database still has auto_vacuum = 2 and OVERDECK_TABLE_COUNT tables.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "one-commit-database.ac5",
+            "title": "The three bare-host log uploads in ci.yml and release.yml include home/.overdeck/logs/*.log and set include-hidden-files: true, without which the action skips that folder, and docs/PIPELINE-GATES.md names which log belongs to the server that pan up started and which to the second start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "up-waits",
+        "title": "pan up waits for a slow start, says so, and warns only when the server ended or 90 s passed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:26:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8277",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/up-readiness.ts",
+            "src/cli/__tests__/up-readiness.test.ts",
+            "src/lib/platform-lifecycle.ts",
+            "src/cli/index.ts",
+            "cli/core-commands.mdx",
+            "reference/troubleshooting.mdx",
+            "changelog.d/pan-8277.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run src/cli/__tests__/up-readiness.test.ts tests/unit/lib/platform-lifecycle.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8277.md: move the wait and all its messages into src/cli/up-readiness.ts and use them for the background and the foreground start."
+        },
+        "items": [
+          {
+            "id": "up-waits.ac1",
+            "title": "Given a server that answers after 20 seconds, pan up prints once, after 10 seconds, that the first start can take a little longer, then prints a success line with the seconds it took, shows no warning and returns the address to open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "up-waits.ac2",
+            "title": "Given a server that ends at once, pan up prints within one poll that Overdeck stopped while it was starting, with the exit code or the signal, and returns with no timer left, so pan up --detach does not stay until the limit; it reads the end from the child process object, which works on Windows too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "up-waits.ac3",
+            "title": "Given a server that stays alive and never answers, pan up prints the warning at 90 seconds and not before, names the address to open later, pan doctor and the log file, and names no restart command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "up-waits.ac4",
+            "title": "Given a server that answers at once, pan up prints neither the notice nor the seconds, returns at the first healthy answer, and in the background case still prints the words 'passed /api/health'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "up-waits.ac5",
+            "title": "No output of pan up says 'CLIProxy and Traefik have been left running'; after a server that ended it prints no Frontend or API address and opens no browser; cli/core-commands.mdx and reference/troubleshooting.mdx describe the notice, the 90 seconds and what to do after each warning.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "desktop-waits",
+        "title": "The desktop app keeps asking a slow server and says that it is still starting",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:26:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8277",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "apps/desktop/src/server.ts",
+            "apps/desktop/src/notifications.ts",
+            "apps/desktop/src/main.ts",
+            "apps/desktop/tests/server-slow-start.test.ts",
+            "features/desktop-app.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd apps/desktop && npx vitest run --configLoader runner tests/server-slow-start.test.ts tests/server-env.test.ts tests/main-restart.test.ts tests/main-switch.test.ts tests/main-windows-notice.test.ts tests/main-open.test.ts tests/main-code-link.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8277.md: one system notification after 10 seconds, the window after 90 seconds at the latest, and further asking while the server process lives."
+        },
+        "items": [
+          {
+            "id": "desktop-waits.ac1",
+            "title": "Given a server that answers after 20 seconds, the app shows one system notification after 10 seconds that Overdeck is still starting, and calls onReady once, when the server answers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-waits.ac2",
+            "title": "Given a server that answers only after 100 seconds, onReady fires at 90 seconds and again at the first healthy answer, so the window that is open already loads the dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-waits.ac3",
+            "title": "Given a server process that ends before it answers, its poller stops, and no onReady comes for its port.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "desktop-waits.ac4",
+            "title": "features/desktop-app.mdx says that a slow first start shows a notification and that the window opens when the server answers, after 90 seconds at the latest.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
