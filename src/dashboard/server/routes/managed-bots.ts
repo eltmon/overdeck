@@ -9,13 +9,27 @@
  * - `PATCH /api/managed-bots/:id` `{ changes, revision, operationId }`
  * - `POST /api/managed-bots/:id/state` `{ action, revision, operationId }`: pause, resume, archive, restore.
  *
- * The four writes have no row in `route-scopes.ts`: root credentials only, and the service refuses
- * every other credential as well. Answers are `no-store`.
+ * Who may ask a bot for work, and who may approve (PAN-8187, `services/managed-bots/authority-admission.ts`):
+ *
+ * - `POST /api/managed-bots/:id/requests` (`tell`; also a teammate) `{ text, project?, operationId }`: ask for work.
+ * - `GET /api/managed-bots/jobs/:id` (`read:state`; also a teammate): the caller's own job.
+ * - `POST /api/managed-bots/jobs/:id/stop` (`operate`; also a teammate): stop it, and what it asked for.
+ * - `POST /api/managed-bots/effects` (`tell`; only the session of a bot, `services/managed-bots/authority-effects.ts`)
+ *   `{ action, resource, args?, revision?, operationId }`: one exact step.
+ * - `POST /api/managed-bots/effects/:id/decide` (`approve`) `{ decision, digest }`: the operator's yes or no to it.
+ * - `GET /api/managed-bots/authority` (`approve`): the operator's private view.
+ * - `POST /api/managed-bots/:id/grants` `{ principal, rights, projects?, expiresInHours? }`: let somebody ask.
+ * - `POST /api/managed-bots/grants/:id/revoke` (`approve`): take it away. Open jobs behind it stop.
+ *
+ * The four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
+ * refuse every credential that is not the operator's as well. Answers are `no-store`.
  */
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
+import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
+import { effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
 import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDirectory } from '../services/managed-bots/identity-directory.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -32,13 +46,14 @@ function parseJson(text: string): unknown {
   }
 }
 
-const read = (run: (credential: DashboardCredential | null, query: URLSearchParams) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
+const read = (run: (credential: DashboardCredential | null, query: URLSearchParams, id: string) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const authError = rejectUnauthorizedDashboardRequest(request);
   if (authError) return noStore(authError);
   const url = HttpServerRequest.toURL(request);
   const query = Option.isSome(url) ? url.value.searchParams : new URLSearchParams();
-  return answered(yield* Effect.promise(() => run(resolveRequestCredential(request), query)));
+  const id = (yield* HttpRouter.params)['id'] ?? '';
+  return answered(yield* Effect.promise(() => run(resolveRequestCredential(request), query, id)));
 }));
 
 const write = (run: (credential: DashboardCredential | null, id: string, body: unknown) => Promise<ManagedBotAnswer>) => httpHandler(Effect.gen(function* () {
@@ -61,4 +76,25 @@ export function makeManagedBotsRouteLayer(directory: ManagedBotDirectory) {
   );
 }
 
-export const managedBotsRouteLayer = makeManagedBotsRouteLayer(directoryManagedBotIdentity());
+export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission, effects: ManagedBotEffects) {
+  return Layer.mergeAll(
+    HttpRouter.add('POST', '/api/managed-bots/:id/requests', write((credential, id, body) => admission.request({ via: 'credential', credential }, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/jobs/:id', read((credential, _query, id) => admission.job(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/jobs/:id/stop', write((credential, id) => admission.stop(credential, id))),
+    HttpRouter.add('GET', '/api/managed-bots/authority', read((credential) => {
+      effects.reconcile();
+      return admission.overview(credential);
+    })),
+    HttpRouter.add('POST', '/api/managed-bots/:id/grants', write((credential, id, body) => admission.grant(credential, id, body))),
+    HttpRouter.add('POST', '/api/managed-bots/grants/:id/revoke', write((credential, id) => admission.revoke(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/effects', write((credential, _id, body) => effects.propose(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/effects/:id/decide', write((credential, id, body) => effects.decide(credential, id, body))),
+  );
+}
+
+const admission = admissionManagedBotAuthority();
+
+export const managedBotsRouteLayer = Layer.mergeAll(
+  makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
+  makeManagedBotAuthorityRouteLayer(admission, effectsManagedBotAuthority(admission)),
+);

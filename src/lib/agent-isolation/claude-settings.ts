@@ -86,7 +86,7 @@ export function renderIsolationClaudeSettings(
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: true,
-      network: { allowAllUnixSockets: policy.allowAllUnixSockets, allowedDomains: ['*'] },
+      network: { allowAllUnixSockets: policy.allowAllUnixSockets, allowedDomains: policy.allowedDomains },
       filesystem: {
         denyRead: policy.denyRead,
         allowRead: policy.allowRead,
@@ -96,6 +96,7 @@ export function renderIsolationClaudeSettings(
     },
     permissions: {
       deny: [
+        ...policy.deniedTools,
         ...permissionRules('Read', policy.denyRead.filter((path) => path !== policy.claudeProjects.root)),
         ...transcriptReadRules(policy.claudeProjects.root, policy.claudeProjects.own),
         ...permissionRules('Edit', policy.denyWrite),

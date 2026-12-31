@@ -36,6 +36,7 @@ import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, disarmPolyrepoMembersOu
 import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { dirtyTreeRefusal, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead } from './merge-target.js';
 import { ensureAgentReadyForMerge, type TriggerMergeResult } from './merge-strike.js';
+import { setNotesAside } from './workspace-notes.js';
 
 export interface PolyrepoMergeContext {
   issueId: string;
@@ -49,10 +50,14 @@ export interface PolyrepoMergeContext {
   advanceQueue: () => void;
   /** `completePendingOperation` from ../workspaces.js, passed in so this module adds no import cycle. */
   completePendingOperation: (issueId: string, error: string | null) => void;
+  /** PAN-8279: the way back of each repo whose planning notes are set aside. The caller runs what is left when the merge ends. */
+  putNotesBack: Array<() => Promise<void>>;
+  /** Runs and empties `putNotesBack`. */
+  returnNotes: () => Promise<void>;
 }
 
 export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<TriggerMergeResult> {
-  const { issueId, approvedHead, workspacePath, projectPath, projectConfig, setStatus, refuseMerge, advanceQueue, completePendingOperation } = ctx;
+  const { issueId, approvedHead, workspacePath, projectPath, projectConfig, setStatus, refuseMerge, advanceQueue, completePendingOperation, putNotesBack, returnNotes } = ctx;
   console.log(`[merge] Polyrepo detected for ${issueId}, coordinating merge set...`);
   const { upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
   const { runQualityGates } = await import('../../../../lib/cloister/validation.js');
@@ -163,9 +168,16 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
     // PAN-5780, PAN-5782, PAN-5815, PAN-5814: every repo must be at its recorded reviewed head, or that head plus clean merges of the target and bookkeeping-only commits.
     const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
     if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
+    if (start.notes) {
+      const notesBack = await setNotesAside({
+        issueId, dir: repoWorkspacePath, env: memberEnv(repo.repoKey), branch: repo.sourceBranch, targetBranch: repo.targetBranch, prHead: start.head, repoKey: repo.repoKey,
+      });
+      if (!notesBack) return refuseMerge(`${repo.repoKey}: Cannot merge: ${repo.repoKey}'s workspace changed while the merge began; merge again`);
+      putNotesBack.push(notesBack);
+    }
     reviewedHeads.set(repo.repoKey, start.reviewedHead);
     doorMembers.push({
-      repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace, unpushed: start.unpushed,
+      repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.notes ? start.head : start.workspace, unpushed: start.unpushed,
       // PAN-6983: the door never pushes an adopted PR's branch.
       ...(mergeSet.layout === 'members' && isAdoptedMember(issueId, repo.repoKey) ? { adopted: true } : {}),
     });
@@ -361,6 +373,7 @@ export async function runPolyrepoMerge(ctx: PolyrepoMergeContext): Promise<Trigg
 
   const { postMergeLifecycle } = await import('../../../../lib/cloister/merge-agent.js');
   advanceQueue();
+  await returnNotes(); // The lifecycle may remove the workspace.
   await postMergeLifecycle(issueId, projectPath);
 
   return {
