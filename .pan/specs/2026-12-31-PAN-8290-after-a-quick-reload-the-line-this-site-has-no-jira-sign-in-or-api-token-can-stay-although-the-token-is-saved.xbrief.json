@@ -1,0 +1,154 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T08:47:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8290: After a quick reload, the line \"This site has no Jira sign-in or API token\" can stay although the token is saved",
+    "updated": "2026-12-31T08:53:58.422Z"
+  },
+  "plan": {
+    "id": "pan-8290",
+    "title": "After a quick reload, the line \"This site has no Jira sign-in or API token\" can stay although the token is saved",
+    "status": "running",
+    "uid": "6ea3a2d3-8074-4b92-b588-69c37b03428b",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T08:47:25Z",
+    "updated": "2026-12-31T08:53:58.422Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8290",
+        "label": "PAN-8290",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "page-status",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The first status bundle of a page is stored with the time of its arrival, so the next, newer answer of the server can look older and is dropped, and an old status such as the missing Jira token stays on screen.",
+      "Proposal": "Order two shared answers by the revision that the server already sends, and keep the time rule only against what the page read or set itself.",
+      "NonGoals": "- No server change: the first bundle may still show the old line for about a second after a quick reload, until the next answer arrives.\n- The first bundle is not dated by its age in the query cache, and no reader asks its own route because of this change.\n- No change to how the notification pause, the scheduled messages, the needs-you feeds or the large answers (read from their own routes) are compared.\n- No edit of tests/pan-8217-jira-setup.spec.ts: the open pull request #8292 changes it, and its wait before the reload stays."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Two answers of the server are ordered by revision instead of by time.",
+        "rationale": "PRD D-1 and D-3"
+      },
+      {
+        "summary": "The brief old line right after a quick reload is accepted; only the line that stays is repaired.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The proof is a unit test with the real first-bundle code, not a new browser test.",
+        "rationale": "A quick reload in the browser failed only 3 of 14 times, so a pass there proves nothing; the unit test fails every time without the change."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "saved-token-line-goes",
+          "expected": "After a Jira API token is saved and the page is reloaded at once, the line that says that the site has no token goes away with the first status that the server read after the save.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so it drops the newer answer as older."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "order-shared-answers",
+            "criterion": "order-shared-answers.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8290-after-a-quick-reload-the-line-this-site-has-no-jira-sign-in-or-api-token-can-stay-although-the-token-is-saved.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "order-shared-answers",
+        "title": "Order the shared page-status answers by revision",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T08:47:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8290",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/pageStatusRevision.ts",
+            "src/dashboard/frontend/src/lib/bootAnswers.ts",
+            "src/dashboard/frontend/src/components/PageStatusSync.tsx",
+            "src/dashboard/frontend/src/components/__tests__/PageStatusSync.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/bootAnswers.test.tsx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-8290.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/PageStatusSync.test.tsx src/lib/__tests__/bootAnswers.test.tsx src/lib/__tests__/bootRequests.test.ts src/App/AppHealthHosts.requests.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "All four test files pass, including the new block 'after the first answers of the page (PAN-8290)'",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8290.md: replace a held shared answer when the new one has a higher revision, and update the tests, the docs and the changelog in the same commit."
+        },
+        "items": [
+          {
+            "id": "order-shared-answers.ac1",
+            "title": "Given a first bundle (revision 1, status read 30 s ago, and in a second case 1 s ago) that says the Jira token is missing, when a full page-status read that takes 3 s returns revision 2 with an age of 2.9 s and the token, then the ['tracker-status'] cache holds the token as soon as that read ends.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-shared-answers.ac2",
+            "title": "Given a first bundle whose status is 45 s old, a reader with a staleTime of 5 s that mounts later renders the bundle's answer and sends no request to its own route; a full answer with the same revision and an age of 45 s preserves the held dataUpdatedAt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-shared-answers.ac3",
+            "title": "Given a status that the page set after a click, a shared answer that was read before the click does not replace it, even when its revision is higher than that of the first bundle.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-shared-answers.ac4",
+            "title": "Given a speech message that arrives between the first bundle and the next answer, a mute from another tab in that answer (higher revision, date before the bundle's arrival) is shown: the sound control cache returns muted: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "order-shared-answers.ac5",
+            "title": "The bullet 'Age.' in docs/DASHBOARD-ARCHITECTURE.md states that two answers of the server are ordered by revision and that the age decides only against what the page read or set itself, and changelog.d/pan-8290.md contains one 'Fixed' entry that npm run lint:docs accepts.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
