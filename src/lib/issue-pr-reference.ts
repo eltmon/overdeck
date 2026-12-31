@@ -43,6 +43,8 @@ export function isPlanPullRequestBody(body: string, issueId: string): boolean {
 const CLOSING_WORD = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
 /** A line that can refer to a ticket. "Part 1" may have its "of #n" on the next line. */
 const REFERENCE_LINE = new RegExp(`\\b${CLOSING_WORD}\\b|\\bpart(?:\\s+\\w+)?(?:\\s+of\\b|\\s*$)|\\*\\*Issue:\\*\\*`, 'i');
+/** What GitHub reads no reference in. Leftmost first, so a comment mark in code is code. */
+const COMMENT_OR_CODE = /<!--.*?-->|`[^`\n]*`/gs;
 /** More than this is a text that talks about tickets, not one that names its own. */
 const MAX_REFERENCE_LINES = 2_000;
 
@@ -51,7 +53,8 @@ const MAX_REFERENCE_LINES = 2_000;
  * '' when there is none; null when they are too long to keep, so that nobody judges by a part of them.
  */
 export function referenceLinesOf(body: string): string | null {
-  const lines = body.split(/\r?\n/);
+  // A comment can span lines, so it goes before the split. Code stays: `closesIssue` ignores it by itself.
+  const lines = body.replace(COMMENT_OR_CODE, (text) => (text.startsWith('`') ? text : ' ')).split(/\r?\n/);
   const refers = lines.map((line) => REFERENCE_LINE.test(line));
   const kept = lines.filter((_, index) => refers[index] || refers[index - 1]).join('\n');
   return kept.length > MAX_REFERENCE_LINES ? null : kept;
@@ -62,13 +65,16 @@ export function closesIssue(text: string, issueId: string): boolean {
   const number = extractNumber(issueId);
   if (number === null || staysWhole(issueId)) return false;
   const reference = new RegExp(`\\b${CLOSING_WORD}(?:\\s*:\\s*|\\s+)(?:(?:[\\w.-]+/[\\w.-]+)?#|https?://[^\\s/]+/[\\w.-]+/[\\w.-]+/issues/)${number}(?!\\d)`, 'i');
-  return reference.test(text.replace(/<!--.*?-->|`[^`\n]*`/gs, ' '));
+  return reference.test(text.replace(COMMENT_OR_CODE, ' '));
 }
 
 /** Whether a merged pull request with this text finishes the issue: the rule of `partialHold` in `lifecycle/close-out-holds.ts`. */
 export function finishesIssue(text: string, issueId: string): boolean {
   return closesIssue(text, issueId) || (isPlanPullRequestBody(text, issueId) && !saysPartOfIssue(text, issueId));
 }
+
+/** The files that an `evidence/<issue>` branch holds. */
+export const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
 
 /** Whether a branch name carries the issue's id: `feature/pan-7199`, `pan-7199-next`, `fix/pan-7199-x`. */
 export function branchNamesIssue(branch: string, issueId: string): boolean {

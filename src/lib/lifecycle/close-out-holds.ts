@@ -29,7 +29,7 @@ import { backgroundExecFile } from '../background-exec.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { printLines, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { branchNamesIssue, isPlanPullRequestBody, saysPartOfIssue } from '../issue-pr-reference.js';
+import { branchNamesIssue, isPlanPullRequestBody, PICTURE_OR_RECORDING, saysPartOfIssue } from '../issue-pr-reference.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
@@ -224,8 +224,6 @@ async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRep
   const own = new Set([...(code ? [`${code.owner}/${code.repo}`] : []), ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
   return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
-
-export const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
 
 /**
  * Whether the commit's whole tree is pictures and recordings. Such a branch starts from a commit without a

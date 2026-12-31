@@ -28,7 +28,7 @@ import {
 } from '../../../lib/orders/validate.js';
 import { createOrderIssueSources } from '../services/order-issue-sources.js';
 import { orderBooksOverview, wantsAllProjects } from '../services/order-books-overview.js';
-import { fallbackPhase, withPrerequisiteLandings, type PrerequisiteLandings } from '../services/order-prerequisite-waits.js';
+import { fallbackPhase, landingsWithin, withPrerequisiteLandings, type PrerequisiteLandings } from '../services/order-prerequisite-waits.js';
 import { createFullyPolled, liveOrderIssueStates, type OrderIssueStates } from '../services/order-issue-states.js';
 import {
   addItems,
@@ -384,7 +384,8 @@ function lookUpAddedIssues(
 
 /** PAN-8314: the seams of the landings. A test that injects `issueLookup` asks no dashboard for the landing of a prerequisite. */
 function spanningFor(deps: OrdersRouteDeps): SpanningLandingDeps {
-  return { ...(deps.issueLookup ? { blockerLandings: async () => new Map() } : {}), ...deps.spanning };
+  const source = deps.spanning?.blockerLandings ?? (deps.issueLookup ? async () => new Map() : undefined);
+  return { ...deps.spanning, blockerLandings: landingsWithin(READ_LIMIT_MS - READ_LOOKUP_LIMIT_MS, source) };
 }
 
 function enrichBook(

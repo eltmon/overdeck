@@ -13,8 +13,7 @@ import { defaultGit, isAncestor, type GitRunner } from '../../../lib/cloister/fa
 import { createRefStoreMemo } from '../../../lib/git/ref-store-memo.js';
 import { gitHubLocalState } from '../../../lib/github-state/local-state.js';
 import { extractNumber } from '../../../lib/issue-id.js';
-import { branchNamesIssue, closesIssue, finishesIssue, isPlanPullRequestBody, saysPartOfIssue } from '../../../lib/issue-pr-reference.js';
-import { PICTURE_OR_RECORDING } from '../../../lib/lifecycle/close-out-holds.js';
+import { branchNamesIssue, closesIssue, finishesIssue, isPlanPullRequestBody, PICTURE_OR_RECORDING, saysPartOfIssue } from '../../../lib/issue-pr-reference.js';
 import { judgeBlockerLanding, type BlockerFacts, type BlockerLanding } from '../../../lib/orders/blocker-landing.js';
 import { LISTED_OPEN_CAP, mergeLandingTarget, type MergeLandingTarget } from '../../../lib/orders/merge-landing.js';
 import { liveOrderIssueLookup } from '../../../lib/orders/resolver.js';
@@ -37,8 +36,8 @@ export interface BlockerLandingDeps {
   hold: (issueId: string) => string | null;
   /** The ticket is on GitHub, so "Closes #n" means it. */
   isGitHubTicket: (issueId: string) => boolean;
-  /** Overdeck took the ticket's pull request over, so its text does not name the ticket. */
-  isAdopted: (issueId: string) => boolean;
+  /** The pull request that Overdeck took over for the ticket. Its text does not name the ticket. */
+  adoptedNumber: (issueId: string) => number | null;
   git: GitRunner;
 }
 
@@ -55,7 +54,7 @@ const defaultDeps: BlockerLandingDeps = {
     return outlook?.status === 'held' && outlook.unfinished ? outlook.reason : null;
   },
   isGitHubTicket: (issueId) => resolveTrackerType(issueId) === 'github',
-  isAdopted: (issueId) => adoptedHomePullRequest(issueId) !== null,
+  adoptedNumber: adoptedHomePullRequest,
   git: defaultGit,
 };
 
@@ -65,7 +64,8 @@ const GREEN_COMMITS_ASKED = 3;
 const KEPT_MAX = 5_000;
 
 interface Ref { name: string; sha: string }
-interface Revert { at: number; shas: string[]; numbers: number[] }
+/** A commit on main that reverts others. `counts` is false when a later one reverted it. */
+interface Revert { sha: string; number: number; at: number; counts: boolean; shas: string[]; numbers: number[] }
 
 const originBranches = createRefStoreMemo<readonly Ref[] | null>({ keep: (refs) => refs !== null, everyOriginBranch: true });
 const branchIsOpen = createRefStoreMemo<boolean | null>({ keep: (isOpen) => isOpen !== null, everyOriginBranch: true });
@@ -118,37 +118,51 @@ async function mainFor(target: MergeLandingTarget, repository: string | null, me
 
 const REVERT_GREP = 'This reverts commit [0-9a-f]{7,40}|Reverts [^ ]+#[0-9]+';
 
-/** The reverts on the default branch that still count, newest first: one that a later one reverted does not. Null when git failed. */
+/** The reverts on the default branch, newest first. Null when git failed. */
 async function readReverts({ repoPath, defaultBranch }: MergeLandingTarget, repository: string | null, git: GitRunner): Promise<readonly Revert[] | null> {
   const { stdout, code } = await git(
     ['log', `refs/remotes/origin/${defaultBranch}`, '--since=60.days', '-E', `--grep=${REVERT_GREP}`, '--format=%H%x1f%ct%x1f%B%x1e'], repoPath, GIT_TIMEOUT_MS,
   );
   if (code !== 0) return null;
-  const counting: Revert[] = [];
+  const reverts: Revert[] = [];
   for (const entry of stdout.split('\x1e')) {
     const [sha, at, body] = entry.trim().split('\x1f');
     if (!sha || !body) continue;
     const number = Number(/\(#(\d+)\)\s*$/.exec(body.split('\n')[0]!)?.[1] ?? Number.NaN);
-    if (counting.some((later) => isRevertedBy(later, { sha, number }))) continue;
-    counting.push({
+    reverts.push({
+      sha,
+      number,
+      counts: !reverts.some((later) => later.counts && isRevertedBy(later, { sha, number })),
       at: Number(at) * 1000,
       shas: [...body.matchAll(/This reverts commit ([0-9a-f]{7,40})\b/g)].map((match) => match[1]!),
       numbers: [...body.matchAll(/Reverts ([^\s#]+)#(\d+)/g)].filter((match) => match[1]!.toLowerCase() === repository?.toLowerCase()).map((match) => Number(match[2])),
     });
   }
-  return counting;
+  return reverts;
 }
 
 function isRevertedBy(revert: Revert, commit: { sha?: string | null | undefined; number?: number | undefined }): boolean {
   return revert.shas.some((sha) => commit.sha?.startsWith(sha) === true) || (commit.number !== undefined && revert.numbers.includes(commit.number));
 }
 
-/** `merged` is newest first. The revert of an older part counts only when no part merged after it: that one can bring it back. */
-function isTakenBack(merged: readonly GhPrRow[], reverts: readonly Revert[]): boolean {
-  const newest = Date.parse(merged[0]?.mergedAt ?? '');
-  return merged.some(({ mergeCommit, number }, index) => reverts.some((revert) => (
-    isRevertedBy(revert, { sha: mergeCommit?.oid, number }) && (index === 0 || revert.at > newest)
-  )));
+const isCommitOf = (revert: Revert, row: GhPrRow): boolean => row.mergeCommit?.oid === revert.sha || row.number === revert.number;
+
+/**
+ * What the reverts on main leave of the merged pull requests of a ticket. A revert is often a pull request of the ticket
+ * itself: GitHub names its branch `revert-1-feature/pan-1`. So a later merge brings the work back only when it finishes the
+ * ticket, or when it reverts the revert. One pull request can revert the old work and bring the new.
+ */
+function afterReverts(merged: readonly GhPrRow[], reverts: readonly Revert[], finishes: (row: GhPrRow) => boolean | null): { standing: readonly GhPrRow[]; takenBack: boolean } {
+  const names = (revert: Revert, row: GhPrRow) => isRevertedBy(revert, { sha: row.mergeCommit?.oid, number: row.number });
+  const counting = reverts.filter(({ counts }) => counts);
+  const standing = merged.filter((row) => !counting.some((revert) => names(revert, row)));
+  if (standing.length === merged.length) return { standing, takenBack: false };
+  const isUndoneRevert = (row: GhPrRow) => reverts.some((revert) => !revert.counts && isCommitOf(revert, row));
+  const last = counting.find((revert) => merged.some((row) => names(revert, row) && !isUndoneRevert(row)));
+  const isBack = standing.some((row) => (
+    finishes(row) !== false && (!last || isCommitOf(last, row) || Date.parse(row.mergedAt ?? '') > last.at)
+  ));
+  return { standing, takenBack: !isBack };
 }
 
 /** Every branch of `origin` as the last fetch or push left it. Null when git failed. */
@@ -202,8 +216,8 @@ function pullRequestsOf(issueId: string, target: MergeLandingTarget, rows: reado
   };
 }
 
-function finishes(row: GhPrRow, issueId: string, target: MergeLandingTarget, deps: BlockerLandingDeps): boolean | null {
-  if (row.headRefName === target.sourceBranch && deps.isAdopted(issueId)) return true;
+function finishes(row: GhPrRow, issueId: string, deps: BlockerLandingDeps): boolean | null {
+  if (row.number !== undefined && row.number === deps.adoptedNumber(issueId)) return true;
   const text = row.referenceLines;
   if (typeof text !== 'string') return null;
   return deps.isGitHubTicket(issueId) ? finishesIssue(text, issueId) : isPlanPullRequestBody(text, issueId) && !saysPartOfIssue(text, issueId);
@@ -243,12 +257,14 @@ export async function readDashboardBlockerLandings(issueIds: readonly string[], 
     if (merged.length === 0) return null;
     const reverts = await revertsOf(target);
     if (!reverts) return null;
+    const isFinishedBy = (row: GhPrRow) => finishes(row, issueId, deps);
+    const { standing, takenBack } = afterReverts(merged, reverts, isFinishedBy);
     const facts: BlockerFacts = {
       closed: !issue.open,
-      merged: merged.map((row) => ({ number: row.number ?? 0, finishes: finishes(row, issueId, target, deps) })),
+      merged: (takenBack ? merged : standing).map((row) => ({ number: row.number ?? 0, finishes: isFinishedBy(row) })),
       openPullRequest: open?.number ?? null,
       hold: deps.hold(issueId),
-      takenBack: isTakenBack(merged, reverts),
+      takenBack,
       openBranch: null,
       main: 'unknown',
     };

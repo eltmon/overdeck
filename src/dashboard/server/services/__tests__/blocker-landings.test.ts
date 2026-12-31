@@ -44,7 +44,7 @@ const read = async (over: Partial<BlockerLandingDeps> = {}) => (await readDashbo
   workflows: () => workflows,
   hold: () => hold,
   isGitHubTicket: () => true,
-  isAdopted: () => false,
+  adoptedNumber: () => null,
   git,
   ...over,
 })).get('PAN-8314') ?? null;
@@ -198,7 +198,7 @@ describe('more to land', () => {
 
   it('an adopted pull request finishes the ticket whatever its text says', async () => {
     rows = [merged(1, { referenceLines: '' })];
-    expect(await read({ isAdopted: () => true })).toEqual(LANDED);
+    expect(await read({ adoptedNumber: () => 1 })).toEqual(LANDED);
   });
 
   it('a number in "Closes #n" does not name a ticket of another tracker', async () => {
@@ -270,6 +270,72 @@ describe('taken back', () => {
     rows = [merged(2, { mergedAt: T(6) }), merged(1)];
     expect(await read()).toEqual(LANDED);
   });
+
+  describe('by a pull request that names the ticket itself', () => {
+    const at = (minute: number, seconds = 0) => new Date(Date.parse(T(minute)) - seconds * 1000).toISOString();
+    /** Pull request `number` and its commit on main, which GitHub dates 0 or 1 s before `mergedAt`. */
+    const revertRow = (number: number, over: Partial<GhPrRow> = {}) => merged(number, { headRefName: 'revert-1-feature/pan-8314', referenceLines: '', ...over });
+    const commitOf = (number: number, body: string, seconds = 0) => ({ sha: sha(`merge-${number}`), at: Date.parse(at(number, seconds)) / 1000, body });
+    beforeEach(() => {
+      main.push(sha('merge-9'), sha('merge-10'), sha('merge-11'), sha('tip'));
+      suite(sha('tip'), 'success', 20);
+    });
+
+    it.each([0, 1])('the Revert button, with the commit %i s before the merge', async (seconds) => {
+      rows = [revertRow(9), merged(1)];
+      for (const named of ['Reverts o/repo#1', `This reverts commit ${sha('merge-1')}.`]) {
+        log = [commitOf(9, `Revert "x" (#9)\n\n${named}`, seconds)];
+        resetBlockerLandingsForTests();
+        expect(await read()).toEqual({ state: 'taken-back' });
+      }
+    });
+
+    it('a revert that came in with a merge commit, so its own commit is not that of the pull request', async () => {
+      rows = [revertRow(9), merged(1)];
+      log = [{ ...commitOf(9, `Revert "x"\n\nThis reverts commit ${sha('merge-1')}.`, 60), sha: sha('on-branch') }];
+      expect(await read()).toEqual({ state: 'taken-back' });
+    });
+
+    it('one part of two, and a later part does not bring it back', async () => {
+      rows = [revertRow(9), merged(2), merged(1, { referenceLines: 'Part of #8314' })];
+      log = [commitOf(9, 'Revert "x" (#9)\n\nReverts o/repo#1', 1)];
+      expect(await read()).toEqual({ state: 'taken-back' });
+      rows = [merged(10, { referenceLines: 'Part of #8314' }), ...rows];
+      expect(await read()).toEqual({ state: 'taken-back' });
+      rows = [merged(11), ...rows];
+      expect(await read()).toEqual(LANDED);
+    });
+
+    it.each([0, 1])('not when it replaces the work as well, with the commit %i s before the merge', async (seconds) => {
+      rows = [merged(9), merged(1)];
+      log = [commitOf(9, 'New work (#9)\n\nReverts o/repo#1', seconds)];
+      expect(await read()).toEqual(LANDED);
+    });
+
+    it('not once a third one reverted the revert, but again once that one is reverted', async () => {
+      rows = [revertRow(10, { headRefName: 'revert-9-revert-1-feature/pan-8314' }), revertRow(9), merged(1)];
+      const first = commitOf(9, 'Revert "x" (#9)\n\nReverts o/repo#1');
+      const second = commitOf(10, 'Reapply "x" (#10)\n\nReverts o/repo#9');
+      log = [second, first];
+      expect(await read()).toEqual(LANDED);
+      rows = [revertRow(11), ...rows];
+      log = [commitOf(11, 'Revert "Reapply "x"" (#11)\n\nReverts o/repo#10'), second, first];
+      resetBlockerLandingsForTests();
+      expect(await read()).toEqual({ state: 'taken-back' });
+    });
+
+    it('keeps the closed rule when it is not known whether the later one finishes the ticket', async () => {
+      rows = [revertRow(9, { referenceLines: null }), merged(1)];
+      log = [commitOf(9, 'Revert "x" (#9)\n\nReverts o/repo#1')];
+      expect(await read()).toBeNull();
+    });
+
+    it('also when Overdeck had taken over the pull request and the revert came from the same branch', async () => {
+      rows = [merged(9, { referenceLines: '' }), merged(1, { referenceLines: '' })];
+      log = [commitOf(9, 'Revert "x" (#9)\n\nReverts o/repo#1')];
+      expect(await read({ adoptedNumber: () => 1 })).toEqual({ state: 'taken-back' });
+    });
+  });
 });
 
 describe('no entry', () => {
@@ -304,7 +370,7 @@ it('asks git once for the refs and the reverts of a repository, for any number o
   const landings = await readDashboardBlockerLandings(['PAN-8314', 'PAN-2', 'PAN-3'], {
     issues: (ids) => new Map(ids.map((id) => [id, { issue: id, open: true, parked: false }])),
     target: (id) => ({ repoPath: '/no/such/repo', forge: 'github', sourceBranch: `feature/${id.toLowerCase()}`, defaultBranch: 'main' }),
-    peekListing: () => rows, repositoryOf: async () => REPO, workflows: () => 'tree', hold: () => null, isGitHubTicket: () => true, isAdopted: () => false, git,
+    peekListing: () => rows, repositoryOf: async () => REPO, workflows: () => 'tree', hold: () => null, isGitHubTicket: () => true, adoptedNumber: () => null, git,
   });
   expect(Object.fromEntries(landings)).toEqual({ 'PAN-8314': LANDED, 'PAN-2': { state: 'main-checking' } });
   for (const verb of ['log', 'for-each-ref']) expect(git.mock.calls.filter(([args]) => args[0] === verb)).toHaveLength(1);

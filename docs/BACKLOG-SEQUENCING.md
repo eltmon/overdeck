@@ -54,7 +54,7 @@ An edge's source is `github-ref` (the issue body says `depends on #N`, `blocked 
 | `main-red` | The newest check of main contains the merge and failed | `Not startable yet: PAN-A is merged and main is red.` |
 | `main-unknown` | Overdeck knows no result for main | `Not startable yet: PAN-A is merged and it is not known whether main is green.` |
 | `more-to-land` | The ticket lands in parts: another pull request is open, a pushed branch has commits that are not merged, the close-out found something open, or no merged pull request finishes the ticket | `Not startable yet: PAN-A is merged in part: <what is open>.` |
-| `taken-back` | A commit on main reverts the merge, and nothing reverted that one | `Not startable yet: the merge of PAN-A was taken back.` |
+| `taken-back` | A commit on main reverts a merge of the ticket. It ends when that commit is reverted, or when a pull request that finishes the ticket merges with it or after it. | `Not startable yet: the merge of PAN-A was taken back.` |
 | `landed` | None of these, and a green commit of main contains the merge | |
 
 - **Once green, always green.** When main was green with the merge in it, a later red belongs to a later change and holds nothing back. The dashboard keeps this in memory; after a restart it looks for a green commit again.

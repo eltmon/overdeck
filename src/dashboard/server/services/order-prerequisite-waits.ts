@@ -10,10 +10,16 @@ import type { OrderBook } from '@overdeck/contracts';
 import type { BlockerLanding } from '../../../lib/orders/blocker-landing.js';
 import { readBlockerLandings, type BlockerLandingSource } from '../../../lib/orders/blocker-landing-source.js';
 import type { OrderBookPhaseView } from '../../../lib/orders/phase.js';
+import { settleWithin } from '../../../lib/time-limit.js';
 
 export interface PrerequisiteLandings {
   /** By upper-case id, only the prerequisites that have a landing. */
   prerequisiteLandings?: Record<string, BlockerLanding>;
+}
+
+/** `source` for a read that must not wait for git: an answer after `limitMs` counts as none now. The next read has it. */
+export function landingsWithin(limitMs: number, source: BlockerLandingSource = readBlockerLandings): BlockerLandingSource {
+  return (ids) => settleWithin(source(ids), limitMs, () => new Error('the landings take longer')).catch(() => new Map());
 }
 
 /** The landing of each prerequisite of `book` that has one. Nothing starts from an archived book, so it has none. */
