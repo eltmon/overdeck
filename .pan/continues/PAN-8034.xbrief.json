@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8034",
   "created": "2026-12-31T07:10:51.693Z",
-  "updated": "2026-12-31T07:42:33.820Z",
+  "updated": "2026-12-31T07:42:34.655Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,6 +156,11 @@
     "browser-check.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T07:42:33.820Z"
+    },
+    "documents": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8034",
+      "claimedAt": "2026-12-31T07:42:34.655Z"
     }
   }
 }
