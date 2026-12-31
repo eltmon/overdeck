@@ -41,6 +41,18 @@ export interface DelegationSelection {
   readonly routeRef: string | null
 }
 
+/** What the operator can allow, or allowed, after a named target was refused for a missing capability (PAN-8208). */
+export interface DelegationExceptionView {
+  /** The name of the target. */
+  readonly target: string
+  readonly missing: readonly string[]
+  /** `allowed` waits for the same request to come again; it is good for one start, until `until`. */
+  readonly state: "not-allowed" | "allowed" | "used" | "expired"
+  readonly by: string | null
+  readonly reason: string | null
+  readonly until: string | null
+}
+
 /** One answer about a delegation, oldest first. `failed` is a request that was admitted and then reached no worker. */
 export interface DelegationDecision {
   readonly at: string

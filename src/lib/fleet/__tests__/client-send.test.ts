@@ -122,7 +122,7 @@ describe('delegate_task and pan worker run --a2a', () => {
     const err: string[] = [];
     const code = await workerRunCommand({ issue: 'PAN-1', prompt: 'And this.', a2a: agent.id }, {
       ...defaultWorkerCliDeps(), env: { OVERDECK_AGENT_ID: 'agent-pan-1' }, stdout: (text) => { out.push(text); }, stderr: (text) => { err.push(text); }, reservationOf: () => null,
-      sendToA2a: async (body) => {
+      startAtDashboard: async (body) => {
         const { status, body: result } = await start({ kind: 'internal-token' } as DashboardCredential, body);
         expect(status).toBe(200);
         return result as { id: string; message: string };

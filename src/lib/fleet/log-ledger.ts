@@ -104,6 +104,8 @@ export interface NewDelegation {
   playbook?: { id: string; step: string | null } | null;
   /** Never stored as it is. */
   task: string;
+  /** Other inputs that make it another request. Only the fingerprint knows them. */
+  inputs?: readonly unknown[];
 }
 
 export interface DelegationFilter {
@@ -156,6 +158,7 @@ function oneLine(text: string, max: number): string {
 
 const fingerprintOf = (input: NewDelegation): string => createHash('sha256').update(JSON.stringify([
   input.direction, input.parentId, input.caller.id, input.issueId, input.target.kind, input.target.id, input.capabilities, input.selection.override, input.task,
+  ...(input.inputs ?? []),
 ])).digest('hex');
 
 /** `decisions` with one more entry, in SQL, so that two writers cannot lose one. */

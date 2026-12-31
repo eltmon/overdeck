@@ -9,9 +9,10 @@ import type { DelegationParty, DelegationSelection } from '@overdeck/contracts';
 import { getAgentState } from '../agents/agent-state-read.js';
 import { resolveProjectFromIssueSync } from '../projects.js';
 import { ledgerLog, type LedgerLog, type NewDelegation } from './log-ledger.js';
+import { normalizeTag } from './tags-catalog.js';
 
 /** Raise this with every change of how a rule below is chosen. */
-export const DELEGATION_RULE_VERSION = 1;
+export const DELEGATION_RULE_VERSION = 2;
 
 /** A door names each field. It never spreads a request body into this: `stranger`, `actorId` and `startedBy` say who asks. */
 export interface DelegationRequest {
@@ -27,10 +28,16 @@ export interface DelegationRequest {
   /** A linked machine's label or id, or `auto`. */
   machine?: unknown;
   needs?: unknown;
+  /** The capabilities that the target must have (PAN-8208). */
+  capabilities?: unknown;
+  /** The qualified id of the target that the caller names (PAN-8208). */
+  target?: unknown;
   /** A registered external agent. */
   a2a?: unknown;
   readOnly?: unknown;
   chrome?: unknown;
+  /** What else changes a request that is matched by capabilities (PAN-8208): a retry with another one is a new delegation, so one row stands for one job. */
+  inputs?: readonly unknown[];
   /** The linked machine that asks this one. */
   startedBy?: { environmentId: string; parentId: string | null } | null;
 }
@@ -63,15 +70,18 @@ async function routeRefOf({ issueId, parentId }: DelegationRequest): Promise<str
   return reviewRouteRef(issueId);
 }
 
-function targetOf(request: DelegationRequest, needs: readonly string[]): Pick<NewDelegation, 'route' | 'target'> & Pick<DelegationSelection, 'kind' | 'rule' | 'override'> {
-  const a2a = text(request.a2a);
+function targetOf(request: DelegationRequest, needs: readonly string[], capabilities: readonly string[]): Pick<NewDelegation, 'route' | 'target'> & Pick<DelegationSelection, 'kind' | 'rule' | 'override'> {
+  const named = text(request.target);
+  const a2a = text(request.a2a) ?? (named?.startsWith('a2a/') ? named.slice('a2a/'.length) : null);
   if (a2a) return { route: 'a2a', target: { kind: 'a2a', id: a2a, label: a2a }, kind: 'override', rule: 'named-agent', override: `a2a=${a2a}` };
   const machine = text(request.machine);
   const model = text(request.model);
   const harness = text(request.harness);
-  const named = [machine && machine.toLowerCase() !== 'auto' ? `machine=${machine}` : null, harness && `harness=${harness}`, model && `model=${model}`].filter(Boolean).join(' ');
+  const chosen = [machine && machine.toLowerCase() !== 'auto' ? `machine=${machine}` : null, harness && `harness=${harness}`, model && `model=${model}`].filter(Boolean).join(' ');
   const target: DelegationParty = { kind: 'local', id: model ?? 'default', label: model ?? 'default model' };
-  if (named) return { route: 'local', target, kind: 'override', rule: machine && named.startsWith('machine=') ? 'named-machine' : 'named-model', override: named };
+  if (named) return { route: 'local', target: { kind: 'local', id: named, label: named }, kind: 'override', rule: 'named-target', override: [`target=${named}`, chosen].filter(Boolean).join(' ') };
+  if (capabilities.length > 0) return { route: 'local', target, kind: 'matched', rule: 'required-capabilities', override: chosen || null };
+  if (chosen) return { route: 'local', target, kind: 'override', rule: machine && chosen.startsWith('machine=') ? 'named-machine' : 'named-model', override: chosen };
   if (machine || needs.length > 0) return { route: 'local', target, kind: 'matched', rule: machine ? 'auto-placement' : 'required-tags', override: null };
   return { route: 'local', target, kind: 'policy', rule: 'worker-role', override: null };
 }
@@ -79,10 +89,11 @@ function targetOf(request: DelegationRequest, needs: readonly string[]): Pick<Ne
 export async function openDelegation(request: DelegationRequest, ledger: Pick<LedgerLog, 'open'> = ledgerLog): Promise<string | null> {
   try {
     const issueId = request.issueId?.toUpperCase() ?? null;
-    const needs = (typeof request.needs === 'string' ? request.needs.split(',') : Array.isArray(request.needs) ? request.needs : [])
-      .flatMap((tag: unknown) => text(tag)?.toLowerCase() ?? []);
+    const listed = (raw: unknown): string[] => (typeof raw === 'string' ? raw.split(',') : Array.isArray(raw) ? raw : []).flatMap((tag: unknown) => text(tag)?.toLowerCase() ?? []);
+    const needs = listed(request.needs);
+    const capabilities = [...new Set(listed(request.capabilities).map((tag) => normalizeTag(tag) ?? tag))].sort();
     const [{ caller, model }, routeRef] = await Promise.all([callerOf(request), routeRefOf(request)]);
-    const { route, target, kind, rule, override } = targetOf(request, needs);
+    const { route, target, kind, rule, override } = targetOf(request, needs, capabilities);
     return ledger.open({
       direction: request.startedBy ? 'received' : 'sent',
       route,
@@ -92,9 +103,10 @@ export async function openDelegation(request: DelegationRequest, ledger: Pick<Le
       projectKey: issueId === null ? null : resolveProjectFromIssueSync(issueId)?.projectKey ?? null,
       issueId,
       target,
-      capabilities: [...needs, ...(request.chrome === true ? ['chrome'] : []), ...(request.readOnly === true ? ['read-only'] : [])],
+      capabilities: [...capabilities, ...needs, ...(request.chrome === true ? ['chrome'] : []), ...(request.readOnly === true ? ['read-only'] : [])],
       selection: { kind, rule, ruleVersion: DELEGATION_RULE_VERSION, override, candidates: [], routeRef },
       task: request.task,
+      inputs: request.inputs,
     });
   } catch (error) {
     console.warn(`[delegation-log] could not record a delegation: ${error instanceof Error ? error.message : String(error)}`);

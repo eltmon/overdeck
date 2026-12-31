@@ -147,7 +147,7 @@ describe('one row for one delegation', () => {
     expect(only()).toMatchObject({
       direction: 'sent', route: 'local', state: 'running', outcome: null, parentId: 'agent-pan-1', issueId: 'PAN-1', workerId: 'agent-pan-1-worker-1',
       caller: { kind: 'agent', id: 'agent-pan-1', label: 'work' }, callerModel: 'big-model', target: { kind: 'local', id: 'pi/small-model', label: 'small-model' }, targetModel: 'small-model',
-      capabilities: ['read-only'], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 1, override: null, candidates: [{ id: 'env-here', label: 'laptop', reason: null }] },
+      capabilities: ['read-only'], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 2, override: null, candidates: [{ id: 'env-here', label: 'laptop', reason: null }] },
       summary: 'Fix the tests.', hasText: false, attempts: 1, decisions: [{ kind: 'admitted' }],
     });
 

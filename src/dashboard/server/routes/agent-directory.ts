@@ -14,12 +14,16 @@
  * - `GET /api/agent-directory/log/summary` (`read:costs`): the numbers for the same filter.
  * - `GET /api/agent-directory/log/export.jsonl` (`read:costs`): the same filter, one JSON line for each delegation.
  * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept.
+ * - `POST /api/agent-directory/log/:id/allow` `{ reason }` (PAN-8208, `lib/fleet/match-guard.ts`): the operator allows one job that was refused
+ *   because the named agent lacks a capability. It needs admin and the operator's own sign-in, as an edit of the tags does.
  * - `POST /api/agent-directory/log/:id/cancel` `{ revision }` (`operate`): cancel it while it waits; 409 with how it is now otherwise.
  *
  * Who is good for what (PAN-8207, `services/agent-directory-targets.ts`):
  *
  * - `GET /api/agent-directory/targets?capability=&host=&available=1` (`read:state`, also a teammate): the targets this caller may see, with
  *   every `capability` that is given. It never says that others exist.
+ * - `GET /api/agent-directory/match?capability=&taskType=` (PAN-8208, `read:state`): who of them would get work that needs these
+ *   capabilities now, and why. It starts nothing. A refusal answers 200 with `ok: false`.
  * - `POST /api/agent-directory/targets/edit` `{ id, revision, tags?, description? }`: the operator's own tags; 409 with the
  *   revision it has now when somebody was faster.
  * - `GET /api/agent-directory/targets/history?id=`: who changed what. Like the edit, it needs admin and the operator's own sign-in.
@@ -42,6 +46,8 @@ import { type DirectoryScope, matchesTarget, type TargetFilter } from '@overdeck
 
 import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js';
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
+import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
+import { requiredTags } from '../../../lib/fleet/match-resolve.js';
 import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
 import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
 
@@ -191,7 +197,7 @@ const logRoutes = Layer.mergeAll(
   })),
   HttpRouter.add('GET', '/api/agent-directory/log/:id', readLog(async (access, _query, id) => {
     const found = await queryLog.detail(access, id);
-    return found === null ? answer(UNKNOWN_DELEGATION, 404) : answer(found);
+    return found === null ? answer(UNKNOWN_DELEGATION, 404) : answer({ ...found, exception: exceptionOf(id) });
   })),
   HttpRouter.add('POST', '/api/agent-directory/log/:id/cancel', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -215,19 +221,21 @@ const statusOfTagError = ({ code }: TagError): number => (code === 'not-allowed'
 const statusOfRegistryError = ({ code }: RegistryError): number => (code === 'bad-address' ? 400 : code === 'no-registry' ? 404 : code === 'stale-revision' || code === 'registry-changed' ? 409 : 502);
 
 /** What only the operator may do with tags, in person. `run` gets null for everybody else, and refuses. It answers null for an unknown target. */
-function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', path: `/${string}`, run: (editor: TagEditor | null, body: Record<string, unknown>, query: URLSearchParams) => unknown) {
+function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', path: `/${string}`, run: (editor: TagEditor | null, body: Record<string, unknown>, query: URLSearchParams, id: string) => unknown, unknown: { code: string; error: string } = UNKNOWN_TARGET) {
   return HttpRouter.add(method, path, httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const authError = method === 'GET' ? rejectUnauthorizedDashboardRequest(request) : rejectUnsafeDashboardMutationRequest(request);
     if (authError) return noStore(authError);
     const body = method === 'POST' ? yield* request.json.pipe(Effect.orElseSucceed(() => null)) : null;
     const fields = typeof body === 'object' && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : {};
+    const id = (yield* HttpRouter.params)['id'] ?? '';
     return yield* Effect.promise(async () => {
       try {
-        const done = await run(await directory.editor(resolveRequestCredential(request)), fields, queryOf(request));
-        return done === null ? answer(UNKNOWN_TARGET, 404) : answer(done);
+        const done = await run(await directory.editor(resolveRequestCredential(request)), fields, queryOf(request), id);
+        return done === null ? answer(unknown, 404) : answer(done);
       } catch (error) {
         if (error instanceof TagError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfTagError(error));
+        if (error instanceof ExceptionError) return answer({ code: error.code, error: error.message }, error.code === 'reason-needed' ? 400 : 409);
         if (error instanceof RegistryError) return answer({ code: error.code, error: error.message }, statusOfRegistryError(error));
         throw error;
       }
@@ -256,6 +264,29 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
         return answer({ targets: targets.filter((target) => matchesTarget(target, filter)), mayEdit: editor !== null });
       });
     }))),
+    HttpRouter.add('GET', '/api/agent-directory/match', httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const authError = rejectUnauthorizedDashboardRequest(request);
+      if (authError) return noStore(authError);
+      const query = queryOf(request);
+      const rawType = query.get('taskType');
+      const taskType = rawType === null ? null : normalizeTag(rawType);
+      if (rawType !== null && taskType === null) return answer({ code: 'invalid-task-type', error: 'The kind of work is one or two words, for example review. Do not send the brief.' }, 400);
+      const credential = resolveRequestCredential(request);
+      return yield* Effect.promise(async () => {
+        try {
+          const { target, ...match } = await directory.match(credential, { tags: requiredTags(query.getAll('capability')), taskType, refuses: refusesAtWorkerDoor() });
+          return answer({ ...match, target: target && { id: target.id, kind: target.kind, name: target.name, hostLabel: target.hostLabel } });
+        } catch (error) {
+          if (error instanceof TagError) return answer({ code: error.code, error: error.message }, 400);
+          throw error;
+        }
+      });
+    }))),
+    curate(directory, 'POST', '/api/agent-directory/log/:id/allow', (editor, { reason }, _query, id) => {
+      const exception = allowException(editor, id, reason);
+      return exception && { exception };
+    }, UNKNOWN_DELEGATION),
     curate(directory, 'POST', `${path}/edit`, async (editor, { id, revision, tags, description }) => {
       requireEditor(editor);
       if (tags !== undefined && !Array.isArray(tags)) throw new TagError('invalid-tag', 'The tags must be a list.');
