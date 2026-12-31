@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8285",
   "created": "2026-12-31T10:00:59.020Z",
-  "updated": "2026-12-31T10:45:53.196Z",
+  "updated": "2026-12-31T10:45:54.016Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "docs.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T10:45:53.196Z"
+    },
+    "design-compare": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8285",
+      "claimedAt": "2026-12-31T10:45:54.015Z"
     }
   }
 }
