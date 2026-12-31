@@ -1,0 +1,805 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T21:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8329: Google Chat: a conversation can send any file to a connected space, not only text",
+    "updated": "2026-12-31T21:23:48.743Z"
+  },
+  "plan": {
+    "id": "pan-8329",
+    "title": "Google Chat: a conversation can send any file to a connected space, not only text",
+    "status": "proposed",
+    "uid": "d45f37a3-1b04-402a-b1ff-65a42e7ebd8a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T21:20:00Z",
+    "updated": "2026-12-31T21:23:48.743Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8329",
+        "label": "PAN-8329",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "google-chat",
+      "connect",
+      "files",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "Google refuses attachments of our app, so a conversation can send only small text files to a connected Google Chat space.",
+      "Proposal": "After Send in To approve, any other file is kept encrypted on overdeck.ai for 7 days, and the space gets a card with a Download button.",
+      "NonGoals": "- No feature flag, no new setting and no choice of the number of days.\n- No sign-in with the operator's Google account, no stored Google token and no Google Drive.\n- No files above 5 MB, above 10 files or above 20 MB for a message.\n- No change of how Slack gets files or which kinds it takes, and no new kinds for incoming files.\n- No check who opens a link, no list of downloads and no message to the owner about them.\n- No list of sent links and no button that ends a single link early; Disconnect ends all of them.\n- No virus scan and no look inside archives.\n- No change of small text files, which stay messages with a code block.\n- No deploy, no published privacy page and no live check by the work agent; the Flywheel does the rollout after the operator's yes."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The plan builds the download link, after the operator's choice in the first item",
+        "rationale": "PRD, The two ways: its result does not depend on a permission that Google refused twice; the issue lets the plan recommend, and the operator decides."
+      },
+      {
+        "summary": "The choice is a decision item that blocks all others, not the workflow feature",
+        "rationale": "The workflow only asks that an operator starts the work; that is no choice between two ways and no yes to privacy words."
+      },
+      {
+        "summary": "Files are stored for 7 days, encrypted with a key that is only in the link",
+        "rationale": "PRD D-1 and D-2; 7 days is also how long an entry waits in To approve."
+      },
+      {
+        "summary": "Everybody who has the link can load the file",
+        "rationale": "PRD D-3; the issue asks for no account and few clicks."
+      },
+      {
+        "summary": "An own host files.overdeck.ai on the same Worker",
+        "rationale": "PRD D-4."
+      },
+      {
+        "summary": "The limits stay 5 MB for a file and 20 MB for a message",
+        "rationale": "PRD D-10; the issue says that what exists of PAN-8250 stays the base. The operator sees the limit in the question."
+      },
+      {
+        "summary": "Google's attachment code is removed",
+        "rationale": "PRD D-9; nothing calls it after this change, and git keeps it."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "any-file",
+          "expected": "A conversation connected to a Google Chat space can send every kind of file there, also larger files, archives, pictures and PDFs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It works for every kind of file and for spaces with people from outside."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "any-kind",
+            "criterion": "any-kind.ac1"
+          }
+        },
+        {
+          "id": "owner-sends",
+          "expected": "No byte leaves the computer before the owner pressed Send",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A file leaves the computer only after the operator pressed Send in To approve, as in PAN-8250."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "any-kind",
+            "criterion": "any-kind.ac3"
+          }
+        },
+        {
+          "id": "no-account",
+          "expected": "The person who gets the file needs no account and one click",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The person who receives it needs no account at Overdeck and as few clicks as possible."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "file-store",
+            "criterion": "file-store.ac2"
+          }
+        },
+        {
+          "id": "limited-time",
+          "expected": "The file can be loaded for a limited time only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "where the people of the space load the file for a limited time"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "file-store",
+            "criterion": "file-store.ac3"
+          }
+        },
+        {
+          "id": "compared",
+          "expected": "The plan compares both ways and says what each needs from the operator",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "first compare the two ways and recommend one, with what each needs from the operator"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "The PRD itself delivers it: section The two ways. No code is needed."
+          }
+        },
+        {
+          "id": "operator-chose",
+          "expected": "Nothing is built before the operator chose",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The build starts only after the operator chose."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "choose-way",
+            "criterion": "choose-way.ac1"
+          }
+        },
+        {
+          "id": "trial-clicks",
+          "expected": "A trial of way 1 is described click by click and runs in the test space only",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the plan says exactly what they click, and the trial runs in the test space only. The Flywheel asks them first."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "choose-way",
+            "criterion": "choose-way.ac3"
+          }
+        },
+        {
+          "id": "no-setting",
+          "expected": "There is no flag and no new setting",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No feature flag and no new setting that nobody asked for."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "It asks for nothing to build. It is a NonGoal, which review enforces."
+          }
+        },
+        {
+          "id": "approved-words",
+          "expected": "Privacy words and the Worker go live only after the operator's yes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Changed privacy words need the operator's approval, and so does a deploy of the Worker."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "One path with no useful half: the Worker's store sends nothing without the machine, and the machine cannot upload without the store. One yes of the operator covers the words and one deploy ships it. More than half of the files are tests and docs that state the old rule 'only text files'.",
+      "integrationChecks": [
+        {
+          "interface": "shared file object",
+          "owner": "send-link",
+          "check": "On real workerd, three upload pieces and a post give a card whose link, opened on the files host, returns the same bytes"
+        },
+        {
+          "interface": "link flag of a kept file",
+          "owner": "card",
+          "check": "A kept set with a file of each value renders the matching sentence, and no text preview for 'binary'"
+        },
+        {
+          "interface": "linksShown of a yes",
+          "owner": "card",
+          "check": "The body that approveEntry makes for an entry with a link file is one that the gate accepts, and the same body without linksShown is refused"
+        },
+        {
+          "interface": "too_many_files",
+          "owner": "any-kind",
+          "check": "A Send that the Worker answers with too_many_files leaves the entry waiting with the sentence about 100 files"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8329-google-chat-a-conversation-can-send-any-file-to-a-connected-space-not-only-text.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "choose-way",
+        "title": "The operator chooses how files get to a space",
+        "status": "pending",
+        "priority": "critical",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8329",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "gh issue view 8329 --repo eltmon/overdeck --comments"
+          ],
+          "expected_outputs": [
+            "the operator's choice, or no answer yet"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-0 of .pan/drafts/PAN-8329.md: find the operator's answer or ask the question, and record it. Build nothing before that."
+        },
+        "items": [
+          {
+            "id": "choose-way.ac1",
+            "title": "Given no answer of the operator yet, when the work agent starts, then it raises the question of the PRD with its three options and the six privacy blocks word for word through pan ask PAN-8329, and creates no commit until the answer is there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose-way.ac2",
+            "title": "Given the operator chose the download link, when the item is closed, then its result records the choice, the date, and the yes to the privacy words, or the words that the operator changed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "choose-way.ac3",
+            "title": "Given the operator chose the Google sign-in or neither, when the answer is there, then no build item is started, the choice is recorded on the issue, and pan ask requests a new plan with the trial steps of the PRD, or the end of the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-store",
+        "title": "The connect Worker keeps an encrypted file for 7 days and serves its download page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8329",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/google-chat-shared-file.ts",
+            "services/connect/src/integrations/google-chat-shared-file-routes.ts",
+            "services/connect/src/index.ts",
+            "services/connect/src/env.ts",
+            "services/connect/src/routes.ts",
+            "services/connect/wrangler.jsonc",
+            "tests/unit/services/connect/google-chat-shared-file.test.ts",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-shared-file.test.ts tests/unit/services/connect/routes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "send-link",
+            "docs"
+          ],
+          "parallelSafeReason": "It runs alone in its wave; the only file it shares, the test harness, is with send-link, which waits for it",
+          "interfaces": [
+            {
+              "name": "shared file object",
+              "expects": "provider header google-chat-shared-file; calls open, piece, page, file and delete; id from newUniqueId() as 64 hex characters, key as 43 base64url characters; link <FILES_BASE_URL>/f/<id>/<key>"
+            }
+          ],
+          "owns": [
+            "store, expire and serve one file"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8329.md: build the object that stores the encrypted pieces, its alarm, the files host and the two GET routes."
+        },
+        "items": [
+          {
+            "id": "file-store.ac1",
+            "title": "Given a file of 700 KiB stored in three pieces, when GET /f/<id>/<key>/file is called on the files host, then it returns the same bytes with Content-Disposition attachment, application/octet-stream, a sandbox CSP and no-store, for a name with quotes and non-ASCII letters too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-store.ac2",
+            "title": "Given a stored file, when its page is opened, then it shows name, size, end date and who can load it, contains no byte of the file and no script, and starts the download by a meta refresh without a sign-in.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-store.ac3",
+            "title": "Given an unknown id, a wrong key, an incomplete file and a file whose 7 days are over (also before its alarm ran), when page or file is requested, then all return the same 404 page 'This link has ended', and a made-up id creates no object.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-store.ac4",
+            "title": "Given a stored file, when all rows of its object are read, then none contains the name, the key or a readable piece; when its alarm runs, then no row of the file remains; and when alarm() runs in an object of a connection, then that object preserves all its rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-store.ac5",
+            "title": "Given the hosts files.overdeck.ai and connect.overdeck.ai, when each gets the paths of the other, then both answer 404; without FILES_BASE_URL the Worker serves everything else as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "send-link",
+        "title": "A file that the machine uploads becomes a card with a Download button",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8329",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/google-chat-install.ts",
+            "services/connect/src/integrations/google-chat-files.ts",
+            "services/connect/src/integrations/google-chat-rest.ts",
+            "services/connect/src/integrations/google-chat-upload.ts",
+            "scripts/anywhere/google-chat-live-check.ts",
+            "scripts/anywhere/google-chat-live-check-lib.ts",
+            "tests/unit/services/connect/google-chat-upload.test.ts",
+            "tests/unit/services/connect/google-chat-rest.test.ts",
+            "tests/unit/services/connect/integration-google-chat-uploads.test.ts",
+            "tests/unit/services/connect/integration-google-chat-end.test.ts",
+            "tests/unit/services/connect/google-chat-harness.ts",
+            "tests/unit/scripts/google-chat-live-check.test.ts",
+            "tests/integration/services/connect/miniflare-google-chat.test.ts",
+            "docs/legal/EVIDENCE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/google-chat-rest.test.ts tests/unit/services/connect/integration-google-chat-uploads.test.ts tests/unit/services/connect/integration-google-chat-end.test.ts tests/unit/scripts/google-chat-live-check.test.ts tests/integration/services/connect/miniflare-google-chat.test.ts tests/unit/docs/legal-pages.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "any-kind",
+            "docs"
+          ],
+          "parallelSafeReason": "It runs alone in its wave; the files it shares are with file-store before it and docs after it",
+          "interfaces": [
+            {
+              "name": "shared file object",
+              "expects": "provider header google-chat-shared-file; calls open, piece, page, file and delete; id from newUniqueId() as 64 hex characters, key as 43 base64url characters; link <FILES_BASE_URL>/f/<id>/<key>"
+            },
+            {
+              "name": "too_many_files",
+              "expects": "IntegrationChatError has too_many_files, the answer to the first piece of an upload while the connection has 100 files that have not ended"
+            }
+          ],
+          "owns": [
+            "post the link card",
+            "delete the files of a connection that ends"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8329.md: let upload and post use the store, keep the list of files of a connection, delete them when it ends, and remove Google's upload code."
+        },
+        "items": [
+          {
+            "id": "send-link.ac1",
+            "title": "Given a file sent in three upload pieces, when the machine posts its ticket, then the space gets one card with name, size, the sentence about 7 days and everybody with the link, and a Download button whose link returns the same bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-link.ac2",
+            "title": "Given a ticket of another connection, space or step, or a piece with another size, when it is used, then the Worker refuses it and creates no message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-link.ac3",
+            "title": "Given a connection with 100 files that have not ended, when another upload starts, then it returns too_many_files; when one of them has ended, then the upload is accepted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-link.ac4",
+            "title": "Given a connection with stored files, when the owner disconnects or another overdeck.ai account takes it over, then every link returns the 404 page, and an upload that runs at that moment leaves no file behind.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "send-link.ac5",
+            "title": "Given uploads that succeed and fail, when all log lines, answers to the machine and rows of the connection are read, then none contains a file name, a key, a link or a byte of a file.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "any-kind",
+        "title": "A conversation can name any file for a Google Chat space",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8329",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/chat-files.ts",
+            "src/dashboard/server/services/chat-answer-files.ts",
+            "src/dashboard/server/services/factory-google-chat.ts",
+            "src/dashboard/server/services/google-chat-api.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "packages/contracts/src/to-approve.ts",
+            "src/lib/mcp/tools-chat.ts",
+            "src/dashboard/server/services/__tests__/chat-files.test.ts",
+            "src/dashboard/server/services/__tests__/chat-answer-files.test.ts",
+            "src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts",
+            "src/dashboard/server/services/__tests__/google-chat-api.test.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-files.test.ts src/dashboard/server/services/__tests__/chat-answer-files.test.ts src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts src/dashboard/server/services/__tests__/google-chat-api.test.ts src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the seven named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "card"
+          ],
+          "parallelSafeReason": "docs runs in the same wave and touches no file of this item",
+          "interfaces": [
+            {
+              "name": "link flag of a kept file",
+              "expects": "link is absent for a file that goes out as text, 'text' for a readable file and 'binary' for any other that goes out as a download link; it stands in set.json and in ToApproveAttachments.kept"
+            },
+            {
+              "name": "too_many_files",
+              "expects": "IntegrationChatError has too_many_files, the answer to the first piece of an upload while the connection has 100 files that have not ended"
+            },
+            {
+              "name": "linksShown of a yes",
+              "expects": "the approve body has linksShown: true beside withFiles: true when a kept file has link; without it the gate answers 409 files-not-shown"
+            }
+          ],
+          "owns": [
+            "decide whether a file goes out as text or as a link"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8329.md: keep every kind for Google Chat with the link flag, change the errors, the prompt and the tool texts."
+        },
+        "items": [
+          {
+            "id": "any-kind.ac1",
+            "title": "Given a tied Google Chat space, when a conversation names a picture, a PDF, a zip, a file without an extension and a text of 100 KB, then attach_chat_files keeps all five with link 'binary' or 'text', and keeps a small patch without link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "any-kind.ac2",
+            "title": "Given a .env, a text with a key, an empty file, one above 5 MB and one outside the folders, when they are named for Google Chat, then each is still refused with its reason; an archive for Slack and an archive in an incoming message are refused as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "any-kind.ac3",
+            "title": "Given an answer or a prepared message with a link file, when it waits in To approve, then no upload call leaves the machine; when the owner presses Send with the files on a current page, then the file is uploaded and posted before the text; when an older page sends a yes without linksShown, then the gate returns 409 files-not-shown and uploads nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "any-kind.ac4",
+            "title": "Given an older Worker that answers files_refused or nothing, or too_many_files, when the owner presses Send, then the entry waits again with a sentence that says why, no text is posted, and the next answer in this space can have files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "any-kind.ac5",
+            "title": "Given a message from a Google Chat space, when the conversation gets it, then its text says that any kind of file can go, which ones go out as text, and that everybody with the link can download the others for 7 days.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "title": "To approve says which file goes out as text and which as a link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8329",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/ToApproveFiles.tsx",
+            "src/dashboard/frontend/src/lib/toApprove.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/tests/pan-7881-to-approve.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "ToApproveCard.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "link flag of a kept file",
+              "expects": "link is absent for a file that goes out as text, 'text' for a readable file and 'binary' for any other that goes out as a download link; it stands in set.json and in ToApproveAttachments.kept"
+            },
+            {
+              "name": "linksShown of a yes",
+              "expects": "the approve body has linksShown: true beside withFiles: true when a kept file has link; without it the gate answers 409 files-not-shown"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8329.md: show under each file how it goes out. Run the Playwright spec in an isolated browser with its own profile."
+        },
+        "items": [
+          {
+            "id": "card.ac1",
+            "title": "Given a Google Chat answer with a patch, a long log and a zip, when the card renders, then the patch says that it goes out as text, and the log and the zip say that overdeck.ai keeps an encrypted copy for 7 days and everybody who has the link can download it; and Send with the files sends linksShown: true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac2",
+            "title": "Given a zip or a PDF, when the card renders, then it shows name, size and Download but no text preview, and says that Overdeck did not check it for keys and passwords; a picture is shown as a picture with the same sentence.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac3",
+            "title": "Given a Slack answer, when the card renders, then it shows the sentences it showed before; given a Google Chat entry that was stored before the update, then each file says that it goes out as text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The user pages, the privacy policy and the rollout state the download link",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T21:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-8329",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/google-chat.mdx",
+            "configuration/to-approve.mdx",
+            "configuration/mcp.mdx",
+            "docs/CONNECT-SERVICE.md",
+            "docs/GOOGLE-CHAT-LIVE-CHECK.md",
+            "docs/DASHBOARD-AUTH.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/legal/privacy.md",
+            "docs/legal/EVIDENCE.md",
+            "tests/unit/docs/legal-pages.test.ts",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-8329.md",
+            "changelog.d/pan-8250.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/docs/legal-pages.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "legal-pages.test.ts passes",
+            "lint:docs reports no error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8329.md: change the named pages, take the privacy words that the operator approved in choose-way, and write the rollout section. Do not deploy and do not publish."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "The page configuration/google-chat.mdx shows which files go out as text and which as a link, the 5 MB limit, the 7 days, and that everybody who has the link can download the file without an account; no page says any more that Google Chat takes only text files.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The file docs/legal/privacy.md contains exactly the words that the operator approved, each new block has a proof row in EVIDENCE.md that names the approval and its date, and legal-pages.test.ts rejects a text whose days differ from SHARED_FILE_KEPT_MS or a new table without a row.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "The file docs/CONNECT-SERVICE.md lists the files host, FILES_BASE_URL, the two routes, the limits and a rollout section that starts with the operator's yes to the deploy, names that it also ships PAN-8250, and says how to go back.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "The file docs/GOOGLE-CHAT-LIVE-CHECK.md preserves the results of the two trials of 2026-12-31, names the commit that has the attachment code, and no longer lists the upload command.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "choose-way",
+        "to": "file-store",
+        "type": "blocks"
+      },
+      {
+        "from": "choose-way",
+        "to": "send-link",
+        "type": "blocks"
+      },
+      {
+        "from": "choose-way",
+        "to": "any-kind",
+        "type": "blocks"
+      },
+      {
+        "from": "choose-way",
+        "to": "card",
+        "type": "blocks"
+      },
+      {
+        "from": "choose-way",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "file-store",
+        "to": "send-link",
+        "type": "blocks"
+      },
+      {
+        "from": "send-link",
+        "to": "any-kind",
+        "type": "blocks"
+      },
+      {
+        "from": "any-kind",
+        "to": "card",
+        "type": "blocks"
+      },
+      {
+        "from": "send-link",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
