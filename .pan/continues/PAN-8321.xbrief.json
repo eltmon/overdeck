@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T15:10:58.493Z",
+  "updated": "2026-12-31T15:25:56.613Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -113,6 +113,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8321",
       "claimedAt": "2026-12-31T15:10:58.493Z"
+    },
+    "docs-and-pr": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8321",
+      "claimedAt": "2026-12-31T15:25:56.613Z"
     }
   }
 }
