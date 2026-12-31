@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4420",
   "created": "2026-12-31T22:36:21.283Z",
-  "updated": "2026-12-31T22:37:42.108Z",
+  "updated": "2026-12-31T22:37:46.758Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "static-root.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T22:37:42.107Z"
+    },
+    "open-when-ready": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4420",
+      "claimedAt": "2026-12-31T22:37:46.758Z"
     }
   }
 }
