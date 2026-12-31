@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Effect } from 'effect';
 import { agentResumeFailureId } from '@overdeck/contracts';
@@ -74,6 +74,9 @@ import { writeLauncherScriptAtomic } from './launcher-write.js';
 export interface MessageDeliveryOutcome {
   delivered: boolean;
   queuedToMail: boolean;
+  /** PAN-8371: the text did not reach the agent and is in a mail file that the next resume delivers.
+   * Never set for a conversation, because nothing resumes one with its mail. */
+  savedForResume?: true;
   reason?: string;
   deduplicated?: boolean;
   /** true when a transcript probe saw the message land as a new turn (Claude Code only). */
@@ -95,16 +98,14 @@ export interface MessageDeliveryOutcome {
 export type MessageAgentOutcome = 'delivered' | 'queued';
 
 /**
- * How a mail file is named — which is the same thing as saying who drains it
- * (PAN-3738):
+ * How a mail file is named says whether its message reached the agent
+ * (PAN-3738, PAN-8371):
  *
- * - `queued` → `<ts>.md` / `dedup-<hash>.md`. Plain mail: `pan monitor` drains
- *   and prints it (`isPlainMailFile`), `pan inbox` re-reads it.
- * - `delivered` → `<ts>.delivered.md` / `dedup-<hash>.delivered.md`. A
- *   post-delivery durable backup: the message already landed, and the suffix
- *   stops a receipt from reading as queued mail to anyone inspecting `mail/`.
- *   It stays plain mail for the monitor (`.delivered.md` ends with `.md` and
- *   not `.pending.md`), so monitor and inbox behavior is unchanged.
+ * - `queued` → `<ts>.md` / `dedup-<hash>.md`. The message did not reach the
+ *   agent. The file always has a `source:` and a `date:` header.
+ * - `delivered` → `<ts>.delivered.md` / `dedup-<hash>.delivered.md`. A durable
+ *   backup of a message that was sent; the suffix stops a receipt from reading
+ *   as queued mail to anyone inspecting `mail/`.
  */
 type MailKind = 'queued' | 'delivered';
 
@@ -131,9 +132,8 @@ function queueAgentMail(
   const filename = dedupKey !== undefined
     ? `dedup-${createHash('sha256').update(dedupKey).digest('hex').slice(0, 24)}${suffix}`
     : `${now.toISOString().replace(/[:.]/g, '-')}${suffix}`;
-  // The provenance header is only written when a source is known (the monitor
-  // tier, PAN-3015). Callers that replay mail verbatim (codex notify hook
-  // pastes `.pending.md` content) keep the legacy `# Message\n\n<body>` shape.
+  // Every `queued` file gets the provenance header (PAN-3015, PAN-8371).
+  // Receipts keep the legacy `# Message\n\n<body>` shape.
   const content = source ? formatMailFileContent(message, source, now) : `# Message\n\n${message}\n`;
   const mailPath = join(mailDir, filename);
   writeFileSync(mailPath, content
@@ -287,6 +287,12 @@ async function messageAgentNow(
   const normalizedId = normalizeAgentId(agentId);
   // `let`: a PAN-6360 account move below relaunches the pane and rewrites the state.
   let agentState = getAgentState(normalizedId);
+  let savedFile = '';
+  /** Saves a message that did not reach the agent, and says if a resume delivers it (PAN-8371). */
+  const saveUndelivered = (): Pick<MessageDeliveryOutcome, 'queuedToMail' | 'savedForResume'> => {
+    savedFile = queueAgentMail(normalizedId, message, 'queued', opts.dedupKey, caller);
+    return { queuedToMail: true, ...(agentState && !normalizedId.startsWith('conv-') ? { savedForResume: true as const } : {}) };
+  };
 
   // PAN-6286: before a resume, queued mail or a key press. The delivery door checks again.
   if (opts.sender) {
@@ -366,10 +372,10 @@ async function messageAgentNow(
   };
   if (agentState?.paused === true) {
     const gateBlockReason = getAgentResumeGateBlockReason(agentState)?.reason ?? 'agent is paused';
-    queueAgentMail(normalizedId, message, 'queued', opts.dedupKey);
+    const saved = saveUndelivered();
     logAgentLifecycle(normalizedId, `messageAgent queued mail without resume: ${gateBlockReason}`);
     console.log(`[agents] Queued message for ${normalizedId}; ${gateBlockReason}`);
-    return { delivered: false, queuedToMail: true, reason: gateBlockReason };
+    return { delivered: false, ...saved, reason: gateBlockReason };
   }
 
   // Check if agent is suspended - auto-resume if so (PAN-80)
@@ -378,10 +384,10 @@ async function messageAgentNow(
     const suspendedGate = decideMessageGate();
     if (suspendedGate.decision !== 'proceed') {
       const gateBlockReason = suspendedGate.reason ?? 'agent is gated';
-      queueAgentMail(normalizedId, message, 'queued', opts.dedupKey);
+      const saved = saveUndelivered();
       logAgentLifecycle(normalizedId, `messageAgent queued mail without resume: ${gateBlockReason}`);
       console.log(`[agents] Queued message for ${normalizedId}; ${gateBlockReason}`);
-      return { delivered: false, queuedToMail: true, reason: gateBlockReason };
+      return { delivered: false, ...saved, reason: gateBlockReason };
     }
     console.log(`[agents] Auto-resuming suspended agent ${normalizedId} to deliver message`);
     if (opts.dedupKey !== undefined) {
@@ -393,7 +399,7 @@ async function messageAgentNow(
       throw new Error(`Failed to auto-resume agent: ${result.error}`);
     }
     if (result.messageDelivered === false) {
-      throw new Error(`Agent resumed but ready signal did not fire — message not delivered. Feedback is in the mail queue.`);
+      throw new Error(`Agent resumed but ready signal did not fire — message not delivered.`);
     }
     // Message already sent during resume
     await appendTellInterventionForUserSource(normalizedId, caller);
@@ -417,10 +423,10 @@ async function messageAgentNow(
     const stoppedGate = decideMessageGate();
     if (stoppedGate.decision !== 'proceed') {
       const gateBlockReason = stoppedGate.reason ?? 'agent is gated';
-      queueAgentMail(normalizedId, message, 'queued', opts.dedupKey);
+      const saved = saveUndelivered();
       logAgentLifecycle(normalizedId, `messageAgent queued mail without resume: ${gateBlockReason}`);
       console.log(`[agents] Queued message for ${normalizedId}; ${gateBlockReason}`);
-      return { delivered: false, queuedToMail: true, reason: gateBlockReason };
+      return { delivered: false, ...saved, reason: gateBlockReason };
     }
     console.log(`[agents] Auto-resuming stopped agent ${normalizedId} to deliver feedback (alive: ${(await isAlive(normalizedId)).alive})`);
 
@@ -435,14 +441,15 @@ async function messageAgentNow(
     const { resumeAgent } = await import('../agents.js');
     const resumeResult = await resumeAgent(normalizedId, message);
 
-    // Save to mail queue regardless so the agent can re-read feedback if needed
-    queueAgentMail(normalizedId, message);
-
     if (resumeResult.success && resumeResult.messageDelivered !== false) {
+      queueAgentMail(normalizedId, message, 'delivered');
       await appendTellInterventionForUserSource(normalizedId, caller);
       console.log(`[agents] Resumed ${normalizedId} and delivered feedback`);
       return { delivered: true, queuedToMail: true };
     }
+
+    // Save it before the fallback below, which can throw.
+    const saved = saveUndelivered();
 
     // Resume failed OR message was not delivered (ready signal timed out). Fall back to
     // a fresh launch so feedback is not silently dropped. This path intentionally mirrors
@@ -465,7 +472,7 @@ async function messageAgentNow(
       const stopMsg = `Not restarting ${normalizedId} with a fresh session — ${why}; session rotation is disabled (PAN-1980). Agent left stopped; feedback queued in mail.`;
       console.warn(`[agents] ${stopMsg}`);
       emitActivityEntry({ id: agentResumeFailureId(normalizedId), source: 'work-agent', level: 'error', audience: 'feed', message: `${normalizedId}: ${stopMsg}`, issueId: agentState.issueId });
-      return { delivered: false, queuedToMail: true, reason: stopMsg };
+      return { delivered: false, ...saved, reason: stopMsg };
     }
 
     // PAN-1048 C4: resume must relaunch with the agent's actual role, not
@@ -633,7 +640,11 @@ async function messageAgentNow(
       console.warn(`[agents] Fallback-restarted ${normalizedId} but ready signal not detected — feedback in mail queue`);
     }
 
-    return { delivered, queuedToMail: true, ...(reason ? { reason } : {}) };
+    if (delivered) {
+      renameSync(savedFile, savedFile.replace(/\.md$/, '.delivered.md'));
+      return { delivered, queuedToMail: true };
+    }
+    return { delivered, ...saved, ...(reason ? { reason } : {}) };
   }
 
   // Check if this is a remote agent
@@ -754,9 +765,9 @@ async function messageAgentNow(
   // refusal below.
   const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'message');
   if (accountMove.outcome === 'failed') {
-    queueAgentMail(normalizedId, message, 'queued', opts.dedupKey, caller);
+    const saved = saveUndelivered();
     logAgentLifecycle(normalizedId, `messageAgent: account move failed: ${accountMove.error}`);
-    return { delivered: false, queuedToMail: true, reason: `Could not move ${normalizedId} to the current Claude account: ${accountMove.error}` };
+    return { delivered: false, ...saved, reason: `Could not move ${normalizedId} to the current Claude account: ${accountMove.error}` };
   }
   if (accountMove.outcome === 'moved') agentState = getAgentState(normalizedId);
 
@@ -774,11 +785,11 @@ async function messageAgentNow(
   if (expectedHarness === 'claude-code') {
     const target = await ensureMainInputTarget(normalizedId);
     if (!target.ok) {
-      queueAgentMail(normalizedId, message, 'queued', opts.dedupKey, caller);
+      const saved = saveUndelivered();
       logAgentLifecycle(normalizedId, `messageAgent refused: ${target.reason}`);
       return {
         delivered: false,
-        queuedToMail: true,
+        ...saved,
         confirmed: false,
         reason: target.reason,
         inputTargetRefusal: { reason: target.reason, inputTarget: target.inputTarget },
@@ -819,13 +830,13 @@ async function messageAgentNow(
     if (confirmedDelivery.landing.kind === 'subagent') {
       const { agentId: subagentId, description } = confirmedDelivery.landing;
       // The caller wanted the main agent; a retry would route into the same
-      // subagent again, so this is queued for manual delivery, not redelivered.
-      queueAgentMail(normalizedId, message, 'queued');
+      // subagent again, so this is saved, not redelivered now.
+      const saved = saveUndelivered();
       logAgentLifecycle(normalizedId, `messageAgent landed in subagent ${subagentId}`);
       const reason = `Claude Code routed the message into running subagent "${description}" (${subagentId}), not the main conversation. Stop or finish that subagent, then resend.`;
       return {
         delivered: false,
-        queuedToMail: true,
+        ...saved,
         confirmed: false,
         landedInSubagent: { agentId: subagentId, description },
         reason,
@@ -849,9 +860,9 @@ async function messageAgentNow(
   if (agentState && getHarnessBehavior(expectedHarness).transcriptKind === 'claude-jsonl' && opts.dedupKey === undefined) {
     const reason = `cannot confirm delivery: no Claude transcript identifiable for ${normalizedId} (workspace: ${agentState.workspace ?? 'none'}, sessionId: ${transcriptSessionId ?? 'none'})`;
     logAgentLifecycle(normalizedId, `messageAgent NOT confirmed: ${reason}`);
-    queueAgentMail(normalizedId, message, 'queued', undefined, caller);
+    const saved = saveUndelivered();
     await appendTellInterventionForUserSource(normalizedId, caller);
-    return { delivered: false, queuedToMail: true, confirmed: false, reason, ...mainTarget };
+    return { delivered: false, ...saved, confirmed: false, reason, ...mainTarget };
   }
 
   // Keyed deliveries and non-Claude harnesses keep the composer-level contract.
