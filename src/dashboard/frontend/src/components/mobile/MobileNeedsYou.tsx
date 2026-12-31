@@ -24,6 +24,7 @@ import { selectIssues, useDashboardStore } from '../../lib/store';
 import { useDecisionsFreshness, usePendingInputSubjects, type Decision } from '../../lib/useDecisions';
 import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { navigateMobilePath } from './mobileNavigation';
+import { HandedManagedBotItems } from '../bots/items-board';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequest } from '../needsYou/FlywheelRequest';
@@ -116,8 +117,12 @@ function decisionsOf(item: NeedsYouItem, titles: IssueTitles): Decision[] {
   return item.subjects?.map((subject) => subjectDecision(subject, titles)) ?? (item.decision ? [item.decision] : []);
 }
 
-/** A Flywheel request, which is answered here (PAN-7710); an issue that needs a person or a condition of the machine, which is acted on at the desktop. */
+/** The row of the items a managed bot handed to the operator (PAN-8190); the id of the bot follows (`services/needs-you-feed.ts`). */
+const HANDED_ITEMS = 'entry:managed-bot-items:';
+
+/** A Flywheel request, which is answered here (PAN-7710), and the items of a bot; an issue that needs a person or a condition of the machine, which is acted on at the desktop. */
 function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
+  const handedBotId = item.key.startsWith(HANDED_ITEMS) && !isOnOtherMachine(item) ? item.key.slice(HANDED_ITEMS.length) : null;
   return (
     <div className="px-4 py-3">
       <div className="flex items-baseline justify-between gap-3">
@@ -127,7 +132,9 @@ function TextRow({ item, now }: { item: NeedsYouItem; now: Date }) {
       {item.ask !== item.title && <p className="mt-1 text-sm text-foreground">{item.ask}</p>}
       {item.flywheel
         ? <div className="mt-1"><FlywheelRequest row={item.flywheel} /></div>
-        : <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>}
+        : handedBotId !== null
+          ? <HandedManagedBotItems botId={handedBotId} />
+          : <p className="mt-1 text-xs text-muted-foreground">Act on it from the desktop dashboard.</p>}
     </div>
   );
 }
