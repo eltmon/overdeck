@@ -4,17 +4,17 @@
     "created": "2026-12-31T07:11:21.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8036: Work gets \"Merge\": Awaiting merge and the merge train move there",
-    "updated": "2026-12-31T07:11:27.047Z"
+    "updated": "2026-12-31T07:12:04.714Z"
   },
   "plan": {
     "id": "pan-8036",
     "title": "Work gets \"Merge\": Awaiting merge and the merge train move there",
-    "status": "proposed",
+    "status": "running",
     "uid": "67aa4032-8c25-410e-98f8-f485366ce601",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T07:11:21.000Z",
-    "updated": "2026-12-31T07:11:27.047Z",
+    "updated": "2026-12-31T07:12:04.714Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8036",
@@ -940,5 +940,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
