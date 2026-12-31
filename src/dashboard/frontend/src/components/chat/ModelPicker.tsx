@@ -417,8 +417,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         onModelsRead?.();
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
         if (modelIds.length > 0) {
-          const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds);
-          setHarnessPolicy(policy.decisions ?? {});
+          const policy = await readHarnessPolicy<HarnessPolicyDecisions[string]>(modelIds);
+          setHarnessPolicy(policy.decisions);
         }
       } catch {
         syncKnownModels(FALLBACK_GROUPS);

@@ -1,6 +1,7 @@
 /** The models that the plan window offers, and the default model and harness of the plan role. */
 import { useQuery } from '@tanstack/react-query';
 import { KNOWN_HARNESSES } from '@overdeck/contracts';
+import { readHarnessPolicy } from '../lib/modelCatalogRead';
 import type { Harness, HarnessPolicyDecisions, ModelGroup } from './shared/ModelPicker';
 
 type SettingsResponse = {
@@ -76,13 +77,9 @@ export function usePlanningModels(): PlanningModels {
     }));
   const policy = useQuery({
     queryKey: ['harness-policy', groups.map((group) => group.models.map((model) => model.id).join('|')).join('|')],
-    queryFn: async () => {
-      const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
-      const res = await fetch(`/api/settings/harness-policy?models=${encodeURIComponent(modelIds.join(','))}`);
-      if (!res.ok) throw new Error('Failed to load harness policy');
-      const data = await res.json() as { decisions?: HarnessPolicyDecisions };
-      return data.decisions ?? {};
-    },
+    queryFn: async () => (await readHarnessPolicy<HarnessPolicyDecisions[string]>(
+      groups.flatMap((group) => group.models.map((model) => model.id)),
+    )).decisions,
     enabled: groups.length > 0,
     staleTime: 60000,
   });

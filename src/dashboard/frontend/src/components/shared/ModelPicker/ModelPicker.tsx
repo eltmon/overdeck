@@ -215,8 +215,8 @@ async function loadCatalog(): Promise<Pick<AvailableModelsState, 'groups' | 'har
   const groups = newGroups.length > 0 ? newGroups : FALLBACK_GROUPS;
   const modelIds = groups.flatMap((group) => group.models.map((model) => model.id));
   // Asked for as soon as the ids are known, as the chat picker does, so that both share the request.
-  const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds).catch(() => ({ decisions: {} }));
-  return { groups, harnessPolicy: policy.decisions ?? {} };
+  const policy = await readHarnessPolicy<HarnessPolicyDecisions[string]>(modelIds).catch(() => ({ decisions: {} }));
+  return { groups, harnessPolicy: policy.decisions };
 }
 
 async function loadAvailableModelsState(): Promise<AvailableModelsState> {

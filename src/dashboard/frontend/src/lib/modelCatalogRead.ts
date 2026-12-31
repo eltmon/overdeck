@@ -29,9 +29,38 @@ export const readAvailableModels = <T>(): Promise<T> => read<T>('/api/settings/a
 
 export const readOpenRouterModels = <T>(): Promise<T> => read<T>('/api/settings/openrouter/models');
 
-/** The ids are sorted and unique, so that pickers with the same models in another order ask the same. */
-export function readHarnessPolicy<T>(modelIds: readonly string[]): Promise<T> {
-  return read<T>(`/api/settings/harness-policy?models=${encodeURIComponent([...new Set(modelIds)].sort().join(','))}`);
+/** The server takes 250 ids, and answers HTTP 431 above 16 KB of request headers. */
+const MAX_POLICY_IDS = 200;
+const MAX_POLICY_CHARS = 8_000;
+
+/** The encoded id lists of the policy requests, each within both limits. */
+function policyBatches(modelIds: readonly string[]): string[] {
+  const batches: string[] = [];
+  let batch: string[] = [];
+  let length = 0;
+  const end = (): void => { if (batch.length > 0) batches.push(batch.join('%2C')); };
+  for (const id of modelIds.map(encodeURIComponent)) {
+    const added = '%2C'.length + id.length;
+    if (batch.length === MAX_POLICY_IDS || length + added > MAX_POLICY_CHARS) {
+      end();
+      batch = [];
+      length = 0;
+    }
+    batch.push(id);
+    length += added;
+  }
+  end();
+  return batches;
+}
+
+/**
+ * What each harness may run, for a list of any length. The ids are sorted and unique, so that pickers with the same
+ * models in another order ask the same. One failed request rejects the whole call.
+ */
+export async function readHarnessPolicy<D>(modelIds: readonly string[]): Promise<{ decisions: Record<string, D> }> {
+  const answers = await Promise.all(policyBatches([...new Set(modelIds)].sort())
+    .map((batch) => read<{ decisions?: Record<string, D> }>(`/api/settings/harness-policy?models=${batch}`)));
+  return { decisions: Object.assign({}, ...answers.map((answer) => answer.decisions)) as Record<string, D> };
 }
 
 export function forgetModelCatalogReads(): void {

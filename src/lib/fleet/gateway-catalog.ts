@@ -16,7 +16,7 @@ export const DISCOVERY_TIMEOUT_MS = 5_000;
 const CACHE_MS = 60_000;
 const MAX_REDIRECTS = 3;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
-/** The pickers ask for the harness policy of all rows in one request, which takes 250 ids (`harness-policy-decisions.ts`). */
+/** Keeps the pickers usable: a gateway such as OpenRouter's lists hundreds of models. */
 const MAX_PICKER_ROWS = 100;
 
 export interface GatewayCatalog {

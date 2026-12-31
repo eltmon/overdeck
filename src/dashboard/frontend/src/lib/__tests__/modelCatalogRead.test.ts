@@ -31,6 +31,49 @@ describe('model catalog reads', () => {
     expect(answers.map((answer) => answer.url)).toEqual(['/api/settings/harness-policy?models=a%2Cb', '/api/settings/harness-policy?models=a%2Cc']);
   });
 
+  describe('the policy of a long list', () => {
+    const ids = (count: number, length: number) => Array.from({ length: count }, (_, i) => `m${i}`.padEnd(length, 'x'));
+    /** The encoded ids of each request. */
+    const queries = () => answers.map((answer) => answer.url.replace('/api/settings/harness-policy?models=', ''));
+    const asked = () => queries().map((query) => decodeURIComponent(query).split(','));
+    const answerAll = () => asked().forEach((batch, i) => {
+      answers[i]!.resolve(Response.json({ decisions: Object.fromEntries(batch.map((id) => [id, { pi: { allowed: true } }])) }));
+    });
+
+    it('asks for at most 200 ids at once, and joins the decisions', async () => {
+      const models = ids(251, 5);
+      const policy = readHarnessPolicy(models);
+      expect(asked().map((batch) => batch.length)).toEqual([200, 51]);
+      answerAll();
+      expect(Object.keys((await policy).decisions).sort()).toEqual([...models].sort());
+    });
+
+    it('keeps each request within 8,000 characters', async () => {
+      const models = ids(200, 189).map((id) => id.replace('m', 'm/'));
+      const policy = readHarnessPolicy(models);
+      for (const query of queries()) expect(query.length).toBeLessThanOrEqual(8_000);
+      answerAll();
+      expect(Object.keys((await policy).decisions)).toHaveLength(200);
+    });
+
+    it('shares the requests of two readers with the same ids in another order', () => {
+      const models = ids(251, 5);
+      void readHarnessPolicy(models);
+      void readHarnessPolicy([...models].reverse());
+      expect(answers).toHaveLength(2);
+    });
+
+    it('takes an answer without decisions as none, and rejects when one request fails', async () => {
+      const refused = readHarnessPolicy(['a']);
+      answers[0]!.resolve(Response.json({ error: 'no' }));
+      expect(await refused).toEqual({ decisions: {} });
+      const failed = readHarnessPolicy(ids(251, 5));
+      answers[1]!.resolve(Response.json({ decisions: {} }));
+      answers[2]!.reject(new TypeError('Failed to fetch'));
+      await expect(failed).rejects.toThrow('Failed to fetch');
+    });
+  });
+
   it('reads again after a save, although an older read is still under way', async () => {
     const old = readAvailableModels();
     forgetModelCatalogReads();
