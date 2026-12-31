@@ -103,15 +103,15 @@ describe('LeftMenu (PAN-7480 FR-1)', () => {
   it('More opens a popup from the icon, and unfolds in place when the names show', () => {
     renderMenu();
     fireEvent.click(screen.getByTestId('left-nav-more'));
-    expect(screen.getByRole('menu', { name: 'More views' })).toContainElement(screen.getByTestId('sidebar-awaiting-merge'));
-    fireEvent.click(screen.getByTestId('sidebar-awaiting-merge'));
-    expect(onTabChange).toHaveBeenCalledWith('awaiting-merge');
-    expect(screen.queryByTestId('sidebar-awaiting-merge')).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'More views' })).toContainElement(screen.getByTestId('sidebar-activity'));
+    fireEvent.click(screen.getByTestId('sidebar-activity'));
+    expect(onTabChange).toHaveBeenCalledWith('activity');
+    expect(screen.queryByTestId('sidebar-activity')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Show names' }));
     fireEvent.click(screen.getByTestId('left-nav-more'));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.getByTestId('left-nav')).toContainElement(screen.getByTestId('sidebar-awaiting-merge'));
+    expect(screen.getByTestId('left-nav')).toContainElement(screen.getByTestId('sidebar-activity'));
     expect(screen.getByTestId('left-nav-more')).toHaveAttribute('aria-expanded', 'true');
   });
 
