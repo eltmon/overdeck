@@ -97,6 +97,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/budgets/holds',                          kind: 'http', disposition: 'READ',       door: 'listOpenHolds (PAN-6517): open budget holds of current periods, root credential only' },
   { surface: 'POST /api/budgets/holds/:id/resume',              kind: 'http', disposition: 'WRITE',      door: 'resolveHold (PAN-6517): audited grant that resolves every open hold of the scope, root credential only' },
   { surface: 'POST /api/conversations/:name/compact-and-send', kind: 'http', disposition: 'WRITE',      door: 'startCompactAndSend (PAN-6057): send /compact to an idle Claude Code conversation, then the message once the compact boundary moves' },
+  { surface: 'POST /api/conversations/:name/restart',          kind: 'http', disposition: 'WRITE',      door: 'conversation-idle-restart.restartIdleConversation (PAN-8349): restart the session of an idle conversation as a resume' },
   { surface: 'GET /api/shutdown',                             kind: 'http', disposition: 'READ',       door: 'getShutdownSnapshot (PAN-5342): the live drain snapshot, or null' },
   { surface: 'GET /api/shutdown/preview',                     kind: 'http', disposition: 'READ',       door: 'getShutdownPreview (PAN-5342): live agent and conversation counts, mid-turn count, server-side writers, restart-lock holder' },
   { surface: 'POST /api/shutdown',                            kind: 'http', disposition: 'WRITE',      door: 'startShutdown (PAN-5342): write the shutdown record, drain sessions at a turn boundary' },

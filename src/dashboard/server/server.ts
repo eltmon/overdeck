@@ -221,6 +221,7 @@ import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
 import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
+import { conversationRestartRouteLayer } from './routes/conversation-restart.js'; // PAN-8349
 import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
 import { sendNowRouteLayer } from './routes/send-now.js';
 import { conversationSchedulesRouteLayer } from './routes/conversation-schedules.js';
@@ -630,6 +631,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,
   conversationCompactSendRouteLayer,
+  conversationRestartRouteLayer,
   conversationMessageCancelRouteLayer,
   sendNowRouteLayer,
   conversationSchedulesRouteLayer,

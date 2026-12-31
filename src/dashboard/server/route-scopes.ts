@@ -494,6 +494,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/conversations/:name/restart', scope: 'operate' }, // PAN-8349
   // PAN-6517: budget holds. Explicit admin rows; the handlers also refuse every non-root credential.
   { method: 'GET', path: '/api/budgets/holds', scope: 'admin' },
   { method: 'POST', path: '/api/budgets/holds/:id/resume', scope: 'admin' },
