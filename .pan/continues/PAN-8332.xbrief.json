@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8332",
+  "created": "2026-12-31T18:09:55.209Z",
+  "updated": "2026-12-31T18:09:55.209Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "health-menu-rows": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8332",
+      "claimedAt": "2026-12-31T18:09:55.209Z"
+    }
+  }
+}
