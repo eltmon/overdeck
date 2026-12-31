@@ -73,6 +73,7 @@ function fakeReadiness(world: FakeWorld): StartReadinessDeps {
     isLowData: () => false,
     now: Date.now,
     agentInstalled: async () => world.ready.agent,
+    configuredPath: () => undefined,
     toolsInstalled: async () => true,
     backendAvailable: async () => true,
     providerGap: async () => null,

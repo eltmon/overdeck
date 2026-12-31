@@ -146,6 +146,16 @@ describe('a conversation that waits', () => {
     expect(delivered(world)).toEqual(['first']);
   });
 
+  it('launches nothing while a sign-in is missing that Overdeck cannot offer (PAN-8248)', async () => {
+    const { deps } = await drive();
+    vi.mocked(deps.readiness.signInGap).mockResolvedValue({ kind: 'unavailable-sign-in' });
+    create();
+    await pass(10 * 60_000);
+    expect(wait()).toMatchObject({ state: 'needs-you', action: null });
+    expect(deps.startRuntime).not.toHaveBeenCalled();
+    expect(rows()).toEqual([['first', 'pending', 'start']]);
+  });
+
   it('asks once for a sign-in that several conversations need', async () => {
     world.ready.signedIn = false;
     const { deps } = await drive();
