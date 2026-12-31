@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8265",
   "created": "2026-12-31T04:58:54.353Z",
-  "updated": "2026-12-31T05:23:25.824Z",
+  "updated": "2026-12-31T05:23:26.644Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "gap-close.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T05:23:25.824Z"
+    },
+    "tab-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8265",
+      "claimedAt": "2026-12-31T05:23:26.644Z"
     }
   }
 }
