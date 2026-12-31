@@ -136,23 +136,30 @@ export function WorkView({
     if (window.location.pathname.startsWith('/work/')) rememberWorkUrl(`${window.location.pathname}${window.location.search}`);
   }, [view, project, query, drawerIssueId]);
 
-  // D-6: when the issue drawer closes, focus the closed issue's row or card in the visible view.
+  // D-6: when the issue drawer closes, focus the closed issue's row or card in the visible view. Merge shows an issue in
+  // several parts, so the place that opened it, which has the focus back by now, goes before the first row (PAN-8036).
   const lastDrawerIssue = useRef<string | null>(null);
+  const openedIssue = useRef<string | null>(null);
   useEffect(() => {
     if (drawerIssueId) {
       lastDrawerIssue.current = drawerIssueId;
+      openedIssue.current ??= drawerIssueId;
       return;
     }
     const closed = lastDrawerIssue.current;
     lastDrawerIssue.current = null;
+    const opened = openedIssue.current;
+    openedIssue.current = null;
     if (!closed) return;
     const frame = window.requestAnimationFrame(() => {
       const id = escapeAttr(closed);
-      const target = document.getElementById('work-panel')
-        ?.querySelector<HTMLElement>(`[data-issue-id="${id}"], [data-issue="${id}"]`);
+      const rows = `[data-issue-id="${id}"], [data-issue="${id}"]`;
+      const panel = document.getElementById('work-panel');
+      const opener = opened === closed && panel?.contains(document.activeElement) ? document.activeElement : null;
+      const target = opener ? opener.closest<HTMLElement>(rows) : panel?.querySelector<HTMLElement>(rows);
       if (!target) return;
       if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
-      target.focus();
+      target.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [drawerIssueId]);

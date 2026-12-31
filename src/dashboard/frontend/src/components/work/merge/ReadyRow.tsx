@@ -11,10 +11,9 @@ import { useBusyText } from '../../../lib/useBusyText';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
 import { fetchUatContext, rebuildStack, type WorkspaceInfo } from '../../awaitingMergeApi';
 import { UatStackStatus } from '../../CommandDeck/UatStackStatus';
-import { Button, ButtonLink } from '../../primitives/Button';
+import { BUTTON_ICON, PLAIN_BUTTON, PRIMARY_BUTTON } from './buttons';
 import { MergeRow, type MergeRowIssue } from './MergeRow';
 
-const ICON = 'mr-1.5 h-3.5 w-3.5';
 /** The operations of a workspace during which its stack is on its way. */
 const STACK_OPERATIONS = ['containerize', 'start', 'rebuild-stack', 'start-stack', 'stop-stack', 'restart-stack', 'reap-workspace'];
 
@@ -117,23 +116,24 @@ export function ReadyRow({ description, prUrl, workspace = {}, onMerged, ...issu
 
   // While the stack is down its address answers 404, so the row offers to rebuild it.
   const tryIt = stackDown ? (
-    <Button
-      variant="ghost"
+    <button
+      type="button"
+      className={PLAIN_BUTTON}
       disabled={rebuild.isPending}
       onClick={() => rebuild.mutate()}
       title={downReason ? `Workspace stack is down: ${downReason}` : 'Workspace stack is down. Rebuild it to UAT.'}
     >
-      {rebuild.isPending ? <Loader2 aria-hidden className={`${ICON} animate-spin`} /> : <RotateCw aria-hidden className={ICON} />}
+      {rebuild.isPending ? <Loader2 aria-hidden className={`${BUTTON_ICON} animate-spin`} /> : <RotateCw aria-hidden className={BUTTON_ICON} />}
       {rebuild.isPending ? 'Rebuilding…' : 'Rebuild to UAT'}
-    </Button>
+    </button>
   ) : frontendUrl ? (
-    <ButtonLink href={frontendUrl} target="_blank" rel="noreferrer" title="Open the workspace frontend for UAT">
-      <ExternalLink aria-hidden className={ICON} />UAT
-    </ButtonLink>
+    <a className={PLAIN_BUTTON} href={frontendUrl} target="_blank" rel="noreferrer" title="Open the workspace frontend for UAT">
+      <ExternalLink aria-hidden className={BUTTON_ICON} />UAT
+    </a>
   ) : (
-    <Button variant="ghost" disabled title="No frontend URL: the workspace information is not available">
-      <ExternalLink aria-hidden className={ICON} />UAT
-    </Button>
+    <button type="button" className={PLAIN_BUTTON} disabled title="No frontend URL: the workspace information is not available">
+      <ExternalLink aria-hidden className={BUTTON_ICON} />UAT
+    </button>
   );
 
   return (
@@ -154,10 +154,10 @@ export function ReadyRow({ description, prUrl, workspace = {}, onMerged, ...issu
         <>
           {tryIt}
           <AutoMergeToggle issueId={issueId} compact />
-          <Button data-testid={`merge-btn-${issueId}`} disabled={isMerging} onClick={() => void merge().then((outcome) => { if (outcome === 'started') onMerged(); })}>
-            {isMerging ? <Loader2 aria-hidden className={`${ICON} animate-spin`} /> : <GitMerge aria-hidden className={ICON} />}
+          <button type="button" className={PRIMARY_BUTTON} data-testid={`merge-btn-${issueId}`} disabled={isMerging} onClick={() => void merge().then((outcome) => { if (outcome === 'started') onMerged(); })}>
+            {isMerging ? <Loader2 aria-hidden className={`${BUTTON_ICON} animate-spin`} /> : <GitMerge aria-hidden className={BUTTON_ICON} />}
             {mergeLabel}
-          </Button>
+          </button>
         </>
       )}
     >

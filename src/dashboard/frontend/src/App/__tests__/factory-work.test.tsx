@@ -210,6 +210,30 @@ describe('WorkView (PAN-6510)', () => {
     expect(document.activeElement).toHaveAttribute('tabindex', '-1');
   });
 
+  it('PAN-8036: closing the drawer leaves the focus at the place that opened the issue, when it stands there twice', async () => {
+    renderHost('/work/list');
+    const panel = (await screen.findByTestId('list-stub')).closest('#work-panel')!;
+    const second = document.createElement('a');
+    second.href = '/issues/PAN-2';
+    panel.append(second);
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
+    const openAndClose = (...issues: string[]) => {
+      second.focus();
+      for (const issue of issues) act(() => useDashboardStore.getState().openIssue(issue));
+      focus.mockClear();
+      act(() => useDashboardStore.getState().closeIssue());
+      act(() => { vi.advanceTimersToNextFrame(); });
+    };
+    openAndClose('PAN-2');
+    expect(document.activeElement).toBe(second);
+    // After a step to another issue in the drawer, the row of that issue has the focus, and the page does not move.
+    openAndClose('PAN-1', 'PAN-2');
+    expect(document.activeElement).toHaveAttribute('data-issue-id', 'PAN-2');
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    focus.mockRestore();
+  });
+
   it('work preserves state on refusal or retry', async () => {
     experimental = false;
     const onOpenSettings = vi.fn();

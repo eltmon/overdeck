@@ -1,5 +1,5 @@
 /**
- * PAN-6510: the Work destination (Board, List, Loop and Analytics) in a real browser —
+ * PAN-6510: the Work destination (Board, List, Merge, Loop and Analytics) in a real browser —
  * legacy redirects, keyboard tabs with carried filters and Back, narrow and wide widths in
  * light and dark, and the empty and denied states.
  *
@@ -102,12 +102,13 @@ test.afterAll(async () => {
 });
 
 test.describe('PAN-6510 Work destination', () => {
-  test('legacy Board, Pipeline and Loop links open their Work tab', async ({ browser }) => {
+  test('legacy Board, Pipeline, Awaiting Merge and Loop links open their Work tab', async ({ browser }) => {
     const { page, close } = await newPage(browser);
     await installFixtures(page);
     for (const [from, to, tab] of [
       ['/board', '/work/board', 'board'],
       ['/pipeline?phase=ship', '/work/list?phase=ship', 'list'],
+      ['/awaiting-merge?issue=PAN-1', '/work/merge?issue=PAN-1', 'merge'],
       ['/loop', '/work/loop', 'loop'],
     ] as const) {
       await page.goto(`${dashboard.baseUrl}${from}`);

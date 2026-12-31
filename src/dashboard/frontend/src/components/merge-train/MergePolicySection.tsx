@@ -23,12 +23,13 @@ import { useStandingOf } from '../issue-times/useWordsOf';
 function PolicyRow({ issueId, title, standing }: { issueId: string; title?: string; standing: IssueStateLineProps['standing'] }) {
   return (
     <li data-issue-id={issueId} className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
-      <span className="w-20 shrink-0">
-        <IssueOpener issueId={issueId} title={title} className="font-mono text-xs text-primary" />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <IssueOpener issueId={issueId} title={title} className="truncate text-xs text-foreground">{title ?? issueId}</IssueOpener>
-        <IssueStateLine issueId={issueId} standing={standing} className="text-[11px]" />
+      {/* On a narrow page the number stands over the title, so that the title has the width. */}
+      <span className="flex min-w-0 flex-1 flex-col gap-x-2.5 sm:flex-row sm:items-center">
+        <IssueOpener issueId={issueId} title={title} className="w-fit shrink-0 font-mono text-xs text-primary sm:w-20" />
+        <span className="flex min-w-0 flex-col leading-tight">
+          <IssueOpener issueId={issueId} title={title} className="w-fit max-w-full text-xs text-foreground sm:truncate">{title ?? issueId}</IssueOpener>
+          <IssueStateLine issueId={issueId} standing={standing} className="text-[11px]" />
+        </span>
       </span>
       <AutoMergeToggle issueId={issueId} variant="segmented" compact />
     </li>
@@ -70,7 +71,7 @@ export function MergePolicySection({ project, query = '' }: { project?: string |
         </button>
       </h2>
       {!collapsed && (
-        <ul className="max-h-56 space-y-1 overflow-y-auto">
+        <ul className="space-y-1">
           {rows.map((issue) => (
             <PolicyRow
               key={issue.issueId}

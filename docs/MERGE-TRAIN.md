@@ -60,7 +60,7 @@ buttons then; the issue page's Merge button still merges one feature. When
 the newest batch failed and no testable batch exists, the card offers
 **Retry batch assembly** (a forced `POST /api/merge-train/assemble`, PAN-4598).
 
-On the Flywheel page's Merge train rail and the Awaiting Merge page, the
+On the Flywheel page's Merge train rail and in Work, Merge, the
 project name in a card's header opens that project's page
 (`/command-deck/<name>`, its Home pane), the same page the project switcher
 opens. On the project's own Home pane the name is plain text.
@@ -724,8 +724,8 @@ through `IssueLifecycle`. Overdeck stores no copy (R9).
   internal token, or an absolute `/usr/bin/gh`, is not stopped.
 
 `AutoMergeToggle` is editable by default and falls back to read-only on a 404
-or 501, so every render site (train rows, issue header, Awaiting Merge, merge
-policy roster) uses the same door.
+or 501, so every render site (train rows, issue header, Work's Merge rows, merge
+policy roster, the Overview of an issue) uses the same door.
 
 ## Promote stack-health gate
 

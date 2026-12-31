@@ -2,7 +2,7 @@
  * PAN-8025: Start and Merge ask and answer the same way in every place, in a real browser.
  *
  * Each place starts a planned issue (accepted, refused, warned about) and plans one without a plan, at two widths. Each
- * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and on Awaiting merge.
+ * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and in Work, Merge.
  *
  * On an isolated dashboard with a seeded store; no request that starts or merges something reaches the server.
  * `npm run build` first. Pictures go to docs/screenshots/pan-8025/.
@@ -218,7 +218,7 @@ for (const width of WIDTHS) {
   for (const [name, url, mode, button] of [
     ['home', '/', 'simple', (page: Page) => home(page).getByRole('button', { name: 'Merge to main', exact: true })],
     ['address', '/issues/PAN-3', 'simple', (page: Page) => page.locator('main').getByTestId('issue-top-band').getByRole('button', { name: 'Merge to main', exact: true })],
-    ['awaiting-merge', '/awaiting-merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
+    ['work-merge', '/work/merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
   ] as const) {
     test(`${name} at ${width} px: a merge asks first and says what happened`, async ({ page }) => {
       const { sent, answer } = await open(page, url, mode, width);

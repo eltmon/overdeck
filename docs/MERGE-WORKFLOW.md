@@ -202,7 +202,7 @@ rule; every automatic merge, strike or feature, still needs it.
 ### Merging from the merge train card (PAN-4598, PAN-4753)
 
 The merge train card (`MergeTrain`, `src/dashboard/frontend/src/components/merge-train/train/`)
-is the merge control. It renders on the Flywheel rail and on Awaiting Merge
+is the merge control. It renders on the Flywheel rail and in Work, Merge
 (all projects) and on each project's Home (one project), from
 `GET /api/merge-train/board`. The model behind it is in
 [MERGE-TRAIN.md](MERGE-TRAIN.md).
@@ -1053,12 +1053,12 @@ flaky-test issue is opened; the activity feed names the test instead.
    start. A merge never uses what was kept: `redMainHold` asks GitHub until the
    patrol itself has read a red since the start.
 
-## What makes a PR "ready" (Awaiting Merge, Merge to main)
+## What makes a PR "ready" (Work, Merge, Merge to main)
 
 The merge train card shows the same readiness per car; see
 [MERGE-TRAIN.md](MERGE-TRAIN.md) for how the board derives each car's state.
 
-The Awaiting Merge page lists every issue whose derived state is `ready`.
+**Ready to merge** in Work, Merge (`/work/merge`) lists every issue whose derived state is `ready`.
 The issue view offers **Merge to main** for the same state (`canMerge` in
 `src/dashboard/frontend/src/lib/issueActions.ts`). An open PR derives
 `ready` when all of these hold (`deriveState` in
@@ -1078,7 +1078,7 @@ runs on the 60-second UAT-train tick. It asks the gate again for every open,
 non-draft PR that the forge reports approved, green and mergeable, once that
 PR's answer is missing, belongs to another head, or is older than
 `GATE_ANSWER_REFRESH_AFTER_MS` (3 minutes). The read model then re-derives
-the issue. So an approved, green PR shows on Awaiting Merge within about a
+the issue. So an approved, green PR shows in Work, Merge within about a
 minute and stays there until it merges, a push moves its head, or a check
 goes red. Before PAN-4597 only auto-merge, the merge doors and the post-merge
 sibling walk ran the gate. A PR held for UAT showed as `ready` for five

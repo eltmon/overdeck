@@ -625,7 +625,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
           // forge.ts and churns for minutes before a generic timeout. The mergeable/
           // mergeableState fields are already on prState from getPullRequestState. Writing a
           // merge_conflict blocker back into review status drops the row out of the
-          // "Awaiting Merge" queue and into "Blocked from Merge" with a clear reason even if
+          // part "Ready to merge" and into "Blocked" of Work, Merge with a clear reason even if
           // the GitHub webhook that normally populates blockerReasons was delayed or dropped
           // (the reactive-only gap that let PAN-1574 show a live MERGE button). PAN-1619-followup.
           if ((prState.mergeable === false || prState.mergeableState === 'dirty') && !prState.merged) {

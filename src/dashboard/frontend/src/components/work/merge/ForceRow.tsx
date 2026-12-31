@@ -4,7 +4,7 @@ import { ExternalLink, GitMerge, ThumbsUp } from 'lucide-react';
 import { requestForceApprove, requestForceMerge, useForcePending } from '../../../lib/issueForce';
 import type { DerivedIssueState } from '../../../types';
 import { useConfirm } from '../../DialogProvider';
-import { Button, ButtonLink } from '../../primitives/Button';
+import { BUTTON_ICON, DANGER_BUTTON, PLAIN_BUTTON } from './buttons';
 import { MergeRow, type MergeRowIssue } from './MergeRow';
 
 type Pr = NonNullable<DerivedIssueState['pr']>;
@@ -38,16 +38,16 @@ export function ForceRow({ pr, ...issue }: MergeRowIssue & { pr: DerivedIssueSta
       actions={(
         <>
           {pr ? (
-            <ButtonLink href={pr.url} target="_blank" rel="noreferrer">
-              <ExternalLink aria-hidden className="mr-1.5 h-3.5 w-3.5" />View PR
-            </ButtonLink>
+            <a className={PLAIN_BUTTON} href={pr.url} target="_blank" rel="noreferrer">
+              <ExternalLink aria-hidden className={BUTTON_ICON} />View PR
+            </a>
           ) : null}
-          <Button variant="ghost" disabled={pending} onClick={() => void requestForceApprove(deps, issueId)}>
-            <ThumbsUp aria-hidden className="mr-1.5 h-3.5 w-3.5" />Force approve…
-          </Button>
-          <Button variant="danger" disabled={pending} onClick={() => void requestForceMerge(deps, issueId)}>
-            <GitMerge aria-hidden className="mr-1.5 h-3.5 w-3.5" />Force merge…
-          </Button>
+          <button type="button" className={PLAIN_BUTTON} disabled={pending} onClick={() => void requestForceApprove(deps, issueId)}>
+            <ThumbsUp aria-hidden className={BUTTON_ICON} />Force approve…
+          </button>
+          <button type="button" className={DANGER_BUTTON} disabled={pending} onClick={() => void requestForceMerge(deps, issueId)}>
+            <GitMerge aria-hidden className={BUTTON_ICON} />Force merge…
+          </button>
         </>
       )}
     />
