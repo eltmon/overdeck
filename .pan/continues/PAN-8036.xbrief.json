@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8036",
   "created": "2026-12-31T07:12:11.175Z",
-  "updated": "2026-12-31T07:26:58.904Z",
+  "updated": "2026-12-31T07:26:59.688Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "merge-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T07:26:58.903Z"
+    },
+    "merge-overview": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8036",
+      "claimedAt": "2026-12-31T07:26:59.688Z"
     }
   }
 }
