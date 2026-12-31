@@ -87,6 +87,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `undici` | 6.28.1 → 6.29.2, 7.29.1 → 7.30.5, 8.11.2 → 8.12.4 | server | yes, answers of GitHub and others | raised |
 | `@modelcontextprotocol/sdk` | 1.30.1 → 1.32.3 | server | yes, Public MCP | raised |
 | `zod` | 4.6.5 → 4.6.7 | server, through the MCP SDK | yes, Public MCP | raised |
+| `js-yaml` | 4.3.2 → 4.3.3 | CLI, server, desktop app | yes, such as the `.pan.yaml` of a project | raised (PAN-8336) |
 | `body-parser`, `qs` | 2.3.0 → 2.4.0, 6.16.0 → 6.17.2 | server, through the MCP SDK | no: our routes do not use Express | raised |
 | `parse5` | 8.0.1 → 8.1.1 | server (wiki artifacts), page | yes, HTML files | raised |
 | `hast-util-raw` | 9.1.0 → 9.2.2 | page (Markdown previews) | yes, Markdown with HTML | raised; takes the old `parse5` 7.3.0 away |
@@ -101,6 +102,7 @@ Sorted by what matters: first what ships and gets foreign input, last what only 
 | `tar` | 7.5.22 → 7.5.24 | tools (desktop and phone build) | no: archives of Electron, Node.js and Capacitor | raised; the findings that are left need `tar` 8 and are on the list as `lockOnly` |
 | `http-cache-semantics` | 4.2.0 → 4.3.0 | tools (desktop build) | no | raised |
 | `wrangler`, `miniflare` | 4.146.0 → 4.172.1, 5.20261001.0-alpha → 5.20261207.1 | tools (Workers) | no | raised first, because Miniflare pins `undici`, `ws` and `sharp` |
+| `ws` of `miniflare` | 8.23.1 → 8.23.4 | tools (Workers) | no | lock line changed by hand, because Miniflare pins it (PAN-8336) |
 | `minimatch` | 9.0.3 removed | tools (ESLint) | no | `@typescript-eslint` 6.21.0 → 8.70.1, which had pinned it |
 | `@fastify/static` | 8.3.0 → 10.1.12 | tools (results page of `evalite`) | no | root override |
 | `happy-dom` | 20.10.6 → 21.0.4 | tests | no | raised; the test setups take `Element.animate` away |
