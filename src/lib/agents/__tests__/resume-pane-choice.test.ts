@@ -316,6 +316,38 @@ describe('the resume question that comes late (PAN-8357)', () => {
     expect(enters()).toBe(1);
   });
 
+  it('returns only when the compaction that the answer started has ended', async () => {
+    const compacting = [
+      '❯ /compact',
+      '✽ Compacting conversation… (4s)',
+      '─'.repeat(40),
+      '❯ ',
+      '─'.repeat(40),
+    ].join('\n');
+    herdrPaneShows(
+      CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLEAR_COMPOSER,
+      compacting, compacting, CLEAR_COMPOSER,
+    );
+    const sleep = vi.fn(async () => undefined);
+
+    const result = await prepareAutonomousAgentResumePane('agent-pan-8357', 'work', { pane: herdrPane, sleep });
+
+    expect(result).toEqual({ ready: true, action: 'resumed-from-summary' });
+    // Look, drift check, confirm, two compacting reads and two clear ones.
+    expect(herdrApi.call.mock.calls.filter(([method]) => method === 'pane.read')).toHaveLength(7);
+  });
+
+  it('stops waiting for a compaction after five minutes', async () => {
+    vi.useFakeTimers();
+    const compacting = ['✻ Compacting conversation… (9m)', '❯ '].join('\n');
+    herdrPaneShows(CLAUDE_RESUME_QUESTION_NEW, CLAUDE_RESUME_QUESTION_NEW, CLEAR_COMPOSER, compacting);
+
+    const pending = prepareAutonomousAgentResumePane('agent-pan-8357', 'work', { pane: herdrPane });
+    await vi.runAllTimersAsync();
+
+    await expect(pending).resolves.toEqual({ ready: true, action: 'resumed-from-summary' });
+  });
+
   it('reports a harness that exited during the wait', async () => {
     const enters = herdrPaneShows('');
 

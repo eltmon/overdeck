@@ -19,6 +19,12 @@ import type { AgentPaneRef } from '../terminal-backends/types.js';
 
 const AUTONOMOUS_RESUME_ROLES = new Set<Role>(['work', 'review', 'test', 'strike']);
 const MAX_REASON_TITLE_CHARS = 160;
+/** Claude Code's progress line while it compacts: a glyph, then one of these. */
+const COMPACTION_PROGRESS_LINE = /^\s*\S (?:Compacting conversation|Running PreCompact hooks)…/;
+/** The progress line stands just above the composer; older text is transcript. */
+const COMPACTION_SCAN_LINES = 15;
+const COMPACTION_POLL_MS = 500;
+const COMPACTION_WAIT_MS = 5 * 60_000;
 
 export type AgentResumePanePreparation =
   | { ready: true; action: 'clear' | 'resumed-from-summary' }
@@ -53,6 +59,31 @@ async function backendPaneChoiceDeps(pane: AgentPaneRef): Promise<SessionPaneCho
     // that fails is what reports it gone.
     sessionExists: async () => true,
   };
+}
+
+function isCompacting(screen: string): boolean {
+  return screen.split('\n').filter((line) => line.trim() !== '')
+    .slice(-COMPACTION_SCAN_LINES)
+    .some((line) => COMPACTION_PROGRESS_LINE.test(line));
+}
+
+/**
+ * PAN-8357: "Resume from summary" runs `/compact`. With a stored summary that
+ * takes no time, but Claude Code can also compact from scratch, for half a
+ * minute and more. A message typed meanwhile is only queued, so no record
+ * confirms it and the delivery types it a second time or gives up. Wait for two
+ * reads without the progress line, at most five minutes.
+ */
+async function waitForCompactionEnd(
+  read: () => Promise<string>,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+): Promise<void> {
+  const deadline = Date.now() + COMPACTION_WAIT_MS;
+  let clearReads = 0;
+  while (clearReads < 2 && Date.now() < deadline) {
+    await sleep(COMPACTION_POLL_MS);
+    clearReads = isCompacting(await read().catch(() => '')) ? 0 : clearReads + 1;
+  }
 }
 
 /** `Claude Code asks "<title>" (choices: <label>; <label>)` */
@@ -128,6 +159,7 @@ export async function prepareAutonomousAgentResumePane(
     signature: paneChoiceMenuSignature(menu),
   }, paneDeps);
   if (result.body.ok === true) {
+    await waitForCompactionEnd(() => read(agentId), paneDeps.sleep);
     return { ready: true, action: 'resumed-from-summary' };
   }
 

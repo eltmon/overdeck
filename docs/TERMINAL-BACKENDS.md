@@ -888,6 +888,12 @@ that question, for the `work`, `review`, `test` and `strike` roles, with **Resum
 "Resume from summary", marked as recommended, and "Resume full session", so the other words of the
 screen may change. A screen that does not settle in 20 s goes on to the look and the delivery.
 
+That answer runs `/compact`. Claude Code takes no time when it can use its stored summary, and half
+a minute or more when it compacts from scratch, for example after the `PreCompact` hook command
+changed. A message typed meanwhile is only queued, so no record confirms it and the delivery types
+it again or gives up. After the answer the resume therefore waits until the "Compacting
+conversation…" line is gone, at most five minutes.
+
 A question that still comes later meets the delivery. `deliverPastResumeQuestion`
 (`src/lib/agents/resume-pane-choice.ts`) wraps the delivery call of that one resume: after a Herdr
 refusal before typing, or a `MessageDeliveryFailed` of the tmux paste, it looks once, answers the
