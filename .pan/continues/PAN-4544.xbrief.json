@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4544",
   "created": "2026-12-31T20:11:14.202Z",
-  "updated": "2026-12-31T20:18:30.845Z",
+  "updated": "2026-12-31T20:18:31.937Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "issue-cost-from-rollup.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T20:18:30.844Z"
+    },
+    "remove-manual-scan-requests": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4544",
+      "claimedAt": "2026-12-31T20:18:31.937Z"
     }
   }
 }
