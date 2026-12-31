@@ -2190,8 +2190,9 @@ merge queue, stops nothing.
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry
 without `reason` is a memory reclaim, `gate-starvation`). A `stack.evicted`
-entry (PAN-6752) closes every earlier open reclaim the same way, because the
-eviction removed the reclaimed containers. The restore door
+entry (PAN-6752) counts as open too, with the reason `evicted` (PAN-8174): that
+stack was stopped on purpose, and its next user gets it back. Only
+`stack.restored` closes. The restore door
 starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
@@ -2208,6 +2209,19 @@ The restore door starts a journaled container when its service is reclaimable
 recorded, so an idle-stopped `dev` restarts. It never reads the current
 idle-stop config, so changing the config never strands a stopped container.
 
+**A stack without containers is created again (PAN-8174).** The stop gives the
+network of an older stack back (see [below](#the-networks-of-workspace-stacks-pan-8174)),
+and that takes the containers away. When the project has no container left, the
+restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
+the stack's own networks, then `docker compose up -d` without `--build` and
+without a profile. It connects the proxy again and journals `stack.restored`
+with `recreated: true`. Only the default services start; the `ui` profile comes
+back through `--ui`, the app URL or the dashboard, as in the table. When the
+creation fails, the reclaim stays open and nothing is journaled, so the next
+user tries again. The restore door never evicts another stack. Until then a
+status read with `reclaimAware` (`pan status`, the workspace data) calls the
+missing stack no fault; the reads that gate a start stay strict.
+
 **Pins.** `pan workspace pin <issue>` writes
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
 it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
@@ -2215,13 +2229,49 @@ and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
 A pin says nothing about the folder: that is
 [`pan workspace keep`](#the-records-of-a-removed-folder-pan-7991).
 
+### The networks of workspace stacks (PAN-8174)
+
+Docker's own address pool has room for about 31 bridge networks on the whole
+host. A workspace stack does not need that pool. Before every
+`docker compose up` of a new stack, `prepareStackNetworks`
+(`src/lib/workspace/stack-subnets.ts`) creates the stack's plain networks with a
+/26 subnet (61 usable addresses) and the two labels by which Compose takes a
+network as its own. The subnet comes from these ranges, in this order:
+
+1. `10.213.0.0/16`
+2. `10.87.0.0/16`
+3. `172.16.0.0/16`
+
+A subnet that overlaps a host route, a host interface, a Docker network or one
+of Docker's pools is skipped. The default route and the two `/1` routes of a VPN
+that carries all traffic do not count. On Linux the main route table is read;
+elsewhere only the interfaces. A network that is external, that has settings of
+its own in the compose file or that exists already is left alone. Preparation
+never fails a start: when it cannot create a network, it logs a warning and
+Compose takes one from Docker's pool, as before.
+
+**What counts as a pool network.** A bridge network uses Docker's pool when its
+IPv4 subnet lies in one of the pools: the ones the daemon declares, else
+`172.17.0.0/16` to `172.31.0.0/16` and `192.168.0.0/16`. The bridge-pool patrol,
+`pan doctor`, the refusal record, the release after a stop and the eviction
+below all count only these networks.
+
+**A stop gives a pool network back.** After the idle stop or the memory reclaim
+has stopped the last container of a stack, `releaseStoppedStackNetworks`
+(`src/lib/workspace/stack-network-release.ts`) runs inside the same stack lock.
+When the stack has a pool network and no container that runs, restarts or is
+paused, it runs `docker compose -p <project> down --remove-orphans` without
+`-v`, so volumes and their data stay, then disconnects the proxy and removes the
+networks. A stack on its own subnet keeps its network and its containers. An
+older stack therefore moves to its own subnet the next time somebody uses it. A
+release that fails is logged and does not change the result of the stop.
+
 ### Freeing a network for a new stack (PAN-6752)
 
-Every workspace stack owns one bridge network (`<project>_devnet`). The idle
-stop and the reaper use `docker stop`, which keeps that network, and
-`overdeck-traefik` stays attached to it, so stopped stacks hold Docker's
-bridge pool until Docker refuses new networks with "all predefined address
-pools have been fully subnetted".
+Older stacks hold a network from Docker's pool until they stop, and networks of
+other tools stay in it. When a stack could not get a subnet of its own and the
+pool is full, Docker refuses its network with "all predefined address pools have
+been fully subnetted".
 
 When `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`; the spawn
 gate, `pan workspace rebuild`, verification and self-heal all use it) gets that
@@ -2232,11 +2282,13 @@ then runs `up` once more. A stack qualifies only when all of these hold:
 
 - it is a workspace stack of any project, named `<prefix>-feature-<issue>`;
   swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
-- it owns a bridge network and has containers, none of them running,
+- it owns a pool network (see above) and has containers, none of them running,
   restarting or paused;
 - its issue resolves to an existing workspace whose own compose project it is,
   and that workspace is not pinned;
-- no live agent pane belongs to the issue, and the issue is not merging.
+- every live agent pane of the issue is `idle` or `done` (PAN-8174), and the
+  issue is not merging. A pane that is `working`, `blocked` or `unknown` keeps
+  the stack.
 
 Any fact that cannot be read means no eviction. The longest idle stack goes
 first: the one whose newest container `State.FinishedAt` is oldest. Eviction
@@ -2247,10 +2299,10 @@ stack is brought down per rebuild, and `up` runs again only when its network
 was removed.
 
 The evicted issue's journal gets a `stack.evicted` entry and the activity feed
-shows `stack-evicted: <ISSUE>`. Its next agent start rebuilds the stack;
-`pan workspace up <issue>` prints when and why it was brought down and names
-`pan workspace rebuild <issue>`; `pan workspace up --ui`, the browser wake and
-the dashboard start-app action recreate it. `pan workspace pin <issue>`
+shows `stack-evicted: <ISSUE>`. Its next user creates the stack again: an agent
+start, a verification, `pan workspace up <issue>`, the app URL or the dashboard
+start-app action. A turn of an agent alone does not, unless the stack was also
+stopped for memory. `pan workspace pin <issue>`
 protects one stack, and `OVERDECK_DISABLE_STACK_EVICTION=1` turns eviction off
 on the host. First-time workspace creation never evicts: when its `up` is
 refused, the issue's first work spawn rebuilds the stack, and that rebuild
@@ -2275,9 +2327,19 @@ workspace:
     idle_stop:
       minutes: 20                    # 0 disables it for the project
       services: [frontend, fe, dev]  # an empty list disables it
+    work_without_containers: false   # true: work starts on the host when the containers cannot be started
 ```
 
 `OVERDECK_DISABLE_STACK_IDLE_STOP=1` disables it everywhere.
+
+**Work without containers (PAN-8174).** `work_without_containers` is `false` by
+default, and only a literal `true` turns it on. Use it for a project whose code
+can be built and tested without its containers. The start still tries to bring
+the containers up. When that fails, the work agent starts on the host and the
+activity feed gets one `agent-spawn-host-fallback: <ISSUE>` entry. The start also
+does not wait for containers that are still starting. No host override is saved
+on the agent. A start that is held because the disk is almost full, or refused
+for a reason other than the containers, is still refused.
 
 **Waking from the app URL (PAN-5649).** A stopped frontend container drops
 its Traefik label router, so its `feature-<issue>.<domain>` host would answer
