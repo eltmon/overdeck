@@ -4,7 +4,8 @@
  *
  * The rule is `.git` at the project path, as in `setup-gaps.ts`. It is not `git rev-parse`, which would find a
  * repository around the folder, such as a home directory under Git. A missing folder is not a plain folder: its own
- * error says more. A project of several repositories is none either: its root never has a `.git`.
+ * error says more. A project of several repositories is none either: its root never has a `.git`. Nor is one with a
+ * `workspace_command`: its own script makes the checkouts, often of repositories below the folder.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,8 +14,8 @@ import { issueProjectConfig } from '../issue-project-path.js';
 import type { ProjectConfig } from '../projects.js';
 import { expandHome } from './path-containment.js';
 
-export function isPlainFolderProject(project: Pick<ProjectConfig, 'path' | 'workspace'>): boolean {
-  if (project.workspace?.repos?.length) return false;
+export function isPlainFolderProject(project: Pick<ProjectConfig, 'path' | 'workspace' | 'workspace_command'>): boolean {
+  if (project.workspace?.repos?.length || project.workspace_command) return false;
   const root = expandHome(project.path);
   return existsSync(root) && !existsSync(join(root, '.git'));
 }

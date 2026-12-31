@@ -25,9 +25,10 @@ describe('isPlainFolderProject', () => {
     expect(isPlainFolderProject({ path: join(root, 'notes'), workspace: { default_branch: 'main' } })).toBe(true);
   });
 
-  it('is false for a missing folder, a project of several repositories, and a .git directory or file', () => {
+  it('is false for a missing folder, a project of several repositories or with its own script, and a .git directory or file', () => {
     expect(isPlainFolderProject({ path: join(root, 'gone') })).toBe(false);
     expect(isPlainFolderProject({ path: root, workspace: { type: 'polyrepo', repos: [{ name: 'api', path: 'api' }] } })).toBe(false);
+    expect(isPlainFolderProject({ path: root, workspace_command: '/scripts/new-feature' })).toBe(false);
     mkdirSync(join(root, 'repo', '.git'), { recursive: true });
     expect(isPlainFolderProject({ path: join(root, 'repo') })).toBe(false);
     mkdirSync(join(root, 'worktree'));
