@@ -1,0 +1,409 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T22:40:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4420: Dashboard: npx @overdeck/core serves 404 for every page on native Windows (static root built from a URL path)",
+    "updated": "2026-12-31T22:35:25.438Z"
+  },
+  "plan": {
+    "id": "pan-4420",
+    "title": "Dashboard: npx @overdeck/core serves 404 for every page on native Windows (static root built from a URL path)",
+    "status": "proposed",
+    "uid": "6c1a10a8-6e90-4da3-920b-075c25420ebf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T22:40:00Z",
+    "updated": "2026-12-31T22:35:25.438Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4420",
+        "label": "PAN-4420",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "dashboard",
+      "cli",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "On native Windows npx @overdeck/core answers 404 for every page, because the static root is built from a URL path, and it opens the browser before the server listens.",
+      "Proposal": "Build the static root with fileURLToPath, open the browser when the dashboard answers, and let the windows-smoke run prove the first page and turn red without it.",
+      "NonGoals": "- No change to static-file.ts, to the routes or to the desktop app, which sets OVERDECK_FRONTEND_DIR itself\n- No change to the /dist/ and /src/ marks in other modules; the PRD says why each one works on Windows\n- No change to test files, design pages or .pan files that use .pathname of a file: address; they do not ship\n- No gate on any other smoke step: 4e fails on Windows by design, and 1d stays without effect on the result\n- No new required check for pull requests, and no smoke run for every change of server.ts\n- No work on the memory reading from /proc/meminfo: run 53042234014 reads the free memory on Windows and logs no ENOENT for it\n- No work on the sockets that Windows refuses (EACCES) or on ps -eo; docs/WINDOWS.md lists them as missing\n- No change to openBrowser() in src/lib/browser.ts and no new option, setting or environment variable"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The browser opens when the dashboard answers; the fixed 1.5 s delay goes away, on every system.",
+        "rationale": "PRD D-2: on Windows the server listened 5.5 to 7.6 s after its start, so the fixed delay shows a connection error."
+      },
+      {
+        "summary": "The static root gets its own module instead of using packageRoot.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The gate stands in the summary job and counts only step 1c.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The page's files are checked inside step 1c; no new step id.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "Three source files start the smoke workflow from now on.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "first-page-on-windows",
+          "expected": "On native Windows the dashboard answers its first page and the files that the page names with 200, in all three smoke legs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Re-running the `windows-smoke` workflow shows step 1c as pass (`GET /` answers 200) in every native Windows leg."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-gate",
+            "criterion": "smoke-gate.ac1"
+          }
+        },
+        {
+          "id": "browser-shows-dashboard",
+          "expected": "The browser that npx @overdeck/core opens shows the dashboard, not a connection error",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "does the browser open (step 1d is only \"partial\" there), and does the first page load with its files"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "open-when-ready",
+            "criterion": "open-when-ready.ac1",
+            "added": true
+          }
+        },
+        {
+          "id": "no-other-broken-path",
+          "expected": "No other shipped code makes a file path from the .pathname of a file: address",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "look for every other place that makes a file path out of `.pathname` of a `file:` address"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "static-root",
+            "criterion": "static-root.ac5"
+          }
+        },
+        {
+          "id": "failure-is-red",
+          "expected": "The smoke workflow is red when step 1c does not pass on a native Windows leg",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Make 1c a step that fails the workflow"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-gate",
+            "criterion": "smoke-gate.ac2"
+          }
+        },
+        {
+          "id": "windows-start-described",
+          "expected": "The docs say what a person sees on Windows after npx @overdeck/core",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "say what a person sees on Windows after `npx @overdeck/core`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-gate",
+            "criterion": "smoke-gate.ac5"
+          }
+        },
+        {
+          "id": "release-note",
+          "expected": "The next release names the fix",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a changelog entry. It must be in the next release."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "smoke-gate",
+            "criterion": "smoke-gate.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "About 330 changed lines in 15 files. The ten folders come from one code module, one CLI command, the smoke scripts and their workflow, three test folders, the docs and the changelog. One Windows run proves all of it together: the page can only be shown as loading when the static root, the moment the browser opens and the gate are on the same branch.",
+      "canonicalFilename": "2026-12-31-PAN-4420-dashboard-npx-overdeck-core-serves-404-for-every-page-on-native-windows-static-root-built-from-a-url-path.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "static-root",
+        "title": "The static root is a real path on every system",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-4420",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/static-root.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/__tests__/static-root.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/static-root.test.ts src/dashboard/server/__tests__/route-auth-policy.test.ts"
+          ],
+          "expected_outputs": [
+            "static-root.test.ts and route-auth-policy.test.ts pass on Linux"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-4420.md: derive the static root with fileURLToPath in a new pure module and use it in resolveStaticRoot()."
+        },
+        "items": [
+          {
+            "id": "static-root.ac1",
+            "title": "Given the module URL file:///D:/a/_temp/subject/node_modules/@overdeck/core/dist/dashboard/server.js and Windows path rules, staticRootOf returns D:\\a\\_temp\\subject\\node_modules\\@overdeck\\core\\dist\\dashboard\\public, without a doubled drive, in a test that runs on every system",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-root.ac2",
+            "title": "Given a module URL with percent-encoded characters (Jörg Test on Windows, a folder with a space on Linux), staticRootOf returns the decoded folder name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-root.ac3",
+            "title": "Given a module URL below src/dashboard/server, staticRootOf returns dist/dashboard/public of the same project",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-root.ac4",
+            "title": "Given OVERDECK_FRONTEND_DIR, the server still serves that folder: route-auth-policy.test.ts passes without a change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "static-root.ac5",
+            "title": "The git grep in the section Cause of the PRD returns three test files and no shipped file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "open-when-ready",
+        "title": "pan serve opens the browser when the dashboard answers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:40:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-4420",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/serve.ts",
+            "tests/unit/cli/serve.test.ts",
+            "docs/USAGE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/serve.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "serve.test.ts passes with fake timers and without a request to a real port",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-4420.md: replace the fixed 1.5 s delay by a wait for the health answer of the dashboard, with a limit of 60 s."
+        },
+        "items": [
+          {
+            "id": "open-when-ready.ac1",
+            "title": "Given a dashboard that does not answer yet, pan serve opens no browser; when it answers, pan serve prints the address and opens the browser exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-when-ready.ac2",
+            "title": "Given a dashboard that has not answered after 60 s, pan serve opens the browser anyway",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-when-ready.ac3",
+            "title": "Given a server process that exits before it answers, pan serve opens no browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-when-ready.ac4",
+            "title": "Given --no-open, pan serve prints the address at once, never waits for the dashboard and opens no browser",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "open-when-ready.ac5",
+            "title": "The section Browser-Only Mode of docs/USAGE.md shows that the browser opens as soon as the dashboard answers, and no longer names 1.5 seconds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "smoke-gate",
+        "title": "The Windows smoke run proves the first page, turns red without it, and the docs say what a person sees",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T22:40:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-4420",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/windows-smoke/probe.ps1",
+            "scripts/windows-smoke/summarize.mjs",
+            ".github/workflows/windows-smoke.yml",
+            "tests/unit/scripts/windows-smoke-summarize.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/WINDOWS.md",
+            "docs/SESSION-VAULT.md",
+            "configuration/session-vault.mdx",
+            "changelog.d/pan-4420.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/windows-smoke-summarize.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "lint:docs exits 0",
+            "a windows-smoke run on feature/pan-4420 is green and its table shows 1c as pass in windows-pwsh, windows-gitbash and windows-pwsh-autocrlf-false"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-4420.md: extend steps 1c and 1d of the probe, gate the summary job on 1c, run the workflow on the branch, then write the docs and the changelog entry from that run."
+        },
+        "items": [
+          {
+            "id": "smoke-gate.ac1",
+            "title": "In a windows-smoke run on this branch, step 1c passes in windows-pwsh, windows-gitbash and windows-pwsh-autocrlf-false, and its evidence shows status 200 for / and for every file that the page names with src or href",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-gate.ac2",
+            "title": "Given results in which one native leg has 1c not at pass, or has no results file, summarize.mjs --require 1c prints one ::error line for that leg and exits 1, so the summary job is red; with 1c at pass in all three it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-gate.ac3",
+            "title": "Given a pull request that changes src/dashboard/server/static-root.ts, src/dashboard/server/static-file.ts or src/cli/commands/serve.ts, windows-smoke.yml starts; ci-workflow.test.ts covers static-root.ts and serve.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-gate.ac4",
+            "title": "Step 1d records the browser process that holds the dashboard address as pass, and falls back to partial when it finds none; no note, no evidence and no process list of the results contains the token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "smoke-gate.ac5",
+            "title": "docs/WINDOWS.md shows, with the link of that run, what a person sees after npx @overdeck/core and whether the browser window was observed; both vault pages no longer contain the 404 of #4420, and changelog.d/pan-4420.md contains a Fixed entry for Windows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "static-root",
+        "to": "smoke-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "open-when-ready",
+        "to": "smoke-gate",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
