@@ -1,0 +1,481 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T18:09:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8332: The last buttons of the top bar leave the window between 640 and 780 pixels when \"To approve\" shows",
+    "updated": "2026-12-31T18:09:07.762Z"
+  },
+  "plan": {
+    "id": "pan-8332",
+    "title": "The last buttons of the top bar leave the window between 640 and 780 pixels when \"To approve\" shows",
+    "status": "proposed",
+    "uid": "526e0f21-62da-42fe-88e8-bd0004de2ef7",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T18:09:05Z",
+    "updated": "2026-12-31T18:09:07.762Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8332",
+        "label": "PAN-8332",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "top-bar",
+      "layout",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "The signs at the right of the top bar never shrink, so with \"To approve\", \"Resume\" or the network notice the bar is wider than the window, at 640 to 780 px and, with all of them, at most widths from 360 to 1440 px.",
+      "Proposal": "The bar measures itself and gives way in eight fixed steps, only as many as it needs, and the health menu holds the controls that left it.",
+      "NonGoals": "- Do not change how the bar looks at any width where it has room today.\n- Do not add a new button, a new menu or a setting for this.\n- Do not hide \"Needs you\", \"To approve\", \"Resume\", the agents button or the health dot at any width.\n- Do not promise a fit at 360 px when all four numbers have three digits and a resume run reads 114/114; the issue's counts have two digits.\n- Do not support windows narrower than 360 px.\n- Do not change the phone screens under /m or the phone app.\n- Do not change what the network notice says, or the rules of the version and the breadcrumb from PAN-8327 while the bar has room."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The bar measures itself at run time instead of following more window-width rules.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The order of the eight steps: shorter chips, token rate, tighter padding, sound and theme, Activity feed, exception chips, the agents button's words, the signs' words.",
+        "rationale": "PRD D-2: the issue leaves the order to the plan and keeps the operator's signs longest."
+      },
+      {
+        "summary": "\"The existing menu\" is the health menu at the health dot.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "On a phone the health menu also lists the chips that the bar has always hidden there.",
+        "rationale": "PRD D-5: the issue asks that every part can be reached from 360 px up."
+      },
+      {
+        "summary": "The sound button may leave a full bar, although PAN-6650 made it always visible.",
+        "rationale": "PRD D-6: the issue names sound as a control that may move."
+      },
+      {
+        "summary": "Widths from 900 to 1440 px and phones are fixed too, not only 640 to 780 px.",
+        "rationale": "PRD \"Cause and measurements\": with every sign the bar is too full there as well, and the issue asks for every width from 360 px."
+      },
+      {
+        "summary": "\"The bar has room\" means that its last part ends inside the 12 px padding, as PAN-8327's browser test measures it.",
+        "rationale": "PRD D-1: at 360 and 640 px a quiet bar is over the padding but inside the window; it loses no control with a mouse."
+      },
+      {
+        "summary": "The operator is asked with the pictures before `pan done`, not in the pull request.",
+        "rationale": "PRD WI-4: `pan done` opens the pull request, and it may merge without the operator once it is approved."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "nothing-leaves",
+          "expected": "From 360 px up every part of the top bar can be seen or reached, with all signs together.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At every width from 360 px up, every part of the top bar can be seen or reached"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "bar-gives-way",
+            "criterion": "bar-gives-way.ac1"
+          }
+        },
+        {
+          "id": "nothing-overlaps",
+          "expected": "No part of the bar covers another at the seven widths of the issue.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "nothing overlaps, nothing leaves the window"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "bar-gives-way",
+            "criterion": "bar-gives-way.ac1"
+          }
+        },
+        {
+          "id": "signs-stay-longest",
+          "expected": "Quiet controls go first; \"Needs you\", \"To approve\" and \"Resume\" stay visible.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "stay visible longest; quiet controls such as sound and theme may move into the existing menu"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "bar-gives-way",
+            "criterion": "bar-gives-way.ac2"
+          }
+        },
+        {
+          "id": "unchanged-with-room",
+          "expected": "A bar that has room today looks the same.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "From 900 px up, and on the phone below 640 px, nothing changes when the bar has room today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "bar-gives-way",
+            "criterion": "bar-gives-way.ac3"
+          }
+        },
+        {
+          "id": "operator-sees-pictures",
+          "expected": "The operator sees pictures at 640 and 780 px before the merge.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The operator sees the pictures before it merges."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "operator-sees-pictures",
+            "criterion": "operator-sees-pictures.ac1"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "The docs and a changelog entry describe the rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and a changelog entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs-and-pictures",
+            "criterion": "docs-and-pictures.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "useBarOut",
+          "owner": "bar-gives-way",
+          "check": "In a browser at 640 px with every sign, the controls missing from the bar are the rows of the health menu, and both change back when the signs end"
+        }
+      ],
+      "sizeJustification": "About 500 changed lines for one surface, the dashboard's top bar. Each sign is a component of its own and needs one class, and the user pages that say where a control stands must change together with it.",
+      "canonicalFilename": "2026-12-31-PAN-8332-the-last-buttons-of-the-top-bar-leave-the-window-between-640-and-780-pixels-when-to-approve-shows.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "health-menu-rows",
+        "title": "The health menu lists the controls that the bar does not show",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:09:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8332",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/barFit.ts",
+            "src/dashboard/frontend/src/App/topbar/MovedControls.tsx",
+            "src/dashboard/frontend/src/App/topbar/MovedControls.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/BarButtons.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/components/LowCostModePill.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.tsx",
+            "src/dashboard/frontend/src/components/SystemHealthPill.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/MovedControls.test.tsx src/components/SystemHealthPill.test.tsx src/App/AppChrome.test.tsx"
+          ],
+          "expected_outputs": [
+            "The three named Vitest files pass"
+          ],
+          "owns": [
+            "show in the health menu what the bar does not show"
+          ],
+          "excludes": [
+            "measure the bar and take the steps"
+          ],
+          "interfaces": [
+            {
+              "name": "useBarOut",
+              "expects": "{ quiet, feed, chips } booleans, true while the bar does not show that group"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8332.md: add the store, the section \"More from the top bar\" in the health menu, and the two closing rules of that menu."
+        },
+        "items": [
+          {
+            "id": "health-menu-rows.ac1",
+            "title": "Given a window below 640 px with low-cost mode on, when the health menu opens, then it shows the section \"More from the top bar\" after the network notice, with a row \"Background AI\" whose \"Low-cost mode\" button opens the settings.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-menu-rows.ac2",
+            "title": "Given the store says that sound, theme and feed left the bar, then the section renders the rows \"Sound\", \"Light or dark\" and \"Activity feed\", each with the working control; given it says that nothing left, the section renders nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-menu-rows.ac3",
+            "title": "Given a control that renders nothing, such as the build notice of a current build, then its row does not show, and the section does not show when no row is left.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "health-menu-rows.ac4",
+            "title": "Given the sound popover is open over the health menu, when Escape is pressed, then only the popover closes; when the Activity feed row is clicked, then the feed opens and the health menu closes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bar-gives-way",
+        "title": "The bar measures itself and gives way in eight steps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:09:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8332",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/barFit.ts",
+            "src/dashboard/frontend/src/App/topbar/barFit.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/App/topbar/ResumeOfferButton.tsx",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouIndicator.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveIndicator.tsx",
+            "src/dashboard/frontend/src/components/LowCostModePill.tsx",
+            "src/dashboard/frontend/src/components/NetworkStatusChip.tsx",
+            "src/dashboard/frontend/tests/pan-8332-full-bar.spec.ts",
+            "src/dashboard/frontend/tests/pan-7787-version.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/bar-faults.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App/topbar/barFit.test.tsx src/App/AppChrome.test.tsx src/App/topbar/AgentsMenu.test.tsx src/App/topbar/ResumeOfferButton.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8332-full-bar.spec.ts tests/pan-7787-version.spec.ts tests/pan-7408-network-notices.spec.ts tests/pan-6977-responsive.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7208-token-rate.spec.ts tests/pan-7212-notices-in-place.spec.ts tests/pan-6650-tts-control.spec.ts tests/pan-6011-resume-topbar.spec.ts tests/pan-6648-feed-drawer-default.spec.ts tests/pan-7073-side-panel-overlay.spec.ts tests/pan-7134-blueprint.spec.ts"
+          ],
+          "expected_outputs": [
+            "The four named Vitest files pass",
+            "The build ends without an error",
+            "All eleven Playwright specs pass; pan-8332-full-bar.spec.ts lists its tests for a mouse and for a touch screen"
+          ],
+          "owns": [
+            "measure the bar and take the steps"
+          ],
+          "excludes": [
+            "show in the health menu what the bar does not show"
+          ],
+          "interfaces": [
+            {
+              "name": "useBarOut",
+              "expects": "{ quiet, feed, chips } booleans, true while the bar does not show that group"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8332.md: measure the bar, set data-out with the steps of PRD D-2 in their order, add the classes, and add the browser spec."
+        },
+        "items": [
+          {
+            "id": "bar-gives-way.ac1",
+            "title": "Given \"mind-your-now / Home\", 14 agents, \"Needs you\" 23, \"To approve\" 12, \"Resume\" 14, the longest network notice, sound on and low-cost mode, when the window is 360, 390, 640, 700, 780, 900, 1024, 1280 or 1440 px wide, with a mouse or a touch screen, then a browser test measures that no two parts of the bar overlap and that the last one ends inside the bar's 12 px padding; the same holds with \"To approve\" alone, and at 360 px with \"Resume\" at 14/14.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-gives-way.ac2",
+            "title": "Given that full bar at each of those widths, then \"Needs you\", \"To approve\" and \"Resume\" show with their numbers, and with their words from 640 px up; the network state shows as text or as the cloud at the health dot, never both and never neither; sound, theme and the Activity feed button leave the bar before any word of the three signs does.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-gives-way.ac3",
+            "title": "Given the same page without the three signs, with a mouse or a touch screen, at 390, 700, 780, 900, 1024, 1280 and 1440 px, then the bar takes no step (it has no data-out attribute), and pan-7787, pan-7408, pan-6977, pan-7208 and pan-7212 pass with their expected widths and visibility unchanged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-gives-way.ac4",
+            "title": "Given the full bar at 640 px, when the health menu opens, then the theme switches, sound mutes and the Activity feed opens from it; when \"To approve\", \"Resume\" and the notice end, then the controls return to the bar without a resize or a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bar-gives-way.ac5",
+            "title": "Given an open menu of the bar whose text changes, then the bar is not measured again; given a change in the bar itself, then it starts from no step and stops at the first step with which it fits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-pictures",
+        "title": "Docs, changelog and pictures of the full bar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:09:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8332",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/design/pan-8332/*.png",
+            "configuration/voice.mdx",
+            "configuration/appearance.mdx",
+            "configuration/network.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8332.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs",
+            "ls docs/design/pan-8332"
+          ],
+          "expected_outputs": [
+            "lint:docs reports no error",
+            "Four PNG files: 640 and 780 px, each light and dark"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8332.md: describe the steps and save the four pictures."
+        },
+        "items": [
+          {
+            "id": "docs-and-pictures.ac1",
+            "title": "Given a developer who adds a control to the top bar, when they open the \"Top bar\" section of docs/DASHBOARD-ARCHITECTURE.md, then it shows the eight steps in their order, states that a bar with room takes none and how a new control joins them, and its \"Phone width\" paragraph states that the health menu lists the hidden chips.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac2",
+            "title": "configuration/voice.mdx, configuration/appearance.mdx and features/mission-control.mdx each state that the control is in the health menu when the bar is full, configuration/network.mdx states that the cloud also stands for the notice then, and changelog.d/pan-8332.md contains a Fixed entry that a user can understand.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-pictures.ac3",
+            "title": "docs/design/pan-8332/ contains pictures of the bar with every sign at 640 and 780 px, in light and in dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-sees-pictures",
+        "title": "The operator sees the pictures before `pan done`",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:09:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "decision",
+          "issueLabel": "pan-8332",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "pan task show PAN-8332 operator-sees-pictures"
+          ],
+          "expected_outputs": [
+            "The recorded result of this item is the operator's answer"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8332.md: ask the operator with the four pictures, before `pan done`, and record the answer."
+        },
+        "items": [
+          {
+            "id": "operator-sees-pictures.ac1",
+            "title": "Given the four pictures are pushed, when the operator opens the question raised with `pan ask PAN-8332`, then it links all four and says in plain words what gives way first.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-sees-pictures.ac2",
+            "title": "Given the operator answered, then the result of this item quotes the answer, `pan done` ran only after a yes, and a wish for a change was carried out and shown again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "health-menu-rows",
+        "to": "bar-gives-way",
+        "type": "blocks"
+      },
+      {
+        "from": "bar-gives-way",
+        "to": "docs-and-pictures",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-and-pictures",
+        "to": "operator-sees-pictures",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
