@@ -46,6 +46,65 @@ export interface ConversationHeaderProps {
 }
 
 /**
+ * What both headers of a conversation do (PAN-8340): the desktop's below and the phone's
+ * (`mobile/PhoneConversationHeader.tsx`). Only Pi and Oh My Pi can stop a turn, so only they get `canAbort`.
+ */
+export function useConversationHeaderActions(conversation: Conversation, isWorking: boolean) {
+  const queryClient = useQueryClient();
+  // PAN-6385: three-state project value (D-8) — undefined while registered
+  // projects have no array data (loading, refused, or failed), so the header
+  // shows no project part rather than a false "No project".
+  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
+  const project = Array.isArray(registeredProjects) ? describeConversationProject(conversation, registeredProjects) : undefined;
+  const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
+  const canAbort = isWorking && (conversation.harness === 'ohmypi' || conversation.harness === 'pi');
+
+  const abort = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/conversations/${encodeURIComponent(conversation.name)}/abort`, {
+        method: 'POST',
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`Failed to stop turn (${res.status})${body ? `: ${body}` : ''}`);
+      }
+    },
+    onError: (err: Error) => {
+      toast.error(err.message, { duration: 6000 });
+    },
+  });
+
+  const rename = useMutation({
+    mutationFn: (title: string) => updateConversationTitle(conversation.name, title),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+    },
+  });
+
+  // Regenerate the title from the whole conversation (not just the first message).
+  const retitle = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(
+        `/api/conversations/${encodeURIComponent(conversation.name)}/retitle`,
+        { method: 'POST' },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Failed to regenerate title');
+      return data as { title: string };
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['conversations'] });
+      toast.success(`Renamed to "${data.title}"`, { duration: 4000 });
+    },
+    onError: (err: Error) => {
+      toast.error(err.message, { duration: 6000 });
+    },
+  });
+
+  return { project, native, canAbort, abort, rename, retitle };
+}
+
+/**
  * The conversation header (hidden in embedded mode). Three-tier layout:
  * row 1 = title + primary actions, row 2 = read-only metadata, long-tail /
  * config / destructive actions live in the ⋯ menu.
@@ -71,13 +130,7 @@ export function ConversationHeader({
   subagentCount,
   onToggleSubagents,
 }: ConversationHeaderProps) {
-  const queryClient = useQueryClient();
-  // PAN-6385: three-state project value (D-8) — undefined while registered
-  // projects have no array data (loading, refused, or failed), so the header
-  // shows no project part rather than a false "No project".
-  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60000 });
-  const project = Array.isArray(registeredProjects) ? describeConversationProject(conversation, registeredProjects) : undefined;
-  const native = isNativeShell(); // The phone app (PAN-4837): hide what its phone token cannot do.
+  const { project, native, canAbort, abort, rename, retitle } = useConversationHeaderActions(conversation, isWorking);
   // ⌘⇧O / Ctrl+Shift+O opens the folder in the favorite editor with the ⋯ menu closed (D1-5).
   useEditorOpenFavoriteShortcut(native || conversation.origin === 'linked' || conversation.origin === 'vault' ? null : (conversation.cwd ?? null));
   const [menuOpen, setMenuOpen] = useState(false);
@@ -87,48 +140,6 @@ export function ConversationHeader({
   const titleInputRef = useRef<HTMLInputElement>(null);
   const draftTitleRef = useRef('');
   const committingRef = useRef(false);
-
-  const abortMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(`/api/conversations/${encodeURIComponent(conversation.name)}/abort`, {
-        method: 'POST',
-      });
-      if (!res.ok) {
-        const body = await res.text().catch(() => '');
-        throw new Error(`Failed to stop turn (${res.status})${body ? `: ${body}` : ''}`);
-      }
-    },
-    onError: (err: Error) => {
-      toast.error(err.message, { duration: 6000 });
-    },
-  });
-
-  const renameMutation = useMutation({
-    mutationFn: (title: string) => updateConversationTitle(conversation.name, title),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-    },
-  });
-
-  // Regenerate the title from the whole conversation (not just the first message).
-  const retitleMutation = useMutation({
-    mutationFn: async () => {
-      const res = await fetch(
-        `/api/conversations/${encodeURIComponent(conversation.name)}/retitle`,
-        { method: 'POST' },
-      );
-      const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || 'Failed to regenerate title');
-      return data as { title: string };
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['conversations'] });
-      toast.success(`Renamed to "${data.title}"`, { duration: 4000 });
-    },
-    onError: (err: Error) => {
-      toast.error(err.message, { duration: 6000 });
-    },
-  });
 
   const startEditingTitle = useCallback(() => {
     committingRef.current = false;
@@ -148,9 +159,9 @@ export function ConversationHeader({
     const original = conversation.title ?? conversation.name;
     setEditingTitle(false);
     if (trimmed && trimmed !== original) {
-      renameMutation.mutate(trimmed);
+      rename.mutate(trimmed);
     }
-  }, [conversation.title, conversation.name, renameMutation]);
+  }, [conversation.title, conversation.name, rename]);
 
   const cancelTitleEditing = useCallback(() => {
     setEditingTitle(false);
@@ -158,7 +169,6 @@ export function ConversationHeader({
   }, []);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const showPiAbort = isWorking && (conversation.harness === 'ohmypi' || conversation.harness === 'pi');
   const WorkingIcon = working.Icon;
 
   const deck = useStageDeck();
@@ -191,7 +201,7 @@ export function ConversationHeader({
             />
           ) : (
             <>
-              <span className={`${styles.conversationTerminalTitleText} ${retitleMutation.isPending ? styles.titleRegenerating : ''}`}>
+              <span className={`${styles.conversationTerminalTitleText} ${retitle.isPending ? styles.titleRegenerating : ''}`}>
                 {conversation.title ?? conversation.name}
               </span>
               {conversation.transcriptMissing && (
@@ -230,16 +240,16 @@ export function ConversationHeader({
           )}
 
           <RemoteHeaderActions conversation={conversation} />
-          {showPiAbort && (
+          {canAbort && (
             <button
-              className={`${styles.conversationAboutToggle} ${abortMutation.isPending ? styles.conversationAboutToggleActive : ''}`}
-              onClick={() => abortMutation.mutate()}
-              disabled={abortMutation.isPending}
+              className={`${styles.conversationAboutToggle} ${abort.isPending ? styles.conversationAboutToggleActive : ''}`}
+              onClick={() => abort.mutate()}
+              disabled={abort.isPending}
               title="Stop current turn"
               aria-label="Stop current turn"
             >
-              {abortMutation.isPending ? <Loader2 size={14} className={styles.spinnerIcon} /> : <Square size={14} />}
-              <span>{abortMutation.isPending ? 'Stopping…' : 'Stop'}</span>
+              {abort.isPending ? <Loader2 size={14} className={styles.spinnerIcon} /> : <Square size={14} />}
+              <span>{abort.isPending ? 'Stopping…' : 'Stop'}</span>
             </button>
           )}
 
@@ -305,8 +315,8 @@ export function ConversationHeader({
               onToggleHideToolCalls={onToggleHideToolCalls}
               subagentCount={subagentCount}
               onToggleSubagents={onToggleSubagents}
-              retitlePending={retitleMutation.isPending}
-              onRetitle={() => retitleMutation.mutate()}
+              retitlePending={retitle.isPending}
+              onRetitle={() => retitle.mutate()}
               projectKey={project?.key ?? null}
               projectName={project?.name ?? null}
             />
