@@ -115,7 +115,7 @@ export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
  * PAN-8187: ` --tools=<names>` too when the launch names its built-in tools. Equals form, so that a prompt after
  * it is not read as one more tool.
  */
-export function isolationSettingsArg(isolation: LaunchIsolation | undefined): string {
+export function isolationSettingsArg(isolation: Pick<LaunchIsolation, 'settingsFile' | 'builtInTools'> | undefined): string {
   if (!isolation?.settingsFile) return '';
   const tools = isolation.builtInTools ? ` --tools=${shellQuote(isolation.builtInTools.join(','))}` : '';
   return ` --settings "$PAN_ISO_SETTINGS" --setting-sources user${tools}`;
