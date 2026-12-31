@@ -2,7 +2,7 @@
  * Conversation-hit view model for the Ctrl+K palette (PAN-4358).
  *
  * The server groups fused chunk hits and title matches into one row per
- * conversation, banded into title/text/path tiers (see
+ * conversation, ranked by the search service (see
  * `src/lib/conversation-search/group-hits.ts`). This module turns that wire
  * contract into the label/chips/openRequest shape `CommandPalette.tsx` renders,
  * kept out of that file so it stays testable without React and doesn't grow
@@ -32,7 +32,7 @@ export interface PaletteConversationHit {
   title: string | null;
   /** True when the conversation row is archived (PAN-4358). */
   archived: boolean;
-  /** Ranking band: title match > prose/semantic transcript match > path/tool-output-only match. */
+  /** Where the match came from. The server orders results by rank. */
   matchTier: 'title' | 'text' | 'path';
   /** Chunk hits for this conversation in the candidate pool; 0 for title-only rows. */
   hitCount: number;
@@ -154,6 +154,11 @@ export function formatHitDate(ts: string | null): string {
       ? { month: 'short', day: 'numeric' }
       : { month: 'short', day: 'numeric', year: 'numeric' };
   return d.toLocaleDateString(undefined, opts);
+}
+
+export function conversationToolName(harness?: string | null): string | null {
+  const name = normalizeHarnessName(harness);
+  return name ? getRuntimeBehavior(name).displayName : harness || null;
 }
 
 /**

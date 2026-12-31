@@ -105,6 +105,10 @@ export const SETTINGS_PLACES = [
 
   { id: "tracker-keys", label: "Tracker Keys" },
   { id: "tracker-keys-connect-jira", label: "Connect Jira", parent: "tracker-keys" },
+  { id: "tracker-keys-linear", label: "Linear", parent: "tracker-keys" },
+  { id: "tracker-keys-github", label: "GitHub", parent: "tracker-keys" },
+  { id: "tracker-keys-gitlab", label: "GitLab", parent: "tracker-keys" },
+  { id: "tracker-keys-rally", label: "Rally", parent: "tracker-keys" },
 
   { id: "github-identities", label: "GitHub" },
   { id: "network", label: "Network" },

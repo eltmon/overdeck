@@ -141,6 +141,7 @@ import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
 import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
+import { jiraTokenRouteLayer } from './routes/jira-token.js'
 import { chatPlacesRouteLayer } from './routes/chat-places.js'
 import { chatTiesRouteLayer } from './routes/chat-ties.js'
 import { accountRouteLayer } from './routes/account.js'
@@ -736,6 +737,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetSettingsRouteLayer,
   directoryRouteLayer,
   anywhereIntegrationsRouteLayer,
+  jiraTokenRouteLayer,
   chatPlacesRouteLayer,
   chatTiesRouteLayer,
   accountRouteLayer,
