@@ -1,0 +1,774 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:55:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8072: Open an issue in a new Overdeck tab with Command, Ctrl or middle click, in every list",
+    "updated": "2026-12-30T18:00:56.901Z"
+  },
+  "plan": {
+    "id": "pan-8072",
+    "title": "Open an issue in a new Overdeck tab with Command, Ctrl or middle click, in every list",
+    "status": "running",
+    "uid": "d76d3e8a-3045-45d2-aa6a-300dd2a9a70d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:55:00.000Z",
+    "updated": "2026-12-30T18:00:56.901Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8072",
+        "label": "PAN-8072",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8027",
+        "label": "PAN-8027",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-drawer",
+      "links"
+    ],
+    "narratives": {
+      "Problem": "The number and the title of an issue are buttons in almost every list, so Command, Ctrl and middle click cannot open the issue in a new tab and the browser's link menu is missing.",
+      "Proposal": "One component renders an issue's number or title as a real link with the address of the issue, opens the drawer on a plain click and leaves every other click to the browser; all lists use it.",
+      "NonGoals": "- No change to what a plain click on any row, number or title opens, except a link in a text to the issue that is already open (PRD D-7).\n- No links for action buttons that name an issue (\"Open issue\", \"Open PAN-7\", \"Watch\", \"Full timeline\", \"Show\"), for the choices in \"Start an issue\" and \"New workspace\", or for the orbs of God View (PRD D-1).\n- No link on a title whose plain click opens a conversation, a dialog or an epic page (PRD D-1, D-8).\n- No change to the phone pages (/m); they belong to PAN-7941.\n- No change to the Analytics rows, which are links already.\n- No hover card on the Backlog page, in God View, in conversations or on the numbers inside a request's paragraph.\n- No change to the view that the address /issues/<ID> opens on a page load (PAN-8033).\n- No removal of a row menu, and no new entry in one.\n- No global click listener, no setting, no flag and no new request to the server."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An element becomes a link when it is the number or the title of an issue and its plain click opens the issue today; action buttons, choosers and the orbs of God View stay.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The browser's menu shows on the number everywhere; the title keeps Overdeck's row menu in the left column, the List, the Board and the Backlog.",
+        "rationale": "PRD D-4. The issue asks for the browser's menu on number or title, and in the left column a right click is the only way to the row menu."
+      },
+      {
+        "summary": "The number in an order book leads to Overdeck and no longer to the tracker.",
+        "rationale": "PRD D-6. The issue text already describes order books as opening an Overdeck tab."
+      },
+      {
+        "summary": "The rule for the issue that is already open holds for links in texts, not for rows of a list, and a link that names a tab still goes to the tab.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The hover card comes to the pipeline rows of the project home only, not to the Backlog page.",
+        "rationale": "The comment names the project home; PRD WI-3."
+      },
+      {
+        "summary": "The numbers inside the paragraph of a Flywheel request get no hover card.",
+        "rationale": "PRD WI-4: they are Markdown links as in a conversation, which has no hover card."
+      },
+      {
+        "summary": "Analytics rows keep AppLink, which opens the issue over Analytics in the new tab.",
+        "rationale": "PRD D-1; they are real links already."
+      },
+      {
+        "summary": "The existing browser test pan-8027-issue-drawer.spec.ts is extended; there is no second spec.",
+        "rationale": "It has the table of places, and docs/ISSUE-VIEW.md asks each new list to join it."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "new-tab-click",
+          "expected": "Command, Ctrl and middle click on the number or the title of an issue open it in a new tab, in every list.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "In every list that shows an issue, Command, Ctrl and middle click on its number or title open the issue in a new tab, as with a link on any page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac1"
+          }
+        },
+        {
+          "id": "browser-menu",
+          "expected": "The browser's menu on an issue link offers its own entries, such as \"Open in new tab\" and \"Copy link\".",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a real link with the address of the issue, so that the browser's own menu (\"Open in new tab\", \"Copy link\") works too"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "menu-rows",
+            "criterion": "menu-rows.ac2"
+          }
+        },
+        {
+          "id": "one-component",
+          "expected": "All lists use the same link component.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One shared component or helper does it for all lists"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issue-anchor",
+            "criterion": "issue-anchor.ac5"
+          }
+        },
+        {
+          "id": "browser-walk",
+          "expected": "A browser test goes through the lists.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a browser test goes through them"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac1"
+          }
+        },
+        {
+          "id": "plain-click-drawer",
+          "expected": "A plain click still opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A plain click still opens the drawer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-walk",
+            "criterion": "browser-walk.ac2"
+          }
+        },
+        {
+          "id": "hover-pipeline-rows",
+          "expected": "Resting on a pipeline row of the project home shows the hover card.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "two spots open the drawer but show no hover card, and no other ticket rebuilds them: the pipeline rows on the project home"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "menu-rows",
+            "criterion": "menu-rows.ac4"
+          }
+        },
+        {
+          "id": "hover-flywheel-cards",
+          "expected": "Resting on the issue link of a Flywheel \"Needs you\" card shows the hover card.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and the issue link in the Flywheel's \"Needs you\" cards"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "text-links",
+            "criterion": "text-links.ac4"
+          }
+        },
+        {
+          "id": "open-issue-tracker",
+          "expected": "A link to the issue that is already open opens its tracker page.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a link to the issue that is already open seems to do nothing, or it changes the tab. The Flywheel's requests often link their own issue, so this happens. Such a link should open the tracker page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "text-links",
+            "criterion": "text-links.ac2"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "IssueAnchor",
+          "owner": "browser-walk",
+          "check": "In a browser, for each place of the table: the link has the address /issues/<ID>, a Ctrl click opens a page with that address and no drawer, and a plain click opens the drawer over the same page."
+        }
+      ],
+      "sizeJustification": "The issue asks for one behavior in every list and for one browser test that goes through all of them. Split into sibling issues, the dashboard would have lists with links and lists without for a while, and the test could not pass until the last one. All source files are in one subsystem, the dashboard frontend; most of them swap one element for the shared link, and more than half of the scope is tests and documents.",
+      "canonicalFilename": "2026-12-30-PAN-8072-open-an-issue-in-a-new-overdeck-tab-with-command-ctrl-or-middle-click-in-every-list.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issue-anchor",
+        "title": "One link for an issue: IssueAnchor, and IssueNameLink and IssueOpener built on it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8072",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "plain-rows",
+            "menu-rows",
+            "text-links"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-link/IssueAnchor.tsx",
+            "src/dashboard/frontend/src/components/issue-link/IssueOpener.tsx",
+            "src/dashboard/frontend/src/components/issue-link/__tests__/*.tsx",
+            "src/dashboard/frontend/src/lib/openIssue.ts",
+            "src/dashboard/frontend/src/lib/__tests__/openIssue.test.ts",
+            "src/dashboard/frontend/src/index.css",
+            "src/dashboard/frontend/src/components/activityFeed/NeedsYouSection.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/backlog/WhyItWaitsCorrections.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeRow.tsx",
+            "src/dashboard/frontend/src/components/loop/*.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/*.tsx",
+            "src/dashboard/frontend/src/components/resources/*.test.tsx",
+            "src/dashboard/frontend/src/components/simple/*.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/__tests__/Breakdown.test.tsx",
+            "src/dashboard/frontend/src/components/usage/limits/__tests__/LimitsView.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/factory-answers.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-link/__tests__/IssueAnchor.test.tsx src/components/issue-link/__tests__/IssueOpener.test.tsx src/lib/__tests__/openIssue.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "IssueAnchor, IssueOpener and openIssue test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "the address, click, key and drag behavior of an issue link"
+          ],
+          "interfaces": [
+            {
+              "name": "IssueAnchor",
+              "expects": "IssueAnchor renders <a href=/issues/<ID>[?tab=&agent=]>, stops the propagation of every click, runs onOpen or opens the drawer on a plain click only, forwards ref and all other anchor props, and sets no class of its own"
+            }
+          ],
+          "readinessReason": "Nothing runs beside it: every other item waits for it."
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8072.md: add IssueAnchor and issueAddress, build IssueNameLink and IssueOpener on it, and rename IssueButton in its callers."
+        },
+        "items": [
+          {
+            "id": "issue-anchor.ac1",
+            "title": "Given an issue ID with a tab and an agent, IssueAnchor renders an <a> whose href is /issues/<ID>?tab=<tab>&agent=<agent>, and openIssueFromClick uses the same function for its path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-anchor.ac2",
+            "title": "When a person clicks the link without a modifier key, the drawer opens (or onOpen runs in its place), the default is prevented and a click handler on the row around it does not run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-anchor.ac3",
+            "title": "When the click has Command, Ctrl or Shift, or comes from the middle button, the event's default is not prevented, and no drawer opens and no onOpen runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-anchor.ac4",
+            "title": "When the link has the focus, Enter does not reach a keydown listener on document, and Space opens the issue as it did on the button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-anchor.ac5",
+            "title": "Every place that uses IssueOpener or IssueNameLink renders a link in the place of a button, and a caller's truncate, width or display class applies to it as it did to the button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plain-rows",
+        "title": "Links in the rows of Home, Loop, Activity, Workspaces, epics, Flywheel, top bar, Usage and search",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8072",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/sheet/*.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/*.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedWorkingSection.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopColumn.tsx",
+            "src/dashboard/frontend/src/lib/selectors/needsYou.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "src/dashboard/frontend/src/components/flywheel/NeedsYouPanel.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/FeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/GroupFeedRow.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/frame/TicketWorkspacesList.tsx",
+            "src/dashboard/frontend/src/components/frame/WorkspacesSection.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/WorkspacesSection.test.tsx",
+            "src/dashboard/frontend/src/components/primitives/PullRequestBadge.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.tsx",
+            "src/dashboard/frontend/src/components/workspace/TicketWorkspacesPage.test.tsx",
+            "src/dashboard/frontend/src/components/epics/EpicWorkList.tsx",
+            "src/dashboard/frontend/src/components/epics/__tests__/EpicPage.test.tsx",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.tsx",
+            "src/dashboard/frontend/src/components/shared/ContextMenu.tsx",
+            "src/dashboard/frontend/src/components/AgentPillPopoverRow.tsx",
+            "src/dashboard/frontend/src/components/usage/spend/RecentSessions.tsx",
+            "src/dashboard/frontend/src/components/merge-train/MergePolicySection.tsx",
+            "src/dashboard/frontend/src/components/merge-train/train/BatchCard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/factory-answers.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/search/SearchResults.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/sheet/__tests__/RowTitle.test.tsx src/components/home/sheet/__tests__/NeedsYouRow.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/workspace/TicketWorkspacesPage.test.tsx src/components/frame/__tests__/WorkspacesSection.test.tsx src/components/epics/__tests__/EpicPage.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/components/CommandPalette.test.tsx src/lib/selectors/__tests__/needsYou.test.ts"
+          ],
+          "expected_outputs": [
+            "RowTitle, NeedsYouRow, ActivityFeed, TicketWorkspacesPage, WorkspacesSection, EpicPage, NeedsYouIndicator, CommandPalette and needsYou test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "IssueAnchor",
+              "expects": "IssueAnchor renders <a href=/issues/<ID>[?tab=&agent=]>, stops the propagation of every click, runs onOpen or opens the drawer on a plain click only, forwards ref and all other anchor props, and sets no class of its own"
+            }
+          ],
+          "excludes": [
+            "the address, click, key and drag behavior of an issue link",
+            "the hover card on pipeline rows of the project home"
+          ],
+          "readinessReason": "Shares no file with menu-rows and text-links, and the files it shares with issue-anchor come after that item."
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8072.md: make the number and the title of each listed place an IssueAnchor, by way of RowTitle, FeedRow and the other shared rows."
+        },
+        "items": [
+          {
+            "id": "plain-rows.ac1",
+            "title": "Each place that WI-2 lists renders the number and the title of an issue as a link with the address /issues/<ID>, or the whole row as one such link, and a plain click opens what it opened before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-rows.ac2",
+            "title": "A title in \"Needs you\" (top bar panel, Home) and in \"Working now\" renders as a link only when its click opens the issue; issueOpenedBy returns undefined for a conversation, for each decision that opens a dialog or a page, for a Flywheel row and for an entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-rows.ac3",
+            "title": "When a person clicks the pull request badge in a row of the Workspaces section, only the pull request opens and the click's default is prevented, so the page does not load the issue's address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-rows.ac4",
+            "title": "An epic ticket without a project here renders its title as a link to its tracker page, and one with a project as a link to its Overdeck address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plain-rows.ac5",
+            "title": "When a person Ctrl-clicks an issue's number or title in the command palette or the search window, the default is not prevented and the window stays; Enter or a plain click opens the drawer and closes the window.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "menu-rows",
+        "title": "Links in the left column, List, Board, Backlog, order book, God View and Recent changes, and the hover card on pipeline rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:55:00.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8072",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectTree/FeatureItem*.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/primitives/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/BacklogRollup.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/BacklogRollup.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/__tests__/IssueRow.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/BacklogForecast.tsx",
+            "src/dashboard/frontend/src/components/backlog/page/BacklogFocusMap.tsx",
+            "src/dashboard/frontend/src/components/orders/IssueRow.tsx",
+            "src/dashboard/frontend/src/components/orders/__tests__/BookIssueList.test.tsx",
+            "src/dashboard/frontend/src/components/GodView/ActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/GodView/confluence/__tests__/feed-link.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/RecentChanges.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/ProjectTree/FeatureItem.test.tsx src/components/primitives/IssueRow.test.tsx src/components/backlog/list/__tests__/IssueRow.test.tsx src/components/orders/__tests__/BookIssueList.test.tsx src/components/KanbanBoard/BacklogRollup.test.tsx src/components/GodView/confluence/__tests__/feed-link.test.tsx src/components/Stage/HomePane/RecentChanges.test.tsx"
+          ],
+          "expected_outputs": [
+            "FeatureItem, both IssueRow, BookIssueList, BacklogRollup, feed-link and RecentChanges test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "IssueAnchor",
+              "expects": "IssueAnchor renders <a href=/issues/<ID>[?tab=&agent=]>, stops the propagation of every click, runs onOpen or opens the drawer on a plain click only, forwards ref and all other anchor props, and sets no class of its own"
+            }
+          ],
+          "owns": [
+            "the hover card on pipeline rows of the project home"
+          ],
+          "excludes": [
+            "the address, click, key and drag behavior of an issue link"
+          ],
+          "readinessReason": "Shares no file with plain-rows and text-links."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8072.md: put the links into the rows that have a row menu or other controls, keep each row menu on the title, and give the pipeline rows of the project home the hover card."
+        },
+        "items": [
+          {
+            "id": "menu-rows.ac1",
+            "title": "Each place that WI-3 lists renders the number and the title of an issue as links with the address /issues/<ID>, or a row without other controls as one such link, and a plain click opens the drawer as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rows.ac2",
+            "title": "When a person right-clicks the number in the left column, the List, the Board or the Backlog, the event is not prevented and the row menu does not open; when they right-click the title, the row menu opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rows.ac3",
+            "title": "In a row that takes the focus itself, both links have tabIndex -1, and a Board card that is being dragged applies pointer-events-none, so a drag that ends over its title opens nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rows.ac4",
+            "title": "When the pointer rests on the number or the title of a pipeline row of the project home, the hover card of that issue shows and the row's own tooltip does not; on the Backlog page no hover card shows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "menu-rows.ac5",
+            "title": "The number in an order book and the numbers of Rally features and their children on the Board render as links with the Overdeck address, and each of the two Rally cards renders a TrackerButton beside the number.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "text-links",
+        "title": "A link to the issue that is open goes to its tracker page, and the Flywheel's cards show the hover card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8072",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/issueOnScreen.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueOnScreen.test.ts",
+            "src/dashboard/frontend/src/lib/issueHomes.ts",
+            "src/dashboard/frontend/src/components/issue-link/TrackerIssueLink.tsx",
+            "src/dashboard/frontend/src/components/issue-link/__tests__/TrackerIssueLink.test.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptIssueLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/issueOnScreen.test.ts src/components/issue-link/__tests__/TrackerIssueLink.test.tsx src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx"
+          ],
+          "expected_outputs": [
+            "issueOnScreen, TrackerIssueLink, ChatMarkdown.issue-links and FlywheelNeedsYouCards test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "IssueAnchor",
+              "expects": "IssueAnchor renders <a href=/issues/<ID>[?tab=&agent=]>, stops the propagation of every click, runs onOpen or opens the drawer on a plain click only, forwards ref and all other anchor props, and sets no class of its own"
+            }
+          ],
+          "excludes": [
+            "the address, click, key and drag behavior of an issue link"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8072.md: add isIssueOnScreen for both links in texts, and put the hover card on the issue links of the Flywheel's Needs you cards."
+        },
+        "items": [
+          {
+            "id": "text-links.ac1",
+            "title": "isIssueOnScreen returns true for the issue in the open drawer, else for the issue of the full page or the Simple page, in any case of the ID, and false for the issue of the page behind a drawer that shows another issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-links.ac2",
+            "title": "When the issue is on screen, a plain click on its number or on its tracker address in a text opens the tracker page in a new tab, and the drawer and its tab stay as they are.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-links.ac3",
+            "title": "A number link that names a tab opens that tab also when the issue is on screen, and a number whose issue has no known tracker address opens the drawer as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "text-links.ac4",
+            "title": "In a \"Needs you\" card of the Flywheel, the hover card shows on an issue segment and on a target that is the page of an own issue, no card shows on a pull request target, and no request is sent for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-walk",
+        "title": "A browser test goes through all places, and the documents say how an issue link behaves",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:55:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8072",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "src/dashboard/frontend/tests/pan-5844-resources-page.spec.ts",
+            "src/dashboard/frontend/tests/pan-6056-usage-page.spec.ts",
+            "src/dashboard/frontend/tests/pan-6610-navigation-history.spec.ts",
+            "src/dashboard/frontend/tests/pan-8032-why-it-waits.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "CLAUDE.md",
+            "features/dashboard-views.mdx",
+            "features/conversations.mdx",
+            "configuration/order-books.mdx",
+            "changelog.d/pan-8072.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8027-issue-drawer.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5844-resources-page.spec.ts tests/pan-6056-usage-page.spec.ts tests/pan-6610-navigation-history.spec.ts tests/pan-8032-why-it-waits.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8027-issue-drawer.spec.ts passes at 1440 and 390 px on its own isolated dashboard and browser",
+            "the four other specs pass",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7"
+          ],
+          "reviews": [
+            "the address, click, key and drag behavior of an issue link",
+            "the hover card on pipeline rows of the project home"
+          ],
+          "interfaces": [
+            {
+              "name": "IssueAnchor",
+              "expects": "IssueAnchor renders <a href=/issues/<ID>[?tab=&agent=]>, stops the propagation of every click, runs onOpen or opens the drawer on a plain click only, forwards ref and all other anchor props, and sets no class of its own"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8072.md: extend the walk of pan-8027-issue-drawer.spec.ts to Ctrl, middle and right click and to the new places, and write the named documents."
+        },
+        "items": [
+          {
+            "id": "browser-walk.ac1",
+            "title": "For every entry of PLACES without a noLink reason, in an isolated browser at 1440 px, the test shows that the link has the address /issues/<ID>, that a Ctrl click and a middle click each open a page with that address, and that no drawer opens and the page behind keeps its address.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac2",
+            "title": "For every entry of PLACES, at 1440 px and at 390 px, a plain click still opens the drawer, and Escape and Back return to the page as it was.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac3",
+            "title": "The test covers a right click on number and title in the four views with a row menu, a Board card that is dragged by its title and opens nothing, the hover card on a pipeline row of the project home and on a Flywheel card, and a link to the open issue in the drawer and on the full page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac4",
+            "title": "docs/ISSUE-VIEW.md contains the rules of PRD D-1, D-3, D-4 and D-7 and both traps, and CLAUDE.md names IssueAnchor as the link for an issue in a list.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-walk.ac5",
+            "title": "features/dashboard-views.mdx, features/conversations.mdx, configuration/order-books.mdx and changelog.d/pan-8072.md say that Command, Ctrl or middle click on an issue opens it in a new Overdeck tab, and no page still says that a Ctrl click in an order book opens the tracker.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issue-anchor",
+        "to": "plain-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-anchor",
+        "to": "menu-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-anchor",
+        "to": "text-links",
+        "type": "blocks"
+      },
+      {
+        "from": "plain-rows",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "menu-rows",
+        "to": "browser-walk",
+        "type": "blocks"
+      },
+      {
+        "from": "text-links",
+        "to": "browser-walk",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

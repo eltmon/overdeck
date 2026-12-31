@@ -24,18 +24,15 @@ async function show(response: number) {
 }
 
 describe("windowsNoticeDue", () => {
-  it("is due on win32 without the mark", () => {
-    expect(windowsNoticeDue("win32", () => false)).toBe(true);
-  });
-
-  it("is not due on win32 with the mark", () => {
-    expect(windowsNoticeDue("win32", () => true)).toBe(false);
+  // 0 is also what a user has who saw the first text, which recorded no revision.
+  it.each([[0, true], [1, true], [2, false], [3, false]])("on win32 with revision %i: %s", (revision, due) => {
+    expect(windowsNoticeDue("win32", () => revision)).toBe(due);
   });
 
   it.each(["linux", "darwin"] as const)("is not due on %s and reads no setting there", (platform) => {
-    const readSeen = vi.fn(() => false);
-    expect(windowsNoticeDue(platform, readSeen)).toBe(false);
-    expect(readSeen).not.toHaveBeenCalled();
+    const readRevision = vi.fn(() => 0);
+    expect(windowsNoticeDue(platform, readRevision)).toBe(false);
+    expect(readRevision).not.toHaveBeenCalled();
   });
 });
 
@@ -45,24 +42,22 @@ describe("showWindowsNotice", () => {
     expect(calls).toEqual(["markSeen", "showMessageBox"]);
   });
 
-  it("says what works, what does not work yet and what stays out", async () => {
+  it("says what works and what is not there yet", async () => {
     const { box } = await show(1);
     expect(box.title).toBe("Overdeck on Windows");
-    expect(box.message).toBe("Overdeck can't start agents on Windows yet.");
+    expect(box.message).toBe("Claude Code runs on this Windows computer now.");
     expect(box.detail).toBe(
-      "What works: this app can show the dashboard of another computer that runs Overdeck on Linux or macOS. " +
-        "You work with that computer's agents from here.\n\n" +
-        "What doesn't work yet: starting agents and conversations on this Windows computer.\n\n" +
-        "When agents can start on Windows, these stay out at first: the sandbox for agents, Docker stacks and tmux.\n\n" +
+      "What works: conversations with Claude Code. Overdeck installs what they need.\n\n" +
+        "Not there yet: other coding agents, the sandbox for agents, Docker stacks and tmux.\n\n" +
         "You can connect later, too: choose Connect to a Machine… in the Overdeck menu.",
     );
   });
 
-  it("offers Connect to a Machine first, and Continue for Escape and the close button", async () => {
+  it("offers Connect to a Machine, and Continue for Enter, Escape and the close button", async () => {
     const { box } = await show(1);
     expect(box.type).toBe("info");
     expect(box.buttons).toEqual(["Connect to a Machine…", "Continue"]);
-    expect(box.defaultId).toBe(0);
+    expect(box.defaultId).toBe(1);
     expect(box.cancelId).toBe(1);
     expect(box.noLink).toBe(true);
   });

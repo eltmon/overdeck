@@ -47,6 +47,10 @@ describe('persistentPathEnv', () => {
   it('returns an empty string for undefined', () => {
     expect(persistentPathEnv(undefined)).toBe('');
   });
+
+  it('keeps the drives of a Windows PATH together', () => {
+    expect(persistentPathEnv('C:\\x\\node_modules\\.bin;C:\\Windows;D:\\npm', 'win32')).toBe('C:\\Windows;D:\\npm');
+  });
 });
 
 describe('manualPathLine', () => {

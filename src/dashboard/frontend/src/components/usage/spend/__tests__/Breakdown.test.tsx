@@ -36,7 +36,7 @@ describe('Breakdown', () => {
     useDashboardStore.setState({ issuesRaw: [{ id: 'PAN-123', identifier: 'PAN-123', title: 'The costly one' }] });
     show({ breakdown: 'issue' });
     for (const name of ['PAN-123', 'The costly one']) {
-      fireEvent.click(within(screen.getByTestId('breakdown-issue-PAN-123')).getByRole('button', { name }));
+      fireEvent.click(within(screen.getByTestId('breakdown-issue-PAN-123')).getByRole('link', { name }));
       expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-123');
       expect(window.location.pathname).toBe('/usage');
       act(() => useDashboardStore.getState().closeIssue());

@@ -225,6 +225,21 @@ describe('readReleaseEvidence', { timeout: 30_000 }, () => {
       .toEqual([{ ...PREREQ, object: tagObject, commit: merge }]);
   });
 
+  it('fetches nothing with noFetch, and accepts a tag that the checkout already has (PAN-8202)', async () => {
+    const f = await fixture();
+    const merge = await landProducer(f);
+    await git(f.dev, 'tag', '-a', 'v2.4.0', '-m', 'v2.4.0', merge);
+    await git(f.dev, 'push', '-q', 'origin', 'v2.4.0');
+    const tagObject = await git(f.dev, 'rev-parse', 'refs/tags/v2.4.0');
+
+    const missing = await readReleaseEvidence(PREREQ, { noFetch: true }, deps(f, mergedAt(merge)));
+    expect(missing).toMatchObject({ state: 'error', reason: expect.stringContaining('a dry run fetches nothing') });
+    await expect(git(f.checkout, 'cat-file', '-e', tagObject)).rejects.toThrow();
+
+    await git(f.checkout, 'fetch', '-q', '--no-tags', 'origin', 'refs/tags/v2.4.0');
+    expect(await readReleaseEvidence(PREREQ, { noFetch: true }, deps(f, mergedAt(merge)))).toMatchObject({ state: 'satisfied' });
+  });
+
   it('accepts a lightweight tag on a descendant of the merge and records one receipt', async () => {
     const f = await fixture();
     const merge = await landProducer(f);

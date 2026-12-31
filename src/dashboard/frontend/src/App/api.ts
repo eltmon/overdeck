@@ -45,7 +45,7 @@ interface ConversationMessageNotShown {
 
 export interface CliproxyStatus {
   running: boolean;
-  /** Somebody has an account in it, and its first download is over (PAN-8159). */
+  /** A model goes through it, somebody has an account in it, and its first download is over (PAN-8132, PAN-8159). */
   needed: boolean;
   pid: number | null;
   checkedAt: string;

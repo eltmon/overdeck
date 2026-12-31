@@ -107,7 +107,7 @@ describe('AwaitingMergeRow issue (PAN-8027)', () => {
     const unregister = registerDrawerHost();
     renderRow({ trackerUrl: 'https://tracker.test/PAN-1686' });
     for (const name of ['PAN-1686', 'Show UAT context']) {
-      fireEvent.click(screen.getByRole('button', { name }));
+      fireEvent.click(screen.getByRole('link', { name }));
       expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-1686');
       act(() => useDashboardStore.getState().closeIssue());
     }

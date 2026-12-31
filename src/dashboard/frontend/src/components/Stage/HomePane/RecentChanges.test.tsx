@@ -114,6 +114,12 @@ describe('RecentChanges (PAN-5294 G-D11)', () => {
     expect(h.onSelectFeature).toHaveBeenCalledWith(FEATURE)
     fireEvent.click(second!)
     expect(mocks.navigateToIssue).toHaveBeenCalledWith('WFX-9')
+
+    const link = screen.getByRole('link', { name: 'WFX-1' })
+    expect(link).toHaveAttribute('href', '/issues/WFX-1')
+    expect(link).toHaveAttribute('tabindex', '-1')
+    fireEvent.click(link)
+    expect(h.onSelectFeature).toHaveBeenCalledTimes(2)
   })
 
   it('shows unattributed commits as inert rows', () => {

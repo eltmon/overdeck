@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { resolveExecutable } from '../../../lib/executable-search.js';
 import { adoptRecord, forkRecordAtVersion, materializeOwned, type AdoptResult } from '../../../lib/vault/adopt.js';
 import { driftNote } from '../../../lib/vault/continue-inspect.js';
 import { compareCwdState, readCwdState, type CwdStateField } from '../../../lib/vault/cwd-state.js';
@@ -32,6 +33,7 @@ import {
   type CapturedWip,
   type WipApplyResult,
 } from '../../../lib/vault/wip-apply.js';
+import { claudeProgramEnv } from '../../../lib/windows/git-bash.js';
 import { defaultIo, formatBytes, openVault, type CliIo, type OpenVault } from './shared.js';
 import { loadRecord, resolveVaultId } from './show.js';
 
@@ -49,7 +51,10 @@ export interface ResumeOptions {
 }
 
 export interface ResumeDeps {
-  spawn?: (command: string, args: string[], cwd: string) => Promise<number>;
+  spawn?: (program: string, args: string[], cwd: string) => Promise<number>;
+  /** The program of `claude` or `codex` on this machine, or null. */
+  resolveProgram?: (name: string) => Promise<string | null>;
+  platform?: NodeJS.Platform;
   projectsRoot?: string;
   codexHome?: string;
 }
@@ -68,9 +73,15 @@ function shellQuote(value: string): string {
   return /^[A-Za-z0-9_./:@%+=-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-async function defaultSpawn(command: string, args: string[], cwd: string): Promise<number> {
+/** For a line that the user pastes into cmd.exe, which knows only the double quote. */
+function cmdQuote(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
+async function defaultSpawn(program: string, args: string[], cwd: string): Promise<number> {
+  const env = { ...process.env, ...(await claudeProgramEnv()) };
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, { stdio: 'inherit', cwd });
+    const child = spawn(program, args, { stdio: 'inherit', cwd, env });
     child.on('error', reject);
     child.on('exit', (code) => resolvePromise(code ?? 1));
   });
@@ -248,12 +259,19 @@ export async function resumeCommand(target: string, options: ResumeOptions = {},
     : ['--resume', outcome.newSessionId, ...(note ? [note] : [])];
   if (record.harness === 'codex' && note) io.out(note);
   if (outcome.path) io.out(`Materialized ${outcome.lines} line${outcome.lines === 1 ? '' : 's'} to ${outcome.path}`);
-  const commandLine = [command, ...args].map(shellQuote).join(' ');
+  const windows = (deps.platform ?? process.platform) === 'win32';
+  const program = options.launch === false && !windows ? command : await (deps.resolveProgram ?? resolveExecutable)(command);
   if (options.launch === false) {
-    io.out(`cd ${shellQuote(targetCwd)} && ${commandLine}`);
+    io.out(windows
+      ? `cd /d ${cmdQuote(targetCwd)} && ${cmdQuote(program ?? command)} ${args.map((arg) => (/^[A-Za-z0-9-]+$/.test(arg) ? arg : cmdQuote(arg))).join(' ')}`
+      : `cd ${shellQuote(targetCwd)} && ${[command, ...args].map(shellQuote).join(' ')}`);
     return;
   }
-  const code = await (deps.spawn ?? defaultSpawn)(command, args, targetCwd);
+  if (!program) {
+    io.err(`${command} was not found. Install it from the Overdeck Home page.`);
+    return io.exit(1);
+  }
+  const code = await (deps.spawn ?? defaultSpawn)(program, args, targetCwd);
   if (code !== 0) return io.exit(code);
 }
 

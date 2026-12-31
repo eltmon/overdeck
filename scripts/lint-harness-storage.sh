@@ -23,7 +23,7 @@ case "$0" in */*) cd "${0%/*}/.." ;; *) cd .. ;; esac
 ALLOWLIST=$(cat <<'ALLOW'
 src/lib/claude-settings-overlay.ts|'Bash(rm # PAN-3958 rm deny rules protecting transcripts, not a lookup
 src/lib/remote/remote-completion.ts|fly.ssh(vmName, 'ls /.claude/projects/ # PAN-3958 shell glob run on a remote Fly VM, not a local path
-src/lib/harness-binary.ts|join(home, '.kimi-code', 'bin') # PAN-3958 Kimi binary install dir, not transcript storage
+src/lib/executable-search.ts|join(home, '.kimi-code', 'bin') # PAN-3958 Kimi binary install dir, not transcript storage
 src/cli/commands/conversations/index.ts|.description('Scan ~/.claude/projects/ # PAN-3958 CLI help text
 src/cli/commands/conversations/index.ts|.option('--system', 'Scan system-wide ~/.claude/projects/ # PAN-3958 CLI help text
 ALLOW

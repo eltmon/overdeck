@@ -122,6 +122,7 @@ export function AdvancedWorkingSection({
           title={title}
           onOpen={open}
           peekIssueId={issueId}
+          linkIssueId={row.kind === 'conversation' ? null : issueId}
           sub={problem ? <><span className="text-state-stuck">{word}</span> · Hit a problem</> : <span className="text-state-live">{word}</span>}
           who={agentLabel(agent)}
           when={agent?.startedAt ? relativeTime(agent.startedAt, now) : undefined}

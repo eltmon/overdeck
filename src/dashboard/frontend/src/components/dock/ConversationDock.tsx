@@ -33,7 +33,7 @@ function DockPanel({ item, needsYou, onClose }: { item: { type: 'issue'; issueId
           {needsYou && <span className="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-warning" />}
           <div className="min-w-0 flex-1">
             <div className="truncate font-mono text-[11px]">{item.conversationName}</div>
-            <IssueOpener issueId={item.issueId} className="block max-w-full truncate text-[10.5px] text-muted-foreground">{item.issueId}{issue ? ` · ${issue.title}` : ''}</IssueOpener>
+            <IssueOpener issueId={item.issueId} className="block w-fit max-w-full truncate text-[10.5px] text-muted-foreground">{item.issueId}{issue ? ` · ${issue.title}` : ''}</IssueOpener>
           </div>
           {/* Close button removed: conversation-only entries have no close action on dock */}
         </div>
@@ -59,7 +59,7 @@ function DockPanel({ item, needsYou, onClose }: { item: { type: 'issue'; issueId
         {needsYou && <span className="h-1.5 w-1.5 flex-none animate-pulse rounded-full bg-warning" />}
         <div className="min-w-0 flex-1">
           <div className="truncate font-mono text-[11px]">{effectiveAgentId ?? 'no agent'}</div>
-          <IssueOpener issueId={item.issueId} className="block max-w-full truncate text-[10.5px] text-muted-foreground">{item.issueId}{issue ? ` · ${issue.title}` : ''}</IssueOpener>
+          <IssueOpener issueId={item.issueId} className="block w-fit max-w-full truncate text-[10.5px] text-muted-foreground">{item.issueId}{issue ? ` · ${issue.title}` : ''}</IssueOpener>
         </div>
         <button onClick={onClose} className="flex-none text-muted-foreground hover:text-foreground" aria-label={`Close ${item.issueId}`}>
           <X size={13} />
