@@ -9,6 +9,7 @@ import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import type { SimpleSecondarySections } from '../../lib/simple/needsYouCards';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
+import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
@@ -25,11 +26,13 @@ export function SimpleWorkingSection({
   working,
   trouble,
   paused,
+  factsOf,
   onOpenIssue,
 }: {
   working: SimpleIssueDerivation[];
   trouble: SimpleSecondarySections['trouble'];
   paused: SimplePausedRow[];
+  factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
 }) {
   const actions = useSimpleActions();
@@ -47,6 +50,7 @@ export function SimpleWorkingSection({
           title={d.issue.title}
           onOpen={() => onOpenIssue(d.issue.identifier)}
           peekIssueId={d.issue.identifier}
+          facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
           actions={<RowButton variant="quiet" onClick={() => onOpenIssue(d.issue.identifier)}>Watch</RowButton>}
         >
           <RowMeta>
@@ -68,6 +72,7 @@ export function SimpleWorkingSection({
             title={d.issue.title}
             onOpen={() => onOpenIssue(d.issue.identifier)}
             peekIssueId={d.issue.identifier}
+            facts={factsOf?.(d.issue.identifier, agent)}
             actions={kind === 'stuck' ? (
               <RowButton disabled={busy || !agent} onClick={() => { if (agent) actions.recover.mutate({ agentId: agent.id }); }}>
                 {RECOVER_LABEL}
@@ -97,6 +102,7 @@ export function SimpleWorkingSection({
             title={d?.issue.title ?? issueId ?? agent.id}
             onOpen={issueId ? () => onOpenIssue(issueId) : undefined}
             peekIssueId={issueId}
+            facts={factsOf?.(issueId, agent)}
             actions={(
               <RowButton disabled={actions.unpause.isPending} onClick={() => actions.unpause.mutate({ agentId: agent.id })}>
                 {S.resume}

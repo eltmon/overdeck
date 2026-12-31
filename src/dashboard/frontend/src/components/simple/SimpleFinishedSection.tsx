@@ -2,12 +2,17 @@
 import { Check } from 'lucide-react';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
+import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeRow } from '../home/sheet/HomeRow';
 import { IssueOpener } from '../issue-link/IssueOpener';
 import { SimpleShowMore } from './SimpleShowMore';
 
-export function SimpleFinishedSection({ finished, onOpenIssue }: { finished: SimpleIssueDerivation[]; onOpenIssue: (issueId: string) => void }) {
+export function SimpleFinishedSection({ finished, factsOf, onOpenIssue }: {
+  finished: SimpleIssueDerivation[];
+  factsOf?: HomeRowFactsOf;
+  onOpenIssue: (issueId: string) => void;
+}) {
   if (finished.length === 0) return null;
   const rows = finished.map((d) => (
     <HomeRow
@@ -17,6 +22,7 @@ export function SimpleFinishedSection({ finished, onOpenIssue }: { finished: Sim
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
+      facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
       actions={<IssueOpener issueId={d.issue.identifier} className="font-mono-ui text-[11px] text-muted-foreground" />}
     />
   ));

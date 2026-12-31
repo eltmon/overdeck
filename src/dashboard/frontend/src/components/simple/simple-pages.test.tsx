@@ -5,12 +5,13 @@
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { DialogProvider } from '../DialogProvider';
 import { SimpleHomePage } from './SimpleHomePage';
 import { registerDrawerHost } from '../../lib/openIssue';
+import { useHomeColumns } from '../../lib/homeColumns';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
@@ -272,6 +273,83 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     expect(screen.queryByText(/things? needs? you\./)).not.toBeInTheDocument();
     expect(await screen.findByTestId('home-setup-strip')).toBeInTheDocument();
     expect(document.querySelector('[data-component="get-set-up-card"]')).toBeNull();
+  });
+
+  describe('Show agents and cost (PAN-8034)', () => {
+    afterEach(() => act(() => useHomeColumns.getState().setShown(false)));
+
+    const requested = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+    const costReads = () => requested().filter((url) => url.startsWith('/api/costs/by-issue') || url.startsWith('/api/metrics/summary'));
+
+    function showEverySection() {
+      overrideFetch({
+        '/api/costs/by-issue': { issues: [{ issueId: 'PAN-3', totalCost: 4.25 }] },
+        '/api/metrics/summary': { today: { totalCost: 31.5 } },
+        '/api/disk-alert': { level: 'ok' },
+      });
+      seedMany(
+        [
+          makeIssue({ identifier: 'PAN-1', title: 'Question issue' }),
+          makeIssue({ identifier: 'PAN-2', title: 'Ready issue', state: 'in_review' }),
+          makeIssue({ identifier: 'PAN-3', title: 'Working issue' }),
+          makeIssue({ identifier: 'PAN-5', title: 'Planned issue', state: 'planned' }),
+          makeIssue({ identifier: 'PAN-6', title: 'Held issue' }),
+        ],
+        {
+          'agent-pan-1': makeAgent({
+            model: 'fable-5',
+            pendingInputCount: 1,
+            pendingInputKinds: ['askUserQuestion'],
+            pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: new Date().toISOString(), questions: [{ question: 'Which one?', options: [] }] },
+          }),
+          'agent-pan-3': makeAgent({ id: 'agent-pan-3', issueId: 'PAN-3', runtime: 'claude-code' }),
+          'agent-pan-6': makeAgent({ id: 'agent-pan-6', issueId: 'PAN-6', status: 'stopped', paused: true, pausedReason: 'operator hold' }),
+        },
+        {
+          'PAN-2': derived('ready', { issueId: 'PAN-2', pr: OPEN_PR }),
+          'PAN-3': derived('working', { issueId: 'PAN-3' }),
+          'PAN-5': derived('planned', { issueId: 'PAN-5' }),
+          'PAN-6': derived('working', { issueId: 'PAN-6' }),
+        },
+        [{ ...workPane(), id: 'pane-3', issue: 'PAN-3' }],
+      );
+      renderWithProviders(<SimpleHomePage />);
+    }
+
+    /** What a person reads and presses, without the cells of the columns. */
+    const page = () => ({
+      titles: screen.getAllByRole('link').filter((link) => / issue$/.test(link.textContent ?? '')).map((link) => link.textContent),
+      sections: screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.parentElement!.textContent),
+      counts: ['needs-you', 'working', 'ready'].map((id) => screen.getByTestId(`home-status-${id}`).textContent),
+      buttons: [...document.querySelectorAll('section[id^="home-"] button')].map((button) => button.textContent),
+    });
+
+    it('the plain form shows no agent and no cost, and asks for none', async () => {
+      showEverySection();
+      await screen.findByTestId('home-setup-strip');
+      expect(screen.queryByTestId('home-row-agent')).toBeNull();
+      expect(screen.queryByTestId('home-status-cost')).toBeNull();
+      expect(costReads()).toEqual([]);
+    });
+
+    it('adds the cells and the cost of today, and leaves rows, order, counts and buttons as they are', async () => {
+      showEverySection();
+      await screen.findByTestId('home-setup-strip');
+      const plain = page();
+      expect(plain.titles).toHaveLength(5);
+      fireEvent.click(screen.getByRole('button', { name: 'Show agents and cost' }));
+      expect(await screen.findByTestId('home-status-cost')).toHaveTextContent('$31.50today');
+      expect(page()).toEqual(plain);
+
+      const cells = (id: string) => screen.getAllByTestId(id).map((cell) => cell.lastChild!.textContent);
+      expect(screen.getAllByTestId('home-row-agent')).toHaveLength(5);
+      expect(cells('home-row-agent')).toEqual(['work · fable-5', '—', '—', 'work · claude-code', 'work']);
+      await waitFor(() => expect(cells('home-row-cost')).toEqual(['—', '—', '—', '$4.25', '—']));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hide agents and cost' }));
+      expect(screen.queryByTestId('home-row-agent')).toBeNull();
+      expect(screen.queryByTestId('home-status-cost')).toBeNull();
+    });
   });
 
   it('a stuck issue outside the Needs-you selector is a Working now trouble row', () => {

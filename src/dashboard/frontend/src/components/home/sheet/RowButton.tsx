@@ -11,6 +11,7 @@ export function RowButton({
   variant = 'plain',
   testId,
   expanded,
+  pressed,
   label,
 }: {
   children: ReactNode;
@@ -22,6 +23,8 @@ export function RowButton({
   testId?: string;
   /** For a button that shows and hides something. */
   expanded?: boolean;
+  /** For a button that stays on until the next press. */
+  pressed?: boolean;
   /** The accessible name, when several rows have the same button. */
   label?: string;
 }) {
@@ -30,6 +33,7 @@ export function RowButton({
       type="button"
       data-testid={testId}
       aria-expanded={expanded}
+      aria-pressed={pressed}
       aria-label={label}
       onClick={busy ? undefined : onClick}
       disabled={disabled}

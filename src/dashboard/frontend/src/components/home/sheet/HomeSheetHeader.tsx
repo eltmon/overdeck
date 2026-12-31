@@ -1,13 +1,22 @@
 /**
  * PAN-6033 — the Home sheet heading: one h1, the Simple | Advanced toggle at
- * the right, a slot under the heading for the status line, and the quiet
+ * the right, `tools` before it, a slot under the heading for the status line, and the quiet
  * "Open the loop" link to /loop (PAN-6143).
  */
 import type { ReactNode } from 'react';
+import { useHomeColumns } from '../../../lib/homeColumns';
 import { ModeToggle } from '../../simple/parts';
 import { NotificationPauseButton } from '../NotificationPauseButton';
+import { RowButton } from './RowButton';
 
-export function HomeSheetHeader({ title = 'How can I help you?', children }: { title?: string; children?: ReactNode }) {
+/** PAN-8034: adds the agent and the cost to the rows, and remembers it. */
+export function HomeColumnsButton() {
+  const shown = useHomeColumns((state) => state.shown);
+  const setShown = useHomeColumns((state) => state.setShown);
+  return <RowButton variant="quiet" pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'} agents and cost</RowButton>;
+}
+
+export function HomeSheetHeader({ title = 'How can I help you?', tools, children }: { title?: string; tools?: ReactNode; children?: ReactNode }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
@@ -26,7 +35,8 @@ export function HomeSheetHeader({ title = 'How can I help you?', children }: { t
           Open the loop
         </button>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {tools}
         {/* PAN-6264: one-click pause of every notification on this machine. */}
         <NotificationPauseButton />
         <ModeToggle />

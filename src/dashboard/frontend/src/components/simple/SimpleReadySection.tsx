@@ -12,6 +12,7 @@ import { PLAN_AND_START } from '../../lib/issueStateWords';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useStartIssue } from '../../lib/simple/useStartIssue';
 import { useBusyText } from '../../lib/useBusyText';
+import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
 import { HomeSection } from '../home/sheet/HomeSection';
 import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
 import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
@@ -37,10 +38,11 @@ function IssueId({ id }: { id: string }) {
 
 interface RowProps {
   d: SimpleIssueDerivation;
+  factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
 }
 
-function MergeRow({ d, onOpenIssue }: RowProps) {
+function MergeRow({ d, factsOf, onOpenIssue }: RowProps) {
   const { merge, pending } = useMergeIssue(d.issue.identifier);
   const mergeLabel = useBusyText(pending, 'Merge to main');
   return (
@@ -50,6 +52,7 @@ function MergeRow({ d, onOpenIssue }: RowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
+      facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
       actions={<RowButton disabled={pending} onClick={() => void merge()}>{mergeLabel}</RowButton>}
     >
       <RowMeta><IssueId id={d.issue.identifier} /> · {S.subReadyToMergeSub}</RowMeta>
@@ -58,7 +61,7 @@ function MergeRow({ d, onOpenIssue }: RowProps) {
 }
 
 // One component per row: a pending or failed start belongs to its own row (PAN-7978).
-function PlanRow({ d, onOpenIssue }: RowProps) {
+function PlanRow({ d, factsOf, onOpenIssue }: RowProps) {
   const { start, pending, problem } = useStartIssue(d.issue.identifier);
   return (
     <HomeRow
@@ -67,6 +70,7 @@ function PlanRow({ d, onOpenIssue }: RowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
+      facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
       actions={(
         <RowButton disabled={pending} onClick={start}>
           {pending ? S.starting : problem ? S.startAgain : 'Start work'}
@@ -82,7 +86,7 @@ function PlanRow({ d, onOpenIssue }: RowProps) {
   );
 }
 
-function FiledRow({ d, onOpenIssue }: RowProps) {
+function FiledRow({ d, factsOf, onOpenIssue }: RowProps) {
   const { start, pending, needsPlan, problem } = useStartIssue(d.issue.identifier);
   const age = formatAge(d.issue.createdAt);
   return (
@@ -92,6 +96,7 @@ function FiledRow({ d, onOpenIssue }: RowProps) {
       title={d.issue.title}
       onOpen={() => onOpenIssue(d.issue.identifier)}
       peekIssueId={d.issue.identifier}
+      facts={factsOf?.(d.issue.identifier, d.primaryAgent)}
       actions={isEpicIssue(d.issue.title, d.issue.labels) ? null : <RowButton disabled={pending} onClick={start}>{pending ? S.starting : problem ? S.startAgain : needsPlan ? PLAN_AND_START : 'Start work'}</RowButton>}
     >
       <RowMeta>
@@ -107,19 +112,21 @@ export function SimpleReadySection({
   ready,
   readyToStart,
   filed,
+  factsOf,
   onOpenIssue,
 }: {
   ready: SimpleIssueDerivation[];
   readyToStart: SimpleIssueDerivation[];
   filed: SimpleIssueDerivation[];
+  factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
 }) {
   const total = ready.length + readyToStart.length + filed.length;
   if (total === 0) return null;
 
-  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
-  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
-  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} onOpenIssue={onOpenIssue} />);
+  const mergeRows = ready.map((d) => <MergeRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
+  const planRows = readyToStart.map((d) => <PlanRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
+  const filedRows = filed.map((d) => <FiledRow key={d.issue.identifier} d={d} factsOf={factsOf} onOpenIssue={onOpenIssue} />);
 
   return (
     <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>

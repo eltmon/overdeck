@@ -28,6 +28,7 @@ import { queueItemKind, type LoopQueueItemKind } from '../../needsYou/DecisionAn
 import { IssueRowActions } from '../../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../../needsYou/QuestionCard';
 import { SignInRequest } from '../../signIn/SignInRequest';
+import type { HomeRowFacts } from '../useHomeRowFacts';
 import { HomeRow, RowDot, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { StartProblemLine } from './StartProblemLine';
@@ -45,12 +46,14 @@ export function NeedsYouRow({
   onOpenIssue,
   agentLabel,
   waiting,
+  facts,
 }: {
   card: SimpleNeedsYouCard;
   variant: NeedsYouRowVariant;
   onOpenIssue: (issueId: string) => void;
   agentLabel?: string;
   waiting?: string;
+  facts?: HomeRowFacts;
 }) {
   const actions = useSimpleActions();
   const { item, derivation } = card;
@@ -205,6 +208,7 @@ export function NeedsYouRow({
       body={body}
       actions={rowActions}
       below={answer}
+      facts={facts}
     >
       {startNote}
     </HomeRow>
