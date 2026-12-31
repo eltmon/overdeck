@@ -8,7 +8,7 @@
  * carries `Cache-Control: no-store` (NFR-1).
  *
  * `GET /api/anywhere/integrations` reads the installs cache (D-3; `?fresh=1` sends one
- * `integration-list`, whose answer also refills the cache), the recorded requests of the booted
+ * `integration-list`, whose answer also refills the cache, and waits for a known `jiraSignIn`), the recorded requests of the booted
  * ledger store (D-2, newest first), the directory state, this machine's environment id and the
  * delegation opt-ins of Linear, Slack and Google Chat (D-12). When the installs cannot be read it still answers 200 with
  * `installs: null` and `installsError`. `POST /api/anywhere/integrations/install` answers a
@@ -37,8 +37,9 @@
  * `POST …/jira/activate` makes a verified grant the one a site uses, as a compare-and-set on the grant
  * the caller saw; the site and cloudId come from the directory's view, never from the caller. Removing
  * a grant leaves a disconnected marker on the site that used it, written only once the directory has
- * let it go, so an old API token never takes over by itself. `POST …/jira/use-token` is how a person
- * asks for that: it forgets the site here and leaves the grant on overdeck.ai alone (D-13).
+ * let it go, so an old API token never takes over by itself. A person
+ * asks for that with `POST /api/trackers/jira/token` (`jira-token.ts`), which forgets the site here once
+ * the token works, and leaves the grant on overdeck.ai alone (D-13, PAN-8217).
  * `POST …/jira/request` lets the CLI and this machine's other Overdeck processes make one allowlisted
  * Jira call through the primary, which holds the token (D-2). It takes the internal token only, never
  * a browser session, an agent token or a linked machine, and it never answers with a token.
@@ -58,7 +59,7 @@ import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js'
 import { saveGoogleChatSpaceProject, turnOnGoogleChatDelegation } from '../../../lib/integrations/google-chat-settings.js';
 import { IntegrationsConfigError, saveSlackChannelProject, turnOnSlackDelegation } from '../../../lib/integrations/slack-settings.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
-import { canonicalJiraSite, clearBinding, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
+import { canonicalJiraSite, JiraBindingConflictError, jiraBindingsSnapshot, markDisconnected, selectBinding } from '../../../lib/tracker/jira-bindings.js';
 import { type JiraOAuthError, type JiraOAuthErrorCode, type JiraOAuthRequest, parseJiraOAuthRequest } from '../../../lib/tracker/jira-request.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -71,7 +72,7 @@ import { INTEGRATION_OFFLINE_MESSAGE, IntegrationRequestError, requestIntegratio
 import { currentIntegrationTokens, ProviderUnauthorizedError, type IntegrationTokens } from '../services/integration-tokens.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { currentJiraOAuthClient, jiraOAuthErrorOf } from '../services/jira-oauth.js';
-import { jiraSignInAvailability, type JiraSignInAvailability } from '../services/jira-sign-in-availability.js';
+import { freshJiraSignInAvailability, jiraSignInAvailability, type JiraSignInAvailability, noteJiraSignInNotOffered } from '../services/jira-sign-in-availability.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE, LinearApiError, listLinearMembers } from '../services/linear-agent-api.js';
 import { createSlackWebApi, listSlackChannelMembers, listSlackChannels, listSlackMembers, SlackApiError, type SlackChannel } from '../services/slack-web-api.js';
 import { hasDashboardInternalToken, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
@@ -304,6 +305,8 @@ function readableJiraBindings(): JiraBindingsView | null {
 
 export async function buildIntegrationsResponse(fresh: boolean): Promise<IntegrationsResponse> {
   const status = currentDirectoryClient()?.status();
+  const signedIn = status?.signedIn ?? false;
+  const jiraSignIn = fresh ? freshJiraSignInAvailability(signedIn) : jiraSignInAvailability(signedIn);
   const { environmentId } = await ensureEnvironmentIdentity();
   let installs: readonly IntegrationInstallRow[] | null = null;
   let installsError: IntegrationsResponse['installsError'] = null;
@@ -314,13 +317,13 @@ export async function buildIntegrationsResponse(fresh: boolean): Promise<Integra
     installsError = { code: error.code, message: error.message };
   }
   return {
-    directory: { signedIn: status?.signedIn ?? false, state: status?.state ?? 'off' },
+    directory: { signedIn, state: status?.state ?? 'off' },
     environmentId,
     installs,
     installsError,
     requests: await recordedRequests(),
     delegation: await delegationOptIns(),
-    jiraSignIn: jiraSignInAvailability(status?.signedIn ?? false),
+    jiraSignIn: await jiraSignIn,
     jiraBindings: readableJiraBindings(),
   };
 }
@@ -396,7 +399,10 @@ const installRoute = HttpRouter.add(
     const provider = installProviderOf(body);
     if (provider === null) return json({ error: 'The body must be { "provider": "linear" }, { "provider": "slack" }, { "provider": "jira" } or { "provider": "google-chat" }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
-      installAnswer(provider).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/install', provider)),
+      installAnswer(provider).catch((error: unknown) => {
+        if (provider === 'jira' && error instanceof IntegrationRequestError && error.code === 'integration_not_configured') noteJiraSignInNotOffered();
+        return errorAnswer(error, 'POST /api/anywhere/integrations/install', provider);
+      }),
     );
   }),
 );
@@ -697,7 +703,7 @@ const allowlistRoute = HttpRouter.add(
 );
 
 /** After a binding changed: no warning from the old one, and no issues read with the old identity. */
-function jiraBindingChanged(workspaceId: string | null): void {
+export function jiraBindingChanged(workspaceId: string | null): void {
   if (workspaceId !== null) currentJiraOAuthClient()?.forget(workspaceId);
   void getSharedIssueService().invalidateTracker('jira', { drop: true }).catch(() => console.warn('[integrations] jira issue cache not cleared'));
 }
@@ -744,7 +750,7 @@ function activationOf(body: unknown): JiraActivation | null {
   return isExpectedGrant(expectedPreviousId) ? { workspaceId, expectedPreviousId } : null;
 }
 
-function isExpectedGrant(value: unknown): value is string | null {
+export function isExpectedGrant(value: unknown): value is string | null {
   return value === null || (typeof value === 'string' && JIRA_GRANT_RE.test(value));
 }
 
@@ -777,37 +783,6 @@ const activateJiraRoute = HttpRouter.add(
     if (activation === null) return json({ error: 'The body must be { "workspaceId": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
     return yield* Effect.promise(() =>
       activateJira(activation).catch((error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/activate', 'jira')),
-    );
-  }),
-);
-
-/** Exactly `{ site, expectedPreviousId }`, with the site as its canonical origin. */
-function useTokenOf(body: unknown): { readonly site: string; readonly expectedPreviousId: string | null } | null {
-  if (!isRecord(body) || Object.keys(body).length !== 2) return null;
-  const { site, expectedPreviousId } = body;
-  if (typeof site !== 'string' || canonicalJiraSite(site) !== site) return null;
-  return isExpectedGrant(expectedPreviousId) ? { site, expectedPreviousId } : null;
-}
-
-const useTokenRoute = HttpRouter.add(
-  'POST',
-  '/api/anywhere/integrations/jira/use-token',
-  Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const refused = refuse(request, true);
-    if (refused) return refused;
-    const choice = useTokenOf(parseJsonBody(yield* request.text.pipe(Effect.orElseSucceed(() => ''))));
-    if (choice === null) return json({ error: 'The body must be { "site": …, "expectedPreviousId": … or null }', code: 'bad_request' }, 400);
-    // Only the primary writes the bindings file: it holds a memory copy that another writer would leave stale.
-    if (isPeerDashboardProcess()) return json({ error: 'Change this on the main dashboard', code: 'offline' }, 503);
-    return yield* Effect.promise(() =>
-      clearBinding(choice.site, choice.expectedPreviousId).then(
-        () => {
-          jiraBindingChanged(choice.expectedPreviousId);
-          return json({ jiraBindings: jiraBindingsView() } satisfies JiraBindingsResponse);
-        },
-        (error: unknown) => errorAnswer(error, 'POST /api/anywhere/integrations/jira/use-token', 'jira'),
-      ),
     );
   }),
 );
@@ -875,4 +850,4 @@ const uninstallRoute = HttpRouter.add(
   }),
 );
 
-export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, useTokenRoute, jiraRequestRoute);
+export const anywhereIntegrationsRouteLayer = Layer.mergeAll(listRoute, installRoute, membersRoute, channelsRoute, saveChannelRoute, spacesRoute, saveSpaceRoute, allowlistRoute, uninstallRoute, activateJiraRoute, jiraRequestRoute);

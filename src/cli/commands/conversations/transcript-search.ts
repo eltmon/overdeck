@@ -5,7 +5,7 @@
  * summary catalog.
  */
 import { callDashboard, errorText, isDashboardUnreachable } from '../dashboard-call.js';
-import { isConversationIndexState, type ConversationIndexState } from '../../../lib/conversation-search/index-state.js';
+import { isConversationIndexState, missingHarnessText, type ConversationIndexState } from '../../../lib/conversation-search/index-state.js';
 import type { ConversationSemanticStatus } from '../../../lib/conversation-search/ranker.js';
 
 export interface TranscriptSearchHit {
@@ -27,7 +27,7 @@ export interface TranscriptSearchHit {
 }
 
 export type TranscriptSearchOutcome =
-  | { kind: 'ok'; hits: TranscriptSearchHit[]; semantic: ConversationSemanticStatus | null; index: ConversationIndexState | null; durationMs: number }
+  | { kind: 'ok'; hits: TranscriptSearchHit[]; semantic: ConversationSemanticStatus | null; index: ConversationIndexState | null; coverage: string | null; durationMs: number }
   | { kind: 'unavailable'; reason: string };
 
 export interface TranscriptSearchDeps {
@@ -80,5 +80,7 @@ export async function runTranscriptSearch(
   const semantic = parseSemantic(body['conversationSemantic']);
   const index = isConversationIndexState(body['conversationIndex']) ? body['conversationIndex'] : null;
 
-  return { kind: 'ok', hits, semantic, index, durationMs: deps.now() - start };
+  const coverage = missingHarnessText(body['conversationCoverage']);
+
+  return { kind: 'ok', hits, semantic, index, coverage, durationMs: deps.now() - start };
 }

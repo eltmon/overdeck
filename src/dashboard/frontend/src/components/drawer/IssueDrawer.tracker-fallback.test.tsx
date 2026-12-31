@@ -49,6 +49,8 @@ function mockFetch(issueReadResponse?: (issueId: string) => Promise<Response> | 
       const override = issueReadResponse?.(issueId);
       if (override) return override;
     }
+    // Without the list of projects, nobody can say that an issue does not exist (PAN-8168).
+    if (url === '/api/registered-projects') return Response.json([]);
     if (url.endsWith('/artifacts')) return Response.json({ artifacts: [] });
     if (url.endsWith('/plan')) return Response.json(null);
     if (url.includes('/api/backlog/issue-state')) return Response.json({

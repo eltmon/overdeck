@@ -1,23 +1,31 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import type { WikiRef } from '@overdeck/contracts'
 import { useQuery } from '@tanstack/react-query'
 import type { Conversation } from '../CommandDeck/ConversationList'
 import { fetchRegisteredProjects, type RegisteredProject } from '../CommandDeck/UnknownProjectState'
 import { newConversationProjectKey } from '../../lib/lastProject'
-import { useNeedsYouPush, useProjectNeedsYouGap } from '../../lib/needsYouPush'
+import { useConnectionState } from '../../lib/connectionState'
+import { useNeedsYouPush, useNeedsYouReading, useProjectNeedsYouGap } from '../../lib/needsYouPush'
 import { gapAge, useProjectFreshness } from '../../lib/projectFreshness'
 import { ProjectOverview, type IssueCostBreakdown } from '../CommandDeck/ProjectOverview'
 import { isHomedElsewhere, useIssueHomes } from '../../lib/issueHomes'
-import { issuePrefixOf } from '../backlog/list/useProjectBacklog'
-import { bucketFeaturePhase, groupPipelineEntries, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
+import { issuePrefixOf, useOrderBooksReading, useSequenceKnown } from '../backlog/list/useProjectBacklog'
+import { bucketFeaturePhase, type BucketedFeature } from '../CommandDeck/pipeline-helpers'
+import { useHeldLanes, type HeldLanes } from '../CommandDeck/useHeldLanes'
+import { useStandingsReading } from '../issue-times/useWordsOf'
+import { useOneProjectNews } from '../../lib/projectNews'
+import { issueByIdentifier } from '../../lib/selectors/issueIndex'
 import type { ProjectFeature } from '../CommandDeck/ProjectTree/ProjectNode'
 import { useIssueBuilders } from '../../lib/issueBuilders'
-import { useDashboardStore } from '../../lib/store'
+import { selectIsBootstrapped, useDashboardStore } from '../../lib/store'
 import { openActivityFeed } from '../../lib/activityFeedRoute'
 import { workLink } from '../../lib/work/workRoute'
 import { useAgentsWorking } from '../../lib/selectors/agentsWorking'
 import { useNeedsYouByProject, type NeedsYouItem } from '../../lib/selectors/needsYou'
 import { MergeTrain } from '../merge-train/train/MergeTrain'
+import { TRAIN_PLACE, useMergeTrainShown } from '../merge-train/train/useMergeTrainBoard'
+import { WaitingLine } from '../needsYou/WaitingLine'
 import { navigateToIssue } from '../AgentPillPopoverRow'
 import type { DerivedIssueState } from '../../types'
 import { useProjectRename } from './HomePane/useProjectRename'
@@ -115,6 +123,33 @@ function singlePrefix(features: readonly ProjectFeature[] | undefined): string |
   return prefixes.size === 1 ? [...prefixes][0]! : null
 }
 
+/** The place of the panel "Needs you" when nothing needs the person: it has no room. */
+const NO_PANEL = 'needs:0'
+
+/** A part above the table. While nothing is known of it, its room stays. */
+function Place({ name, height, children }: { name: string; height: number | undefined; children: ReactNode }) {
+  return <div data-place={name} aria-hidden={!children || undefined} className="relative" style={{ minHeight: height }}>{children}</div>
+}
+
+/**
+ * The rows of the panel "Needs you" and its place. While the page holds its places, a panel that is drawn keeps its rows,
+ * so that an answer being typed stays, and a new row waits for the step. Before that, it is an empty room.
+ */
+function useHeldPanel(items: readonly NeedsYouItem[], key: string, { held, above }: Pick<HeldLanes, 'held' | 'above'>): { items: readonly NeedsYouItem[]; place: string } {
+  const [drawn, setDrawn] = useState<{ place: string; keys: readonly string[] } | null>(null)
+  if (!held) {
+    if (drawn) setDrawn(null)
+    return { items, place: key }
+  }
+  if (above.has(key)) {
+    const keys = items.map((item) => item.key)
+    if (drawn?.place !== key || drawn.keys.join('\n') !== keys.join('\n')) setDrawn({ place: key, keys })
+    return { items, place: key }
+  }
+  if (drawn) return { items: items.filter((item) => drawn.keys.includes(item.key)), place: drawn.place }
+  return { items: [], place: [...above.keys()].find((place) => place.startsWith('needs:') && place !== NO_PANEL) ?? NO_PANEL }
+}
+
 /**
  * ProjectHome — the permanent HOME tab of a project deck, rebuilt in
  * PAN-5294 and given its header band in PAN-6898. One layout with three
@@ -145,7 +180,7 @@ export function ProjectHome({
   const inReviewRef = useRef<HTMLDivElement>(null)
 
   const rename = useProjectRename(projectName, projectKey)
-  const { data: registeredProjects } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
+  const { data: registeredProjects, isPending: projectsPending } = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects })
   const registered = projectKey
     ? (registeredProjects as RegisteredProjectRow[] | undefined)?.find((p) => p.key === projectKey)
     : undefined
@@ -172,13 +207,10 @@ export function ProjectHome({
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const openIssueDrawer = useDashboardStore((s) => s.openIssue)
   const { builders, loaded: buildersLoaded } = useIssueBuilders()
-  const reviewEntries = useMemo(() => {
-    const entries: BucketedFeature[] = (features ?? []).map((feature) => {
-      const derived = derivedForFeature(derivedByIssueId, feature.issueId)
-      return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] }
-    })
-    return groupPipelineEntries(entries, { agentsPending: agentDataPending || !buildersLoaded }).find((group) => group.key === 'review')?.entries ?? []
-  }, [features, derivedByIssueId, agentDataPending, builders, buildersLoaded])
+  const entries = useMemo(() => (features ?? []).map((feature): BucketedFeature => {
+    const derived = derivedForFeature(derivedByIssueId, feature.issueId)
+    return { feature, derived, phase: bucketFeaturePhase(feature, derived), builder: builders[feature.issueId.toUpperCase()] }
+  }), [features, derivedByIssueId, builders])
 
   const title = registered?.name ?? projectName
   // PAN-6397 D-11: the Pipeline card renders once features have loaded, even
@@ -195,14 +227,47 @@ export function ProjectHome({
   const homes = useIssueHomes(registeredProjects)
   const isElsewhere = (issueId: string) => projectKey !== undefined && isHomedElsewhere(issueId, projectKey, homes)
 
+  // PAN-8285: while the page reads, the lanes and what stands above them keep their last places.
+  const issuesRaw = useDashboardStore((s) => s.issuesRaw)
+  const statesLoaded = useDashboardStore(selectIsBootstrapped)
+  // `statesLoaded` is also true for the states of the browser's cache, before any live one.
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot)
+  const standingsReading = useStandingsReading()
+  const needsYouReading = useNeedsYouReading()
+  const { news, answered: newsAnswered } = useOneProjectNews(projectKey)
+  const train = useMergeTrainShown(showPipeline ? projectKey : undefined)
+  const booksReading = useOrderBooksReading(null)
+  const sequenceKnown = useSequenceKnown(projectKey ?? null)
+  const runningUnknown = entries.length === 0 && (!statesLoaded || (scan !== undefined && scan !== 'failed' && !keptAt))
+  // The number of its rows decides the height of the panel, so a panel with another number is another place.
+  const needsKey = `needs:${needsYou.length}`
+  const lanes = useHeldLanes({
+    name: `project:${projectKey}`,
+    entries,
+    options: { agentsPending: agentDataPending || !buildersLoaded },
+    reading: showPipeline && (standingsReading || !liveSnapshot || runningUnknown || projectsPending || needsYouReading || !newsAnswered || !train.answered),
+    closed: sequenceKnown && !booksReading && issuePrefixes !== null,
+    titleOf: (id) => issueByIdentifier(issuesRaw, id)?.title,
+    above: { keys: [...(news ? ['news'] : []), ...(needsYouReading ? [] : [needsKey])], first: [NO_PANEL], width: window.innerWidth },
+    // A line that came before the lanes would keep them away.
+    below: train.shown && !runningUnknown ? [TRAIN_PLACE] : [],
+  })
+  const review = lanes.groups.find((lane) => lane.key === 'review')
+  const { items: needsYouShown, place: needsYouPlace } = useHeldPanel(needsYou, needsKey, lanes)
+
+  /** The person asks for a part of the page, so it shows what is known now. */
+  const show = (part: { current: HTMLElement | null }) => {
+    flushSync(lanes.release)
+    part.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   // With no items here there is no panel to scroll to; the others wait in the Activity feed (D-5).
   const openNeedsYou = () => {
-    if (needsYou.length > 0) needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (needsYou.length > 0) show(needsYouRef)
     else openActivityFeed()
   }
   // Without a Pipeline panel there is no lane to scroll to (D-7).
   const openInReview = () => {
-    if (showPipeline) inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    if (showPipeline) show(inReviewRef)
     else navigate(workLink('board', { project: projectKey }), 'kanban')
   }
 
@@ -256,8 +321,8 @@ export function ProjectHome({
               needsYouGap={needsYouGap}
               sourceMissing={sourceMissing}
               inReview={{
-                count: reviewEntries.length,
-                prNumbers: reviewEntries.flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
+                count: review?.count ?? 0,
+                prNumbers: (review?.entries ?? []).flatMap((entry) => (entry.derived?.pr ? [entry.derived.pr.number] : [])),
                 scan,
                 keptAt,
               }}
@@ -287,7 +352,10 @@ export function ProjectHome({
         />
 
         <div className={`${home.col} ${home.body}`}>
-          {projectKey && <ProjectNewsLine key={projectKey} projectKey={projectKey} />}
+          <div {...lanes.listProps} className={home.held}>
+          {projectKey && (lanes.held ? lanes.above.has('news') : news) && (
+            <Place name="news" height={lanes.above.get('news')}>{news && <ProjectNewsLine key={projectKey} projectKey={projectKey} />}</Place>
+          )}
           {registered?.trackerConflict && (
             <p role="note" aria-label="Tracker setting" className="rounded-[10px] border badge-border-state-needs-you bg-card px-3 py-2 text-[13px] text-foreground">
               {/* Text between backticks is a setting. */}
@@ -299,7 +367,17 @@ export function ProjectHome({
               Stays on this computer. Overdeck never pushes this project, so there is no other copy of it.
             </p>
           )}
-          {projectKey && needsYou.length > 0 && <HomeNeedsYou ref={needsYouRef} items={needsYou} onOpen={onOpenNeedsYou} />}
+          {registered?.plainFolder && (
+            <p role="note" aria-label="A folder without Git" className="rounded-[10px] border border-border bg-card px-3 py-2 text-[13px] text-foreground">
+              Planning and conversations work here. Building needs a Git repository.
+            </p>
+          )}
+          {projectKey && needsYouPlace !== NO_PANEL && (
+            <Place name={needsYouPlace} height={lanes.above.get(needsYouPlace)}>
+              {needsYouShown.length > 0 ? <HomeNeedsYou ref={needsYouRef} items={needsYouShown} onOpen={onOpenNeedsYou} />
+                : needsYou.length > 0 && !needsYouReading && <WaitingLine items={needsYou} onShow={() => show(needsYouRef)} className="absolute left-0 top-0 text-[13px]" />}
+            </Place>
+          )}
 
           {showPipeline && (
             <ProjectOverview
@@ -318,8 +396,10 @@ export function ProjectHome({
               keptAt={keptAt}
               nextTryAt={nextTryAt}
               onStartIssue={projectKey ? () => openStartIssueDialog({ projectKey }) : undefined}
+              held={lanes}
             />
           )}
+          </div>
 
           {projectKey && !showPipeline && (
             // G-D1: with no issues loaded the Pipeline panel is hidden, but a

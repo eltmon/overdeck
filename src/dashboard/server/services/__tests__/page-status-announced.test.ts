@@ -59,7 +59,7 @@ const ANSWERS: Record<string, () => object> = {
     inbound: [{ tokenId: 'i1', label: 'laptop', lastUsedAt: 't1' }],
   }),
   githubApp: () => ({ check: { slug: 'app', checkedAt: 't1', error: null }, missingSince: null }),
-  conversationSearch: () => ({ enabled: true, available: true, chunkCount: 5, health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: 't1', watcher: null } }),
+  conversationSearch: () => ({ enabled: true, available: true, chunkCount: 5, health: { lastErrorAt: null, lastErrorReason: null, lastSuccessAt: 't1', lastEmbedSuccessAt: 't1', watcher: null } }),
   deckProjects: () => ({
     issues: [{ issueId: 'PAN-1', title: 'One', stateLabel: 'In Progress' }],
     scan: { complete: true, projects: { overdeck: { state: 'ready', scannedAt: 't1' } } },
@@ -119,7 +119,7 @@ describe('announced answers', () => {
       Object.assign(machines.links[0], { lastHeartbeatAt: 't2', load: { cpu: 9 }, routes: [] });
       machines.inbound[0].lastUsedAt = 't2';
     }],
-    ['the time of the last success', 'conversationSearch', (status) => { status.health.lastSuccessAt = 't2'; }],
+    ['the time of the last success', 'conversationSearch', (status) => { Object.assign(status.health, { lastSuccessAt: 't2', lastEmbedSuccessAt: 't2' }); }],
     ['the time of a scan', 'deckProjects', (projects) => { projects.scan.projects.overdeck.scannedAt = 't2'; }],
     ['the durations, and a start that the server made up,', 'sessionTrees', ([tree]) => {
       tree.features[0].sessions[0].duration = 130;
@@ -157,6 +157,8 @@ describe('announced answers', () => {
     ['a setting of this machine', 'machines', (machines) => { machines.self.shareConversations = false; }],
     ['a missing permission', 'githubApp', (app) => { app.missingSince = 't2'; }],
     ['a search error', 'conversationSearch', (status) => { status.health.lastErrorAt = 't2'; }],
+    ['the first success', 'conversationSearch', (status) => { status.health.lastSuccessAt = null; }],
+    ['the first embedded text', 'conversationSearch', (status) => { status.health.lastEmbedSuccessAt = null; }],
     ['an indexed conversation', 'conversationSearch', (status) => { status.chunkCount = 6; }],
     ['a new issue row', 'deckProjects', (projects) => { projects.issues.push({ issueId: 'PAN-2' }); }],
     ['a failed scan', 'deckProjects', (projects) => { projects.scan.projects.overdeck.state = 'failed'; }],

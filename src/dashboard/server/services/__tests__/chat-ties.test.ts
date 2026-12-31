@@ -66,12 +66,21 @@ describe('the store', () => {
     expect(job).toMatchObject({ tie: { conversation: 'otter', introduced: false }, message: { text: 'the plan', state: 'waiting', writer: { id: OWNER, name: 'Olive', owner: true } } });
   });
 
+  it('a message that waits since before the update is kept', async () => {
+    await connect();
+    await ties.enqueue(PLACE, say({ text: 'the plan' }));
+    const file = JSON.parse(await readFile(path, 'utf8')) as { messages: Array<Record<string, unknown>> };
+    file.messages[0]!['told'] = ['busy', 'quote', 'toString'];
+    await writeFile(path, JSON.stringify(file));
+    expect(await open().messages()).toMatchObject([{ message: { text: 'the plan', state: 'waiting', told: ['quote'] } }]);
+  });
+
   it('moves a file aside that it cannot parse, and drops the entries that are wrong', async () => {
     await connect();
     await ties.enqueue(PLACE, say());
     const file = JSON.parse(await readFile(path, 'utf8')) as { ties: object[]; messages: object[] };
     file.ties.push({ id: 'x' }, { ...file.ties[0], id: 'second-of-the-place' });
-    file.messages.push({ ...file.messages[0], id: 'no-tie', tieId: 'gone' }, { ...file.messages[0], id: 'bad', state: 'sent' }, { ...file.messages[0], id: 'told', told: ['toString'] });
+    file.messages.push({ ...file.messages[0], id: 'no-tie', tieId: 'gone' }, { ...file.messages[0], id: 'bad', state: 'sent' }, { ...file.messages[0], id: 'told', told: 'quote' });
     await writeFile(path, JSON.stringify(file));
     const again = open();
     expect(await again.all()).toHaveLength(1);
@@ -398,8 +407,8 @@ describe('the texts', () => {
     expect(tieText('intro', 'space')).toBe(
       "This space is connected to one conversation in Overdeck. Overdeck reads only messages that mention it, and the answers come from that conversation. Messages of anybody but its owner wait for the owner's approval.",
     );
-    expect(tieText('busy', 'space')).toBe(TIE_TEXT.busy);
-    expect([isTieLine('busy'), isTieLine('toString'), isTieLine(1)]).toEqual([true, false, false]);
+    expect(tieText('stillWorking', 'space')).toBe(TIE_TEXT.stillWorking);
+    expect([isTieLine('stillWorking'), isTieLine('toString'), isTieLine(1)]).toEqual([true, false, false]);
   });
 
   it('tells the conversation who wrote, where the answer goes and which message it is', () => {

@@ -56,7 +56,11 @@ When the status fetch fails, the page shows "Can't reach the server — retrying
 
 ## Board layout
 
-The Status tab reads top to bottom: the health strip, the run summary, the last tick and its freshness (quiet `last tick <age>` text; a red badge only when `stalled`), the Needs-you cards, the lane board, and the Shipped-today timeline. The board's seven lanes stack vertically in pipeline order — Plan, Build, Checks, Review, Merge, Deploy, Done today — each headed `<Lane> · <count>`, with a muted `—` when empty, so nothing scrolls sideways in the 360 px rail. An in-flight card is one button that opens the issue: issue id, time in stage, cost, owner, the full title clamped to two lines, the agent line (`<role> · <model> · <state>` or `no agent`), the blocker in its severity tone (waiting muted, stuck destructive, needs-you warning), and `last: <activity> · <age>`. Deploy and Done-today cards link to their PR. Below the `md` breakpoint the rail stacks above the conversation at full width and the resize handle hides.
+The Status tab reads top to bottom: the health strip, the run summary, the last tick and its freshness (quiet `last tick <age>` text; a red badge only when `stalled`), the Needs-you cards, the in-flight count with the link **Show the steps in Work**, and the Shipped-today timeline.
+
+The step board is the filter **Flywheel** of Work (`/work/board?show=flywheel`, PAN-8035). `FlywheelSteps` (`components/work/FlywheelSteps.tsx`) reads `GET /api/flywheel/status`, applies Work's project and search, and draws `FlywheelLaneBoard` as seven columns (Board) or seven stacked sections (List), in pipeline order: Plan, Build, Checks, Review, Merge, Deploy, Done today. Each has the head `<Lane> · <count>`, with a muted `—` when empty. The columns are at least 220 px wide and scroll sideways below 1636 px, with a button for each column; the page never does. An in-flight card is one button that opens the issue: issue id, time in stage, cost, owner, the full title clamped to two lines, the agent line (`<role> · <model> · <state>` or `no agent`), the blocker in its severity tone (waiting muted, stuck destructive, needs-you warning), and `last: <activity> · <age>`. Deploy and Done-today cards link to their PR.
+
+On the Flywheel page, below the `md` breakpoint the rail stacks above the conversation at full width and the resize handle hides.
 
 ## Tick marker contract
 
@@ -136,7 +140,7 @@ Typed errors: `FlywheelAlreadyRunning`, `FlywheelPausedExists`, and `FlywheelOrp
 | --- | --- | --- |
 | `auto_pickup_backlog` (default off) | Off: the loop picks up only operator-released items. On: every ready, planned item can be picked up. | The **Auto-pickup** switch in the Flywheel header |
 | `require_uat_before_merge` (default on) | A PR may not merge until UAT passes. | The **Require UAT** switch in the Flywheel header |
-| `merge_train_enabled` | Master switch (PAN-4753). On: normal-priority PRs batch, merging at `merge_train.batch_size` PRs or after `merge_train.batch_wait_minutes` once the batch CI is green; high-priority PRs (strikes, `critical`, `blocks-main`, `substrate-improvement` + `bug`) merge on their own; a merge rebases the other ready branches. Off: every ready PR merges on its own. See [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#merge-train-on-or-off-pan-4753). | The **Merge train** switch in the Flywheel header (also on **Awaiting Merge**). Batch size and wait: **Settings → Merge Train**. |
+| `merge_train_enabled` | Master switch (PAN-4753). On: normal-priority PRs batch, merging at `merge_train.batch_size` PRs or after `merge_train.batch_wait_minutes` once the batch CI is green; high-priority PRs (strikes, `critical`, `blocks-main`, `substrate-improvement` + `bug`) merge on their own; a merge rebases the other ready branches. Off: every ready PR merges on its own. See [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md#merge-train-on-or-off-pan-4753). | The **Merge train** switch in the Flywheel header (also in **Work, Merge**). Batch size and wait: **Settings → Merge Train**. |
 
 All three use `GET/POST /api/merge-train/config`, which also carries `batch_size` and `batch_wait_minutes` (PAN-4753). The skill's Orient step reads them from `pan flywheel status --json` (`.policies`) instead of assuming the defaults.
 

@@ -111,6 +111,8 @@ export function useProjectCreateIntent({
   // PAN-5152: an explicit issue-tracker choice; '' means detect from the remote.
   const [tracker, setTracker] = useState<'' | 'jira'>('');
   const [jiraSite, setJiraSite] = useState('');
+  // PAN-8091: only a finished value, because each one is a read on GitHub.
+  const [issuesRepo, setIssuesRepo] = useState('');
   // PAN-8021: ticked until the person unticks it, and sent only while the form shows it.
   const [staysLocal, setStaysLocal] = useState(true);
 
@@ -166,9 +168,9 @@ export function useProjectCreateIntent({
       ...(parentOverride ? { parentDir: parentOverride } : {}),
       ...(nameOverride ? { name: nameOverride } : {}),
       ...(prefixOverride ? { issuePrefix: prefixOverride } : {}),
-      ...(tracker === 'jira' ? { tracker, ...(jiraSite.trim() ? { jiraSite: jiraSite.trim() } : {}) } : {}),
+      ...(tracker === 'jira' ? { tracker, ...(jiraSite.trim() ? { jiraSite: jiraSite.trim() } : {}) } : issuesRepo ? { issuesRepo } : {}),
     }),
-    [mode, url, path, parentOverride, nameOverride, prefixOverride, tracker, jiraSite],
+    [mode, url, path, parentOverride, nameOverride, prefixOverride, tracker, jiraSite, issuesRepo],
   );
 
   // ─── Resolve ───────────────────────────────────────────────────────────────
@@ -234,6 +236,7 @@ export function useProjectCreateIntent({
     setNameOverride(undefined);
     setPrefixOverride(undefined);
     setParentOverride(undefined);
+    setIssuesRepo('');
   }, []);
 
   const finish = useCallback(
@@ -662,9 +665,11 @@ export function useProjectCreateIntent({
     setTracker,
     jiraSite,
     setJiraSite,
+    issuesRepo,
+    setIssuesRepo,
     staysLocal,
     setStaysLocal,
-    hasOverrides: nameOverride !== undefined || prefixOverride !== undefined || parentOverride !== undefined,
+    hasOverrides: nameOverride !== undefined || prefixOverride !== undefined || parentOverride !== undefined || issuesRepo !== '',
     resetOverrides,
     intent,
     checking,

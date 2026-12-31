@@ -8,11 +8,14 @@ import { readdir } from 'node:fs/promises';
 import { agentsRoot, isWorkerId } from './ids.js';
 import { latestWorkerReport, type WorkerReport } from './report.js';
 import { readWorkerFacts, type WorkerFacts } from './facts.js';
+import { readRemoteStandIn, type RemoteStandIn } from './remote-standin.js';
 
 export interface WorkerListing {
   readonly id: string;
   readonly facts: WorkerFacts | null;
   readonly latestReport: WorkerReport | null;
+  /** For a worker that runs elsewhere, which has no facts here. */
+  readonly standIn?: RemoteStandIn;
 }
 
 export async function listWorkers(filter: { issueId?: string; parentId?: string } = {}): Promise<WorkerListing[]> {
@@ -22,8 +25,9 @@ export async function listWorkers(filter: { issueId?: string; parentId?: string 
   for (const id of names.filter(isWorkerId).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
     if (issue && !id.startsWith(`agent-${issue}-worker-`)) continue;
     const facts = await readWorkerFacts(id);
-    if (filter.parentId && facts?.parentId?.toLowerCase() !== filter.parentId.toLowerCase()) continue;
-    listings.push({ id, facts, latestReport: await latestWorkerReport(id) });
+    const standIn = facts ? null : await readRemoteStandIn(id);
+    if (filter.parentId && (facts ?? standIn)?.parentId?.toLowerCase() !== filter.parentId.toLowerCase()) continue;
+    listings.push({ id, facts, latestReport: await latestWorkerReport(id), ...(standIn ? { standIn } : {}) });
   }
   return listings;
 }

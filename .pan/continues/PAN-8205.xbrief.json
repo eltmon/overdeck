@@ -1,0 +1,96 @@
+{
+  "version": "1",
+  "issueId": "PAN-8205",
+  "created": "2026-12-31T07:34:29.673Z",
+  "updated": "2026-12-31T08:40:50.361Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T08:29Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-31T08:29:46.174Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T08:40Z] verification-gate → FAILED — seq 2",
+      "timestamp": "2026-12-31T08:40:50.361Z"
+    }
+  ],
+  "items": {
+    "register": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8205",
+      "claimedAt": "2026-12-31T07:34:29.673Z",
+      "doneAt": "2026-12-31T07:44:14.691Z"
+    },
+    "register.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:44:14.691Z"
+    },
+    "register.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:44:14.691Z"
+    },
+    "send": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8205",
+      "claimedAt": "2026-12-31T07:44:15.269Z",
+      "doneAt": "2026-12-31T07:51:28.554Z"
+    },
+    "send.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:51:28.554Z"
+    },
+    "send.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T07:51:28.554Z"
+    },
+    "parts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8205",
+      "claimedAt": "2026-12-31T07:51:29.090Z",
+      "doneAt": "2026-12-31T08:11:38.569Z"
+    },
+    "parts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:11:38.569Z"
+    },
+    "parts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:11:38.569Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8205",
+      "claimedAt": "2026-12-31T08:11:39.198Z",
+      "doneAt": "2026-12-31T08:15:04.197Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:15:04.197Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T08:15:04.197Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T08:29:46Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8205\n\n# Review — PAN-8205\n## Verdict: CHANGES REQUESTED — one answer of under 1 MB from an external agent freezes the whole dashboard for seconds, and the allowed 32 MB for far longer\n## Context\n- Run ID: agent-pan-8205-review-205082e8\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8205/.pan/review/agent-pan-8205-review-205082e8/context.json\n- Branch / workspace: feature/pan-8205, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8205 (PR #8291)\n- HEAD reviewed: 205082e8a1462a33c507d18675f5d3c45a4fad7a\n- Base / prior cycle SHA: 035697f4ae80c34111b55408959e713e493a71f0 / none\n- Author replies, CodeRabbit findings: none. Semgrep: absent.\n\n## Blocking Findings\n### [security/performance] The file limit is checked only after an unbounded quadratic loop — `src/lib/fleet/client-parts.ts:77`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-3 \"decode bounded base64 raw data\").\n- Trigger and changed-code connection: a registered agent answers with many small, distinct `raw` parts. `deliver`/`look` → `converse` → `partsClient` decodes and hashes every part, then runs `found.some(...)` over all files found so far. `MAX_FILES` (50) is compared only after the loop has ended (`if (found.length > MAX_FILES)`). The only earlier limit is `MAX_ANSWER_BYTES`, 32 MB, which holds about two million such parts.\n- Expected / observed / impact: an answer with more than 50 files should be refused cheaply. Instead the loop runs synchronously in the dashboard process, and its time grows with the square of the number of parts. While it runs, no HTTP request, WebSocket, terminal or other agent's run is served, and neither the 10-minute deadline nor `task_cancel` can fire, because both need the event loop. The module itself treats the answer as untrusted (\"data of somebody else\"), so a hostile or merely broken specialist is in its threat model. Registration by the operator approves the address, not the answers.\n- Evidence: runtime, isolated `OVERDECK_HOME`, Node 22.22.0.\n  - `partsClient` directly: 5,000 parts (93 KB) 193 ms; 10,000 (186 KB) 483 ms; 20,000 (371 KB) 1,531 ms; 40,000 (742 KB) 7,542 ms. Each ended with \"It has N files, and Overdeck takes 50 from one answer.\"\n  - Through `sendClient` against a loopback server: a 557 KB `message` answer with 30,000 parts stalled the event loop for 4,643 ms.\n  - Limit: I did not run a 32 MB answer. Quadratic growth from these figures puts it at hours.\n- Fix: stop reading parts as soon as `found.length` passes `MAX_FILES` (set `problem` and leave the file branch), so that the comparison never covers more than 50 files. Also bound the total number of parts, because two million identical parts would still each be decoded and hashed. Add a test with some tens of thousands of distinct small files that checks the refusal and that decoding stops, without a wall-clock assertion. The existing \"too many files\" case uses 51 files and cannot show this.\n\n## Non-blocking Findings\n### [correctness] One HTTP 429 while polling ends a running task as `lost` — `src/lib/fleet/client-send.ts` (`PASSING`)\n- Severity: ~ ; implementation defect, in_pr_scope (FR-2 \"reconcile accepted tasks through GetTask\").\n- `httpResult` maps a 429 to `refused`, and `PASSING` does not contain it. A run polls every 2 s, often through a gateway, which is where rate limits live.\n- Reproduced: `SendMessage` gives a WORKING task, the first `GetTask` answers 429, the next would answer COMPLETED. The run ended `lost`: \"x or a gateway before it refused the request (HTTP 429). The agent had taken the task, and its result is not known.\" The task was not canceled at the agent either.\n- Fix: treat 429 (and 408) as passing in `look`. Consider asking for a cancel before a `lost` end.\n\n### [correctness] Slow agents use up the four request slots of a host, and the next run gets a false reason — `src/lib/fleet/client-transport.ts` (`requestJson`)\n- Severity: ~ ; implementation defect, in_pr_scope.\n- `outboundCall` allows 4 requests per host (2 in low-data mode) and gives up on a slot after 30 s. An agent that ignores `returnImmediately` holds a slot for up to 10 minutes; the comment on `patientFetch` expects such agents. All agents behind one gateway share its host.\n- Reproduced: of five concurrent sends to a server that does not answer, one ended after 30 s as `not-delivered`: \"x could not be reached, and nothing was sent. Check that it runs and that its certificate is valid.\" Neither hint is true. Polls and cancels of other runs at that host wait for the same slots (static trace).\n- Fix: give `NetworkPausedError` with reason `busy` its own text, and pass a longer `maxWaitMs` for a send, bounded by the run's signal.\n\n### [requirements] `POST /api/workers` with `a2a` takes issue and parent from the body, also for an agent token — `src/dashboard/server/routes/workers.ts`\n- Severity: ? ; the comment on `handleA2aWorkerStart` says that its caller takes both from the token. `POST /api/self/workers` does; this route does not. A non-isolated agent with its own token could name another parent in the metadata and the receipt.\n- The principal still comes from the credential and is part of the context key, so no context leaks. Isolated agents are fenced off this route. Trusted local agents are outside the documented threat model, so this is not a blocker. Either override both for an agent credential or correct the comment.\n\n### [requirements] A run at an external agent goes on when its parent has died\n- Severity: ? ; the follower for linked machines stops a worker whose parent is gone (`parentDeadTwice`), and `client-send.ts` has no such check. It is bounded by the 10-minute limit, and no criterion asks for it.\n\n## Coverage\n### Changed files\n| Files | Result |\n| --- | --- |\n| `src/lib/fleet/client-register.ts`, `client-transport.ts`, `client-context.ts`, `client-send.ts`, `client-parts.ts` | Read in full; findings above |\n| `src/lib/fleet/__tests__/client-{register,send,parts}.test.ts` | Read in full, run, pass |\n| `src/dashboard/server/routes/{a2a-agents,a2a-workers,workers,self-workers,fleet-work,settings}.ts`, `route-scopes.ts`, `main.ts` | Diff reviewed with callers, scopes and fences |\n| `src/dashboard/server/services/{agent-directory-a2a,agent-directory,remote-worker-follower}.ts` | Diff reviewed |\n| `src/lib/agents/worker/{list,open-workers,remote-standin,report}.ts` | Diff reviewed with their consumers; the worker-id filter keeps every stand-in that `fleet-work.ts` writes |\n| `src/lib/config-yaml/gateways.ts`, `src/lib/agent-isolation/policy.ts`, `src/lib/mcp/tools-delegate.ts` | Diff reviewed; the gateway change is a refactor with the same rules |\n| `src/cli/commands/{worker,worker-a2a,kill}.ts` | Diff reviewed; `pan kill <worker-id>` resolves by prefix and reaches the stop route |\n| Frontend `DelegationReport.tsx`, its test, `delegation-text.ts`, `DirectoryDetail.tsx`, `DirectoryList.tsx`; `pan-8205-a2a-directory.spec.ts` | Read; plain text only, files are downloads. Playwright spec not run |\n| `packages/contracts/src/{agent-directory,telemetry,composer-commands.generated}.ts` | Diff reviewed; the generated manifest by its added and changed lines, long lines cut |\n| `isolated-agent-fence.test.ts`, `link-fence.test.ts`, `no-loss-matrix.ts`, `worker-command.test.ts`, `tools-delegate.test.ts` | Diff reviewed, run, pass |\n| `configuration/a2a-delegation.mdx`, `configuration/mcp.mdx`, `reference/{workers,agents-directory}.mdx`, `docs/agent-fleets/client.md`, `docs/TELEMETRY.md`, `docs.json`, `CLAUDE.md`, `changelog.d/pan-8205.md`, `pan-worker/SKILL.md` | Reviewed |\n| `docs/design/pan-8205/` | `check.mjs` and `index.html` read, one of 16 screenshots opened (design aids, not shipped) |\n| `.pan/drafts`, `.pan/specs` | Read for the requirements, the spec up to the guide item; the start of `.pan/continues` (planning state) |\n\n### Dimensions\n- Correctness: retry, deadline, stop, restart, context order and report/receipt order traced. Two bounded defects above.\n- Security: key bound to the gateway origin, redirects refused, card address pinned below the approved path, fixed error texts, exclusive create and `O_NOFOLLOW` for files, registration needs `admin`, callers without a grant refused. The blocker is the one open path.\n- Performance: the blocker; otherwise one receipt write per 2-second poll, and one read per worker folder for a directory build.\n- Requirements and UX: below.\n\n### Acceptance criteria\n| Criterion | Status | Evidence |\n| --- | --- | --- |\n| register.ac1 separate targets, key only to the gateway | met | `client-register.test.ts`, \"two agents behind one gateway\", \"the key\" |\n| register.ac2 specific setup errors, no key kept or shown | met | `client-register.test.ts`, \"a card that cannot be used\" |\n| send.ac1 caller metadata, context, fresh context, one 502 | met | `client-send.test.ts`, \"tell the agent who asks\", \"the context\", \"tries once more after a 502\" |\n| send.ac2 distinct redacted guidance, no inherited context | met | `client-send.test.ts`, \"ends after %s\", \"never another caller's\" |\n| parts.ac1 one file, one report, exit 0, directory entry | met | `client-parts.test.ts`, first group; `DelegationReport.test.tsx` |\n| parts.ac2 invalid data fails safely, text grants nothing | met as worded (nothing is written outside the run); FR-3's \"bounded\" is not met, see the blocker | `client-parts.test.ts`, \"a file\"; probe |\n| guide.ac1 registration, refusal, recovery in `reference/workers.mdx` | met | section \"A specialist outside Overdeck\" |\n| guide.ac2 modules, tests, requester and approver, docs lint | met | `docs/agent-fleets/client.md`; `npm run lint:docs` passed |\n\n## Verification\n- `npx vitest run` on the three client tests, `worker-command.test.ts` and `tools-delegate.test.ts`: 5 files, 112 tests, pass.\n- `npx vitest run` on `isolated-agent-fence.test.ts`, `link-fence.test.ts` and `no-loss-matrix.test.ts`: 62 tests, pass.\n- `DelegationReport.test.tsx` in the frontend: 9 tests, pass.\n- `npm run lint:docs`: pass.\n- Two scratch probes outside the repository against loopback servers; results quoted above. No tracked file changed.\n- `npm run lint:effect-diagnostics`: started, no result when this report was written; unverified.\n- CI on this head, read once: `dist` and `integrations` pass, lint, test, build and bare-host jobs pending; unverified.\n- Not run: the full suite (CI runs it), typecheck (the verification gate runs it), the Playwright spec (needs a built dashboard, and CI excludes it). No live third-party agent was tested, as the developer notes also say.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8205/.pan/review/agent-pan-8205-review-205082e8/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8205 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T08:40:50Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-8205 (attempt 1/3):\n\nFailed check: typecheck\n\nVerification FAILED at typecheck (56764ms).\n\nFull gate output: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8205/.overdeck/verification/2026-12-31T08-39-39-061Z-9681b783.json\n\n## REQUIRED: Fix the failing check, push, and request a new review\n\n1. Read the complete gate output at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-8205/.overdeck/verification/2026-12-31T08-39-39-061Z-9681b783.json` carefully\n2. Fix the code causing the failure\n3. Run the failing check locally to verify it passes\n4. Commit every change\n5. Invoke the /rebase-and-submit skill for PAN-8205 — this is an atomic task. Because verification already ran once (a PR exists), the skill will push your branch and run `pan review request PAN-8205 -m \"Fixed typecheck\"` for you. NEVER curl `/api/review/...` or any dashboard endpoint — `pan review request` is the only supported re-entry point.\n\n`pan review request` returns as soon as the request is accepted. When it exits 0 you are done: end your turn and wait. Do not poll `pan show`, files, or terminals — Overdeck will message you when verification passes or fails and when reviewers request changes. If it exits non-zero, reconcile the failure and try again."
+    }
+  ]
+}

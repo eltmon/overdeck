@@ -1,186 +1,181 @@
 /**
- * PAN-6033 — Advanced Home, one sheet: the Simple sheet made denser.
+ * PAN-8034 — Home: one page for everybody (PAN-6033 made it one sheet).
  *
- * Order (FR-4): "How can I help you?" with the status line, the Home composer,
- * Get set up while a required check fails, the memory-failure alert, then
- * Needs you, Ready for a go-ahead, Working now, Finished this week, and a
- * two-column bottom of Projects and Memory activity; the quiet setup strip
- * closes the sheet once every required check passes. With no work at all the
- * fresh layout (FR-11) shows Projects, a Pipeline placeholder and Memory
- * activity. Rows come from the same derivations as Simple (D-5); counts use
- * the top bar's selectors (PAN-5292), so they agree.
+ * Order: "How can I help you?" with the status line, the Home composer
+ * (PAN-4280), Get set up while a required check fails, the alert while the
+ * memory extraction fails, what changed in the projects since the person looked
+ * (PAN-7685, only with news), then the four sections — Needs you, Ready when you
+ * are, Working now, Finished this week — and the quiet setup strip once every
+ * required check passes. With no work at all, the fresh-install blocks replace
+ * the four sections (FR-10).
+ * Data: useHomeDerivations, whose Needs-you rows come from the shared selector
+ * (PAN-5371), so the count agrees with the top bar; selectActivePauses for the
+ * operator's holds (D-6); homeRows for the rows of all projects or of the one in
+ * the address. "Show agents and cost" adds cells to the rows, never rows. At
+ * most one button for each row; a click on the title opens the issue.
  */
 import { countNeedsYou } from '@overdeck/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { needsYouCount, useNeedsYouGaps } from '../lib/needsYouPush';
-import { fetchProjects } from '../components/CommandDeck/projectsData';
-import { usePlannedBacklogVisibility } from '../hooks/usePlannedBacklogVisibility';
-import { useDashboardStore, selectLatestMemoryFailure } from '../lib/store';
-import { formatCost, useMoneyFormat } from '../lib/displayCurrency';
+import { useMoneyFormat } from '../lib/displayCurrency';
+import { useHomeColumns } from '../lib/homeColumns';
+import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
 import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
-import { useAgentsWorking } from '../lib/selectors/agentsWorking';
 import { selectActivePauses } from '../lib/selectors/activePauses';
+import { SIMPLE_STRINGS } from '../lib/simple/strings';
+import { useConnectionState } from '../lib/connectionState';
+import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouReading } from '../lib/needsYouPush';
+import { fetchRegisteredProjects } from '../lib/registeredProjects';
+import { useProjectResolver } from '../lib/selectors/projectOf';
+import { homeRows } from '../lib/simple/homeRows';
+import { setWorkFilter, useWorkRoute } from '../lib/work/workRoute';
+import { navigateToIssue } from '../components/AgentPillPopoverRow';
+import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, fetchProjects } from '../components/CommandDeck/projectsData';
+import { ProjectChoiceButton } from '../components/frame/ProjectChoiceButton';
 import { HomeComposer } from '../components/home/HomeComposer';
+import { HomeProjectNews, newsPlace, useHomeNews } from '../components/home/HomeProjectNews';
+import { MemoryFailureAlert } from '../components/home/MemoryFailureAlert';
 import { GetSetUpCard, useGetSetUpReport } from '../components/home/GetSetUpCard';
 import { SetupStrip } from '../components/home/SetupStrip';
-import { HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
-import { HomeSection } from '../components/home/sheet/HomeSection';
-import { StatusLine, type StatusLineItem } from '../components/home/sheet/StatusLine';
-import { AdvancedNeedsYouSection } from '../components/home/advanced/AdvancedNeedsYouSection';
-import { AdvancedReadySection } from '../components/home/advanced/AdvancedReadySection';
-import { AdvancedWorkingSection } from '../components/home/advanced/AdvancedWorkingSection';
-import { AdvancedFinishedSection } from '../components/home/advanced/AdvancedFinishedSection';
-import { MemoryFailureAlert } from '../components/home/advanced/MemoryFailureAlert';
-import { MemoryActivity, selectActionObservations } from '../components/home/advanced/MemoryActivity';
-import { ProjectsGrid } from '../components/home/advanced/ProjectsGrid';
-import { buildWorkspaceRollups, hasRollupContent } from '../components/home/advanced/workspaceRollups';
-import { useSharedTick } from '../lib/useSharedTick';
+import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
+import { StatusLine } from '../components/home/sheet/StatusLine';
+import { homeGroups, useHomePlaces } from '../components/home/useHomePlaces';
+import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
+import { ListChanges } from '../components/shared/ListChanges';
+import { HomeNeedsYouSection } from '../components/home/sections/HomeNeedsYouSection';
+import { HomeReadySection } from '../components/home/sections/HomeReadySection';
+import { HomeWorkingSection } from '../components/home/sections/HomeWorkingSection';
+import { HomeFinishedSection } from '../components/home/sections/HomeFinishedSection';
+import { HomeFreshInstall } from '../components/home/sections/HomeFreshInstall';
 
-interface MetricsSummaryResponse {
-  today?: {
-    totalCost?: number;
-  };
+const S = SIMPLE_STRINGS.home;
+
+async function fetchMetricsSummary(): Promise<{ today?: { totalCost?: number } }> {
+  const response = await fetch('/api/metrics/summary');
+  if (!response.ok) throw new Error(`Metrics summary request failed (${response.status})`);
+  return response.json() as Promise<{ today?: { totalCost?: number } }>;
 }
 
 interface HomePageProps {
-  /** PAN-1970: open the New Project modal. */
-  onNewProject?: () => void;
-  /** PAN-1969: open a registered project's deck (same path as the sidebar). */
-  onSelectProject?: (projectName: string) => void;
-  /** Open Settings (Memory tab) — used by the memory-extraction failure alert and Get set up. */
+  /** Opens Settings: the set-up card, the strip and the alert of the memory extraction. */
   onOpenSettings?: () => void;
-  now?: Date;
 }
 
-async function fetchMetricsSummary(): Promise<MetricsSummaryResponse> {
-  const response = await fetch('/api/metrics/summary');
-  if (!response.ok) throw new Error(`Metrics summary request failed (${response.status})`);
-  return response.json() as Promise<MetricsSummaryResponse>;
-}
+export function HomePage({ onOpenSettings }: HomePageProps) {
+  const agentsById = useDashboardStore((s) => s.agentsById);
+  const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
+  const memoryFailure = useDashboardStore(selectLatestMemoryFailure);
+  const home = useHomeDerivations();
+  const setup = useGetSetUpReport();
+  const needsYouGaps = useNeedsYouGaps();
+  const projectsQuery = useQuery({ queryKey: ['command-deck-projects'], queryFn: fetchProjects, staleTime: 30_000, retry: false });
 
-export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }: HomePageProps = {}) {
-  // PAN-6445: relative times advance on the shared 5 s tick; the `now` test prop overrides it.
-  const tick = useSharedTick();
+  const columnsShown = useHomeColumns((s) => s.shown);
+  const factsOf = useHomeRowFacts();
+  const { formatCost } = useMoneyFormat();
   const metricsQuery = useQuery({
     queryKey: ['metrics-summary'],
     queryFn: fetchMetricsSummary,
+    enabled: columnsShown,
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: false,
   });
-  const projectsQuery = useQuery({
-    queryKey: ['command-deck-projects'],
-    queryFn: fetchProjects,
-    staleTime: 30_000,
-    retry: false,
+  const costToday = columnsShown ? metricsQuery.data?.today?.totalCost : undefined;
+
+  const { project: chosenKey } = useWorkRoute();
+  const { settled, issue: projectOf } = useProjectResolver();
+  const registered = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 }).data ?? [];
+  const chosen = chosenKey ? { key: chosenKey, name: registered.find((project) => project.key === chosenKey)?.name ?? chosenKey } : null;
+
+  const pauses = selectActivePauses(agentsById, derivedByIssueId);
+  const rows = homeRows(home, pauses, chosen ? { projectKey: chosen.key, projectOf } : undefined);
+  const gaps = gapsOf(needsYouGaps, chosen?.key ?? null);
+  // A chosen project without rows is no new installation: the other projects may have work. Nor is a project
+  // that could not be read: its name stands in "Needs you" (PAN-7746).
+  const nothing = !chosen && rows.empty && needsYouGaps.unreadable.length === 0;
+  // Before the projects are read, "no project" only means "not known yet".
+  const projectsUnread = chosen !== null && !settled;
+  const noProjects = projectsQuery.isSuccess && projectsQuery.data.length === 0;
+
+  const news = useHomeNews((projectsQuery.data ?? []).filter((project) => !chosen || project.key === chosen.key));
+  // The store can hold the states of the browser's cache, before any live one.
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
+  const needsYouReading = useNeedsYouReading();
+  const needsKnown = !needsYouReading && !projectsUnread;
+  const places = useHomePlaces({
+    name: `home:${chosen?.key ?? '*'}`,
+    reading: !liveSnapshot || needsYouReading || !projectsQuery.isFetched || !news.answered || projectsUnread,
+    needsKnown,
+    groups: nothing || projectsUnread ? [] : homeGroups(rows, news.rows.map(newsPlace), { gap: needsYouGapLine(gaps) !== null, chosen: chosen !== null }),
+    covered: home.covered,
+    byIdentifier: home.byIdentifier,
+    factsOf,
+    onOpenIssue: navigateToIssue,
   });
-  const showPlannedBacklog = usePlannedBacklogVisibility((state) => state.showPlannedBacklog);
-  const issuesRaw = useDashboardStore((state) => state.issuesRaw);
-  const statusByIssueId = useDashboardStore((state) => state.statusByIssueId);
-  const observationsByIssueId = useDashboardStore((state) => state.observationsByIssueId);
-  const agentsById = useDashboardStore((state) => state.agentsById);
-  const derivedIssueStateByIssueId = useDashboardStore((state) => state.derivedIssueStateByIssueId);
-  const memoryFailure = useDashboardStore(selectLatestMemoryFailure);
-  const { display } = useMoneyFormat();
-  // The same selectors as the top bar's Needs-you button and Agents menu, so the counts agree (PAN-5292 FR-E8).
-  const { buckets, byIdentifier, needsItems, cards, secondary, filed } = useHomeDerivations();
-  const agentsWorking = useAgentsWorking();
-  const needsYouGaps = useNeedsYouGaps();
-  const pauses = selectActivePauses(agentsById, derivedIssueStateByIssueId);
-  const setup = useGetSetUpReport();
-
-  const currentTime = now ?? tick;
-  const nowMs = currentTime.getTime();
-  const rollups = buildWorkspaceRollups({ issuesRaw, statusByIssueId, observationsByIssueId, agentsById, derivedIssueStateByIssueId });
-  const issuesById = new Map([...byIdentifier.values()].map((d) => [d.issue.identifier.toUpperCase(), { title: d.issue.title }]));
-  const observations = selectActionObservations(observationsByIssueId ?? {});
-  const dailyCost = metricsQuery.data?.today?.totalCost;
-  const freeGb = setup.report?.memory?.availableGb;
-
-  const statusItems: StatusLineItem[] = [
-    { id: 'needs-you', count: needsYouCount(countNeedsYou(needsItems), needsYouGaps), label: 'need you', target: 'home-needs', tone: 'needs-you' },
-    { id: 'not-checked', count: needsYouGaps.old.length, label: `${needsYouGaps.old.length === 1 ? 'project' : 'projects'} not checked lately` },
-    { id: 'not-readable', count: needsYouGaps.unreadable.length, label: `${needsYouGaps.unreadable.length === 1 ? 'project' : 'projects'} could not be checked`, target: 'home-needs' },
-    { id: 'working', count: agentsWorking.count, label: 'agents working', target: 'home-working', tone: 'live' },
-    { id: 'paused', count: pauses.length, label: 'paused', target: 'home-working' },
-    { id: 'ready', count: buckets.ready.length, label: 'ready to merge', target: 'home-ready' },
-  ];
-  if (typeof dailyCost === 'number' && Number.isFinite(dailyCost)) {
-    statusItems.push({ id: 'cost', count: formatCost(dailyCost, undefined, display), label: 'today', tone: 'cost' });
-  }
-  if (typeof freeGb === 'number') statusItems.push({ id: 'free', count: String(freeGb), label: 'GB free' });
-
-  const fresh = cards.length === 0
-    && buckets.ready.length === 0
-    && secondary.readyToStart.length === 0
-    && filed.length === 0
-    && agentsWorking.count === 0
-    && secondary.trouble.length === 0
-    && pauses.length === 0
-    // PAN-7746: their names stand in the Needs you section.
-    && needsYouGaps.unreadable.length === 0
-    && buckets.finished.length === 0
-    // "Other workspace status" rows are sheet rows too (D-7).
-    && ![...rollups.values()].some(hasRollupContent);
-
-  const projectsGrid = (
-    <ProjectsGrid
-      projects={projectsQuery.data ?? []}
-      isLoading={projectsQuery.isLoading}
-      isError={projectsQuery.isError}
-      showPlannedBacklog={showPlannedBacklog}
-      onSelectProject={onSelectProject}
-      onNewProject={onNewProject}
-    />
-  );
-  const memoryActivity = <MemoryActivity observations={observations} now={currentTime} />;
+  const fresh = nothing && !places.hasPlaces;
+  const reading = projectsUnread && !places.hasPlaces;
+  const { placed, stateOf } = places;
+  const needs = stateOf('needs');
+  // A row that hit a problem stands in "Working now", but is not being worked on.
+  const trouble = new Set(rows.trouble.map(({ derivation }) => derivation.issue.identifier));
 
   return (
-    <div className="@container/home h-full w-full overflow-y-auto bg-background">
+    <div data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
+      {/* One width with and without the agents and the cost, so that their button stays under the mouse. */}
       <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
-        <HomeSheetHeader>
-          <StatusLine items={statusItems} />
+        <HomeSheetHeader title={S.sheetTitle} tools={(
+          <>
+            {(registered.length > 1 || chosen) && (
+              <ProjectChoiceButton
+                label={S.projectChoice}
+                placeholder={ALL_PROJECTS_LABEL}
+                allowAll
+                value={chosen?.key ?? ALL_PROJECTS_KEY}
+                onChange={(key) => setWorkFilter({ project: key === ALL_PROJECTS_KEY ? null : key })}
+                className="max-w-[12rem]"
+              />
+            )}
+            <HomeColumnsButton />
+          </>
+        )}>
+          {fresh && noProjects ? (
+            <p className="mt-1.5 text-[13px] text-muted-foreground">{S.welcome}</p>
+          ) : !reading && (
+            <StatusLine
+              items={[
+                { id: 'needs-you', count: !needsKnown && (!needs.complete || needs.count === '–') ? '–' : needsYouCount(countNeedsYou(rows.needsItems), gaps), label: S.statusNeedYou, target: 'home-needs', tone: 'needs-you' },
+                { id: 'working', count: stateOf('working', trouble).count, label: S.statusWorking, target: 'home-working', tone: 'live' },
+                { id: 'paused', count: stateOf('paused').count, label: S.statusPaused, target: 'home-working' },
+                { id: 'ready', count: stateOf('merge').count, label: S.statusReady, target: 'home-ready' },
+                { id: 'finished', count: stateOf('finished').count, label: S.statusFinished, target: 'home-finished' },
+                ...(typeof costToday === 'number' ? [{ id: 'cost', count: formatCost(costToday), label: 'today', tone: 'cost' as const }] : []),
+              ]}
+            />
+          )}
         </HomeSheetHeader>
 
-        <div className="mt-[18px]"><HomeComposer mode="advanced" /></div>
+        <div className="mt-[18px]"><HomeComposer shownProject={chosen?.key} /></div>
 
         {setup.valid && setup.showCard && <div className="mt-6"><GetSetUpCard onOpenSettings={onOpenSettings} /></div>}
 
         {memoryFailure && <MemoryFailureAlert failure={memoryFailure} onOpenSettings={onOpenSettings} />}
 
         {fresh ? (
-          <>
-            {projectsGrid}
-            <HomeSection title="Pipeline" bare>
-              <div className="rounded-[10px] border border-dashed border-border px-4 py-3.5 text-[12.5px] text-muted-foreground">
-                Needs you, Ready, Working and Finished appear here once an issue is moving.
-              </div>
-            </HomeSection>
-            {memoryActivity}
-          </>
+          <HomeFreshInstall showFirstProject={noProjects} />
+        ) : reading ? (
+          <p role="status" className="mt-10 text-[13px] text-muted-foreground">{S.readingProjects}</p>
         ) : (
-          <>
-            <AdvancedNeedsYouSection cards={cards} agentsById={agentsById ?? {}} now={nowMs} />
-            <AdvancedReadySection ready={buckets.ready} readyToStart={secondary.readyToStart} filed={filed} now={nowMs} />
-            <AdvancedWorkingSection
-              working={agentsWorking}
-              agentsById={agentsById ?? {}}
-              issuesById={issuesById}
-              rollups={rollups}
-              derivationsById={byIdentifier}
-              trouble={secondary.trouble}
-              paused={pauses}
-              now={nowMs}
-            />
-            <AdvancedFinishedSection finished={buckets.finished} />
-            <div className="grid grid-cols-1 gap-x-6 @[760px]/home:grid-cols-2">
-              {projectsGrid}
-              {memoryActivity}
-            </div>
-          </>
+          <div {...places.listProps} className="flex flex-col">
+            <ListChanges count={places.changes} onShow={places.release} />
+            <HomeProjectNews news={news.rows} placed={placed} />
+            <HomeNeedsYouSection cards={rows.cards} project={chosen ? { ...chosen, outside: rows.outside } : undefined} byIdentifier={home.byIdentifier} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} reading={!needsKnown} onShow={places.release} />
+            <HomeReadySection ready={rows.ready} readyToStart={rows.readyToStart} filed={rows.filed} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+            <HomeWorkingSection working={rows.working} trouble={rows.trouble} paused={rows.paused} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+            <HomeFinishedSection finished={rows.finished} factsOf={factsOf} onOpenIssue={navigateToIssue} placed={placed} />
+          </div>
         )}
 
-        {setup.valid && !setup.showCard && <SetupStrip showMemory={false} onOpenSettings={onOpenSettings} />}
+        {setup.valid && !setup.showCard && <SetupStrip onOpenSettings={onOpenSettings} />}
       </div>
     </div>
   );

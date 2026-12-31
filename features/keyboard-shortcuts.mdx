@@ -16,7 +16,7 @@ Press `?` anywhere outside a text field to open the **Keyboard shortcuts** sheet
 | --- | --- | --- |
 | Command palette | `⌘K` | `Ctrl+K` |
 | Find a conversation | `⌘J` | `Ctrl+J` |
-| Search | `/` | `/` |
+| Command palette outside text fields | `/` | `/` |
 | Go to Work (its last view; Board the first time) | `G` then `W` | `G` then `W` |
 | Go to Work: Loop | `G` then `L` | `G` then `L` |
 | Go to Work: List | `G` then `P` | `G` then `P` |
@@ -80,10 +80,8 @@ dialog is open. None uses Ctrl or Alt, and none merges.
 
 ## Command palette
 
-Press `⌘K` (macOS) or `Ctrl+K` (Linux and Windows) to open the command palette with every result
-type. Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open it with the **Conversations** chip
-already selected. `Esc` closes the palette from anywhere inside it. The palette is not what `/`
-opens: `/` opens issue search instead.
+Press `⌘K` on macOS or `Ctrl+K` on Linux and Windows. Outside a text field, `/` opens the same
+window. Press `⌘J` or `Ctrl+J` to go straight to **Conversations**. Press `Esc` to close it.
 
 You can press the shortcut while the page still loads: a search field opens at once, also while
 the page shows **Connecting to the dashboard…**, and the palette takes it over when the dashboard
@@ -91,44 +89,42 @@ has started. What you type is kept and searched when the results arrive. `↵` d
 until a row is highlighted, so an `↵` pressed too early is dropped. Pressing `⌘J` / `Ctrl+J` in an
 open palette switches to **Conversations** and keeps your text.
 
-Before you type anything, the palette lists built-in actions, workspaces, issues and running agents.
-The `pan` command catalog appears only once you start typing. Example actions: **New workspace…**,
-**Open Flywheel**, **Open Settings**, **Open Work: Board** and **View Agents**; there are more.
+Start a conversation, issue or workspace, or reopen a recent conversation. Select **Actions** for
+the other commands, including **Open Flywheel**, **Open Settings** and **View Agents**.
 
 As you type, local results (actions, commands, issues, agents, workspaces) filter instantly against
 your text. Once you have typed two or more characters, the palette also searches conversations and
 memory on the server; that search waits briefly for you to stop typing, and gives up with
 `Search timed out after 10 s. Try again.` if the server has not answered within 10 seconds.
 
-Scope chips under the input narrow the list to one result type:
+Select a category under the search box to see its full list. You can switch categories without losing your search.
 
-| Chip | Shows |
+| Category | Shows |
 | --- | --- |
-| All | every result type |
+| All | up to three results per group |
 | Actions | built-in actions and other orchestration and navigation entries |
-| Files | files, listed only where a work dock is mounted (the Command Deck) |
-| Commands | the `pan` command catalog |
+| More → Files | files, listed only where a work dock is mounted (the Command Deck) |
+| More → Commands | the `pan` command catalog |
 | Issues | issues, active workspaces and running agents |
-| Workspaces | the workspaces registry |
+| More → Workspaces | the workspaces registry |
 | Conversations | conversations, including results from linked machines |
-| Memory | memory entries and observations |
+| More → Memory | memory entries and observations |
 
-A chip appears only when its result type is present in the current results, except
-**Conversations**, which is always offered so `⌘J` / `Ctrl+J` always has somewhere to land. If the
-selected chip's type drops out of the results, the palette falls back to **All**.
+Search for an issue by number, title or branch. Results include closed issues. Under **Issues**,
+choose a project, state or tracker. Turn on **Search descriptions** to include the full issue text.
+Select the title to open the issue drawer over this page. To open the tracker in a separate tab,
+select its link or press `Tab` until the link has focus, then press `Enter`.
 
 Choosing a row acts on its type. An action runs it, and an issue or a workspace opens it. A file
-opens it too, but only in the Command Deck, where the Files chip lists anything. A memory row opens
+opens it too, but only in the Command Deck, where files are available. A memory row opens
 the issue it belongs to, or shows its text in a toast when it has none. A conversation opens at its
 matching message, see [Find a conversation](/features/conversations#find-a-conversation). A
 **command** row copies the command text to your clipboard instead of running it. A row under
 `On <machine label>` opens that conversation on the linked machine instead of this one.
 
 Inside the palette, `↑` `↓` move the highlight, `↵` chooses the highlighted row, and `Esc` closes the
-palette. The **Newest first** button in the footer shows the most recently matching conversations
-first; see
-[Find a conversation](/features/conversations#find-a-conversation) for how conversation results are
-ranked.
+palette. Under **Conversations**, filter by **Started by** or sort by best match, newest first or
+name. See [Find a conversation](/features/conversations#find-a-conversation).
 
 ## Where shortcuts work
 

@@ -110,6 +110,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   opencode: 'OpenCode Zen',
   'opencode-go': 'OpenCode Go',
   grok: 'Grok Build',
+  custom: 'Custom gateways',
 };
 
 export const FALLBACK_GROUPS: ModelGroup[] = [
@@ -256,6 +257,8 @@ export interface ModelPickerProps {
   disabled?: boolean;
   harness?: Harness;
   onHarnessChange?: (harness: Harness) => void;
+  /** PAN-8285: the models are read, or could not be, and `onChange` has the default if there is one. */
+  onModelsRead?: () => void;
   /**
    * Optional atomic setter used when the picker needs to swap *both* model
    * and harness in one transaction (auto-resolve flow). When provided, the
@@ -275,7 +278,7 @@ export interface ModelPickerProps {
   collapsible?: boolean;
 }
 
-export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail, collapsible = false }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onModelsRead, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason, harnessDetail, collapsible = false }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ModelGroup[]>(FALLBACK_GROUPS);
   const [harnessPolicy, setHarnessPolicy] = useState<HarnessPolicyDecisions>({});
@@ -411,6 +414,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         if (availRes.status === 'fulfilled') setModelsLoaded(true);
         const resolved = loadStoredModel(getDefaultConversationModel());
         if (!liveConversationRef.current && resolved && resolved !== value && isKnownModel(resolved)) onChange(resolved, effectiveGroups.flatMap((g) => g.models).find((m) => m.id === resolved)?.effortLevels ?? []);
+        onModelsRead?.();
         const modelIds = effectiveGroups.flatMap((g) => g.models.map((m) => m.id));
         if (modelIds.length > 0) {
           const policy = await readHarnessPolicy<{ decisions?: HarnessPolicyDecisions }>(modelIds);
@@ -418,6 +422,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         }
       } catch {
         syncKnownModels(FALLBACK_GROUPS);
+        onModelsRead?.();
       }
     }
     void loadModels();

@@ -7,7 +7,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BookOpen } from 'lucide-react'
 import type { WikiRef } from '@overdeck/contracts'
 
-import { openPath } from '../../home/advanced/homeLinks'
+import { openPath } from '../../home/homeLinks'
 import { wikiRoots } from '../../wiki/wiki-rpc'
 import { EXPLORE_ACTION, ExploreRow } from './ExploreSection'
 

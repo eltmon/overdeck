@@ -7,18 +7,24 @@ export function RowButton({
   children,
   onClick,
   disabled,
+  busy,
   variant = 'plain',
   testId,
   expanded,
+  pressed,
   label,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
+  /** It works on the last press: it ignores another one and, unlike `disabled`, keeps the focus. */
+  busy?: boolean;
   variant?: 'primary' | 'plain' | 'quiet';
   testId?: string;
   /** For a button that shows and hides something. */
   expanded?: boolean;
+  /** For a button that stays on until the next press. */
+  pressed?: boolean;
   /** The accessible name, when several rows have the same button. */
   label?: string;
 }) {
@@ -27,14 +33,17 @@ export function RowButton({
       type="button"
       data-testid={testId}
       aria-expanded={expanded}
+      aria-pressed={pressed}
       aria-label={label}
-      onClick={onClick}
+      onClick={busy ? undefined : onClick}
       disabled={disabled}
+      aria-disabled={busy || undefined}
       className={cn(
         'inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-medium transition-colors disabled:cursor-not-allowed',
         // PAN-8026: a fill and a disabled look that can be read in every theme.
         variant === 'primary' && cn('border-transparent enabled:hover:opacity-90 disabled:border-dashed disabled:border-input disabled:bg-transparent disabled:text-muted-foreground', PRIMARY_FILL),
         variant !== 'primary' && 'disabled:opacity-50',
+        busy && 'cursor-not-allowed',
         variant === 'plain' && 'border-border bg-card text-foreground hover:bg-accent',
         variant === 'quiet' && 'border-transparent text-muted-foreground hover:bg-accent hover:text-foreground',
       )}

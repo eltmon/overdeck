@@ -76,7 +76,7 @@ describe('KnowledgePage', () => {
       kanban: '/work/board',
       'command-deck': '/command-deck',
       agents: '/agents',
-      orders: '/orders',
+      orders: '/backlog/orders',
       backlog: '/backlog',
       resources: '/resources',
       autopreso: '/autopreso',
@@ -92,7 +92,7 @@ describe('KnowledgePage', () => {
       'god-view': '/god-view',
       deacon: '/deacon',
       sessions: '/sessions',
-      'awaiting-merge': '/awaiting-merge',
+      'awaiting-merge': '/work/merge',
       flywheel: '/flywheel',
       workspace: '/workspace',
     });
@@ -192,7 +192,9 @@ describe('KnowledgePage', () => {
     renderPage();
 
     expect(await screen.findByText('Install the local knowledge viewer')).toBeInTheDocument();
-    expect(screen.getByTestId('feature-registry-section')).toBeInTheDocument();
+    const registry = screen.getByTestId('feature-registry-section');
+    // PAN-8034: Memory activity moved here from Home.
+    expect(screen.getByTestId('memory-activity-section').compareDocumentPosition(registry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(await screen.findByText('Feature registry could not be loaded. The rest of the page is still available.')).toBeInTheDocument();
     expect(await screen.findByText('Memory facts could not be loaded. The rest of the page is still available.')).toBeInTheDocument();
   });

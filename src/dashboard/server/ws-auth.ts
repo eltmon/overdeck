@@ -37,6 +37,7 @@ import { authorizeWorkspace, type Principal, type TeamAccessDeps } from './team-
 import { liveTeamAccessDeps } from './team-access-live.js';
 import { isBrowserViewerCredential } from './phone-browser-access.js';
 import { hasFunnelHeader } from './public-ingress.js';
+import { ISOLATED_FENCED_MESSAGE, managedBotCallerOf } from './isolated-agent-fence.js';
 import { credentialScopes, resolveDashboardCredential, type DashboardCredential } from './routes/dashboard-auth.js';
 import { validateOriginHeaders, type HeaderMap } from './routes/origin-validation.js';
 
@@ -66,6 +67,8 @@ function upgradePreChecks(headers: HeaderMap, method: string, channel: ChannelMa
   // PAN-2351 D-10: access tokens arrive only in the Authorization header, never in the URL.
   const credential = resolveDashboardCredential(headers, channel);
   if (!credential) return { ok: false, status: 401, message: 'Unauthorized' };
+  // PAN-8187: the session of a managed bot opens no socket; its steps go through the broker.
+  if (managedBotCallerOf(credential) !== null) return { ok: false, status: 403, message: ISOLATED_FENCED_MESSAGE };
   return { ok: true, credential };
 }
 

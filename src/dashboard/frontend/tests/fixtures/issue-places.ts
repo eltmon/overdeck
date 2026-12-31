@@ -124,11 +124,17 @@ const EPIC_READ = {
   prSearch: { state: 'done', done: 1, total: 1, errors: [], unsupportedKeys: [] }, readAt: minutesAgo(1), stale: false,
 };
 
+/** A batch that a newer one replaces: a click on the chip of a member opens the issue (PAN-8072). */
+const BATCH = {
+  name: 'uat/overdeck-otter-1', status: 'superseded', baseSha: 'a41c9e2ffff', createdAt: minutesAgo(20), updatedAt: minutesAgo(12),
+  members: [{ issueId: 'PAN-102', title: titleOf('PAN-102'), branch: 'feature/pan-102', mergeOrder: 1, acceptanceCriteria: [] }],
+  heldOut: [], resolutions: [], versionSyncConfigured: false, shipStatus: null, statusReason: 'main moved on', voidedBy: null, stack: { status: 'absent', frontendUrl: 'https://uat.example' },
+};
 const BOARD = {
   masterEnabled: true,
   projects: [{
     projectKey: 'overdeck', projectName: 'overdeck', repo: 'acme/overdeck', forge: 'github', polyrepo: null, enabled: true, override: null, mode: 'auto', cooldownMinutes: 5, window: null,
-    notices: [], strikes: [], recent: [], batches: [], cars: [{
+    notices: [], strikes: [], recent: [], batches: [BATCH], cars: [{
       issueId: 'PAN-103', title: titleOf('PAN-103'), branch: 'feature/pan-103', prs: [{ label: '#903', url: 'https://github.com/acme/overdeck/pull/903' }],
       state: 'ready', step: null, blockers: [], policy: null, effectivePolicy: 'auto', policyWritable: true, route: 'auto-merge', autoMergeRowId: null,
       readyAt: minutesAgo(9), mergeAt: null, notes: null, uatNotes: null, liveBatch: null,
@@ -218,7 +224,12 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
   /** In the place of the seeded issue with the same number. */
   issues?: readonly SeededIssue[];
 } = {}): Promise<void> {
-  const entry = snapshotEntry(ISSUES.map((issue) => issues.find(({ id }) => id === issue.id) ?? issue));
+  // Loop shows ten Todo rows. Tie equal priorities so a clock tick cannot push PAN-120 out of the first ten.
+  const updatedAt = minutesAgo(5);
+  const entry = snapshotEntry(ISSUES.map((seed) => {
+    const chosen = issues.find(({ id }) => id === seed.id) ?? seed;
+    return { ...chosen, issue: { updatedAt, ...chosen.issue } };
+  }));
   await page.addInitScript(({ entry, uiMode, collapsed, live, look }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', uiMode);
@@ -246,6 +257,8 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
     ['**/api/usage/window-issues?*', { issues: [{ issueId: 'PAN-101', kind: 'issue', cost: 4.2 }] }],
     ['**/api/sync-status', { needed: false, banner: false }],
     ['**/api/issues/resource-allocated*', LEFT_ISSUES],
+    // What the search window looks through.
+    ['**/api/issues?*', entry.data.issues],
     ['**/api/pipeline/membership*', { status: 'ok' }],
     [/\/api\/workspace-registry(\?.*)?$/, { workspaces: WORKSPACES }],
     ['**/api/conversations', [CONVERSATION_ROW]],

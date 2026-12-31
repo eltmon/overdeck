@@ -9,6 +9,9 @@
  * each lane. While agent data is pending, the Stalled lane claims nothing and
  * no row reads stalled or no agent (FR-15). One context menu serves every
  * lane row: the shared issue menu, without the backlog Pickup section.
+ *
+ * PAN-8285: with `held`, the lanes and the rows are those of `useHeldLanes`: a
+ * place whose issue is not known yet is an empty row of the same height.
  */
 import { useState, type Ref } from 'react';
 import { BacklogRowContextMenu } from '../backlog/BacklogRowContextMenu';
@@ -22,11 +25,14 @@ import {
   sizeOrderOf,
   type IssueSort,
 } from '../backlog/list/backlogRows';
+import { UNKNOWN_STATUS, type RowStatus } from '../backlog/list/rowStatus';
 import styles from '../backlog/list/issueTable.module.css';
 import { ContextMenuRoot, ContextMenuTrigger } from '../shared/ContextMenu';
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { issueMoments, type IssueMoments } from '../../lib/issueTimes';
+import { issueStateWords } from '../../lib/issueStateWords';
+import { derivedForIssue } from '../../lib/pipeline-state';
 import { issueByIdentifier } from '../../lib/selectors/issueIndex';
 import { useDashboardStore } from '../../lib/store';
 import { useMoneyFormat } from '../../lib/displayCurrency';
@@ -39,6 +45,7 @@ import {
 } from './pipeline-helpers';
 import { keptWords, scanTime, SCAN_WORDS, type ProjectScanGap } from './projectScan';
 import { NextTry } from './NextTry';
+import type { HeldLanes, HeldRow } from './useHeldLanes';
 
 const NO_NEEDS_YOU: ReadonlySet<string> = new Set();
 
@@ -67,12 +74,21 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
+  /** The hover card on the number and the title of each row (PAN-8072). */
+  peek?: boolean;
+  /** The places of the lanes while the page reads (PAN-8285). */
+  held?: HeldLanes;
 }
 
 interface LaneRow {
-  entry: BucketedFeature;
+  id: string;
+  /** Neither the entry nor the title is known. */
+  blank: boolean;
+  issueId: string;
+  title: string;
+  entry?: BucketedFeature;
   needsYou: boolean;
-  status: ReturnType<typeof pipelineRowStatus>;
+  status: RowStatus;
   rank: number | null;
   size: string | null;
   score: number | null;
@@ -93,10 +109,13 @@ export function PipelineSection({
   nodeById,
   onOpenIssue,
   onStartIssue,
+  peek,
+  held,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
   const issuesRaw = useDashboardStore((state) => state.issuesRaw);
+  const derivedById = useDashboardStore((state) => state.derivedIssueStateByIssueId);
   // The last right-clicked issue stays the menu's owner after the menu
   // closes, so a dialog-backed item's dialog (held in that owner) survives;
   // `menuOpen` only drives the row highlight.
@@ -105,31 +124,39 @@ export function PipelineSection({
   const text = filter.trim();
   const options = { agentsPending };
 
-  const allGroups = groupPipelineEntries(entries, options);
+  const rowOf = ({ id, entry, title }: HeldRow): LaneRow => {
+    const issueId = entry?.feature.issueId ?? id;
+    const node = nodeById.get(id);
+    const needsYou = needsYouIssueIds.has(id);
+    const issue = issueByIdentifier(issuesRaw, issueId);
+    const derived = entry ? entry.derived : derivedForIssue(derivedById, { identifier: issueId });
+    const status = entry ? pipelineRowStatus(entry, needsYou, options, { issue, now })
+      : derived ? { ...UNKNOWN_STATUS, headline: issueStateWords({ derived, issue, standing: null, now }).text }
+        : UNKNOWN_STATUS;
+    return {
+      id,
+      blank: !entry && !title,
+      issueId,
+      title: entry?.feature.title ?? title ?? '',
+      entry,
+      needsYou,
+      status,
+      // An issue in flight has left the line, so it has no number (PAN-6396).
+      rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
+      size: node?.size || null,
+      score: node?.score ?? null,
+      moments: issueMoments(issueId, derived, issue ?? entry?.feature, status.since),
+    };
+  };
+  const allGroups: { key: string; title: string; rows: HeldRow[]; count?: number | '–' }[] = held?.held ? held.groups
+    : groupPipelineEntries(entries, options).map(({ key, title, entries: own }) => ({ key, title, rows: own.map((entry) => ({ id: entry.feature.issueId.toUpperCase(), entry })) }));
   const groups = allGroups
     .map((group, laneIndex) => {
-      const rows: LaneRow[] = group.entries
-        .filter((entry) => matchesFilter(entry.feature.issueId, entry.feature.title ?? '', text))
-        .map((entry) => {
-          const node = nodeById.get(entry.feature.issueId.toUpperCase());
-          const needsYou = needsYouIssueIds.has(entry.feature.issueId.toUpperCase());
-          const issue = issueByIdentifier(issuesRaw, entry.feature.issueId);
-          const status = pipelineRowStatus(entry, needsYou, options, { issue, now });
-          return {
-            entry,
-            needsYou,
-            status,
-            // An issue in flight has left the line, so it has no number (PAN-6396).
-            rank: node?.place === undefined && node && Number.isFinite(node.rank) ? node.rank : null,
-            size: node?.size || null,
-            score: node?.score ?? null,
-            moments: issueMoments(entry.feature.issueId, entry.derived, issue ?? entry.feature, status.since),
-          };
-        });
+      const rows = group.rows.map(rowOf).filter((row) => row.blank || matchesFilter(row.issueId, row.title, text));
       if (!isPickupOrder(sort)) {
         const sortable = (row: LaneRow) => ({
-          number: issueNumberOf(row.entry.feature.issueId),
-          title: row.entry.feature.title ?? '',
+          number: issueNumberOf(row.issueId),
+          title: row.title,
           rank: row.rank,
           statusOrder: laneIndex,
           headline: row.status.headline,
@@ -137,17 +164,20 @@ export function PipelineSection({
           moments: row.moments,
           score: row.score,
         });
-        rows.sort((a, b) => compareSortable(sortable(a), sortable(b), sort));
+        rows.sort((a, b) => Number(a.blank) - Number(b.blank) || compareSortable(sortable(a), sortable(b), sort));
       }
-      return { key: group.key, title: group.title, rows };
+      return { key: group.key, title: group.title, rows, count: group.count ?? rows.length };
     })
     .filter((group) => group.rows.length > 0);
   const hasReview = groups.some((group) => group.key === 'review');
   // groupPipelineEntries always returns the Building, In review and Ready groups, so ask for entries.
-  const anyInFlight = allGroups.some((group) => group.entries.length > 0);
+  const anyInFlight = allGroups.some((group) => group.rows.length > 0);
 
   const menu = menuIssueId ? <BacklogRowContextMenu key={menuIssueId} issueId={menuIssueId} /> : null;
 
+  if (groups.length === 0 && held?.held) {
+    return <div ref={inReviewRef} className={styles.empty} data-testid="running-unknown">Reading what is running…</div>;
+  }
   if (groups.length === 0) {
     return (
       <ContextMenuRoot onOpenChange={setMenuOpen}>
@@ -188,35 +218,39 @@ export function PipelineSection({
               ref={group.key === 'review' ? inReviewRef : undefined}
             >
               <div className={styles.lane}>
-                <b>{group.title}</b> · {group.rows.length}
+                <b>{group.title}</b> · {group.count}
               </div>
-              {group.rows.map(({ entry, needsYou, status, rank, size }) => {
-                const { feature } = entry;
-                const cost = issueCosts[feature.issueId];
-                const last = lastActivityAt(entry);
-                const activity = last > 0 ? `Last active ${formatRelativeTime(new Date(last), new Date(now))}` : 'No recorded activity';
-                const tooltip = `${sublineFor(entry, options)}${cost === undefined ? '' : ` · spent ${formatCost(cost)}`}\n${activity}`;
+              {group.rows.map(({ id, blank, issueId, title, entry, needsYou, status, rank, size }) => {
+                if (blank) return <div key={id} aria-hidden className={`${styles.row} pointer-events-none`} />;
+                let tooltip: string | undefined;
+                if (entry) {
+                  const cost = issueCosts[issueId];
+                  const last = lastActivityAt(entry);
+                  const activity = last > 0 ? `Last active ${formatRelativeTime(new Date(last), new Date(now))}` : 'No recorded activity';
+                  tooltip = `${sublineFor(entry, options)}${cost === undefined ? '' : ` · spent ${formatCost(cost)}`}\n${activity}`;
+                }
                 return (
                   <IssueRow
-                    key={feature.issueId}
-                    issueId={feature.issueId}
-                    title={feature.title ?? feature.issueId}
+                    key={id}
+                    issueId={issueId}
+                    title={title || issueId}
                     rank={rank}
                     size={size}
                     status={status}
                     filter={text}
                     testId="pipeline-row"
                     tooltip={tooltip}
-                    opened={feature}
+                    opened={entry?.feature}
                     dataAttrs={{
-                      'data-issue-id': feature.issueId,
+                      'data-issue-id': issueId,
                       'data-lane': group.key,
-                      'data-phase': entry.phase,
+                      ...(entry ? { 'data-phase': entry.phase } : {}),
                       'data-needs-you': String(needsYou),
-                      'data-menu-open': String(menuOpen && menuIssueId === feature.issueId),
+                      'data-menu-open': String(menuOpen && menuIssueId === issueId),
                     }}
                     onOpen={onOpenIssue}
                     onContextMenuOpen={setMenuIssueId}
+                    peek={peek}
                   />
                 );
               })}

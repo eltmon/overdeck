@@ -9,7 +9,7 @@
  * the message a second time.
  */
 import { useSyncExternalStore } from 'react';
-import { sentSkillForms } from '@overdeck/contracts';
+import { attachmentMention, sentSkillForms } from '@overdeck/contracts';
 
 export interface FirstMessageRecord {
   /** The submitted text, without attachment lines. */
@@ -140,7 +140,7 @@ export function useFirstMessageRecord(name: string): FirstMessageRecord | null {
 
 /** The text as the server composes it: the `@<path>` lines, then the body. */
 export function firstMessageText(record: FirstMessageRecord): string {
-  return [...record.attachments.map((path) => `@${path}`), record.body]
+  return [...record.attachments.map(attachmentMention), record.body]
     .filter((part) => part.length > 0)
     .join('\n');
 }

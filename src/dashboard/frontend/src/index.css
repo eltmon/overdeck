@@ -1518,6 +1518,13 @@ body::after {
   .issue-card-surface {
     background: color-mix(in srgb, var(--background) 92%, var(--color-white));
   }
+
+  /* The number or the title of an issue (IssueNameLink): laid out as the button it was, so that a caller's
+     width and `truncate` apply. In this layer a caller's `block` or `flex` wins. */
+  .issue-name {
+    display: inline-block;
+    text-align: left;
+  }
 }
 
 /* ─── Ready-to-merge shimmer animation ─── */

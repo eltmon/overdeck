@@ -1,10 +1,11 @@
 /**
- * The shared Work route model (PAN-6510). Board, List, Loop, Analytics and Feedback (PAN-6522) are
+ * The shared Work route model (PAN-6510). Board, List, Merge (PAN-8036), Loop, Analytics and Feedback (PAN-6522) are
  * the views of one Work destination at `/work/<view>`; they keep their Tab ids (`kanban`,
- * `pipeline`, `loop`, `metrics`, `feedback`). The URL is the only state: `project` (a registered project key), `q` (search text)
+ * `pipeline`, `awaiting-merge`, `loop`, `metrics`, `feedback`). The URL is the only state: `project` (a registered project key), `q` (search text)
  * and the issue drawer's `issue`, `tab` and `agent` are the shared Work parameters every view
- * reads. Moving between work tabs keeps them; entering Work from elsewhere restores only the last
- * Work view's `project` and `q` (sessionStorage), never a closed drawer's issue.
+ * reads. The filters of Board and List (`workFilters.ts`, PAN-8035) are shared too, so they stay on a
+ * change of the tab. Moving between work tabs keeps them; entering Work from elsewhere restores only
+ * the last Work view's `project` and `q` (sessionStorage), never a filter or a closed drawer's issue.
  *
  * Never import `App/routes.ts` here: it imports this module. See
  * docs/DASHBOARD-ARCHITECTURE.md "Work destination routes (PAN-6510)".
@@ -13,21 +14,22 @@ import { useSyncExternalStore } from 'react';
 
 import type { Tab } from '../../components/Header';
 import { isExperimentalTab } from '../experimentalFeatures';
+import { NO_WORK_FILTERS, WORK_FILTER_PARAMS, readWorkFilters, writeWorkFilters, type WorkFilters, type WorkShow } from './workFilters';
 
-export type WorkView = 'board' | 'list' | 'loop' | 'analytics' | 'feedback';
-export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'loop' | 'metrics' | 'feedback'>;
-export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'loop', 'analytics', 'feedback'];
-export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', loop: 'loop', analytics: 'metrics', feedback: 'feedback' };
-export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', loop: 'loop', metrics: 'analytics', feedback: 'feedback' };
-export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', loop: 'Loop', analytics: 'Analytics', feedback: 'Feedback' };
-export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/loop': 'loop', '/metrics': 'analytics' };
-export const SHARED_WORK_PARAMS = ['project', 'q', 'issue', 'tab', 'agent'] as const;
+export type WorkView = 'board' | 'list' | 'merge' | 'loop' | 'analytics' | 'feedback';
+export type WorkTab = Extract<Tab, 'kanban' | 'pipeline' | 'awaiting-merge' | 'loop' | 'metrics' | 'feedback'>;
+export const WORK_VIEWS: readonly WorkView[] = ['board', 'list', 'merge', 'loop', 'analytics', 'feedback'];
+export const WORK_TAB_BY_VIEW: Record<WorkView, WorkTab> = { board: 'kanban', list: 'pipeline', merge: 'awaiting-merge', loop: 'loop', analytics: 'metrics', feedback: 'feedback' };
+export const WORK_VIEW_BY_TAB: Record<WorkTab, WorkView> = { kanban: 'board', pipeline: 'list', 'awaiting-merge': 'merge', loop: 'loop', metrics: 'analytics', feedback: 'feedback' };
+export const WORK_VIEW_LABELS: Record<WorkView, string> = { board: 'Board', list: 'List', merge: 'Merge', loop: 'Loop', analytics: 'Analytics', feedback: 'Feedback' };
+export const LEGACY_WORK_PATHS: Record<string, WorkView> = { '/work': 'board', '/board': 'board', '/pipeline': 'list', '/awaiting-merge': 'merge', '/loop': 'loop', '/metrics': 'analytics' };
+export const SHARED_WORK_PARAMS = ['project', 'q', ...WORK_FILTER_PARAMS, 'issue', 'tab', 'agent'] as const;
 export const WORK_ROUTE_EVENT = 'overdeck:work-route';
 export const LAST_WORK_URL_KEY = 'overdeck:last-work-url';
 
 export interface WorkRoute { project: string | null; query: string }
 
-const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'loop', 'metrics', 'feedback']);
+const WORK_TABS = new Set<Tab>(['kanban', 'pipeline', 'awaiting-merge', 'loop', 'metrics', 'feedback']);
 /** The parameters a Work URL keeps when Work is entered from outside (D-5). */
 const RESTORED_WORK_PARAMS = ['project', 'q'] as const;
 
@@ -80,9 +82,11 @@ export function normalizeLegacyWorkUrl(pathname: string, search: string, hash = 
   return `${withQuery(workPath(LEGACY_WORK_PATHS[pathname]), params)}${hash}`;
 }
 
-/** `/work/<view>` + only the shared params of `search` (empty values dropped). */
+/** `/work/<view>` + only the shared params of `search` (empty values dropped, the filters in their present form). */
 export function workUrlFor(view: WorkView, search: string): string {
-  return withQuery(workPath(view), pickParams(search, SHARED_WORK_PARAMS));
+  const params = pickParams(search, SHARED_WORK_PARAMS);
+  writeWorkFilters(params, readWorkFilters(search));
+  return withQuery(workPath(view), params);
 }
 
 /** URL for a work tab: carries the current URL's shared params when already on /work/…; else only `project` and `q` of the last Work URL; else none (D-5). */
@@ -126,17 +130,18 @@ export function bouncesWhenExperimentalOff(tab: Tab): boolean {
   return isExperimentalTab(tab) && !isWorkTab(tab);
 }
 
-/** Build a link into Work, e.g. from ProjectHome or a conversation (D-11); `tab` opens the issue drawer on that tab (PAN-6515). */
-export function workLink(view: WorkView, params: { project?: string | null; issue?: string | null; tab?: string | null }): string {
+/** Build a link into Work, e.g. from ProjectHome or a conversation (D-11); `tab` opens the issue drawer on that tab (PAN-6515), `show` chooses what Work shows (PAN-8035). */
+export function workLink(view: WorkView, params: { project?: string | null; issue?: string | null; tab?: string | null; show?: WorkShow | null }): string {
   const search = new URLSearchParams();
   if (params.project) search.set('project', params.project);
+  if (params.show) search.set('show', params.show);
   if (params.issue) search.set('issue', params.issue);
   if (params.tab) search.set('tab', params.tab);
   return withQuery(workPath(view), search);
 }
 
-/** replaceState the project and/or query, drop empty values, remember the URL, dispatch WORK_ROUTE_EVENT. */
-export function setWorkFilter(patch: { project?: string | null; query?: string }): void {
+/** replaceState the project, the query and/or the filters, drop empty values, remember the URL, dispatch WORK_ROUTE_EVENT. */
+export function setWorkFilter(patch: { project?: string | null; query?: string; filters?: Partial<WorkFilters> }): void {
   if (typeof window === 'undefined') return;
   const url = new URL(window.location.href);
   if ('project' in patch) {
@@ -147,10 +152,16 @@ export function setWorkFilter(patch: { project?: string | null; query?: string }
     if (patch.query) url.searchParams.set('q', patch.query);
     else url.searchParams.delete('q');
   }
+  if (patch.filters) writeWorkFilters(url.searchParams, patch.filters);
   const next = `${url.pathname}${url.search}${url.hash}`;
   window.history.replaceState(window.history.state, '', next);
   if (workViewOfPath(url.pathname) !== null) rememberWorkUrl(`${url.pathname}${url.search}`);
   window.dispatchEvent(new Event(WORK_ROUTE_EVENT));
+}
+
+/** Takes the project, the search and every filter out of the address. */
+export function clearWorkFilters(): void {
+  setWorkFilter({ project: null, query: '', filters: NO_WORK_FILTERS });
 }
 
 function subscribeWorkRoute(onChange: () => void): () => void {
@@ -180,9 +191,14 @@ export function useWorkSearch(): string {
   return queryStart === -1 ? '' : snapshot.slice(queryStart);
 }
 
+/** The filters of Board and List in the address; re-renders like `useWorkRoute`. */
+export function useWorkFilters(): WorkFilters {
+  return readWorkFilters(useWorkSearch());
+}
+
 /** The Analytics URL of `search` without its drawer, with the keys of `patch` set, or deleted when null (PAN-7871). */
 export function workHrefWith(search: string, patch: { spend?: string | null; issue?: string; tab?: string; agent?: string }): string {
-  const params = pickParams(search, ['project', 'q', 'spend']);
+  const params = pickParams(search, ['project', 'q', ...WORK_FILTER_PARAMS, 'spend']);
   for (const [key, value] of Object.entries(patch)) {
     if (value) params.set(key, value);
     else params.delete(key);

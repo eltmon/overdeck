@@ -18,9 +18,26 @@ export function piUserAgentDir(): string {
   return join(homedir(), '.pi', 'agent')
 }
 
+/** The user's own Oh My Pi agent directory, `~/.omp/agent`; its sessions have Pi's layout. */
+export function ohmypiUserAgentDir(): string {
+  return join(homedir(), '.omp', 'agent')
+}
+
 /** A Pi agent's session directory: `<agentDir>/sessions`. */
 export function piSessionsRoot(agentDir: string): string {
   return join(agentDir, 'sessions')
+}
+
+const PI_FAMILY_SESSION_FILE = /\/(?:\.pi\/agent|\.omp\/agent|agents\/[^/]+)\/sessions\/.+\.jsonl$/
+const PI_FAMILY_AGENT_ROOT_FILE = /\/agents\/[^/]+\/[^/]+_[^/]+\.jsonl$/
+
+/**
+ * Whether `path` is a Pi or Oh My Pi transcript: a JSONL file below `sessions/` of the
+ * user's own Pi or Oh My Pi folder or of an agent folder, or a work agent's
+ * `<agentDir>/<timestamp>_<session-id>.jsonl` (PAN-1908).
+ */
+export function isPiFamilyTranscriptPath(path: string): boolean {
+  return PI_FAMILY_SESSION_FILE.test(path) || PI_FAMILY_AGENT_ROOT_FILE.test(path)
 }
 
 const NON_TRANSCRIPT_JSONL = new Set([

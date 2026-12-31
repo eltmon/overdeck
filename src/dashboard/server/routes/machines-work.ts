@@ -46,6 +46,7 @@ import {
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
 import { gitOriginOf, sameGitOrigin } from '../../../lib/anywhere/project-origin.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
+import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { markConversationStartedBy } from '../../../lib/overdeck/conversation-provenance.js';
 import { generateAiTitle } from '../../../lib/overdeck/conversation-reads.js';
 import { handleConversationCreate } from '../../../lib/overdeck/conversation-runtime.js';
@@ -217,23 +218,30 @@ export async function handleWorkWorker(
   const { gitOrigin: _origin, parentId: _parent, ...workerBody } = body;
   const parsed = parseStartWorkerBody(workerBody);
   if (!parsed.ok) return jsonResponse({ error: parsed.error }, { status: 400 });
-  const projectKey = await deps.projectKeyForIssue(parsed.value.issueId).catch(() => null);
+  const startedBy = { environmentId: credential.environmentId, parentId };
+  const delegationId = await openDelegation({ ...parsed.value, task: parsed.value.prompt, startedBy });
+  return recordAnswer(delegationId, () => startWorkWorker(credential, gitOrigin, { ...parsed.value, parentId: null, startedBy, delegationId }, deps), readJsonResponse);
+}
+
+async function startWorkWorker(
+  credential: MachineCredential,
+  gitOrigin: string | null,
+  worker: StartWorkerOptions,
+  deps: WorkerDoorDeps,
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const projectKey = await deps.projectKeyForIssue(worker.issueId).catch(() => null);
   const preflight = await workDoorPreflight(credential, { gitOrigin, projectKey }, deps);
   if (!preflight.ok) return preflight.response;
   const refusal = await deps.antigravitySignInRefusal({
     door: 'worker',
     role: 'worker',
-    harness: parsed.value.harness,
-    model: parsed.value.model,
-    issueId: parsed.value.issueId,
+    harness: worker.harness,
+    model: worker.model,
+    issueId: worker.issueId,
   });
   if (refusal) return antigravitySignInRefused(refusal);
   try {
-    const { id, cwd, branch } = await deps.start({
-      ...parsed.value,
-      parentId: null,
-      startedBy: { environmentId: preflight.credential.environmentId, parentId },
-    });
+    const { id, cwd, branch } = await deps.start(worker);
     return jsonResponse({ id, cwd, branch });
   } catch (error) {
     const refusal = budgetRefusalResponse(error);
