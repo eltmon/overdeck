@@ -24,7 +24,7 @@ import { ensureIsolationToken } from '../mcp/agent-token.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
-import type { LaunchIsolation } from './launcher-lines.js';
+import { isolationSettingsArg, type LaunchIsolation } from './launcher-lines.js';
 import { overdeckEnvSettings } from '../env-loader.js';
 import { confirmManagedBotBoundary } from '../overdeck/managed-bot-authority-records.js';
 import { managedBotJobOfSession } from '../overdeck/managed-bot-runner.js';
@@ -139,11 +139,16 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
   }
 
   const settingsFile = written?.settingsFile;
-  if (managedBot) confirmManagedBotBoundary({ kind: owner.agentKind, id });
+  const command = { ...(settingsFile ? { settingsFile } : {}), ...(policy.builtInTools ? { builtInTools: policy.builtInTools } : {}) };
+  if (managedBot) {
+    // The boundary counts only when the command that starts the session carries the settings and the tool list.
+    if (!/ --settings .* --tools=/.test(isolationSettingsArg(command))) throw new Error('managed bot: the launch command would not limit the tools of the session, so it is refused');
+    confirmManagedBotBoundary({ kind: owner.agentKind, id });
+  }
 
   return {
     isolation: {
-      ...(settingsFile ? { settingsFile } : {}),
+      ...command,
       ...(projectInstructionsFile ? { projectInstructionsFile } : {}),
       env: {
         [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,

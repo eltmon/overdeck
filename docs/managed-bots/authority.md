@@ -19,8 +19,9 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
   issue registers one in `ManagedBotEffectsDeps.executors`.
 - Paired rooms and the A2A boundary (PAN-8205, PAN-8206) must call `admission.request`, and must not keep
   a second rule.
-- The sandbox of a bot blocks writes, the shell, the network and Overdeck's secrets. Its Read tool can still
-  read other files that the user account can read.
+- A bot has three built-in tools, `Read`, `Glob` and `Grep`, and the `overdeck` MCP server. They can still read
+  other files that the user account can read, apart from Overdeck's secrets and other sessions' transcripts. PAN-8188
+  should decide whether that is acceptable, because a teammate can be the requester.
 - A connected bot (OAuth client) keeps its sign-in, tokens and tasks. Being connected gives no right to
   ask a managed bot.
 
@@ -46,7 +47,8 @@ Rules the stores keep:
 - **An approval is for one digest, once.** The digest covers the job, bot, host, action, target, arguments,
   revision, expiry and a random value. Taking the step is one conditional update.
 - **A revoke works at once.** It ends the grant, stops the open jobs under it and drops the steps that wait,
-  in one transaction.
+  in one transaction. That includes a job whose parent has ended. An expired grant blocks at once too, and its
+  jobs are stopped before the same person gets a new grant, so old work never goes on.
 - **Unknown stays unknown.** A step that was running when the server stopped becomes `unknown`. Nothing runs it again.
 - **Receipts hold no content.** They name the person, the bot, the action and a code. They never hold the
   target, arguments, request text or an error's text.
@@ -70,8 +72,16 @@ An agent that is not isolated can read the internal token, so its requests count
 ([Agent isolation](../AGENT-ISOLATION.md)). It still cannot approve. This is not a wall against a process
 that runs as the operator's own user and edits the database.
 
-The session of a bot is always held to the delegated sandbox, also with agent isolation switched off. It
-gets no Bash, no write tools, no project MCP servers and an empty list of network domains.
+The session of a bot is always held to its boundary, also with agent isolation switched off. The boundary has
+two layers, because the sandbox of Claude Code holds Bash commands only:
+
+1. **The tools.** The launch command carries `--tools=Read,Glob,Grep` (`DELEGATED_TOOLS`) and
+   `--strict-mcp-config` with the `overdeck` server alone. This is an allow-list: other built-in tools start cloud
+   sessions, write to other sessions or schedule work, and a tool that a later version adds is closed as well.
+2. **The settings.** Deny rules for the known dangerous tools, no writable workspace and no network domains.
+
+`finishIsolatedLaunch` refuses a launch whose command would lack the settings or the tool list, and only then
+sets the job to `brokered`. Before that, the session can read its own job and do nothing else.
 
 ## Code
 
@@ -85,7 +95,7 @@ gets no Bash, no write tools, no project MCP servers and an empty list of networ
 | Broker: propose and decide | `src/dashboard/server/services/managed-bots/authority-effects.ts` |
 | Routes | `src/dashboard/server/routes/managed-bots.ts` |
 | Fences | `src/dashboard/server/isolated-agent-fence.ts`, `team-member-fence.ts`, `ws-auth.ts` in the same folder |
-| Sandbox of a bot | `buildDelegatedIsolationPolicy` in `src/lib/agent-isolation/policy.ts`, used by `launch.ts` |
+| Boundary of a bot | `buildDelegatedIsolationPolicy` in `src/lib/agent-isolation/policy.ts`, used by `launch.ts`; the flags are in `isolationSettingsArg` (`launcher-lines.ts`) |
 | Operator's view | `src/dashboard/frontend/src/components/bots/authority-review.tsx`, `managedBotAuthorityApi.ts` |
 | Row in Needs you | `managedBotNeedsYouRows` in `src/dashboard/server/services/needs-you-feed.ts`; names the bot only |
 
@@ -98,8 +108,8 @@ targets. No live provider takes part.
 
 | Item | Test | Proves |
 | --- | --- | --- |
-| admission | `src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts` | A person without a grant is refused before a session exists; text, schedules and parents add no right; a child job never has more than its parent; a revoke stops the open work. |
-| effects | `src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts` | Two approvals run a step once; a changed commit, argument, host or access blocks it; a bot session cannot approve or answer a permission prompt; a secret in the arguments is refused; an unknown result is not run again. |
+| admission | `src/dashboard/server/services/managed-bots/__tests__/authority-admission.test.ts` | A person without a grant is refused before a session exists; text, schedules and parents add no right; a child job never has more than its parent; a revoke stops the open work, also below a job that has ended, and new access does not bring it back; a session without a confirmed boundary can only read its job. |
+| effects | `src/dashboard/server/services/managed-bots/__tests__/authority-effects.test.ts` | Two approvals run a step once; a changed commit, argument, host or access blocks it; a bot session cannot approve or answer a permission prompt; a secret in the arguments is refused; an unknown result is not run again; the generated launch command names exactly three built-in tools. |
 | review | the same file, `review.ac1` and `review.ac2` | The requester reads one fixed sentence and never the step; a resume checks the access again; the record is the same after the database was reopened, and an old approval cannot be used. |
 | review | `src/dashboard/frontend/src/components/bots/__tests__/authority-review.test.tsx` (from `src/dashboard/frontend`) | The whole step with its requester, access and path; deny, approve once, take away; hidden characters are written out; no view without the right; error and empty states. |
 | review | `src/dashboard/frontend/tests/pan-8187-managed-bot-authority.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |

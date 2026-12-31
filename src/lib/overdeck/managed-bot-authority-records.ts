@@ -272,7 +272,16 @@ function grantRevision(db: SqliteDatabase, botId: string): number {
   return db.prepare("SELECT COUNT(*) AS n FROM managed_bot_receipts WHERE bot_id = ? AND kind = 'grant'").get<{ n: number }>(botId)?.n ?? 0;
 }
 
-/** False when the principal has a grant already. An expired one is closed first. */
+/**
+ * Stops all open work that this grant let start. A job that has ended counts as well, because a job it
+ * filed can still be open, and a later grant must not let that one go on.
+ */
+function stopWorkOfGrant(db: SqliteDatabase, botId: string, principal: Pick<ManagedBotPrincipal, 'kind' | 'id'>, nowMs: number): string[] {
+  const jobs = db.prepare('SELECT id FROM managed_bot_jobs WHERE bot_id = ? AND principal_kind = ? AND principal_id = ?').all<{ id: string }>(botId, principal.kind, principal.id);
+  return stopManagedBotJobs(jobs.map((row) => row.id), 'access-revoked', nowMs);
+}
+
+/** False when the principal has a grant already. An expired one is closed first, with the work behind it. */
 export function insertManagedBotGrant(
   grant: Pick<ManagedBotGrant, 'id' | 'botId' | 'principal' | 'rights' | 'projects'>,
   expiresAtMs: number | null,
@@ -281,8 +290,9 @@ export function insertManagedBotGrant(
   const db = managedBotAuthorityDatabase();
   return db.transaction((): boolean => {
     const { principal } = grant;
-    db.prepare('UPDATE managed_bot_grants SET revoked_at = expires_at WHERE bot_id = ? AND principal_kind = ? AND principal_id = ? AND revoked_at IS NULL AND expires_at <= ?')
-      .run(grant.botId, principal.kind, principal.id, nowMs);
+    const expired = db.prepare('UPDATE managed_bot_grants SET revoked_at = expires_at WHERE bot_id = ? AND principal_kind = ? AND principal_id = ? AND revoked_at IS NULL AND expires_at <= ?')
+      .run(grant.botId, principal.kind, principal.id, nowMs).changes > 0;
+    if (expired) stopWorkOfGrant(db, grant.botId, principal, nowMs);
     if (liveManagedBotGrant(grant.botId, principal, nowMs)) return false;
     db.prepare('INSERT INTO managed_bot_grants (id, bot_id, principal_kind, principal_id, label, rights, projects, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)')
       .run(grant.id, grant.botId, principal.kind, principal.id, principal.label, JSON.stringify(grant.rights), grant.projects === null ? null : JSON.stringify(grant.projects), nowMs, expiresAtMs);
@@ -298,9 +308,7 @@ export function revokeManagedBotGrant(id: string, nowMs: number): { grant: Manag
     if (db.prepare('UPDATE managed_bot_grants SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL').run(nowMs, id).changes !== 1) return null;
     const grant = grantFromRow(db.prepare('SELECT * FROM managed_bot_grants WHERE id = ?').get<GrantRow>(id)!);
     appendManagedBotReceipt({ botId: grant.botId, kind: 'grant', outcome: 'revoked', principal: grant.principal }, nowMs);
-    const open = db.prepare(`SELECT id FROM managed_bot_jobs WHERE bot_id = ? AND principal_kind = ? AND principal_id = ? AND status IN ${OPEN}`)
-      .all<{ id: string }>(grant.botId, grant.principal.kind, grant.principal.id);
-    return { grant, stoppedJobs: stopManagedBotJobs(open.map((row) => row.id), 'access-revoked', nowMs) };
+    return { grant, stoppedJobs: stopWorkOfGrant(db, grant.botId, grant.principal, nowMs) };
   })();
 }
 

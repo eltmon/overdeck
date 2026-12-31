@@ -22,7 +22,7 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { claimForeignMessage, insertForeignMessage } = await import('../../../../../lib/overdeck/foreign-message-records.js');
-const { getManagedBotJob, listManagedBotReceipts, managedBotAuthorityDatabase, managedBotJobAccess, startManagedBotJob } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
+const { confirmManagedBotBoundary, endManagedBotJob, getManagedBotJob, listManagedBotReceipts, managedBotAuthorityDatabase, managedBotJobAccess, startManagedBotJob } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const { makeManagedBotAuthorityRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
@@ -200,6 +200,7 @@ describe('admission.ac2', () => {
     await grant(OWNER, ADA_PRINCIPAL, { rights });
     const id = (await ask(ADA, { project: 'overdeck' })).json['job'].id as string;
     expect(startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, now).ok).toBe(true);
+    confirmManagedBotBoundary({ kind: 'agent', id: 'agent-ops' });
     return id;
   }
 
@@ -221,6 +222,7 @@ describe('admission.ac2', () => {
   it('keeps an owner job in its own project when its bot asks another bot', async () => {
     const id = (await ask(OWNER, { project: 'overdeck' })).json['job'].id;
     startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, now);
+    confirmManagedBotBoundary({ kind: 'agent', id: 'agent-ops' });
     expect((await ask(agentToken('agent-ops'), { project: 'site' }, DOCS)).json['code']).toBe('project-not-allowed');
     expect((await ask(agentToken('agent-ops'), { project: 'overdeck' }, DOCS)).status).toBe(201);
     expect((await grant(agentToken('agent-ops'), ADA_PRINCIPAL)).status).toBe(403);
@@ -236,6 +238,31 @@ describe('admission.ac2', () => {
     expect(revoked.json['stoppedJobs'].sort()).toEqual([parent, child].sort());
     expect(managedBotJobAccess(child, now)).toEqual({ ok: false, code: 'job-stopped' });
     expect((await ask(agentToken('agent-ops'), { project: 'overdeck' }, DOCS)).status).toBe(409);
+  });
+
+  it.each([['taken away', false], ['over', true]])('stops the child of an ended job when the access is %s, and new access does not bring it back', async (_how, expires) => {
+    const parent = await runningJobOfAda();
+    await grant(OWNER, ADA_PRINCIPAL, {}, DOCS);
+    const child = (await ask(agentToken('agent-ops'), { project: 'overdeck' }, DOCS)).json['job'].id;
+    expect(endManagedBotJob(parent, now)).toBe(true);
+    expect(managedBotJobAccess(child, now)).toMatchObject({ ok: true });
+    const live = (await call(OWNER, 'GET', '/api/managed-bots/authority')).json['grants'].find((entry: { botId: string }) => entry.botId === OPS);
+    if (expires) managedBotAuthorityDatabase().prepare('UPDATE managed_bot_grants SET expires_at = ? WHERE id = ?').run(now, live.id);
+    else expect((await call(OWNER, 'POST', `/api/managed-bots/grants/${live.id}/revoke`)).json['stoppedJobs']).toEqual([child]);
+    expect(managedBotJobAccess(child, now).ok).toBe(false);
+    expect((await grant(OWNER, ADA_PRINCIPAL)).status).toBe(201);
+    expect(managedBotJobAccess(child, now)).toEqual({ ok: false, code: 'job-stopped' });
+  });
+
+  it('lets a session without a confirmed boundary read its own job, and not ask or stop', async () => {
+    const parent = await runningJobOfAda();
+    managedBotAuthorityDatabase().prepare("UPDATE managed_bot_jobs SET mode = 'read-only'").run();
+    await grant(OWNER, ADA_PRINCIPAL, {}, DOCS);
+    const bot = agentToken('agent-ops');
+    expect((await ask(bot, { project: 'overdeck' }, DOCS)).json['code']).toBe('not-allowed');
+    expect((await call(bot, 'POST', `/api/managed-bots/jobs/${parent}/stop`)).status).toBe(404);
+    expect(getManagedBotJob(parent)?.status).toBe('running');
+    expect((await call(bot, 'GET', `/api/managed-bots/jobs/${parent}`)).status).toBe(200);
   });
 
   it('grants nothing for a quoted operator name or a forged requester field', async () => {

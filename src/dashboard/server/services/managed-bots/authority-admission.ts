@@ -202,12 +202,16 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
     return liveManagedBotGrant(botId, caller.principal, deps.now())?.rights ?? [];
   }
 
+  /** The session of a bot that the launch has not put behind its boundary. */
+  const unconfirmed = (caller: ManagedBotCaller): boolean => caller.parentJobId !== null && getManagedBotJob(caller.parentJobId)?.mode !== 'brokered';
+
   /** The job, when it is the caller's to see or to stop. A caller that runs a job reaches that job and what it filed. */
   function ownJob(caller: ManagedBotCaller, jobId: string, right: 'view' | 'stop'): ManagedBotJobRecord | null {
     const job = getManagedBotJob(jobId);
     if (!job) return null;
     // A bot can always read the job it works on; that is all it can do before its boundary is confirmed.
     if (caller.parentJobId === jobId && right === 'view') return managedBotJobAccess(jobId, deps.now()).ok ? job : null;
+    if (unconfirmed(caller)) return null;
     if (!rightsAt(caller, job.botId).includes(right)) return null;
     if (caller.own !== null) return job;
     if (caller.parentJobId === null) return job.principal.kind === caller.principal.kind && job.principal.id === caller.principal.id ? job : null;
@@ -240,6 +244,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
     async request(ingress, botId, body) {
       const caller = await identify(ingress);
       if (caller === null) return UNKNOWN_SOURCE;
+      if (unconfirmed(caller)) return NOT_ALLOWED;
       const bot = getManagedBot(botId);
       if (!rightsAt(caller, botId).includes('request')) {
         if (bot) noteManagedBotDenial(botId, caller.principal, 'no-grant', deps.now());

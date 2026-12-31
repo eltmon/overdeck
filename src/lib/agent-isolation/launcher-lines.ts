@@ -12,6 +12,8 @@ import { pathFilterLines } from './prerequisites.js';
 export interface LaunchIsolation {
   /** The Claude Code `--settings` file (claude-code launches only). */
   settingsFile?: string;
+  /** PAN-8187: the only built-in tools the session gets; absent for all of them (claude-code launches only). */
+  builtInTools?: string[];
   /** Overdeck's copy of the project's `CLAUDE.md` files, appended to the system prompt (claude-code launches only). */
   projectInstructionsFile?: string;
   /** Exported before the harness starts. */
@@ -109,9 +111,14 @@ export function isolationLauncherLines(isolation: LaunchIsolation): string[] {
  * Claude Code runs their commands outside the Bash sandbox. So an isolated launch loads user settings
  * only, however a project file reached the directory. What Overdeck keeps in project settings is in
  * the `--settings` file (`overdeck-settings.ts`).
+ *
+ * PAN-8187: ` --tools=<names>` too when the launch names its built-in tools. Equals form, so that a prompt after
+ * it is not read as one more tool.
  */
 export function isolationSettingsArg(isolation: LaunchIsolation | undefined): string {
-  return isolation?.settingsFile ? ' --settings "$PAN_ISO_SETTINGS" --setting-sources user' : '';
+  if (!isolation?.settingsFile) return '';
+  const tools = isolation.builtInTools ? ` --tools=${shellQuote(isolation.builtInTools.join(','))}` : '';
+  return ` --settings "$PAN_ISO_SETTINGS" --setting-sources user${tools}`;
 }
 
 /** D-15: the launcher's own post-exit `pan` calls keep the operator credential. */

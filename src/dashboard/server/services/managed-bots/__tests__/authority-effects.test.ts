@@ -14,6 +14,7 @@ const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../..
 const { insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { confirmManagedBotBoundary, getManagedBotJob, insertManagedBotGrant, listManagedBotReceipts, revokeManagedBotGrant, startManagedBotJob } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { getManagedBotEffect, listManagedBotNotes, MANAGED_BOT_REFUSAL_NOTE } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
+const { generateLauncherScript } = await import('../../../../../lib/launcher-generator.js');
 const { checkIsolatedLaunch, finishIsolatedLaunch } = await import('../../../../../lib/agent-isolation/launch.js');
 const { guardSessionPermissionAnswer } = await import('../../../../../lib/overdeck/session-permission-guard.js');
 const { processPermissionResponse } = await import('../../../routes/agent-permissions.js');
@@ -274,6 +275,8 @@ describe('effects.ac2', () => {
     expect(await checkIsolatedLaunch(owner('codex', 'agent-other'), permissive)).toBeNull();
 
     const checked = await checkIsolatedLaunch(owner('claude-code'), permissive);
+    // A launch that would not limit the tools is refused, and the boundary is not confirmed.
+    await expect(finishIsolatedLaunch({ ...checked!, policy: { ...checked!.policy, builtInTools: null } })).rejects.toThrow(/would not limit the tools/);
     expect(getManagedBotJob(job)?.mode).toBe('read-only');
     const { isolation } = await finishIsolatedLaunch(checked!);
     expect(getManagedBotJob(job)?.mode).toBe('brokered');
@@ -282,6 +285,17 @@ describe('effects.ac2', () => {
     expect(settings.permissions.deny).toEqual(expect.arrayContaining(['Bash', 'WebFetch', 'WebSearch']));
     expect(settings.sandbox.filesystem.allowWrite).not.toContain(homedir());
     expect(isolation.unsetEnv).toContain('OVERDECK_INTERNAL_TOKEN');
+
+    // Exactly these built-in tools, in the command itself: a tool nobody thought of is not there.
+    for (const role of ['conversation', 'worker'] as const) {
+      const script = generateLauncherScript({ role, workingDir: cwd, baseCommand: 'claude', sessionId: 's1', gitGuardMode: 'default', overdeckEnv: { agentId: RUNNER.id }, overdeckMcpConfig: '/x/overdeck-mcp.json', mcpStrict: true, isolation });
+      const commands = script.split('\n').filter((line) => line.includes('--session-id'));
+      expect(commands.length, role).toBeGreaterThan(0);
+      for (const command of commands) {
+        expect(command.match(/--tools[= ]\S+/g), role).toEqual(["--tools='Read,Glob,Grep'"]);
+        expect(command, role).toContain('--strict-mcp-config');
+      }
+    }
   });
 
   it('lets nobody allow a step at the prompt of the session, and lets everybody deny it', async () => {

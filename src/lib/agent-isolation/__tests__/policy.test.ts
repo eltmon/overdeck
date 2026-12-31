@@ -59,12 +59,14 @@ describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
     expect(policy.allowedDomains).toEqual([]);
     expect(policy.allowAllUnixSockets).toBe(false);
     expect(policy.maskedSocketDirs).toContain('/var/run/docker.sock');
-    expect(policy.deniedTools).toEqual(expect.arrayContaining(['Bash', 'Monitor', 'WebFetch', 'WebSearch']));
+    expect(policy.builtInTools).toEqual(['Read', 'Glob', 'Grep']);
+    expect(policy.deniedTools).toEqual(expect.arrayContaining(['Bash', 'WebFetch', 'SendMessage', 'RemoteTrigger', 'Agent', 'CronCreate']));
+    expect(policy.deniedTools.filter((tool) => policy.builtInTools!.includes(tool))).toEqual([]);
     expect(policy.denyRead).toEqual(expect.arrayContaining(buildIsolationPolicy(input()).denyRead));
   });
 
   it('changes nothing for the operator\'s own agents', () => {
-    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], deniedTools: [] });
+    expect(buildIsolationPolicy(input())).toMatchObject({ allowedDomains: ['*'], builtInTools: null, deniedTools: [] });
   });
 });
 
