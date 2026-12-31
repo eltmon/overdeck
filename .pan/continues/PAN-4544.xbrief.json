@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4544",
   "created": "2026-12-31T20:11:14.202Z",
-  "updated": "2026-12-31T20:11:14.202Z",
+  "updated": "2026-12-31T20:16:33.534Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "stream-reads-database": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4544",
-      "claimedAt": "2026-12-31T20:11:14.202Z"
+      "claimedAt": "2026-12-31T20:11:14.202Z",
+      "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "stream-reads-database.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "stream-reads-database.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "stream-reads-database.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "stream-reads-database.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:16:33.533Z"
+    },
+    "stream-reads-database.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:16:33.533Z"
     }
   }
 }
