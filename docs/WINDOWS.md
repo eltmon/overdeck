@@ -14,7 +14,9 @@ Overdeck's own Herdr modules. The first seven answers below come from
 gave the same answers with a server that `ensureHerdr` started. Questions 8 and 9
 were added with #8132, and
 [run 52828598749](https://github.com/eltmon/overdeck/actions/runs/52828598749)
-answers the first nine. Question 10 came with #8321.
+answers the first nine. Question 10 came with #8321, and
+[run 52987261006](https://github.com/eltmon/overdeck/actions/runs/52987261006)
+answers all ten.
 
 | # | Question | Answer | The way that works |
 | --- | --- | --- | --- |
@@ -27,7 +29,7 @@ answers the first nine. Question 10 came with #8321.
 | 7 | Does closing the pane end the stand-in? | yes | `pane.close`, without `taskkill` |
 | 8 | Does the argument `/review` reach the agent unchanged, and is every path of the launch a Windows path? | yes | The launcher sets `MSYS2_ARG_CONV_EXCL` for the start of the agent, so Git Bash does not turn `/review` into `C:/Program Files/Git/review` |
 | 9 | Does a Git Bash below the agent convert paths as usual again? | yes | `--settings` sets `MSYS2_ARG_CONV_EXCL` to an empty value for the commands of the agent. With `*` it would stay off for them too |
-| 10 | Does a Node host that Herdr does not detect count as running, answer over a pipe, and end with its child when the pane closes? | not run yet | The host listens on `\\.\pipe\` followed by its socket path |
+| 10 | Does a Node host that Herdr does not detect count as running, answer over a pipe, and end with its child when the pane closes? | yes | The host listens on `\\.\pipe\` followed by its socket path. An open pane is the sign that it runs: see below |
 
 The same run also showed:
 
@@ -66,6 +68,12 @@ The same run also showed:
   after its socket path (`hostEndpoint` in `src/lib/runtimes/host-transport.ts`)
   and leaves an empty marker file at that path. Overdeck looks at the file to
   see whether there is a host, and connects to the pipe.
+- **Does the host still run?** On Windows Herdr names the program of a pane only
+  when it knows it as a coding agent. For a Node host it names the shell, so
+  "only the shell is left" does not mean that the host ended. Overdeck therefore
+  starts such a host with `; exit` behind the launcher and marks the pane: the
+  pane closes with the host, and an open pane means that the host runs
+  (`paneProcessLiveness` in `src/lib/terminal-backends/herdr-pane-process.ts`).
 - **Is there a server?** A pipe that does not exist means no. The process list
   is not asked, because the `ps` of Git lists only its own processes.
 
