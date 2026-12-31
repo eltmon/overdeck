@@ -207,6 +207,7 @@ export async function startMatchedWorker(
     const targets = deps.targets ?? buildTargetDirectory().list;
     const guarded = await guardMatch({
       delegationId,
+      seenBy: tokenActor(credential),
       match: { tags, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(LOCAL_OPTIONS.filter((field) => given(worker[field])), freshContext) },
       job: { ...request, by: tokenActor(credential) ?? credential?.kind ?? null, effort: worker.effort, name: worker.name, freshContext },
     }, { targets: () => targets(credential), policy: deps.policy });

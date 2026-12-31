@@ -10,10 +10,10 @@
  *
  * The delegation log (PAN-8211, `lib/fleet/log-query.ts`), never cached by a browser:
  *
- * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&limit=&cursor=` (`read:costs`): one page, newest first.
+ * - `GET /api/agent-directory/log?windowHours=&from=&before=&projectKey=&callerId=&workerId=&limit=&cursor=` (`read:costs`): one page, newest first.
  * - `GET /api/agent-directory/log/summary` (`read:costs`): the numbers for the same filter.
  * - `GET /api/agent-directory/log/export.jsonl` (`read:costs`): the same filter, one JSON line for each delegation.
- * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept.
+ * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept, the exception that the operator can allow, and the review route behind the caller.
  * - `POST /api/agent-directory/log/:id/allow` `{ reason }` (PAN-8208, `lib/fleet/match-guard.ts`): the operator allows one job that was refused
  *   because the named agent lacks a capability. It needs admin and the operator's own sign-in, as an edit of the tags does.
  * - `POST /api/agent-directory/log/:id/cancel` `{ revision }` (`operate`): cancel it while it waits; 409 with how it is now otherwise.
@@ -42,8 +42,9 @@
 import { Effect, Layer, Option, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
-import { type DirectoryScope, matchesTarget, type TargetFilter } from '@overdeck/contracts';
+import { type DelegationLogDetail, type DirectoryScope, matchesTarget, type TargetFilter } from '@overdeck/contracts';
 
+import { describeReviewRouteRef } from '../../../lib/cloister/review-route-records.js';
 import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js';
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
@@ -151,12 +152,13 @@ export function parseDelegationFilter(query: URLSearchParams): DelegationFilter 
   }
   const projectKey = query.get('projectKey');
   const callerId = query.get('callerId');
-  return { ...filter, ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}) };
+  const workerId = query.get('workerId');
+  return { ...filter, ...(projectKey ? { projectKey } : {}), ...(callerId ? { callerId } : {}), ...(workerId ? { workerId } : {}) };
 }
 
 const queryOf = (request: HttpServerRequest.HttpServerRequest): URLSearchParams => new URL(request.url, 'http://localhost').searchParams;
 
-type LogRead = (access: DelegationAccess, query: URLSearchParams, id: string) => Promise<HttpServerResponse.HttpServerResponse>;
+type LogRead = (access: DelegationAccess, query: URLSearchParams, id: string, credential: DashboardCredential | null) => Promise<HttpServerResponse.HttpServerResponse>;
 
 const readLog = (run: LogRead) => httpHandler(Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -164,11 +166,12 @@ const readLog = (run: LogRead) => httpHandler(Effect.gen(function* () {
   if (!originCheck.ok) return answer({ error: originCheck.error }, 403);
   const authError = rejectUnauthorizedDashboardRequest(request);
   if (authError) return noStore(authError);
-  const access = delegationAccessOf(resolveRequestCredential(request));
+  const credential = resolveRequestCredential(request);
+  const access = delegationAccessOf(credential);
   if (access === null) return answer(NO_ACCESS, 403);
   const url = HttpServerRequest.toURL(request);
   const id = (yield* HttpRouter.params)['id'] ?? '';
-  return yield* Effect.promise(() => run(access, Option.isSome(url) ? url.value.searchParams : new URLSearchParams(), id));
+  return yield* Effect.promise(() => run(access, Option.isSome(url) ? url.value.searchParams : new URLSearchParams(), id, credential));
 }));
 
 const filtered = (run: (access: DelegationAccess, filter: DelegationFilter, query: URLSearchParams) => Promise<HttpServerResponse.HttpServerResponse>) =>
@@ -195,9 +198,16 @@ const logRoutes = Layer.mergeAll(
       },
     });
   })),
-  HttpRouter.add('GET', '/api/agent-directory/log/:id', readLog(async (access, _query, id) => {
+  HttpRouter.add('GET', '/api/agent-directory/log/:id', readLog(async (access, _query, id, credential) => {
     const found = await queryLog.detail(access, id);
-    return found === null ? answer(UNKNOWN_DELEGATION, 404) : answer({ ...found, exception: exceptionOf(id) });
+    if (found === null) return answer(UNKNOWN_DELEGATION, 404);
+    const { issueId, selection: { routeRef } } = found.record;
+    return answer({
+      ...found,
+      exception: exceptionOf(id),
+      mayAllow: (await buildTargetDirectory().editor(credential)) !== null,
+      reviewRoute: issueId === null || routeRef === null ? null : describeReviewRouteRef(issueId, routeRef),
+    } satisfies DelegationLogDetail);
   })),
   HttpRouter.add('POST', '/api/agent-directory/log/:id/cancel', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;

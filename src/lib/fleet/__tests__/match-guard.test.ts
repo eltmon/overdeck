@@ -33,7 +33,8 @@ import { startWorker, type StartWorkerDeps } from '../../agents/worker/start.js'
 import type { SendClientRequest } from '../client-send.js';
 import { ledgerLog } from '../log-ledger.js';
 import { allowException, EXCEPTION_MS, exceptionOf } from '../match-guard.js';
-import { resolveMatch } from '../match-resolve.js';
+import { type MatchPolicy, resolveMatch } from '../match-resolve.js';
+import { queryLog } from '../log-query.js';
 
 const CLI: DashboardCredential = { kind: 'internal-token' };
 const AGENT: DashboardCredential = { kind: 'token', tokenId: 't', scopes: ['operate', 'read:state'], agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' };
@@ -51,6 +52,7 @@ let db: OverdeckTestDb;
 let targets: DelegationTarget[];
 let started: string[];
 let sent: string[];
+let policy: MatchPolicy;
 /** Runs between the match at the door and the one just before the start. */
 let meanwhile: () => void;
 
@@ -65,6 +67,7 @@ const workerDeps = (): StartWorkerDeps => ({
 const deps = (): MatchedWorkerDeps => ({
   caller,
   targets: async () => targets,
+  policy: () => policy,
   start: (options) => startWorker(options, workerDeps()),
   startA2a: (credential, body, _overrides, delegationId, confirm) => handleA2aWorkerStart(credential, body, {
     identify: async () => ({ principal: { kind: 'operator', id: 'here', label: 'Ed' }, own: ['request'], parentJobId: null, source: 'cli', installation: 'here' }) as never,
@@ -90,6 +93,7 @@ beforeEach(() => {
   targets = [target(WORKER, 'role', ['code']), target(QA, 'a2a', ['mobile-qa', 'screenshots']), target('here/mb_1', 'bot', ['code', 'legal'])];
   started = [];
   sent = [];
+  policy = { version: 3, preferences: [] };
   meanwhile = () => {};
 });
 afterEach(() => {
@@ -239,5 +243,67 @@ describe('guard.ac2: nothing in a request is a right, and a preview promises not
     targets = before;
     meanwhile = () => {};
     expect((await post(asked)).status).toBe(200);
+  });
+});
+
+describe('explain: the log keeps the decision as it was', () => {
+  const prefer = (targetId: string, version: number): MatchPolicy => ({ version, preferences: [{ taskType: 'review', ranks: [{ targetId, rank: 1 }] }] });
+
+  it('explain.ac1: shows the target, the tags and the policy of that time, also after all of them changed', async () => {
+    targets = [target(WORKER, 'role', ['code']), target('a2a/b.example/x', 'a2a', ['code']), target(QA, 'a2a', ['mobile-qa'])];
+    policy = prefer('a2a/b.example/x', 4);
+    const { delegationId } = await code(post({ capabilities: ['Code'], taskType: 'Review' }));
+    const kept = ledgerLog.get(delegationId)!;
+    expect(kept).toMatchObject({
+      route: 'a2a', target: { kind: 'a2a', id: 'b.example/x' }, workerId: 'agent-pan-1-worker-9', capabilities: ['code'],
+      selection: {
+        kind: 'matched',
+        match: { rule: 'policy-preference', ruleVersion: 1, policyVersion: 4, tags: ['code'], taskType: 'review', target: { id: 'a2a/b.example/x', label: 'x' }, reason: 'It has code, and the policy prefers it.', exception: null, missing: [], seenBy: null },
+        candidates: expect.arrayContaining([{ id: 'a2a/b.example/x', label: 'x', reason: null }, { id: WORKER, label: 'role:worker', reason: 'Another one came first.' }, { id: QA, label: 'phone', reason: 'It lacks code.' }]),
+      },
+    });
+    policy = prefer(WORKER, 5);
+    targets = [target(WORKER, 'role', ['code'])];
+    expect(ledgerLog.get(delegationId)!.selection).toEqual(kept.selection);
+  });
+
+  it('explain.ac2: a choice by description claims no tag', async () => {
+    const { delegationId } = await code(post({ target: QA }));
+    expect(ledgerLog.get(delegationId)).toMatchObject({ capabilities: [], selection: { kind: 'override', match: { rule: 'by-description', tags: [], missing: [] } } });
+  });
+
+  it('keeps the refusal when the operator then allows the job, and names who allowed it', async () => {
+    const asked = { target: WORKER, capabilities: ['mobile-qa'] };
+    const { delegationId } = await code(post(asked));
+    expect(ledgerLog.get(delegationId)!.selection.match).toMatchObject({ rule: null, target: null, missing: ['mobile-qa'], reason: 'role:worker lacks mobile-qa.' });
+    allowException(OPERATOR, delegationId, 'It can use the emulator.');
+    await post(asked);
+    const record = ledgerLog.get(delegationId)!;
+    expect(record).toMatchObject({ attempts: 2, state: 'running', selection: { match: { rule: 'operator-exception', missing: ['mobile-qa'], exception: { by: 'Ed', reason: 'It can use the emulator.' } } } });
+    expect(record.selection.earlier).toMatchObject([{ match: { rule: null, missing: ['mobile-qa'] }, candidates: [{ id: WORKER }] }]);
+    expect(record.decisions.map(({ kind }) => kind)).toEqual(['refused', 'admitted']);
+  });
+
+  it('explain.ac2: shows the names only to the operator and to the one who saw them', async () => {
+    // The CLI asks for a conversation, with the view of the operator. The conversation reads the row with its own token.
+    lose(QA);
+    const { delegationId } = await code(post({ capabilities: ['mobile-qa'], parentId: 'conv-x' }));
+    const own = { callerId: 'conv-x' };
+    const [page, detail] = [await queryLog.page(own, {}, { limit: 5 }), await queryLog.detail(own, delegationId)];
+    const lines: string[] = [];
+    for await (const line of queryLog.jsonl(own, {})) lines.push(line);
+    for (const seen of [page.records[0], detail!.record, JSON.parse(lines.join('')) as unknown]) {
+      expect(seen).toMatchObject({ id: delegationId, outcome: 'refused', capabilities: ['mobile-qa'], selection: { candidates: [], match: { rule: null, reason: null } } });
+      expect(JSON.stringify(seen)).not.toMatch(/phone|role:worker/);
+    }
+    expect((await queryLog.detail('all', delegationId))!.record.reason).toContain('phone');
+    expect(await queryLog.detail({ callerId: 'conv-y' }, delegationId)).toBeNull();
+    const named = await code(post({ target: WORKER, capabilities: ['mobile-qa'], parentId: 'conv-x' }));
+    expect((await queryLog.detail('all', named.delegationId))!.record.target.label).toBe('role:worker');
+    expect((await queryLog.detail(own, named.delegationId))!.record.target.label).toBe(WORKER);
+
+    // What an agent saw itself, it can read again.
+    const mine = await code(post({ capabilities: ['mobile-qa'] }, AGENT));
+    expect((await queryLog.detail({ callerId: 'agent-pan-1' }, mine.delegationId))!.record.selection.candidates).toHaveLength(3);
   });
 });

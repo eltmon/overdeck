@@ -6,6 +6,9 @@
  * before the launch or the send. Both times the targets are read again with the credential of the request.
  * So nothing that somebody saw in a preview counts, and a grant that was lost in between stops the start.
  *
+ * `guardMatch` also writes the decision into the delegation log, chosen or refused, with the candidates as they were.
+ * Nobody works it out again later, so a new tag or policy does not change an old answer.
+ *
  * Exceptions (`match_exceptions` in `overdeck.db`; this is the only module that writes them). When a named target
  * lacks a tag, and only then, the operator can allow that one job in their own sign-in, with a reason.
  * - No field of a request asks for it or brings it along. The guard finds it by `job`, a digest of who asks and of
@@ -16,18 +19,21 @@
  */
 import { createHash } from 'node:crypto';
 
-import type { DelegationExceptionView, DelegationTarget } from '@overdeck/contracts';
+import type { DelegationCandidate, DelegationExceptionView, DelegationParty, DelegationTarget } from '@overdeck/contracts';
 
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 import { redactSensitiveText } from '../secret-redaction.js';
 import { delegationCutoff, ledgerLog } from './log-ledger.js';
-import { type MatchChoice, type MatchPolicy, type MatchRefusal, type MatchRequest, type MatchRule, NO_PREFERENCES, resolveMatch } from './match-resolve.js';
+import { MATCH_RULE_VERSION, type MatchChoice, type MatchPolicy, type MatchRefusal, type MatchRequest, type MatchRule, NO_PREFERENCES, resolveMatch } from './match-resolve.js';
 import { requireEditor, type TagEditor } from './tags-catalog.js';
 
 /** How long an exception waits for the same request to come again. */
 export const EXCEPTION_MS = 3_600_000;
 export const EXCEPTION_REASON_MAX = 300;
+
+/** Candidates that one decision keeps in the log. */
+export const CANDIDATES_MAX = 50;
 
 export interface MatchException {
   /** The operator who allowed it. */
@@ -51,6 +57,8 @@ export interface GuardedRequest {
   /** Its row in the delegation log; null when that could not be written, and then nobody can allow an exception. */
   readonly delegationId: string | null;
   readonly match: MatchRequest;
+  /** Whose credential `targets` reads with: an agent or conversation, or null for the operator. Only they may read the candidates in the log. */
+  readonly seenBy: string | null;
   /** Who asks and every input that changes the work, for the digest. Nothing of it is kept. */
   readonly job: Readonly<Record<string, unknown>>;
 }
@@ -134,6 +142,26 @@ function remember(job: string, delegationId: string, { target, missing }: MatchR
   })();
 }
 
+function record({ delegationId, seenBy }: GuardedRequest, decided: GuardedChoice | MatchRefusal): void {
+  const { tags, taskType, policyVersion, candidates } = decided;
+  // The chosen one is always there.
+  const kept: DelegationCandidate[] = [...candidates].sort((a, b) => Number(a.reason !== null) - Number(b.reason !== null)).slice(0, CANDIDATES_MAX);
+  const about = { ruleVersion: MATCH_RULE_VERSION, policyVersion, tags, taskType, seenBy, candidatesLeftOut: candidates.length - kept.length };
+  const partyOf = ({ id, kind, name }: DelegationTarget): DelegationParty => {
+    const outside = kind === 'a2a' ? id.slice('a2a/'.length) : null;
+    return outside ? { kind, id: outside, label: outside } : { kind: 'local', id, label: name };
+  };
+  if (!decided.ok) {
+    ledgerLog.place(delegationId, null, decided.target && partyOf(decided.target), kept, { ...about, rule: null, target: null, missing: decided.missing, reason: decided.error, exception: null });
+    return;
+  }
+  const { target, rule, reason, exception } = decided;
+  ledgerLog.place(
+    delegationId, target.kind === 'a2a' ? 'a2a' : 'local', partyOf(target), kept,
+    { ...about, rule, target: { id: target.id, label: target.name }, missing: exception?.missing ?? [], reason, exception },
+  );
+}
+
 export async function guardMatch(request: GuardedRequest, deps: GuardDeps): Promise<GuardResult> {
   const now = deps.now ?? Date.now;
   const policy = deps.policy ?? (() => NO_PREFERENCES);
@@ -144,6 +172,7 @@ export async function guardMatch(request: GuardedRequest, deps: GuardDeps): Prom
   else {
     const exception = first.code === 'capability-mismatch' ? exceptionFor(job, first, now()) : null;
     if (exception === null) {
+      record(request, first);
       if (first.code !== 'capability-mismatch' || request.delegationId === null) return { ok: false, refusal: first };
       remember(job, request.delegationId, first, now());
       return { ok: false, refusal: { ...first, error: `${first.error} Choose another agent. Or the operator allows this one job in the dashboard, on the Agents page under Delegations, and you send exactly the same request again within an hour.` } };
@@ -156,6 +185,7 @@ export async function guardMatch(request: GuardedRequest, deps: GuardDeps): Prom
   }
 
   const { target } = choice;
+  record(request, choice);
   return {
     ok: true,
     choice,

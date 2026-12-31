@@ -22,7 +22,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 
 import {
-  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationParty,
+  DELEGATION_EXPORT_MAX, type DelegationDecision, type DelegationDirection, type DelegationLogOutcome, type DelegationLogRecord, type DelegationLogState, type DelegationMatch, type DelegationParty,
   type DelegationRoute, type DelegationSelection,
 } from '@overdeck/contracts';
 import yaml from 'js-yaml';
@@ -40,6 +40,8 @@ const REASON_MAX = 300;
 /** For the words of a request that are not its task: a model, a machine, a tag. */
 const LABEL_MAX = 120;
 const DAY_MS = 86_400_000;
+/** Decisions of earlier tries that a row keeps. */
+const EARLIER_MAX = 5;
 /** The same request after a refusal is a retry for this long; later it is a new delegation. */
 export const RETRY_JOIN_MS = 3_600_000;
 /** A row that nobody admitted for this long belongs to a process that ended. */
@@ -112,6 +114,8 @@ export interface DelegationFilter {
   projectKey?: string;
   /** The person, agent or machine that asked. */
   callerId?: string;
+  /** The worker that got the work. */
+  workerId?: string;
   fromMs?: number;
   beforeMs?: number;
 }
@@ -216,12 +220,14 @@ function open(input: NewDelegation): string | null {
     return db.transaction((): string => {
       purge(db, now);
       const earlier = db.prepare(`
-        SELECT id FROM delegation_log WHERE fingerprint = ? AND ended_at >= ? AND outcome IN ${RETRIED}
+        SELECT id, selection FROM delegation_log WHERE fingerprint = ? AND ended_at >= ? AND outcome IN ${RETRIED}
         ORDER BY ended_at DESC, rowid DESC LIMIT 1
-      `).get<{ id: string }>(fingerprint, now - RETRY_JOIN_MS);
+      `).get<{ id: string; selection: string }>(fingerprint, now - RETRY_JOIN_MS);
+      const { match, candidates, earlier: before = [] } = (earlier ? JSON.parse(earlier.selection) : { candidates: [] }) as DelegationSelection;
+      const tries = match ? [...before, { match, candidates }].slice(-EARLIER_MAX) : before;
       const asked = [
         input.route, oneLine(input.caller.label, LABEL_MAX), input.callerModel, input.target.kind, oneLine(input.target.id, LABEL_MAX), oneLine(input.target.label, LABEL_MAX),
-        JSON.stringify({ ...input.selection, override: input.selection.override && oneLine(input.selection.override, LABEL_MAX) }),
+        JSON.stringify({ ...input.selection, override: input.selection.override && oneLine(input.selection.override, LABEL_MAX), ...(tries.length > 0 ? { earlier: tries } : {}) }),
       ] as const;
       if (earlier) {
         // The target is open again: the last try may have gone to another place. `decisions` keeps how that one ended.
@@ -248,15 +254,15 @@ function open(input: NewDelegation): string | null {
   });
 }
 
-/** Where the work goes, once a placement has chosen, and what it passed over. */
-function place(id: string | null, route: DelegationRoute, target: DelegationParty | null, candidates: DelegationSelection['candidates']): void {
+/** Where the work goes, once somebody has chosen, and what was passed over. Without a route nobody was chosen. `match` is the whole decision by capabilities (PAN-8208). */
+function place(id: string | null, route: DelegationRoute | null, target: DelegationParty | null, candidates: DelegationSelection['candidates'], match?: DelegationMatch): void {
   if (id === null) return;
   quietly('record a placement', undefined, () => {
     delegationDatabase().prepare(`
-      UPDATE delegation_log SET route = ?, target_kind = COALESCE(?, target_kind), target_id = COALESCE(?, target_id), target_label = COALESCE(?, target_label),
-        selection = json_set(selection, '$.candidates', json(?)), revision = revision + 1
+      UPDATE delegation_log SET route = COALESCE(?, route), target_kind = COALESCE(?, target_kind), target_id = COALESCE(?, target_id), target_label = COALESCE(?, target_label),
+        selection = json_set(selection, '$.candidates', json(?)${match ? ", '$.match', json(?)" : ''}), revision = revision + 1
       WHERE id = ? AND state = 'queued'
-    `).run(route, target?.kind ?? null, target?.id ?? null, target?.label ?? null, JSON.stringify(candidates), id);
+    `).run(route, target?.kind ?? null, target?.id ?? null, target?.label ?? null, JSON.stringify(candidates), ...(match ? [JSON.stringify(match)] : []), id);
   });
 }
 
@@ -414,6 +420,7 @@ export function delegationWhere(filter: DelegationFilter, now: number = Date.now
   if (filter.beforeMs !== undefined) { conditions.push('requested_at < ?'); values.push(filter.beforeMs); }
   if (filter.projectKey !== undefined) { conditions.push('project_key = ?'); values.push(filter.projectKey); }
   if (filter.callerId !== undefined) { conditions.push('caller_id = ?'); values.push(filter.callerId); }
+  if (filter.workerId !== undefined) { conditions.push('worker_id = ?'); values.push(filter.workerId); }
   return { sql: conditions.join(' AND '), values };
 }
 
@@ -437,11 +444,6 @@ function* pages(filter: DelegationFilter = {}): Generator<DelegationLogRecord[]>
     count += records.length;
     cursor = records.at(-1)!.id;
   }
-}
-
-/** One JSON line for each record, in the same order and up to the same bound. */
-function* jsonl(filter: DelegationFilter = {}): Generator<string> {
-  for (const records of pages(filter)) yield records.map((record) => `${JSON.stringify(record)}\n`).join('');
 }
 
 type Report = Parameters<typeof reported>[1];
@@ -472,7 +474,7 @@ function receivedOverA2a(): string[] {
     .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
 }
 
-export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, jsonl, textOf, settle, receivedOverA2a };
+export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */
