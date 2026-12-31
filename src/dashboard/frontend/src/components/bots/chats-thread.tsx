@@ -16,6 +16,7 @@ import formStyles from '../shared/ModalForm.module.css';
 import { plain, stepName } from './authority-review';
 import { useManagedBotAuthority } from './managedBotAuthorityApi';
 import { actOnManagedBotChat, computerOf, goToBots, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { ManagedBotWorkOfChat, WithTrackerTexts } from './work-progress';
 
 const OPEN_POLL_MS = 2000;
 const QUIET_POLL_MS = 5000;
@@ -103,7 +104,7 @@ function Message({ message, open, bot, canSend, onAct }: {
       </p>
       {message.from === 'bot'
         ? <div className="mt-1 min-w-0 break-words text-sm text-foreground"><ChatMarkdown text={message.text} /></div>
-        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground">{message.text}</div>}
+        : <div className="mt-1 whitespace-pre-wrap break-words rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground"><WithTrackerTexts text={message.text} /></div>}
       {message.files.length > 0 && (
         <ul aria-label="Files" className="mt-1 flex flex-wrap gap-x-3 text-xs">
           {message.files.map((file) => <li key={file.id} className="min-w-0 break-all"><a href={managedBotChatFileUrl(file.id)} download={file.name} className="text-primary underline-offset-2 hover:underline">{file.name}</a></li>)}
@@ -373,6 +374,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
       {query.isError && !isGone && (
         <p role="alert" className="border-b border-border px-4 py-2 text-sm text-destructive">{messages.length > 0 ? 'This chat may be old.' : 'Could not load this chat.'} {query.error.message}</p>
       )}
+      {chatId !== null && <ManagedBotWorkOfChat chatId={chatId} />}
       <div
         ref={scroller}
         role="log"

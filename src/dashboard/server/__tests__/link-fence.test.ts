@@ -399,6 +399,8 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/managed-bots/:id/items': 'refused',
   'POST /api/managed-bots/items/:id/change': 'refused',
   'POST /api/managed-bots/items/:id/state': 'refused',
+  'POST /api/managed-bots/:id/work': 'refused',
+  'POST /api/managed-bots/work/:id/stop': 'refused',
   'POST /api/workers': 'refused',
   'POST /api/conversations/:name/stop': OWN_CONVERSATION,
   'POST /api/conversations/:name/abort': OWN_CONVERSATION,

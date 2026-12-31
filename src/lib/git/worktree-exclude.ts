@@ -2,7 +2,8 @@
  * Hide paths from `git status` with owner blocks in an exclude file
  * (PAN-4852 WI-9). Deft, SageOx, the workspace sync-output hide (PAN-5395),
  * the sandbox mount-point hide (PAN-6162, owner `isolation`) and the review
- * files in a worktree Overdeck does not own (PAN-7003, owner `review`) share this
+ * files in a worktree Overdeck does not own (PAN-7003, owner `review`) and the
+ * worktrees of workers in one repository of several (PAN-8191, owner `swarm`) share this
  * module, because a worktree has only one `core.excludesFile`.
  *
  * Two scopes, chosen by where `root` lives:
@@ -33,7 +34,7 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileRead } from '../spawn-helper/client.js';
 import { editGitConfig } from './config-in-place.js';
 
-export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review' | 'plan';
+export type ExcludeOwner = 'deft' | 'sageox' | 'sync' | 'isolation' | 'review' | 'plan' | 'swarm';
 
 export interface ExcludeTarget {
   scope: 'worktree' | 'common';

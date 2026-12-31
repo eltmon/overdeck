@@ -45,6 +45,7 @@ export type IssueActionKey =
   | 'viewPr'
   | 'openEpicPage'
   | 'getHelp'
+  | 'sendToBot'
   | 'addToOrderBook'
   | 'tasks'
   | 'createWorkspace';
@@ -111,6 +112,8 @@ export interface IssueActionState {
   isEpic?: boolean;
   /** PAN-8026 — where a person can be asked about this issue (`getHelpUrl`); absent when its tracker has no such page. */
   helpUrl?: string | null;
+  /** PAN-8191 — what names this issue to a bot: its tracker address, else its id. */
+  botTarget?: string | null;
 }
 
 interface ActionEntryBase<Key extends string> {
@@ -606,6 +609,7 @@ const ISSUE_ACTION_DEFINITIONS: Omit<IssueActionEntry, 'scope'>[] = [
   { key: 'viewPr', label: 'Open pull request', description: 'Open the pull request in your browser.', panVerb: null, endpoint: null, enabledWhen: hasPrTarget, phasePrimary: phasePrimary('viewPr'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'openEpicPage', label: 'Open epic page', description: 'Open one page with this epic’s tickets, pull requests and conversations.', panVerb: null, endpoint: null, enabledWhen: (state) => state.isEpic === true, phasePrimary: phasePrimary('openEpicPage'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'getHelp', label: 'Get help', description: 'Ask a person: open a new request about this issue in its tracker.', panVerb: null, endpoint: null, enabledWhen: (state) => !!state.helpUrl, phasePrimary: phasePrimary('getHelp'), kind: 'safe', group: 'communicate', placement: 'menu' },
+  { key: 'sendToBot', label: 'Send to bot', description: 'Choose a bot, add a note or files, and follow its work in a chat.', panVerb: null, endpoint: null, enabledWhen: (state) => !!state.botTarget && !isMerged(state) && !isDoneOrCanceled(state), phasePrimary: phasePrimary('sendToBot'), kind: 'safe', group: 'communicate', placement: 'menu' },
   { key: 'addToOrderBook', label: 'Add to order book', description: 'Queue this issue in an order book so the Flywheel can pick it up.', panVerb: null, endpoint: null, enabledWhen: canAddToOrderBook, phasePrimary: phasePrimary('addToOrderBook'), kind: 'dialog', group: 'planAhead', placement: 'menu' },
   { key: 'tasks', label: 'Show plan and tasks', description: 'Open the plan’s task checklist.', panVerb: null, endpoint: '/api/issues/:id/tasks', enabledWhen: (state) => state.hasTasks || state.hasPlan, phasePrimary: phasePrimary('tasks'), kind: 'safe', group: 'inspect', placement: 'menu' },
   { key: 'createWorkspace', label: 'Create workspace', description: 'Create the isolated working copy (branch, folder, containers) for this issue.', panVerb: null, endpoint: '/api/workspaces', enabledWhen: (state) => !hasWorkspace(state), phasePrimary: phasePrimary('createWorkspace'), kind: 'dialog', group: 'lifecycle', placement: 'contextual' },
