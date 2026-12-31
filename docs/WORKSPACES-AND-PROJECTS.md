@@ -394,11 +394,16 @@ The dialog's steps: the start step ("Open a folder", "Clone from URL", "Create
 new project", plus "Repositories in ~/Projects" suggestions); clone and create
 forms, where a plain Enter submits once resolve has no findings; and the folder
 step, which reviews a chosen folder as a repository (with the snap notice), a
-plain folder (explained, then **Add as folder**), or a folder of repositories
+plain folder (explained, then **Add as folder**; see "A folder without Git" below), or a folder of repositories
 (the nested step). A suggestion's **Add** and the nested step's adds have no form
 of their own, so they use `resolveThenCreateProject`, which posts to the same two
 routes: `POST /api/projects/resolve`, then `POST /api/projects`. There is still
 one create core.
+
+**Tickets repository (PAN-8091).** The clone, folder and create forms have the field under **Options**, except for
+Jira. Its text reaches `resolve` on blur or Enter, not per key: each finished value is a GitHub read. `resolve` and
+`POST /api/projects` ask `proposeIssuesRepo`, and the intent carries `issuesRepo`, null when the value is the name of
+the code repository.
 
 **No-CI warning (PAN-6689).** `finishProjectSetup` checks each GitHub repo of
 the project — the project root for a single-repo project, each eligible
@@ -437,6 +442,8 @@ workspaces from it.
 
 `projects.<key>.issues_repo: owner/repo` names the repository of the tickets, and `github_repo` that of the code. Without it, or with the same value in both, there is one repository, as before. The setting for users is in [`configuration/issue-trackers.mdx`](../configuration/issue-trackers.mdx), "Issues and Code in Two GitHub Repositories".
 
+**One door sets it** (PAN-8091): `src/lib/projects/issues-repo-setup.ts`. `pan project issues-repo`, the project's settings (`GET` and `POST /api/projects/:key/issues-repo`) and the Add-project dialog call it, so they refuse the same values with the same texts. `issuesRepoRefusal` has each rule that needs no GitHub, `checkRepositories` reads both repositories (a good answer is kept for a minute, a refusal for 5 seconds), and `setIssuesRepo` writes. "Not found" and "no answer" both refuse. A public tickets repository is a warning. While `openWorkspacesOf` names a ticket, the setting is locked.
+
 **Two resolvers, and never a third** (`src/lib/tracker-utils.ts`):
 
 | You have an issue ID and want | Ask |
@@ -455,6 +462,14 @@ With a project and no ID, ask `src/lib/projects/issues-repo.ts`: `ticketsReposit
 - **`pan task push` opens the pull request of a strike,** and of an issue on Deft's pipeline, because the agent may not write its text.
 - **No text for the code repository names the ticket's number or repository.** `#12` there is issue 12 of the code, and the name of a private repository is private. The reference line is `**Issue:** <ID>` (`src/lib/issue-pr-reference.ts`).
 - **`gh issue` without `--repo` is refused** in checkouts of split projects, for agents and conversations (`src/lib/launcher-git-guard-issues-repo.ts`). The launcher reads the projects once, so a session that runs already keeps what it had.
+
+## A folder without Git (PAN-8091)
+
+A **plain folder** is a registered project whose folder exists, has no `.git` entry, lists no `workspace.repos` and has no `workspace_command`. `src/lib/projects/plain-folder.ts` is the one rule; it never asks `git rev-parse`, which would find a repository around the folder. Users read about it in [`configuration/projects.mdx`](../configuration/projects.mdx), "A Folder Without Git".
+
+- **Planning works.** `spawn-planning-session.ts` makes `workspaces/feature-<id>` as a normal directory, and the prompt tells the planner where the project's files are and to run no git. `planning-promotion.ts` commits and pushes nothing. The plan stays in the `.pan/drafts` and `.pan/specs` of that directory, whatever `push_policy` says, and never goes to the local plan store.
+- **Building is refused** with the text of `plainFolderBuildRefusal`, before anything is written: `pan start`, `pan workspace create`, start-planning with `autoStart` or for a remote machine (409), `projectForStart` (the start in the dashboard), and `assertSpawnAdmitted` for the roles `work` and `strike`. A new door that starts a build asks it too. It is not in `assertTicketStartable`, because planning and messages pass through that.
+- **Later, with Git.** `workspaceNeedsSetup` is true for a directory that holds only `.pan` and `.overdeck`, so planning and `pan start` make the worktree around it. The plan files are then uncommitted, and planning again commits them.
 
 ## Renaming a project key (PAN-6230)
 

@@ -919,7 +919,21 @@ Pipeline membership is refreshed in the background and cached per project. If a 
 
 ### Issues and Code in Two GitHub Repositories
 
-A project can keep its GitHub issues in one repository, for example a private one, and its code and pull requests in another one. Set `issues_repo` in `~/.overdeck/projects.yaml`:
+A project can keep its GitHub issues in one repository, for example a private one, and its code and pull requests in another one. Set it in one of three places:
+
+- **A project that you add:** in the Add-project dialog, open **Options** and fill in **Tickets repository**.
+- **A project that you have:** on its page in the dashboard, open **Settings** and fill in **Tickets repository**.
+- **On the command line:**
+
+```bash
+pan project issues-repo web                      # print the setting
+pan project issues-repo web acme/web-private     # set it
+pan project issues-repo web --remove             # the tickets are in the code repository again
+```
+
+Each of them reads both repositories on GitHub first. When GitHub does not show one of them to this computer, or does not answer, nothing is saved. A tickets repository that is public is saved, with a warning. The setting cannot change while a ticket of the project has an open workspace, because the ticket's number would mean another issue: finish or remove those workspaces first.
+
+The result in `~/.overdeck/projects.yaml` is `issues_repo`:
 
 ```yaml
 projects:
@@ -964,7 +978,7 @@ The refusal names the commits and says how to write them again. A ticket that ca
 A project like this cannot use everything: a plan stays on this computer, so remote agents, `pan swarm`, `pan start --plan inline` and moving a workspace to another machine are refused with the reason.
 
 <Warning>
-**Overdeck does not check yet whether the tickets repository is private.** Look at its visibility on GitHub yourself before you put anything into it that must not be public.
+**Overdeck looks at the visibility of the tickets repository only when you set it.** It does not notice when somebody makes the repository public later. An `issues_repo` that you write into `projects.yaml` yourself is not checked at all.
 </Warning>
 
 Rules for the setting:
@@ -972,6 +986,7 @@ Rules for the setting:
 - It wins over an entry for the same prefix in `GITHUB_REPOS`.
 - It is ignored when the tickets are not on GitHub: with `tracker: jira`, and with `tracker: linear` or `tracker: rally` together with `status_owner: tracker`.
 - One tickets repository belongs to one project. With two projects, each ticket would appear once in each of them.
+- A project of several repositories cannot have one yet.
 - A value that is not `owner/repo` stops everything for these tickets: Overdeck reads and writes none of them. It does not fall back to `github_repo`, where the same number is another issue.
 - `pan doctor` reports a wrong, ignored or shared value, and workspaces that are older than the setting.
 - A GitHub App needs different rights in each of the two. See [Tickets and code in two repositories](/configuration/github-app#tickets-and-code-in-two-repositories).
@@ -998,9 +1013,25 @@ Do it in this order:
 
 1. Finish the work that is running and remove its workspaces.
 2. Transfer the open issues, or leave them in the code repository. Overdeck does not show those that stay.
-3. Set `issues_repo` and a new `issue_prefix` in the same edit. Old IDs then name nothing, instead of another issue with the same number.
+3. Write a new `issue_prefix` into `projects.yaml`, then set the tickets repository. Old IDs then name nothing, instead of another issue with the same number.
 
 If you keep the prefix, Overdeck does not act on a ticket whose workspace is older than the setting, because its number means another issue now.
+
+### Forks and Projects Without Pull Requests
+
+**A fork works when `github_repo` is the fork.** Registration takes the name from the `origin` remote, so a checkout of your fork is set up correctly. Branches, pull requests, checks and merges are then all in the fork. A pull request from the fork to the original repository is not counted: Overdeck does not show it for the ticket, review it, merge it or close the ticket with it. Open that one yourself when the work is merged in your fork. GitHub turns issues off in a new fork, so turn them on there, or keep the tickets in [a repository of their own](#issues-and-code-in-two-github-repositories).
+
+**Without pull requests, an issue stops before the merge.** This is the case when nobody may open one, or when your team does not use them:
+
+| Works | Does not work |
+| --- | --- |
+| Planning, building, local commits and the checks on this computer | Review, merge and automatic close-out, because they read the pull request |
+
+When the work is where it belongs, close the ticket with `pan close <id>`. It names each proof that is missing, with the option that accepts it, `--accept-<row>`.
+
+An agent closes the items of a plan by comparing its commits with the main branch of `origin`. If the agent may not push there, set `push_policy: operator`: it then commits here, and [you do the pushing](/configuration/projects#when-you-do-the-pushing). In a repository without a remote, no item can be closed under either of the two.
+
+The exception is `push_policy: never`, for a repository without a remote or one whose code must not leave this computer. Review, merge and close-out then work without a pull request, from Overdeck's own records. See [When the project stays on this computer](/configuration/projects#when-the-project-stays-on-this-computer).
 
 ### Different Trackers Across Projects
 
