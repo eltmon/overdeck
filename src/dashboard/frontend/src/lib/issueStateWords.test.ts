@@ -192,6 +192,34 @@ describe('issueStateWords (PAN-7616)', () => {
     expect(says({ state: 'planned', attention })).toMatchObject({ text: 'Planned, not started', headline, sentence: attentionWords(attention).sentence });
   });
 
+  describe('a start that waits for a network in Docker (PAN-8174)', () => {
+    const waits = (over: Partial<NonNullable<DerivedIssueState['workStart']>> = {}) =>
+      ({ status: 'retrying', at: '', nextRetryAt: '2026-12-27T12:10:00Z', waitsFor: 'docker-network', ...over }) as const;
+    const WORDS = {
+      text: 'Waits for room in Docker', headline: 'The work has not started yet',
+      sentence: 'Docker has no free network for this issue. Overdeck keeps trying.',
+    };
+
+    it.each(['planned', 'working'] as const)('says so while the state is %s, before and after it needs a person', (state) => {
+      expect(says({ state, workStart: waits() })).toEqual(WORDS);
+      expect(says({ state, workStart: waits({ status: 'not-started' }), attention: 'work-not-started' })).toEqual(WORDS);
+    });
+
+    it('says who has the next move when nobody tries again', () => {
+      const { nextRetryAt: _next, ...gaveUp } = waits({ status: 'not-started' });
+      const sentence = 'Docker has no free network for this issue. Start it again when there is room.';
+      expect(says({ state: 'planned', workStart: gaveUp }).sentence).toBe(sentence);
+      expect(says({ state: 'planned', workStart: waits({ held: true }) }).sentence).toBe(sentence);
+    });
+
+    it('gives way to an agent, a standing and every other refusal', () => {
+      expect(says({ state: 'working', workStart: waits() }, { agentLive: true }).text).toBe('Building');
+      expect(says({ state: 'working', workStart: waits() }, { standing: { kind: 'building', text: 'Building: Fix login', title: 't' } }).text).toBe('Building: Fix login');
+      const { waitsFor: _waits, ...guardrail } = waits({ status: 'not-started' });
+      expect(says({ state: 'planned', workStart: guardrail, attention: 'work-not-started' })).toMatchObject({ text: 'Planned, not started', headline: 'The work agent did not start' });
+    });
+  });
+
   it('says of an epic that one part is merged, and of a closed issue that its pull request is open', () => {
     expect(says({ state: 'planned', mergedSlice: { number: 8, url: 'u' } })).toMatchObject({ text: 'Planned, not started', headline: 'One part is merged (#8)' });
     expect(says({ state: 'closed', pr: PR })).toMatchObject({ text: 'Closed', headline: 'Its pull request is still open' });

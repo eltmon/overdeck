@@ -10,6 +10,7 @@ import {
   isBridgePoolExhaustedError,
   isEvictionSpentError,
 } from '../docker-bridge-pool.js';
+import { lastPipelineEntry } from '../cloister/pipeline-journal.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
 import { withGitHubEvent } from '../github-quota/event.js';
 import { wipeVolumesHint } from '../cloister/deferred-verification.js';
@@ -298,7 +299,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
     // operator's explicit wipe. The hint goes on the thrown error too: the
     // feed row is sent at most once per cooldown. It is one row (same id), and
     // sent again later because a start in another process may have cleared it.
-    if (record.finalFailureAt === undefined || now - record.finalFailureAt >= SPAWN_STACK_REBUILD_COOLDOWN_MS) {
+    // PAN-8174: a hand-off that waits has its row under the same id already, in plain words.
+    const announced = workspacePath !== undefined && lastPipelineEntry(workspacePath, 'handoff.')?.data?.['announced'] === true;
+    if (!announced && (record.finalFailureAt === undefined || now - record.finalFailureAt >= SPAWN_STACK_REBUILD_COOLDOWN_MS)) {
       record.finalFailureAt = now;
       const delivered = await deliverFeedRow(emitFinalFailure({
         operation: 'agent-start',

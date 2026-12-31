@@ -475,7 +475,9 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       return {
         kind: 'start-failed',
         severity: 'needs-you',
-        text: `auto-start failed: ${facts.workStart?.error ?? 'no work agent came up'}${retry}`,
+        text: facts.workStart?.waitsFor
+          ? `waits for room in Docker${retry}`
+          : `auto-start failed: ${facts.workStart?.error ?? 'no work agent came up'}${retry}`,
         action: 'start-issue',
       };
     }

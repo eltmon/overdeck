@@ -7,6 +7,7 @@ describe('startProblem (PAN-7978)', () => {
     [null, 'Overdeck did not answer.', 'Check that it is running, then start again.'],
     ['Workspace /w has uncommitted changes. Choose an action', 'There are unsaved changes from earlier work.', "Commit or discard them in the issue's folder, then start again."],
     ['The stack is not healthy: db', "The task's containers did not come up.", 'Start again in a minute.'],
+    ['The stack is not healthy: No containers. Automatic rebuild failed: all predefined address pools have been fully subnetted', 'Docker has no free network for this task.', 'Stop the containers of another task, then start again.'],
     ['Stack did not become healthy in 300 s', "The task's containers did not come up.", 'Start again in a minute.'],
     ['Workspace creation failed: git', 'Overdeck could not prepare the code.', "Start again. If it fails again, read the report on the issue's page."],
     ['Failed to create workspace for PAN-1', 'Overdeck could not prepare the code.', "Start again. If it fails again, read the report on the issue's page."],
