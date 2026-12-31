@@ -59,7 +59,7 @@ scopes another one has. An agent that is not isolated can read the internal toke
 as the operator's. That is the trust model of the whole CLI ([Agent isolation](../AGENT-ISOLATION.md)).
 
 **Requester and approver.** Whoever sends a task is a requester. Only a separately authenticated
-operator may approve a sensitive effect. No profile field grants an approval, and none may be read as
+operator may approve a sensitive effect ([Managed bot authority](authority.md)). No profile field grants an approval, and none may be read as
 one: not the purpose text, the owner, a task's sender, a schedule, a relay identity or a parent agent.
 
 **Secrets.** The store has no field for one. A name, purpose, handle, model or skill that looks like a credential is refused,
