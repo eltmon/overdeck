@@ -123,7 +123,7 @@ order:
    close first and kills the app when a dialog waits in front of it.
 
 All steps passed for both users in
-[run 52872131389](https://github.com/eltmon/overdeck/actions/runs/52872131389) of
+[run 52889027394](https://github.com/eltmon/overdeck/actions/runs/52889027394) of
 2026-12-31. The install was cut off while `claude.exe` had 1078 bytes, and
 `claude.exe --version` could not be started.
 
