@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8249",
   "created": "2026-12-31T01:18:21.267Z",
-  "updated": "2026-12-31T01:27:54.813Z",
+  "updated": "2026-12-31T01:27:55.540Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "gate-status-line.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "runner-status-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:27:55.540Z"
     }
   }
 }
