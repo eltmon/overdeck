@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8207",
   "created": "2026-12-31T17:46:54.148Z",
-  "updated": "2026-12-31T18:04:17.084Z",
+  "updated": "2026-12-31T18:04:17.716Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "discover.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T18:04:17.083Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8207",
+      "claimedAt": "2026-12-31T18:04:17.715Z"
     }
   }
 }
