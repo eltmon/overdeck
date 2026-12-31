@@ -9,6 +9,7 @@ vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn
 import { DialogProvider } from '../../DialogProvider';
 import { UNREACHABLE } from '../managedBotsApi';
 import { EditorManagedBotMemory } from '../memory-editor';
+import { setMemoryDraft } from '../memory-drafts';
 import { lineDiff } from '../NoteDiff';
 
 const BOT = 'mb_ops';
@@ -49,9 +50,9 @@ function write(path: string, body: any): Response {
     return json({ note: viewOf(stored.at(-1)!) }, 201);
   }
   if (path.endsWith('/decide')) {
-    const [entry] = suggestions.splice(0, 1);
+    const [entry] = suggestions.splice(suggestions.findIndex(({ id }) => path.includes(`/${id}/`)), 1);
     if (body.decision === 'reject') return json({ status: 'rejected' });
-    stored.push({ id: 'accepted', kind: entry!.kind, projectKey: entry!.projectKey, revisions: [version(1, body.text ?? entry!.text, { source: 'suggestion' })] });
+    stored.push({ id: `from-${entry!.id}`, kind: entry!.kind, projectKey: entry!.projectKey, revisions: [version(1, body.text ?? entry!.text, { source: 'suggestion' })] });
     return json({ note: viewOf(stored.at(-1)!) });
   }
   if (path.endsWith('/tools/offers')) return offers ? json({ operations: offers }) : json({ code: 'signed-out', error: 'tracker refused the sign-in of this account. Renew its key where you set it up, then load the list again.' }, 409);
@@ -94,9 +95,13 @@ function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><DialogProvider><EditorManagedBotMemory botId={BOT} /></DialogProvider></QueryClientProvider>);
 }
-const heading = () => screen.getByRole('heading', { level: 1 });
 const list = (name: string) => screen.findByRole('list', { name });
-const press = async (name: string | RegExp) => fireEvent.click(await screen.findByRole('button', { name }));
+/** As in a browser: the button has the focus when it is pressed. */
+const press = async (name: string | RegExp) => {
+  const button = await screen.findByRole('button', { name });
+  button.focus();
+  fireEvent.click(button);
+};
 const confirmWith = async (name: string) => fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name }));
 const search = (text: string) => fireEvent.change(screen.getByRole('searchbox', { name: 'Search' }), { target: { value: text } });
 
@@ -115,6 +120,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  setMemoryDraft(BOT, null);
   vi.unstubAllGlobals();
 });
 
@@ -133,7 +139,7 @@ describe('editor.ac1', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Version 1 is back, as a new version.');
     expect(writes).toMatchObject([{ path: '/api/managed-bots/memory/n2/change', body: { action: 'undo', to: 1, revision: 2 } }]);
     expect(await within(await list('Notes')).findByText('Releases go out on Monday')).toBeInTheDocument();
-    expect(heading()).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit: Releases go out on Monday' })).toHaveFocus());
   });
 
   it('gives a member their own notes to change, and the rest to read', async () => {
@@ -274,6 +280,133 @@ describe('writing', () => {
     await press(/^Accept: /);
     await waitFor(() => expect(writes[0]?.body).toEqual({ decision: 'accept', revision: 1 }));
   });
+});
+
+describe('a text that is not saved', () => {
+  const field = () => screen.getByRole('textbox', { name: 'Text' });
+  const draft = async (text = 'My draft') => {
+    await press('Add a note');
+    fireEvent.change(field(), { target: { value: text } });
+  };
+  const question = () => screen.findByRole('alertdialog', { name: 'Drop your text?' });
+
+  it.each([
+    ['Escape', () => fireEvent.keyDown(field(), { key: 'Escape' })],
+    ['Cancel', () => press('Cancel')],
+    ['Edit of another note', () => press('Edit: Be brief')],
+    ['History of another note', () => press('History of: Be brief')],
+    ['Allow a tool', () => press('Allow a tool')],
+    ['Back to Bots', () => press('Back to Bots')],
+  ])('is dropped by %s only after a yes', async (_name, leave) => {
+    const pushed = vi.spyOn(window.history, 'pushState').mockImplementation(() => undefined);
+    show();
+    await list('Connected tools');
+    await draft();
+    await leave();
+    await question();
+    await confirmWith('Keep writing');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(field()).toHaveValue('My draft');
+    expect(pushed).not.toHaveBeenCalled();
+    await leave();
+    await confirmWith('Drop it');
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Add a note' })).toBeNull());
+    // Asking a server for its tools changes nothing.
+    expect(writes.filter(({ path }) => !path.endsWith('/offers'))).toEqual([]);
+    pushed.mockRestore();
+  });
+
+  it('is not asked about when nothing was changed', async () => {
+    show();
+    await draft('');
+    fireEvent.change(field(), { target: { value: 'x' } });
+    fireEvent.change(field(), { target: { value: '' } });
+    await press('Edit: Be brief');
+    expect(await screen.findByRole('form', { name: 'Edit: Instructions' })).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('stays when something else on the page is changed', async () => {
+    suggestions = [{ id: 's1', botId: BOT, kind: 'project', projectKey: 'overdeck', text: 'Deploys need a yes', createdAt: AT }];
+    show();
+    await draft();
+    await press(/^Reject: /);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Rejected.'));
+    expect(field()).toHaveValue('My draft');
+    await press('Delete: The board meets in Lisbon');
+    await confirmWith('Delete');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted.'));
+    expect(field()).toHaveValue('My draft');
+  });
+
+  it('stays when its suggestion is decided in another window, or a search leaves it out', async () => {
+    suggestions = [{ id: 's1', botId: BOT, kind: 'project', projectKey: 'overdeck', text: 'Deploys need a yes', createdAt: AT }];
+    show();
+    await press(/^Edit first: /);
+    fireEvent.change(field(), { target: { value: 'My draft' } });
+    search('lisbon');
+    suggestions = [];
+    await press('Delete: The board meets in Lisbon');
+    await confirmWith('Delete');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Deleted.'));
+    expect(field()).toHaveValue('My draft');
+  });
+
+  it('is there again after a look at another page, and the browser asks before the window closes', async () => {
+    const closing = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    show();
+    await draft();
+    expect(closing()).toBe(true);
+    cleanup();
+    show();
+    await screen.findByRole('form', { name: 'Add a note' });
+    expect(field()).toHaveValue('My draft');
+    fireEvent.submit(screen.getByRole('form', { name: 'Add a note' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved.'));
+    expect(closing()).toBe(false);
+  });
+});
+
+describe('the place on the page', () => {
+  it('keeps the order of the notes, and goes on at the one that was changed', async () => {
+    show();
+    const texts = () => screen.getAllByRole('button', { name: /^Edit: / }).map((button) => button.getAttribute('aria-label'));
+    await press('Edit: The board meets in Lisbon');
+    // The server lists the newest first.
+    stored.reverse();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Text' }), { target: { value: 'The board meets in Porto' } });
+    fireEvent.submit(screen.getByRole('form'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit: The board meets in Porto' })).toHaveFocus());
+    expect(texts()).toEqual(['Edit: Be brief', 'Edit: Releases go out on Friday', 'Edit: The board meets in Porto']);
+  });
+
+  it('goes on at the next row after a delete, and at the heading of the section after the last one', async () => {
+    show();
+    for (const [name, next] of [['Delete: Releases go out on Friday', () => screen.getByText('The board meets in Lisbon').closest('li')], ['Delete: The board meets in Lisbon', () => screen.getByRole('heading', { name: 'Notes' })]] as const) {
+      await press(name);
+      await confirmWith('Delete');
+      await waitFor(() => expect(next()).toHaveFocus());
+    }
+    await press('Take away get_issue');
+    await confirmWith('Take away');
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Connected tools' })).toHaveFocus());
+  });
+});
+
+it('says that a text is missing or too long in characters, and sends neither', async () => {
+  show();
+  await press('Add a note');
+  const form = screen.getByRole('form', { name: 'Add a note' });
+  const field = within(form).getByRole('textbox', { name: 'Text' });
+  fireEvent.submit(form);
+  expect(await within(form).findByRole('alert')).toHaveTextContent('Write a text first.');
+  expect(form).not.toHaveTextContent(/byte|\d/);
+  // 2,040 letters of two bytes each: 1,040 too many.
+  fireEvent.change(field, { target: { value: 'é'.repeat(2_040) } });
+  expect(form).toHaveTextContent(`Too long: shorten it by about ${(1_040).toLocaleString()} characters.`);
+  fireEvent.submit(form);
+  expect(field).toHaveFocus();
+  expect(writes).toEqual([]);
 });
 
 it('searches instructions, notes, projects, skills and tools', async () => {

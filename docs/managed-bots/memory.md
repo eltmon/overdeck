@@ -83,6 +83,15 @@ The history of a note is read by whoever may change it. A note that the caller m
 A change of a grant goes to the Activity feed with the bot, operation, vendor, account and project. A grant alone never writes, and who is the only writer
 at a vendor is the subject of PAN-8213.
 
+## Rules of the page
+
+- **A changed text goes only after a yes.** Escape, Cancel, another form and **Back to Bots** ask. On other ways out the text stays in memory
+  (`memory-drafts.ts`), and its form is open again on the way back. The browser asks before the window closes. An unchanged form closes at once.
+- **A change closes only its own form,** and the page stays where it is. The keyboard goes on at the note that was saved, at the next row after a
+  row is gone, or at the heading of the section. It moves only when the button that had it is gone.
+- **Nothing moves by itself.** Notes keep the order they had when the page was opened. A later suggestion, a failed read and "Saved" are said in a
+  line that lies over the page and stays in view. The text for the bot has one height, and the text before stays until the new one is there.
+
 ## Recovery
 
 | What you see | What happened | What to do |
@@ -105,7 +114,7 @@ at a vendor is the subject of PAN-8213.
 | Client for the server of a vendor | `src/lib/mcp/remote-tools.ts` |
 | MCP tools of a bot's session | `src/lib/mcp/tools-bot-tasks.ts`, audience `managed-bot` |
 | Routes | `src/dashboard/server/routes/managed-bots.ts`; the fence for a bot's session is in `src/dashboard/server/isolated-agent-fence.ts` |
-| Page | `src/dashboard/frontend/src/components/bots/memory-editor.tsx`, `memory-tools.tsx`, `NoteDiff.tsx`, `managedBotMemoryApi.ts` |
+| Page | `src/dashboard/frontend/src/components/bots/memory-editor.tsx`, `memory-tools.tsx`, `memory-section.tsx`, `memory-drafts.ts`, `NoteDiff.tsx`, `managedBotMemoryApi.ts` |
 | Facts on the Knowledge page | `sharedManagedBotFacts` in `memory-storage.ts` |
 
 The clickable mockup is [managed-bots-memory-mockup.html](../design/managed-bots-memory-mockup.html).
@@ -122,5 +131,5 @@ Run from the repository root, except where noted. All of them use temporary home
 | abilities | `src/lib/mcp/__tests__/remote-tools.test.ts` | No redirect gets the key; the key is taken out of answers; a refused call is told apart from one that may have counted. |
 | abilities | `tests/unit/lib/mcp/visibility.test.ts`, `src/dashboard/server/__tests__/isolated-agent-fence.test.ts` | A bot's session lists its four tools and no other, and reaches no route that grants something. |
 | abilities | `src/dashboard/server/__tests__/vault-setup-routes.test.ts` | **Hand off now** refuses the conversation of a bot. |
-| editor | `src/dashboard/frontend/src/components/bots/__tests__/memory-editor.test.tsx` (from `src/dashboard/frontend`) | The attributed difference and the restore; the view of a member; a deleted note leaves the search and the preview; reconnecting without a credential; drafts that outlive a faster change; empty and error states. |
-| editor | `src/dashboard/frontend/tests/pan-8189-managed-bot-memory.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. |
+| editor | `src/dashboard/frontend/src/components/bots/__tests__/memory-editor.test.tsx` (from `src/dashboard/frontend`) | The attributed difference and the restore; the view of a member; a deleted note leaves the search and the preview; reconnecting without a credential; drafts that outlive a faster change, a search and another page; the question before one is dropped; the order of the notes and the place of the keyboard; empty and error states. |
+| editor | `src/dashboard/frontend/tests/pan-8189-managed-bot-memory.spec.ts` (Playwright, after `npm run build`) | The same in a browser against an isolated dashboard at 1280 and 390 px, from the keyboard, and offline. At 1440 and 390 px it also measures that the field, the page and the buttons do not move when a suggestion, a failed read, a list of tools or another preview arrives, and after a save and a delete. |

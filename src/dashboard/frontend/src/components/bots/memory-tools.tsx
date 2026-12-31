@@ -13,7 +13,7 @@ import { plain } from './authority-review';
 import { touchable } from './chats-thread';
 import { ManagedBotChatError } from './managedBotChatsApi';
 import { allowTool, loadOffers, takeToolAway } from './managedBotMemoryApi';
-import { Actions, type EditorActions, Section } from './memory-section';
+import { Actions, EditOnBotsPage, type EditorActions, nextRow, rowProps, Section } from './memory-section';
 
 const WHERE_THE_KEY_IS = 'Overdeck uses the sign-in that is set up for the server: in the secrets file of the project, or under Skills → Skill packs. Renew it there. It is never shown here.';
 
@@ -56,6 +56,11 @@ function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
           </select>
         </label>
       )}
+      {/* Above the list, so that they do not move under a click when the list arrives. */}
+      <Actions busy={busy} actions={[
+        { label: 'Close', name: `Close: ${title}`, run: onClose },
+        ...(account === '' ? [] : [{ label: 'Load again', name: 'Load the tools again', run: () => void offers.refetch() }]),
+      ]} />
       {account !== '' && offers.isFetching && <p className="text-sm text-muted-foreground">Asking the server for its tools…</p>}
       {offers.isError && !offers.isFetching && <p role="alert" className="text-sm text-destructive">{offers.error.message}</p>}
       {offers.data && !offers.isFetching && (
@@ -79,25 +84,24 @@ function ToolChoice({ botId, abilities, again, busy, onAllow, onClose }: {
           </ul>
         </>
       )}
-      <Actions busy={busy} actions={[
-        ...(account === '' ? [] : [{ label: 'Load again', name: 'Load the tools again', run: () => void offers.refetch() }]),
-        { label: 'Close', name: `Close: ${title}`, run: onClose },
-      ]} />
     </div>
   );
 }
 
 export function BotAbilities({ botId, botName, abilities, matches, editor }: { botId: string; botName: string; abilities: ManagedBotAbilities; matches: (...texts: string[]) => boolean; editor: EditorActions }) {
   const confirm = useConfirm();
-  const { busy, run, open, isOpen, close } = editor;
+  const { busy, run, open, isOpen, close, leave } = editor;
+  const hostOf = (tool: ManagedBotToolGrant): string | undefined => abilities.accounts.find(({ id }) => id === tool.account)?.host;
   const skills = abilities.skills.filter(({ name, description }) => matches(name, description));
   const tools = abilities.tools.filter(({ operation, vendor, projectKey, description }) => matches(operation, vendor, projectKey, description));
 
-  const allow = (again: ManagedBotToolGrant | null) => (account: string, offer: ManagedBotOperationOffer, asks: boolean) => void run(async () => {
+  const allow = (again: ManagedBotToolGrant | null) => (account: string, offer: ManagedBotOperationOffer, asks: boolean) => void run<ManagedBotToolGrant>(async () => {
     const answer = await allowTool(botId, { account, operation: offer.name, definition: offer.definition, asks });
     // The old one covers an account that is not there any more.
-    return answer.ok && again && again.operation === offer.name ? takeToolAway(again.id) : answer;
-  }, `${botName} may use ${plain(offer.name)} now.`);
+    if (!answer.ok || again?.operation !== offer.name) return answer;
+    const taken = await takeToolAway(again.id);
+    return taken.ok ? answer : taken;
+  }, `${botName} may use ${plain(offer.name)} now.`, { closes: [again ? `tool-${again.id}` : 'tool-new'], focus: ({ id }) => ({ section: 'Connected tools', row: id }) });
 
   async function takeAway(tool: ManagedBotToolGrant) {
     const yes = await confirm({
@@ -106,12 +110,12 @@ export function BotAbilities({ botId, botName, abilities, matches, editor }: { b
       confirmLabel: 'Take away',
       variant: 'destructive',
     });
-    if (yes) await run(() => takeToolAway(tool.id), `${botName} cannot use ${tool.operation} any more.`);
+    if (yes) await run(() => takeToolAway(tool.id), `${botName} cannot use ${tool.operation} any more.`, { closes: [`tool-${tool.id}`], focus: { section: 'Connected tools', row: nextRow(tool.id) } });
   }
 
   return (
     <>
-      <Section title="Skills" hint="Names come from the profile of the bot. Change them with Edit on the Bots page." empty={abilities.skills.length === 0 ? 'This bot has no skills.' : null} count={skills.length}>
+      <Section title="Skills" hint={<EditOnBotsPage onLeave={leave} />} empty={abilities.skills.length === 0 ? 'This bot has no skills.' : null} count={skills.length}>
         {skills.map(({ name, description, blocked }) => (
           <li key={name} className="px-4 py-3">
             <p className="break-words text-sm font-medium text-foreground">{name}</p>
@@ -124,7 +128,7 @@ export function BotAbilities({ botId, botName, abilities, matches, editor }: { b
         title="Connected tools" hint="What the bot can do with an account. It never gets the sign-in of the account." empty={abilities.tools.length === 0 ? 'This bot has no connected tools.' : null} count={tools.length}
         after={abilities.mayGrant && (
           <>
-            <Actions busy={busy} actions={[{ label: 'Allow a tool', name: 'Allow a tool', run: () => open('tool-new') }]} />
+            <Actions busy={busy} actions={[{ label: 'Allow a tool', name: 'Allow a tool', run: () => open({ id: 'tool-new' }) }]} />
             {isOpen('tool-new') && <ToolChoice botId={botId} abilities={abilities} again={null} busy={busy} onAllow={allow(null)} onClose={close} />}
             {abilities.problems.length > 0 && (
               <details className="mt-3 text-sm">
@@ -136,14 +140,14 @@ export function BotAbilities({ botId, botName, abilities, matches, editor }: { b
         )}
       >
         {tools.map((tool) => (
-          <li key={tool.id} data-testid="managed-bot-tool" className="px-4 py-3">
-            <p className="break-words text-sm text-foreground"><span className="font-medium">{plain(tool.operation)}</span> of {tool.vendor}, in {tool.projectKey}</p>
+          <li key={tool.id} data-testid="managed-bot-tool" {...rowProps(tool.id)}>
+            <p className="break-words text-sm text-foreground"><span className="font-medium">{plain(tool.operation)}</span> of {tool.vendor}, in {tool.projectKey}{hostOf(tool) && `, at ${hostOf(tool)}`}</p>
             <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm text-foreground">{plain(tool.description)}</p>
-            <p className="text-xs text-muted-foreground">{tool.asks ? 'You decide about each call.' : 'The bot may call it by itself.'} Account {tool.account.slice(0, 12)}</p>
+            <p className="text-xs text-muted-foreground">{tool.asks ? 'The bot asks you each time.' : 'The bot may use it without asking.'}</p>
             {tool.blocked && <p className="text-sm text-destructive">{tool.blocked}</p>}
             {abilities.mayGrant && (
               <Actions busy={busy} actions={[
-                ...(tool.blocked ? [{ label: 'Reconnect', name: `Reconnect ${tool.operation}`, run: () => open(`tool-${tool.id}`), primary: true }] : []),
+                ...(tool.blocked ? [{ label: 'Reconnect', name: `Reconnect ${tool.operation}`, run: () => open({ id: `tool-${tool.id}` }), primary: true }] : []),
                 { label: 'Take away', name: `Take away ${tool.operation}`, run: () => void takeAway(tool) },
               ]} />
             )}
