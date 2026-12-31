@@ -104,6 +104,14 @@ describe('AccountCard (PAN-4960)', () => {
     expect(screen.getAllByRole('link', { name: 'See plans' })).toHaveLength(1);
   });
 
+  it('shows the account of a server older than PAN-8156, which sends no lapsedAt (PAN-8260)', async () => {
+    const { relayIncluded: _relayIncluded, lapsedAt: _lapsedAt, ...older } = view();
+    renderCard(() => Promise.resolve(jsonResponse(200, older)));
+    expect(await screen.findByText('octocat')).toBeInTheDocument();
+    expect(screen.queryByText(/Your Anywhere plan ended/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Manage billing' })).toBeNull();
+  });
+
   it('loads the account again when the directory reports another plan, and not for its first answer (PAN-8156)', async () => {
     let account = view({ plan: 'free', relayIncluded: false, relay: null });
     const { fetchMock, queryClient } = renderCard(() => Promise.resolve(jsonResponse(200, account)));
