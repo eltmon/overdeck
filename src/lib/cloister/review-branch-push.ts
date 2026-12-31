@@ -10,6 +10,7 @@ import {
 } from '../project-repos.js';
 import { isAdoptedMember } from '../workspace-manager/issue-members.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { ticketTextRefusal } from '../work/ticket-text-check.js';
 
 const execFileAsync = promisify(execFile);
 const REVIEW_PUSH_TIMEOUT_MS = 30_000;
@@ -44,6 +45,12 @@ function reviewGitOptions(cwd: string, env: NodeJS.ProcessEnv): ReviewGitCommand
   };
 }
 
+/** PAN-8090: no review of commits that hold text of a private ticket, because the push would publish them. */
+async function assertNoTicketText(issueId: string, root: WorkspaceRepoRoot, env: NodeJS.ProcessEnv): Promise<void> {
+  const refusal = await ticketTextRefusal(issueId, root.dir, env, `refs/heads/${root.sourceBranch}`);
+  if (refusal) throw new Error(refusal);
+}
+
 export async function pushLocalReviewBranches(
   issueId: string,
   workspacePath: string,
@@ -66,6 +73,7 @@ export async function pushLocalReviewBranches(
       // PAN-6983: an adopted PR's branch is never pushed; its forge head is what the review reads.
       if (isAdoptedMember(issueId, root.repoKey)) continue;
       const env = await (dependencies.memberGitEnv ?? workspaceRootGitEnv)(issueId, root);
+      await assertNoTicketText(issueId, root, env);
       await runGit(['push', 'origin', root.sourceBranch], reviewGitOptions(root.dir, env));
       continue;
     }
@@ -78,6 +86,7 @@ export async function pushLocalReviewBranches(
     } catch {
       continue;
     }
+    await assertNoTicketText(issueId, root, options.env);
     await runGit(['push', 'origin', root.sourceBranch], options);
   }
 }

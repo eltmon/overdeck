@@ -7,6 +7,7 @@ import { encryptRef, readSessionRecord, refName, type SessionRecord, type WipSna
 import { createVaultKey, deriveSubkeys } from '../../../../src/lib/vault/identity.js';
 import { settle, type SettleOptions } from '../../../../src/lib/vault/settle.js';
 import { DirVaultStore } from '../../../../src/lib/vault/store/dir.js';
+import { refusal } from '../../../../src/lib/vault/store/refusals.js';
 import { WIP_KEEP } from '../../../../src/lib/vault/wip-capture.js';
 
 const keys = deriveSubkeys(createVaultKey());
@@ -110,6 +111,22 @@ describe('settle with WIP capture', () => {
     expect(forced).toMatchObject({ verdict: 'append', wip: { status: 'captured' } });
     expect(isCaptured((await readRecord(vaultId)).settlements[2]!.wip)).toBe(true);
   }, 30_000);
+
+  it('saves the conversation when the store refuses only its code snapshot', async () => {
+    addTurn();
+    edit('dirty 1');
+    const put = store.putObjects.bind(store);
+    let calls = 0;
+    store.putObjects = async (objects) => {
+      if (++calls === 2) throw refusal({ code: 'quota', usedBytes: 2 ** 30, capBytes: 2 ** 30 });
+      return put(objects);
+    };
+    const reason = expect.stringMatching(/^Your vault on overdeck\.ai is full \(1\.00 GB of 1\.00 GB\)\. Nothing was deleted/);
+    const result = await run(0);
+    expect(result).toMatchObject({ verdict: 'append', lines: 1, wip: { status: 'skipped', wip: { skipped: 'error', reason } } });
+    const record = await readRecord(result.vaultId!);
+    expect(record.settlements.at(-1)!.wip).toMatchObject({ skipped: 'error', reason });
+  });
 
   it('a forced noop settle replaces the latest settlement wip in place', async () => {
     addTurn();

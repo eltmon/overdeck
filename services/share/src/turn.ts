@@ -10,6 +10,8 @@ import type { Deps, TurnConfig } from './env.ts';
 
 export const TURN_TTL_SECONDS = 3600;
 export const TURN_FETCH_TIMEOUT_MS = 5_000;
+/** PAN-8155: what a room without the relay gets. An error instead would leave the peers without STUN too. */
+export const STUN_ONLY_ICE_SERVERS: readonly IceServer[] = [{ urls: ['stun:stun.cloudflare.com:3478'] }];
 const ICE_URL_RE = /^(stun|turn|turns):/;
 
 export type IceServersResult =

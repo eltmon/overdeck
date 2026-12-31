@@ -51,7 +51,7 @@ vi.mock('../../../lib/platform-lifecycle.js', async (importActual) => ({
 }));
 vi.mock('../../../lib/dev-supervisor.js', () => ({ readDevSupervisorMarker: () => null, devSupervisorRefusalLines: () => [] }));
 vi.mock('../../../lib/supervisor.js', () => ({ stopSupervisorProcess: () => undefined, startSupervisorProcess: () => undefined }));
-vi.mock('../../../lib/cliproxy.js', () => ({ stopCliproxy: null, startCliproxy: null, isCliproxyRunning: null, installCliproxy: null }));
+vi.mock('../../../lib/cliproxy.js', () => ({ stopCliproxy: null, startCliproxy: null, isCliproxyRunning: null, installCliproxy: null, cliproxyWaitsForModel: () => false }));
 vi.mock('../../../lib/config-yaml/load.js', () => ({ loadConfigSync: () => ({ config: { resources: { dashboardCpuWeight: 100 } } }) }));
 // The bundle need not be built for this test.
 vi.mock('../../../lib/deploy/active-dashboard-bundle.js', () => ({

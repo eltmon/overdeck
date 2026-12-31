@@ -1472,6 +1472,14 @@ export async function saveRequireTokenMint(): Promise<void> {
   });
 }
 
+/** Save the Jira token, e-mail and site address that were checked (PAN-8217) as one serialized settings turn; what is absent stays as it is. */
+export async function saveJiraToken(keys: Pick<NonNullable<ApiSettingsConfig['tracker_keys']>, 'jira' | 'jira_email' | 'jira_base_url'>): Promise<void> {
+  await runSettingsWriteSerialized(async () => {
+    const current = loadSettingsApi();
+    await saveSettingsApiPromiseUnlocked({ ...current, tracker_keys: { ...current.tracker_keys, ...keys } });
+  });
+}
+
 /**
  * Get OpenRouter favorites from config
  */

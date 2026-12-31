@@ -30,7 +30,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { DerivedIssueState } from '@overdeck/contracts';
 
-import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { requireIssueProjectPath, requireStartableIssue } from '../../../../lib/issue-home.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { issueResponsibility } from '../../../../lib/projects/responsible.js';
@@ -43,7 +43,6 @@ import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
 import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
 import { recordLocalReviewRequest, verifyStaysLocal } from '../../../../lib/cloister/verify-stays-local.js';
-import { requireStartableIssue, separateTicketsHold } from '../../../../lib/projects/separate-tickets-hold.js';
 import { issueStaysLocal } from '../../../../lib/projects/stays-local.js';
 import { pushFeatureBranches, pushReviewBranch } from './review-push.js';
 import { answerForLocalReview } from './review-stays-local.js';
@@ -180,8 +179,7 @@ export async function startRequestReviewPipeline(
 ): Promise<StartRequestReviewOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
   const here = issueResponsibility(issueId);
-  const held = here.ours ? separateTicketsHold(issueId) : here.reason;
-  if (held) return { started: false, reason: 'other-home', error: held };
+  if (!here.ours) return { started: false, reason: 'other-home', error: here.reason };
   const workspaceInfo = reviewWorkspaceInfo(issueId);
   const branchName = workspaceInfo.externalBranch ?? `feature/${canonicalIssueId.toLowerCase()}`;
 
@@ -662,8 +660,7 @@ export async function requestReviewGuarded(
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
   const here = issueResponsibility(issueId);
-  const held = here.ours ? separateTicketsHold(issueId) : here.reason;
-  if (held) return { kind: 'other-home', error: held };
+  if (!here.ours) return { kind: 'other-home', error: here.reason };
   const derived = options.derived ?? await getIssueStateForDecision(canonicalIssueId);
   if (derived.prUnknown) return { kind: 'pull-request-unreadable', error: pullRequestUnknownMessage(canonicalIssueId) };
 

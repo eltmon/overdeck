@@ -218,7 +218,12 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
   /** In the place of the seeded issue with the same number. */
   issues?: readonly SeededIssue[];
 } = {}): Promise<void> {
-  const entry = snapshotEntry(ISSUES.map((issue) => issues.find(({ id }) => id === issue.id) ?? issue));
+  // Loop shows ten Todo rows. Tie equal priorities so a clock tick cannot push PAN-120 out of the first ten.
+  const updatedAt = minutesAgo(5);
+  const entry = snapshotEntry(ISSUES.map((seed) => {
+    const chosen = issues.find(({ id }) => id === seed.id) ?? seed;
+    return { ...chosen, issue: { updatedAt, ...chosen.issue } };
+  }));
   await page.addInitScript(({ entry, uiMode, collapsed, live, look }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(entry));
     localStorage.setItem('overdeck:ui-mode', uiMode);

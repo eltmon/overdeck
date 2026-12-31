@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { usersHomeInUse } from '../../../../tests/helpers/users-home.js';
 import { buildPlanningPrompt, buildPlanningSessionEnv, spawnPlanningSession, writeFeatureContext, type PlanningIssue, type SpawnPlanningOptions } from '../spawn-planning-session.js';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../projects.js';
 import { PAN_DIRNAME, WORKSPACE_RUNTIME_DIRNAME, PAN_CONTEXT_FILENAME } from '../../pan-dir/index.js';
 
 describe('buildPlanningPrompt', () => {
@@ -22,6 +24,21 @@ describe('buildPlanningPrompt', () => {
     expect(prompt).toContain('Test Issue');
     expect(prompt).toContain('A test description');
     expect(prompt).not.toContain('Child Stories');
+  });
+
+  it('tells the planner of a private ticket to number the items and to write no plan text into the repository (PAN-8090)', async () => {
+    const app = { name: 'App', path: '/tmp/app', issue_prefix: 'PAN', github_repo: 'o/code' };
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    try {
+      saveProjectsConfig({ projects: { app: { ...app, issues_repo: 'o/tickets' } } });
+      const prompt = await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model');
+      expect(prompt).toContain('Write no plan text into the repository');
+      expect(prompt).toContain('Name the items `wi-1`');
+      saveProjectsConfig({ projects: { app } });
+      expect(await buildPlanningPrompt(baseIssue, '/tmp/workspace', 'test-model')).not.toContain('This ticket is private');
+    } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    }
   });
 
   // PAN-5696: tracker text is filtered by author and wrapped in the untrusted-data envelope.

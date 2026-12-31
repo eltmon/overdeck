@@ -39,8 +39,7 @@ import { TrackerApiError } from '../../dashboard/server/services/typed-errors.js
 import type { GitHubClientError, GitHubClientShape, GitHubIssue } from '../../dashboard/server/services/github-client.js';
 import { buildChildStoriesFromRally } from './task-generation.js';
 import { readIssuePlan } from './issue-documents.js';
-import { requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
-import { assertTicketNotHeld } from '../projects/separate-tickets-hold.js';
+import { assertTicketStartable, requireIssueHome, requireIssueProjectPath } from '../issue-home.js';
 import { issueProjectPath } from '../issue-project-path.js';
 
 const execAsync = promisify(exec);
@@ -195,7 +194,7 @@ export function startPlanningForIssue(options: {
     void startDocker;
     // PAN-7807: before the feed row, the agent state and the tracker transition.
     const projectPath = requireIssueProjectPath(id);
-    assertTicketNotHeld(id);
+    assertTicketStartable(id);
     // PAN-5498: `pan start --plan auto --host` records the host override on the
     // auto-start consent so the post-planning start skips the workspace Docker
     // stack gate. Like POST /api/agents, it needs the exact confirmation phrase.
@@ -677,7 +676,7 @@ export function restartFromPlan(options: {
 
     // 1. Resolve workspace path
     const projectPath = requireIssueProjectPath(id);
-    assertTicketNotHeld(id);
+    assertTicketStartable(id);
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
 
     if (!existsSync(workspacePath)) {

@@ -14,7 +14,7 @@
 
 ## Critical Operational Facts
 
-- **Terminal backend:** Herdr is the default. Launches require its binary and session socket and never fall back to tmux. On macOS and Linux, the dashboard gets missing Node.js, Git and tmux, and a missing Herdr when it is selected, at startup for the default home (except root, peer dashboards, CI and Vitest); versions and hashes are pinned in `src/lib/managed-tools/pins.ts` ([docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md)). No setup text may ask the user for a command. Home's **Set up** uses the `pan sync` update policy. Only a confirmed stop of the default home's server permits an update from Home. `pan install` and `pan sync` manage the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and pilot integrations. `pan doctor` fails if selected Herdr is unavailable. Select tmux with `terminal.backend: tmux`. Legacy tmux agents live on `tmux -L overdeck`.
+- **Terminal backend:** Herdr is the default. Launches require its binary and session socket and never fall back to tmux. On macOS and Linux, the dashboard gets missing Node.js, Git and tmux, and a missing Herdr when it is selected, at startup for the default home (except root, peer dashboards, CI and Vitest); on Windows it gets Node.js, Git and then Herdr, which starts its panes with that Git's bash and never runs `herdr update`, and CLIProxy only when a model needs it; versions and hashes are pinned in `src/lib/managed-tools/pins.ts` ([docs/MANAGED-TOOLS.md](docs/MANAGED-TOOLS.md)). No setup text may ask the user for a command. Home's **Set up** uses the `pan sync` update policy. Only a confirmed stop of the default home's server permits an update from Home. `pan install` and `pan sync` manage the binary, `~/.config/herdr/config.toml` (`resume_agents_on_restore = false`), the `<session>-herdr.service` unit and pilot integrations. `pan doctor` fails if selected Herdr is unavailable. Select tmux with `terminal.backend: tmux`. Legacy tmux agents live on `tmux -L overdeck`.
 - **Dashboard runs Node 22 dist only — never Bun, never tsx** (`@lydell/node-pty` + circular ESM). `pan up`/`pan reload` handle it; after server changes run `npm run build` first.
 - **Releases:** always `pan release stable --version X.Y.Z`, then push main + tag. Never manual tags, `npm version`, or `--no-verify`; hooks enforce it.
 - **Deep-wipe** (`POST /api/issues/:id/deep-wipe`) destroys workspace, branches, and tracker state irreversibly. Never call it — or any destructive HTTP request — speculatively.
@@ -88,9 +88,10 @@
 | Overdeck Anywhere: machine links, secure channel, routes | [docs/ANYWHERE-ARCHITECTURE.md](docs/ANYWHERE-ARCHITECTURE.md) |
 | Anywhere release checklist (AC-1 to AC-15) | [docs/ANYWHERE-RELEASE-CHECKLIST.md](docs/ANYWHERE-RELEASE-CHECKLIST.md) |
 | The no-loss map: every deleted verb/route/view and its new home | [docs/THE-CUT.md](docs/THE-CUT.md) |
-| overdeck.ai account service (Cloudflare Worker, D1, invite-only admin) | [docs/ACCOUNT-SERVICE.md](docs/ACCOUNT-SERVICE.md) |
+| overdeck.ai account service (Cloudflare Worker, D1, sign-up, plans, admin) | [docs/ACCOUNT-SERVICE.md](docs/ACCOUNT-SERVICE.md) |
 | overdeck.ai directory, relay and webhook inbox (Cloudflare Worker, Durable Objects) | [docs/CONNECT-SERVICE.md](docs/CONNECT-SERVICE.md) |
 | overdeck.ai links entry point for portable code links (Cloudflare Worker, static pages) | [docs/LINKS-SERVICE.md](docs/LINKS-SERVICE.md) |
+| overdeck.ai vault service: the hosted Session Vault (Cloudflare Worker, Durable Objects, R2) | [docs/VAULT-SERVICE.md](docs/VAULT-SERVICE.md) |
 | Privacy policy and terms of overdeck.ai: the source texts, their proof table, how to change them | [docs/legal/EVIDENCE.md](docs/legal/EVIDENCE.md) |
 
 ## Small But Sharp

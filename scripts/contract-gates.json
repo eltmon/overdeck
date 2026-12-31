@@ -179,6 +179,7 @@
         "services/mcp-relay/src/gateway/flows.ts",
         "services/share/src/room-state.ts",
         "services/share/src/web-auth.ts",
+        "services/vault/src/schema.ts",
         "packages/contracts/src/connect.ts"
       ],
       "command": "npx vitest run tests/unit/docs/legal-pages.test.ts",

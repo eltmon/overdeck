@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../../projects.js';
 import { readItemStatuses } from '../../xbrief/continue-state.js';
 import { localPlanContinuePath, localPlanDir, localPlanSpecPath } from '../../xbrief/local-plan-store.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../../xbrief/plan-finalized.js';
@@ -40,7 +41,7 @@ function spec(title = 'Plan'): string {
 }
 
 const operatorDeps = () => ({
-  policy: () => 'operator' as const,
+  staysOutOfGit: () => true,
   repoRoots: () => [{ dir: workspace, targetBranch: 'main' }],
   planHome: () => workspace,
 });
@@ -126,7 +127,7 @@ describe('prepareLocalPlan (PAN-7128)', () => {
   it('creates nothing and resolves no repository for an ordinary issue (ac4)', async () => {
     const repoRoots = vi.fn(() => [{ dir: workspace, targetBranch: 'main' }]);
     const planHome = vi.fn(() => workspace);
-    await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace }, { policy: () => 'agent', repoRoots, planHome }))
+    await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace }, { staysOutOfGit: () => false, repoRoots, planHome }))
       .resolves.toEqual({ created: false });
     expect(repoRoots).not.toHaveBeenCalled();
     expect(planHome).not.toHaveBeenCalled();
@@ -137,6 +138,36 @@ describe('prepareLocalPlan (PAN-7128)', () => {
     await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace }, operatorDeps()))
       .rejects.toThrow('The approved plan for PAN-1 could not be read from git; run pan plan finalize again.');
     expect(readdirSync(home)).toEqual([]);
+  });
+
+  it('takes the spec that pan start --auto wrote when git has none (PAN-8090)', async () => {
+    write(workspace, SPEC, spec('Written by auto'));
+    await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace }, operatorDeps())).resolves.toEqual({ created: true });
+    expect(JSON.parse(readFileSync(localPlanSpecPath(ISSUE), 'utf-8')).plan.title).toBe('Written by auto');
+    expect(git(workspace, 'status', '--porcelain', '-uall')).toBe('');
+  });
+
+  it('takes the finalized spec from git, not a copy that was edited afterwards (PAN-8090)', async () => {
+    write(workspace, SPEC, spec('Approved'));
+    git(workspace, 'add', '-A');
+    git(workspace, 'commit', '-q', '-m', 'chore(plan): complete planning for PAN-1', '-m', formatPlanFinalizedTrailer(planFinalizedHash(spec('Approved'))));
+    write(workspace, SPEC, spec('Edited'));
+    await prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace }, operatorDeps());
+    expect(JSON.parse(readFileSync(localPlanSpecPath(ISSUE), 'utf-8')).plan.title).toBe('Approved');
+  });
+
+  it('gives a private ticket a store with push_policy: agent (PAN-8090)', async () => {
+    mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+    saveProjectsConfig({ projects: { app: { name: 'App', path: repo, issue_prefix: 'PAN', github_repo: 'o/code', issues_repo: 'o/tickets', push_policy: 'agent' } } });
+    try {
+      const specPath = join(root, 'finalized.xbrief.json');
+      writeFileSync(specPath, spec());
+      const { staysOutOfGit: _ours, ...deps } = operatorDeps();
+      await expect(prepareLocalPlan({ issueId: ISSUE, workspacePath: workspace, specPath }, deps)).resolves.toEqual({ created: true });
+      expect(existsSync(localPlanSpecPath(ISSUE))).toBe(true);
+    } finally {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+    }
   });
 
   it('overwrites only the spec when re-planning an issue that already has a store', async () => {

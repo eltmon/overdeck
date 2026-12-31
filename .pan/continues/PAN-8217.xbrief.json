@@ -1,0 +1,192 @@
+{
+  "version": "1",
+  "issueId": "PAN-8217",
+  "created": "2026-12-30T21:51:59.586Z",
+  "updated": "2026-12-30T23:21:35.585Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:17Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T23:17:33.503Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:17Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-30T23:17:39.036Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:21Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-30T23:21:35.585Z"
+    }
+  ],
+  "items": {
+    "repair-per-site": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T21:51:59.586Z",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "repair-per-site.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "repair-per-site.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "repair-per-site.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "repair-per-site.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "repair-per-site.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:55:31.231Z"
+    },
+    "check-and-save-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T21:55:32.120Z",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "check-and-save-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "check-and-save-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "check-and-save-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "check-and-save-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "check-and-save-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:58:22.894Z"
+    },
+    "fix-texts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T21:58:23.779Z",
+      "doneAt": "2026-12-30T21:59:00.034Z"
+    },
+    "fix-texts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:59:00.034Z"
+    },
+    "fix-texts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:59:00.034Z"
+    },
+    "fix-texts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T21:59:00.034Z"
+    },
+    "jira-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T21:59:02.498Z",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "jira-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "jira-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "jira-box.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "jira-box.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "jira-box.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:05:00.183Z"
+    },
+    "line-buttons": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T22:05:02.274Z",
+      "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "line-buttons.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "line-buttons.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "line-buttons.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "line-buttons.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:06:48.271Z"
+    },
+    "browser-way-and-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8217",
+      "claimedAt": "2026-12-30T22:06:49.353Z",
+      "doneAt": "2026-12-30T22:20:36.131Z"
+    },
+    "browser-way-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:20:36.131Z"
+    },
+    "browser-way-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:20:36.131Z"
+    },
+    "browser-way-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:20:36.131Z"
+    },
+    "browser-way-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:20:36.131Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T23:17:33Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8217\n\n# Review — PAN-8217\n## Verdict: CHANGES REQUESTED — \"Add an API token\" fills in a Data Center address without its path, so a valid token is refused with \"There is no Jira at …\"\n\n## Context\n- Run ID: agent-pan-8217-review-6f35af58\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8217/.pan/review/agent-pan-8217-review-6f35af58/context.json\n- Branch / workspace: feature/pan-8217, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8217, PR #8230\n- HEAD reviewed: 6f35af58a661010522f8fce4fa6afd41bf45898c\n- Base / prior cycle SHA: 963ceecfc6b79fc27254cc1ec3f1225b71b10749 / none (first cycle)\n\n## Blocking Findings\n\n### [correctness / requirements] The form gets a Data Center address without its path, and refuses a valid token — `src/dashboard/server/routes/misc/trackers.ts:108`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope (`other-buttons-repair`, FR-3, AC-13, AC-17). CodeRabbit reported the same defect; I had found it and reproduced it independently.\n- Trigger and changed-code connection: a registered project has `jira.site: https://host/jira`, or has no site while the saved `jira_base_url` has a path, and there is no usable token.\n  1. `jiraSiteRows` sets the row's `site` to `canonicalJiraSite(named)`, which is the origin only (`jira-bindings.ts`, `canonicalJiraSite` returns `url.origin`).\n  2. The new **Add an API token** button passes `row.site` to `requestJiraSetup`. `useProblemSite` in `JiraTokenForm.tsx` also uses `row.site`, and it wins over a saved `jira_base_url` that has the right path.\n  3. `checkAndSave` in `jira-token.ts` finds the project by origin, but builds the address from the typed path only (`origin + url.pathname`). It never uses the path that the project declares.\n  4. The check asks `https://host/rest/api/2/myself`, not `https://host/jira/rest/api/2/myself`.\n- Expected / observed / impact: the button must lead to a step that works, with the site filled in. Observed: with a valid token and the prefilled address, the route answers 422 \"There is no Jira at {host}. Check the address.\" and saves nothing. The person must know that the path is missing and type it, although Overdeck has the full address in `projects.yaml`. This is also a regression: the removed Jira token row took the token alone, and requests at run time use the project's full address.\n- Paths are supported: `jiraSiteOf` and `normalizeJiraSite` keep them, `ProjectCreateForm.jira.test.tsx` creates a project with `https://jira.example.com/jira`, the PRD says \"another host keeps its path\", and `jira-token.test.ts` tests a path, but only when it is typed.\n- Evidence: runtime reproduction in a temporary `OVERDECK_HOME`, with the real `trackerStatus()`, the real route and a loopback Jira under `/jira`:\n  ```\n  project site http://127.0.0.1:38867/jira\n  row { site: 'http://127.0.0.1:38867', state: 'missing', repair: 'token' }\n  http://127.0.0.1:38867      -> 422 \"There is no Jira at 127.0.0.1:38867. Check the address.\"  (asked /rest/api/2/myself)\n  http://127.0.0.1:38867/jira -> 200 name \"Ada\"                                                 (asked /jira/rest/api/2/myself)\n  ```\n  Limit: the page itself was not driven; the two places that prefill `row.site` were read.\n- Fix: keep the origin as the row's identity, because bindings and React keys use it, and give the form the configured address with its path. For example, add an address field to the row and use it in `requestJiraSetup` and `useProblemSite`. Alternatively, let `checkAndSave` use the matching project's declared address (or the saved `jira_base_url`) when the typed address has no path; that also covers a person who types only the host. Add a test that goes from the status row to an accepted token for a site with a path.\n\n## Non-blocking Findings\n\n- `~` [docs and hint] The saved token cannot be used \"with another site\". `configuration/issue-trackers.mdx` says an empty token field checks \"the saved one with another site or email\", and the hint in `JiraTokenForm.tsx` says \"Leave this empty to use it.\" without a limit. By design (NFR-2, AC-8) the route refuses the saved token for a host that is neither the saved address nor a project's site: \"Enter the API token for this site.\" The page statement is wrong; name the limit. (CodeRabbit, two comments: confirmed.)\n- `~` [UX] The open form can close while a person types. `details open={!collapsed || formOpen}` in `JiraConnection.tsx` closes when the offer changes from checking or no answer to offered (5 s poll), unless the form was opened by a press. Typed values survive, but the focus is lost. (CodeRabbit: confirmed by reading.)\n- `~` [UX] The site can change under a half-filled form. While `typed.site` is absent, the field follows `['tracker-status']`, which the server pushes. If a person types only a token and the first problem site changes, the token would go to the new site. Copy the shown site at the first edit. (CodeRabbit: confirmed by reading; needs two or more problem sites.)\n- `~` [UX] `waitingForAccount` is not cleared when the overdeck.ai sign-in fails or a token is saved instead. A later sign-in elsewhere then starts a Jira sign-in in an open box. It shows only a link and changes no site. (CodeRabbit: confirmed by reading.)\n- `~` [race] After the check, `saveJiraToken` runs before `clearBinding`. A sign-in that changes between them gives 409 with the token already saved. The binding is checked again just before the save, so the window is one file write. (CodeRabbit: confirmed, very narrow.)\n- `~` [race] With `token: null`, another writer can change the saved token during the check, and the checked e-mail is then stored beside it. This needs two writers within 30 s. (CodeRabbit: confirmed, narrow.)\n- `?` [spec] `doctor-jira.ts` now says only \"Check the site address under Settings → …\". When the project names `jira.site` in `projects.yaml`, Settings cannot change that address. The code follows the exact PRD text of WI-5, so the PRD sentence should also name the project's `jira.site`. (CodeRabbit: valid, specification concern.)\n- `?` [settings] A typed token that equals `JIRA_API_TOKEN` is not written to `config.yaml` (`withoutEnvironmentOnlySecrets`), although the form says it is saved. It keeps working while the variable exists. This is existing behaviour that D-8 chose on purpose. (CodeRabbit: valid, not blocking.)\n- `?` [hardening] The form accepts `http://` for a `*.atlassian.net` host and would send the credentials without TLS. The person must type it, and the PRD allows http for Data Center. Refusing it for `*.atlassian.net` is cheap; do not refuse it for `deployment: cloud` on loopback, which the browser test uses. (CodeRabbit: valid hardening, no attacker-controlled input.)\n- `?` [test] `jira-api.test.ts:260` no longer rejects the literal `JIRA_API_TOKEN` in the 403 text. (CodeRabbit: valid, low value.)\n- Stub UI finding `JiraTokenForm.tsx:40` (\"returns null\"): false positive. It is the `catch` of an address parser.\n\n## Coverage\n\nSecond pass done over defaults, explicit overrides, address normalization, settings persistence and frontend/backend agreement. The blocker comes from the normalization pass.\n\n### Changed-file ledger\n| Files | Result |\n| --- | --- |\n| `routes/jira-token.ts`, `routes/misc/trackers.ts` | reviewed; blocker |\n| `routes/anywhere-integrations.ts`, `server.ts`, `services/jira-sign-in-availability.ts`, `services/page-status-wake.ts` | reviewed; no defect |\n| `src/lib/settings-api.ts`, `src/lib/tracker/jira-config.ts` | reviewed; advisory |\n| `src/cli/commands/doctor-jira.ts`, `doctor-atlassian.ts` | reviewed; spec advisory |\n| `JiraConnection.tsx`, `JiraTokenForm.tsx`, `lib/jiraSetup.ts` | reviewed; part of the blocker, advisories |\n| `TrackerKeysSection.tsx`, `settingsPageConstants.ts`, `AccountCard.tsx`, `integrationsApi.ts`, `App/AppHealthHosts.tsx`, `App/api.ts`, `ProjectCreateForm.tsx` | reviewed; no defect |\n| `packages/contracts/src/settings-places.ts`, `scripts/lint-settings-paths.mjs` | reviewed; no defect |\n| `configuration/issue-trackers.mdx`, `reference/settings.mdx`, `docs/USAGE.md`, `docs/CONNECT-SERVICE.md`, `changelog.d/pan-8217.md` | reviewed; one wrong sentence in `issue-trackers.mdx` |\n| 19 changed test and spec files, and `no-loss-matrix.ts` | reviewed as diffs or whole files; no test covers a prefilled site with a path |\n| `.pan/drafts/PAN-8217.md` | read as the requirement source |\n| `.pan/continues/…`, `.pan/specs/…` | not applicable: planning artifacts; criteria read through the manifest |\n\n### Dimensions\n- Correctness: one blocker, bounded UI and race advisories.\n- Security: the route is admin only, refuses channels, sends nothing before the binding, e-mail and token checks, and never sends the saved token to a new host. Answers and logs hold no token (asserted in every route test). No blocking finding.\n- Performance: the tracker poll waits for no request; the 5 s and 2 s polls run only in an open box in a waiting state; the check ends after 30 s. No finding.\n- Requirements and UX: see the matrix.\n\n### Acceptance criteria\n| AC | Result | Evidence |\n| --- | --- | --- |\n| 1–3 | met | `tracker-status-jira.test.ts`, passed |\n| 4–5 | met | `anywhere-integrations.test.ts`, `jira-sign-in-availability.test.ts`, passed |\n| 6–10 | met | `jira-token.test.ts`, `settings-api.test.ts`, `settings-secret-masking.test.ts`, passed |\n| 11, 12, 14 | met | `JiraConnection.test.tsx`, passed |\n| 13 | **unmet** for a site with a path | the filled-in site is not the configured one; reproduction above |\n| 15, 16, 18, 19 | met | `TrackerKeysSection.test.tsx`, `App.test.tsx`, `ProjectCreateForm.jira.test.tsx`, passed |\n| 17 | **unmet** for a site with a path | the form opens for another address than the project's; `account` and `null` are met |\n| 20–22 | met | `jira-config`, `jira-api`, `factory`, `doctor-jira`, `doctor-atlassian` tests, passed |\n| 23–25 | unverified at this HEAD | Specs read. A local result from before the last merge of main says passed. The Playwright shards of this commit had not reported when I looked. |\n| 26 | met, with the wrong sentence above | docs diff read; no page names the removed route or the old disclosure |\n\n## Verification\n- Server and library tests, 8 files: 193 passed, 2 skipped.\n- Frontend tests, 5 files: 133 passed.\n- `factory`, `settings-secret-masking`, `doctor-atlassian`, `settings-places`: 70 passed. `no-loss-matrix`: 7 passed.\n- `lint-settings-paths`: ok (81 places).\n- Verification of this HEAD passed at 2026-12-30T23:08:43Z (pipeline journal), which covers the type-check.\n- Runtime reproduction of the blocker: see above. No tracked file was changed.\n- `npm run lint:effect-diagnostics`: unverified. The first run was stopped by its time limit. The second run still waited in the admission queue of this machine, so I stopped it; the required `lint` job of CI runs the same check on this commit.\n- CI, looked at once: `dist`, `integrations` and CodeRabbit were pending; no failed job was listed. Playwright was not run here.\n\n## Scope Note\nNone.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8217/.pan/review/agent-pan-8217-review-6f35af58/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8217 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-30T23:17:39Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8217 (PR #8230)\n\nCodeRabbit posted 11 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5104061608 · configuration/issue-trackers.mdx:574 [Minor]: State the limit on saved-token reuse.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061608\n- Thread 5104061614 · src/cli/commands/doctor-jira.ts:78 [Minor]: Keep the instruction to correct the project's `jira.site`.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061614\n- Thread 5104061625 · src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx:208 [Minor]: Clear account continuation after cancellation or token setup.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061625\n- Thread 5104061629 · src/dashboard/frontend/src/components/Settings/sections/JiraConnection.tsx:220 [Minor]: Keep an active token form open when availability changes.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061629\n- Thread 5104061635 · src/dashboard/frontend/src/components/Settings/sections/JiraTokenForm.tsx:55 [Minor]: Keep the displayed site fixed after the first field edit.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061635\n- Thread 5104061645 · src/dashboard/frontend/src/components/Settings/sections/JiraTokenForm.tsx:121 [Minor]: State the site restriction for saved-token reuse.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061645\n- Thread 5104061660 · src/dashboard/server/routes/jira-token.ts:80 [Minor]: Sensitive Data Exposure\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061660\n- Thread 5104061675 · src/dashboard/server/routes/jira-token.ts:162 [Minor]: A saved-token check can store a token and e-mail pair that Jira did not check together.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061675\n- Thread 5104061683 · src/dashboard/server/routes/jira-token.ts:167 [Minor]: A conflicting sign-in can leave the new Jira token saved.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061683\n- Thread 5104061693 · src/dashboard/server/routes/misc/trackers.ts:109 [Minor]: Preserve the Data Center context path for token setup.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061693\n- Thread 5104061704 · src/lib/settings-api.ts:1479 [Minor]: Preserve an explicitly entered token when it equals the environment token.\n  https://github.com/eltmon/overdeck/pull/8230#discussion_r5104061704\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8230/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-8217 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n   Do this before your next `pan review request`. Once verification or review is running on your head, do not push: a push discards that run.\n5. If PR #8230 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T23:21:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8217\n\nPull request: https://github.com/eltmon/overdeck/pull/8230 (head `6f35af58`)\n\nSource: check_run:test-frontend (1/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (1/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163633540684/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52857819860/job/163633540684  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/App/AppChromeStrips.test.tsx\u001b[2m > \u001b[22mthe strips above the top bar (PAN-8159)\u001b[2m > \u001b[22mshows MissingTrackerKeysBanner, and only it, when there is a reason\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal [ StringContaining{…} ]\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  [\u001b[22m\n\u001b[32m-   StringContaining \"Missing API key: Linear\",\u001b[39m\n\u001b[31m+   \"Linear has no API key. Add the key✕\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/App/AppChromeStrips.test.tsx:\u001b[2m197:57\u001b[22m\u001b[39m\n    \u001b[90m195|\u001b[39m   it.each(Object.entries(STRIPS))('shows %s, and only it, when there i…\n    \u001b[90m196|\u001b[39m     \u001b[35mconst\u001b[39m shown \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[34mopen\u001b[39m(strip)\u001b[33m;\u001b[39m\n    \u001b[90m197|\u001b[39m     expect(shown.map((element) => element.textContent)).toEqual([expec…\n    \u001b[90m   |\u001b[39m                                                         \u001b[31m^\u001b[39m\n    \u001b[90m198|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m199|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m530 passed\u001b[39m\u001b[22m\u001b[90m (531)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { devices, expect, test, type Locator, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pressOrb } from './fixtures/god-view.js';
+import { isGet, nextResponse } from './fixtures/next-response.js';
 import { ASKED, ASKED_REQUEST, CONVERSATION, EPIC, FLYWHEEL_CARD, FLYWHEEL_SHIPPED, flywheelRequest, flywheelStatusAsking, seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
 
 test.setTimeout(120_000);
@@ -83,7 +84,10 @@ const PLACES: Place[] = [
     before: async (page) => { await page.getByTestId('flywheel-needs-you-indicator').click(); },
     target: (page) => page.getByTestId('needs-you-panel').getByTestId('needs-you-row').filter({ hasText: titleOf('PAN-105') }),
   },
-  { name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true, target: (page) => page.getByTestId('loop-col-0').getByRole('button', { name: titleOf('PAN-120') }) },
+  {
+    name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true,
+    target: (page) => page.getByTestId('loop-col-0').locator('[data-group="todo"][data-issue="PAN-120"]').getByRole('button', { name: titleOf('PAN-120'), exact: true }),
+  },
   { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').getByRole('button', { name: titleOf('PAN-105') }) },
   { name: 'loop-pull-requests', path: '/work/loop', issue: 'PAN-102', wide: true, short: true, target: (page) => page.getByTestId('loop-col-2').getByRole('button', { name: titleOf('PAN-102') }) },
   { name: 'resources-held', path: '/resources', issue: 'PAN-112', before: filter('Filter resources', 'pan-1'), target: (page) => main(page).getByRole('button', { name: 'PAN-112', exact: true }) },
@@ -113,8 +117,8 @@ const PLACES: Place[] = [
     before: async (page) => { if (!await page.getByTestId('to-approve-card').isVisible()) await page.getByTestId('to-approve-indicator').click(); },
     target: (page) => page.getByTestId('to-approve-card').getByRole('button', { name: /PAN-106/ }).first(),
   },
-  { name: 'flywheel-lane', path: '/flywheel', issue: FLYWHEEL_CARD, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
-  { name: 'flywheel-shipped-card', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }) },
+  { name: 'flywheel-lane', path: '/work/list?show=flywheel', issue: FLYWHEEL_CARD, short: true, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
+  { name: 'flywheel-shipped-card', path: '/work/list?show=flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }) },
   { name: 'flywheel-shipped-today', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-shipped-today').getByRole('button', { name: FLYWHEEL_SHIPPED, exact: true }).first() },
   { name: 'activity', path: '/activity', issue: 'PAN-120', target: (page) => page.getByTestId('activity-feed-tab').getByText(titleOf('PAN-120')).first() },
   {
@@ -124,6 +128,7 @@ const PLACES: Place[] = [
     target: (page) => main(page).getByText('PAN-128', { exact: true }).first(),
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
+  { name: 'board-strip-title', path: '/work/board', issue: 'PAN-106', short: true, target: (page) => page.getByTestId('needs-you-strip-ready-to-start').getByTestId('board-strip-title').filter({ hasText: titleOf('PAN-106') }) },
   { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
   { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
@@ -192,7 +197,13 @@ for (const width of [1440, 390] as const) {
       await open(page, place, width);
       for (const leave of ['Escape', 'Back'] as const) {
         const target = place.target(page);
-        if (leave === 'Escape' || place.short) await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
+        if (leave === 'Escape' || place.short) {
+          if (place.name === 'loop-issues' || place.name === 'god-view-feed') {
+            await expect(target).toBeVisible({ timeout: 25_000 });
+          } else {
+            await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
+          }
+        }
         if (leave === 'Escape') await settled(page);
         await target.evaluate((element) => element.scrollIntoView({ block: 'center' }));
         const address = pathOf(page);
@@ -225,6 +236,39 @@ for (const width of [1440, 390] as const) {
   }
 }
 
+test('a feed update during a press opens the original issue', async ({ page }) => {
+  await page.clock.install();
+  const activity = isGet('/api/activity');
+  const first = nextResponse(page, activity);
+  await open(page, { path: '/god-view' }, 1440);
+  const news = await (await first).json();
+  const row = newsRow(page, 'PAN-120');
+  const title = row.getByText(titleOf('PAN-120'));
+  await expect(title).toBeVisible({ timeout: 25_000 });
+  await settled(page);
+
+  const latest = { ...news[0], id: 'newest', timestamp: new Date().toISOString(), issueId: 'PAN-103', message: 'Review started' };
+  await page.route('**/api/activity?*', (route) => activity(route.request()) ? route.fulfill({ json: [latest, ...news] }) : route.fallback());
+  await title.hover();
+  const pressed = await row.elementHandle();
+  const point = await title.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  });
+  await page.mouse.down();
+  const refresh = nextResponse(page, activity, async (response) => (await response.json())[0]?.id === latest.id);
+  await page.clock.fastForward(31_000);
+  await refresh;
+  // Let the query notify React and paint the result before checking the original hit point.
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  expect(await pressed.evaluate((element, { x, y }) => element.isConnected && element.contains(document.elementFromPoint(x, y)), point)).toBe(true);
+  await expect(drawer(page)).toHaveCount(0);
+  await page.mouse.up();
+  await expect(drawer(page)).toHaveAccessibleName('Issue PAN-120');
+  expect(pathOf(page)).toBe('/god-view?issue=PAN-120');
+  await expect(page.locator('.god-view [data-issue]').first()).toContainText(latest.message);
+});
+
 async function picture(page: Page, name: string): Promise<void> {
   if (!process.env.PAN_8027_SCREENSHOTS) return;
   await page.evaluate(() => document.fonts.ready);
@@ -235,7 +279,7 @@ test('the search window opens a result over the page that is on screen', async (
   await open(page, { path: '/resources' }, 1440);
   await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('ControlOrMeta+K');
-  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('PAN-118');
+  await page.getByPlaceholder('Search Overdeck').fill('PAN-118');
   await page.getByRole('option', { name: /PAN-118/ }).first().click();
   await expect(drawer(page)).toHaveAccessibleName('Issue PAN-118');
   expect(new URL(page.url()).pathname).toBe('/resources');

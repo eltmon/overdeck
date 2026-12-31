@@ -38,7 +38,8 @@ function relayText(account: AccountView): string {
   return 'Shows when this machine is connected to the directory';
 }
 
-export function SignInArea({ account }: { account: AccountView }) {
+/** `onStart` runs when a sign-in was started or continued here. */
+export function SignInArea({ account, onStart }: { account: AccountView; onStart?: () => void }) {
   const queryClient = useQueryClient();
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -54,7 +55,7 @@ export function SignInArea({ account }: { account: AccountView }) {
   if (account.signIn.state === 'pending' && account.signIn.authorizeUrl) {
     return (
       <div className="flex items-center gap-3">
-        <a href={account.signIn.authorizeUrl} target="_blank" rel="noreferrer" className={PRIMARY_BUTTON}>
+        <a href={account.signIn.authorizeUrl} target="_blank" rel="noreferrer" className={PRIMARY_BUTTON} onClick={onStart}>
           Open overdeck.ai sign-in
         </a>
         <span className="text-xs text-muted-foreground">Waiting for sign-in…</span>
@@ -71,6 +72,7 @@ export function SignInArea({ account }: { account: AccountView }) {
         setStartError(apiError(result));
         return;
       }
+      onStart?.();
       await queryClient.invalidateQueries({ queryKey: ACCOUNT_QUERY_KEY });
     } catch (error) {
       setStartError(error instanceof Error ? error.message : String(error));
@@ -134,7 +136,10 @@ export function AccountCard() {
               {account.tokenRejected && (
                 <p className="text-xs text-muted-foreground">overdeck.ai rejected this machine&apos;s sign-in.</p>
               )}
-              <p className="text-xs text-muted-foreground">Paid plans are invite-only for now.</p>
+              {account.plan === 'free' && (
+                <p className="text-xs text-muted-foreground">The free account includes 3 machines. It has no relay and no webhook inbox.</p>
+              )}
+              <p className="text-xs text-muted-foreground">Paid plans are not available yet.</p>
               {account.manageUrl && (
                 <a
                   data-testid="account-manage"

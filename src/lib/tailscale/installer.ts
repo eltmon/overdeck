@@ -94,7 +94,6 @@ export function installPlan(input: InstallPlanInput): InstallPlan {
         kind: 'manual',
         message: 'Install Tailscale for Windows, sign in, then press Check again.',
         url: 'https://tailscale.com/download/windows',
-        command: 'winget install tailscale.tailscale',
       };
   }
 }

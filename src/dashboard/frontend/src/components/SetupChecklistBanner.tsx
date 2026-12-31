@@ -24,7 +24,7 @@ import { WindowsNotice } from './WindowsNotice';
  * Hidden on the Home tab (PAN-4282 D11) — Home shows the "Get set up" card
  * (GetSetUpCard) instead. While the dashboard installs tools by itself, every
  * page, Home included, shows FirstStartLine in its place (PAN-8103). A Windows
- * server shows WindowsNotice and nothing else, because agents can't start there.
+ * server shows WindowsNotice after that line and nothing else, because agents can't start there.
  */
 
 const DISMISS_KEY = 'overdeck-setup-checklist-dismissed';
@@ -83,11 +83,11 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
     () => (report?.checks ?? []).filter((check) => check.required && !check.found),
     [report],
   );
-  if (report?.platform === 'win32') return <WindowsNotice />;
   const missingKey = missingRequired.map((check) => check.id).sort().join(',');
 
-  const firstStart = firstStartText(targets);
+  const firstStart = firstStartText(targets, report?.platform);
   if (firstStart) return <FirstStartLine {...firstStart} />;
+  if (report?.platform === 'win32') return <WindowsNotice />;
   if (!report || missingRequired.length === 0) return null;
   if (!expanded && dismissedSet === missingKey) return null;
   if (activeTab === 'home') return null;

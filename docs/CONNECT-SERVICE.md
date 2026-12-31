@@ -138,10 +138,12 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **A new place (PAN-7895).** The owner's first mention in a channel or space puts "People to allow" into "Needs you", and one line that only they see into the chat. `firstMention` in [`chat-delegation.ts`](../src/dashboard/server/services/chat-delegation.ts) does it before the message is handled, for a mention that the gate passed as the owner's own. It never delays or fails the mention; a failure is one log line, `place_not_offered`. The table `chat_places` in `overdeck.db` ([`chat-place-records.ts`](../src/lib/overdeck/chat-place-records.ts)) has one row per place: provider, connection, place id, its name and two times, and never a text or a person. So a place is offered once. One with a thread record of the last 30 days, or with a connected conversation, is stored as done without a notice.
 
+**Nobody left to allow (PAN-8220).** A place where everybody is the installer or allowed already needs no notice. `everybodyAllowed` in [`chat-place-people.ts`](../src/dashboard/server/services/chat-place-people.ts) reads the people of the place and compares. At the first mention, a yes stores the place as done, without its name and without the line in the chat. For an open notice, [`chat-places.ts`](../src/dashboard/server/services/chat-places.ts) starts the same check behind the feed read, once for each place and set of allowed people, and ends the notice on a yes; the next read leaves it out. Neither the mention nor the feed waits for the check. In doubt the notice stays: after a failed read, for a cut-off or an empty list, and for a connection that is unknown or that another machine serves.
+
 | Route | What it does |
 | --- | --- |
-| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone |
-| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it once the list has shown the people of the place, and for **Not now** |
+| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone. It may start the check that ends a notice where everybody is allowed |
+| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it after **Add people**, for **Close** when nobody is left, once the list in Settings has shown the people of the place, and for **Not now** |
 
 Both are root only ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)). The owner is not told when somebody who is not allowed asks: the Worker refuses that person by itself and tells no machine.
 
@@ -919,12 +921,11 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 | --- | --- |
 | `POST /api/anywhere/integrations/jira/activate` | Makes a grant from a fresh install list the one its site uses; 409 when the site changed since the caller looked |
 | `DELETE /api/anywhere/integrations/jira/:workspaceId` | Uninstalls, then writes the disconnected marker for the site that used the grant |
-| `POST /api/anywhere/integrations/jira/use-token` | Forgets the site, so its API token is used again; leaves the grant |
 | `POST /api/anywhere/integrations/jira/request` | One allowlisted Jira call for the CLI and this machine's other processes. Internal token only; never a browser, an agent token or a linked machine |
 
 [jira-oauth.ts](../src/dashboard/server/services/jira-oauth.ts) makes the calls in the primary dashboard: `https://api.atlassian.com/ex/jira/<cloudId>/rest/api/3/…`, no redirects, 30 s. It checks the binding, the grant and the signed-in device before and after it gets a token, renews once on a 401, and never repeats a write whose answer was lost. Every other process goes through the request route ([jira-dashboard-transport.ts](../src/lib/tracker/jira-dashboard-transport.ts)), and [jira-request.ts](../src/lib/tracker/jira-request.ts) lists the calls that are allowed. `GET /api/anywhere/integrations` returns `jiraSignIn` from this Worker's `/healthz`; until it is `available`, Settings keeps the token rows as they were. `JiraOAuthClient.personName` (PAN-6978) asks Jira for the name of this machine's own active grant at use time, so overdeck.ai keeps no name at rest; it caches the answer in memory only, for ten minutes.
 
-**Pausing and rollback.** Set `JIRA_INSTALLS_PAUSED` to any value: new sign-ins get a paused page, `integration-install-start` answers `integration_not_configured` and `/healthz` reports `jira: false`. A sign-in already at Atlassian may finish, and token, status and uninstall keep working. Do not remove the Jira secrets to roll back: every connected site would stop, although it could still be disconnected. `tests/integration/services/connect/miniflare-jira.test.ts` runs the whole sequence on real workerd.
+**Pausing and rollback.** Set `JIRA_INSTALLS_PAUSED` to any value: new sign-ins get a paused page, `integration-install-start` answers `integration_not_configured` and `/healthz` reports `jira: false`. A sign-in already at Atlassian may finish, and token, status and uninstall keep working. A person then sees "overdeck.ai does not offer the Jira sign-in at the moment. Use an API token." in Settings → Tracker Keys → Connect Jira, with the token form below it, and the line at the top of the dashboard offers **Add an API token** (PAN-8217). A machine reads `/healthz` at most every 10 minutes, so its pages can follow that much later; a refused start corrects them at once. Do not remove the Jira secrets to roll back: every connected site would stop, although it could still be disconnected. `tests/integration/services/connect/miniflare-jira.test.ts` runs the whole sequence on real workerd.
 
 ## Endpoints
 
@@ -973,7 +974,7 @@ The directory plan comes from the account service's entitlement when a device to
 | Plan | From the entitlement | Relay (`planAllowsRelay`) | Webhook inbox (`planAllowsInbox`) |
 | --- | --- | --- | --- |
 | `free` | `plan: 'free'` | no | no |
-| `tester` | `plan: 'tester'` (invited testers and the owner) | yes | yes |
+| `tester` | `plan: 'tester'` (accounts on the operator's list and the owner) | yes | yes |
 | `anywhere` | `plan: 'anywhere'`, `relay: false` (a paying subscriber, PAN-4294) | no | yes |
 | `anywhere_relay` | `plan: 'anywhere'`, `relay: true` (the relay add-on) | yes | yes |
 
@@ -991,6 +992,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Relay:** 50 GB (`RELAY_MONTHLY_CAP_BYTES`) per account per UTC calendar month; each `relay-usage` report (from a machine or a phone) broadcasts the month's `relay-status` to every machine and phone, the report that reaches the cap broadcasts `relay-status { stopped: true }`, and later credential requests answer `relay_cap_reached`.
 - **Inbox:** bodies up to 256 KiB, 200 pending events per inbox, 64 MiB of sealed bytes per account, 120 events per minute per inbox (`INBOX_LIMIT`), 24-hour hold.
 - **Connects:** 30 directory upgrades per minute per device (`CONNECT_LIMIT`).
+- **Messages (PAN-8155):** 1,500 directory messages per minute per device (`FRAME_LIMIT`, key `device:<deviceId>`). Over it the socket closes with 1008 `too many messages`, and the client reconnects on its backoff. The check runs beside the message and never delays it, so messages keep their order.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
@@ -1009,6 +1011,7 @@ Any other plan answers 503 `account_service_outdated`.
 | `DIRECTORY` | Durable Object binding | `AccountDirectory`, migration `v1` (`new_sqlite_classes`). |
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
+| `FRAME_LIMIT` | rate limit | namespace `1104` (1,500 / 60 s), keyed by `device:<deviceId>` (PAN-8155). |
 | `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
 | `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |

@@ -21,7 +21,8 @@ export function bashPathEntry(dir: string, platform: NodeJS.Platform = process.p
 }
 
 /** Why no agent can start on Windows without it. */
-export const GIT_BASH_MISSING = 'Git for Windows is not installed: Overdeck starts agents in its Git Bash';
+export const GIT_BASH_MISSING = 'Git for Windows is not installed, and Overdeck starts agents in its Git Bash. '
+  + 'Overdeck gets Git by itself and tries again at its next start.';
 
 export interface FindGitBashDeps {
   readonly env?: Readonly<Record<string, string | undefined>>;

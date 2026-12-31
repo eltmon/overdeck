@@ -135,6 +135,28 @@ describe('ComposerResizeFrame', () => {
     expect(screen.getByTestId('composer-resize-frame')).not.toHaveAttribute('data-composer-height');
   });
 
+  it('takes its limit from the view around a message dock, which has no height of its own (PAN-8083)', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const height = this.hasAttribute('data-composer-editor') ? 100 : this.hasAttribute('data-view') ? 1000 : 0;
+      return { height, width: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON() {} };
+    });
+    const { fire } = captureResizeObserver();
+    render(
+      <div data-view="">
+        <div data-message-dock="">
+          <ComposerResizeFrame resizable>
+            <div data-composer-editor="" />
+          </ComposerResizeFrame>
+        </div>
+      </div>,
+    );
+
+    fire();
+
+    // 70 % of the view, less the frame's own parts around the editor (here -100).
+    expect(screen.getByTestId('composer-resize-divider')).toHaveAttribute('aria-valuemax', '800');
+  });
+
   it('sets the restored marker only after the first measurement', () => {
     localStorage.setItem(COMPOSER_HEIGHT_KEY, '300');
     const { fire } = captureResizeObserver();

@@ -12,7 +12,8 @@
  * A host reboot leaves the socket file behind with nothing listening on it, and macOS has no unit
  * that brings the server back. Only a server `probeHerdrServer` proves dead is started; one that is
  * slow or still starting is left alone. A failed start logs the reason and the next step, and the
- * Get set up card offers Set up.
+ * Get set up card offers Set up. On Windows the start of a dead server waits for the tools first, because
+ * it needs Git Bash (PAN-8131).
  */
 import { NO_NETWORK_REASON } from '@overdeck/contracts';
 
@@ -44,6 +45,7 @@ export interface TerminalBackendBootDeps {
   /** The session name says which home this is. */
   readonly session: () => string;
   readonly uid: number | undefined;
+  readonly platform: NodeJS.Platform;
   readonly env: NodeJS.ProcessEnv;
 }
 
@@ -56,6 +58,7 @@ const defaultDeps = (): TerminalBackendBootDeps => ({
   provisionHooks: provisionClaudeHooksForDesktopBoot,
   session: () => herdrSessionName(),
   uid: process.getuid?.(),
+  platform: process.platform,
   env: process.env,
 });
 
@@ -133,6 +136,7 @@ export async function startTerminalBackendBoot(deps: TerminalBackendBootDeps = d
       return;
     }
     deps.installer().startDecided();
+    if (deps.platform === 'win32') await deps.installer().settled('tools');
     await recoverHerdrServer(probe, deps);
   } catch (err) {
     console.warn('[terminal] backend boot check failed:', err instanceof Error ? err.message : String(err));

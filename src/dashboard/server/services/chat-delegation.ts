@@ -47,7 +47,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { ChatFileFacts, ChatFileRef, ChatQuoteFacts, DelegationProvider, DerivedIssueState, MessageTarget } from '@overdeck/contracts';
 
 import { missingHomeForOutside } from '../../../lib/issue-home.js';
-import type { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import type { ChatPlaceRef, offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { resolveTiedConversation } from '../../../lib/overdeck/conversation-successor.js';
 import { listProjectsAsync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import type { ApprovedMessage, Passed, RunResult } from './approval-gate.js';
@@ -196,8 +196,8 @@ export interface ChatDelegationDeps<R extends ChatThreadRecord> {
   readonly store: Pick<ChatThreadStore<R>, 'get' | 'update'>;
   /** Absent: no place is tied to a conversation. */
   readonly ties?: Pick<ChatTies, 'at' | 'enqueue' | 'drop' | 'mentioned'>;
-  /** Absent: a new place is not offered to the owner (PAN-7895). */
-  readonly places?: { readonly offer: typeof offerPlace };
+  /** Absent: a new place is not offered to the owner (PAN-7895). `everybodyAllowed` never rejects; a place where it is true needs no notice (PAN-8220). */
+  readonly places?: { readonly offer: typeof offerPlace; readonly everybodyAllowed?: (place: ChatPlaceRef) => Promise<boolean> };
   /** The conversation that the one of a tie means now; the same name when there is none. */
   tiedConversation(name: string): string;
   listProjects(): Promise<readonly ProjectEntry[]>;
@@ -373,7 +373,8 @@ export class ChatDelegation<A extends ChatAsk, R extends ChatThreadRecord> {
     if (places === undefined || at === null || ask.passed?.by !== 'owner') return;
     const { provider, installationId, place } = at;
     const failed = () => this.log(ask, 'place_not_offered');
-    const offer = async (done: boolean) => {
+    const offer = async (settled: boolean) => {
+      const done = settled || (await places.everybodyAllowed?.(at)) === true;
       const name = done ? null : await label(); // Nobody sees the name of a place that is done.
       if (name === undefined || !places.offer({ provider, installationId, place, label: name, done, now: this.deps.now() }) || done) return;
       this.tellPerson(ask, this.port.texts.allowPeople(this.port.name.place), 'allow_people');
