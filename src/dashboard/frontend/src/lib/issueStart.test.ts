@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DerivedIssueState, Issue } from '../types';
+import { pickupStateAnswer } from '../test-utils/pickupStateAnswer';
 import { requestIssueStart, runIssueStart, startIssueKey, type PlanningEvent, type StartRequest } from './issueStart';
 import { usePlanDialog } from './planDialogStore';
 import { useStartWait } from './startWaitStore';
@@ -39,10 +40,7 @@ let deps: { queryClient: QueryClient; confirm: typeof confirm };
 /** The two reads before and after the question; `fetchMock` sees only the rest. */
 let readPickup: () => Promise<Response>;
 let readFlywheel: () => Promise<Response>;
-const pickupState = (constraint: unknown, state = {}) => Response.json({
-  issueId: 'PAN-1', gate: 'auto', planning: null, inSequence: true, constraint,
-  state: { ready: true, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...state },
-});
+const pickupState = (constraint: unknown, state = {}) => pickupStateAnswer({ constraint }, state);
 
 const posts = () => fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(String(init?.body))]);
 const stream = (...events: unknown[]) => new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
@@ -192,6 +190,12 @@ describe('runIssueStart: one message for each answer', () => {
   });
 });
 
+/** The question, once it is there. */
+const asked = async () => {
+  await vi.waitFor(() => expect(useStartWait.getState().question).not.toBeNull());
+  return useStartWait.getState();
+};
+
 describe('requestIssueStart: what a press does', () => {
   it('sends nothing while a start of the issue runs, in this tab or another', async () => {
     let answer: (response: Response) => void = () => {};
@@ -208,22 +212,6 @@ describe('requestIssueStart: what a press does', () => {
     seed({ hasPlan: true }, { state: 'planned', start: { phase: 'preparing', step: 'work', at: '2026-12-29T12:00:00.000Z' } });
     await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('running');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ['its label', { hasPlan: true, labels: ['parked'] }, undefined],
-    ['the sequence', { hasPlan: true }, { state: 'parked' as const }],
-  ])('asks once for an issue that is parked by %s', async (_name, issue, derived) => {
-    seed(issue, derived);
-    confirm.mockResolvedValueOnce(false);
-    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('declined');
-    expect(fetchMock).not.toHaveBeenCalled();
-    fetchMock.mockResolvedValue(Response.json({ success: true }));
-    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('started');
-    expect(confirm).toHaveBeenCalledTimes(2);
-    expect(confirm).toHaveBeenLastCalledWith({
-      title: 'Start PAN-1?', message: 'This task was set aside, so nothing starts it by itself. It keeps that mark.', confirmLabel: 'Start anyway',
-    });
   });
 
   it.each([
@@ -269,17 +257,13 @@ describe('requestIssueStart: what a press does', () => {
 describe('requestIssueStart: an issue that waits for another one (PAN-8032)', () => {
   const BLOCKED = { kind: 'blocked-by' as const, blockers: ['PAN-2'] };
   const AREA = { kind: 'zone-busy' as const, zone: 'map', zoneTitle: 'Map drawing', holder: 'PAN-3' };
-  const asked = async () => {
-    await vi.waitFor(() => expect(useStartWait.getState().question).not.toBeNull());
-    return useStartWait.getState();
-  };
 
   it.each([['an issue', BLOCKED], ['its code area', AREA]])('asks before it sends anything, and "Start anyway" starts it: %s', async (_name, constraint) => {
     readPickup = async () => pickupState(constraint);
     fetchMock.mockResolvedValue(Response.json({ success: true }));
     const start = requestIssueStart(deps, 'PAN-1', { model: 'm' });
     const { question, answer } = await asked();
-    expect(question).toEqual({ issueId: 'PAN-1', constraint, canWait: true });
+    expect(question).toEqual({ issueId: 'PAN-1', reasons: [], constraint, unread: false });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(toasts.size).toBe(0);
     answer('start');
@@ -322,34 +306,6 @@ describe('requestIssueStart: an issue that waits for another one (PAN-8032)', ()
     expect(shown).toEqual(['GitHub did not answer']);
   });
 
-  it.each([['parked'], ['vetoed'], ['objection'], ['epic']])('does not offer to wait when a release does not start it: %s', async (fact) => {
-    readPickup = async () => pickupState(BLOCKED, { [fact]: true });
-    const start = requestIssueStart(deps, 'PAN-1');
-    const { question, answer } = await asked();
-    expect(question?.canWait).toBe(false);
-    answer('cancel');
-    await start;
-  });
-
-  it('starts without the question after a failed read', async () => {
-    readPickup = async () => Response.json({}, { status: 500 });
-    fetchMock.mockResolvedValue(Response.json({ success: true }));
-    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('started');
-    expect(useStartWait.getState().question).toBeNull();
-  });
-
-  it('starts without the question when the read takes over 3 seconds', async () => {
-    vi.useFakeTimers();
-    readPickup = () => new Promise(() => {});
-    fetchMock.mockResolvedValue(Response.json({ success: true }));
-    const start = requestIssueStart(deps, 'PAN-1');
-    await vi.advanceTimersByTimeAsync(2_900);
-    expect(fetchMock).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(200);
-    await expect(start).resolves.toBe('started');
-    expect(posts()).toHaveLength(1);
-  });
-
   it('two presses send one start', async () => {
     fetchMock.mockImplementation(async () => Response.json({ success: true }));
     const free = await Promise.all([requestIssueStart(deps, 'PAN-1'), requestIssueStart(deps, 'PAN-1')]);
@@ -364,5 +320,195 @@ describe('requestIssueStart: an issue that waits for another one (PAN-8032)', ()
     useStartWait.getState().answer('start');
     expect((await both).sort()).toEqual(['declined', 'started']);
     expect(posts()).toHaveLength(2);
+  });
+});
+
+const PARKED = 'It was set aside, so nothing starts it by itself. It keeps that mark.';
+const RULED_OUT = 'It was ruled out, so nothing starts it by itself. It keeps that mark.';
+const OBJECTION = 'The planner objected to it and waits for your decision.';
+
+describe('requestIssueStart: an issue that is held back (PAN-8078)', () => {
+  it.each<[string, Partial<Issue>, Partial<DerivedIssueState> | undefined, object, string]>([
+    ['parked, by its row', { labels: ['parked'] }, undefined, {}, PARKED],
+    ['parked, by its state', {}, { state: 'parked' }, {}, PARKED],
+    ['parked, by the server', {}, undefined, { parked: true }, PARKED],
+    ['ruled out, by its row', { labels: ['vetoed'] }, undefined, {}, RULED_OUT],
+    ['ruled out, by the server', {}, undefined, { vetoed: true }, RULED_OUT],
+    ['objected to, by its row', { labels: ['objection'] }, undefined, {}, OBJECTION],
+    ['objected to, by the server', {}, undefined, { objection: true }, OBJECTION],
+  ])('asks once and names the reason: %s', async (_name, issue, derived, server, reason) => {
+    seed({ hasPlan: true, ...issue }, derived);
+    readPickup = async () => pickupState(null, server);
+    const no = requestIssueStart(deps, 'PAN-1');
+    const first = await asked();
+    expect(first.question).toEqual({ issueId: 'PAN-1', reasons: [reason], constraint: null, unread: false });
+    first.answer('cancel');
+    await expect(no).resolves.toBe('declined');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const yes = requestIssueStart(deps, 'PAN-1');
+    (await asked()).answer('start');
+    await expect(yes).resolves.toBe('started');
+    // One start, and no write of a label: the mark stays.
+    expect(posts()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]);
+    expect(useStartWait.getState().question).toBeNull();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('asks once for a parked issue that also waits, with every reason', async () => {
+    seed({ hasPlan: true, labels: ['parked'] });
+    const constraint = { kind: 'blocked-by', blockers: ['PAN-2'] };
+    readPickup = async () => pickupState(constraint, { parked: true, vetoed: true, objection: true });
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const start = requestIssueStart(deps, 'PAN-1');
+    const { question, answer } = await asked();
+    expect(question).toEqual({ issueId: 'PAN-1', reasons: [PARKED, RULED_OUT, OBJECTION], constraint, unread: false });
+    answer('start');
+    await expect(start).resolves.toBe('started');
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('asks before the plan window of a held issue without a plan, and reads nothing', async () => {
+    seed({ labels: ['vetoed'] });
+    readPickup = vi.fn(readPickup);
+    const no = requestIssueStart(deps, 'PAN-1');
+    const first = await asked();
+    expect(first.question).toEqual({ issueId: 'PAN-1', reasons: [RULED_OUT], constraint: null, unread: false });
+    first.answer('cancel');
+    await expect(no).resolves.toBe('declined');
+    expect(usePlanDialog.getState().planDialogIssue).toBeNull();
+
+    const yes = requestIssueStart(deps, 'PAN-1');
+    (await asked()).answer('start');
+    await expect(yes).resolves.toBe('asks-how-to-plan');
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(readPickup).not.toHaveBeenCalled();
+  });
+
+  it('an ordinary issue starts without a question; without a plan it reads nothing', async () => {
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const ask = vi.fn();
+    const stop = useStartWait.subscribe(({ question }) => { if (question) ask(); });
+    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('started');
+    seed({});
+    readPickup = vi.fn(readPickup);
+    void requestIssueStart(deps, 'PAN-1');
+    // In the same turn as the press.
+    expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-1');
+    expect(readPickup).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    stop();
+  });
+});
+
+describe('requestIssueStart: an epic (PAN-8078)', () => {
+  it.each<[string, Partial<Issue>, object]>([
+    ['by its label', { labels: ['Epic'] }, {}],
+    ['by its title, without a plan', { title: '[EPIC] Maps', hasPlan: false }, {}],
+    ['by the server only, and parked', { labels: ['parked'] }, { epic: true }],
+  ])('sends nothing for an epic, asks nothing and says why: %s', async (_name, issue, server) => {
+    seed({ hasPlan: true, ...issue });
+    readPickup = async () => pickupState({ kind: 'blocked-by', blockers: ['PAN-2'] }, server);
+    const ask = vi.fn();
+    const stop = useStartWait.subscribe(({ question }) => { if (question) ask(); });
+    await expect(requestIssueStart(deps, 'PAN-1')).resolves.toBe('declined');
+    stop();
+    expect(ask).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(usePlanDialog.getState().planDialogIssue).toBeNull();
+    expect(message()).toMatchObject({ kind: 'info', text: 'PAN-1 is an epic and is never started. Its child issues are built instead.' });
+  });
+});
+
+describe('requestIssueStart: a wait that could not be checked (PAN-8078)', () => {
+  const UNREAD = { issueId: 'PAN-1', reasons: [], constraint: null, unread: true };
+
+  it.each<[string, () => Promise<Response>]>([
+    ['the request fails', async () => Response.json({}, { status: 500 })],
+    ['the body is not valid', async () => Response.json({ ok: true })],
+    ['no answer in 3 seconds', () => new Promise(() => {})],
+    ['the server could not check', async () => pickupStateAnswer({ constraintUnread: true })],
+  ])('says that it could not check, and sends nothing before an answer: %s', async (_name, read) => {
+    vi.useFakeTimers();
+    readPickup = read;
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const start = requestIssueStart(deps, 'PAN-1');
+    await vi.advanceTimersByTimeAsync(3_000);
+    const { question, answer } = useStartWait.getState();
+    expect(question).toEqual(UNREAD);
+    expect(fetchMock).not.toHaveBeenCalled();
+    answer('start');
+    await expect(start).resolves.toBe('started');
+    expect(posts()).toEqual([['/api/agents', { issueId: 'PAN-1' }]]);
+  });
+
+  it('waits the whole 3 seconds before it says so', async () => {
+    vi.useFakeTimers();
+    readPickup = () => new Promise(() => {});
+    const start = requestIssueStart(deps, 'PAN-1');
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(useStartWait.getState().question).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    useStartWait.getState().answer('cancel');
+    await expect(start).resolves.toBe('declined');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('names what the page knows in the same question', async () => {
+    seed({ hasPlan: true, labels: ['parked'] });
+    readPickup = async () => Response.json({}, { status: 500 });
+    const start = requestIssueStart(deps, 'PAN-1');
+    const { question, answer } = await asked();
+    expect(question).toEqual({ ...UNREAD, reasons: [PARKED] });
+    answer('cancel');
+    await start;
+  });
+
+  /** A press whose first read hangs, up to the question about it. */
+  const hanging = async () => {
+    vi.useFakeTimers();
+    const reads = vi.fn<() => Promise<Response>>(() => new Promise(() => {}));
+    readPickup = reads;
+    fetchMock.mockResolvedValue(Response.json({ success: true }));
+    const start = requestIssueStart(deps, 'PAN-1');
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(useStartWait.getState().question).toEqual(UNREAD);
+    expect(reads).toHaveBeenCalledTimes(1);
+    return { start, reads };
+  };
+
+  it('"Try again" sends a new request while the first one hangs, and a free issue starts at once', async () => {
+    const { start, reads } = await hanging();
+    reads.mockImplementation(async () => pickupState(null));
+    useStartWait.getState().answer('again');
+    await expect(start).resolves.toBe('started');
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(useStartWait.getState().question).toBeNull();
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('"Try again" asks about what it finds', async () => {
+    const { start, reads } = await hanging();
+    const constraint = { kind: 'blocked-by', blockers: ['PAN-2'] };
+    reads.mockImplementation(async () => pickupState(constraint, { objection: true }));
+    useStartWait.getState().answer('again');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useStartWait.getState().question).toEqual({ issueId: 'PAN-1', reasons: [OBJECTION], constraint, unread: false });
+    useStartWait.getState().answer('cancel');
+    await expect(start).resolves.toBe('declined');
+  });
+
+  it('"Try again" says it again when that read hangs too', async () => {
+    const { start, reads } = await hanging();
+    useStartWait.getState().answer('again');
+    await vi.advanceTimersByTimeAsync(2_900);
+    expect(useStartWait.getState().question).toBeNull();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(useStartWait.getState().question).toEqual(UNREAD);
+    expect(reads).toHaveBeenCalledTimes(2);
+    useStartWait.getState().answer('cancel');
+    await expect(start).resolves.toBe('declined');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

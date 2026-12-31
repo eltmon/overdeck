@@ -2,25 +2,8 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { ConversationSearchConfig, SettingsConfig, VoiceSettings } from '../types';
+import { fetchConversationSearchStatus } from '../../../hooks/useConversationSearchStatus';
 import { dashboardMutationJsonHeaders, ensureDashboardSession } from '../../../lib/wsTransport';
-
-export interface ConversationSearchStatusResponse {
-  enabled: boolean;
-  available: boolean;
-  unavailableReason?: string;
-  dbPath: string;
-  chunkCount: number;
-  indexedFileCount: number;
-  lastIndexedAt: string | null;
-  /** PAN-2649: every harness, with its transcript folders and how much of it is indexed. */
-  harnesses?: Array<{ harness: string; name: string; folders: string[]; state: string; missing: boolean }>;
-}
-
-async function fetchConversationSearchStatus(): Promise<ConversationSearchStatusResponse> {
-  const res = await fetch('/api/settings/conversation-search/status', { credentials: 'include' });
-  if (!res.ok) throw new Error('Failed to fetch conversation search status');
-  return res.json();
-}
 
 export interface ConversationSearchCostEstimate {
   provider: 'openai';

@@ -17,14 +17,31 @@ const EDITOR_SELECTOR = '[data-composer-editor]';
 
 interface FrameMeasure { max: number; rendered: number }
 
-/** The frame's parent is the conversation view (ConversationView renders the frame as its direct child). */
+/**
+ * The conversation view: the frame's parent, as ConversationView renders the frame as its direct child. Under the
+ * message box of an issue it is the parent of the dock's wrapper, which has no height of its own (PAN-8083).
+ */
+function viewOf(frame: HTMLElement): HTMLElement | null {
+  return frame.closest('[data-message-dock]')?.parentElement ?? frame.parentElement;
+}
+
+/** The message box of an issue, and the box around that issue, which can be lower than the issue (PAN-8265). */
+function issuePartsOf(frame: HTMLElement): { dock: HTMLElement; shell: HTMLElement } | null {
+  const dock = frame.closest<HTMLElement>('[data-message-dock]');
+  const shell = dock?.closest<HTMLElement>('[data-issue-scroller]');
+  return dock && shell ? { dock, shell } : null;
+}
+
 function measureFrame(frame: HTMLElement): FrameMeasure {
-  const view = frame.parentElement;
+  const issue = issuePartsOf(frame);
   const editor = frame.querySelector<HTMLElement>(EDITOR_SELECTOR);
   const editorHeight = editor?.getBoundingClientRect().height ?? 0;
   const chrome = frame.getBoundingClientRect().height - editorHeight;
   return {
-    max: composerMaxHeight(view?.getBoundingClientRect().height ?? 0, chrome),
+    max: Math.min(
+      composerMaxHeight(viewOf(frame)?.getBoundingClientRect().height ?? 0, chrome),
+      issue ? composerMaxHeight(issue.shell.clientHeight, issue.dock.getBoundingClientRect().height - editorHeight) : Number.POSITIVE_INFINITY,
+    ),
     rendered: Math.round(editorHeight),
   };
 }
@@ -39,7 +56,8 @@ export function ComposerResizeFrame({ resizable, children }: { resizable: boolea
     if (!resizable || !frame || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => setMeasure(measureFrame(frame)));
     observer.observe(frame);
-    if (frame.parentElement) observer.observe(frame.parentElement);
+    const issue = issuePartsOf(frame);
+    for (const part of [viewOf(frame), issue?.dock, issue?.shell]) if (part) observer.observe(part);
     return () => observer.disconnect();
   }, [resizable]);
 

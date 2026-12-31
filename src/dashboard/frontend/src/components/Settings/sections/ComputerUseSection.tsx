@@ -184,7 +184,7 @@ function ChecksList({ status }: { status: ComputerUseStatusView }) {
         <li className="text-muted-foreground" data-testid="computer-use-skill">
           {status.skill.installed
             ? `pan-computer-use skill — installed in ${status.skill.locations.join(', ')}`
-            : 'pan-computer-use skill — not installed. Run pan sync.'}
+            : 'pan-computer-use skill — not installed.'}
         </li>
       </ul>
     </details>

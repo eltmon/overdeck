@@ -4,6 +4,7 @@
  * place it is in.
  */
 import { useHostWidth } from '../../frame/sidePanelFit';
+import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { DagRenderer } from '../../xbrief/DagRenderer';
 import { boxesPerRow } from '../../xbrief/dagRows';
 import type { RowStatus } from '../list/rowStatus';
@@ -31,21 +32,21 @@ export function BacklogFocusMap({ index, focus, selected, titleOf, statusOf, onS
     const status = statusOf(id);
     const title = titleOf(id);
     return (
-      <button
-        type="button"
+      <IssueAnchor
+        issueId={id}
         className={styles.box}
         data-testid="map-box"
         data-issue-id={id}
         aria-current={id === selected ? 'true' : undefined}
         title={`${id} ${title}: ${status.headline}${status.rest}`}
-        onClick={() => onSelect(id)}
+        onOpen={() => onSelect(id)}
       >
         <span className={styles.boxTitle}><span className={styles.boxId}>{id}</span> {title}</span>
         <span className={styles.boxStatus} data-tone={status.tone}>
           <span aria-hidden className={styles.boxDot} />
           <span><b>{status.headline}</b>{status.rest}</span>
         </span>
-      </button>
+      </IssueAnchor>
     );
   };
   return (

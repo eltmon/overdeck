@@ -27,6 +27,12 @@ vi.mock('../../projects.js', async (importOriginal) => ({
   listProjectsAsync: async () => [],
 }));
 
+// PAN-8169: create stores the row and its first message through this module.
+vi.mock('../kept-start.js', () => ({
+  createKeptConversation: mocks.createConversation,
+  wakeKeptStart: vi.fn(),
+}));
+
 vi.mock('../conversations.js', () => ({
   listConversations: vi.fn(() => []),
   getConversationByName: vi.fn(() => null),
@@ -112,7 +118,7 @@ describe('handleConversationCreate with draft attachments (PAN-6034)', () => {
     expect(existsSync(moved)).toBe(true);
     expect(existsSync(uploaded)).toBe(false);
     expect(delivered).toEqual([`@${moved}\nwhat is this?`]);
-    expect(mocks.createConversation).toHaveBeenCalledWith(expect.objectContaining({ title: 'what is this?', titleSource: 'auto' }));
+    expect(mocks.createConversation.mock.calls[0]?.[0]).toEqual(expect.objectContaining({ title: 'what is this?', titleSource: 'auto' }));
   });
 
   it('refuses a path outside the draft folder and creates no row', async () => {

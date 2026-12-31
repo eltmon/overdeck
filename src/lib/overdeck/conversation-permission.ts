@@ -40,6 +40,7 @@ import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
 import { resolveAgentPaneIo, type AgentPaneIo } from '../terminal-backends/agent-pane-io.js';
+import { managedBotPromptRefusal } from './managed-bot-runner.js';
 import { PANE_CAPTURE_LINES } from '../session-pane-choice.js';
 import {
   clearPermissionRequest,
@@ -307,6 +308,8 @@ export async function guardConversationPermissionAnswer(
   const since = await promptStart(conv, prompt, new Date(now()).toISOString(), deps.waitingCall);
   const nothing = () => {};
   if (choice !== 'deny') {
+    const forBot = managedBotPromptRefusal(conv.tmuxSession);
+    if (forBot) return { refusal: { body: forBot, status: 409 }, answered: nothing, failed: nothing };
     const refusal = latePermissionAnswerRefusal({ since, nowMs: now(), confirmedSince });
     if (refusal) return { refusal: { body: { ...refusal }, status: 409 }, answered: nothing, failed: nothing };
   }

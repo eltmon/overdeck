@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MessageSendError, sendConversationMessage } from '../../../lib/composerSend';
 import { resetFlywheelAnswers, type AnswerableRow } from '../../../lib/needsYou/flywheelAnswers';
-import { FlywheelRequestAnswer } from '../FlywheelRequest';
+import { FlywheelRequest, FlywheelRequestAnswer } from '../FlywheelRequest';
 
 vi.mock('../../../lib/composerSend', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/composerSend')>()),
@@ -59,5 +59,24 @@ describe('FlywheelRequestAnswer (PAN-7710)', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Sent, the Flywheel answers in its next look');
     expect(screen.getByText('Your answer: From the phone')).toBeInTheDocument();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('is marked as answered from the send on, and no longer after a failure (PAN-8037)', async () => {
+    let refuse = (_error: Error): void => {};
+    send.mockImplementationOnce(() => new Promise((_resolve, reject) => { refuse = reject; }));
+    render(<FlywheelRequest row={{ ...ROW, label: 'Which name?', context: null, firstRaisedTick: 4 } as never} />);
+    const block = screen.getByTestId('flywheel-request');
+    expect(block).toHaveAttribute('data-key-block');
+    expect(block).not.toHaveAttribute('data-answered');
+    fireEvent.change(input(), { target: { value: 'Overdeck' } });
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    expect(block).toHaveAttribute('data-answered');
+    refuse(new MessageSendError('x', { status: 422, reason: 'Session has ended' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not sent: Session has ended');
+    expect(block).not.toHaveAttribute('data-answered');
+    expect(input()).toHaveValue('Overdeck');
+    fireEvent.keyDown(input(), { key: 'Enter' });
+    await screen.findByRole('status');
+    expect(block).toHaveAttribute('data-answered');
   });
 });

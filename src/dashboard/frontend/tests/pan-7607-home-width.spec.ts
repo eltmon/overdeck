@@ -34,13 +34,8 @@ const PREREQUISITES = {
 
 const FABLE_MODEL = { id: 'claude-fable-5', name: 'Claude Fable 5 (1M context)', costPer1MTokens: 30 };
 
-type Mode = 'simple' | 'advanced';
-
-async function installFixtures(page: Page, mode: Mode): Promise<void> {
-  await page.addInitScript((uiMode) => {
-    localStorage.setItem('overdeck:ui-mode', uiMode);
-    localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
-  }, mode);
+async function installFixtures(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false'));
 
   const project = { key: 'long', name: PROJECT_NAME, path: '/home/user/Projects/long' };
 
@@ -64,8 +59,8 @@ async function installFixtures(page: Page, mode: Mode): Promise<void> {
   await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
 }
 
-async function openHome(page: Page, mode: Mode): Promise<void> {
-  await installFixtures(page, mode);
+async function openHome(page: Page): Promise<void> {
+  await installFixtures(page);
   await page.goto(`${dashboard.baseUrl}/`);
   await expect(page.getByRole('heading', { level: 1, name: 'How can I help you?' })).toBeVisible({ timeout: 20_000 });
 }
@@ -106,8 +101,6 @@ const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 const PR = (n: number) => ({ url: `https://github.com/eltmon/overdeck/pull/${n}`, number: n, reviewState: 'approved', checks: 'green', mergeable: true });
 /** Cut to 90 characters. */
 const long = (start: string) => `${start} without losing what the operator already typed into the composer before the reload`.slice(0, 90);
-/** Underscores give the browser no place to break, as a long file name does. */
-const LONG_FILE = `src/dashboard/frontend/src/components/home/${'a_very_long_component_name_'.repeat(5)}.tsx`;
 
 function issue(identifier: string, title: string, state: string, extra: Record<string, unknown> = {}) {
   return { id: identifier, identifier, title: long(title), status: 'In Progress', priority: 2, labels: [], url: '', state, createdAt: ago(60 * 48), ...extra };
@@ -162,24 +155,16 @@ function buildSnapshot(): DashboardSnapshot {
       healthByIssueId: {
         'PAN-9112': { projectId: 'overdeck', issueId: 'PAN-9112', status: 'failing', reason: 'extract', detail: 'HTTP 401 unauthorized: the subscription token expired', updatedAt: ago(5) },
       },
-      observationsByIssueId: {
-        'PAN-9112': [{
-          id: 'obs-1', timestamp: ago(4), projectId: 'overdeck', workspaceId: 'feature-pan-9112', issueId: 'PAN-9112', runId: 'run-1', sessionId: 'session-1',
-          agentRole: 'work', agentHarness: 'claude-code', gitBranch: 'feature/pan-9112', sourceTranscriptOffset: 0, actionStatus: 'fixing',
-          narrative: 'Kept the pending requests across a restart.', summary: 'Pending requests are stored before the restart', files: [LONG_FILE], tags: ['dashboard'],
-          tokens: { prompt: 1, completion: 1, total: 2 }, model: 'fable-5',
-        }],
-      },
     },
   } as unknown as DashboardSnapshot;
 }
 
-async function installSheetFixtures(page: Page, mode: Mode): Promise<void> {
+async function installSheetFixtures(page: Page, columns: boolean): Promise<void> {
   const entry = { data: buildSnapshot(), timestamp: new Date(NOW).toISOString() };
-  await page.addInitScript(({ cached, uiMode }) => {
+  await page.addInitScript(({ cached, shown }) => {
     localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cached));
-    localStorage.setItem('overdeck:ui-mode', uiMode);
-  }, { cached: entry, uiMode: mode });
+    if (shown) localStorage.setItem('overdeck:home-agents-and-cost', '1');
+  }, { cached: entry, shown: columns });
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: { today: { totalCost: 10.77 } } }));
   await page.route('**/api/issues/resource-allocated*', (route) => route.fulfill({ json: [] }));
@@ -195,8 +180,8 @@ async function installSheetFixtures(page: Page, mode: Mode): Promise<void> {
 }
 
 /** Every section must hold its row, or the sweep passes on an empty page. */
-async function openSheet(page: Page, mode: Mode): Promise<void> {
-  await installSheetFixtures(page, mode);
+async function openSheet(page: Page, columns: boolean): Promise<void> {
+  await installSheetFixtures(page, columns);
   await page.goto(`${dashboard.baseUrl}/`);
   await expect(page.getByRole('heading', { level: 1, name: 'How can I help you?' })).toBeVisible({ timeout: 20_000 });
   const main = page.locator('main');
@@ -205,23 +190,20 @@ async function openSheet(page: Page, mode: Mode): Promise<void> {
     await expect(page.locator(id)).toBeVisible();
   }
   await expect(page.getByRole('textbox', { name: 'Your answer' })).toBeVisible();
-  if (mode === 'advanced') {
-    for (const name of ['Recover', 'Tell it to fix them', 'Resume', 'Start work', 'Plan and start…']) {
-      await expect(main.getByRole('button', { name, exact: true }).first(), name).toBeVisible();
-    }
-    await expect(page.getByTestId('home-memory-activity-row')).toBeVisible();
-    await expect(page.getByTestId('home-memory-failure')).toBeVisible();
+  for (const name of ['Recover agent', 'Tell the agent to fix them', 'Let agent continue', 'Start work', 'Plan and start…']) {
+    await expect(main.getByRole('button', { name, exact: true }).first(), name).toBeVisible();
   }
+  await expect(page.getByTestId('home-memory-failure')).toBeVisible();
 }
 
 async function openDetails(page: Page): Promise<void> {
   await page.evaluate(() => document.querySelectorAll<HTMLDetailsElement>('main details').forEach((d) => { d.open = true; }));
 }
 
-/** Every Advanced table row's title cell: its width, and how many lines its title takes. */
+/** The title cell of every row: its width, and how many lines its title takes. */
 async function titleCells(page: Page): Promise<Array<{ title: string; width: number; lines: number }>> {
   return page.getByTestId('home-row-title').evaluateAll((cells) => cells.map((cell) => {
-    const title = cell.firstElementChild as HTMLElement;
+    const title = cell.querySelector<HTMLElement>('.font-medium.leading-snug')!;
     return {
       title: title.textContent ?? '',
       width: cell.getBoundingClientRect().width,
@@ -241,58 +223,55 @@ test.afterAll(async () => {
 });
 
 test.describe('PAN-7607 Home lays out for its own width', () => {
-  for (const mode of ['simple', 'advanced'] as const) {
-    test(`${mode}: the composer toolbar follows the width of its card, not of the window`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: SWEEP_VIEWPORT });
-      try {
-        const page = await context.newPage();
-        await openHome(page, mode);
-        const card = page.getByTestId('home-composer-card');
-        await expect(card.getByTestId('home-composer-project')).toHaveText(`In ${PROJECT_NAME}`);
-        await expect(card.getByRole('img', { name: 'Expensive model' })).toBeVisible();
-        await expect(card.getByTestId('home-composer-send-mode')).toBeVisible();
+  test('the composer toolbar follows the width of its card, not of the window', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: SWEEP_VIEWPORT });
+    try {
+      const page = await context.newPage();
+      await openHome(page);
+      const card = page.getByTestId('home-composer-card');
+      await expect(card.getByTestId('home-composer-project')).toHaveText(`In ${PROJECT_NAME}`);
+      await expect(card.getByRole('img', { name: 'Expensive model' })).toBeVisible();
+      await expect(card.getByTestId('home-composer-send-mode')).toBeVisible();
 
-        for (const width of [736, 640, 620]) {
-          await setPageWidth(page, width);
-          const { modelLabel, ...controls } = await toolbarBoxes(page);
-          for (const [name, box] of Object.entries(controls)) {
-            expect(sameRow(box, controls.attach), `${name} is on the + row at ${width} px`).toBe(true);
-          }
-          expect(modelLabel.width, `model label at ${width} px`).toBeGreaterThanOrEqual(24);
-          expect(overlaps(Object.entries(controls)), `at ${width} px`).toEqual([]);
-          // The long project name gives way, not the model picker.
-          const chipCutBy = await card.getByText(`In ${PROJECT_NAME}`).evaluate((el) => el.scrollWidth - el.clientWidth);
-          expect(chipCutBy, `the project chip is cut short at ${width} px`).toBeGreaterThan(0);
+      for (const width of [736, 640, 620]) {
+        await setPageWidth(page, width);
+        const { modelLabel, ...controls } = await toolbarBoxes(page);
+        for (const [name, box] of Object.entries(controls)) {
+          expect(sameRow(box, controls.attach), `${name} is on the + row at ${width} px`).toBe(true);
         }
-
-        await setPageWidth(page, 600);
-        const { project, model, effort, sendMode, attach, mic, send } = await toolbarBoxes(page);
-        for (const [name, box] of Object.entries({ effort, sendMode })) {
-          expect(sameRow(box, model), `${name} is on the pickers row`).toBe(true);
-        }
-        for (const [name, box] of Object.entries({ mic, send })) {
-          expect(sameRow(box, attach), `${name} is on the + row`).toBe(true);
-        }
-        expect(centerY(model) - centerY(project)).toBeGreaterThan(10);
-        expect(centerY(attach) - centerY(model)).toBeGreaterThan(10);
-      } finally {
-        await closeContextQuietly(context);
+        expect(modelLabel.width, `model label at ${width} px`).toBeGreaterThanOrEqual(24);
+        expect(overlaps(Object.entries(controls)), `at ${width} px`).toEqual([]);
+        // The long project name gives way, not the model picker.
+        const chipCutBy = await card.getByText(`In ${PROJECT_NAME}`).evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(chipCutBy, `the project chip is cut short at ${width} px`).toBeGreaterThan(0);
       }
-    });
-  }
 
-  for (const mode of ['simple', 'advanced'] as const) {
-    test(`${mode}: the sheet fits and stays readable at every page width`, async ({ browser }) => {
+      await setPageWidth(page, 600);
+      const { project, model, effort, sendMode, attach, mic, send } = await toolbarBoxes(page);
+      for (const [name, box] of Object.entries({ effort, sendMode })) {
+        expect(sameRow(box, model), `${name} is on the pickers row`).toBe(true);
+      }
+      for (const [name, box] of Object.entries({ mic, send })) {
+        expect(sameRow(box, attach), `${name} is on the + row`).toBe(true);
+      }
+      expect(centerY(model) - centerY(project)).toBeGreaterThan(10);
+      expect(centerY(attach) - centerY(model)).toBeGreaterThan(10);
+    } finally {
+      await closeContextQuietly(context);
+    }
+  });
+
+  for (const columns of [false, true]) {
+    test(`${columns ? 'with' : 'without'} the agents and the cost: the sheet fits and stays readable at every page width`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: SWEEP_VIEWPORT });
       try {
         const page = await context.newPage();
-        await openSheet(page, mode);
+        await openSheet(page, columns);
         await openDetails(page);
 
         const found: string[] = [];
         for (const width of SHEET_WIDTHS) {
           found.push(...await sweepPage(page, [width]));
-          if (mode === 'simple') continue;
           const cells = await titleCells(page);
           expect(cells.length).toBeGreaterThan(6);
           found.push(...cells.filter((c) => c.width < 150).map((c) => `${width}: title "${c.title}" has ${Math.round(c.width)} px`));
@@ -305,14 +284,6 @@ test.describe('PAN-7607 Home lays out for its own width', () => {
         await setPageWidth(page, 480);
         const answer = page.getByRole('textbox', { name: 'Your answer' });
         expect((await answer.boundingBox())!.height).toBeGreaterThanOrEqual(30);
-        if (mode === 'advanced') {
-          const { overflow, height } = await page.getByText(LONG_FILE).evaluate((el) => ({
-            overflow: el.getBoundingClientRect().right - el.parentElement!.getBoundingClientRect().right,
-            height: el.getBoundingClientRect().height,
-          }));
-          expect(overflow, 'the file path stays inside its box').toBeLessThanOrEqual(1);
-          expect(height, 'the file path wraps').toBeGreaterThan(24);
-        }
       } finally {
         await closeContextQuietly(context);
       }
@@ -321,11 +292,11 @@ test.describe('PAN-7607 Home lays out for its own width', () => {
 
   // No setPageWidth here: a real window, with the left column as it ships.
   for (const width of [1024, 976]) {
-    test(`advanced is clean in a real ${width} px window`, async ({ browser }) => {
+    test(`with the agents and the cost it is clean in a real ${width} px window`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: 768 } });
       try {
         const page = await context.newPage();
-        await openSheet(page, 'advanced');
+        await openSheet(page, true);
         await openDetails(page);
         await expect.poll(() => page.evaluate(pageProblems)).toEqual([]);
         expect((await titleCells(page)).filter((c) => c.width < 150)).toEqual([]);

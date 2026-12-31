@@ -89,10 +89,12 @@ export async function startPostLaunchSidecars(config: {
   await (await import('./pan-path-step.js')).ensurePanCommandForLaunch();
 
   try {
-    const { startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
-    console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));
-    await startCliproxy();
-    console.log(chalk.green(`✓ CLIProxyAPI listening on http://127.0.0.1:${CLIPROXY_PORT}`));
+    const { cliproxyWaitsForModel, startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
+    if (!cliproxyWaitsForModel()) {
+      console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));
+      await startCliproxy();
+      console.log(chalk.green(`✓ CLIProxyAPI listening on http://127.0.0.1:${CLIPROXY_PORT}`));
+    }
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to start CLIProxyAPI sidecar:'), errorMessage(error));
     console.log(chalk.dim('  GPT subscription agents will not work until this is resolved.'));

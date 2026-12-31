@@ -125,6 +125,19 @@ describe('a hit names its conversation (PAN-2649 FR-5)', () => {
   });
 });
 
+describe('the session of a managed bot (PAN-8188)', () => {
+  it('is in no search result, and neither is one that the caller may not open', async () => {
+    createConversation({ name: 'mbot-1', tmuxSession: 'conv-mbot-1', cwd: FIXTURE_CWD, harness: 'codex', model: 'm', title: 'Needlebotchat', claudeSessionId: 'native-id-mbot' });
+    const { answer } = TRANSCRIPT_FIXTURES['codex-rollout-jsonl'];
+    await index(writeTranscript('codex-rollout-jsonl', home, 'conv-mbot-1', answer('The needlebotchat commonword')));
+    const names = async (...hidden: [((name: string) => boolean)?]) => (await runPaletteSearch('commonword', 50, undefined, 'relevance', 'all', ...hidden)).conversations.map(({ conversationId }) => conversationId);
+    expect(await textHits('needlebotchat')).toEqual([]);
+    expect(await names()).toContain('talk-codex');
+    expect(await names()).not.toContain('mbot-1');
+    expect(await names((name) => name === 'talk-codex')).not.toContain('talk-codex');
+  });
+});
+
 describe('how many conversations match (PAN-2649 D-10)', () => {
   it('counts them after the origin filter and before the cut', async () => {
     const all = await runPaletteSearch('commonword', 3);

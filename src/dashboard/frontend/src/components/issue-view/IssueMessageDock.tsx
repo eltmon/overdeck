@@ -4,8 +4,10 @@
  * starts a new conversation about the issue. A tab with its own input has none
  * (`dockMode`), so one conversation never has two message boxes.
  *
- * It renders its parts side by side, without a wrapper: the resize divider
- * measures the frame's parent, which is the whole issue view.
+ * It renders its parts side by side. `IssueDetail` wraps them in
+ * `[data-message-dock]`, which only in a narrow window is a box of its own, at
+ * the bottom of the shell (PAN-8083). The resize divider takes its limit from
+ * the parent of that wrapper, which is the whole issue view.
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -42,6 +44,7 @@ import type { ShownSession } from './shownSession';
 
 /** A new conversation takes a message as soon as its session is up. */
 function isStarting(conversation: Conversation): boolean {
+  if (conversation.startWait) return true;
   return !conversation.sessionAlive && !conversation.endedAt && !conversation.spawnError && isWithinSpawnWindow(conversation.createdAt);
 }
 
@@ -95,6 +98,9 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
   const { conversation, agentId } = session;
   const queryClient = useQueryClient();
   const [sent, setSent] = useState(false);
+  const [kept, setKept] = useState(false);
+  // PAN-8169: a message to a conversation that has not started yet is kept.
+  const waitLine = conversation.startWait ? (kept ? 'Kept. It is sent when the conversation starts.' : conversation.startWait.line) : null;
   const { data, source } = useSessionMessages(conversation, agentId);
   const serverMessages = data?.messages ?? NO_MESSAGES;
   const addOptimistic = useComposerStore((state) => state.addOptimistic);
@@ -113,7 +119,7 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
   return (
     <>
       <DockLine
-        text={sent ? 'Sent.' : `To ${session.name}`}
+        text={waitLine ?? (sent ? 'Sent.' : `To ${session.name}`)}
         status
         action={sent ? 'See the conversation' : 'Open conversation'}
         onAction={onOpen}
@@ -134,6 +140,7 @@ function SessionBox({ issueId, session, onOpen }: { issueId: string; session: Sh
               void queryClient.invalidateQueries({ queryKey: ['conversations'] });
             }}
             onSendFailed={handleSendFailed}
+            onKept={() => setKept(true)}
             contextWindowUsage={contextWindowUsage}
             subagentNotice={agentId ? null : inputTargetNotice(conversation.inputTarget)}
             observedEffort={contextWindowUsage?.lastEffort ?? data?.observedEffort ?? null}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
+import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, tmuxPrereq, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
 import { CODING_AGENT_SETUP, type CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 // PAN-4282 D14, FR-23: `pan install` warns instead of failing on Docker,
@@ -87,6 +87,13 @@ describe('evaluatePrereqGate', () => {
 
     expect(allPassed).toBe(true);
     expect(warnings).toHaveLength(0);
+  });
+});
+
+describe('tmuxPrereq', () => {
+  it('has no line on Windows (PAN-8131)', () => {
+    expect(tmuxPrereq(false, 'win32')).toEqual([]);
+    expect(tmuxPrereq(false, 'linux')).toEqual([expect.objectContaining({ name: 'tmux', passed: false })]);
   });
 });
 

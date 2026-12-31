@@ -83,7 +83,9 @@ import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
 import { botTasksRouteLayer } from './routes/bot-tasks.js'
+import { managedBotsRouteLayer } from './routes/managed-bots.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
+import { selfChatFilesRouteLayer } from './routes/self-chat-files.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
@@ -141,6 +143,7 @@ import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
 import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
+import { jiraTokenRouteLayer } from './routes/jira-token.js'
 import { chatPlacesRouteLayer } from './routes/chat-places.js'
 import { chatTiesRouteLayer } from './routes/chat-ties.js'
 import { accountRouteLayer } from './routes/account.js'
@@ -230,6 +233,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsIssuesRepoRouteLayer } from './routes/projects-issues-repo.js';
 import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
@@ -550,7 +554,9 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfWorkflowRouteLayer,
   selfRequestsRouteLayer,
   botTasksRouteLayer,
+  managedBotsRouteLayer, // PAN-8186
   selfPullRequestsRouteLayer,
+  selfChatFilesRouteLayer,
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
@@ -636,6 +642,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
   projectsStatusOwnerRouteLayer,
+  projectsIssuesRepoRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,
@@ -736,6 +743,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetSettingsRouteLayer,
   directoryRouteLayer,
   anywhereIntegrationsRouteLayer,
+  jiraTokenRouteLayer,
   chatPlacesRouteLayer,
   chatTiesRouteLayer,
   accountRouteLayer,

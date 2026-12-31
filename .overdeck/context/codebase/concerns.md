@@ -730,6 +730,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   green commit on its second parent; and the
   Command Deck chip uses `resolveCiHead` (`ci/project-ci-github.ts`, newest push
   run of `ci.yml`).
+- **`git log --first-parent origin/main` does not list what landed on `main`** — a pushed
+  `Merge remote-tracking branch 'origin/main' into <branch>` (the Flywheel's notes, a
+  `git pull --no-rebase`) puts the real main line on the second parent, so every pull request
+  before it disappears: 157 of 605 commits were left for the week to 2026-12-31. The readers
+  `mergeCommitsSince` and `changesBetween` (`cloister/factory-release-git.ts`) and `red-main.ts`
+  still read only that line. Dropping the flag is no repair either: it
+  lists the inner commits of every pull request that lands as a merge commit.
 - **`fetch-depth: 0` in CI fetches every branch, including `overdeck-state`** (PAN-4917) —
   `actions/checkout` with `fetch-depth: 0` pulls all ~716 heads and ~588 tags. The archived
   `overdeck-state` branch alone holds ~195k commits and ~391k trees not on `main` (main has
@@ -773,12 +780,16 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   full-stack reap never runs (reported on #3050). Read labels with
   `{{.Label "com.docker.compose.project"}}` / `{{.Label "com.docker.compose.service"}}`. Also: the
   UI tier matches agents by substring (`pan-12` matches `pan-1234`); use `hasIssueToken`.
-- **Docker's bridge pool caps live workspace stacks** (PAN-4663) — the host fits
-  ~31 bridge networks (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
-  past that, every stack create/rebuild fails "all predefined address pools have been
-  fully subnetted". The daemon can refuse below that count (at 30 on the dev host,
+- **Docker's bridge pool caps networks without a subnet of their own** (PAN-4663) — the
+  host fits ~31 of them (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
+  past that Docker refuses "all predefined address pools have been fully subnetted".
+  Every door that runs `docker compose up` for a new stack must call
+  `prepareStackNetworks` (`workspace/stack-subnets.ts`, PAN-8174) first; it gives the
+  stack a /26 outside the pool. Without that call the stack takes a pool slot. The daemon can refuse below that count (at 30 on the dev host,
   PAN-6748): it skips pool subnets that overlap host routes, so trust its refusal over
-  the count. Idle-stopped stacks keep their network (traefik stays attached). A compose service with neither `networks:` nor `network_mode:`
+  the count. A stop gives a pool network back (`workspace/stack-network-release.ts`),
+  which removes the containers, and the restore door creates the stack again; a stack
+  on its own subnet keeps both. A compose service with neither `networks:` nor `network_mode:`
   makes Compose add an extra `<project>_default` network, so `init-perms` in
   `infra/.devcontainer-template/` sets `network_mode: none`. The renderer reads the
   template from the primary checkout (`devcontainer-renderer.ts`), so a branch's

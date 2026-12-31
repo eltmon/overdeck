@@ -13,6 +13,7 @@ import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { BROWSER_OBSERVE_TOOLS } from '../../../../src/lib/mcp/tools-browser-observe.js';
 import { BOT_TASK_TOOLS } from '../../../../src/lib/mcp/tools-bot-tasks.js';
+import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
 import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
 import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
@@ -92,6 +93,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   watch_pull_request: { method: 'POST', path: '/api/self/pull-request-watches' },
   list_pull_request_watches: { method: 'GET', path: '/api/self/pull-request-watches' },
   unwatch_pull_request: { method: 'DELETE', path: '/api/self/pull-request-watches/abc' },
+  attach_chat_files: { method: 'POST', path: '/api/self/chat-answer-files' },
   link_machine: { method: 'POST', path: '/api/self/machine-link-requests' },
   link_machine_wait: { method: 'GET', path: '/api/self/machine-link-requests/abc/wait' },
   memory_add: { method: 'POST', path: '/api/self/memory/facts' },
@@ -103,6 +105,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6363: bot task tools.
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
+  list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
 };
@@ -112,13 +115,13 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
-    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...SIGN_IN_TOOLS]) {
+    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...CHAT_TOOLS, ...BROWSER_TOOLS, ...BROWSER_OBSERVE_TOOLS, ...SIGN_IN_TOOLS]) {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);
     // PAN-6363 D-11: the sender tool is for agents, the inbox tools for bots.
     expect(Object.fromEntries(BOT_TASK_TOOLS.map((tool) => [tool.name, tool.audience]))).toEqual({
-      send_bot_task: 'agent', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
+      send_bot_task: 'agent', list_bots: 'any', list_bot_tasks: 'bot', claim_bot_task: 'bot', report_bot_task: 'bot',
     });
   });
 
@@ -192,6 +195,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   watch_pull_request: 'Watch pull request',
   list_pull_request_watches: 'List pull request watches',
   unwatch_pull_request: 'Stop watching pull request',
+  attach_chat_files: 'Attach chat files',
   list_pending_input: 'List pending input',
   answer_question: 'Answer question',
   answer_permission: 'Answer permission prompt',
@@ -275,6 +279,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   // PAN-6363: bot task tools.
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
+  list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',
 };

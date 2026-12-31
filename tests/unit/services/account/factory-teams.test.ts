@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mintDevice } from '../../../../services/account/src/devices.ts';
-import { acceptInvitation } from '../../../../services/account/src/factory-teams.ts';
+import { acceptInvitation, TEAM_CHANGES_PER_DAY } from '../../../../services/account/src/factory-teams.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import { addGrant } from '../../../../services/account/src/grants.ts';
 import { dumpAllTables } from './helpers/d1.ts';
@@ -667,6 +667,74 @@ describe('teams applies the configured behavior', () => {
       ],
     });
     expect(await counts(env)).toEqual({ orgs: 0, org_members: 0, org_projects: 0, org_access: 0, org_invitations: 0, org_events: 0 });
+  });
+});
+
+describe('the daily limit on team changes (PAN-8155)', () => {
+  const DAY = 86_400_000;
+
+  /** Alice owns the org with bob in it, carol has an invitation, and alice made exactly the limit of changes. */
+  async function atTheLimit() {
+    const base = await setup();
+    const { env, deps, people } = base;
+    const { org, project } = await createOrg(env, deps, people.alice);
+    await addMember(env, org.orgId, people.bob, 'member', [{ scope: 'instance', role: 'viewer' }]);
+    const body = { projectId: project.projectId, orgRole: 'member', access: null };
+    const forCarol = await inviteOk(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'carol' });
+    const fill = async (actor: Person, n: number) => {
+      const row = dbOf(env).prepare("INSERT INTO org_events (org_id, at, actor_id, action) VALUES (?, ?, ?, 'access.set')").bind(org.orgId, deps.now(), actor.userId);
+      await dbOf(env).batch(Array.from({ length: n }, () => row));
+    };
+    return { ...base, org, project, body, forCarol, fill };
+  }
+
+  it('refuses every change that adds or gives something with 429 and writes no row', async () => {
+    const { env, deps, people, org, body, forCarol, fill } = await atTheLimit();
+    const alice = people.alice.token;
+    // One below the limit still works and is the last one.
+    await fill(people.alice, TEAM_CHANGES_PER_DAY - 1 - (await eventCount(env)));
+    expect((await api(env, deps, alice, 'POST', `/v1/orgs/${org.orgId}/projects`, { name: 'last one' })).status).toBe(201);
+    await fill(people.carol, TEAM_CHANGES_PER_DAY);
+    const before = await counts(env);
+    const requests: Array<[string, () => Promise<Response>]> = [
+      ['create a team', () => api(env, deps, alice, 'POST', '/v1/orgs', { name: 'Two', project: { name: 'p' } })],
+      ['add a project', () => api(env, deps, alice, 'POST', `/v1/orgs/${org.orgId}/projects`, { name: 'p2' })],
+      ['invite', () => invite(env, deps, people.alice, org.orgId, { ...body, githubLogin: 'dave' })],
+      ['accept', () => accept(env, deps, people.carol, forCarol.code)],
+      ['change a role', () => api(env, deps, alice, 'PATCH', `/v1/orgs/${org.orgId}/members/u-bob`, { orgRole: 'admin' })],
+      ['give access', () => api(env, deps, alice, 'PUT', `/v1/orgs/${org.orgId}/members/u-bob/access`, { scope: 'instance', role: 'editor' })],
+    ];
+    for (const [name, send] of requests) {
+      const res = await send();
+      expect(res.status, name).toBe(429);
+      expect(res.headers.get('Retry-After'), name).toBe('3600');
+      expect(await res.json(), name).toEqual({ error: 'rate_limited' });
+    }
+    expect(await counts(env)).toEqual(before);
+    // Another account is not affected, and reads still work.
+    expect((await api(env, deps, people.dave.token, 'POST', '/v1/orgs', { name: 'Dave', project: { name: 'p' } })).status).toBe(201);
+    expect((await api(env, deps, alice, 'GET', `/v1/orgs/${org.orgId}`)).status).toBe(200);
+  });
+
+  it('never refuses taking access away, and allows changes again after 24 hours', async () => {
+    const { env, deps, people, org, forCarol, fill } = await atTheLimit();
+    const alice = people.alice.token;
+    await fill(people.alice, TEAM_CHANGES_PER_DAY);
+    const access = `/v1/orgs/${org.orgId}/members/u-bob/access`;
+    expect((await api(env, deps, alice, 'PUT', access, { scope: 'instance', role: 'editor' })).status).toBe(429);
+    expect((await api(env, deps, alice, 'PUT', access, { scope: 'instance', role: null })).status).toBe(200);
+    expect((await api(env, deps, alice, 'DELETE', `/v1/orgs/${org.orgId}/invitations/${forCarol.invitationId}`)).status).toBe(204);
+    expect((await api(env, deps, alice, 'DELETE', `/v1/orgs/${org.orgId}/members/u-bob`)).status).toBe(204);
+    deps.clock.advance(DAY - 1);
+    expect((await api(env, deps, alice, 'POST', `/v1/orgs/${org.orgId}/projects`, { name: 'too early' })).status).toBe(429);
+    deps.clock.advance(1);
+    expect((await api(env, deps, alice, 'POST', `/v1/orgs/${org.orgId}/projects`, { name: 'next day' })).status).toBe(201);
+  });
+
+  it('counts by the index of the actor', async () => {
+    const { env } = await setup();
+    const plan = (await dbOf(env).prepare("EXPLAIN QUERY PLAN SELECT COUNT(*) FROM org_events WHERE actor_id = 'u' AND at > 1").all<{ detail: string }>()).results;
+    expect(plan.map((row) => row.detail).join(' ')).toContain('org_events_actor');
   });
 });
 

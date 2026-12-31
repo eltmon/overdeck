@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import {
   KeyboardSensor,
   MouseSensor,
@@ -10,13 +10,32 @@ import {
   type DragStartEvent,
   type DropAnimation,
 } from '@dnd-kit/core';
-import { STATUS_LABELS, type CanonicalState, type Issue } from '../../../types';
+import type { WorkGroup } from '../../../lib/work/workIssues';
+import type { Issue } from '../../../types';
 
-export function useDragDrop(issues: Issue[]) {
+const groupOf = (groups: readonly WorkGroup[], id: unknown) =>
+  groups.find((group) => group.issues.some((issue) => issue.id === id || issue.identifier === id));
+
+/** The issues of a group in the order that dragging gave them. An issue that came later is last. */
+function inOrder(issues: Issue[], order: string[] | undefined): Issue[] {
+  if (!order) return issues;
+  const rank = new Map(order.map((id, index) => [id, index]));
+  const rankOf = (issue: Issue) => rank.get(issue.identifier) ?? Number.MAX_SAFE_INTEGER;
+  return [...issues].sort((a, b) => rankOf(a) - rankOf(b));
+}
+
+/**
+ * Dragging a card orders its own column, in memory only. `sort` names the order of `groups`: a card
+ * that was dragged under one order does not hold back another one that the person chooses.
+ */
+export function useDragDrop(groups: readonly WorkGroup[], sort: string | null) {
   const [activeDragIssue, setActiveDragIssue] = useState<Issue | null>(null);
-  const [activeDragStatus, setActiveDragStatus] = useState<CanonicalState | null>(null);
+  const [activeDragGroup, setActiveDragGroup] = useState<string | null>(null);
   const [activeOverId, setActiveOverId] = useState<string | null>(null);
   const [columnOrderOverrides, setColumnOrderOverrides] = useState<Record<string, string[]>>({});
+
+  const orderKey = (group: WorkGroup) => `${group.id}:${sort ?? ''}`;
+  const columns = groups.map((group): WorkGroup => ({ ...group, issues: inOrder(group.issues, columnOrderOverrides[orderKey(group)]) }));
 
   // Mouse only: a touch swipe over a card must scroll the board (PAN-7061).
   const sensors = useSensors(
@@ -29,48 +48,34 @@ export function useDragDrop(issues: Issue[]) {
   );
 
   // Handle drag start
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    const { active } = event;
-    const issueId = active.id as string;
-    const issue = issues?.find(i => i.id === issueId);
-    if (issue) {
-      setActiveDragIssue(issue);
-      setActiveDragStatus(STATUS_LABELS[issue.status] as CanonicalState);
-    }
-  }, [issues]);
+  const handleDragStart = (event: DragStartEvent) => {
+    const group = groupOf(columns, event.active.id);
+    if (!group) return;
+    setActiveDragIssue(group.issues.find((issue) => issue.id === event.active.id) ?? null);
+    setActiveDragGroup(group.id);
+  };
 
   // Handle drag over
-  const handleDragOver = useCallback((event: DragOverEvent) => {
+  const handleDragOver = (event: DragOverEvent) => {
     setActiveOverId((event.over?.id as string) ?? null);
-  }, []);
+  };
 
   // Handle drag end
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    const { active, over } = event;
-    const activeIssue = active.data.current?.issue as Issue | undefined;
-    const overIssue = issues.find((issue) => issue.id === over?.id || issue.identifier === over?.id);
+  const handleDragEnd = (event: DragEndEvent) => {
+    const activeIssue = event.active.data.current?.issue as Issue | undefined;
+    const group = groupOf(columns, activeIssue?.id);
+    const overIssue = group?.issues.find((issue) => issue.id === event.over?.id);
 
-    if (activeIssue && overIssue && activeIssue.id !== overIssue.id) {
-      const activeStatus = STATUS_LABELS[activeIssue.status] as CanonicalState | undefined;
-      const overStatus = STATUS_LABELS[overIssue.status] as CanonicalState | undefined;
-      if (activeStatus && activeStatus === overStatus) {
-        setColumnOrderOverrides((prev) => {
-          const sourceOrder = prev[activeStatus] ?? issues
-            .filter((issue) => STATUS_LABELS[issue.status] === activeStatus)
-            .map((issue) => issue.identifier);
-          const nextOrder = sourceOrder.filter((id) => id !== activeIssue.identifier);
-          const overIndex = nextOrder.indexOf(overIssue.identifier);
-          if (overIndex === -1) return prev;
-          nextOrder.splice(overIndex, 0, activeIssue.identifier);
-          return { ...prev, [activeStatus]: nextOrder };
-        });
-      }
+    if (activeIssue && group && overIssue && activeIssue.id !== overIssue.id) {
+      const order = group.issues.map((issue) => issue.identifier).filter((id) => id !== activeIssue.identifier);
+      order.splice(order.indexOf(overIssue.identifier), 0, activeIssue.identifier);
+      setColumnOrderOverrides((prev) => ({ ...prev, [orderKey(group)]: order }));
     }
 
     setActiveDragIssue(null);
-    setActiveDragStatus(null);
+    setActiveDragGroup(null);
     setActiveOverId(null);
-  }, [issues]);
+  };
 
   const dropAnimation: DropAnimation = {
     sideEffects: defaultDropAnimationSideEffects({
@@ -84,9 +89,9 @@ export function useDragDrop(issues: Issue[]) {
 
   return {
     activeDragIssue,
-    activeDragStatus,
+    activeDragGroup,
     activeOverId,
-    columnOrderOverrides,
+    columns,
     dropAnimation,
     handleDragEnd,
     handleDragOver,

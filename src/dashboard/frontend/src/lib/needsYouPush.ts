@@ -55,6 +55,13 @@ export function useNeedsYouGaps(): IssueStateGaps {
 /** No number may be shown yet. */
 export const stillReading = ({ firstAnswers }: IssueStateGaps): boolean => firstAnswers?.state === 'reading';
 
+/** PAN-8285: the items may still change without news: the server's list replaces what the page's own feeds say first. */
+export function useNeedsYouReading(): boolean {
+  const gaps = useNeedsYouGaps();
+  const list = usePushedNeedsYouList();
+  return stillReading(gaps) || (list === null && gaps.firstAnswers === undefined);
+}
+
 /** The gaps that matter for a list of one project; every gap for a list of all (`project` null). A missing source can hide an item of any project. */
 export function gapsOf({ waiting, failed, old, unreadable, firstAnswers }: IssueStateGaps, project: string | null): IssueStateGaps {
   const own = (list: Projects) => (project === null ? list : list.filter(({ key }) => key === project));

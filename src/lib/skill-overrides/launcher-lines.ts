@@ -35,6 +35,7 @@ import { dirname, join } from 'node:path';
 import { CHROME_HELPER_ARGS, isChromeHelper } from '../agents/worker/chrome-marker.js';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
+import { ARG_REWRITING_VARIABLE } from '../windows/git-bash.js';
 import { launchPipelineRole, type PipelineRole } from './role-profile.js';
 
 const WARNING = `echo "[launcher] WARNING: skill overrides not applied" >&2`;
@@ -77,6 +78,7 @@ export function launcherSkillOverrideLines(opts: {
   launchRecord?: string;
   /** PAN-7457: the pipeline role whose settings the step adds (claude-code). */
   role?: PipelineRole;
+  platform?: NodeJS.Platform;
 }): string[] {
   const args = [`--harness ${opts.harness}`, `--cwd ${shellQuote(opts.workingDir)}`];
   if (opts.issueId) args.push(`--issue ${shellQuote(opts.issueId)}`);
@@ -95,9 +97,14 @@ export function launcherSkillOverrideLines(opts: {
   if (opts.harness === 'claude-code') {
     // A zero exit with stray stdout (an update notice, a banner) must not reach
     // `claude --settings`: keep only empty output or one JSON object.
+    // PAN-8132: on Windows the harness line switches the argument rewriting of Git Bash off, so the
+    // settings are never empty there: they switch it on again for the agent's own Bash.
+    const windows = (opts.platform ?? process.platform) === 'win32';
+    const fallback = windows ? shellQuote(JSON.stringify({ env: { [ARG_REWRITING_VARIABLE]: '' } })) : `''`;
+    const accepted = windows ? `'{'*'}'` : `''|'{'*'}'`;
     const lines = [
-      `if ! PAN_SKILL_SETTINGS="$(${command})"; then ${WARNING}; PAN_SKILL_SETTINGS=''; fi`,
-      `case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) ${WARNING}; PAN_SKILL_SETTINGS='' ;; esac`,
+      `if ! PAN_SKILL_SETTINGS="$(${command})"; then ${WARNING}; PAN_SKILL_SETTINGS=${fallback}; fi`,
+      `case "$PAN_SKILL_SETTINGS" in ${accepted}) ;; *) ${WARNING}; PAN_SKILL_SETTINGS=${fallback} ;; esac`,
     ];
     if (link && opts.pluginLink) {
       // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.

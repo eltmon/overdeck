@@ -15,12 +15,11 @@ export const PALETTE_SEARCH_PLACEHOLDER = 'Search issues, conversations, command
 /** The crumb's page title for every route outside the Command Deck (PAN-5292 E-D16). */
 export const TAB_TITLES: Record<Tab, string> = {
   home: 'Home',
-  loop: 'Loop',
   pipeline: 'Pipeline',
   kanban: 'Board',
   'command-deck': 'Command Deck',
   agents: 'Agents',
-  orders: 'Order books',
+  orders: 'Backlog',
   flywheel: 'Flywheel',
   backlog: 'Backlog',
   resources: 'Resources',
@@ -38,7 +37,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   'god-view': 'God View',
   deacon: 'Deacon',
   sessions: 'Sessions',
-  'awaiting-merge': 'Awaiting merge',
+  'awaiting-merge': 'Merge',
   'workspace-new': 'New workspace',
   workspaces: 'Workspaces',
   'project-new': 'New project',

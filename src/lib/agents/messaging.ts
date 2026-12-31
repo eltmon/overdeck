@@ -748,9 +748,9 @@ async function messageAgentNow(
     }
   }
 
-  // PAN-6360 trigger 2: a live pane still on the old Claude account moves to
-  // the current one first, then gets the message. A busy pane is never
-  // interrupted. A failed move keeps the message in mail, like the ensure-main
+  // PAN-6360 trigger 2: a live pane that Claude Code refused for the old account
+  // moves to the current one first, then gets the message. Any other pane is
+  // left alone (PAN-8182). A failed move keeps the message in mail, like the ensure-main
   // refusal below.
   const accountMove = await ensureOnCurrentClaudeAccount(normalizedId, 'message');
   if (accountMove.outcome === 'failed') {

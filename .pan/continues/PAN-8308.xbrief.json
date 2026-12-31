@@ -1,0 +1,31 @@
+{
+  "version": "1",
+  "issueId": "PAN-8308",
+  "created": "2026-12-31T12:23:17.056Z",
+  "updated": "2026-12-31T12:26:30.802Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "focus-waits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8308",
+      "claimedAt": "2026-12-31T12:23:17.056Z",
+      "doneAt": "2026-12-31T12:26:30.802Z"
+    },
+    "focus-waits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:26:30.802Z"
+    },
+    "focus-waits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:26:30.802Z"
+    },
+    "focus-waits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T12:26:30.802Z"
+    }
+  }
+}

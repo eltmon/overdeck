@@ -30,8 +30,8 @@ import { PullRequestBadge } from '../primitives/PullRequestBadge';
 import { issuePullRequestBadgeLink } from '../primitives/issuePullRequest';
 import type { WorkspaceRegistryRow } from './workspaceRows';
 import { cn } from '../../lib/utils';
-import { navigateToIssue } from '../AgentPillPopoverRow';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { WorkspacePageButton } from './WorkspacePageButton';
 
 const WORKSPACE_KIND_ICONS: Record<WorkspaceRegistryRow['kind'], LucideIcon> = {
@@ -70,14 +70,13 @@ function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow;
   // Every project's primary checkout is named "main"; name the project instead.
   const label = ws.kind === 'main' && ws.name === 'main' ? ws.projectName ?? projectName : ws.name;
 
-  const row = (
-    <button
-      type="button"
-      onClick={() => (issueId ? navigateToIssue(issueId) : onSelect(ws.id))}
-      title={ws.title ?? ws.name}
-      data-testid={`sidebar-workspace-${ws.id}`}
-      className={cn('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground', issueId ? 'min-w-0 flex-1' : 'list-row')}
-    >
+  const props = {
+    title: ws.title ?? ws.name,
+    'data-testid': `sidebar-workspace-${ws.id}`,
+    className: cn('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground', issueId ? 'min-w-0 flex-1' : 'list-row'),
+  };
+  const content = (
+    <>
       <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="truncate">{label}</span>
       {(phase || prLink) && (
@@ -92,12 +91,12 @@ function WorkspaceRow({ ws, projectName, onSelect }: { ws: WorkspaceRegistryRow;
           {memoryPhase}
         </span>
       )}
-    </button>
+    </>
   );
-  if (!issueId) return row;
+  if (!issueId) return <button {...props} type="button" onClick={() => onSelect(ws.id)}>{content}</button>;
   return (
     <IssuePeek issueId={issueId} className="list-row flex items-center rounded-md pr-1">
-      {row}
+      <IssueAnchor {...props} issueId={issueId}>{content}</IssueAnchor>
       <WorkspacePageButton workspaceId={ws.id} issueId={issueId} />
     </IssuePeek>
   );

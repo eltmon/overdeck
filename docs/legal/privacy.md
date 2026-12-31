@@ -22,7 +22,7 @@ What somebody else asks Overdeck to do in Slack, Google Chat, Linear, GitHub, Ji
 
 Some of it leaves your computer when you use a feature that sends it: a phone, a linked machine, a shared session, a connected service, or an assistant that you connect. The sections below say what happens then. <!-- P8 -->
 
-Pictures and files that come with a message from Slack or Google Chat wait on your computer until the message is delivered or you decline it. Overdeck then deletes the waiting copies, and after 9 days at the latest. What was delivered stays on your computer with the conversation. A copy for the agent of an issue is deleted after 30 days, when the next one is made. <!-- P164 -->
+Pictures and files that come with a message from Slack or Google Chat wait on your computer until the message is delivered or you decline it. Overdeck then deletes the waiting copies, and after 9 days at the latest. What was delivered stays on your computer with the conversation. A copy for the agent of an issue is deleted after 30 days, when the next one is made. A file that a conversation attaches to its answer is copied and waits in the same way, until you send it or decide not to. <!-- P164 -->
 
 Your agents send prompts and the code they work on to the AI model provider that you chose, under your account with that provider. This also holds for a request that arrives from Slack, Linear or Google Chat. The terms of that provider apply there. <!-- P9 -->
 
@@ -136,7 +136,7 @@ A thread counts for 30 days after its last message to Overdeck. Its ids are dele
 
 On your machine, Overdeck can read up to 15 earlier messages of the thread and passes them with your request to the model provider that you chose. If a message shares another one, it passes on the text of that message and the name of its writer too. <!-- P59 -->
 
-**Pictures and files.** The bot may read the files of the channels and conversations that it was added to. A connection that was made before Overdeck asked for this right does not have it. Your machine uses the right only for files that are attached to a message for Overdeck. It loads them directly from Slack, so their content does not pass through overdeck.ai, and passes them with your request to the model provider that you chose. Files of other people are passed on only after your approval. <!-- P165 -->
+**Pictures and files.** The bot may read the files of the channels and conversations that it was added to. A connection that was made before Overdeck asked for this right does not have it. Your machine uses the right only for files that are attached to a message for Overdeck. It loads them directly from Slack, so their content does not pass through overdeck.ai, and passes them with your request to the model provider that you chose. Files of other people are passed on only after your approval. When you send files with an answer, your machine uploads them directly to Slack. The bot has a right for that. <!-- P165 -->
 
 **How to delete it.** In Overdeck, open Settings → Anywhere → Integrations and press Uninstall. We ask Slack to remove the app and delete the record, also when Slack does not answer. <!-- P60 -->
 
@@ -240,11 +240,11 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 ## Shared sessions
 
-**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. <!-- P84 -->
+**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. It also says whether the session may use the relay. <!-- P84 -->
 
 **What for.** To let the host decide who joins, and to connect the computers of the host and the viewers. <!-- P85 -->
 
-**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
+**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible and the plan of the host includes the relay, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
 
 **How long.** The record is deleted when the session ends, or 5 minutes after the host is gone. <!-- P87 -->
 
@@ -329,13 +329,13 @@ We do not use your data, or data from Linear, Slack, Google Chat, Jira or GitHub
 
 **The whole account.** Open [account.overdeck.ai/account](https://account.overdeck.ai/account) and choose Delete account. This signs out every device at once. Then our services cancel your plan at Creem and delete your connections, machines, phones, payment records, devices and account. <!-- P126 -->
 
-This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. The removal of a connection to Linear, Slack, Google Chat or Jira is the exception: it is tried once, as described below. <!-- P127 -->
+This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. <!-- P127 -->
 
-After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; a connection whose removal failed; and the restore history. <!-- P128 -->
+After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; and the restore history. <!-- P128 -->
 
 **One connection.** Remove it as its section says. Removing the machine that receives its requests removes the connection too. <!-- P129 -->
 
-If the removal of a connection fails while you remove a machine or delete the account, its record, with the encrypted token if it has one, can stay. If a removal fails or you are not sure, contact us and we delete it. <!-- P130 -->
+If the removal of a connection fails while you remove a machine, its record, with the encrypted token if it has one, stays, and we try again every hour until it works. If you are not sure that a connection is gone, contact us and we delete it. <!-- P130 -->
 
 **You have no account, but your name is in a connection.** Ask the person who allowed you, or who installed Overdeck in your workspace, to remove you from the list, or contact us. For Google Chat, your Google id stays until that connection is removed, if you have used Overdeck through it. <!-- P131 -->
 

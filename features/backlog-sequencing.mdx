@@ -54,6 +54,10 @@ When you press **Start** on a planned issue that waits, Overdeck names each issu
 - **Start when that has landed** releases the issue, and the Flywheel starts it in its turn. When the Flywheel does not run, the message says so.
 - **Cancel** changes nothing.
 
+When Overdeck could not check what the issue waits for, or the check takes more than 3 seconds, it says so and starts nothing. **Try again** checks once more, **Start anyway** starts an agent now, and **Cancel** changes nothing.
+
+Overdeck also asks before it starts an issue that is parked, ruled out or objected to, and names the reason. When such an issue waits as well, there is one question about both. **Start anyway** starts it and keeps the mark. **Start when that has landed** is not offered, because the Flywheel does not start such an issue.
+
 `pan start` overrides both waits. On a planned issue it prints a warning and starts the work agent anyway. On an unplanned issue it prints a warning and plans it; when planning finishes the work agent does not start on its own while the wait holds, so run `pan start` again after planning to start it anyway.
 
 ## Make an order book from an epic

@@ -244,7 +244,7 @@ async function openWorkBoard(page: Page, baseUrl: string, mode: Mode): Promise<v
   });
   await answer(page, 'plan-usage/accounts/stranded', { signedIn: true, checkedAt: ago(1), discoveryAvailable: true, sessions: [{
     key: 'agent:agent-pan-201', kind: 'agent', label: 'PAN-201', issueId: 'PAN-201', conversationId: null, agentId: 'agent-pan-201',
-    reason: 'account-changed', busy: false, lastError: null, live: true, queued: false,
+    reason: 'refused', lastError: null, live: true,
   }] });
   await answer(page, 'backend-restart-recovery', { ...NO_RECOVERY, lostAt: ago(5), conversations: [{ name: 'stopped', title: 'Stopped conversation' }] });
   await page.goto(`${baseUrl}/work/board`, { waitUntil: 'domcontentloaded' });
@@ -282,6 +282,8 @@ export const THEME_PAGES: readonly ThemePage[] = [
   { id: 'issue-tab', viewport: DESKTOP, open: async (page, baseUrl, mode) => {
     await openIssuePage(page, baseUrl, mode, `/command-deck/${PROJECT_KEY}/${ISSUE.id}?tab=overview`, 'open');
     const tree = page.getByTestId('left-issues');
+    // On a first visit the unfolded row names its agents in one line; a press shows them (PAN-8276).
+    await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByTestId('feature-late').click();
     await tree.locator('[data-section="ReviewGroup"] [class*="sessionToggleButton"]').click();
     // "Full page" in the unfolded row also selects the working agent of the issue.
     await tree.locator(`[data-component="feature-item"][data-issue-id="${ISSUE.id}"]`).getByRole('button', { name: 'Full page', exact: true }).click();
@@ -330,7 +332,7 @@ export const THEME_PAGES: readonly ThemePage[] = [
   } },
 ];
 
-/** Simple mode with three issues: one ready to merge, one planned, and one being built. */
+/** Three issues: one ready to merge, one planned, and one being built. */
 async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string, marker: string): Promise<void> {
   const issue = (number: number, title: string) => ({
     id: `PAN-${number}`, identifier: `PAN-${number}`, title, status: 'Todo', state: 'todo', priority: 3, labels: [], source: 'github',
@@ -352,9 +354,9 @@ async function openSimple(page: Page, baseUrl: string, mode: Mode, path: string,
 /** The button at the top of an issue. Its place without a button is no button. */
 const BAND_BUTTON = '[data-testid="issue-top-band"] button';
 
-/** Simple mode, the default of a fresh browser profile: Home, and the address of an issue. Not in the recorded baseline, which has the ten pages above. */
+/** Home as a fresh browser profile shows it, and the address of an issue. Not in the recorded baseline, which has the ten pages above. */
 export const SIMPLE_PAGES: readonly ThemePage[] = [
-  { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="simple-home-page"]') },
+  { id: 'simple-home', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/', '[data-component="home-page"]') },
   { id: 'issue-ready', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-301', BAND_BUTTON) },
   { id: 'issue-planned', viewport: DESKTOP, open: (page, baseUrl, mode) => openSimple(page, baseUrl, mode, '/issues/PAN-302', BAND_BUTTON) },
 ];
@@ -436,7 +438,7 @@ export const REQUIRED_PROBES: readonly Probe[] = [
     'search indexing chip': '[data-testid="conversation-search-indexing-indicator"]',
     'running issue card': '[data-testid="issue-card-PAN-201"]',
     'running issue card accent': '[data-testid="issue-card-PAN-201"] > div:first-child',
-    'Work column': '[data-testid="kanban-column-in-progress"] > div:first-child',
+    'Work column': '[data-testid="kanban-column-building"] > div:first-child',
     'active agents value': '[class*="tabular-nums"]:text-is("1 / 3")',
     'active agents dot': 'span:has(+ [class*="tabular-nums"]:text-is("1 / 3"))',
   }),

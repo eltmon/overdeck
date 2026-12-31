@@ -244,11 +244,12 @@ describe('the ticket of pan done (PAN-8020)', () => {
     expect(octokitMock.setLabels).not.toHaveBeenCalled();
   });
 
-  it('is refused with --force too while the tickets are kept apart, before anything is pushed', async () => {
+  // Every path exists here, so the ticket has a workspace, and it has no mark of the tickets repository.
+  it('is refused with --force too when its workspace is older than issues_repo, before anything is pushed', async () => {
     loadProjectsMock.mockReturnValue({ projects: { app: { name: 'App', path: '/project', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' } } });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     await doneCommand('ABC-12', { force: true });
-    expect(error.mock.calls.flat().join(' ')).toContain('are kept apart from its code repository');
+    expect(error.mock.calls.flat().join(' ')).toContain('its workspace is older than issues_repo of app');
     expect(exitCliMock).toHaveBeenCalledWith(1);
     for (const call of [execFileMock, forgeAdapterMock, requestReviewMock, octokitMock.setLabels]) expect(call).not.toHaveBeenCalled();
   });

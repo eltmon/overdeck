@@ -39,7 +39,7 @@ import { renderHerdrReport } from '../herdr-report.js';
 import { setupOllamaForInstall } from './install-ollama.js';
 import { setupFileManagerIntegrationForInstall } from './install-file-manager.js';
 import { setupGitHubForInstall } from './install-github.js';
-import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
+import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, tmuxPrereq, type PrereqResult } from './install-prereqs.js';
 import { checkCodingAgents } from '../../lib/coding-agent-readiness.js';
 import { writePanCliShims } from '../../lib/pan-cli-shim.js';
 import { ensurePanOnShellPath } from '../../lib/pan-shell-path.js';
@@ -195,13 +195,7 @@ function checkPrerequisites(
   });
 
   // tmux
-  const hasTmux = checkCommand('tmux');
-  results.push({
-    name: 'tmux',
-    passed: hasTmux,
-    message: hasTmux ? 'installed' : 'not found',
-    fix: 'apt install tmux / brew install tmux',
-  });
+  results.push(...tmuxPrereq(checkCommand('tmux')));
 
   // mkcert (optional but recommended - will be auto-installed)
   const hasMkcert = checkCommand('mkcert');

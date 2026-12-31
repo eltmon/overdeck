@@ -15,7 +15,7 @@ Use an order book when the order of work matters: a migration, a refactor that m
 <ThemedImage
   light="/images/order-books/page-light.png"
   dark="/images/order-books/page-dark.png"
-  alt="The Order books page: the book list grouped Active, Queued and Drafts on the left, and the active Workflow redesign book with its parallel lane and one-at-a-time lane, each issue showing its full title and one status such as Working, In review or Waiting for a free slot"
+  alt="Order books, a part of Backlog: the title Backlog and the parts What starts next, Forecast and Order books above the book list grouped Active, Queued and Drafts on the left, and the active Workflow redesign book with its parallel lane and one-at-a-time lane, each issue showing its full title and one status such as Building, In review or Not started, with the reason it waits"
 />
 
 The page lists your books on the left and the selected book on the right: its phase, what the phase means, the actions that apply, and one issue list with the parallel lane above the one-at-a-time lane. It shows the books of one project, or of [all projects](#pick-the-project) at once.
@@ -58,7 +58,7 @@ A draft can be finished too, for example when its issues landed one by one befor
 <ThemedImage
   light="/images/order-books/finished-draft-light.png"
   dark="/images/order-books/finished-draft-dark.png"
-  alt="A finished draft on the Order books page: the tag Finished, the sentence All 9 landed. Nothing left to start, Archive as the main button, nine issues with the status Landed, the Add issues panel with backlog issues numbered 1 to 3, and the book list folded to one line above it"
+  alt="A finished draft on the Order books page: the tag Finished, the sentence All 9 landed. Nothing left to start, Archive as the main button, nine issues with the status Closed, the Add issues panel with backlog issues numbered 1 to 3, and the book list folded to one line above it"
 />
 
 ## When to plan an issue
@@ -122,7 +122,7 @@ A tag only names a commit in the producer's Git repository. Overdeck checks the 
 
 ## Build a book
 
-Open **Order books** in the dashboard, or go directly to `/orders`.
+Order books are a part of **Backlog**. Open **Backlog** in the menu and choose **Order books** at the top of the page, or go directly to `/backlog/orders`. The title and the three parts, **What starts next**, **Forecast** and **Order books**, stay in place when you change the part, and the project you were looking at stays chosen.
 
 1. Click **+ New book**, enter a name, and click **Create book**.
 2. Add issues from the **Add issues** panel. It opens by itself for a new book; for any other book, click **+ Add issues**. While it is open and the page is not wide enough for a third column, the book list folds to one line such as `4 books, 2 drafts`. Click that line to see the list. With an empty search the panel lists the top of your backlog, numbered from 1: only open issues that nobody works on, that are not merged or parked, and that are in no other book. Type to search open issues by ID, title or label. **Add to** picks the lane. You can also drag a row from the panel onto a lane. Adding an issue only changes the list; work starts when the book is active. Adding always succeeds, even for an issue that no connected tracker knows, that is closed, or that belongs to another project — a warning names it instead.
@@ -131,6 +131,8 @@ Open **Order books** in the dashboard, or go directly to `/orders`.
 5. Fix everything the problems box lists, then click **Queue book**. Issues that have already landed are never in that list, so a partly finished draft can be queued as it is. The book becomes queued, and active once the books ahead of it finish, are archived, or are moved back to draft.
 6. If the Flywheel is stopped when the book is active, click **Start Flywheel**.
 
+Where a finger can touch, as on a phone or a touch laptop, a row has one **⋯** button in place of the actions that show on hover, with the same **Run one at a time** or **Run in parallel**, **Options** and **Remove**, so a tap on a title opens the issue and removes nothing.
+
 To rename a book, click its name. The **⋯** menu also offers **Rename**, **Copy book ID for the CLI** and **Archive**.
 
 ### Add from other surfaces
@@ -138,9 +140,9 @@ To rename a book, click its name. The **⋯** menu also offers **Rename**, **Cop
 You can promote an issue without leaving its current view:
 
 - **Add to order book** appears in the shared issue action menu used by the board and issue drawer. On an epic (the `epic` label or an `[EPIC]` title prefix) it opens a preview of the epic's children in build order, with each one's prerequisites, and adds them all on confirm.
-- Backlog rows expose **+ Order book** and ask only whether the issue belongs in Lane A or Lane B.
+- **Why it waits**, in the Overview of an issue, adds it to a book of its project in the parallel lane or the one-at-a-time lane.
 
-These are narrow add actions. Editing, ordering and phase changes stay on `/orders`. An issue that belongs to a book shows its position, such as `A3`, and links to `/orders?project=<key>&book=<id>`.
+These are narrow add actions. Editing, ordering and phase changes stay in **Order books**. An issue that belongs to a book shows its position, such as `A3`, and links to `/backlog/orders?project=<key>&book=<id>`.
 
 ## Read the page
 
@@ -157,7 +159,7 @@ Each book has one issue list with two lanes, stacked full width.
 
 Every row shows the position, the issue ID, the full title, and one status. A muted second line says first why the issue does not run, then what else applies: `after <issue>`, `re-check PRD first`, `plan when it starts` or `no PRD`. Landed issues collapse behind **Show n landed**.
 
-Click a row's issue ID or title to open the issue drawer without leaving the page; this also works in the Flywheel page's order book card and on landed rows. When the issue ID is a link (GitHub-tracked issues), Ctrl-click (Cmd-click on macOS) or middle-click it to open the issue on its tracker in a new tab. The drawer's tracker button opens the tracker for any issue.
+Click a row's issue ID or title to open the issue drawer without leaving the page; this also works in the Flywheel page's order book card and on landed rows. The issue ID and the title are links: Ctrl-click (Cmd-click on macOS) or middle-click one to open the issue in a new Overdeck tab. The drawer's tracker button opens the tracker for any issue.
 
 The status is the state of the issue, in the same words as in every other list: for example **Not started**, **Planned, not started**, **Building**, **In review**, **Approved, waits for the merge**, **Merged** or **Closed**. A landed issue is one that is closed with its work done, or whose pull request is merged.
 
@@ -231,7 +233,7 @@ pan orders set 2026-12-14-factory --no-budget        # removes the budget
 
 The limits are fixed when the book first launches an issue: a later edit can lower them but never raise them. An operator raises them with `pan cost resume` or the Needs you card.
 
-The Flywheel page shows the active book's issue list read-only and links to `/orders?project=<key>&book=<id>`.
+The Flywheel page shows the active book's issue list read-only and links to `/backlog/orders?project=<key>&book=<id>`.
 
 ### Pick the project
 
@@ -251,13 +253,13 @@ The address holds what you see, so you can reload the page or share the link:
 
 | Link | Opens |
 | --- | --- |
-| `/orders` | The project that contains the dashboard server's own directory |
-| `/orders?project=<key>` | The active book of that project |
-| `/orders?project=<key>&book=<id>` | One book |
-| `/orders?all=1` | All projects |
-| `/orders?all=1&project=<key>&book=<id>` | All projects with that book open |
+| `/backlog/orders` | The project that contains the dashboard server's own directory |
+| `/backlog/orders?project=<key>` | The active book of that project |
+| `/backlog/orders?project=<key>&book=<id>` | One book |
+| `/backlog/orders?all=1` | All projects |
+| `/backlog/orders?all=1&project=<key>&book=<id>` | All projects with that book open |
 
-An older link that names only the book, `/orders?book=<id>`, opens the project that has it. When the book or the project of a link is gone, the page says so.
+The old address, `/orders` with any of these queries, opens the same view at the new one. An older link that names only the book, `?book=<id>`, opens the project that has it. When the book or the project of a link is gone, the page says so.
 
 ## Use the CLI
 
@@ -295,7 +297,7 @@ These lines come from the running dashboard. When it does not answer within 3 se
 
 `pan orders candidates` prints the same suggestions as the **Add issues** panel, so it needs the running dashboard too.
 
-Queue the validated draft from `/orders` or from the terminal, then start it with either command:
+Queue the validated draft from `/backlog/orders` or from the terminal, then start it with either command:
 
 ```bash
 pan orders queue 2026-07-18-refactor-p3-remainder
@@ -303,7 +305,7 @@ pan orders start 2026-07-18-refactor-p3-remainder
 pan flywheel start --orders 2026-07-18-refactor-p3-remainder
 ```
 
-`queue` is the CLI form of the dashboard's **Queue book** action: it moves a draft to the queue. It refuses a book that is not a draft. The CLI `pan orders queue` and `pan orders start` skip the problems check; run `pan orders check <id>` or fix problems on `/orders` first.
+`queue` is the CLI form of the dashboard's **Queue book** action: it moves a draft to the queue. It refuses a book that is not a draft. The CLI `pan orders queue` and `pan orders start` skip the problems check; run `pan orders check <id>` or fix problems on `/backlog/orders` first.
 
 `pan orders start` prints a headroom warning for each plan the Flywheel routes to that is at or above `usage.warn_percent`, and the dashboard's **Start Flywheel** shows it (with any other start warning) as a toast. The run still starts ([Plan usage](/features/usage#before-a-run-starts)).
 

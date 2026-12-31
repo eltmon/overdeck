@@ -1,0 +1,471 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T00:01:23.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8201: The browser pane's Chromium keeps contacting Google's push service and fills the log with errors",
+    "updated": "2026-12-31T00:09:34.801Z"
+  },
+  "plan": {
+    "id": "pan-8201",
+    "title": "The browser pane's Chromium keeps contacting Google's push service and fills the log with errors",
+    "status": "running",
+    "uid": "d76fe576-16d6-4aed-b7df-0af30a642957",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T00:01:23.000Z",
+    "updated": "2026-12-31T00:09:34.801Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8201",
+        "label": "PAN-8201",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "browser",
+      "network",
+      "logging",
+      "chromium"
+    ],
+    "narratives": {
+      "Problem": "The browser pane's Chromium contacts Google's push service although Overdeck does not use it, and its own messages land in the dashboard log.",
+      "Proposal": "Switch off the Push API and remove stored subscriptions, guard the engine's own connections with a net-log test in CI, and give Chromium's lines their own file while crashes and failed starts stay in the dashboard log.",
+      "NonGoals": "- No change to Safe Browsing: no switch, preference or list download is added or removed.\n- No removal of the Notification API; a page that is open can still show notifications.\n- No setting, flag or environment variable that turns web push on again.\n- No new launch arguments for a browser that the user chose with browser.engine: external beyond those every engine gets; what an older Chrome opens by itself is documented, not blocked.\n- No change to Playwright's signal handling or to when session cookies are saved at a restart.\n- No change to the desktop app's native tabs.\n- No log rotation of its own for browser-engine.log, and no entry for it in the diagnostics bundle.\n- No change to the error texts that browser routes return to clients.\n- No block for an extension that asks Google for a push token itself.\n- No change to Chromium's encrypted DNS: it stays automatic."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Web push is switched off for every site and profile; Notification stays.",
+        "rationale": "PRD D-1. The issue asks for GCM off and accepts the loss of web push when it is documented."
+      },
+      {
+        "summary": "The fixed list of hosts the engine may contact by itself is empty; encrypted DNS of the computer's own DNS provider stays on and is named in the docs.",
+        "rationale": "PRD D-3. Measured: no connection in 10 minutes with a local resolver, and one to dns.google or chrome.cloudflare-dns.com with 8.8.8.8 or 1.1.1.1."
+      },
+      {
+        "summary": "An extension's own request for a Google push token is not blocked.",
+        "rationale": "PRD D-9. The issue is about connections that nobody asked for; the user installed the extension."
+      },
+      {
+        "summary": "Safe Browsing stays as it is, and the network page says that its lists are not downloaded.",
+        "rationale": "PRD D-4. The issue forbids a change without the operator."
+      },
+      {
+        "summary": "Chromium's lines go to a file and not to the debug level.",
+        "rationale": "PRD D-5. The issue allows both; the dashboard has no debug level that stays out of dashboard.log, and the file helps after a crash."
+      },
+      {
+        "summary": "\"The visible kind\" of engine needs no change.",
+        "rationale": "PRD D-8. The engine only launches headless, and Electron has no push messaging service."
+      },
+      {
+        "summary": "The loss of up to 30 s of session cookies at a restart is left for its own issue.",
+        "rationale": "PRD Traps. It is a different defect that this investigation found."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "no-gcm-connection",
+          "expected": "The browser pane's Chromium does not contact Google's push service by itself, with and without extensions.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Switch it off for the engine, in the headless and the visible kind, with and without extensions."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-off",
+            "criterion": "push-off.ac1"
+          }
+        },
+        {
+          "id": "push-loss-documented",
+          "expected": "The documentation says that a site in the pane receives no web push.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "If a site in the pane can no longer receive web push while it is closed, say so in the documentation."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-off",
+            "criterion": "push-off.ac4"
+          }
+        },
+        {
+          "id": "own-connections-named",
+          "expected": "The network page says which connections Chromium opens by itself.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Switch off what nobody needs; name the rest in `configuration/network.mdx`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-off",
+            "criterion": "push-off.ac4"
+          }
+        },
+        {
+          "id": "safe-browsing-unchanged",
+          "expected": "Safe Browsing works as before this change.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Safe browsing is a security function: do not switch it off without asking the operator."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-off",
+            "criterion": "push-off.ac5"
+          }
+        },
+        {
+          "id": "engine-lines-own-file",
+          "expected": "Chromium's own lines are in a file of their own, not in the dashboard log.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Chromium's own error lines go to a file of their own or to the debug level"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-log",
+            "criterion": "engine-log.ac1"
+          }
+        },
+        {
+          "id": "engine-failure-visible",
+          "expected": "A crash or a failed start of the engine is a line in the dashboard log.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an engine that crashes or cannot start still shows in the dashboard log."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "engine-failure-lines",
+            "criterion": "engine-failure-lines.ac1"
+          }
+        },
+        {
+          "id": "unlisted-host-fails-test",
+          "expected": "A test fails when the engine contacts a host that is not on the list.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A test starts the engine with a blank tab and fails when it opens a connection to a host that is not on the list."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "push-off",
+            "criterion": "push-off.ac3"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "engine line stream",
+          "owner": "engine-failure-lines",
+          "check": "The browser spec kills a running engine with SIGKILL; browser-engine.log then contains its launch and exit lines, and the warn function received exactly one crash line."
+        }
+      ],
+      "sizeJustification": "About 370 changed lines, all behavior in src/lib/browser. The other subsystems are the two documentation folders, the changelog entry, the CI browser spec, and one replaced warn line each in a dashboard route and a dashboard service. The three items share the launch module, the spec and the docs, so sibling issues would only conflict with each other.",
+      "canonicalFilename": "2026-12-31-PAN-8201-the-browser-pane-s-chromium-keeps-contacting-google-s-push-service-and-fills-the-log-with-errors.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "push-off",
+        "title": "The engine does not contact Google's push service by itself, and a test guards its own connections",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:01:23.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/network/profile-preferences.ts",
+            "src/lib/browser/network/webrtc-preference.ts",
+            "src/lib/browser/network/__tests__/profile-preferences.test.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "tests/e2e/browser/engine-connections.slow.test.ts",
+            "configuration/network.mdx",
+            "configuration/browser.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "changelog.d/pan-8201.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/network/__tests__/profile-preferences.test.ts src/lib/browser/network/__tests__/webrtc-preference.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/engine-connections.slow.test.ts --maxWorkers=1",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three unit test files report no failure",
+            "engine-connections.slow.test.ts reports no failure for the four blank-tab partitions and the push case",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8201.md: switch off the PushMessaging feature, remove stored push subscriptions before a launch, and add the browser spec that reads the net log."
+        },
+        "items": [
+          {
+            "id": "push-off.ac1",
+            "title": "Given a page with the notifications permission and an active service worker, when it looks for registration.pushManager, then it finds none, Notification is still a function, and the net log contains no host but the local test server.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-off.ac2",
+            "title": "Given a profile whose Default/Preferences holds gcm.push_messaging_application_id_map, when a local or linked partition launches, then that entry is gone before Chromium starts, and the file preserves every other key; a missing, unreadable or subscription-free file stays untouched and the partition opens.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-off.ac3",
+            "title": "The browser spec in tests/e2e/browser opens a blank tab for 20 s in the default profile, a profile with an extension, the agents profile and the shared browser, and fails when the net log contains any host other than the local test server, the hosts in its fixed list (empty), and the encrypted DNS servers that the same log names for the computer's own resolver.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-off.ac4",
+            "title": "configuration/network.mdx shows a section that names the one connection the browser pane's Chromium can open by itself (encrypted DNS of the provider the computer already uses), and says that Safe Browsing lists are not downloaded, that an extension can ask Google for push messages itself, and that an external browser can open more; configuration/browser.mdx says that a site gets no web push and that its notifications appear only while its page is open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "push-off.ac5",
+            "title": "Given a Default/Preferences file with a safebrowsing key, when stored push subscriptions are removed, then the safebrowsing key survives unchanged, and no launch argument that Overdeck passes names Safe Browsing; unit tests assert both.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "engine-log",
+        "title": "Chromium's own lines go to browser-engine.log",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:01:23.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8201",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/engine-log.ts",
+            "src/lib/browser/server-browser-contexts.ts",
+            "src/lib/browser/server-browser-deps.ts",
+            "src/lib/browser/server-browser.ts",
+            "src/lib/browser/profiles.ts",
+            "src/lib/browser/engine-installer.ts",
+            "src/lib/browser/cookie-import/service.ts",
+            "src/lib/browser/extensions/service.ts",
+            "src/dashboard/server/routes/browser-captures.ts",
+            "src/dashboard/server/services/linked-browser-sync.ts",
+            "src/lib/browser/__tests__/engine-log.test.ts",
+            "src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "tests/e2e/browser/engine-connections.slow.test.ts",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "configuration/browser.mdx",
+            "changelog.d/pan-8201.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine-log.test.ts src/lib/browser/__tests__/server-browser-contexts.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/engine-connections.slow.test.ts --maxWorkers=1",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the two unit test files report no failure",
+            "the browser spec finds the launched line of both engine kinds in the log file",
+            "typecheck exits 0"
+          ],
+          "readiness": "ready",
+          "foundationFor": [
+            "engine-failure-lines"
+          ],
+          "interfaces": [
+            {
+              "name": "engine line stream",
+              "expects": "EngineLog.attach passes every line of one engine process, in order, through one listener in engine-log.ts, the replayed launch lines first"
+            }
+          ],
+          "owns": [
+            "write the engine output to browser-engine.log"
+          ],
+          "excludes": [
+            "print a dashboard log line when the engine crashes or does not start"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8201.md: stream the engine output to its own file and print browser errors without the output that Playwright appends."
+        },
+        "items": [
+          {
+            "id": "engine-log.ac1",
+            "title": "Given a browser error whose message holds \"Browser logs:\" or \"Call log:\" and Chromium lines after it, when a browser module logs a warning, then the dashboard log contains the warning and the message before that part, and none of the Chromium lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-log.ac2",
+            "title": "When an engine process runs, each line it prints is appended to ~/.overdeck/logs/browser-engine.log with the time and the profile ID (or \"shared\"), at most 2,000 characters of it, in a file with mode 0600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-log.ac3",
+            "title": "When a launch fails, the output of that launch is appended to the same file, and the failure still resolves to its reason: a sandbox refusal returns sandbox_blocked and a missing library returns missing_libraries.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-log.ac4",
+            "title": "Given a playwright-core without the in-process log collector, when an engine starts, then the partition opens and attach returns false; the browser spec fails for such a playwright-core.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "engine-failure-lines",
+        "title": "A crash and a failed start of the engine are lines in the dashboard log",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T00:01:23.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8201",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/engine-log.ts",
+            "src/lib/browser/recovery.ts",
+            "src/lib/browser/__tests__/engine-log.test.ts",
+            "src/lib/browser/__tests__/recovery.test.ts",
+            "tests/e2e/browser/engine-connections.slow.test.ts",
+            "configuration/browser.mdx",
+            "changelog.d/pan-8201.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/engine-log.test.ts src/lib/browser/__tests__/recovery.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run --configLoader runner tests/e2e/browser/engine-connections.slow.test.ts --maxWorkers=1"
+          ],
+          "expected_outputs": [
+            "the two unit test files report no failure",
+            "the browser spec finds the crash line after a SIGKILL"
+          ],
+          "readiness": "ready",
+          "interfaces": [
+            {
+              "name": "engine line stream",
+              "expects": "EngineLog.attach passes every line of one engine process, in order, through one listener in engine-log.ts, the replayed launch lines first"
+            }
+          ],
+          "owns": [
+            "print a dashboard log line when the engine crashes or does not start"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8201.md: print one warning when an engine process ends unasked and one when the engine does not start."
+        },
+        "items": [
+          {
+            "id": "engine-failure-lines.ac1",
+            "title": "When an engine process ends by a signal or with an exit code other than 0 and nobody asked it to close, the dashboard log shows one line that names the profile, the signal or exit code, and the path of browser-engine.log.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-failure-lines.ac2",
+            "title": "When an engine process ends with exit code 0, or after Overdeck or Playwright asked it to close, no crash line is printed, so a dashboard restart shows none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-failure-lines.ac3",
+            "title": "When the engine does not start, the dashboard log shows one line with the reason and the message, without the Chromium lines that Playwright appends; the same failure prints again only after a successful start, and engine_installing prints nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "engine-failure-lines.ac4",
+            "title": "configuration/browser.mdx, \"When the engine cannot start\", shows both lines and names ~/.overdeck/logs/browser-engine.log.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "push-off",
+        "to": "engine-log",
+        "type": "blocks"
+      },
+      {
+        "from": "engine-log",
+        "to": "engine-failure-lines",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

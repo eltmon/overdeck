@@ -1,5 +1,5 @@
 /**
- * The invite-only allowlist (PRD PAN-4293 §7.12, D-1, D-10, D-11, D-15, D-22).
+ * The accounts and the plan the operator gives them; in invite mode this list is the allowlist (PRD PAN-4293 §7.12, D-1, D-10, D-11, D-15, D-22).
  *
  * The `grants` table IS the allowlist; only the admin screen writes it. isAllowed() is the gate every
  * sign-in and every token exchange passes before anything is minted. The owner (OWNER_GITHUB_ID) has no
