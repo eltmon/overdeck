@@ -818,7 +818,7 @@ through one door, `src/lib/overdeck/conversation-liveness.ts`:
 | Function | Herdr | tmux |
 | --- | --- | --- |
 | `conversationSessionAlive(name)` | `probeHerdrAgentLiveness`: `alive` or `indeterminate` is alive, `exited` is dead, `absent` asks tmux | `has-session` |
-| `conversationHarnessAlive(name)` | the same probe; `absent` asks tmux for the session and its harness process | `isHarnessProcessAlive` |
+| `conversationHarnessAlive(name)` | the same probe; `absent` asks tmux for the session and its harness process, with `has-session` when the session list could not be read | `isHarnessProcessAlive`: `list-panes`, then `ps`; only a clear answer is a death (below) |
 | `listLiveConversationSessions()` | `listHerdrAgents` names not `exited`, plus every tmux session; `null` when Herdr does not answer | `list-sessions` |
 | `waitForConversationSession(name)` | polls `conversationSessionAlive` | same |
 
@@ -827,6 +827,21 @@ a Herdr outage must never end every conversation at once. `absent` falls back to
 conversation launched before the host moved to Herdr still runs in its tmux session. A caller that
 gets `null` from the inventory treats liveness as unknown: the conversation list keeps each row's
 stored status, and restart-all refuses rather than restarting nothing.
+
+**A look without an answer is not a death (PAN-8358).** A restart replaces the running session, so
+`conversationHarnessAlive` reads a tmux conversation as dead only on a clear answer. These count as a
+death:
+
+- `tmux list-panes` says `can't find session`, `no current target` or `no server running on`, or
+  `error connecting to … (No such file or directory)`;
+- the tmux program is missing (`ENOENT`);
+- the pane holds only shells and `sleep`.
+
+Every other failure reads as alive: tmux cannot be started (`EAGAIN`), is killed after 10 s or ends
+during the call, lists no pane pid, or `ps` fails or returns an empty table. On a Herdr host, when the
+shared session list could not be read, `has-session` asks about the one session. If that fails too,
+the session reads as dead: a tmux that never answers (another version after an upgrade) would
+otherwise block every Resume.
 
 The lifecycle poller (`pollConversations`) reads `listHerdrAgents` once per tick on a Herdr host,
 with a 90 s spawn grace (Herdr's 60 s detection window plus the 30 s tmux grace), and consults the
