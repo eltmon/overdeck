@@ -46,6 +46,7 @@ import { renderHerdrReport } from '../herdr-report.js';
 import { checkSyncSourceFreshness } from '../../lib/sync-source-freshness.js';
 import { pruneDanglingGitHookLinks } from '../../lib/git-hooks.js';
 import { migrateTraefikCompose } from '../../lib/traefik.js';
+import { fleetPolicyStep } from './fleet-policy-step.js';
 import { runOperatorMemorySyncStep } from './memory-sync.js';
 import { writePanCliShims } from '../../lib/pan-cli-shim.js';
 import { ensurePanOnShellPath } from '../../lib/pan-shell-path.js';
@@ -458,6 +459,8 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   } else {
     ctxSpinner.info('Context layers already up to date');
   }
+
+  await timeAsync('fleet-policy', () => fleetPolicyStep((line) => console.log(line)));
 
   // PAN-7461: older workspaces ask for prompt memory a second time, next to the global hook.
   const repairedMemoryHooks = await timeAsync('repair-memory-hooks', () => repairWorkspaceMemoryHooks(listCandidateCheckouts()));

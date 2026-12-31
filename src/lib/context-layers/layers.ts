@@ -12,7 +12,8 @@
  *
  * The global layer lives under ~/.overdeck (per-machine). Project and
  * Project and workspace context live outside the permanent state plane under
- * `.overdeck/`. Reads retain a `.pan/context/` compatibility fallback.
+ * `.overdeck/`. The global and the project layer can also hold a `fleet.yaml`,
+ * the fleet policy (PAN-8209). Reads retain a `.pan/context/` compatibility fallback.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
@@ -73,6 +74,11 @@ export function legacyProjectContextFile(projectRoot: string): string {
 export function resolveProjectContextFile(projectRoot: string): string {
   const canonical = projectContextFile(projectRoot);
   return existsSync(canonical) ? canonical : legacyProjectContextFile(projectRoot);
+}
+
+/** `fleet.yaml` beside the global or a project's context source: the fleet policy (PAN-8209, `lib/fleet/policy-compile.ts`). */
+export function fleetPolicyFile(projectRoot: string | null): string {
+  return join(projectRoot === null ? globalContextDir() : projectContextDir(projectRoot), 'fleet.yaml');
 }
 
 /** `<workspace>/.overdeck/context` — a workspace's layer directory. */
