@@ -3,13 +3,14 @@
  * needs no admin rights and no `curl`, npm checks the integrity of what it downloads, and Overdeck
  * already searches `~/.local/bin`. Two npm runs in one folder can break each other, so they queue.
  */
-import { access, constants } from 'node:fs/promises';
+import { access, constants, readdir, rm } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { posix, win32 } from 'node:path';
 
 import { npmProgramPath } from './harness-binary.js';
 import { ensureManagedTool, managedToolUsable } from './managed-tools/install.js';
 import { runPiped } from './piped-run.js';
+import { programStarts } from './program-starts.js';
 
 /** Catalog id (and command) → npm package. */
 export const CODING_AGENT_PACKAGES = {
@@ -29,6 +30,24 @@ export interface CodingAgentInstallDeps {
   platform?: NodeJS.Platform;
   /** Rejects when the file is not there or cannot run. */
   accessExecutable?: (path: string) => Promise<void>;
+  starts?: (path: string) => Promise<boolean>;
+}
+
+/**
+ * npm renames the old package to `.<name>-<8 characters>` while it replaces it, always to the same
+ * name. When that run was cut off, the folder stays, and every later install fails with ENOTEMPTY.
+ */
+async function removeLeftovers(modules: string, npmPackage: string, join: typeof posix.join): Promise<void> {
+  const parts = npmPackage.split('/');
+  const leftover = new RegExp(`^\\.${parts.pop()}-[A-Za-z0-9]{8}$`);
+  const folder = join(modules, ...parts);
+  try {
+    for (const name of await readdir(folder)) {
+      if (leftover.test(name)) await rm(join(folder, name), { recursive: true, force: true });
+    }
+  } catch {
+    // No such folder yet, or one that cannot be deleted: npm then names the cause.
+  }
 }
 
 /** What npm says went wrong. Its last line only names a log file. */
@@ -48,6 +67,7 @@ async function install(agent: InstallableCodingAgent, onLine: (line: string) => 
   const { delimiter, dirname, join } = windows ? win32 : posix;
   const nodeDir = dirname(node.path);
   const prefix = join(deps.home ?? homedir(), '.local');
+  await removeLeftovers(join(prefix, ...(windows ? [] : ['lib']), 'node_modules'), CODING_AGENT_PACKAGES[agent], join);
   const lines: string[] = [];
   const exitCode = await (deps.run ?? runPiped)(
     windows ? node.path : join(nodeDir, 'npm'),
@@ -68,6 +88,7 @@ async function install(agent: InstallableCodingAgent, onLine: (line: string) => 
   await (deps.accessExecutable ?? ((path) => access(path, constants.X_OK)))(binary).catch(() => {
     throw new Error(`npm finished, but ${binary} is not there.`);
   });
+  if (!await (deps.starts ?? programStarts)(binary)) throw new Error(`npm finished, but ${binary} does not start. Try again.`);
 }
 
 let queue: Promise<unknown> = Promise.resolve();

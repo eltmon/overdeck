@@ -6,7 +6,7 @@
  *    Node.js, while Overdeck still gets them.
  *    Where it installs nothing by itself (a second home, a workspace container, CI) a wait would
  *    never end, so there this is no blocker.
- * 2. `coding-agent`: the program is missing, and Overdeck has an install button for it here.
+ * 2. `coding-agent`: the program is missing or does not start (PAN-8238), and Overdeck has an install button for it here.
  * 3. `sign-in`: Claude Code with an Anthropic model has no sign-in. The credentials file alone would
  *    miss gateway tokens and Bedrock, so Claude Code itself is asked before anybody waits, for the
  *    folder of the conversation. What only the user's shell file sets stays unseen; for that the
@@ -19,6 +19,7 @@ import { CODING_AGENT_SETUP } from '../coding-agent-readiness.js';
 import { checkClaudeLogin } from '../first-run-checks.js';
 import { resolveHarnessBinary } from '../harness-binary.js';
 import { resolveHookNode } from '../hook-node.js';
+import { programStarts } from '../program-starts.js';
 import { getProviderForModel } from '../providers.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { automaticInstallAllowed, type SetupInstallsReport } from '../setup-installer.js';
@@ -34,6 +35,7 @@ export interface SetupBlockerDeps {
   hookNode: () => string | null;
   installsByItself: () => boolean;
   installs: () => Pick<SetupInstallsReport, 'targets'>;
+  /** The installed program of the harness, when it starts. */
   program: (harness: RuntimeName) => Promise<string | null>;
   claudeLogin: () => Promise<{ ok: boolean }>;
   /** What `claude auth status` prints. Rejects when it does not end in time. */
@@ -48,7 +50,10 @@ const defaultDeps: SetupBlockerDeps = {
   hookNode: () => resolveHookNode(),
   installsByItself: () => automaticInstallAllowed({ session: herdrSessionName(), uid: process.getuid?.(), env: process.env }),
   installs: () => sharedSetupInstaller().report(),
-  program: (harness) => resolveHarnessBinary(harness),
+  program: async (harness) => {
+    const path = await resolveHarnessBinary(harness);
+    return path && await programStarts(path) ? path : null;
+  },
   claudeLogin: () => checkClaudeLogin({ force: true }),
   claudeStatus: readClaudeStatus,
 };

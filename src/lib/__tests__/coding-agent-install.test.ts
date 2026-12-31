@@ -1,5 +1,5 @@
 /** PAN-8103: a coding agent comes from npm into ~/.local, one after the other. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +30,7 @@ describe('installCodingAgent', () => {
   it('runs npm of the found Node.js for that one package', async () => {
     const run = vi.fn<Run>(async () => {
       mkdirSync(join(home, '.local', 'bin'), { recursive: true });
-      writeFileSync(join(home, '.local', 'bin', 'codex'), '', { mode: 0o755 });
+      writeFileSync(join(home, '.local', 'bin', 'codex'), '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
       return 0;
     });
     await install(run);
@@ -57,6 +57,30 @@ describe('installCodingAgent', () => {
     await expect(install(async () => 0)).rejects.toThrow(`npm finished, but ${join(home, '.local', 'bin', 'codex')} is not there.`);
   });
 
+  it('fails when npm ends well but the command does not start, and can be started again (PAN-8238)', async () => {
+    const binary = join(home, '.local', 'bin', 'codex');
+    const writes = (body: string): Run => async () => {
+      mkdirSync(join(home, '.local', 'bin'), { recursive: true });
+      writeFileSync(binary, body, { mode: 0o755 });
+      return 0;
+    };
+    await expect(install(writes('#!/bin/sh\nexit 1\n'))).rejects.toThrow(`npm finished, but ${binary} does not start. Try again.`);
+    await expect(install(writes('#!/bin/sh\necho 1.0.0\n'))).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['claude', '@anthropic-ai', 'claude-code'],
+    ['opencode', '', 'opencode-ai'],
+  ] as const)('removes what a cut-off install of %s left, before npm runs, and nothing else (PAN-8238)', async (agent, scope, name) => {
+    const folder = join(home, '.local', 'lib', 'node_modules', scope);
+    const kept = [name, `.${name}-abc`, `.${name}-Ab3dEf9hX`, `.${name}-extra-Ab3dEf9h`, '.other-Ab3dEf9h'];
+    for (const entry of [...kept, `.${name}-Ab3dEf9h`]) mkdirSync(join(folder, entry, 'bin'), { recursive: true });
+    let seen: string[] = [];
+    const run: Run = async () => { seen = readdirSync(folder); return 0; };
+    await installCodingAgent(agent, () => undefined, { home, ensureNode, run, accessExecutable: async () => undefined, starts: async () => true });
+    expect(seen.sort()).toEqual([...kept].sort());
+  });
+
   describe('on Windows (PAN-8132)', () => {
     const HOME = 'C:\\Users\\me';
     const PREFIX = `${HOME}\\.local`;
@@ -67,7 +91,7 @@ describe('installCodingAgent', () => {
       const accessExecutable = async (path: string) => { if (!files.has(path)) throw new Error('ENOENT'); };
       const run = vi.fn<Run>(async () => { npmWrites.forEach((file) => files.add(file)); return 0; });
       const deps: CodingAgentInstallDeps = {
-        home: HOME, platform: 'win32', run, accessExecutable,
+        home: HOME, platform: 'win32', run, accessExecutable, starts: async () => true,
         ensureNode: async () => ({ status: 'linked', path: NODE, message: '' }),
       };
       return { run, accessExecutable, install: () => installCodingAgent('claude', () => undefined, deps) };

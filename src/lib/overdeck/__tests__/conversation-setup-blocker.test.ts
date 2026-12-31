@@ -1,5 +1,11 @@
 /** PAN-8132 D-7: the three things a conversation waits for, and everything it does not wait for. */
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const resolveHarnessBinary = vi.hoisted(() => vi.fn<() => Promise<string | null>>());
+vi.mock('../../harness-binary.js', async (importOriginal) => ({ ...await importOriginal<object>(), resolveHarnessBinary }));
 
 import { findSetupBlocker, type SetupBlockerDeps } from '../conversation-setup-blocker.js';
 
@@ -60,6 +66,22 @@ describe('findSetupBlocker', () => {
     expect(await find({ program }, CODEX)).toEqual({ blocker: 'coding-agent', agent: 'codex' });
     expect(await find({ program, installs: () => targets(['codex']) }, CODEX)).toBeNull();
     expect(await find({ program }, { harness: 'grok', model: null, cwd: '/work/project' })).toBeNull();
+  });
+
+  it('waits for a coding agent that is there but does not start (PAN-8238)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-8238-blocker-'));
+    try {
+      const agent = join(dir, 'agent');
+      resolveHarnessBinary.mockResolvedValue(agent);
+      const { program: _program, ...computer } = ready();
+      writeFileSync(agent, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+      expect(await findSetupBlocker(CLAUDE, computer)).toEqual({ blocker: 'coding-agent', agent: 'claude' });
+      expect(await findSetupBlocker(CODEX, computer)).toEqual({ blocker: 'coding-agent', agent: 'codex' });
+      writeFileSync(agent, '#!/bin/sh\necho 1.0.0\n', { mode: 0o755 });
+      expect(await findSetupBlocker(CLAUDE, computer)).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('waits for the end of an install, because npm puts a placeholder in place first', async () => {
