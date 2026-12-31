@@ -7,8 +7,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useMoneyFormat } from '../../../lib/displayCurrency';
-import { navigateToIssue } from '../../AgentPillPopoverRow';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { openConversationRoute } from '../../chat/ConversationMachineBanner';
 import type { Conversation } from '../../CommandDeck/ConversationList';
 import { formatTokenCount } from '../format';
@@ -45,7 +45,6 @@ export function RecentSessions({ sessions }: { sessions: UsageSessionRow[] }) {
       {sessions.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">No sessions in this period.</div>}
       {sessions.map((row) => {
         const target = sessionTarget(row, conversations);
-        const open = target === null ? undefined : target.kind === 'issue' ? () => navigateToIssue(target.id) : () => openConversationRoute(target.name);
         const content = (
           <>
             <span className="w-32 text-muted-foreground">{row.lastTs > 0 ? WHEN.format(new Date(row.lastTs)) : '—'}</span>
@@ -58,16 +57,15 @@ export function RecentSessions({ sessions }: { sessions: UsageSessionRow[] }) {
             <span className="ml-auto w-32 text-right font-mono-ui"><PlanCost planShare={row.planShare}>{formatCost(row.cost)}</PlanCost></span>
           </>
         );
-        const button = open && (
-          <button key={row.sessionId} type="button" data-testid={`session-${row.sessionId}`} data-link={target?.kind}
-            className={`list-row w-full text-left ${ROW}`} onClick={open}
-            title={target?.kind === 'issue' ? `Open ${target.id}` : 'Open the conversation'}>
-            {content}
-          </button>
-        );
-        if (target?.kind === 'issue') return <IssuePeek key={row.sessionId} issueId={target.id}>{button}</IssuePeek>;
-        return button ?? (
-          <div key={row.sessionId} data-testid={`session-${row.sessionId}`} className={ROW}>{content}</div>
+        const testId = `session-${row.sessionId}`;
+        if (!target) return <div key={row.sessionId} data-testid={testId} className={ROW}>{content}</div>;
+        const props = { 'data-testid': testId, 'data-link': target.kind, className: `list-row w-full text-left ${ROW}` };
+        return target.kind === 'issue' ? (
+          <IssuePeek key={row.sessionId} issueId={target.id}>
+            <IssueAnchor {...props} issueId={target.id} title={`Open ${target.id}`}>{content}</IssueAnchor>
+          </IssuePeek>
+        ) : (
+          <button key={row.sessionId} {...props} type="button" onClick={() => openConversationRoute(target.name)} title="Open the conversation">{content}</button>
         );
       })}
     </section>

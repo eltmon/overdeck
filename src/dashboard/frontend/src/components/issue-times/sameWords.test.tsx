@@ -199,7 +199,7 @@ describe('every surface says the word of the table', () => {
   }
   function Card() { return <IssueCard issue={issueNow()} standing={useStandingOf()('PAN-1')} isSelected={false} onSelect={() => undefined} />; }
   function FeedRowOf() { return <IssueFeedRow row={{ kind: 'issue', key: 'issue:PAN-1', issueId: 'PAN-1', projectKey: 'o', title: 'Fix the login', stage: 'notice', summary: 'Something happened.', at: at(3), trail: [], needsYou: false, prNumber: null, retry: null, link: null }} now={new Date(NOW)} standing={useStandingOf()('PAN-1')} />; }
-  function SearchWord() { return <SearchIssueMeta issue={issueNow()} wordsOf={useWordsOf()} />; }
+  function SearchWord() { return <SearchIssueMeta issue={issueNow()} wordsOf={useWordsOf()} onOpen={() => {}} />; }
   function TicketRow() {
     const wordOf = useTicketWordOf();
     return <p>{wordOf({ id: 'w', projectId: 'o', kind: 'issue', origin: 'pipeline', name: 'w', issueId: 'PAN-1', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 0, pipeline: { state: derivedNow().state } })}</p>;

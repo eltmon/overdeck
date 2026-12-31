@@ -200,7 +200,7 @@ The drawer and the Stage issue tab render one issue view: `IssueTitleRow` and th
 | --- | --- | --- |
 | Frame | `IssueDrawer`: scrim and a 980px slide-over | `Stage/cockpit/IssueMissionControl.tsx`: the Command Deck centre pane, route `/command-deck/:project/:issue` |
 | `IssueDetail` density | `drawer` | `page` |
-| Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
+| Header | the same three-row header (PAN-6327); the title is an `h2`; trailing: an icon-only tracker link (`Open <ID> on its tracker`) and the close button, which in a narrow window has a second one at the end of the row of tabs while it is scrolled out of sight (PAN-8234) | the same three-row header; the title is an `h1`; leading: the `project / Issues /` breadcrumb (from a 900px container); trailing: the tracker link with the word **Tracker** |
 | Tab state | the dashboard store and the URL (`?issue=…`, plus `&tab=…` once a tab is named) | frame state; read from `?tab=` through `resolveIssueTab` and written back on every tab click (`history.replaceState`) |
 | Overview footer | none | the launch composition |
 | Opens with | a click on an issue anywhere | **Full page** in the drawer or the left column, and the address `/issues/<ID>` on a desktop |
@@ -226,6 +226,10 @@ All these rewrites replace the history entry, so Back does not return to the old
 
 **A press on a tab shows its start (PAN-8083).** There, a press that opens a tab, or a view inside a tab, can leave the start of the new content above the row of tabs, or less than 200 px of it in sight. Then `showTabStart` (`issue-detail/showTabStart.ts`) scrolls it to the row. A tab that is still loading can be too short to reach the row; it follows the tab while it grows, until it is there, the person touches the page, or 5 s pass. The shell has no scroll anchoring there, or the browser holds on to something below a loading tab and drags the view to the end; so content that arrives never changes the scroll position. Every such press in `IssueDetail` goes through `selectTab`: the tabs, the views, **Why it waits**, the steps and **Gather PRs**. Nothing else moves the page: not the opening of the issue, a tab that the state chooses, or a question that arrives.
 
+**The ✕ stays in reach (PAN-8234).** In a narrow window the header of the drawer scrolls away with its ✕. While no part of that ✕ is in sight, a second one of 44 x 44 px stands at the end of the row of tabs (`drawer/RowCloseButton.tsx`, with `issue-detail/useOutOfSight.ts`). It has the same name, `Close issue drawer`, and does the same. While it is not needed it is not on the page, so there are never two buttons with that name. Its place in the last line of the row is always kept free, or the tabs and the content would jump when it appears. `IssueDetail` takes such controls as `rowEnd`. They stand beside the `tablist`, which may hold only tabs. The full page has no ✕.
+
+**The transcript beside a question (PAN-8234).** A pane of 400 px leaves only about 110 px for the transcript, after the agent's header, the facts and the input, and the question card above takes none of that room back. So while a card waits, the body of the Conversation tab (all three views) is at least as high as the shell without the row of tabs and the message box (`issue-detail/followTabRoom.ts` sets `--tab-room`), and the pane in it is at least 540 px, for short windows and long lists of sessions. At the end of the scroll the card is then above the window. **Question** at the end of the row of tabs (`issue-detail/QuestionButton.tsx`) shows while the card is out of sight above, on every tab and in both shells. A press scrolls back to the card and puts the focus on it, never on an answer. Folding the card to one line was measured too: it saves a scroll but gives the transcript no height. Without a waiting card the pane stays at 400 px, so the input of the conversation is in the window when the issue opens. From 640 px on nothing of this applies.
+
 The header has no next step of its own: the band has it. The **Actions** menu lists every action, also those that were an outlined second button before.
 
 ### A click on an issue (PAN-8027)
@@ -234,20 +238,32 @@ Every click on an issue opens the drawer over the current page, in both modes. N
 
 | Use | For |
 | --- | --- |
-| `IssueOpener` (`components/issue-link/`) | an ID or a title as a button, with the hover card |
-| `IssueButton` (same file) | the same button in a row that has the hover card itself |
-| `navigateToIssue` (`AgentPillPopoverRow.tsx`) | a row that has its own click handler; wrap it in `IssuePeek` |
+| `IssueOpener` (`components/issue-link/`) | an ID or a title as a link, with the hover card |
+| `IssueNameLink` (same file) | the same link in a row that has the hover card itself |
+| `IssueAnchor` (same folder) | the link below both, without a class: a whole row as one link, or a text with its own style |
+| `navigateToIssue` (`AgentPillPopoverRow.tsx`) | the click of a row beside its links; wrap the row in `IssuePeek` |
 | `openPath`, `navigateToDecisionSubject` | a path that can name an issue; both ask `openIssueAddress(path)` first |
 | `IssueNumberLink` (`chat/TranscriptIssueLink.tsx`) | an issue number in a conversation |
 | `TrackerIssueLink` (same folder) | a link whose address is the page of an issue on GitHub, Linear or Jira: every Markdown text, the Needs you cards, the Plan tab, bot reports and WebFetch rows (PAN-8088) |
 | `TrackerButton` (`components/issue-link/`) | the separate button for the tracker |
+
+**The number and the title are links (PAN-8072).** `IssueAnchor` renders `<a href="/issues/<ID>">`. A plain click opens the drawer or runs `onOpen`. Every other click belongs to the browser: Command, Ctrl or middle click opens the address in a new tab, Shift click in a new window. No click reaches the row around the link, and Space works as it does on a button.
+
+- **What is a link:** the number or the title of an issue whose plain click opens the issue, and the chip of a merge batch. Where a click goes to a conversation, a dialog or an epic page, the element is no link to the issue, because the address would say something else than the click does. Action buttons, the orbs of God View and options to choose from are no links either.
+- **Two shapes of row:** a row without other controls is one whole-row link. A row with buttons inside keeps its own click, and its number and its title are two links. Never put a link in a button, or a button or a second link in a link.
+- **Right click:** the number gives the menu of the browser (`keepBrowserMenu`), and the title gives the menu of the row where there is one. In a whole-row link the number is a `<span>` that stops the event.
+- **Tab stops:** in a row that takes the focus itself, both links have `tabIndex={-1}`.
+- **Two traps:** `cn()` joins classes and does not merge them, so `IssueAnchor` sets none, and a `block` link fills its line unless it has `w-fit`. And dnd-kit stops the click after a drag before React sees it, so a dragged card has `pointer-events-none`; else the browser would load the address of the link under the pointer.
+- **Pane windows:** `paneWindows/pathForwarder.ts` forwards the clicks on links to the main window, and leaves out a link with `data-issue-link`, which forwards its own.
+
+**The issue that is on the screen (PAN-8072).** A link in a text (`IssueNumberLink`, `TrackerIssueLink`) to the issue that already shows opens its tracker page, because the drawer has nothing new to show. `isIssueOnScreen` (`lib/issueOnScreen.ts`) decides: with an open drawer the issue in it counts and not the page behind it, else the full page. A link that names a tab or an agent still goes there, and a number whose tracker address is unknown opens the drawer. The rows of a list always open the drawer.
 
 **A link to the tracker page of an issue (PAN-8088).** `TrackerIssueLink` opens the drawer when the address is an issue of an own project: `issueOfTrackerUrl` (`lib/issueHomes.ts`) decides from the cached registry and the issue homes, so the click waits for no request. Command, Ctrl or middle click opens the address, and so does a link to a foreign repository, another Jira site or a pull request. These also open the tracker, on purpose:
 
 - **The address of a comment** (`#issuecomment-…` on GitHub, any `#…` on Linear and Jira, `?focusedCommentId=` on Jira), because the drawer cannot show the comment.
 - **A link in a dialog** (`Modal`) or in the plan that covers the window, because both cover the drawer. They provide `IssueDrawerAvailableContext` as `false`.
 - **A button or link that names the tracker** (`TrackerButton`, the arrow beside a comment, "Open github.com"): it is the one step to the tracker.
-- **A link to the issue the drawer already shows**, because opening it again would change the tab.
+- **A link to the issue that is on the screen**, see above.
 
 **The host.** Only the main layout mounts `<IssueDrawer />`, and it says so with `registerDrawerHost()`. There the door calls the store's `openIssue` and sends no `popstate`, so the page behind does not mount again. A window without a host (the phone pages, a pop-out, a pane window) goes to `/issues/<ID>`; a pane window forwards that path to the main window. A unit test of a click registers a host first, or it sees the address.
 
@@ -264,7 +280,7 @@ drawer interception of links so even a registered project's tracker URL opens ex
 
 **In a row,** a click opens and only the arrow unfolds, as two buttons side by side. **The hover card** (`IssuePeek`) shows only where the device can hover. It stands in `document.body`, because a list that moves its rows with a `transform` would misplace it, and wholly below or above the pointer, so that it never takes the click. Its wrapper is a `div`: in a table put it inside the cell.
 
-`tests/pan-8027-issue-drawer.spec.ts` clicks an issue in each place at 1440 and 390 px. A new list of issues gets a row in its table `PLACES`.
+`tests/pan-8027-issue-drawer.spec.ts` clicks an issue in each place at 1440 and 390 px, and at 1440 px also with Ctrl and with the middle button. A new list of issues gets a row in its table `PLACES`; a place without a link to `/issues/<ID>` says why in `noLink`.
 
 ### The top band (PAN-8026)
 

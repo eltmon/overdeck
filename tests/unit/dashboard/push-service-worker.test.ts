@@ -134,4 +134,40 @@ describe('push service worker (PAN-2354)', () => {
       expect(worker.openWindow).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('a message that goes on by itself (PAN-8246)', () => {
+    const URL_OF = '/m?tab=to-approve&entry=m-1';
+    const wait = { id: 'm-1', revision: 3 };
+    const click = (action: string, data: unknown) => ({ action, notification: { close: vi.fn(), data } });
+    async function shown(approve: unknown, fetch?: Fetch) {
+      const worker = await loadWorker([], fetch);
+      await worker.dispatch('push', pushEvent({ title: 'Approval · a message', body: 'A message goes on in 30 seconds unless you stop it.', url: URL_OF, tag: 'msg:m-1', approve, wait }));
+      const [, options] = worker.showNotification.mock.calls[0] as unknown as [string, { tag: string; actions: unknown; data: unknown }];
+      return { worker, options };
+    }
+
+    it('has two buttons, and Read and approve only opens the entry', async () => {
+      const fetch = vi.fn<Fetch>();
+      expect((await shown(wait)).options).toMatchObject({ tag: 'msg:m-1', actions: [{ action: 'approve', title: 'Approve now' }, { action: 'wait', title: 'Wait for me' }] });
+      const { worker, options } = await shown('read', fetch);
+      expect(options.actions).toEqual([{ action: 'open', title: 'Read and approve' }, { action: 'wait', title: 'Wait for me' }]);
+      await worker.dispatch('notificationclick', click('open', options.data));
+      expect(fetch).not.toHaveBeenCalled();
+      expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}${URL_OF}`);
+    });
+
+    it('stops the countdown without opening a page', async () => {
+      const fetch = vi.fn<Fetch>(async (url) => Response.json(url === '/api/dashboard/session' ? { csrfToken: 'csrf-1' } : { status: 'waiting' }));
+      const { worker, options } = await shown('read', fetch);
+      await worker.dispatch('notificationclick', click('wait', options.data));
+      expect(fetch).toHaveBeenLastCalledWith('/api/to-approve/m-1/hold', expect.objectContaining({ method: 'POST', body: '{"revision":3}' }));
+      expect(worker.openWindow).not.toHaveBeenCalled();
+    });
+
+    it('opens the entry when the machine does not stop it', async () => {
+      const { worker, options } = await shown(wait, async (url) => (url === '/api/dashboard/session' ? Response.json({ csrfToken: 'c' }) : Response.json({ code: 'already-decided' }, { status: 409 })));
+      await worker.dispatch('notificationclick', click('wait', options.data));
+      expect(worker.openWindow).toHaveBeenCalledWith(`${ORIGIN}${URL_OF}`);
+    });
+  });
 });

@@ -7,9 +7,6 @@
 4 src/dashboard/server/pty-hub-attach.ts
 2 src/dashboard/server/routes/agents/spawn-issue.ts
 2 src/dashboard/server/routes/claude-code.ts
-2 src/dashboard/server/routes/codex-auth.ts
-2 src/dashboard/server/routes/terminals.ts
-2 src/dashboard/server/routes/workspace-registry.ts
 2 src/dashboard/server/services/terminal-service.ts
 2 src/dashboard/server/sharing/terminal-bridge.ts
 4 src/dashboard/server/ws-terminal.ts
@@ -27,5 +24,6 @@
 3 src/lib/runtimes/ohmypi.ts
 4 src/lib/session-pane-choice.ts
 2 src/lib/terminal-backends/agent-pane-io.ts
+2 src/lib/terminal-backends/dashboard-terminal.ts
 6 src/lib/terminal-backends/launch.ts
 2 src/lib/terminal-backends/tmux.ts

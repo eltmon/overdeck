@@ -1,0 +1,248 @@
+{
+  "version": "1",
+  "issueId": "PAN-8246",
+  "created": "2026-12-31T01:06:05.610Z",
+  "updated": "2026-12-31T02:57:55.893Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:01Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-31T02:01:01.978Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:25Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-31T02:25:02.722Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:48Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-31T02:48:56.657Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:57Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-31T02:57:55.893Z"
+    }
+  ],
+  "items": {
+    "countdown-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:06:05.610Z",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "countdown-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "countdown-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "countdown-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "countdown-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "countdown-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:14:46.247Z"
+    },
+    "ways-in": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:14:47.213Z",
+      "doneAt": "2026-12-31T01:15:33.597Z"
+    },
+    "ways-in.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:15:33.597Z"
+    },
+    "ways-in.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:15:33.597Z"
+    },
+    "ways-in.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:15:33.597Z"
+    },
+    "owner-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:15:34.373Z",
+      "doneAt": "2026-12-31T01:16:45.182Z"
+    },
+    "owner-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:16:45.182Z"
+    },
+    "owner-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:16:45.182Z"
+    },
+    "owner-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:16:45.182Z"
+    },
+    "owner-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:16:45.182Z"
+    },
+    "countdown-push": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:16:46.043Z",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-push.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-push.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-push.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-push.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-push.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:18:25.166Z",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "countdown-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "countdown-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "countdown-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "countdown-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "countdown-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:48.216Z"
+    },
+    "people-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:27:49.093Z",
+      "doneAt": "2026-12-31T01:34:17.101Z"
+    },
+    "people-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:17.101Z"
+    },
+    "people-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:17.101Z"
+    },
+    "people-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:17.101Z"
+    },
+    "people-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:17.101Z"
+    },
+    "countdown-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:34:17.822Z",
+      "doneAt": "2026-12-31T01:34:29.573Z"
+    },
+    "countdown-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:29.573Z"
+    },
+    "countdown-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:29.573Z"
+    },
+    "countdown-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:29.573Z"
+    },
+    "privacy-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:34:30.200Z",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:34:31.558Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator with pan ask --careful (q-3a47b0ef): not answered yet. The words and the open answer are in https://github.com/eltmon/overdeck/issues/8254, which goes out with the release that contains this option. docs/legal is unchanged in this branch."
+      }
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-31T02:01:01Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8246\n\n# Review — PAN-8246\n## Verdict: CHANGES REQUESTED — a ticked \"Show me the answer first\" is dropped when a countdown starts without a press on that card, so the answer goes out unseen (countdown-card AC 5)\n## Context\n- Run ID: agent-pan-8246-review-7cc9ef5f\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8246/.pan/review/agent-pan-8246-review-7cc9ef5f/context.json\n- Branch / workspace: feature/pan-8246, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8246\n- PR: https://github.com/eltmon/overdeck/pull/8256\n- HEAD reviewed: 7cc9ef5f5ec993b3e9b4ce3124991da7526560a2\n- Base / prior cycle SHA: merge base 5d195ce5e1e19a10e70af33ad887e509ce131805 / none\n\n## Blocking Findings\n### [correctness, requirements] The tick \"Show me the answer first\" is lost when a countdown starts by itself — `src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx:139` and `:261`\n- Severity: !\n- Classification / requirement scope: implementation defect against an explicit AC, with a spec correction needed too; in_pr_scope.\n- Requirement: \"Given a ticked \"Show me the answer first\", when the option is switched on **or a countdown runs**, then the machine stores the tick before the card shows it as set, so the message goes on with that choice.\"\n- Trigger and changed-code connection: line 261 stores the tick on the machine only if the message counts at that moment. Otherwise it is a page draft. Line 139 (new) ignores the draft as soon as a countdown runs, and nothing sends the draft to the machine. Only the card whose own switch is pressed sends it (line 273). Every other way a countdown starts drops it:\n  1. A rule exists and the message's files still load. The owner ticks the box. The files arrive and the countdown starts.\n  2. Two messages of Mia wait. The owner ticks the box on B, then switches automatic approval on at A. B starts to count as well.\n  3. Automatic approval is paused, the owner ticks the box, then presses Resume.\n- Expected: the message goes on with the owner's tick, and the answer waits in To approve.\n- Observed: the box unticks itself, no request is sent, and `foreign_messages.answer_first` keeps its old value. At zero `deliver` uses `record.answerFirst` (`approval-gate.ts:694`), so with the usual value `false` the answer is posted in the channel without the owner seeing it. `send` then also stores that value as the default of the place (`approval-gate.ts:742`).\n- Impact: the owner asked to see the answer before other people do, and it is posted anyway. A posted answer cannot be taken back. The only sign is a box that changed by itself during a countdown that may last a few seconds.\n- Evidence: runtime probe with the real `ToApproveList` and the PR's own fixtures, in a scratch copy of HEAD, for cases 1 and 2. Both gave `{ before: true, after: false, sent: \"[]\" }`. Case 3 and the server part are a static trace. No existing test covers a draft tick followed by a countdown that starts elsewhere.\n- Fix: store the tick at the press whenever the machine supports it, not only while the message counts. For example, use `if (entry.automatic) void adjust(() => storeAnswerFirst(entry, checked), forgetChoice)`, and keep the draft only for an older machine. `/answer-first` already accepts a waiting message that does not count. Add tests for cases 1 and 2. Correct WI-5 of the PRD (\"Otherwise it stays a draft\") and D-12, which contradict this AC.\n\n## Non-blocking Findings\n- `?` **A short countdown right after a start or a wake-up can fail for lack of a connection** (`approval-gate-boot.ts`, `anywhere-boot.ts`). The gate starts before `directory.start()`, and `allowed()` needs a fresh list. If the connection is not back when a 5-second countdown ends, the message gets `failed` and waits for the owner. That is the safe direction and it sends a notification. Not reproduced; a log of a real wake-up with 5 seconds would settle it.\n- `~` **\"Ed declined your message.\" after an automatic try** (`approval-gate.ts`, `send`, the `!allowed` branch). If the writer was taken off the list, the countdown posts this text although the owner decided nothing about the message. The text is older than this PR, but a countdown can now post it without a press.\n- `~` **A countdown notification held back by the rate limit does not come later** (`dispatcher.ts`). `waves.set` runs before `dispatch`, so past 6 notifications in a minute only the summary \"N more items need you\" goes out, without the time. The pages say that a missed notification stops nothing.\n- Stub finding of the manifest (`AutomaticApprovalPanel.tsx:65`, `isBusy`): false positive. `change()` sets it to true and back to false.\n- The privacy words are not approved yet. #8254 holds them and must go out with the release that contains this. `docs/legal` is unchanged, as the plan asks.\n\n## Coverage\nSecond pass done over defaults, restart, sleep, clock changes, two gates, claim and stop races, older pages and machines, and the schema top-up.\n\n**Changed files (72), all reviewed**\n- Server: `approval-countdown.ts`, `approval-gate.ts`, `approval-gate-boot.ts`, `routes/to-approve.ts`, `route-scopes.ts`, `approved-writer.ts`, `chat-tie-text.ts`, `chat-ties.ts`, `factory-github.ts`, `factory-intake.ts`, `factory-jira.ts`, `rally-delegation-service.ts`.\n- Library and contracts: `foreign-message-records.ts`, `push/{classify,dispatcher,types,webpush-provider}.ts`, `contracts/{to-approve,settings-places,telemetry}.ts`.\n- Frontend: `sw.js`, `AutomaticApproval.tsx`, `ToApproveCard.tsx` (blocking finding), `ToApproveList.tsx`, `ToApproveIndicator.tsx`, `MobileToApprove.tsx`, `AutomaticApprovalPanel.tsx`, `AnywhereSection.tsx`, `lib/toApprove.ts`.\n- Tests: all changed test files, fixtures, `test-approval-gate.ts`, `no-loss-matrix.ts` and the browser spec, read as diffs or in full.\n- Pages: the six `configuration/*.mdx`, `DASHBOARD-ARCHITECTURE.md`, `DASHBOARD-AUTH.md`, `TELEMETRY.md`, the changelog entry.\n- Pictures: `phone-counting.png` and `settings-paused.png` opened; the other four only checked for presence.\n- `.pan` files: the PRD read in full, the continue file in part, the spec searched for this AC. Not applicable as code.\n\n**Dimensions**\n- Correctness: one blocker. The claim names the deadline it saw, so a press, a stop and a second gate cannot send twice.\n- Security: no finding. All four routes refuse everything but a person's own credential before they read the entry. Door, account and writer id come from the entry, never from the request. Names render as React text. Logs carry ids and outcomes.\n- Performance: no material finding. The tick does one small query per second, and reads at most 200 waiting rows only while a rule or a countdown exists.\n- Requirements and UX: one AC not met.\n\n**Acceptance criteria** (numbers as in the manifest)\n\n| AC | Result | Evidence |\n|---|---|---|\n| 1 to 5, countdown core | met | `approval-countdown.test.ts`, code trace |\n| 6 to 8, ways in | met | door tests of all six services, `chat-tie-approval.test.ts` |\n| 9 to 12, routes | met | `routes/__tests__/to-approve.test.ts`; linked machine at gate level and in `link-fence.test.ts` |\n| 13 to 17, notification | met | classify, dispatcher, service worker and push service tests |\n| 18 to 20, card and list | met | `AutomaticApproval.test.tsx`, `ToApproveList.test.tsx` |\n| 21, \"Show me the answer first\" | **unmet** | blocking finding: only the switch on the same card and a tick during a countdown are stored |\n| 22, Decided and older machines | met | `ToApproveList.test.tsx`, `AutomaticApproval.test.tsx` |\n| 23 to 25, Settings | met | `AutomaticApprovalPanel.test.tsx` |\n| 26, browser test | not run here | spec read, two of its pictures opened |\n| 27 to 29, pages | met | diffs read |\n| 30, 31, privacy words | met according to the recorded result | question q-3a47b0ef open, #8254; `docs/legal` not in the diff. The issue itself was not opened |\n\n## Verification\n- Server, push and service worker tests, 8 files: 298 passed.\n- Door, link fence and phone scope tests, 8 files: 300 passed.\n- Frontend tests of To approve, Settings panel and phone home, 6 files: 88 passed.\n- ESLint on the changed TypeScript files: no output, so no problem reported.\n- `npm run lint:effect-diagnostics`: passed, 213 known findings, none new.\n- Probe for the blocking finding: 2 of 2 cases reproduce it. It ran in the session scratchpad; no tracked file was changed.\n- Not run: type-check (verification gate), Playwright, the full suite, a live chat service.\n- CI, looked at twice: `dist` and `integrations` pending, CodeRabbit and Mintlify skipped, no test job listed. Unverified, not a blocker.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8246/.pan/review/agent-pan-8246-review-7cc9ef5f/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8246 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-31T02:25:02Z",
+      "markdownBody": "# CodeRabbit findings for PAN-8246 (PR #8256)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory.\n\n- Thread 5105337522 · configuration/to-approve.mdx:65 [Minor]: Distinguish file loading from messages that require a manual decision.\n  https://github.com/eltmon/overdeck/pull/8256#discussion_r5105337522\n- Thread 5105337528 · src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx:169 [Minor]: A failed hold can leave a message counting while the owner writes.\n  https://github.com/eltmon/overdeck/pull/8256#discussion_r5105337528\n- Thread 5105337534 · src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx:90 [Minor]: Bulk approval can skip a pending answer-first choice.\n  https://github.com/eltmon/overdeck/pull/8256#discussion_r5105337534\n- Thread 5105337540 · src/lib/overdeck/foreign-message-records.ts:202 [Minor]: Make the column addition and failed-message backfill atomic.\n  https://github.com/eltmon/overdeck/pull/8256#discussion_r5105337540\n- Thread 5105337546 · src/lib/push/dispatcher.ts:314 [Minor]: Discard superseded feed results before dispatching another wave.\n  https://github.com/eltmon/overdeck/pull/8256#discussion_r5105337546\n\n## What to do\n\nPR #8256 is approved. Do not push: a push discards the approval and starts verification, CI and review again.\n\n1. Read each thread.\n2. If you reject a finding, or it is right but too small to matter, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/8256/comments/<thread id>/replies -f body=\"<reason>\"`\n3. If a finding is right and worth fixing, leave its thread unanswered. After the merge Overdeck files a follow-up issue\n   for every unanswered thread.\n4. One exception: merging as it is would break users, lose data or open a security hole. Then fix it, commit, push, and run\n   `pan review request PAN-8246 -m \"CodeRabbit <thread ids>: <what you changed>\"`."
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:48:56Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8246\n\nPull request: https://github.com/eltmon/overdeck/pull/8256 (head `0bd3d088`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163721778384/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52884170458/job/163721778384  \n```\n-action id=__5f44e1b9-831a-4d32-bae8-f46a9072e1d7.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/ce50ac0f-31a6-4e79-ba23-5f2e496f2e11' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2431) (node)\nTerminate orphan process: pid (2444) (overdeck-spawn-helper)\nTerminate orphan process: pid (2536) (node)\nTerminate orphan process: pid (3149) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:57:55Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8246\n\nPull request: https://github.com/eltmon/overdeck/pull/8256 (head `28d32420`)\n\nSource: check_run:test\n\n## Failing checks (2)\n\n### test [INHERITED FROM MAIN — also failing on main]\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163739882035/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52890101795/job/163739882035  \n```\nRegion: southcentralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run jq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\n\u001b[36;1mjq -r 'to_entries[] | \"\\(.key): \\(.value.result)\"' <<< \"$RESULTS\"\u001b[0m\n\u001b[36;1mjq -e --arg event \"$EVENT\" '\u001b[0m\n\u001b[36;1m  (.integrations.result == \"success\" and .integrations.outputs.mobile == \"false\" and $event == \"pull_request\") as $untouched\u001b[0m\n\u001b[36;1m  | length > 0 and (to_entries | all(.value.result == \"success\" or (.key == \"mobile-android\" and .value.result == \"skipped\" and $untouched)))\u001b[0m\n\u001b[36;1m' <<< \"$RESULTS\" > /dev/null || { echo \"::error::not every test job passed\"; exit 1; }\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n  RESULTS: {\n  \"test-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-frontend\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-e2e-shard\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"test-browser\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"mobile-android\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  },\n  \"integrations\": {\n    \"result\": \"cancelled\",\n    \"outputs\": {}\n  }\n}\n  EVENT: pull_request\n##[endgroup]\ntest-shard: cancelled\ntest-frontend: cancelled\ntest-e2e-shard: cancelled\ntest-browser: cancelled\nmobile-android: cancelled\nintegrations: cancelled\n##[error]not every test job passed\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163739881956/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52890101795/job/163739881956  \n```\n2026-12-31T02:57:41.9339779Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261207.648\nCommit: 28fb6ac5947595b6550f32bd231881ac121b6eb5\nBuild Date: 2026-12-07T12:11:09Z\nWorker ID: {904f17eb-d998-4f4c-b967-755e30d130f6}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261214.36.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

@@ -14,6 +14,7 @@ import {
   useIssueActions,
 } from '../../IssueActionMenu';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueAnchor, keepBrowserMenu } from '../../issue-link/IssueAnchor';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
@@ -489,9 +490,10 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           )}
           <OrderBookIssueChip issueId={feature.issueId} compact />
           <ContextMenuTrigger asChild>
-            <button
+            <IssueAnchor
+              issueId={feature.issueId}
               className={`${styles.featureItem} ${isSelected ? styles.featureItemSelected : ''}`}
-              onClick={onSelect}
+              onOpen={onSelect}
             >
           <span className={styles.featureTitleLine}>
             <IssueRowDot feature={feature} />
@@ -512,9 +514,9 @@ export function FeatureItem({ feature, isSelected, onSelect, onOpenFullPage, sel
           <FeatureMetaWords
             issueId={feature.issueId} state={listedState(feature)} opened={feature} standing={standing} sessions={feature.sessions} taskTotals={feature.taskTotals}
             isRally={feature.isRally} childCount={feature.childCount} completedCount={feature.completedCount}
-            lead={<span className={styles.featureId_sidebar} title={activitySummary}>{feature.issueId}</span>}
+            lead={<span className={styles.featureId_sidebar} title={activitySummary} onContextMenu={keepBrowserMenu}>{feature.issueId}</span>}
           />
-        </button>
+        </IssueAnchor>
       </ContextMenuTrigger>
       </div>
         </IssuePeek>

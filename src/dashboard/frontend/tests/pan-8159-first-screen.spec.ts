@@ -14,6 +14,7 @@ import path from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { pollStatusRoutes } from './fixtures/page-status.js';
+import { recordRouteAnswers } from './fixtures/route-answers.js';
 import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 import { steadyLayout } from './fixtures/token-rate.js';
 
@@ -38,8 +39,12 @@ test.afterAll(async () => {
   rmSync(userHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
-/** Opens Home and waits until every route of a strip has answered. */
-async function openHome(browser: Browser, syncStatus: Record<string, unknown>): Promise<{ page: Page; answers: Map<string, unknown> }> {
+/** Opens Home and waits until every route of a strip has answered. `prepare` runs before the page loads. */
+async function openHome(
+  browser: Browser,
+  syncStatus: Record<string, unknown>,
+  prepare?: (page: Page) => Promise<void>,
+): Promise<{ page: Page; answers: Map<string, unknown> }> {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
   await pollStatusRoutes(page);
@@ -56,16 +61,13 @@ async function openHome(browser: Browser, syncStatus: Record<string, unknown>): 
     const real = await fetchForRoute(route, (response) => response.json() as Promise<object>);
     if (real) await route.fulfill({ response: real.response, json: { ...real.body, running: false } });
   });
-  const answers = new Map<string, unknown>();
-  page.on('response', (response) => {
-    const name = new URL(response.url()).pathname.replace('/api/', '');
-    if (ROUTES.includes(name) && response.ok()) void response.json().then((json) => answers.set(name, json), () => undefined);
-  });
+  const recorded = recordRouteAnswers(page, ROUTES);
+  await prepare?.(page);
   await page.goto(`${dashboard.baseUrl}/`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('topbar')).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => ROUTES.filter((name) => !answers.has(name)), { timeout: 60_000 }).toEqual([]);
+  await expect.poll(() => recorded.missing(), { timeout: 60_000 }).toEqual([]);
   await steadyLayout(page);
-  return { page, answers };
+  return { page, answers: recorded.answers };
 }
 
 const row = (page: Page) => page.locator('[data-component="system-notices-row"]');
@@ -92,5 +94,17 @@ test('a strip moves the top bar down, so the check above sees one', async ({ bro
   const { page } = await openHome(browser, { needed: true, reason: 'changed', banner: true, summary: 'sync hooks' });
   await expect(page.getByTestId('sync-required-banner')).toBeVisible();
   expect(await topOfBar(page)).toBeGreaterThan(10);
+  await closeContextQuietly(page.context());
+});
+
+test('a page whose first read of /api/health is lost asks again', async ({ browser }) => {
+  let lost = 0;
+  const { page } = await openHome(browser, { needed: true, reason: 'never synced', banner: false }, async (opening) => {
+    await opening.route('**/api/health', (route) => {
+      lost += 1;
+      return route.abort();
+    }, { times: 1 });
+  });
+  expect(lost).toBe(1);
   await closeContextQuietly(page.context());
 });

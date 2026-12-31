@@ -32,7 +32,8 @@ import { fetchRegisteredProjects } from '../../components/CommandDeck/UnknownPro
 import { CONNECTION_TEXT, CONNECTION_WORDS, useShownConnection } from '../../components/ConnectionStatus';
 import { triggerEmergencyStop } from '../../components/EmergencyStopOverlay';
 import { triggerShutdownDialog } from '../../components/ShutdownDialog';
-import { MenuItemButton, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
+import { IssueAnchor } from '../../components/issue-link/IssueAnchor';
+import { MenuItemButton, menuItemClass, MenuSeparator, MenuSurface } from '../../components/shared/ContextMenu';
 import { formatTokenRate, rowRate, rowReporting, tokenRateView, useTokenRate, type TokenRateState, type TokenRateView } from '../../lib/tokenRate';
 import { Tooltip, TooltipProvider } from '../../components/shared/Tooltip';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -80,16 +81,16 @@ function navigateToAgentsPage(): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** The issue that a click on the row opens; null for a conversation and for an agent of the Agents page. */
+function issueOfRow(row: WorkingRow): string | null {
+  return row.kind !== 'conversation' && row.issueId && row.role !== 'other' ? row.issueId : null;
+}
+
 function openRow(row: WorkingRow): void {
-  if (row.kind === 'conversation') {
-    navigateToDecisionSubject({ id: row.id, source: 'conversation' });
-    return;
-  }
-  if (row.issueId && row.role !== 'other') {
-    navigateToIssue(row.issueId);
-    return;
-  }
-  navigateToAgentsPage();
+  const issueId = issueOfRow(row);
+  if (row.kind === 'conversation') navigateToDecisionSubject({ id: row.id, source: 'conversation' });
+  else if (issueId) navigateToIssue(issueId);
+  else navigateToAgentsPage();
 }
 
 function timestamp(iso: string | undefined): number {
@@ -284,26 +285,29 @@ function AgentsMenuPopover({ rows, count, tokenRate, onClose, triggerRef }: {
       {menuRows.length === 0 ? (
         <div className="px-3 py-1.5 text-xs text-muted-foreground">Nothing is running.</div>
       ) : (
-        menuRows.map(({ row, title, subLine, activityAt }) => (
-          <MenuItemButton
-            key={row.key}
-            data-testid="agents-menu-row"
-            onClick={() => {
-              onClose();
-              openRow(row);
-            }}
-          >
-            <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-live" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-medium">{title}</span>
-              {subLine && <span className="block truncate text-[11.5px] text-muted-foreground">{subLine}</span>}
-            </span>
-            <span className="ml-auto shrink-0 text-right text-[11px] text-muted-foreground">
-              {tokenRate && <RowRate state={tokenRate.state} row={row} />}
-              {activityAt ? relativeTime(activityAt, now) : ''}
-            </span>
-          </MenuItemButton>
-        ))
+        menuRows.map(({ row, title, subLine, activityAt }) => {
+          const issueId = issueOfRow(row);
+          const open = () => {
+            onClose();
+            openRow(row);
+          };
+          const content = (
+            <>
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-state-live" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{title}</span>
+                {subLine && <span className="block truncate text-[11.5px] text-muted-foreground">{subLine}</span>}
+              </span>
+              <span className="ml-auto shrink-0 text-right text-[11px] text-muted-foreground">
+                {tokenRate && <RowRate state={tokenRate.state} row={row} />}
+                {activityAt ? relativeTime(activityAt, now) : ''}
+              </span>
+            </>
+          );
+          return issueId
+            ? <IssueAnchor key={row.key} role="menuitem" data-testid="agents-menu-row" issueId={issueId} onOpen={open} className={menuItemClass()}>{content}</IssueAnchor>
+            : <MenuItemButton key={row.key} data-testid="agents-menu-row" onClick={open}>{content}</MenuItemButton>;
+        })
       )}
       <MenuSeparator />
       <MenuItemButton

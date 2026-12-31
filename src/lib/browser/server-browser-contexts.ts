@@ -35,6 +35,10 @@
 // `--disable-extensions`, so extensions load at runtime through `Extensions.loadUnpacked` (D-2). The
 // shared browser (Incognito, isolated contexts, scratch pages) keeps today's options.
 //
+// PAN-8201 (D-1, D-2): no web push. The `PushMessaging` Blink feature is off on every launch, and a
+// partition's stored subscriptions are removed before its Chromium starts, so the engine does not
+// contact Google's push service by itself.
+//
 // PAN-6050 (P14 D-1): `connectDesktopPage` is ported as a module function, not a pool method, so a
 // native desktop tab needs no installed engine.
 import { constVoid } from "effect/Function";
@@ -45,6 +49,8 @@ import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
+import type { EngineLog } from "./engine-log.js";
+import { dropPushSubscriptions } from "./network/profile-preferences.js";
 import { ensureWebRtcPreference } from "./network/webrtc-preference.js";
 import {
   isPartitionOfProfile,
@@ -139,6 +145,8 @@ interface Options {
     executable: string,
   ) => Promise<{ readonly path: string; readonly release: () => Promise<void> } | undefined>;
   readonly diagnose?: (executable: string, cause: unknown) => Promise<unknown>;
+  /** PAN-8201: takes each browser process's own output. */
+  readonly engineLog?: EngineLog;
   readonly env?: NodeJS.ProcessEnv;
   /** `browser.sandbox`; only an explicit false disables Chromium's sandbox. */
   readonly sandbox?: boolean;
@@ -278,7 +286,8 @@ export class ServerBrowserContexts {
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",
-        "--disable-blink-features=AutomationControlled",
+        // One switch: Chromium uses only the last `--disable-blink-features`.
+        "--disable-blink-features=AutomationControlled,PushMessaging",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
         ...policyArgs,
         ...(extensions ? ["--enable-unsafe-extension-debugging"] : []),
@@ -304,13 +313,15 @@ export class ServerBrowserContexts {
     if (host.kind === "linked") this.options.releaseLinkedProxy?.(host.environmentId, linkedPolicyClass(profileId));
   }
 
-  private async launch<A>(executable: string, start: (executablePath: string) => Promise<A>) {
+  /** `name` labels the process in the engine log: its profile, or `shared`. */
+  private async launch<A>(executable: string, name: string, start: (executablePath: string) => Promise<A>) {
     let release: (() => Promise<void>) | undefined;
     try {
       const launcher = await this.options.launcher?.(executable);
       release = launcher?.release;
       return await start(launcher?.path ?? executable);
     } catch (cause) {
+      this.options.engineLog?.launchFailed(cause, name);
       throw (await this.options.diagnose?.(executable, cause)) ?? cause;
     } finally {
       await release?.().catch(constVoid);
@@ -321,10 +332,11 @@ export class ServerBrowserContexts {
     if (!this.browser) {
       const launched = this.launchOptions().then(async ({ executable, ...options }) => {
         const { chromium } = loadPlaywright();
-        const browser = await this.launch(executable, (executablePath) =>
+        const browser = await this.launch(executable, "shared", (executablePath) =>
           chromium.launch({ ...options, executablePath }),
         );
         stubWorkerBadges(browser);
+        this.options.engineLog?.attach(browser, "shared");
         browser.on("disconnected", () => {
           if (this.browser === launched) this.browser = undefined;
         });
@@ -428,8 +440,10 @@ export class ServerBrowserContexts {
     try {
       // PAN-6047 D-3: WebRTC must not gather this machine's UDP candidates.
       if (host.kind === "linked") await (this.options.prepareLinkedPartition ?? ensureWebRtcPreference)(directory);
+      // PAN-8201: a profile that cannot be edited still opens.
+      await dropPushSubscriptions(directory).catch(constVoid);
       const { chromium } = loadPlaywright();
-      context = await this.launch(executable, (executablePath) =>
+      context = await this.launch(executable, profileId, (executablePath) =>
         chromium.launchPersistentContext(directory, {
           ...options,
           ...contextOptions,
@@ -443,6 +457,7 @@ export class ServerBrowserContexts {
     // PAN-6047: a linked partition holds its SOCKS server until its context closes.
     if (host.kind === "linked") context.on("close", () => this.releaseLinked(host, profileId));
     stubWorkerBadges(context);
+    this.options.engineLog?.attach(context, profileId);
     return context;
   }
 

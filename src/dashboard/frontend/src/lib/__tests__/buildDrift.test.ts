@@ -167,6 +167,88 @@ describe('startBuildDriftWatch', () => {
   });
 });
 
+describe('startBuildDriftWatch after a failed read (PAN-8257)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const failingFetch = () =>
+    vi.fn(async (): Promise<Response> => {
+      throw new Error('down');
+    });
+
+  it('asks again 5 s after a failed answer while the stream stays live, and stops at the first answer', async () => {
+    const fetchImpl = failingFetch()
+      .mockRejectedValueOnce(new Error('down'))
+      .mockImplementation(async () => jsonResponse({ buildCommit: 'srv1', secureUrl: 'https://overdeck.localhost' }));
+    const stop = startBuildDriftWatch(fetchImpl);
+    useConnectionState.setState({ streamLive: true });
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(useBuildDrift.getState()).toMatchObject({ serverCommit: 'srv1', secureUrl: 'https://overdeck.localhost' });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it('asks again after a check that timed out', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise<Response>(() => {}))
+      .mockImplementation(async () => jsonResponse({ buildCommit: 'srv1' }));
+    const stop = startBuildDriftWatch(fetchImpl);
+    useConnectionState.setState({ streamLive: true });
+
+    await vi.advanceTimersByTimeAsync(3_000 + 4_999);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(useBuildDrift.getState().serverCommit).toBe('srv1');
+    stop();
+  });
+
+  it('does not ask again while the stream is down or after the watch stopped', async () => {
+    const fetchImpl = failingFetch();
+    const stop = startBuildDriftWatch(fetchImpl);
+    useConnectionState.setState({ streamLive: true });
+    await vi.advanceTimersByTimeAsync(0);
+    useConnectionState.setState({ streamLive: false });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    useConnectionState.setState({ streamLive: true });
+    await vi.advanceTimersByTimeAsync(0);
+    stop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('a reconnect during the wait asks at once, and only once', async () => {
+    const fetchImpl = failingFetch();
+    const stop = startBuildDriftWatch(fetchImpl);
+    useConnectionState.setState({ streamLive: true });
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    useConnectionState.setState({ streamLive: false });
+    useConnectionState.setState({ streamLive: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    // The timer of the first failure would have fired 3 s from here.
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    stop();
+  });
+});
+
 describe('markReloadedFor / reloadAlreadyTriedFor', () => {
   it('round-trips through sessionStorage', () => {
     markReloadedFor('srv1');
