@@ -350,6 +350,8 @@ test('the search window: after a Ctrl click the field keeps the focus, and Enter
   await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('/');
   await searchField(page).fill('PAN-11');
+  // All shows the first three only.
+  await page.getByRole('dialog', { name: 'Search' }).getByRole('button', { name: 'Issues', exact: true }).click();
   const result = (issue: string) => page.getByRole('option').filter({ hasText: titleOf(issue) }).first();
   for (const how of NEW_TAB) {
     await opensTab(page, result('PAN-118').getByText(titleOf('PAN-118')), 'PAN-118', how);

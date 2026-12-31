@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { ExternalLink, ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
