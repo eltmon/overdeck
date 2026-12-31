@@ -34,7 +34,7 @@ const outdatedTools = async () => (await withCurrentRows(await getEnrichedConver
 beforeEach(() => {
   invalidateConversationListEnrichmentCache();
   fixture.live = true;
-  fixture.row = { id: 1, name: 'a', tmuxSession: 'conv-a', status: 'active', harness: 'codex', cwd: '/fixture', projectKey: 'project', title: 'a', totalCost: 0, totalTokens: 0 };
+  fixture.row = { id: 1, name: 'a', tmuxSession: 'conv-a', status: 'active', endedAt: null, harness: 'codex', cwd: '/fixture', projectKey: 'project', title: 'a', totalCost: 0, totalTokens: 0 };
   recordToolReport('conv-a', { session: 's', startedAt: 1, outdated: { digest: 'd', added: ['new'], changed: ['old'] } }, { digest: 'd', names: ['new', 'old'] });
 });
 afterEach(() => { forgetToolReport('conv-a'); });
@@ -49,7 +49,7 @@ describe('outdatedTools of a conversation row', () => {
 
   it('is null for an ended session', async () => {
     fixture.live = false;
-    fixture.row = { ...fixture.row, status: 'ended' };
+    fixture.row = { ...fixture.row, status: 'ended', endedAt: '2026-12-31T20:00:00.000Z' };
     expect(await outdatedTools()).toBeNull();
   });
 });
