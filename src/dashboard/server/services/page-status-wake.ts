@@ -9,7 +9,7 @@
  * The statuses that a route here writes, `codexAuth`, which the sign-in watch sees change (PAN-7429), and
  * `trackerStatus`, which names another repair when overdeck.ai starts or stops offering the Jira sign-in (PAN-8217).
  */
-type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause' | 'workspaceRegistry' | 'codexAuth' | 'trackerStatus';
+type WrittenStatus = 'ttsControl' | 'notificationPause' | 'deaconPause' | 'workspaceRegistry' | 'codexAuth' | 'trackerStatus' | 'homeView';
 
 let wake: ((name: WrittenStatus) => void) | null = null;
 

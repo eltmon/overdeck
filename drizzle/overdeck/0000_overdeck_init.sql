@@ -261,6 +261,7 @@ CREATE TABLE `conversations` (
 	`started_by_conversation_id` text,
 	`read_at` integer,
 	`marked_unread` integer NOT NULL DEFAULT 0,
+	`began_in_simple_view` integer NOT NULL DEFAULT 0,
 	FOREIGN KEY (`handoff_target_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`cleared_to_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`parent_conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,

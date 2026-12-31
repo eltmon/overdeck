@@ -34,6 +34,7 @@ export const PAGE_STATUS_KEYS: Record<string, readonly string[]> = {
   harnessAutoUpdate: HARNESS_AUTO_UPDATE_QUERY_KEY,
   deployStaleness: ['deploy-staleness'],
   network: NETWORK_STATUS_QUERY_KEY,
+  homeView: ['home-view'],
 };
 
 /** PAN-7881: messages of other people that wait for the owner; a list of its own beside "Needs you". */
