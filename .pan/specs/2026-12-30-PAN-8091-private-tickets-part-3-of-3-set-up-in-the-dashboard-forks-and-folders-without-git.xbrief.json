@@ -4,17 +4,17 @@
     "created": "2026-12-30T23:47:32.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8091: Private tickets, part 3 of 3: set up in the dashboard, forks, and folders without Git",
-    "updated": "2026-12-30T23:47:33.448Z"
+    "updated": "2026-12-30T23:48:14.645Z"
   },
   "plan": {
     "id": "pan-8091",
     "title": "Private tickets, part 3 of 3: set up in the dashboard, forks, and folders without Git",
-    "status": "proposed",
+    "status": "running",
     "uid": "bf29ac7e-8be5-46ed-bf37-67bff4513d62",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-30T23:47:32.000Z",
-    "updated": "2026-12-30T23:47:33.448Z",
+    "updated": "2026-12-30T23:48:14.645Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8091",
@@ -902,5 +902,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
