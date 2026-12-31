@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8037",
   "created": "2026-12-31T10:34:04.966Z",
-  "updated": "2026-12-31T10:55:04.460Z",
+  "updated": "2026-12-31T10:55:04.957Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -126,6 +126,11 @@
     "loop-ends.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T10:55:04.459Z"
+    },
+    "browser-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8037",
+      "claimedAt": "2026-12-31T10:55:04.957Z"
     }
   }
 }
