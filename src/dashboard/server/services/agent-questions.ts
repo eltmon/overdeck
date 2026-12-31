@@ -19,6 +19,10 @@
  * here: the receipt is checked when questions are listed, which the shared
  * Needs-you check does once for all open pages (`needs-you-state.ts`).
  *
+ * PAN-8190: a question can belong to an item of a managed bot. When a bot asked it, or its asker has ended, the answer goes to
+ * the item (`answerManagedBotItemQuestion`), which tells the bot that has it now. So such a question can be answered after the
+ * agent that asked is gone.
+ *
  * A listed row holds nothing that changes by itself (no ages), so a reader can
  * compare two answers to see whether anything changed.
  */
@@ -45,8 +49,9 @@ import {
   reopenAgentQuestion,
   reopenInterruptedAgentQuestions,
 } from '../../../lib/overdeck/agent-question-records.js';
+import { answerManagedBotItemQuestion, type ManagedBotItemActor, managedBotItemOfDecision } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { hasLocalLink, localLinkRefusal } from '../../../lib/local-links.js';
-import { getConversationByName } from '../../../lib/overdeck/conversations.js';
+import { getConversationByName, isManagedBotConversationName } from '../../../lib/overdeck/conversations.js';
 import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../../../lib/transcript-landing.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
@@ -100,6 +105,10 @@ const refuse = (status: number, code: string, error: string): QuestionResult => 
 const UNKNOWN = refuse(404, 'unknown-question', 'There is no such question.');
 const NOT_OPERATOR = refuse(403, 'operator-only', 'Only the operator can answer a question. Ask it with pan ask and carry on; the answer arrives as a message.');
 
+const ALREADY_ANSWERED = refuse(409, 'already-answered', 'This question was already answered or closed. Your answer was not sent.');
+/** Who answers in the history of an item: only a person's own credential comes this far. */
+const OPERATOR: ManagedBotItemActor = { principal: { kind: 'operator', id: 'operator', label: 'The operator' }, botId: null };
+
 /** The message the asker gets. It reads on its own in the transcript, and carries the id for `pan ask list`. */
 export function answerMessage(question: Pick<AgentQuestionRecord, 'id' | 'title' | 'choices'>, answer: string): string {
   const effect = question.choices.find((choice) => choice.label === answer)?.effect;
@@ -120,7 +129,7 @@ function webLink(value: string): boolean {
   }
 }
 
-interface ParsedAsk {
+export interface ParsedAsk {
   title: string;
   context: string;
   choices: AgentQuestionChoice[];
@@ -130,7 +139,8 @@ interface ParsedAsk {
   allowFreeAnswer: boolean;
 }
 
-function parseAsk(body: Record<string, unknown>): ParsedAsk | string {
+/** The question, or what is wrong with it. */
+export function parseAsk(body: Readonly<Record<string, unknown>>): ParsedAsk | string {
   const title = text(body['title'], QUESTION_LIMITS.title);
   if (title === null) return `title must be 1 to ${QUESTION_LIMITS.title} characters`;
   const context = text(body['context'], QUESTION_LIMITS.context);
@@ -238,7 +248,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
         askerKind: q.askerKind,
         askerId: q.askerId,
         askerLabel: asker?.label ?? q.askerId,
-        askerEnded: asker?.ended ?? true,
+        askerEnded: (asker?.ended ?? true) && managedBotItemOfDecision(q.id) === null,
         issueId: q.issueId,
         title: q.title,
         context: q.context,
@@ -271,9 +281,17 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     }
     const asker = { kind: question.askerKind, id: question.askerId };
     const facts = await deps.asker(asker);
-    if (facts === null || facts.ended) return refuse(409, 'asker-ended', 'The conversation that asked has ended, so nothing was sent. Resume it, or dismiss the question.');
+    const isOver = facts === null || facts.ended;
+    if (isOver || (asker.kind === 'conversation' && isManagedBotConversationName(asker.id))) {
+      switch (answerManagedBotItemQuestion(id, picked, `${answerMessage(question, picked)}\n\nGo on with the item.`, OPERATOR, deps.now())) {
+        case 'answered': return { status: 200, body: { id, status: 'received' } };
+        case 'taken': return ALREADY_ANSWERED;
+        case null: break;
+      }
+    }
+    if (isOver) return refuse(409, 'asker-ended', 'The conversation that asked has ended, so nothing was sent. Resume it, or dismiss the question.');
     if (!claimAgentQuestion(id, picked, deps.now())) {
-      return refuse(409, 'already-answered', 'This question was already answered or closed. Your answer was not sent.');
+      return ALREADY_ANSWERED;
     }
     delivering.add(id);
     let delivery: QuestionDelivery;
