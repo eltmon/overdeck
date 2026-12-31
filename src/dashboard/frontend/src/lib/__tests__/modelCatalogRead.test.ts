@@ -1,7 +1,8 @@
 /** PAN-7440: overlapping pickers share one request per model list, and a save is never hidden by an older one. */
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forgetModelCatalogReads, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../modelCatalogRead';
+import { forgetModelCatalogReads, installModelCatalogRefresh, modelCatalogChanged, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../modelCatalogRead';
 
 describe('model catalog reads', () => {
   let answers: Array<{ url: string; resolve: (response: Response) => void; reject: (error: unknown) => void }>;
@@ -86,6 +87,35 @@ describe('model catalog reads', () => {
     expect(answers).toHaveLength(2);
     answers[1]!.resolve(Response.json({ saved: true }));
     await expect(saved).resolves.toEqual({ saved: true });
+  });
+
+  it('tells the listeners of a change in their order, after it has dropped the reads under way', () => {
+    void readOpenRouterModels();
+    const order: string[] = [];
+    const stop = [
+      onModelCatalogChange(() => { order.push('first'); void readOpenRouterModels(); }),
+      onModelCatalogChange(() => { order.push('second'); void readOpenRouterModels(); }),
+    ];
+    modelCatalogChanged();
+    expect(order).toEqual(['first', 'second']);
+    expect(answers).toHaveLength(2); // The old one, and one for both listeners.
+    stop.forEach((end) => end());
+    modelCatalogChanged();
+    expect(order).toHaveLength(2);
+  });
+
+  it('reads the [available-models] query again after a change', async () => {
+    const client = new QueryClient();
+    const stop = installModelCatalogRefresh(client);
+    const queryFn = vi.fn(async () => ({}));
+    const end = new QueryObserver(client, { queryKey: ['available-models'], queryFn, staleTime: 60_000 }).subscribe(() => {});
+    await vi.waitFor(() => expect(client.getQueryData(['available-models'])).toEqual({}));
+    forgetModelCatalogReads();
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    modelCatalogChanged();
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    end();
+    stop();
   });
 
   it('rejects for everyone who joined, and reads again after it', async () => {

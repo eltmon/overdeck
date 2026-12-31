@@ -153,6 +153,27 @@ describe('Settings → Providers → Custom gateways', () => {
     expect(sent).toEqual([{ name: 'acme', gateway: { baseUrl: 'https://gateway.example.com/v1', key: KEY, models: [{ id: 'vendor/nested/model', inputPricePer1M: 0.5 }] } }]);
   });
 
+  it('shows the model of a saved gateway in a picker that is on the screen', async () => {
+    serve([]);
+    const settings = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('custom-gateways')) return settings(input, init);
+      return Response.json(url.includes('available-models') && sent.length > 0 ? { custom: [{ id: MODEL, name: 'Saved model', costPer1MTokens: null }] } : {});
+    }));
+    function MountedPicker() {
+      return <ModelSelect value={MODEL} onChange={() => {}} groups={useAvailableModels().groups} label="Role model" />;
+    }
+    const user = userEvent.setup();
+    withProviders(<><GatewaysPanel /><MountedPicker /></>);
+    expect(await screen.findByRole('button', { name: MODEL })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Add gateway' }));
+    await user.type(screen.getByLabelText(/^Name/), 'acme');
+    await user.type(screen.getByLabelText(/^Address/), 'https://gateway.example.com/v1');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('button', { name: /^Saved model/ })).toBeInTheDocument();
+  });
+
   it('keeps the stored key and every field that the form does not show', async () => {
     serve([acme]);
     const user = userEvent.setup();

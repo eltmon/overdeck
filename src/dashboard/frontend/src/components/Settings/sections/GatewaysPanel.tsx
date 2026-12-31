@@ -8,7 +8,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { settingsPlaceLabel } from '@overdeck/contracts';
 
 import { useConfirm } from '../../DialogProvider';
-import { invalidateAvailableModelsCache } from '../../shared/ModelPicker';
+import { modelCatalogChanged } from '../../../lib/modelCatalogRead';
+import { forgetSettingsRead } from '../../../lib/settingsRead';
 import { settingsPlaceProps } from '../settingsPlace';
 import { GATEWAY_BUTTON, GatewayForm } from './GatewayForm';
 import { fetchGateways, GATEWAYS_QUERY_KEY, saveGateway, type Gateway, type GatewayInput, type GatewaysAnswer } from './gatewaysApi';
@@ -40,8 +41,8 @@ export function GatewaysPanel() {
   const { data, error: loadError, isLoading } = useQuery({ queryKey: GATEWAYS_QUERY_KEY, queryFn: () => fetchGateways(), retry: false });
 
   const refreshPickers = () => {
-    invalidateAvailableModelsCache();
-    void queryClient.invalidateQueries({ queryKey: ['available-models'] });
+    forgetSettingsRead();
+    modelCatalogChanged();
     void queryClient.invalidateQueries({ queryKey: ['settings'] });
   };
   const showForm = (next: Open) => {

@@ -6,7 +6,11 @@
  * answer that has arrived. After a save, `forgetModelCatalogReads` makes the next
  * reader send its own request, because one that is under way can be older. The
  * answers are shared by all joined readers, so do not change them.
+ *
+ * `modelCatalogChanged` also makes the pickers that are on the screen read again (PAN-8267).
  */
+import type { QueryClient } from '@tanstack/react-query';
+
 import { fetchWithTimeout } from './apiFetch';
 
 /** A busy server can take a while after its start; without a limit, a hung read would hold every later reader. */
@@ -63,6 +67,26 @@ export async function readHarnessPolicy<D>(modelIds: readonly string[]): Promise
   return { decisions: Object.assign({}, ...answers.map((answer) => answer.decisions)) as Record<string, D> };
 }
 
+/** Silent: every settings autosave calls it. */
 export function forgetModelCatalogReads(): void {
   underWay.clear();
+}
+
+const changeListeners = new Set<() => void>();
+
+/** Calls `listener` after each change of the model lists, in the order of the subscriptions. Returns the unsubscribe function. */
+export function onModelCatalogChange(listener: () => void): () => void {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+}
+
+/** The server has other models now, so that every mounted picker reads its lists again. */
+export function modelCatalogChanged(): void {
+  forgetModelCatalogReads();
+  for (const listener of [...changeListeners]) listener();
+}
+
+/** The role, workhorse and plan pickers read the models through this query. */
+export function installModelCatalogRefresh(queryClient: QueryClient): () => void {
+  return onModelCatalogChange(() => { void queryClient.invalidateQueries({ queryKey: ['available-models'] }); });
 }
