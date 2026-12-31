@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8246",
   "created": "2026-12-31T01:06:05.610Z",
-  "updated": "2026-12-31T01:18:24.135Z",
+  "updated": "2026-12-31T01:18:25.166Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "countdown-push.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T01:18:24.135Z"
+    },
+    "countdown-card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8246",
+      "claimedAt": "2026-12-31T01:18:25.166Z"
     }
   }
 }
