@@ -5,13 +5,15 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import type { Tab } from '../../components/Header'
-import { claimEarlySearch } from '../../lib/earlySearch'
+import { claimEarlySearch, discardUnclaimedEarlySearch } from '../../lib/earlySearch'
 import { installShortcutListener, registerShortcut, type ShortcutDef } from '../../lib/shortcuts/registry'
 import { lastWorkTab } from '../../lib/work/workRoute'
 
 export interface AppShortcutActions {
   isPaletteOpen: boolean
   activeTab: Tab
+  /** PAN-8315: the first screen is on. Each of these keys opens a part that it does not show. */
+  held?: boolean
   openShortcutsSheet: () => void
   setActiveTab: (tab: Tab) => void
   setIsPaletteOpen: (update: boolean | ((prev: boolean) => boolean)) => void
@@ -30,7 +32,7 @@ const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }
 ]
 
 export function useAppShortcuts(actions: AppShortcutActions): void {
-  const { isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope } =
+  const { isPaletteOpen, activeTab, held = false, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope } =
     actions
   useEffect(() => installShortcutListener(), [])
 
@@ -112,18 +114,23 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
   )
 
   useEffect(() => {
+    if (held) return
     const unregister = defs.map((def) => registerShortcut(def))
     return () => {
       for (const off of unregister) off()
     }
-  }, [defs])
+  }, [defs, held])
 
   // PAN-7374: Ctrl+K pressed before the listener above was installed opened the
   // boot script's search box. The palette takes it over.
   useEffect(() => {
+    if (held) {
+      discardUnclaimedEarlySearch()
+      return
+    }
     const scope = claimEarlySearch()
     if (!scope) return
     setPaletteInitialScope(scope)
     setIsPaletteOpen(true)
-  }, [setIsPaletteOpen, setPaletteInitialScope])
+  }, [held, setIsPaletteOpen, setPaletteInitialScope])
 }

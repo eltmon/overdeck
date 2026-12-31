@@ -33,6 +33,7 @@ import { useShortcut } from './lib/shortcuts/registry';
 import { useCodexAutoRetry } from './hooks/useCodexAutoRetry';
 import { CostWarningStyles } from './components/shared/costWarning';
 import { useDashboardStore } from './lib/store';
+import { useHomeView } from './lib/homeView';
 import { registerDrawerHost } from './lib/openIssue';
 import { usePanesStore } from './lib/panesStore';
 import { fetchExperimentalFeaturesEnabled } from './lib/experimentalFeatures';
@@ -324,6 +325,8 @@ function DesktopApp() {
     setActiveTabState(targetTab);
     return targetTab;
   }, []);
+  // PAN-8315: while Home is simple, the frame around it stays away. Every other address keeps it.
+  const frameHeld = useHomeView().view === 'simple' && activeTab === 'home' && issueAddress === null;
   const openIssueWithoutProject = useCallback((issueId: string) => {
     openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
   }, [openIssueFromRoute, showLastSurface]);
@@ -450,11 +453,11 @@ function DesktopApp() {
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
-  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope });
+  useAppShortcuts({ isPaletteOpen, activeTab, held: frameHeld, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope });
   useShortcut({
     id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
     label: 'Toggle activity feed', group: 'General',
-    when: () => !isPaletteOpen,
+    when: () => !isPaletteOpen && !frameHeld,
     run: toggleSessionFeedSidebar,
   });
 
@@ -475,13 +478,13 @@ function DesktopApp() {
         const parts = action.split(':');
         const count = parseInt(parts[1] ?? '0', 10);
         const max = parseInt(parts[2] ?? '5', 10);
-        showAutoStartNag(count, max);
+        if (!frameHeld) showAutoStartNag(count, max);
       } else if (action === 'open-updater') {
         setIsUpdateDialogOpen(true);
       }
     });
     return unsub;
-  }, [openIssue, setActiveTab]);
+  }, [openIssue, setActiveTab, frameHeld]);
 
   // Registered projects (deck keys) — shared cache with CommandDeck. Used to map an
   // issue's tracker repo (e.g. "eltmon/overdeck") to the dashboard deck key
@@ -522,7 +525,7 @@ function DesktopApp() {
 
       {/* PAN-5293 §6.3: the top bar spans the full width; below it, the left
           column then the routed page. */}
-      <AppChrome
+      {!frameHeld && <AppChrome
         activeTab={activeTab}
         epicKey={activeTab === 'epic' ? epicRouteKey : null}
         selectedProjectKey={selectedProjectKey}
@@ -533,12 +536,12 @@ function DesktopApp() {
         onProjectCreated={handleProjectCreated}
         onGoHome={() => setActiveTab('home')}
         onOpenUpdater={() => setIsUpdateDialogOpen(true)}
-      />
+      />}
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
         <PaneWindowInbox />
-        <LeftColumn
+        {!frameHeld && <LeftColumn
           activeTab={activeTab}
           selectedProject={selectedProjectKey}
           onTabChange={setActiveTab}
@@ -549,7 +552,7 @@ function DesktopApp() {
           selectedWorkspaceId={activeTab === 'workspace' ? workspaceRouteId : null}
           selectedEpicKey={activeTab === 'epic' ? epicRouteKey : null}
           onOpenShortcuts={openShortcutsSheet}
-        />
+        />}
         <div className="relative flex min-w-0 flex-1" data-testid="page-host">
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
@@ -586,7 +589,7 @@ function DesktopApp() {
           </ConversationLinkOpenerProvider>
           </IssueAddressRoute>
         </main>
-        {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
+        {isSessionFeedSidebarOpen && !frameHeld && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         </div>
         <UiCommandsHost />
         <OpenPathHost />
@@ -618,7 +621,7 @@ function DesktopApp() {
       <DesktopWebLinks />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
-      {isPaletteOpen && (
+      {isPaletteOpen && !frameHeld && (
         <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
@@ -638,7 +641,7 @@ function DesktopApp() {
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
       <ShutdownDialog />
-      {shortcutsSheetOpen && (
+      {shortcutsSheetOpen && !frameHeld && (
         <Suspense fallback={null}>
           <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />
         </Suspense>
