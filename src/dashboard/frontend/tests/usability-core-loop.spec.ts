@@ -58,7 +58,7 @@ async function bannedWordsIn(scope: Locator): Promise<string[]> {
 
 test('simple home renders the three questions in plain words, zero jargon', async ({ page }) => {
   await gotoSimple(page, '/');
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(3000); // snapshot + bootstrap settle
 
@@ -86,7 +86,7 @@ test('handing off a task starts a seeded discussion, not a tracker form', async 
   });
 
   await gotoSimple(page, '/');
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(2000);
 

@@ -41,15 +41,16 @@ const PREREQUISITES = {
 
 const FABLE_MODEL = { id: 'claude-fable-5', name: 'Claude Fable 5 (1M context)', costPer1MTokens: 30 };
 
-type Mode = 'simple' | 'advanced';
+/** Home without and with the agents and the cost (PAN-8034); the sheet is wider with them. */
+type Mode = 'plain' | 'columns';
 
 interface FixtureOptions {
   longProjectName?: boolean;
 }
 
 async function installFixtures(page: Page, mode: Mode, options: FixtureOptions = {}): Promise<void> {
-  await page.addInitScript((uiMode) => {
-    localStorage.setItem('overdeck:ui-mode', uiMode);
+  await page.addInitScript((form) => {
+    if (form === 'columns') localStorage.setItem('overdeck:home-agents-and-cost', '1');
     // Measure the composer's full-width layout with the activity feed dismissed.
     localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'false');
     // A left side of 264 px with its menu: these widths are about the room it leaves (PAN-7480).
@@ -172,7 +173,7 @@ test.afterAll(async () => {
 
 test.describe('PAN-6168 Home composer toolbar row', () => {
   const desktopCases: Array<{ mode: Mode; width: number; height: number }> = [];
-  for (const mode of ['simple', 'advanced'] as const) {
+  for (const mode of ['plain', 'columns'] as const) {
     for (const [width, height] of [[1600, 900], [1280, 800], [1024, 768]] as const) {
       desktopCases.push({ mode, width, height });
     }
@@ -201,11 +202,11 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     });
   }
 
-  test('advanced at 1024x768 beside the default left side keeps one row, with the model label cut short', async ({ browser }) => {
+  test('columns at 1024x768 beside the default left side keeps one row, with the model label cut short', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'advanced');
+      const card = await openHome(page, 'columns');
       // Runs after the fixtures' script, on the reload.
       await page.addInitScript(() => localStorage.removeItem('overdeck.ui.leftColumnWidth'));
       await page.reload({ waitUntil: 'domcontentloaded' });
@@ -216,11 +217,11 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     }
   });
 
-  test('simple at 700x800 keeps Send on the first row without horizontal scroll', async ({ browser }) => {
+  test('plain at 700x800 keeps Send on the first row without horizontal scroll', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 700, height: 800 } });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'simple');
+      const card = await openHome(page, 'plain');
       await assertPreconditions(card, 700);
       await expectSendOnFirstRow(page, card, 700);
       await screenshot(test.info(), card, 'simple-700');
@@ -229,7 +230,7 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     }
   });
 
-  for (const mode of ['simple', 'advanced'] as const) {
+  for (const mode of ['plain', 'columns'] as const) {
     test(`${mode} at 390x844 (phone) keeps Send on the + row, project chip and pickers on their own rows`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
       try {
@@ -244,11 +245,11 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     });
   }
 
-  test('simple at 1280x800 with a long project name truncates the model label instead of wrapping', async ({ browser }) => {
+  test('plain at 1280x800 with a long project name truncates the model label instead of wrapping', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'simple', { longProjectName: true });
+      const card = await openHome(page, 'plain', { longProjectName: true });
       await assertPreconditions(card, 1280, 'customer-onboarding-analytics-pipeline');
       await expectSendOnFirstRow(page, card, 1280);
 
@@ -263,11 +264,11 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     }
   });
 
-  test('simple at 1280x800 shows compact Send-mode and Thinking labels', async ({ browser }) => {
+  test('plain at 1280x800 shows compact Send-mode and Thinking labels', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'simple');
+      const card = await openHome(page, 'plain');
       await assertPreconditions(card, 1280);
 
       const sendMode = card.getByTestId('home-composer-send-mode');
@@ -281,11 +282,11 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     }
   });
 
-  test('advanced at 1600x900 shows full Send-mode and Thinking labels', async ({ browser }) => {
+  test('columns at 1600x900 shows full Send-mode and Thinking labels', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
     try {
       const page = await context.newPage();
-      const card = await openHome(page, 'advanced');
+      const card = await openHome(page, 'columns');
       await assertPreconditions(card, 1600);
 
       const sendMode = card.getByTestId('home-composer-send-mode');

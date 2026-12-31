@@ -94,7 +94,7 @@ export function HomeRow({ tone = 'none', lead, kind, title, onOpen, peekIssueId,
       {...rest}
     >
       <div className={cn('flex justify-center', !compact && 'pt-[7px]')}>{lead ?? <RowDot tone={tone} />}</div>
-      <div className="min-w-0">
+      <div data-testid="home-row-title" className="min-w-0">
         {peekIssueId ? <IssuePeek issueId={peekIssueId} className="block">{text}</IssuePeek> : text}
         {children}
       </div>

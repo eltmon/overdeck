@@ -67,7 +67,7 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
       count={cards.length > 0 ? needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps) : undefined}
       subtitle={cards.length > 0 ? S.needsYouSub : undefined}
     >
-      {gapLine && <div className="px-4 pt-3 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
+      {gapLine && <div className="px-4 py-2.5 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
       {cards.length === 0 ? (
         <div className="px-4 py-3.5 text-[13px] text-muted-foreground">
           {project

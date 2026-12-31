@@ -408,5 +408,5 @@ test('an issue without a project opens the drawer over Home', async ({ page }) =
   await prepare(page, { issues: [one({ issue: { hasPlan: true }, derived: { state: 'planned' } }, 'ZZZ-7')] });
   await page.goto(`${dashboard.baseUrl}/issues/ZZZ-7`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('issue-drawer').getByTestId('issue-top-band')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('[data-component="simple-home-page"]')).toBeAttached();
+  await expect(page.locator('[data-component="home-page"]')).toBeAttached();
 });
