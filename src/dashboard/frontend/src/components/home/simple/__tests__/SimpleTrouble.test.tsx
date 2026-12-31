@@ -7,7 +7,7 @@ import { useDashboardStore } from '../../../../lib/store';
 import { FIRST_LOAD_DELAYED_GRACE_MS } from '../../../ConnectionStatus';
 import type { SetupInstallTargets } from '../../useSetupInstalls';
 import { SimpleTrouble } from '../SimpleTrouble';
-import { simpleTrouble, type SimpleTroubleInput } from '../simpleTrouble';
+import { simpleTrouble, type SimpleTroubleInput } from '../troubleLine';
 
 vi.mock('../../../../lib/wsTransport', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../lib/wsTransport')>()),

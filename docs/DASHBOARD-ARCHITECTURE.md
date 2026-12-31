@@ -567,7 +567,7 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
   other address keeps the frame.
 - **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence
   asks Overdeck itself for help; in doubt it is a wish for the AI. `HelpAnswer.tsx` shows the steps of
-  `helpSteps.ts`, and `simpleTrouble.ts` has the one line for what stops everything. The words there
+  `helpSteps.ts`, and `troubleLine.ts` has the one line for what stops everything. The words there
   never name a command, and no raw error shows.
 
 **Home sheet** (PAN-6033, PAN-8034): the full Home is one page, `pages/HomePage.tsx`, with

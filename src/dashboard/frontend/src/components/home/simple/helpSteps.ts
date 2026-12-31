@@ -5,7 +5,7 @@
 import type { GetSetUpReport } from '../setUpReport';
 import { isAtWork, type SetupInstallTargets } from '../useSetupInstalls';
 import { firstProgram } from './simpleAccount';
-import { PARTS } from './simpleTrouble';
+import { PARTS } from './troubleLine';
 
 export const JOB_WAITS = { offline: 'Waits for the network', 'low-data': 'Waits, this connection is metered' } as const;
 

@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import type { HomeViewState } from '@overdeck/contracts';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+import { closeContextQuietly, fetchForRoute } from './fixtures/route-teardown.js';
 
 const SHOT_DIR = 'test-results/pan-8315';
 const DESKTOP = { width: 1440, height: 900 };
@@ -213,13 +214,17 @@ test('a call for help gets the four steps, without an AI, and the steps change b
     // What this machine has must not decide the test, so the parts are there and then a network is missing.
     let waiting = true;
     await page.route('**/api/prereqs/installs', async (route) => {
-      const answer = await (await route.fetch()).json() as { targets: Record<string, { block: null; job: unknown }> };
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { targets: Record<string, { block: null; job: unknown }> });
+      if (!fetched) return;
+      const answer = fetched.body;
       for (const part of ['tools', 'herdr', 'tmux']) answer.targets[part] = { block: null, job: { state: 'idle' } };
       if (waiting) answer.targets.tools!.job = { state: 'waiting', trigger: 'boot', startedAt: '', reason: 'offline', retryAt: '', missing: null };
       await route.fulfill({ json: { ...answer, starting: false } });
     });
     await page.route('**/api/prerequisites*', async (route) => {
-      const report = await (await route.fetch()).json() as { checks: { found: boolean }[]; backend?: object };
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { found: boolean }[]; backend?: object });
+      if (!fetched) return;
+      const report = fetched.body;
       for (const check of report.checks) check.found = true;
       await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
     });
@@ -247,8 +252,7 @@ test('a call for help gets the four steps, without an AI, and the steps change b
     expect(windows).toBe(1);
     await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
     expect(await page.evaluate(() => localStorage.getItem('conv-draft:home-composer'))).toBeNull();
-    await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.context().close();
+    await closeContextQuietly(page.context());
   }
   expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
   expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });

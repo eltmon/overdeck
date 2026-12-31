@@ -1,4 +1,4 @@
-/** The one line about trouble on the first screens (PAN-8315); see `simpleTrouble.ts` for the words. */
+/** The one line about trouble on the first screens (PAN-8315); see `troubleLine.ts` for the words. */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from '../../../lib/diskAlert';
 import { usePageStatusPolling } from '../../../lib/pageStatusPush';
@@ -6,7 +6,7 @@ import { useDashboardStore } from '../../../lib/store';
 import { retryConnection, useConnectionStatus } from '../../ConnectionStatus';
 import { useSetupInstalls } from '../useSetupInstalls';
 import { SIMPLE_BUTTON } from './simpleButtons';
-import { failedParts, simpleTrouble } from './simpleTrouble';
+import { failedParts, simpleTrouble } from './troubleLine';
 
 export function SimpleTrouble() {
   const queryClient = useQueryClient();
