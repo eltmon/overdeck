@@ -52,6 +52,7 @@ pan worker run --issue PAN-123 --prompt "Find every caller of resolveHarness and
 pan worker run --issue PAN-123 --brief brief.md --read-only
 pan worker run --issue PAN-123 --brief brief.md --model gpt-5.5 --harness codex --name second-opinion
 pan worker run --issue PAN-123 --prompt "Fix the flaky test." --cwd packages/core --parent conv-orchestrator
+pan worker run --issue PAN-123 --brief brief.md --repo api
 pan worker run --issue PAN-123 --brief brief.md --detach
 pan worker run --issue PAN-123 --brief brief.md --timeout 540 --stop-after-report
 pan worker run --issue PAN-123 --brief brief.md --machine desk
@@ -66,10 +67,11 @@ pan worker report agent-pan-123-worker-1 --file report.md --status blocked
 pan worker report agent-pan-123-worker-1 --stdin
 pan worker list --issue PAN-123
 pan worker list --parent conv-orchestrator --json
+pan worker list --work mbw_60e38cd005cbc2e98a798e85369cc30a
 ```
 
 `pan worker run` flags: `--issue` (required), exactly one of `--prompt` or `--brief`, and optionally
-`--model`, `--harness`, `--effort <level>` (default: `roles.worker.effort`), `--read-only`, `--cwd` (must be inside the issue workspace), `--parent`,
+`--model`, `--harness`, `--effort <level>` (default: `roles.worker.effort`), `--read-only`, `--cwd` (must be inside the issue workspace), `--repo <key>`, `--parent`,
 `--name`, `--detach`, `--timeout <seconds>`, `--stop-after-report`, `--chrome`, `--machine <label|auto>`,
 `--needs <tags>`, `--push-first`, `--ignore-unpushed`, `--capability <tags>`, `--target <id>`, `--task-type <kind>`.
 
@@ -93,6 +95,11 @@ pan worker list --parent conv-orchestrator --json
   `show`, `config --get` and `branch --show-current` still work; `fetch` does not. The shim is not a
   sandbox: an absolute `/usr/bin/git` bypasses it, so does `OVERDECK_PAN_GIT_OP=1`, and it does not
   restrict file or network writes.
+- **One repository of several (`--repo <key>`).** In a project with several repositories the worker gets a
+  worktree of the one you name; with `--read-only` it runs in that repository's folder. A wrong key fails
+  and lists the right ones. Not with `--cwd`, `--machine`, `--needs` or `--chrome`.
+- **Work of a managed bot.** `pan worker list --work <id>` lists the workers the operator allowed for one
+  piece of work (`mbw_…`). A worker you start from one of them belongs to the same work.
 - **Parent.** `--parent`, else `$OVERDECK_AGENT_ID`, else `$OVERDECK_CONVERSATION`. Called from an agent
   with none of these, the command fails and asks for `--parent`.
 - **The operator's own Chrome (`--chrome`).** Starts a helper in the Chrome where the operator is signed

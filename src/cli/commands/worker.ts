@@ -77,7 +77,7 @@ export interface WorkerCliDeps {
   startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
   waitForWorkerReport: (id: string, options: WaitOptions) => Promise<WaitOutcome>;
   writeWorkerReport: (id: string, report: { body: string; status?: WorkerReportStatus }) => Promise<number>;
-  listWorkers: (filter: { issueId?: string; parentId?: string }) => Promise<WorkerListing[]>;
+  listWorkers: (filter: { issueId?: string; parentId?: string; workId?: string }) => Promise<WorkerListing[]>;
   isAlive: (id: string) => Promise<LivenessVerdict>;
   stopWorker: (id: string) => Promise<void>;
   workerExists: (id: string) => Promise<boolean>;
@@ -224,6 +224,8 @@ export interface WorkerRunOptions {
   harness?: string;
   readOnly?: boolean;
   cwd?: string;
+  /** PAN-8191: one repository of the workspace. */
+  repo?: string;
   parent?: string;
   name?: string;
   detach?: boolean;
@@ -254,7 +256,7 @@ const NOT_MATCHED = [
 
 /** What `--a2a` cannot be combined with. */
 const LOCAL_ONLY = [
-  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['chrome', '--chrome'],
+  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['repo', '--repo'], ['chrome', '--chrome'],
   ['machine', '--machine'], ['needs', '--needs'], ['pushFirst', '--push-first'], ['ignoreUnpushed', '--ignore-unpushed'],
 ] as const;
 
@@ -277,6 +279,10 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
   }
   if (options.chrome && (options.machine || options.needs || options.cwd)) {
     deps.stderr("--chrome cannot be combined with --machine, --needs or --cwd: the helper uses the operator's Chrome on this machine.");
+    return WORKER_EXIT.usage;
+  }
+  if (options.repo && (options.cwd || options.machine || options.needs || options.chrome)) {
+    deps.stderr('--repo cannot be combined with --cwd, --machine, --needs or --chrome.');
     return WORKER_EXIT.usage;
   }
   const matched = options.capability !== undefined || options.target !== undefined || options.taskType !== undefined;
@@ -321,10 +327,10 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
     let id: string;
     let local = false;
     try {
-      const { model, harness, effort, readOnly, target, taskType } = options;
+      const { model, harness, effort, readOnly, repo, target, taskType } = options;
       const sent = await deps.startAtDashboard({
         a2a: options.a2a, issueId: resolveIssueId(options.issue), prompt, parentId, freshContext: options.freshContext === true, ...(options.name ? { name: options.name } : {}),
-        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, model, harness, effort, readOnly } : {}),
+        ...(matched ? { capabilities: options.capability?.split(',').map((tag) => tag.trim()).filter(Boolean), target, taskType, model, harness, effort, readOnly, repo } : {}),
       });
       id = sent.id;
       local = sent.a2a === undefined;
@@ -358,6 +364,7 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
       harness: options.harness as RuntimeName | undefined,
       readOnly: options.readOnly === true,
       cwd: options.cwd,
+      ...(options.repo ? { repo: options.repo } : {}),
       name: options.name,
       effort: options.effort,
       ...(options.chrome ? { chrome: true } : {}),
@@ -534,12 +541,13 @@ function standInLabel({ state, a2a, unreachableSince }: NonNullable<WorkerListin
 }
 
 export async function workerListCommand(
-  options: { issue?: string; parent?: string; json?: boolean },
+  options: { issue?: string; parent?: string; work?: string; json?: boolean },
   deps: WorkerCliDeps,
 ): Promise<number> {
   const listings = await deps.listWorkers({
     ...(options.issue ? { issueId: resolveIssueId(options.issue) } : {}),
     ...(options.parent ? { parentId: options.parent } : {}),
+    ...(options.work ? { workId: options.work } : {}),
   });
   const waits = listings.length > 0 ? await deps.approvalWaits?.() : undefined;
   const reservations = new Map(listings.flatMap(({ id }) => {
@@ -552,6 +560,7 @@ export async function workerListCommand(
     parent: listing.facts?.parentId ?? listing.standIn?.parentId ?? null,
     name: listing.facts?.name ?? listing.standIn?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
+    ...(listing.facts?.work ? { work: listing.facts.work } : {}),
     state: listing.standIn ? standInLabel(listing.standIn) : livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
@@ -655,6 +664,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')
     .option('--cwd <path>', 'Working directory inside the issue workspace')
+    .option('--repo <key>', 'In a workspace with several repositories: the one to work in')
     .option('--parent <id>', 'Spawning agent or conversation (default: $OVERDECK_AGENT_ID, then $OVERDECK_CONVERSATION)')
     .option('--name <label>', 'Label shown in the Agents Directory')
     .option('--detach', 'Print the worker id and return without waiting')
@@ -695,8 +705,9 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .description('List workers with their parent, live state and newest report')
     .option('--issue <id>', 'Only this issue\'s workers')
     .option('--parent <id>', 'Only workers of this parent')
+    .option('--work <id>', 'Only workers for this work of a managed bot (mbw_...)')
     .option('--json', 'Print JSON')
-    .action(async (options: { issue?: string; parent?: string; json?: boolean }) =>
+    .action(async (options: { issue?: string; parent?: string; work?: string; json?: boolean }) =>
       exitCli(await workerListCommand(options, deps())));
 
   worker
