@@ -94,6 +94,9 @@ function emphasisButtonClass(view: IssueActionView, emphasis: 'fill' | 'outline'
   );
 }
 
+/** PAN-8037: S presses the next step when it starts the work, with a plan or without one. */
+const START_KEYS: ReadonlySet<string> = new Set(['plan', 'startAgent']);
+
 function ActionButton({ view, inline = false, emphasis, onInvoked }: {
   view: IssueActionView;
   inline?: boolean;
@@ -113,6 +116,7 @@ function ActionButton({ view, inline = false, emphasis, onInvoked }: {
         type="button"
         data-testid={`issue-action-${view.action.key}`}
         data-emphasis={emphasis}
+        data-key={emphasis && START_KEYS.has(view.action.key) ? 'start' : undefined}
         className={emphasis ? emphasisButtonClass(view, emphasis) : actionButtonClass(view, inline)}
         disabled={!view.enabled || view.isPending}
         title={view.disabledReason ?? view.action.label}

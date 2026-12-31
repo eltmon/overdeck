@@ -369,7 +369,7 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     expect(screen.queryByTestId('sidebar-work-count')).not.toBeInTheDocument();
   });
 
-  it.each(['kanban', 'pipeline', 'loop', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
+  it.each(['kanban', 'pipeline', 'awaiting-merge', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
     renderNav({ activeTab, experimental: true });
     expect(screen.getByTestId('sidebar-work').className).toContain('selected-row');
   });
@@ -385,16 +385,16 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     expect(onTabChange).toHaveBeenLastCalledWith('kanban');
     view.unmount();
 
-    rememberWorkUrl('/work/loop?q=x');
+    rememberWorkUrl('/work/list?q=x');
     renderNav();
     fireEvent.click(screen.getByTestId('sidebar-work'));
-    expect(onTabChange).toHaveBeenLastCalledWith('loop');
+    expect(onTabChange).toHaveBeenLastCalledWith('pipeline');
   });
 
   it('no duplicate top-level work entries', () => {
     renderNav({ experimental: true });
     fireEvent.click(screen.getByTestId('left-nav-more'));
-    for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-loop', 'sidebar-metrics']) {
+    for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-metrics']) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
     expect(screen.getAllByTestId('sidebar-work')).toHaveLength(1);

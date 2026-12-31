@@ -118,7 +118,7 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page).toHaveURL(/\/activity/);
     });
 
-    // PAN-6510: Board, List, Loop and Analytics are one Work entry.
+    // PAN-6510: Board, List, Merge and Analytics are one Work entry.
     await test.step('Work → opens Board', async () => {
       await page.getByTestId('sidebar-work').click();
       await expect(page).toHaveURL(/\/work\/board/);

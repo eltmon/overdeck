@@ -25,4 +25,13 @@ describe('HomeRow', () => {
     const { container } = render(<HomeRow title="Which one?" below={<input aria-label="Your answer" />} />);
     expect(container.firstElementChild!.lastElementChild).toContainElement(screen.getByLabelText('Your answer'));
   });
+
+  it('names the row and its title for the keys (PAN-8037)', () => {
+    const { container } = render(<HomeRow rowKey="ready:PAN-1" title="Wire up analytics" onOpen={() => {}} />);
+    expect(container.firstElementChild).toHaveAttribute('data-key-row', 'ready:PAN-1');
+    expect(screen.getByRole('button', { name: 'Wire up analytics' })).toHaveAttribute('data-key', 'open');
+    // Only a key selects a row, and React renders neither of the two.
+    expect(container.firstElementChild).not.toHaveAttribute('data-selected');
+    expect(container.firstElementChild).not.toHaveAttribute('tabindex');
+  });
 });

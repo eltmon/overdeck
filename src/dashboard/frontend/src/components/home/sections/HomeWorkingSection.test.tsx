@@ -14,6 +14,7 @@ describe('HomeWorkingSection', () => {
     actions.current = makeActions();
     render(<HomeWorkingSection working={[]} trouble={[{ derivation: d('PAN-1'), kind: 'stuck' }]} paused={[]} onOpenIssue={vi.fn()} />);
     const row = screen.getByTestId('home-trouble-row');
+    expect(row).toHaveAttribute('data-key-row', expect.stringMatching(/^working:PAN-/));
     expect(row).toHaveTextContent('Building · Hit a problem · 3 of 6 tasks are done.');
     fireEvent.click(within(row).getByRole('button', { name: 'Recover agent' }));
     expect(actions.current.recover.mutate).toHaveBeenCalledWith({ agentId: 'agent-pan-1' });

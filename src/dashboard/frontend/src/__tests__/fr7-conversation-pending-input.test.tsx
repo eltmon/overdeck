@@ -151,7 +151,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       unstick: { mutate: vi.fn(), isPending: false },
       answer: { mutate: vi.fn(), isPending: false },
       unpause: { mutate: vi.fn(), isPending: false },
-      allowOnce: { mutate: vi.fn(), isPending: false },
     } as any);
 
     // Default: no agent-backed needs-you items, just an empty derivation

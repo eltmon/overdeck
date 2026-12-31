@@ -325,8 +325,8 @@ export function HomeComposer({ shownProject }: {
     return true;
   });
   useEffect(() => {
-    // Checked again: a search box (PAN-7374) can take the focus after the render.
-    if (autoFocus && !isOtherInputFocused()) editorRef.current?.focus();
+    // Checked again: a search box (PAN-7374) can take the focus after the render. Under an open drawer it stays away (PAN-8037).
+    if (autoFocus && !isOtherInputFocused() && !document.querySelector('[role="dialog"]')) editorRef.current?.focus();
   }, [autoFocus]);
 
   // PAN-6033 (C-1): a "Things to try" chip puts its text in the editor,

@@ -1,71 +1,54 @@
-/**
- * PAN-6143 (WI-9, FR-1, FR-22) — /loop is the Loop tab, and AppRoutes renders
- * LoopPage behind the bootstrap gate.
- */
-import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { getTabFromPath, TAB_PATHS } from './routes';
-import { AppRoutes } from './AppRoutes';
+/** PAN-8037: the page Loop ended, and its two addresses lead to Home. */
+import { useEffect, useState } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useWorkRoute } from '../lib/work/workRoute';
+import { LAST_TAB_STORAGE_KEY, TAB_PATHS, getLastTab, getTabFromPath, normalizeCurrentRoute } from './routes';
 
-let bootstrapped = true;
-vi.mock('../components/loop/LoopPage', () => ({
-  LoopPage: ({ keyboardShortcutsDisabled }: { keyboardShortcutsDisabled?: boolean }) => (
-    <div data-testid="loop-page-stub" data-disabled={String(keyboardShortcutsDisabled)} />
-  ),
-}));
-vi.mock('../components/BootstrapGate', () => ({
-  BootstrapGate: ({ fallback, children }: { fallback: ReactNode; children: ReactNode }) => <>{bootstrapped ? children : fallback}</>,
-}));
-vi.mock('../components/skeletons/PipelineSkeleton', () => ({ PipelineSkeleton: () => <div data-testid="pipeline-skeleton" /> }));
-vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
-  useNeedsYouItems: () => [],
-}));
-vi.mock('./BackendConnectionBoundary', () => ({
-  BackendConnectionBoundary: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
+const address = () => `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
-afterEach(() => {
-  window.history.replaceState(null, '', '/');
-  bootstrapped = true;
-});
-
-function renderRoutes(keyboardShortcutsDisabled = false, activeTab = 'loop') {
-  // PAN-6510: the loop tab renders inside WorkView, whose header reads two queries.
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <AppRoutes {...({ activeTab, keyboardShortcutsDisabled } as unknown as Parameters<typeof AppRoutes>[0])} />
-    </QueryClientProvider>,
-  );
+/** Reads the address as `main.tsx` and `App` do. */
+function Page() {
+  const [tab, setTab] = useState(getTabFromPath);
+  const { project } = useWorkRoute();
+  useEffect(() => {
+    const onPopState = () => { normalizeCurrentRoute(); setTab(getTabFromPath()); };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  return <p>{`${tab} of ${project ?? 'all projects'}`}</p>;
 }
 
-describe('the /loop route', () => {
-  it('maps /loop to the loop tab and back', () => {
-    window.history.replaceState(null, '', '/loop');
-    expect(getTabFromPath()).toBe('loop');
-    window.history.replaceState(null, '', '/work/loop');
-    expect(getTabFromPath()).toBe('loop');
-    expect(TAB_PATHS.loop).toBe('/work/loop');
+afterEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, '', '/');
+});
+
+describe('the old addresses of Loop', () => {
+  it.each(['/loop?project=overdeck&q=x', '/work/loop?project=overdeck#queue'])('%s opens Home for that project', (path) => {
+    window.history.replaceState(null, '', path);
+    expect(getTabFromPath()).toBe('home');
+    normalizeCurrentRoute();
+    expect(address()).toBe('/?project=overdeck');
+    render(<Page />);
+    expect(screen.getByText('home of overdeck')).toBeInTheDocument();
   });
 
-  it('renders LoopPage for the loop tab and passes keyboardShortcutsDisabled', async () => {
-    renderRoutes(true);
-    expect((await screen.findByTestId('loop-page-stub')).dataset.disabled).toBe('true');
+  it('Back to one of them shows Home, and one more Back goes on', async () => {
+    window.history.replaceState(null, '', '/work/list');
+    window.history.pushState(null, '', '/work/loop?project=overdeck');
+    window.history.pushState(null, '', '/settings');
+    render(<Page />);
+    act(() => window.history.back());
+    expect(await screen.findByText('home of overdeck')).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe('/?project=overdeck'));
+    act(() => window.history.back());
+    expect(await screen.findByText('pipeline of all projects')).toBeInTheDocument();
   });
 
-  it.each(['kanban', 'pipeline', 'loop', 'metrics'])('mounts the Work page for the %s tab (PAN-6510)', async (tab) => {
-    const { container } = renderRoutes(false, tab);
-    await screen.findByTestId('work-header');
-    expect(container.querySelectorAll('[data-component="work-view"]')).toHaveLength(1);
-  });
-
-  it('shows the pipeline skeleton until the first snapshot arrives', () => {
-    bootstrapped = false;
-    renderRoutes();
-    expect(screen.getByTestId('pipeline-skeleton')).toBeTruthy();
-    expect(screen.queryByTestId('loop-page-stub')).toBeNull();
+  it('no tab is named loop, also not a remembered one', () => {
+    expect(Object.keys(TAB_PATHS)).not.toContain('loop');
+    localStorage.setItem(LAST_TAB_STORAGE_KEY, 'loop');
+    expect(getLastTab()).toBeNull();
   });
 });

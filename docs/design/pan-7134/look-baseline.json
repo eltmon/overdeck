@@ -2946,7 +2946,6 @@
     "work-switch-ready": [76],
     "work-tab-board": [78],
     "work-tab-list": [51],
-    "work-tab-loop": [51],
     "work-tabs": [443]
    },
    "ledger / dark": {
@@ -3061,7 +3060,6 @@
     "work-switch-ready": [164],
     "work-tab-board": [166],
     "work-tab-list": [139],
-    "work-tab-loop": [139],
     "work-tabs": [263]
    },
    "broadsheet / light": {
@@ -3176,7 +3174,6 @@
     "work-switch-ready": [92],
     "work-tab-board": [122],
     "work-tab-list": [107],
-    "work-tab-loop": [107],
     "work-tabs": [511]
    },
    "broadsheet / dark": {
@@ -3291,7 +3288,6 @@
     "work-switch-ready": [202],
     "work-tab-board": [211],
     "work-tab-list": [186],
-    "work-tab-loop": [186],
     "work-tabs": [352]
    }
   },

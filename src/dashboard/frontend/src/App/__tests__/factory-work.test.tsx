@@ -1,5 +1,5 @@
 /**
- * PAN-6510 (WI-5) — the Work destination: one header with Board, List, Loop and Analytics tabs,
+ * PAN-6510 (WI-5) — the Work destination: one header with Board, List, Merge and Analytics tabs,
  * a shared project and search filter held in the URL, and the experimental Analytics switch.
  */
 import { useEffect, useState, type ReactNode } from 'react';
@@ -33,7 +33,6 @@ function stub(testId: string, rowAttr: 'data-issue-id' | 'data-issue') {
 
 vi.mock('../../components/KanbanBoard', () => ({ KanbanBoard: stub('board-stub', 'data-issue-id') }));
 vi.mock('../../components/Pipeline/PipelineView', () => ({ PipelineView: stub('list-stub', 'data-issue-id') }));
-vi.mock('../../components/loop/LoopPage', () => ({ LoopPage: stub('loop-stub', 'data-issue') }));
 vi.mock('../../components/work/merge/WorkMerge', () => ({
   WorkMerge: ({ project, query, onOpenProject }: { project: string | null; query: string; onOpenProject: (key: string) => void }) => (
     <button data-testid="merge-stub" data-project={project ?? ''} data-query={query} onClick={() => onOpenProject('Overdeck')} />
@@ -141,7 +140,7 @@ afterEach(() => {
 describe('WorkView (PAN-6510)', () => {
   it('work applies the configured behavior', async () => {
     // Legacy routes open their Work view.
-    for (const [path, testId] of [['/board', 'board-stub'], ['/pipeline', 'list-stub'], ['/loop', 'loop-stub'], ['/metrics', 'metrics-stub']] as const) {
+    for (const [path, testId] of [['/board', 'board-stub'], ['/pipeline', 'list-stub'], ['/metrics', 'metrics-stub']] as const) {
       const { unmount } = renderHost(path);
       expect(await screen.findByTestId(testId)).toBeInTheDocument();
       expect(window.location.pathname.startsWith('/work/')).toBe(true);
@@ -181,15 +180,11 @@ describe('WorkView (PAN-6510)', () => {
     expect(seen).toEqual([true]);
     expect((await screen.findByTestId('merge-stub')).dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
     expect(document.activeElement).toBe(screen.getByTestId('work-tab-merge'));
-    fireEvent.click(screen.getByTestId('work-tab-list'));
-    fireEvent.click(screen.getByTestId('work-tab-loop'));
-    screen.getByTestId('work-tab-loop').focus();
-    expect(screen.getByTestId('loop-stub').dataset).toMatchObject({ project: 'overdeck', query: 'fix' });
-    expect(document.activeElement).toBe(screen.getByTestId('work-tab-loop'));
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Board', 'List', 'Merge', 'Analytics']);
 
-    // A filter change replaces the Loop entry; Back restores List with its own project and query.
+    // A filter change replaces the Merge entry; Back restores List with its own project and query.
     fireEvent.change(screen.getByTestId('work-project'), { target: { value: 'myn' } });
-    expect(screen.getByTestId('loop-stub').dataset.project).toBe('myn');
+    expect(screen.getByTestId('merge-stub').dataset.project).toBe('myn');
     act(() => {
       window.history.back();
     });
@@ -250,7 +245,7 @@ describe('WorkView (PAN-6510)', () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     unmount();
 
-    // Board, List and Loop need no opt-in.
+    // Board, List and Merge need no opt-in.
     renderHost('/work/board');
     expect(await screen.findByTestId('board-stub')).toBeInTheDocument();
     const push = vi.spyOn(window.history, 'pushState');
@@ -266,8 +261,8 @@ describe('WorkView (PAN-6510)', () => {
 
     fireEvent.click(screen.getByTestId('work-tab-list'));
     expect(await screen.findByTestId('list-stub')).toHaveAttribute('data-query', 'abc');
-    fireEvent.click(screen.getByTestId('work-tab-loop'));
-    expect(await screen.findByTestId('loop-stub')).toHaveAttribute('data-query', 'abc');
+    fireEvent.click(screen.getByTestId('work-tab-merge'));
+    expect(await screen.findByTestId('merge-stub')).toHaveAttribute('data-query', 'abc');
   });
 
   it('shows a loading line for Analytics while the setting loads', () => {
@@ -323,10 +318,10 @@ describe('WorkView (PAN-6510)', () => {
 
   it('PAN-6522: reaches Feedback with ArrowRight and passes the project and query', async () => {
     feedbackEnabled = { projects: [{ projectKey: 'overdeck', name: 'Overdeck' }], loaded: true };
-    renderHost('/work/loop?project=overdeck&q=csv');
+    renderHost('/work/merge?project=overdeck&q=csv');
     await screen.findByTestId('work-tab-analytics');
     expect(screen.getByTestId('work-tab-feedback')).toHaveTextContent('Feedback');
-    fireEvent.keyDown(screen.getByTestId('work-tab-loop'), { key: 'ArrowRight' });
+    fireEvent.keyDown(screen.getByTestId('work-tab-merge'), { key: 'ArrowRight' });
     expect(await screen.findByTestId('metrics-stub')).toBeInTheDocument();
     fireEvent.keyDown(screen.getByTestId('work-tab-analytics'), { key: 'ArrowRight' });
     const panel = await screen.findByTestId('feedback-stub');
@@ -358,8 +353,8 @@ describe('WorkView (PAN-6510)', () => {
     await projectsLoaded();
     const line = () => screen.getByTestId('work-filter-indicator');
     expect(line()).toHaveTextContent('Filtered by Overdeck matching “fix” · Only Building, blocked');
-    // Loop reads no filter of the bar. It carries them, and neither names nor clears them.
-    fireEvent.click(screen.getByTestId('work-tab-loop'));
+    // Merge reads no filter of the bar. It carries them, and neither names nor clears them.
+    fireEvent.click(screen.getByTestId('work-tab-merge'));
     expect(line()).toHaveTextContent(/^Filtered by Overdeck matching “fix”Clear filters$/);
     expect(new URLSearchParams(window.location.search).get('phase')).toBe('building');
     fireEvent.click(screen.getByTestId('work-tab-list'));
@@ -380,7 +375,7 @@ describe('WorkView (PAN-6510)', () => {
     expect(read).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('work-filter-indicator')).toHaveTextContent('Overdeck could not read the projects. It asks again in 30 seconds.');
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
-    for (const tab of ['list', 'board', 'loop', 'list']) {
+    for (const tab of ['list', 'board', 'merge', 'list']) {
       fireEvent.click(screen.getByTestId(`work-tab-${tab}`));
       await act(async () => { await vi.advanceTimersByTimeAsync(7_000); });
     }

@@ -15,8 +15,8 @@ import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useDashboardStore } from '../lib/store';
-import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
 import { useNotificationPauseSync } from '../lib/notificationPause';
+import { useOfferedToPages } from '../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
 import { useMcpSignInNotifications } from './hooks/useMcpSignInNotifications';
@@ -72,19 +72,19 @@ export function AppLiveStoreHost() {
     handleRequestPlanChanges,
     handleDismissPlanApproval,
   } = usePendingInputDialogs();
+  // PAN-8037: a card or Home that answers the question in place holds its window first, so it never takes the focus.
+  const opens = useOfferedToPages(Boolean(currentChannelPermissionRequest || currentAskUserQuestionSubject || currentPlanApprovalSubject));
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
   useNotificationPauseSync(); // PAN-6264 D-11
   useRebuildStackInvalidation();
-  // PAN-6143 (FR-21): the Loop page answers these three in its Queue column.
-  const loopActive = useLoopPopupHold((s) => s.active);
 
   return (
     <>
       <ChannelPermissionDialog
         request={currentChannelPermissionRequest}
         issueId={currentChannelPermissionIssueId}
-        isOpen={!!currentChannelPermissionRequest && !loopActive}
+        isOpen={opens && !!currentChannelPermissionRequest}
         isSubmitting={isChannelPermissionSubmitting}
         onAllow={handleAllowChannelPermission}
         onDeny={handleDenyChannelPermission}
@@ -94,7 +94,7 @@ export function AppLiveStoreHost() {
           agents and conversation sessions — same modal, same code path). */}
       <AskUserQuestionDialog
         subject={currentAskUserQuestionSubject}
-        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest && !loopActive}
+        isOpen={opens && !!currentAskUserQuestionSubject && !currentChannelPermissionRequest}
         isSubmitting={isAskUserQuestionSubmitting}
         onSubmit={handleSubmitAskUserQuestion}
         onDismiss={handleDismissAskUserQuestion}
@@ -104,7 +104,7 @@ export function AppLiveStoreHost() {
           modal > AUQ dialog > plan dialog (extends the existing exclusion). */}
       <PlanApprovalDialog
         subject={currentPlanApprovalSubject}
-        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject && !loopActive}
+        isOpen={opens && !!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject}
         isSubmitting={isPlanActionSubmitting}
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}
