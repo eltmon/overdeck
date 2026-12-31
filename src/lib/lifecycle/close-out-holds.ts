@@ -225,7 +225,7 @@ async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRep
   return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
 
-const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
+export const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
 
 /**
  * Whether the commit's whole tree is pictures and recordings. Such a branch starts from a commit without a

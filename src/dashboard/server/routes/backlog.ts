@@ -9,7 +9,9 @@ import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } fro
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
-import { extractNumber } from '../../../lib/issue-id.js';
+import { extractNumber, parseIssueId } from '../../../lib/issue-id.js';
+import { MAX_LANDING_IDS } from '../../../lib/orders/blocker-landing-source.js';
+import { readDashboardBlockerLandings } from '../services/blocker-landings.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
@@ -628,6 +630,22 @@ const getBacklogNextRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/backlog/blocker-landings ─────────────────────────────────
+// PAN-8314: whether merged blockers have landed, for the deacon and the CLI. An issue without an entry has to be closed.
+
+const getBlockerLandingsRoute = HttpRouter.add(
+  'GET',
+  '/api/backlog/blocker-landings',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const ids = (new URL(request.url, 'http://localhost').searchParams.get('issues') ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    if (ids.length > MAX_LANDING_IDS) return jsonResponse({ error: `At most ${MAX_LANDING_IDS} issues in one request.` }, 400);
+    const malformed = ids.find((id) => parseIssueId(id) === null);
+    if (malformed !== undefined) return jsonResponse({ error: `${malformed} is not an issue ID.` }, 400);
+    return jsonResponse({ landings: Object.fromEntries(yield* Effect.promise(() => readDashboardBlockerLandings(ids))) });
+  })),
+);
+
 // ─── Route: GET /api/backlog/forecast ─────────────────────────────────────────
 // PAN-2005: the pickup forecast (waves / lanes / cohort / stats) computed entirely
 // from the shared pickup module so the UI can never diverge from the Flywheel.
@@ -928,6 +946,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogZonesRoute,
   getBacklogForecastRoute,
   getBacklogNextRoute,
+  getBlockerLandingsRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,
   postBacklogClearRoute,

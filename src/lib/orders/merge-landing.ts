@@ -33,7 +33,7 @@ import type { OrderIssueState } from './types.js';
 const CLOSED_OUT_LABEL = 'closed-out';
 const MERGED_LABELS = ['merged', 'verifying-on-main'];
 /** The GitHub listing holds at most 100 open pull requests, so at 100 it may be incomplete. */
-const LISTED_OPEN_CAP = 100;
+export const LISTED_OPEN_CAP = 100;
 
 export type MergeLanding =
   | { state: 'merged'; number?: number }
