@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:42:39Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8315: First hour 1/6: the first screen asks one thing, \"What would you like to make?\", and answers a call for help",
-    "updated": "2026-12-31T14:42:57.903Z"
+    "updated": "2026-12-31T14:43:32.824Z"
   },
   "plan": {
     "id": "pan-8315",
     "title": "First hour 1/6: the first screen asks one thing, \"What would you like to make?\", and answers a call for help",
-    "status": "proposed",
+    "status": "running",
     "uid": "c2364710-bfb6-44fe-8023-b58e94589d77",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:42:39Z",
-    "updated": "2026-12-31T14:42:57.903Z",
+    "updated": "2026-12-31T14:43:32.824Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8315",
@@ -878,5 +878,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
