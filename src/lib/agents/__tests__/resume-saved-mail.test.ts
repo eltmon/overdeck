@@ -91,6 +91,7 @@ import { resumeAgent } from '../resume.js';
 
 const AGENT = 'agent-pan-8371';
 const SESSION = '01a2c000-0000-7000-8000-000000008371';
+const STARTED_AT = Date.now();
 
 /** How each harness writes a prompt and an answer into its session file. */
 const RECORDS: Record<string, { prompt: (text: string) => unknown; answer: unknown }> = {
@@ -129,7 +130,7 @@ const inSending = () => (existsSync(agentMailSendingDir(AGENT))
   ? readdirSync(agentMailSendingDir(AGENT)).flatMap((batch) => list(join(agentMailSendingDir(AGENT), batch))) : []);
 
 function save(stem: string, body: string, minutesAgo: number): string {
-  const date = new Date(Date.now() - minutesAgo * 60_000);
+  const date = new Date(STARTED_AT - minutesAgo * 60_000);
   mkdirSync(agentMailDir(AGENT), { recursive: true });
   writeFileSync(join(agentMailDir(AGENT), `${stem}.md`), formatMailFileContent(body, 'pan-tell', date));
   return date.toISOString();

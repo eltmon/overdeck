@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import { sessionFilePath } from '../../runtimes/storage/claude-code.js';
 import { formatMailFileContent, listInboxMessages } from '../monitor-transport.js';
 import { claimSavedMail, settleSentMail, waitForSentMail } from '../saved-mail.js';
@@ -202,25 +203,17 @@ describe('waitForSentMail', () => {
     writeTranscript(prompt(batch.text));
     vi.useFakeTimers();
 
-    /** Real file reads need real turns of the event loop between the fake ones. */
-    const advance = async (ms: number, done: () => boolean) => {
-      for (let left = ms; left > 0 && !done(); left -= 500) {
-        await vi.waitFor(() => { if (vi.getTimerCount() === 0 && !done()) throw new Error('still reading'); });
-        await vi.advanceTimersByTimeAsync(500);
-      }
-    };
     let result: boolean | undefined;
     void waitForSentMail(AGENT, 2_000).then((value) => { result = value; });
-    await advance(10_000, () => result !== undefined);
-    expect(result).toBe(false);
+    await eventually(() => { expect(result).toBe(false); }, { intervalMs: 500 });
     expect(files('sending', batch.id)).toEqual(['one.md']);
 
     result = undefined;
-    void waitForSentMail(AGENT).then((value) => { result = value; });
-    await vi.waitFor(() => { expect(vi.getTimerCount()).toBe(1); });
+    void waitForSentMail(AGENT, 600_000).then((value) => { result = value; });
+    // The first look found no answer: the next one waits for the timer.
+    await eventually(() => { expect(vi.getTimerCount()).toBe(1); }, { advanceFakeTimers: false });
     writeTranscript(prompt(batch.text) + ANSWER);
-    await advance(30_000, () => result !== undefined);
-    expect(result).toBe(true);
+    await eventually(() => { expect(result).toBe(true); }, { intervalMs: 500 });
     expect(files('read')).toEqual(['one.delivered.md']);
   });
 });
