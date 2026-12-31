@@ -4,17 +4,17 @@
     "created": "2026-12-31T20:46:18.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8361: An open question disappears from Needs you when the agent that asked it is finished",
-    "updated": "2026-12-31T20:50:34.806Z"
+    "updated": "2026-12-31T20:51:06.265Z"
   },
   "plan": {
     "id": "pan-8361",
     "title": "An open question disappears from Needs you when the agent that asked it is finished",
-    "status": "proposed",
+    "status": "running",
     "uid": "94efbb30-bb88-4993-991b-790f16219750",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T20:46:18.000Z",
-    "updated": "2026-12-31T20:50:34.806Z",
+    "updated": "2026-12-31T20:51:06.265Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8361",
@@ -645,5 +645,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
