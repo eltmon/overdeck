@@ -1,4 +1,4 @@
-/** PAN-8072: the number and the title of every Board card and List row are links to the issue. */
+/** PAN-8072: the number and the title of every Board card are links to the issue. */
 import { DndContext, useDraggable } from '@dnd-kit/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useDashboardStore } from '../../../../lib/store';
 import type { Issue } from '../../../../types';
 import { DialogProvider } from '../../../DialogProvider';
-import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard, ListIssueRow } from '../KanbanCards';
+import { CompactChildCard, DraggableCardWrapper, FeatureCard, IssueCard } from '../KanbanCards';
 
 vi.mock('@dnd-kit/core', async (importOriginal) => {
   const real = await importOriginal<typeof import('@dnd-kit/core')>();
@@ -25,7 +25,6 @@ const ISSUE = {
 const open = vi.fn();
 const CARDS: Record<string, ReactElement> = {
   IssueCard: <IssueCard issue={ISSUE} standing={null} isSelected={false} onSelect={open} onPlan={vi.fn()} />,
-  ListIssueRow: <ListIssueRow issue={ISSUE} agents={[]} specialists={[]} issueCosts={{}} selectedIssue={null} onSelectIssue={open} onPlan={vi.fn()} />,
   FeatureCard: <FeatureCard feature={ISSUE} childCount={0} isExpanded={false} onToggle={vi.fn()} onSelect={open} />,
   CompactChildCard: <CompactChildCard issue={ISSUE} agents={[]} onSelect={open} />,
 };
@@ -46,7 +45,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('links of the Board and the List', () => {
+describe('links of the Board', () => {
   it.each(Object.keys(CARDS))('%s: number and title lead to Overdeck and open once', (name) => {
     show(CARDS[name]!);
     const links = ['TEST-1', 'The title'].map((text) => screen.getByRole('link', { name: text }));

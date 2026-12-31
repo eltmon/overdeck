@@ -28,6 +28,8 @@ import { GLOBAL_CONFIG_PATH } from '../../../../src/lib/config-yaml/defaults.js'
 import { hostGitEnv } from '../../../../src/lib/git/folder-git.js';
 import { getOverdeckHome } from '../../../../src/lib/paths.js';
 import { invalidateProjectsConfigCache, PROJECTS_CONFIG_FILE } from '../../../../src/lib/projects.js';
+import { issuesRepoStop } from '../../../../src/lib/projects/issues-repo.js';
+import { readTicketsMark } from '../../../../src/lib/projects/tickets-mark.js';
 import { createWorkspace } from '../../../../src/lib/workspace-manager/create.js';
 import { addNewRepoToWorkspace } from '../../../../src/lib/workspace-manager/repos.js';
 import { isWorkspaceSetupIncomplete } from '../../../../src/lib/workspace-manager/setup-marker.js';
@@ -250,6 +252,79 @@ describe('createWorkspace with real git (PAN-6875)', () => {
     await expectWorktree(join(retry.workspacePath, 'fe'), join(root, 'frontend-checkout'), 'fe.txt');
     expect(isWorkspaceSetupIncomplete(retry.workspacePath)).toBe(false);
     expect(git(retry.workspacePath, 'status', '--porcelain', '--', 'api', 'fe')).toBe('');
+  });
+
+  describe('of a private ticket (PAN-8090)', () => {
+    const split = { issue_prefix: 'PAN', github_repo: 'o/code', issues_repo: 'o/tickets' };
+    const workspace = () => join(project, 'workspaces', `feature-${FEATURE}`);
+    function registerSplit<T extends { name: string; path: string }>(config: T): T {
+      mkdirSync(dirname(PROJECTS_CONFIG_FILE), { recursive: true });
+      writeFileSync(PROJECTS_CONFIG_FILE, JSON.stringify({ projects: { p: config } }));
+      invalidateProjectsConfigCache();
+      return register(config);
+    }
+    const planFilesSeen = (dir: string) => git(dir, 'status', '--porcelain', '-uall').split('\n').filter((line) => /\.pan\/|\.overdeck\//.test(line));
+    function writePlan(dir: string): void {
+      for (const file of ['.pan/specs/plan.json', '.overdeck/continue.json']) {
+        mkdirSync(dirname(join(dir, file)), { recursive: true });
+        writeFileSync(join(dir, file), '{}');
+      }
+    }
+    afterEach(() => {
+      rmSync(PROJECTS_CONFIG_FILE, { force: true });
+      rmSync(join(getOverdeckHome(), 'issue-members', `${FEATURE}.json`), { force: true });
+      invalidateProjectsConfigCache();
+    });
+
+    it('a single repository: it has the mark, git sees no plan file, and a second start is not stopped', async () => {
+      git(root, 'clone', '-q', makeOrigin('app'), project);
+      const projectConfig = registerSplit({ name: 'Test', path: project, ...split });
+      const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+      expect(result).toMatchObject({ success: true, errors: [] });
+      await expectWorktree(result.workspacePath, project, 'app.txt');
+      expect(readTicketsMark(result.workspacePath)).toEqual({ repository: 'o/tickets', createdAt: expect.any(String) });
+      writePlan(result.workspacePath);
+      expect(planFilesSeen(result.workspacePath)).toEqual([]);
+      expect(issuesRepoStop(FEATURE)).toBeNull();
+    });
+
+    it('a single repository: a creation that fails leaves the mark, and the retry works', async () => {
+      git(root, 'clone', '-q', makeOrigin('app'), project);
+      const wrong = { name: 'Test', path: project, ...split, workspace: { default_branch: 'no-such-branch' } };
+      const failed = await createWorkspace({ projectConfig: registerSplit(wrong) as never, featureName: FEATURE });
+      expect(failed.success).toBe(false);
+      expect(readTicketsMark(workspace())?.repository).toBe('o/tickets');
+      expect(issuesRepoStop(FEATURE)).toBeNull();
+      const retry = await createWorkspace({ projectConfig: registerSplit({ name: 'Test', path: project, ...split }), featureName: FEATURE });
+      expect(retry).toMatchObject({ success: true, errors: [] });
+    });
+
+    it('several repositories: the wrapper has the mark, and git sees no plan file in any of them', async () => {
+      mkdirSync(project);
+      git(project, 'clone', '-q', makeOrigin('api'), 'api');
+      git(project, 'clone', '-q', makeOrigin('docs'), 'docs');
+      const projectConfig = registerSplit({
+        name: 'Test', path: project, ...split,
+        workspace: { type: 'polyrepo' as const, repos: [{ name: 'api', path: 'api' }, { name: 'docs', path: 'docs', link_type: 'symlink' as const }] },
+      });
+      const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+      expect(result).toMatchObject({ success: true, errors: [] });
+      expect(readTicketsMark(result.workspacePath)?.repository).toBe('o/tickets');
+      for (const dir of [result.workspacePath, join(result.workspacePath, 'api'), join(result.workspacePath, 'docs')]) writePlan(dir);
+      expect(planFilesSeen(result.workspacePath)).toEqual([]);
+      expect(planFilesSeen(join(result.workspacePath, 'api'))).toEqual([]);
+      // The linked repository is the project's own checkout: it keeps its settings.
+      expect(planFilesSeen(join(project, 'docs'))).toHaveLength(2);
+    });
+
+    it('a workspace from before issues_repo is refused and stays as it is', async () => {
+      git(root, 'clone', '-q', makeOrigin('app'), project);
+      const projectConfig = registerSplit({ name: 'Test', path: project, ...split });
+      mkdirSync(join(workspace(), 'src'), { recursive: true });
+      const result = await createWorkspace({ projectConfig, featureName: FEATURE });
+      expect(result).toMatchObject({ success: false, errors: [expect.stringContaining('Remove that workspace')] });
+      expect(readdirSync(workspace())).toEqual(['src']);
+    });
   });
 
   it('a repository the project does not list yet (pan workspace add-repo --new)', async () => {

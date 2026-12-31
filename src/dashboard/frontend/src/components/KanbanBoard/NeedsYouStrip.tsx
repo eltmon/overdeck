@@ -78,7 +78,7 @@ export function NeedsYouRow({
         <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
         {kind === 'question' && <span className="text-[10px] text-muted-foreground">Question</span>}
       </div>
-      <IssueOpener issueId={item.issue.identifier} onOpen={() => onOpen(item.issue.identifier)} className="mt-1 block w-fit max-w-full truncate text-xs font-medium">
+      <IssueOpener issueId={item.issue.identifier} data-testid="board-strip-title" className="mt-1 block w-fit max-w-full truncate text-xs font-medium">
         {item.issue.title}
       </IssueOpener>
       {asks ? <QuestionCard item={asks} className="mt-2 max-h-60 overflow-y-auto" /> : (

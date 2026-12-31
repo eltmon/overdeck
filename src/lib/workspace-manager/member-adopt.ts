@@ -83,6 +83,7 @@ import {
   type IssueMemberEntry,
   type IssueMembers,
 } from './issue-members.js';
+import { hideMemberPlanFiles, prepareTicketsWorkspace } from './tickets-workspace.js';
 import {
   homeEntry,
   invalidateFinishedPlan,
@@ -514,6 +515,9 @@ async function writeAdoption(
         await git(['worktree', 'add', pick.path, pick.facts.headRef]);
         steps.push(`Added worktree ${pick.path} on ${pick.facts.headRef}`);
       }
+      // PAN-8090: a reused home is one that an earlier adoption left. One with a workspace row can be older than issues_repo, and gets no mark.
+      if (!pick.isHome) await hideMemberPlanFiles(issueId, pick.path);
+      else if (!pick.reuse || !getWorkspaceForIssue(issueId)) await prepareTicketsWorkspace(issueId, homeWs);
       const head = (await deps.git(pick.path, ['rev-parse', 'HEAD'])).toLowerCase();
       const branch = await deps.git(pick.path, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
       if (head !== pick.facts.headSha || branch !== pick.facts.headRef) {

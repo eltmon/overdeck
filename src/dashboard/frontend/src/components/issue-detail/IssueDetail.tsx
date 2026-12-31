@@ -37,6 +37,8 @@ import { SpecialistStrip } from './SpecialistStrip';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
 import { useIssueRepositories } from './useIssueRepositories';
+import { CLEAR_OF_STICKY_CLASS } from './clearOfSticky';
+import { showTabStart } from './showTabStart';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
@@ -201,11 +203,21 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     || conversations.some((conversation) => conversation.name === selectedAgentId);
   const effectiveAgentId = selectedAgentId && selectionExists ? selectedAgentId : pickDefaultSessionId(agents, conversations, issueId);
 
+  // PAN-8083: every press that opens a tab goes through here, so that a narrow window shows the start of it. Never
+  // call it from an effect: a tab that the state chooses, or a question that arrives, moves nothing.
+  // State, not a ref: `selectTab` goes into helpers that run during the render, and there a ref stops the React Compiler.
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const selectTab = (next: IssueDetailTabId) => {
+    onSelectTab(next);
+    // In the next frame the new tab is on the page.
+    requestAnimationFrame(() => showTabStart(body));
+  };
+
   // C-DETAIL: the phase rail and specialist strip double as the per-agent
   // conversation switcher — click a phase/specialist, talk to it.
   const openAgentConversation = (agentId: string) => {
     setSelectedAgentId(agentId);
-    onSelectTab('conversation');
+    selectTab('conversation');
   };
 
   // PAN-5244 Skills tab: a cache-only badge, and a tab that hides itself when
@@ -292,7 +304,9 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer conversation could not scroll (clipped by the drawer aside).
     // PAN-6327 D-9: the Active agent card left Overview; its marker and the
     // drawer's #active-agent scroll target now live on the Conversation tab.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    // PAN-8083: in a narrow window the pane's parent has no height, and the `0%` basis of `flex-1` would then give it
+    // the height of the whole transcript; with `0px` it keeps its 400 px, which the virtualized transcript needs.
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px] max-sm:shrink-0 max-sm:basis-[0px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -326,7 +340,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
 
   const sessionTab = entry === 'session';
   return (
-    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
+    // PAN-8083: in a narrow window this and the tab's body are as high as their content, so only the shell scrolls.
+    <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', className)}>
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip
@@ -339,14 +354,14 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </IssuePipelineStrip>
         </div>
       </div>
-      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => onSelectTab('overview')} />
+      <IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openAgentConversation} onOpenOverview={() => selectTab('overview')} />
       {showTabs && (
         <div data-section="Detail Tabs" className="contents">
-          <div data-section="DrawerTabs">
+          <div data-section="DrawerTabs" className="max-sm:sticky max-sm:top-0 max-sm:z-40">
             <IssueDetailTabs
               issueId={issueId}
               tab={shownTab}
-              onSelectTab={onSelectTab}
+              onSelectTab={selectTab}
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
               hiddenTabIds={hiddenTabIds}
@@ -354,26 +369,18 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           </div>
         </div>
       )}
-      {/* PAN-8029: a narrow window has no height left under the list of conversations, so there the tab scrolls to the composer. */}
-      {/* PAN-8030: on a narrow window the shell scrolls the folder, so that the wheel over a long question reaches the notes.
-          Without a live session the message box stays in the window, and the tab keeps a height of its own above it. */}
-      <div
-        className={cn(
-          'flex min-h-0 min-w-0 flex-1 flex-col',
-          sessionTab ? 'max-sm:overflow-y-auto' : 'overflow-auto px-[22px] py-[18px]',
-          entry === 'folder' && (session?.conversation.sessionAlive ? 'max-sm:flex-none max-sm:overflow-visible' : 'max-sm:min-h-[420px]'),
-        )}
-      >
+      {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. In a narrow window nothing limits its height (PAN-8083). */}
+      <div ref={setBody} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
-            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => onSelectTab('repositories')} />
+            <GatherTicketWork key={issueId} issueId={issueId} members={repositories.members} onClose={() => selectTab('repositories')} />
           </div>
         ) : null}
         {entry === 'session' ? (
             <div data-section="Session tab" className="contents">
               <IssueSessionList issueId={issueId} sections={activity.data?.sections} agents={sessionAgents} conversations={everyConversation} selectedId={effectiveAgentId} onSelect={setSelectedAgentId} />
-              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', onSelectTab, true)}
+              {sessionPane(resolved?.view === 'terminal' || resolved?.view === 'short' ? resolved.view : 'conversation', selectTab, true)}
             </div>
           )
           : entry === 'tasks' ? (
@@ -383,17 +390,17 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'plan' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssuePlanBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'changes' ? (
             <div data-section="Changes tab" className="contents">
-              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueChangesBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'repositories' ? (
             <div data-section="Repositories tab" className="contents">
-              <RepositoriesTab issueId={issueId} onOpenTab={onSelectTab} />
+              <RepositoriesTab issueId={issueId} onOpenTab={selectTab} />
             </div>
           )
           : entry === 'folder' ? (
@@ -407,7 +414,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
           )
           : entry === 'activity' ? (
             <div data-section="Plan / Activity / Discussion tabs" className="contents">
-              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={onSelectTab} />
+              <IssueActivityBody issueId={issueId} value={resolved!.value} onSelect={selectTab} />
             </div>
           )
           : entry === 'discussion' ? (
@@ -435,22 +442,26 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               onOpenAgentConversation={openAgentConversation}
               session={session}
               listsLoaded={listsLoaded}
-              onOpenTab={onSelectTab}
+              onOpenTab={selectTab}
               skillsAvailable={!skillsUnavailable}
               skillsCount={skillsCount}
               footer={detailsFooter}
             />
           ) : <TabPlaceholder tab={tab} />}
       </div>
-      <IssueMessageDock
-        issueId={issueId}
-        entry={entry}
-        view={resolved?.view ?? null}
-        session={session}
-        listsLoaded={listsLoaded}
-        projectKey={teamProject}
-        onOpenConversation={openAgentConversation}
-      />
+      {/* PAN-8083: a wrapper only in a narrow window, where the message box stays at the bottom. No `overflow` here: the
+          box's menus open upwards out of it. The failed messages get a limit that a parent without a height still gives. */}
+      <div data-message-dock className="contents max-sm:sticky max-sm:bottom-0 max-sm:z-40 max-sm:block max-sm:bg-background max-sm:[&_[data-failed-messages]]:max-h-[40vh]">
+        <IssueMessageDock
+          issueId={issueId}
+          entry={entry}
+          view={resolved?.view ?? null}
+          session={session}
+          listsLoaded={listsLoaded}
+          projectKey={teamProject}
+          onOpenConversation={openAgentConversation}
+        />
+      </div>
     </div>
   );
 }

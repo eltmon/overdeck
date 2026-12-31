@@ -235,11 +235,18 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
   });
 
   it('shows how long a row has been waiting (PAN-5293 F-D23)', () => {
-    const since = new Date(Date.now() - 5 * 60_000).toISOString();
-    renderIndicator([item('issue:PAN-1', { ask: 'Approve the plan', since }), item('issue:PAN-2', { ask: 'Answer' })]);
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    renderIndicator([
+      item('issue:PAN-1', { ask: 'Approve the plan', since: ago(5) }),
+      item('issue:PAN-3', { ask: 'Allow', since: ago(125) }),
+      item('issue:PAN-4', { ask: 'Push', since: ago(3 * 24 * 60 + 5) }),
+      item('issue:PAN-2', { ask: 'Answer' }),
+    ]);
     fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
-    const [dated, undated] = screen.getAllByTestId('needs-you-row-subline');
-    expect(dated).toHaveTextContent('Approve the plan · waiting 5m ago');
+    const [dated, hours, days, undated] = screen.getAllByTestId('needs-you-row-subline');
+    expect(dated).toHaveTextContent('Approve the plan · waiting for 5 min');
+    expect(hours).toHaveTextContent('Allow · waiting for 2 h');
+    expect(days).toHaveTextContent('Push · waiting for 3 days');
     expect(undated).toHaveTextContent('Answer');
     expect(undated.textContent).not.toContain('waiting');
   });

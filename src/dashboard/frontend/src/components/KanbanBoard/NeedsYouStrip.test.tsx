@@ -43,6 +43,7 @@ vi.mock('../../lib/simple/useSimpleActions', () => ({
 import { NeedsYouRow, NeedsYouStrip } from './NeedsYouStrip';
 import { deriveSimpleIssue } from '../../lib/simple/derive';
 import { issueStateWords } from '../../lib/issueStateWords';
+import { registerDrawerHost } from '../../lib/openIssue';
 import { seedDashboardStore } from '../../test-utils/renderCounter';
 import { useDashboardStore } from '../../lib/store';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
@@ -103,6 +104,30 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     expect(screen.getByText('The start failed')).toBeInTheDocument();
     expect(screen.getByText(/Overdeck restarted during the start\./)).toBeInTheDocument();
     expect(screen.queryByText('Planned, not started')).toBeNull();
+  });
+
+  it('PAN-8035: the title shows the hover card and opens the drawer', () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([])));
+    const { openIssue: ownOpenIssue } = useDashboardStore.getState();
+    const openIssue = vi.fn();
+    const stopHosting = registerDrawerHost();
+    try {
+      renderRow({ issueId: 'PAN-4399', state: 'planned' });
+      useDashboardStore.setState({ issuesRaw: [makeIssue()], openIssue });
+      const title = screen.getByRole('button', { name: 'Post-planning auto-spawn fails silently' });
+      expect(title).toHaveClass('truncate', 'text-xs', 'font-medium');
+      fireEvent.mouseEnter(title);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(document.querySelector('[data-component="issue-peek"]')).toHaveTextContent('Post-planning auto-spawn fails silently');
+      fireEvent.click(title);
+      expect(openIssue).toHaveBeenCalledWith('PAN-4399', undefined, undefined, undefined);
+    } finally {
+      stopHosting();
+      useDashboardStore.setState({ openIssue: ownOpenIssue });
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('falls back to the ordinary "Planned, not started" label when there is no workStartError', () => {

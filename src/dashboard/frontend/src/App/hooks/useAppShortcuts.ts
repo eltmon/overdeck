@@ -14,7 +14,6 @@ export interface AppShortcutActions {
   activeTab: Tab
   openShortcutsSheet: () => void
   setActiveTab: (tab: Tab) => void
-  setIsSearchOpen: (open: boolean) => void
   setIsPaletteOpen: (update: boolean | ((prev: boolean) => boolean)) => void
   setPaletteInitialScope: (scope: 'all' | 'conversations') => void
 }
@@ -30,7 +29,7 @@ const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }
 ]
 
 export function useAppShortcuts(actions: AppShortcutActions): void {
-  const { isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope } =
+  const { isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope } =
     actions
   useEffect(() => installShortcutListener(), [])
 
@@ -72,7 +71,10 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
         scope: 'not-editing',
         label: 'Search',
         group: 'General',
-        run: () => setIsSearchOpen(true),
+        run: () => {
+          setPaletteInitialScope('all')
+          setIsPaletteOpen(true)
+        },
       },
       {
         id: 'app.shortcuts-sheet',
@@ -105,7 +107,7 @@ export function useAppShortcuts(actions: AppShortcutActions): void {
         run: () => setActiveTab(lastWorkTab()),
       },
     ],
-    [openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope],
+    [openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope],
   )
 
   useEffect(() => {

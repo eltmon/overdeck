@@ -16,7 +16,7 @@ const service = vi.hoisted(() => {
   }
   return {
     listStrandedSessions: vi.fn<() => Promise<StrandedSessionsStatus>>(),
-    moveStrandedSessions: vi.fn<() => Promise<MoveStrandedResult>>(),
+    moveStrandedSession: vi.fn<(key: string) => Promise<MoveStrandedResult>>(),
     moveStrandedSessionForUse: vi.fn<(key: string, trigger: string) => Promise<StrandedUseOutcome>>(),
     MoveAlreadyRunningError: MoveAlreadyRunningErrorStub,
   };
@@ -36,7 +36,7 @@ const { claudeAccountSessionsRouteLayer } = await import('../routes/claude-accou
 const STATUS: StrandedSessionsStatus = {
   signedIn: true,
   sessions: [
-    { key: 'agent-pan-1', kind: 'work', label: 'PAN-1', issueId: 'PAN-1', conversationId: null, agentId: 'agent-pan-1', reason: 'launched-on-old-account', busy: false, lastError: null, live: true, queued: false },
+    { key: 'agent-pan-1', kind: 'work', label: 'PAN-1', issueId: 'PAN-1', conversationId: null, agentId: 'agent-pan-1', reason: 'refused', lastError: null, live: true },
   ],
   checkedAt: '2026-12-09T20:00:00.000Z',
   discoveryAvailable: true,
@@ -69,7 +69,7 @@ async function post(path: string, body?: unknown): Promise<{ status: number; bod
 
 beforeEach(() => {
   service.listStrandedSessions.mockResolvedValue(STATUS);
-  service.moveStrandedSessions.mockResolvedValue({ moved: ['agent-pan-1'], busy: [], gone: [], failed: [] });
+  service.moveStrandedSession.mockResolvedValue({ moved: ['agent-pan-1'], gone: [], failed: [] });
   service.moveStrandedSessionForUse.mockResolvedValue({ outcome: 'moved' });
 });
 
@@ -92,7 +92,7 @@ describe('POST /api/plan-usage/accounts/move-stranded (ac2)', () => {
     validateOrigin.mockImplementation(() => ({ ok: false, error: 'Origin not allowed' }));
     const result = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
     expect(result.status).toBe(403);
-    expect(service.moveStrandedSessions).not.toHaveBeenCalled();
+    expect(service.moveStrandedSession).not.toHaveBeenCalled();
   });
 
   it('allows the internal token with no Origin check', async () => {
@@ -102,36 +102,38 @@ describe('POST /api/plan-usage/accounts/move-stranded (ac2)', () => {
     expect(result.status).toBe(200);
   });
 
-  it('answers 400 for keys that are not a 1-100 non-empty string array', async () => {
+  it('answers 400 for keys that are not exactly one non-empty string', async () => {
     const empty = await post('/api/plan-usage/accounts/move-stranded', { keys: [] });
     expect(empty.status).toBe(400);
 
-    const notStrings = await post('/api/plan-usage/accounts/move-stranded', { keys: [1, 2] });
+    const notStrings = await post('/api/plan-usage/accounts/move-stranded', { keys: [1] });
     expect(notStrings.status).toBe(400);
 
     const emptyString = await post('/api/plan-usage/accounts/move-stranded', { keys: [''] });
     expect(emptyString.status).toBe(400);
 
-    const tooMany = await post('/api/plan-usage/accounts/move-stranded', { keys: Array.from({ length: 101 }, (_, i) => `k${i}`) });
-    expect(tooMany.status).toBe(400);
+    const two = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1', 'agent-pan-2'] });
+    expect(two.status).toBe(400);
+    expect(two.body).toEqual({ error: 'Expected { keys: [string] } with exactly one session key' });
 
-    expect(service.moveStrandedSessions).not.toHaveBeenCalled();
+    expect(service.moveStrandedSession).not.toHaveBeenCalled();
   });
 
-  it('moves every row when keys is absent, passing null', async () => {
-    const result = await post('/api/plan-usage/accounts/move-stranded');
+  it.each([[undefined], [{}], [null], [['agent-pan-1']]])('answers 400 and moves nothing when keys is absent (body %j)', async (body) => {
+    const result = await post('/api/plan-usage/accounts/move-stranded', body);
+    expect(result.status).toBe(400);
+    expect(service.moveStrandedSession).not.toHaveBeenCalled();
+  });
+
+  it('moves only the given key', async () => {
+    const result = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
     expect(result.status).toBe(200);
-    expect(result.body).toEqual({ moved: ['agent-pan-1'], busy: [], gone: [], failed: [] });
-    expect(service.moveStrandedSessions).toHaveBeenCalledWith(null);
-  });
-
-  it('moves only the given keys', async () => {
-    await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
-    expect(service.moveStrandedSessions).toHaveBeenCalledWith(['agent-pan-1']);
+    expect(result.body).toEqual({ moved: ['agent-pan-1'], gone: [], failed: [] });
+    expect(service.moveStrandedSession).toHaveBeenCalledWith('agent-pan-1');
   });
 
   it('answers 409 while a move is already running', async () => {
-    service.moveStrandedSessions.mockRejectedValue(new service.MoveAlreadyRunningError());
+    service.moveStrandedSession.mockRejectedValue(new service.MoveAlreadyRunningError());
     const result = await post('/api/plan-usage/accounts/move-stranded', { keys: ['agent-pan-1'] });
     expect(result.status).toBe(409);
     expect(result.body).toEqual({ error: 'A move is already running' });
@@ -162,6 +164,7 @@ describe('POST /api/plan-usage/accounts/move-for-use (PAN-6360 FR-8)', () => {
     [{ key: '', trigger: 'message' }],
     [{ key: 'agent-pan-1' }],
     [{ key: 'agent-pan-1', trigger: 'all' }],
+    [{ key: 'agent-pan-1', trigger: 'refusal' }],
     [['agent-pan-1']],
   ])('answers 400 for a bad body %j', async (body) => {
     const result = await post('/api/plan-usage/accounts/move-for-use', body);

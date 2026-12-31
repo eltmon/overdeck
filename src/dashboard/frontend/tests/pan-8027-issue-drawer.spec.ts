@@ -74,8 +74,7 @@ const newsRow = (page: Page, issue: string) => page.locator(`.god-view [data-iss
 const agentLine = (page: Page) => page.locator('[data-component="directory-issue-line"]');
 const pickAgent = async (page: Page) => { if (!await agentLine(page).isVisible()) await page.locator('[data-component="directory-row"][data-entry-id="agent-pan-101"]').click(); };
 
-const palette = (page: Page) => page.getByPlaceholder('Search commands, issues, conversations, memory…');
-const searchField = (page: Page) => page.getByPlaceholder(/^Search .*issues…$/);
+const searchField = (page: Page) => page.getByPlaceholder('Search Overdeck');
 /** Opens a window or menu with a key or a click, unless it is open. */
 const unlessOpen = (surface: (page: Page) => Locator, how: (page: Page) => Promise<void>) => async (page: Page) => { if (!await surface(page).isVisible()) await how(page); };
 const TRACKER_LINK = 'a link of a text to the tracker page (PAN-8088)';
@@ -137,13 +136,8 @@ const PLACES: Place[] = [
     target: (page) => page.getByTestId('agents-menu-row').getByText(titleOf('PAN-101')),
   },
   {
-    name: 'command-palette', path: '/resources', issue: 'PAN-118', short: true, noCard: true,
-    before: async (page) => { await unlessOpen(palette, (at) => at.keyboard.press('ControlOrMeta+K'))(page); await palette(page).fill('PAN-118'); },
-    target: (page) => page.getByRole('option', { name: /PAN-118/ }).first().getByText(titleOf('PAN-118')),
-  },
-  {
     name: 'search-window', path: '/resources', issue: 'PAN-118', short: true, noCard: true,
-    before: async (page) => { await unlessOpen(searchField, (at) => at.keyboard.press('/'))(page); await searchField(page).fill('PAN-118'); },
+    before: async (page) => { await unlessOpen(searchField, (at) => at.keyboard.press('ControlOrMeta+K'))(page); await searchField(page).fill('PAN-118'); },
     target: (page) => page.getByRole('option').filter({ hasText: 'PAN-118' }).getByText(titleOf('PAN-118')),
   },
   {
@@ -151,8 +145,8 @@ const PLACES: Place[] = [
     before: async (page) => { if (!await page.getByTestId('to-approve-card').isVisible()) await page.getByTestId('to-approve-indicator').click(); },
     target: (page) => page.getByTestId('to-approve-card').getByRole('link', { name: /PAN-106/ }).first(),
   },
-  { name: 'flywheel-lane', path: '/flywheel', issue: FLYWHEEL_CARD, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
-  { name: 'flywheel-shipped-card', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('link', { name: FLYWHEEL_SHIPPED, exact: true }) },
+  { name: 'flywheel-lane', path: '/work/list?show=flywheel', issue: FLYWHEEL_CARD, short: true, target: (page) => page.getByTestId(`flywheel-title-${FLYWHEEL_CARD}`) },
+  { name: 'flywheel-shipped-card', path: '/work/list?show=flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-lane-deploy').getByRole('link', { name: FLYWHEEL_SHIPPED, exact: true }) },
   { name: 'flywheel-shipped-today', path: '/flywheel', issue: FLYWHEEL_SHIPPED, target: (page) => page.getByTestId('flywheel-shipped-today').getByRole('link', { name: FLYWHEEL_SHIPPED, exact: true }).first() },
   { name: 'activity', path: '/activity', issue: 'PAN-120', target: (page) => page.getByTestId('activity-feed-tab').getByText(titleOf('PAN-120')).first() },
   {
@@ -162,6 +156,7 @@ const PLACES: Place[] = [
     target: (page) => main(page).getByText('PAN-128', { exact: true }).first(),
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
+  { name: 'board-strip-title', path: '/work/board', issue: 'PAN-106', short: true, target: (page) => page.getByTestId('needs-you-strip-ready-to-start').getByTestId('board-strip-title').filter({ hasText: titleOf('PAN-106') }) },
   { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
   { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
@@ -339,7 +334,7 @@ test('the search window opens a result over the page that is on screen', async (
   await open(page, { path: '/resources' }, 1440);
   await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('ControlOrMeta+K');
-  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('PAN-118');
+  await searchField(page).fill('PAN-118');
   await page.getByRole('option', { name: /PAN-118/ }).first().click();
   await expect(drawer(page)).toHaveAccessibleName('Issue PAN-118');
   expect(new URL(page.url()).pathname).toBe('/resources');
@@ -349,24 +344,22 @@ test('the search window opens a result over the page that is on screen', async (
   expect(pathOf(page)).toBe('/resources');
 });
 
-for (const [name, key, field] of [['command palette', 'ControlOrMeta+K', palette], ['search window', '/', searchField]] as const) {
-  test(`${name}: after a Ctrl click the field keeps the focus, and Enter opens the selected result`, async ({ page }) => {
-    await emptyIssuePages(page);
-    await open(page, { path: '/resources' }, 1440);
-    await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
-    await page.keyboard.press(key);
-    await field(page).fill('PAN-11');
-    const result = (issue: string) => page.getByRole('option').filter({ hasText: titleOf(issue) }).first();
-    for (const how of NEW_TAB) {
-      await opensTab(page, result('PAN-118').getByText(titleOf('PAN-118')), 'PAN-118', how);
-      await expect(field(page)).toBeFocused();
-    }
-    await result('PAN-117').hover();
-    await expect(result('PAN-117')).toHaveAttribute('aria-selected', 'true');
-    await page.keyboard.press('Enter');
-    await expect(drawer(page)).toHaveAccessibleName('Issue PAN-117');
-  });
-}
+test('the search window: after a Ctrl click the field keeps the focus, and Enter opens the selected result', async ({ page }) => {
+  await emptyIssuePages(page);
+  await open(page, { path: '/resources' }, 1440);
+  await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
+  await page.keyboard.press('/');
+  await searchField(page).fill('PAN-11');
+  const result = (issue: string) => page.getByRole('option').filter({ hasText: titleOf(issue) }).first();
+  for (const how of NEW_TAB) {
+    await opensTab(page, result('PAN-118').getByText(titleOf('PAN-118')), 'PAN-118', how);
+    await expect(searchField(page)).toBeFocused();
+  }
+  await result('PAN-117').hover();
+  await expect(result('PAN-117')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Enter');
+  await expect(drawer(page)).toHaveAccessibleName('Issue PAN-117');
+});
 
 /** Rows in which the number and the title are two links, or in which only a link of the row opens the issue. */
 const ROWS: { name: string; path: string; mode?: 'simple'; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [

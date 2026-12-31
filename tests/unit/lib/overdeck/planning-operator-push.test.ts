@@ -99,7 +99,7 @@ describe('planning completion for an operator-push issue (PAN-7128)', () => {
     const head = git(workspace, 'rev-parse', 'HEAD');
 
     await expect(commitCompletePlanningForPolicy(workspace, ISSUE, null, specPath, access([workspace])))
-      .resolves.toEqual({ taskWarning: null, operatorPush: true });
+      .resolves.toEqual({ taskWarning: null, planStaysLocal: true });
     const push = await pushFeatureBranch({ cwd: workspace, branch: BRANCH });
 
     expect(git(workspace, 'rev-parse', 'HEAD')).toBe(head);
@@ -133,7 +133,7 @@ describe('planning completion for an ordinary issue (PAN-7128)', () => {
     const specPath = write(workspace, SPEC, SPEC_JSON);
 
     await expect(commitCompletePlanningForPolicy(workspace, ISSUE, null, specPath, access([workspace])))
-      .resolves.toEqual({ taskWarning: null, operatorPush: false });
+      .resolves.toEqual({ taskWarning: null, planStaysLocal: false });
     const push = await pushFeatureBranch({ cwd: workspace, branch: BRANCH });
 
     expect(git(workspace, 'log', '-1', '--format=%s%n%b')).toContain('chore(plan): complete planning for PAN-1');

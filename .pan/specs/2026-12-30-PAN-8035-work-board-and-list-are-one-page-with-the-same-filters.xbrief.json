@@ -1,0 +1,784 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:39:42.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8035: Work: Board and List are one page with the same filters",
+    "updated": "2026-12-30T16:40:31.478Z"
+  },
+  "plan": {
+    "id": "pan-8035",
+    "title": "Work: Board and List are one page with the same filters",
+    "status": "running",
+    "uid": "1439d51b-7adc-4ea0-999a-91d615cff6d0",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:39:42.000Z",
+    "updated": "2026-12-30T16:40:31.478Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8035",
+        "label": "PAN-8035",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "work",
+      "flywheel"
+    ],
+    "narratives": {
+      "Problem": "Board and List of Work choose their issues by different rules and lose their filters on a change of view, and the Flywheel page has a third board.",
+      "Proposal": "One selection by the state of an issue feeds one page with two layouts, all filters live in the address, and the steps of the Flywheel become a filter of that page.",
+      "NonGoals": "- No merge button in Work (#8036), no removal of the Loop (#8037), no change of Home (#8034)\n- No change of the phone screens or of groupPipelineIssues (#7941)\n- No feature flag and no setting for the old Board or List\n- No saved order of dragged cards\n- No status of the Flywheel for more than one project\n- No Linear issues with the status Backlog in Work: the snapshot leaves them out, as today\n- No merge of the two rows of numbers\n- No removal of the unused undo and move dialogs of the Board\n- No raised row in a baseline or allowlist"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Groups follow the derived state of an issue, with the names of mockup A plus Done",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The tracker decides the group only where Overdeck knows nothing",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Merged issues stand in Done, and open ones among them are never cut off",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "Board and List stay two tabs with their addresses, and Board stays the default",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The filters are carried to every Work tab, but not restored from outside Work",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "\"Flywheel\" is drawn from the status of the Flywheel, not picked from the issue store",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "With \"Flywheel\" only project and search apply",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The cycle lists by label and by project become \"Group\" of the List",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The two rows of numbers stay with their layouts",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The strip, bulk selection and dragging stay on the Board only",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "The List shows Not started, which PAN-1966 had hidden",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "\"Canceled\" asks the server, because the snapshot leaves canceled issues out",
+        "rationale": "PRD D-12"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "same-issues",
+          "expected": "Board and List show the same issues for the same filter",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given a filter on the Board, when the layout changes to List, then the same issues show."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-board",
+            "criterion": "work-board.ac1"
+          }
+        },
+        {
+          "id": "filters-stay",
+          "expected": "Filters, search and address stay when the layout changes",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Filters, search and address stay when the layout changes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-page",
+            "criterion": "work-page.ac1"
+          }
+        },
+        {
+          "id": "flywheel-filter",
+          "expected": "The filter \"Flywheel\" shows the issues and steps of the step board",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Given the filter \"Flywheel\", then it shows the issues and steps that the step board shows today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-flywheel",
+            "criterion": "work-flywheel.ac1"
+          }
+        },
+        {
+          "id": "flywheel-page",
+          "expected": "The Flywheel page keeps its loop, requests and conversation and links to the filter",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Flywheel page keeps the loop, its requests and its conversation, and links to that filter."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-flywheel",
+            "criterion": "work-flywheel.ac2"
+          }
+        },
+        {
+          "id": "old-addresses",
+          "expected": "Old addresses lead to the right layout",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Old addresses lead to the right layout."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-browser-docs",
+            "criterion": "work-browser-docs.ac2"
+          }
+        },
+        {
+          "id": "strip-hover-card",
+          "expected": "The titles in the strip of the Board show the hover card",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the titles under \"ready to start\" in the strip of the Board open the drawer but show no hover card. Please take that along."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-board",
+            "criterion": "work-board.ac2"
+          }
+        },
+        {
+          "id": "asks-again",
+          "expected": "The page asks again after a pause when a read failed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Board and List page of this ticket should ask again after a pause, as the issue does since #8074."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-board",
+            "criterion": "work-board.ac3"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "The page is checked in a real browser at two widths and the pictures are looked at",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-browser-docs",
+            "criterion": "work-browser-docs.ac3"
+          }
+        },
+        {
+          "id": "docs-and-changelog",
+          "expected": "The documents and the changelog describe the new page",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/ISSUE-VIEW.md`, the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "work-browser-docs",
+            "criterion": "work-browser-docs.ac4"
+          }
+        }
+      ],
+      "sizeJustification": "Board and List can only show the same issues when both take one selection in the same change, and the Flywheel filter needs that page. The epic #8024 is already split into tickets, and most files here are tests, browser specs, documents and deleted views.",
+      "integrationChecks": [
+        {
+          "interface": "work-selection",
+          "owner": "work-browser-docs",
+          "check": "pan-8035-work-layouts.spec.ts compares the issue IDs of Board and List for each filter"
+        },
+        {
+          "interface": "work-address",
+          "owner": "work-browser-docs",
+          "check": "pan-8035-work-layouts.spec.ts reads the address after each change of filter and layout and opens the old addresses"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8035-work-board-and-list-are-one-page-with-the-same-filters.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "work-selection",
+        "title": "The selection of issues and the address of the filters",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:39:42.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8035",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/work/workFilters.ts",
+            "src/dashboard/frontend/src/lib/work/workFilters.test.ts",
+            "src/dashboard/frontend/src/lib/work/workIssues.ts",
+            "src/dashboard/frontend/src/lib/work/workIssues.test.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.ts",
+            "src/dashboard/frontend/src/lib/work/workRoute.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/work/workFilters.test.ts src/lib/work/workIssues.test.ts src/lib/work/workRoute.test.ts"
+          ],
+          "expected_outputs": [
+            "workIssues.test.ts reports one passing case for each row of the group table",
+            "workFilters.test.ts reports each old phase value with its new filter"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "work-page",
+            "work-board",
+            "work-flywheel",
+            "work-browser-docs"
+          ],
+          "owns": [
+            "work-selection",
+            "work-address"
+          ],
+          "interfaces": [
+            {
+              "name": "work-selection",
+              "expects": "selectWorkIssues returns { groups, counts, total }; group ids are not-started, planned, building, review, done; Board and List render only the issues in groups"
+            },
+            {
+              "name": "work-address",
+              "expects": "WORK_FILTER_PARAMS are show, phase, blocked, noPr, ready, closedOut, done, sort, group; every Work tab carries them; show=flywheel selects the steps of the Flywheel"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8035.md: write the pure selection with its group table and put every filter in the address of Work."
+        },
+        "items": [
+          {
+            "id": "work-selection.ac1",
+            "title": "Given one issue for each row of the group table in the PRD, when selectWorkIssues runs, then it returns the issue in the group that the row names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-selection.ac2",
+            "title": "Given an address with phase=ship, phase=work, phase=plan or phase=ready, when readWorkFilters reads it, then it returns the new group of the PRD mapping, and an unknown value returns no filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-selection.ac3",
+            "title": "Given filters in the address of the Board, when workUrlFor builds the address of the List, then the result contains the same filters, project and search",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-selection.ac4",
+            "title": "Given a remembered Work address with filters, when a person enters Work from another page, then only project and search return",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-page",
+        "title": "One page with one filter bar, and the List on the shared selection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:39:42.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8035",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/work/WorkIssues.tsx",
+            "src/dashboard/frontend/src/components/work/WorkIssues.test.tsx",
+            "src/dashboard/frontend/src/components/work/WorkFilterBar.tsx",
+            "src/dashboard/frontend/src/components/work/WorkFilterBar.test.tsx",
+            "src/dashboard/frontend/src/App/factory-work.tsx",
+            "src/dashboard/frontend/src/App/__tests__/factory-work.test.tsx",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/lib/readAgain.ts",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/issue-actions-surface-parity.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/work/WorkIssues.test.tsx src/components/work/WorkFilterBar.test.tsx src/App/__tests__/factory-work.test.tsx src/App.test.tsx src/components/Pipeline/PipelineView.test.tsx src/components/issue-times/sameWords.test.tsx src/lib/__tests__/issue-actions-surface-parity.test.tsx"
+          ],
+          "expected_outputs": [
+            "WorkIssues.test.tsx reports that the bar writes the address",
+            "factory-work.test.tsx reports one project read before 30 seconds and a second one after"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ],
+          "excludes": [
+            "work-selection",
+            "work-address"
+          ],
+          "interfaces": [
+            {
+              "name": "work-selection",
+              "expects": "selectWorkIssues returns { groups, counts, total }; group ids are not-started, planned, building, review, done; Board and List render only the issues in groups"
+            },
+            {
+              "name": "work-address",
+              "expects": "WORK_FILTER_PARAMS are show, phase, blocked, noPr, ready, closedOut, done, sort, group; every Work tab carries them; show=flywheel selects the steps of the Flywheel"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8035.md: mount one page for both layouts, give it the shared filter bar and draw the List from the shared groups."
+        },
+        "items": [
+          {
+            "id": "work-page.ac1",
+            "title": "Given a filter in the shared bar, when the layout changes or the page reloads, then the bar shows the same filter and the address contains it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-page.ac2",
+            "title": "Given issues in all five groups, when the List opens, then it renders Building, Review and merge, Planned, Not started and Done in this order with their counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-page.ac3",
+            "title": "Given Group is project or label, when the List renders, then it shows the same issues in sections by project or by label; given Canceled is chosen, then both layouts show the issues that GET /api/issues?cycle=canceled returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-page.ac4",
+            "title": "Given active filters, when Clear filters is pressed, then the page shows all current issues and the address contains no filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-page.ac5",
+            "title": "Given the read of the projects failed after its retries, when 30 seconds pass, then the page sends one more request, and a change of layout before that sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-board",
+        "title": "The Board on the shared groups, with reads that ask again and hover cards in its strip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:39:42.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8035",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/KanbanBoard.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard.test.tsx",
+            "src/dashboard/frontend/src/components/work/WorkIssues.tsx",
+            "src/dashboard/frontend/src/components/work/WorkIssues.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/kanban-utils.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/types.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/planColumns.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/planColumns.test.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/CanceledListView.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/KanbanFilterBar.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/VirtualizedIssueList.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/index.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/views/__tests__/VirtualizedIssueList.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/index.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/ColumnContent.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/hooks/useDragDrop.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/boardReads.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/board-review.test.tsx",
+            "src/dashboard/frontend/src/components/MetricsSummaryRow.tsx",
+            "src/dashboard/frontend/src/lib/store.ts",
+            "src/dashboard/frontend/src/__tests__/store.test.ts",
+            "scripts/frontend-test-subset.txt",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/state-words-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/work/WorkIssues.test.tsx src/components/KanbanBoard.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/components/KanbanBoard/__tests__/boardReads.test.tsx src/components/KanbanBoard/__tests__/board-review.test.tsx src/components/KanbanBoard/columns/__tests__/ColumnContent.test.tsx src/__tests__/store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "WorkIssues.test.tsx reports equal issue sets in both layouts for each filter",
+            "boardReads.test.tsx reports the number of requests over a failure"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "excludes": [
+            "work-selection",
+            "work-address"
+          ],
+          "interfaces": [
+            {
+              "name": "work-selection",
+              "expects": "selectWorkIssues returns { groups, counts, total }; group ids are not-started, planned, building, review, done; Board and List render only the issues in groups"
+            },
+            {
+              "name": "work-address",
+              "expects": "WORK_FILTER_PARAMS are show, phase, blocked, noPr, ready, closedOut, done, sort, group; every Work tab carries them; show=flywheel selects the steps of the Flywheel"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8035.md: draw the Board from the shared groups, delete its own filters and lists, and repair its reads and its strip."
+        },
+        "items": [
+          {
+            "id": "work-board.ac1",
+            "title": "Given any filter of the shared bar, when the layout changes from Board to List, then both layouts show the same set of issue IDs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-board.ac2",
+            "title": "Given a title under \"ready to start\" in the strip, when the pointer rests on it, then the hover card opens, and a click opens the drawer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-board.ac3",
+            "title": "Given a failed read of the costs or of the stack health, when 30 seconds pass, then the Board sends one more request, and a change of layout before that sends none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-board.ac4",
+            "title": "Given 2000 issues of which 20 are in Building or Review and merge, when the Board reads the stack health, then the request contains only those 20 IDs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-board.ac5",
+            "title": "Given two cards of one column, when one is dragged above the other, then the column shows the new order, and a drop on another column changes nothing; given cards selected by checkbox, then the bulk close-out dialog opens for them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-flywheel",
+        "title": "\"Flywheel\" as a filter in Work, and the link on the Flywheel page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:39:42.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8035",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelLaneBoard.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/FlywheelStatusPane.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx",
+            "src/dashboard/frontend/src/pages/FlywheelPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/FlywheelPage.test.tsx",
+            "src/dashboard/frontend/src/components/work/FlywheelSteps.tsx",
+            "src/dashboard/frontend/src/components/work/FlywheelSteps.test.tsx",
+            "src/dashboard/frontend/src/components/work/WorkFilterBar.tsx",
+            "src/dashboard/frontend/src/components/work/WorkFilterBar.test.tsx",
+            "src/dashboard/frontend/src/components/work/WorkIssues.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/BoardColumnNav.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx",
+            "src/dashboard/frontend/src/lib/flywheelApi.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/flywheel/__tests__/FlywheelLaneBoard.test.tsx src/components/flywheel/__tests__/FlywheelStatusPane.test.tsx src/pages/__tests__/FlywheelPage.test.tsx src/components/work/FlywheelSteps.test.tsx src/components/work/WorkFilterBar.test.tsx src/components/KanbanBoard/__tests__/BoardColumnNav.test.tsx"
+          ],
+          "expected_outputs": [
+            "FlywheelSteps.test.tsx reports the cards of the fixture in each of the seven steps",
+            "FlywheelPage.test.tsx reports the link and no step board"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "excludes": [
+            "work-selection",
+            "work-address"
+          ],
+          "interfaces": [
+            {
+              "name": "work-selection",
+              "expects": "selectWorkIssues returns { groups, counts, total }; group ids are not-started, planned, building, review, done; Board and List render only the issues in groups"
+            },
+            {
+              "name": "work-address",
+              "expects": "WORK_FILTER_PARAMS are show, phase, blocked, noPr, ready, closedOut, done, sort, group; every Work tab carries them; show=flywheel selects the steps of the Flywheel"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8035.md: show the seven steps in both layouts of Work and replace the board of the Flywheel page with a link."
+        },
+        "items": [
+          {
+            "id": "work-flywheel.ac1",
+            "title": "Given the filter \"Flywheel\", when either layout renders, then it shows the seven steps with the same cards as the step board of the Flywheel page had, also a card without an issue in the store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-flywheel.ac2",
+            "title": "Given the Flywheel page, when it opens, then it shows the count and a link that opens /work/board?show=flywheel, and it renders no step board",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-flywheel.ac3",
+            "title": "Given a project filter for a project that the Flywheel does not work on, when \"Flywheel\" is chosen, then the page shows no card and names the project of the Flywheel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-flywheel.ac4",
+            "title": "Given a failed read of the Flywheel, when 30 seconds pass, then the page sends one more request and preserves the last cards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "work-browser-docs",
+        "title": "The browser check wide and narrow, the user pages and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:39:42.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8035",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8035-work-layouts.spec.ts",
+            "src/dashboard/frontend/tests/pan-5283-flywheel-board.spec.ts",
+            "src/dashboard/frontend/tests/pan-6510-work.spec.ts",
+            "src/dashboard/frontend/tests/pan-7061-work-width.spec.ts",
+            "src/dashboard/frontend/tests/pan-7134-blueprint.spec.ts",
+            "src/dashboard/frontend/tests/pan-7616-issue-times.spec.ts",
+            "src/dashboard/frontend/tests/pan-7926-flywheel-freshness.spec.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "src/dashboard/frontend/tests/pan-8028-same-words.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/theme-pages.ts",
+            "tests/e2e/browser/styleguide-conformance.slow.test.ts",
+            "docs/screenshots/pan-8035/*.png",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/FLYWHEEL.md",
+            "docs/KANBAN-MODEL.md",
+            "docs/THE-CUT.md",
+            "features/dashboard-views.mdx",
+            "features/flywheel.mdx",
+            "features/workspaces.mdx",
+            "configuration/issue-trackers.mdx",
+            "changelog.d/pan-8035.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8035-work-layouts.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "pan-8035-work-layouts.spec.ts reports passing cases at 1440 and 390 px and writes its pictures to docs/screenshots/pan-8035"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7"
+          ],
+          "reviews": [
+            "work-selection",
+            "work-address"
+          ],
+          "interfaces": [
+            {
+              "name": "work-selection",
+              "expects": "selectWorkIssues returns { groups, counts, total }; group ids are not-started, planned, building, review, done; Board and List render only the issues in groups"
+            },
+            {
+              "name": "work-address",
+              "expects": "WORK_FILTER_PARAMS are show, phase, blocked, noPr, ready, closedOut, done, sort, group; every Work tab carries them; show=flywheel selects the steps of the Flywheel"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8035.md: prove the page in an isolated browser at two widths, look at the pictures, and write the documents."
+        },
+        "items": [
+          {
+            "id": "work-browser-docs.ac1",
+            "title": "Given an isolated dashboard and its own browser profile at 1440 and 390 px, when each filter is set and the layout changes, then both layouts show the same issue IDs and the page does not scroll sideways",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-browser-docs.ac2",
+            "title": "Given the addresses /board, /pipeline?phase=ship and /work/list?phase=ready, when a browser opens them, then the right layout shows with the matching filter",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-browser-docs.ac3",
+            "title": "Given the pictures in docs/screenshots/pan-8035, when a reviewer opens the folder, then it contains a picture of Board, List and Flywheel at 1440 px and at 390 px, written by the browser spec, without cut-off or overlapping parts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "work-browser-docs.ac4",
+            "title": "Given docs/ISSUE-VIEW.md, features/dashboard-views.mdx and features/flywheel.mdx, when a reader looks for the Work filters, then the pages show the five groups, the address parameters and the place of the step board, and changelog.d/pan-8035.md contains an entry under Improved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "work-selection",
+        "to": "work-page",
+        "type": "blocks"
+      },
+      {
+        "from": "work-page",
+        "to": "work-board",
+        "type": "blocks"
+      },
+      {
+        "from": "work-board",
+        "to": "work-flywheel",
+        "type": "blocks"
+      },
+      {
+        "from": "work-flywheel",
+        "to": "work-browser-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -13,9 +13,9 @@ vi.mock('../../agentRequestDialogStore', async (importOriginal) => ({
   openAgentRequestDialog: (...args: unknown[]) => openAgentRequestDialog(...args),
 }))
 import type { DerivedIssueState } from '@overdeck/contracts'
-import { needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
+import { buildNeedsYouList, needsYouItemKey, parseNeedsYouTarget } from '@overdeck/contracts'
 import type { PendingInputSubject } from '../../store'
-import { mcpSignInDecisions, type Decision } from '../../useDecisions'
+import { chatPlaceDecisions, mcpSignInDecisions, type Decision } from '../../useDecisions'
 import type { NeedsYouRow } from '../../../components/flywheel/needsYouRows'
 import { buildNeedsYouItems, isSubjectUnresolved, issueOpenedBy, splitNeedsYouByProject, type NeedsYouItem, type NeedsYouSources } from '../needsYou'
 import { useAskUserQuestionUiStore } from '../../askUserQuestionUiStore'
@@ -298,6 +298,22 @@ describe('buildNeedsYouItems MCP sign-ins (PAN-6236 FR-7)', () => {
     }])
     const items = buildNeedsYouItems(sources({ decisions }))
     expect(items.map((i) => i.key)).toEqual(['decision:approval-1'])
+  })
+})
+
+describe('buildNeedsYouItems chat places (PAN-8220)', () => {
+  it.each([
+    ['slack', '#team', 'People to allow in “#team”'],
+    ['slack', null, 'People to allow in a Slack channel'],
+    ['google-chat', null, 'People to allow in a Google Chat space'],
+  ] as const)('names the place in the title only: %s %s', (provider, label, title) => {
+    const decisions = chatPlaceDecisions([{ provider, workspaceId: 'W1', place: 'C1', label, offeredAt: '2026-12-30T10:00:00.000Z' }])
+    const [item] = buildNeedsYouItems(sources({ decisions }))
+    expect(item!.title).toBe(title)
+    expect(item!.decision!.label).toBe('People to allow')
+    // The list that the server sends to agents too.
+    const [shared] = buildNeedsYouList({ subjects: [], decisions, derived: {}, flywheelRows: [], titles: new Map(), projectOf })
+    expect(shared).toMatchObject({ title: 'People to allow', ask: 'Allow people, or choose Not now' })
   })
 })
 

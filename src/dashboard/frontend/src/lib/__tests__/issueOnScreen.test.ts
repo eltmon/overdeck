@@ -17,7 +17,6 @@ describe('isIssueOnScreen (PAN-8072)', () => {
   it.each([
     ['the drawer', '/activity', 'PAN-7'],
     ['the full page', '/command-deck/overdeck/PAN-7', null],
-    ['the Simple page', '/issues/PAN-7?tab=plan', null],
   ])('is true for the issue of %s, in any case, and false for another', (_place, path, inDrawer) => {
     show(path, inDrawer);
     expect(isIssueOnScreen('PAN-7')).toBe(true);

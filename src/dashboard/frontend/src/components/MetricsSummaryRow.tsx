@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { DollarSign, Users, AlertTriangle } from 'lucide-react';
+import { pauseAfterFailure } from '../lib/readAgain';
 import { Money } from './shared/Money';
 
 interface MetricsSummaryData {
@@ -59,7 +60,7 @@ export function MetricsSummaryRow() {
   const { data: metrics } = useQuery({
     queryKey: ['metrics-summary'],
     queryFn: fetchMetricsSummary,
-    refetchInterval: 30000,
+    ...pauseAfterFailure(30_000),
   });
 
   if (!metrics) return null;

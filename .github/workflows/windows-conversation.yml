@@ -1,12 +1,16 @@
 # PAN-531: does Overdeck reach Herdr on Windows, and does an agent start there?
+# PAN-8131: does the installed app get every tool by itself, without administrator rights?
 #
 # terminal  starts a real Herdr server on windows-latest and asks it seven
 #           questions through Overdeck's own Herdr modules, with a stand-in for
 #           Claude Code (scripts/windows/). A question whose first way and
 #           fallback both fail makes the job red. The answers stand in the job
 #           summary; docs/WINDOWS.md records them.
-# packed-app  builds the Windows app, starts it, and runs a conversation in it
-#           with the same stand-in: start, answer, stop, resume.
+# installer  builds the Windows installer.
+# packed-app  installs it on a computer without Git, Node.js and Herdr, once as the
+#           runner's user and once as a new standard user with a space and an `ö`
+#           in the name. The app gets the tools, and runs a conversation with the
+#           same stand-in: start, answer, stop, resume.
 #
 # Path-triggered; not part of ci.yml and not a required check. The push trigger
 # lets a branch without a pull request run it.
@@ -19,6 +23,9 @@ on:
     paths:
       - .github/workflows/windows-conversation.yml
       - scripts/windows/**
+      - src/lib/managed-tools/**
+      - src/lib/setup-installer.ts
+      - src/lib/cliproxy.ts
   pull_request:
     paths:
       - .github/workflows/windows-conversation.yml
@@ -27,6 +34,9 @@ on:
       - src/lib/terminal-backends/**
       - src/lib/herdr-setup/**
       - src/lib/harness-binary.ts
+      - src/lib/managed-tools/**
+      - src/lib/setup-installer.ts
+      - src/lib/cliproxy.ts
       - src/lib/pan-cli-shim.ts
       - src/lib/launcher-*.ts
       - src/lib/overdeck/c*.ts
@@ -105,9 +115,9 @@ jobs:
           path: probe-out
           if-no-files-found: warn
 
-  packed-app:
+  installer:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 6
@@ -130,23 +140,6 @@ jobs:
         if: ${{ failure() && env.SETUP_FAULT == '' }}
         run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
 
-      - name: Download Herdr
-        shell: bash
-        run: |
-          mkdir -p subject/herdr
-          curl -fsSL --connect-timeout 15 --max-time 120 --retry 4 --retry-all-errors -o subject/herdr.zip "$HERDR_URL"
-          echo "$HERDR_SHA256 *subject/herdr.zip" | sha256sum -c -
-          "$SYSTEMROOT/System32/tar.exe" -xf subject/herdr.zip -C subject/herdr
-          subject/herdr/herdr.exe --version
-
-      # The folder where Claude Code's own installer puts it. It is not on PATH.
-      - name: Compile the stand-in for Claude Code
-        shell: bash
-        run: |
-          mkdir -p "$HOME/.local/bin"
-          bun build --compile --outfile "$HOME/.local/bin/claude.exe" scripts/windows/stand-in-claude.ts
-          "$HOME/.local/bin/claude.exe" --version
-
       - name: Build
         run: bun run build
 
@@ -155,24 +148,110 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
-      # The folder of the installer. Below apps/desktop/dist the app would take that
-      # `dist` for its own, and would not find its CLI and its database worker.
-      - name: Put the app where the installer puts it
+      # Everything the test user needs in one folder, so that packed-app has no repository.
+      - name: Put the installer, the stand-in for Claude Code and the scripts together
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Programs" | Out-Null
-          Move-Item apps/desktop/dist/win-unpacked "$env:LOCALAPPDATA\Programs\Overdeck"
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory subject | Out-Null
+          Copy-Item apps/desktop/dist/Overdeck*Setup*.exe, scripts/windows/installed-app.ps1, scripts/windows/visible-windows.ps1 subject
+          bun build --compile --outfile subject/claude.exe scripts/windows/stand-in-claude.ts
+          bun build --target=node --outfile subject/first-conversation.mjs scripts/windows/first-conversation.mjs
+          subject/claude.exe --version
 
-      - name: Run a conversation in the app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: subject
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  packed-app:
+    needs: installer
+    name: packed-app (${{ matrix.user }})
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        user: [runner, Jörg Test]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer
+          path: C:\probe\subject
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      # The runner image turns Defender off. A user's computer has it on, and it reads every new program.
+      - name: Turn Microsoft Defender on
         shell: pwsh
         run: |
-          $env:PATH = "$PWD\subject\herdr;$env:PATH"
-          node --import tsx scripts/windows/first-conversation.mjs "$env:LOCALAPPDATA\Programs\Overdeck\Overdeck.exe" app-out
+          $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Advanced Threat Protection'
+          if (Test-Path $policy) { Remove-ItemProperty $policy ForceDefenderPassiveMode -ErrorAction SilentlyContinue }
+          # Its service may still be starting, and then refuses every question.
+          for ($i = 0; $i -lt 60 -and -not (Get-MpPreference -ErrorAction SilentlyContinue); $i++) { Start-Service WinDefend -ErrorAction SilentlyContinue; Start-Sleep 2 }
+          try {
+            $preference = Get-MpPreference -ErrorAction Stop
+            foreach ($kind in 'ExclusionPath', 'ExclusionExtension', 'ExclusionProcess') {
+              if ($preference.$kind) { $exclusions = @{ $kind = $preference.$kind }; Remove-MpPreference @exclusions }
+            }
+            Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false
+            for ($i = 0; $i -lt 60 -and -not (Get-MpComputerStatus).RealTimeProtectionEnabled; $i++) { Start-Sleep 1 }
+            Get-MpComputerStatus | Format-List AMRunningMode, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IoavProtectionEnabled
+            Get-MpPreference | Format-List Exclusion*
+            if (-not (Get-MpComputerStatus).RealTimeProtectionEnabled) { throw 'its real-time protection stays off' }
+          } catch {
+            "::warning title=Without Defender::The runner image refuses Microsoft Defender, so this run does not prove the app with it: $_"
+          }
+
+      - name: Take Git and Node.js away
+        shell: pwsh
+        run: |
+          Copy-Item (Get-Command node).Source C:\probe\subject\node.exe
+          Rename-Item 'C:\Program Files\Git' 'Git.away'
+          Rename-Item 'C:\Program Files\nodejs' 'nodejs.away'
+
+      - name: Install the app and run a conversation in it
+        shell: pwsh
+        env:
+          TEST_USER: ${{ matrix.user }}
+        run: |
+          New-Item -ItemType Directory C:\probe\out | Out-Null
+          icacls C:\probe /grant '*S-1-5-32-545:(OI)(CI)RX' /Q
+          icacls C:\probe\out /grant '*S-1-5-32-545:(OI)(CI)M' /Q
+          $as = @{}
+          if ($env:TEST_USER -ne 'runner') {
+            $password = ConvertTo-SecureString "$(New-Guid)Aa1!" -AsPlainText -Force
+            New-LocalUser $env:TEST_USER -Password $password | Out-Null
+            Add-LocalGroupMember -SID S-1-5-32-545 -Member $env:TEST_USER
+            $as = @{ Credential = [pscredential]::new(".\$env:TEST_USER", $password); LoadUserProfile = $true }
+          }
+          $log = 'C:\probe\out\run.log'
+          $run = Start-Process -FilePath (Get-Process -Id $PID).Path -WorkingDirectory C:\probe -PassThru @as `
+            -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\probe\subject\installed-app.ps1', 'C:\probe\subject', 'C:\probe\out' `
+            -RedirectStandardOutput $log -RedirectStandardError 'C:\probe\out\run-errors.log'
+          $null = $run.Handle
+          $ended = $run.WaitForExit(25 * 60 * 1000)
+          Get-Content $log, 'C:\probe\out\run-errors.log' -Encoding utf8
+          if (-not $ended) { throw 'it did not end within 25 minutes' }
+          exit $run.ExitCode
+
+      - name: Bring Git and Node.js back
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          foreach ($name in 'Git', 'nodejs') {
+            if (Test-Path "C:\Program Files\$name.away") { Rename-Item "C:\Program Files\$name.away" $name }
+          }
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         continue-on-error: true
         with:
-          name: packed-app
-          path: app-out
+          name: packed-app-${{ strategy.job-index }}
+          path: C:\probe\out
           if-no-files-found: warn

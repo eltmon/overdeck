@@ -4,12 +4,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { useSearch, SearchFilters } from '../useSearch';
-import { QueryClient, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Issue } from '../../types';
 
 // Mock @tanstack/react-query
-vi.mock('@tanstack/react-query', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+vi.mock('@tanstack/react-query', () => ({
   useQueryClient: vi.fn(),
 }));
 
@@ -79,18 +78,14 @@ describe('useSearch', () => {
     deepSearch: false,
   };
 
-  let queryClient: QueryClient;
-  /** The cached lists in place of the ones before. */
-  const cacheLists = (...lists: [string[], unknown][]) => {
-    queryClient.clear();
-    for (const [key, issues] of lists) queryClient.setQueryData(key, issues);
-  };
+  let mockQueryClient: any;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    queryClient = new QueryClient();
-    cacheLists([['issues', 'current'], mockIssues]);
-    vi.mocked(useQueryClient).mockReturnValue(queryClient);
+    mockQueryClient = {
+      getQueriesData: vi.fn().mockReturnValue([[['issues', 'current', false], mockIssues]]),
+    };
+    vi.mocked(useQueryClient).mockReturnValue(mockQueryClient);
   });
 
   afterEach(() => {
@@ -250,10 +245,10 @@ describe('useSearch', () => {
       const prefix = 'p'.repeat(512);
       const full = `${prefix} the zanzibarterm appears only past the prefix`;
       const base = { ...mockIssues[0], identifier: 'PAN-900', id: '900', title: 'Long body' };
-      cacheLists(
-        [['issues', 'current'], [{ ...base, description: prefix, descriptionTruncated: true }]],
-        [['issues', 'current', 'full-descriptions'], [{ ...base, description: full }]],
-      );
+      mockQueryClient.getQueriesData.mockReturnValue([
+        [['issues', 'current', true], [{ ...base, description: prefix, descriptionTruncated: true }]],
+        [['issues', 'current', true, 'full-descriptions'], [{ ...base, description: full }]],
+      ]);
 
       const { result } = renderHook(() => useSearch('zanzibarterm', { ...defaultFilters, deepSearch: true }));
 
@@ -442,7 +437,7 @@ describe('useSearch', () => {
         identifier: `PAN-${i}`,
       }));
 
-      cacheLists([['issues'], manyIssues]);
+      mockQueryClient.getQueriesData.mockReturnValue([[['issues'], manyIssues]]);
 
       const { result } = renderHook(() => useSearch('PAN', defaultFilters));
 
@@ -460,7 +455,7 @@ describe('useSearch', () => {
         identifier: `PAN-${i}`,
       }));
 
-      cacheLists([['issues'], manyIssues]);
+      mockQueryClient.getQueriesData.mockReturnValue([[['issues'], manyIssues]]);
 
       const { result } = renderHook(() =>
         useSearch('PAN', defaultFilters, { maxResults: 5 })
@@ -482,7 +477,7 @@ describe('useSearch', () => {
     ];
 
     beforeEach(() => {
-      cacheLists([['issues'], mixedIssues]);
+      mockQueryClient.getQueriesData.mockReturnValue([[['issues'], mixedIssues]]);
     });
 
     it('restricts results to the project prefix when set', async () => {
@@ -513,22 +508,8 @@ describe('useSearch', () => {
   });
 
   describe('Edge cases', () => {
-    it('finds an issue whose list comes after the first search of the page (PAN-8072)', async () => {
-      cacheLists();
-      const { result } = renderHook(() => useSearch('PAN-123', defaultFilters));
-      await act(async () => { vi.advanceTimersByTime(150); });
-      expect(result.current.hasResults).toBe(false);
-
-      await act(async () => {
-        queryClient.setQueryData(['issues', 'current'], mockIssues);
-        // The cache tells its listeners in a task of its own.
-        await vi.advanceTimersByTimeAsync(1);
-      });
-      expect(result.current.results.map(({ issue }) => issue.identifier)).toEqual(['PAN-123']);
-    });
-
     it('should handle no cached issues gracefully', async () => {
-      cacheLists();
+      mockQueryClient.getQueriesData.mockReturnValue([]);
 
       const { result } = renderHook(() => useSearch('PAN', defaultFilters));
 
@@ -541,7 +522,7 @@ describe('useSearch', () => {
     });
 
     it('should handle empty cached issues array', async () => {
-      cacheLists([['issues'], []]);
+      mockQueryClient.getQueriesData.mockReturnValue([[['issues'], []]]);
 
       const { result } = renderHook(() => useSearch('PAN', defaultFilters));
 
@@ -558,7 +539,7 @@ describe('useSearch', () => {
         description: undefined,
       }));
 
-      cacheLists([['issues'], issuesWithoutDesc]);
+      mockQueryClient.getQueriesData.mockReturnValue([[['issues'], issuesWithoutDesc]]);
 
       const filters: SearchFilters = {
         ...defaultFilters,

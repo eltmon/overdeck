@@ -80,7 +80,6 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
 
 const splitProject = vi.hoisted(() => ({ issues_repo: undefined as string | undefined }));
 vi.mock('../../../src/lib/projects.js', () => ({
-  getProjectSync: () => (splitProject.issues_repo ? { name: 'Test Project', path: '/tmp/test-project', github_repo: 'test-owner/test-repo', ...splitProject } : null),
   listProjectsAsync: async () => [],
   resolveProjectFromIssueSync: (id: string) => (id.startsWith('ACME-') ? null : { projectKey: 'test-project', projectPath: '/tmp/test-project' }),
   listProjectsSync: () => [{
@@ -89,6 +88,7 @@ vi.mock('../../../src/lib/projects.js', () => ({
       name: 'Test Project',
       path: '/tmp/test-project',
       github_repo: 'test-owner/test-repo',
+      ...splitProject,
       workspace: { default_branch: 'main' },
     },
   }],
@@ -756,12 +756,14 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
       ));
     });
 
-    it('is left alone while the tickets are kept apart from the code, where nothing is reviewed yet (PAN-8020)', async () => {
+    it('is routed too when the tickets are in a repository of their own (PAN-8090)', async () => {
       splitProject.issues_repo = 'test-owner/tickets';
-      await outside('opened');
-      await new Promise((resolve) => setTimeout(resolve, 20)); // wall-clock-ok: nothing is awaited by the handler
-      expect(mockHandleOutsidePr).not.toHaveBeenCalled();
-      splitProject.issues_repo = undefined;
+      try {
+        await outside('opened');
+        await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(expect.objectContaining({ number: 7209 }), { startReview }));
+      } finally {
+        splitProject.issues_repo = undefined;
+      }
     });
 
     it('is left alone as a draft, from a fork, after a push, and on the pipeline branch', async () => {
