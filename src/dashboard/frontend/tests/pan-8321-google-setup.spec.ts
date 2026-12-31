@@ -1,11 +1,13 @@
 /**
- * Every state of the Google row in Home's set-up card (PAN-8321), at 1440 and 390 px.
+ * Every state of the Google row (PAN-8321), at 1440 and 390 px: in Home's set-up card, in Settings →
+ * Providers → Google, and above the composer of a conversation that waits for its start.
  *
  * It runs against an isolated dashboard in a browser context of its own. All setup routes are stubbed, so
  * nothing is installed and no sign-in opens. `npm run build` first: the fixture serves the built frontend.
  * The pictures go to Playwright's output folder; docs/design/pan-8321/pictures holds one copy.
  */
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import type { ConversationStartWait } from '@overdeck/contracts';
 import type { SetupInstallJob, SetupInstallTargets } from '../src/components/home/useSetupInstalls';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 
@@ -80,6 +82,57 @@ async function openHome(page: Page, baseUrl: string, server: { google: Google; t
   return card;
 }
 
+/** The stubs that Settings needs: a system that has no agy until the install has ended. */
+async function openGoogleSettings(page: Page, baseUrl: string, server: { installed: boolean; targets: SetupInstallTargets }) {
+  await page.route(/\/api\/prereqs\//, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { starting: false, targets: server.targets } })
+    : route.abort());
+  await page.route('**/api/settings/antigravity-auth', (route) => route.fulfill({
+    json: {
+      installed: server.installed, signedIn: false, setting: 'auto', method: null, ready: false,
+      error: server.installed ? 'Antigravity needs a Google sign-in.' : 'agy is not installed', keyringUnavailable: null, autoFallback: null,
+    },
+  }));
+  await page.goto(`${baseUrl}/settings#providers`);
+  await page.getByRole('button', { name: 'Expand Google details' }).click({ timeout: 20_000 });
+  return page.locator('#provider-google');
+}
+
+const MESSAGE = 'Make a page with the opening hours of my bakery';
+const WAITS: Array<{ state: string; button: string | null; wait: ConversationStartWait }> = [
+  { state: 'conversation-installing', button: null, wait: { state: 'working', line: 'Installing Antigravity, about 2 minutes', action: null } },
+  { state: 'conversation-set-up', button: 'Set up', wait: { state: 'needs-you', line: 'Antigravity is not installed yet', action: { kind: 'tool', id: 'agy' } } },
+  {
+    state: 'conversation-sign-in', button: 'Sign in to Antigravity',
+    wait: { state: 'needs-you', line: 'Your message goes out as soon as you are signed in', action: { kind: 'sign-in', terminal: 'agy', label: 'Sign in to Antigravity' } },
+  },
+];
+
+/** A made-up conversation that keeps its first message until it can start. */
+async function openWaiting(page: Page, baseUrl: string, wait: ConversationStartWait) {
+  const conversation = {
+    id: 42, name: 'conv-bakery', title: 'Opening hours', tmuxSession: 'conv-bakery', status: 'active', cwd: '/home/me/bakery',
+    sessionAlive: false, harness: 'antigravity', model: 'gemini-4-neon', createdAt: STARTED, startWait: wait,
+  };
+  const kept = {
+    id: 1, conversationName: conversation.name, text: MESSAGE, status: 'pending', notBefore: STARTED, resetSource: 'start', limitWindow: null,
+    attempts: 0, lastError: null, createdAt: STARTED, updatedAt: STARTED, sentAt: null, deliveredAt: null,
+  };
+  await page.route(/\/api\/prereqs\//, (route) => route.request().method() === 'GET'
+    ? route.fulfill({ json: { starting: false, targets: targets() } })
+    : route.abort());
+  await page.route('**/api/conversations/42', (route) => route.fulfill({ json: conversation }));
+  await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/conversations/conv-bakery/**', (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname.endsWith('/scheduled-messages')) return route.fulfill({ json: { supported: true, limit: null, messages: [kept], awaitingStart: true } });
+    if (pathname.endsWith('/messages')) return route.fulfill({ json: { messages: [], workLog: [], streaming: false } });
+    return route.fulfill({ json: [] });
+  });
+  await page.routeWebSocket(/\/ws\/rpc/, (ws) => ws.close());
+  await page.goto(`${baseUrl}/popout/conversation/42`, { waitUntil: 'domcontentloaded' });
+}
+
 const targets = (): SetupInstallTargets =>
   Object.fromEntries(TARGETS.map((id) => [id, { block: null, job: { state: 'idle' } }])) as unknown as SetupInstallTargets;
 
@@ -143,5 +196,37 @@ for (const width of [1440, 390]) {
       await expect(row.getByRole('button')).toHaveCount(0);
       await picture(page, info, 'not-offered');
     });
+
+    test('Settings offers the program where the sign-in is', async ({ page }, info) => {
+      const server = { installed: false, targets: targets() };
+      const google = await openGoogleSettings(page, dashboard.baseUrl, server);
+      const panel = google.getByTestId('antigravity-auth-panel');
+      const row = panel.locator('[data-setup-row="install-agy"]');
+      await expect(row).toContainText('Continue with Google');
+      await expect(row.getByRole('button', { name: 'Set up' })).toBeVisible();
+      await google.screenshot({ path: info.outputPath(`${width}-settings-offered.png`), animations: 'disabled' });
+
+      server.installed = true;
+      server.targets.agy.job = { state: 'succeeded', trigger: 'button', startedAt: STARTED, finishedAt: STARTED };
+      await page.reload();
+      await page.getByRole('button', { name: 'Expand Google details' }).click({ timeout: 20_000 });
+      await expect(panel).toContainText('Antigravity: not signed in');
+      await expect(row).toHaveCount(0);
+      await google.screenshot({ path: info.outputPath(`${width}-settings-sign-in.png`), animations: 'disabled' });
+    });
+
+    for (const { state, button, wait } of WAITS) {
+      test(`a waiting conversation: ${state}`, async ({ page }, info) => {
+        await openWaiting(page, dashboard.baseUrl, wait);
+        const notice = page.getByTestId('start-wait-notice');
+        await expect(notice).toContainText(wait.line, { timeout: 30_000 });
+        await expect(notice.getByRole('button')).toHaveText(button ? [button] : []);
+        await expect(page.locator('p').filter({ hasText: MESSAGE })).toBeVisible();
+        const box = await notice.boundingBox();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: info.outputPath(`${width}-${state}.png`), animations: 'disabled' });
+      });
+    }
   });
 }
