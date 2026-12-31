@@ -40,7 +40,7 @@ test.beforeAll(async () => {
     // The path the server computes, under its HOME instead of this process's.
     const transcript = join(fakeHome, relative(homedir(), sessionFilePath(dashboard.home, session)));
     mkdirSync(dirname(transcript), { recursive: true });
-    writeFileSync(transcript, `${JSON.stringify({ type: 'user', isSidechain: false, uuid: `${name}-1`, timestamp: new Date(now).toISOString(), message: { role: 'user', content: 'Look at the app on a phone.' } })}\n`);
+    writeFileSync(transcript, `${JSON.stringify({ type: 'user', isSidechain: false, uuid: `message-${name}`, timestamp: new Date(now).toISOString(), message: { role: 'user', content: 'Look at the app on a phone.' } })}\n`);
     db.prepare(`INSERT INTO conversations (id, name, title, cwd, created_at, ended_at, status, harness, model, tmux_session, started_by)
       VALUES (?, ?, ?, ?, ?, ?, 'ended', 'claude-code', 'claude-opus-5-6', ?, 'operator')`).run(name, name, name, dashboard.home, now, now, `conv-${name}`);
     db.prepare('INSERT INTO conversation_files (conversation_id, harness, locator, created_at) VALUES (?, ?, ?, ?)').run(name, 'claude-code', session, now);
