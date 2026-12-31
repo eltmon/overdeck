@@ -70,7 +70,7 @@ You can let the messages of a person go on by themselves after some seconds, unl
 
 1. The thread reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it."
 2. Your phone shows a notification with the time.
-3. You do nothing. The thread reads "Your message went on automatically. Overdeck works on it now."
+3. You do nothing. The same line changes to "Your message went on automatically. Overdeck works on it now."
 4. Under **Decided**, the message has the line "Approved automatically after 30 s".
 
 To change this later, take the tick away on any card of the person, or open **Settings → Anywhere → Automatic approval**. It lists each person with the service, their id there, the seconds and the day on which you switched it on. New seconds count for countdowns that start later. **Remove** ends it for one person. **Pause all** stops every countdown, and after **Resume** each one starts again in full.
@@ -102,8 +102,14 @@ In a channel or space that is connected to a conversation ([Slack](/configuratio
 1. The thread reads "Your message waits for Ed's approval. No model has read it."
 2. Your phone shows "Approval · a message". You tap it, and the card opens.
 3. You change the text to "Say why the login page fails. Change nothing.", tick **Show me the answer first** and approve.
-4. The thread reads "Ed approved your message. Overdeck works on it now."
-5. The answer comes into **To approve**, and the thread reads "The answer waits for Ed." You read it and press **Send**.
+4. The line of step 1 changes to "Ed approved your message. Overdeck works on it now." The thread still has one line, and nobody gets a second notification.
+5. The answer comes into **To approve**, and the thread gets a new line: "The answer waits for Ed." You read it and press **Send**.
+
+So after your approval the thread reads:
+
+> **Mia:** @Overdeck web: fix the login page and tell me what was wrong
+>
+> **Overdeck:** Ed approved your message. Overdeck works on it now.
 
 ### Requests without words
 
@@ -113,11 +119,12 @@ In GitHub and Linear you can edit that sentence, and the agent gets your text. A
 
 ### What the writer reads
 
-- **Slack, Google Chat and Linear:** a line in the thread or the session.
+- **Slack and Google Chat:** one line in the thread, which first says that the message waits. When you approve, Overdeck changes that line instead of writing a second one. If somebody deleted the line, nothing takes its place, and the answer still comes. A decline, a message that ended without your decision, and an answer that waits for you are lines of their own.
+- **Linear:** a line in the session for each step.
 - **GitHub and Jira:** a line in Overdeck's status comment on the issue, such as "mia: Your message waits for Ed's approval. No model has read it.". Overdeck changes that comment instead of writing new ones, and a changed comment notifies nobody. So the writer sees your decision when they look at the issue.
 - **Rally:** an answer in the discussion.
 
-If the message [counts down](#approve-automatically-after-a-countdown), the writer reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it." After that it reads "Your message went on automatically. Overdeck works on it now.", or "Your message waits for Ed's approval now." if you stopped it.
+If the message [counts down](#approve-automatically-after-a-countdown), the writer reads "Your message goes on in 30 seconds unless Ed stops it. No model has read it." After that it reads "Your message went on automatically. Overdeck works on it now.", or "Your message waits for Ed's approval now." if you stopped it. In Slack and Google Chat, these texts are the same one line, which changes. If somebody deleted that line, the writer does not see the countdown there.
 
 ### What can happen before you decide
 

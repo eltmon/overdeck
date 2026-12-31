@@ -1,6 +1,7 @@
 /**
  * PAN-7880 — connect a conversation to a chat space from its menu, see the bar above the composer, and
  * disconnect with one click; then the same tie from Settings. PAN-7990: send an answer again into a space.
+ * PAN-8249: the messages that wait for their turn.
  *
  * Runs against an isolated dashboard (its own temp `OVERDECK_HOME`, never the operator's live one) with one
  * seeded conversation. The installations, their channels and the ties are answered here: nothing reaches
@@ -89,8 +90,8 @@ async function answersBackend(home: string): Promise<{ tieId: string; posts: Spa
   const { chatTiesRouteLayer } = await import('../../server/routes/chat-ties.js');
   const posts: SpacePost[] = [];
   const ties = new ChatTies({ store: new ChatTieStore(() => join(home, 'pan-7990-ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined }, queued: () => undefined, now: Date.now, newId: randomUUID });
-  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, now: Date.now, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
-  const google = { isOnline: () => true, file: async () => null, post: async (_id: string, { space, thread }: { space: string; thread: string | null }, post: object) => void posts.push({ to: { place: space, thread }, post }) };
+  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, status: {} as never, now: Date.now, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
+  const google = { isOnline: () => true, file: async () => null, updateText: async () => undefined, post: async (_id: string, { space, thread }: { space: string; thread: string | null }, post: object) => void posts.push({ to: { place: space, thread }, post }) };
   runner.register('google-chat', { ...googleChatTiePort(google), enabled: async () => true });
   setChatTies(runner);
   const { tie } = await ties.connect({ ...TEAM, conversation: NAME });
@@ -209,6 +210,30 @@ for (const theme of ['light', 'dark'] as const) {
     await bar.getByRole('button', { name: 'Disconnect #design' }).click();
     await expect(bar).toHaveCount(0);
     expect(backend.ties).toHaveLength(1);
+    await page.context().close();
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`lists the messages that wait, in the ${theme} theme`, async ({ browser }) => {
+    const backend = new Backend();
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000 - 5_000).toISOString();
+    const queue = [{ at: ago(4), writer: 'Bob', words: 'why is CI red?' }, { at: ago(2), writer: 'Mia', words: '' }];
+    backend.ties = [{ ...TEAM, id: 'tie-1', conversation: { name: NAME, id: conversationId, title: TITLE }, state: 'ok', waiting: 2, queue }];
+    const page = await open(browser, theme, `/conv/${conversationId}`, backend);
+    const bar = page.getByTestId('chat-tie-bar');
+    const summary = bar.getByText('2 messages wait for their turn, the oldest for 4 min');
+    await expect(summary).toBeVisible({ timeout: 60_000 });
+    const rows = bar.getByRole('list', { name: 'Messages that wait' }).getByRole('listitem');
+    await expect(rows).toHaveCount(0);
+    await page.screenshot({ path: join(SHOT_DIR, `queue-closed-${theme}.png`) });
+    await summary.click();
+    await expect(rows).toHaveText(['Bob: "why is CI red?" · 4 min', 'Mia: a message without text · 2 min']);
+    await page.screenshot({ path: join(SHOT_DIR, `queue-open-${theme}.png`) });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(rows.first()).toBeVisible();
+    await page.screenshot({ path: join(SHOT_DIR, `queue-narrow-${theme}.png`) });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.context().close();
   });
 }
