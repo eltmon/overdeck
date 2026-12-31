@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8345",
   "created": "2026-12-31T18:46:10.946Z",
-  "updated": "2026-12-31T18:51:34.932Z",
+  "updated": "2026-12-31T18:51:35.640Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "pi-question-through-pane-io.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T18:51:34.932Z"
+    },
+    "channels-dialog-and-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8345",
+      "claimedAt": "2026-12-31T18:51:35.640Z"
     }
   }
 }
