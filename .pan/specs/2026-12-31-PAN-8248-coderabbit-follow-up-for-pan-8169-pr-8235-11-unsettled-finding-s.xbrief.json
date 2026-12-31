@@ -4,17 +4,17 @@
     "created": "2026-12-31T23:20:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8248: CodeRabbit follow-up for PAN-8169 (PR #8235): 11 unsettled finding(s)",
-    "updated": "2026-12-31T23:19:31.514Z"
+    "updated": "2026-12-31T23:20:04.492Z"
   },
   "plan": {
     "id": "pan-8248",
     "title": "CodeRabbit follow-up for PAN-8169 (PR #8235): 11 unsettled finding(s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "5697750f-96c8-457b-9d05-4b7e5474345c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T23:20:00.000Z",
-    "updated": "2026-12-31T23:19:31.514Z",
+    "updated": "2026-12-31T23:20:04.492Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8248",
@@ -560,5 +560,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
