@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8371",
   "created": "2026-12-31T22:12:00.938Z",
-  "updated": "2026-12-31T22:24:03.431Z",
+  "updated": "2026-12-31T22:24:04.920Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "saved-mail-store.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "deliver-on-resume": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8371",
+      "claimedAt": "2026-12-31T22:24:04.920Z"
     }
   }
 }
