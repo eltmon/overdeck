@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-31T00:05:18.137Z",
+  "updated": "2026-12-31T00:05:19.455Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "refuse-build.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T00:05:18.137Z"
+    },
+    "say-it-on-the-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8091",
+      "claimedAt": "2026-12-31T00:05:19.454Z"
     }
   }
 }
