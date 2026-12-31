@@ -865,6 +865,8 @@ Every other surface takes its actions from `useIssueActions`. There, the derived
 
 `lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?`, sends `POST /api/issues/:id/merge` only after **Merge to main**, and names each pull request when the issue has more than one, and says in one toast per issue that the merge has started, or `<ID> was not merged` with the server's reason.
 
+A question that merges, approves, rebuilds a batch or ships a version opens with the focus on **Cancel** (`focusCancel` of `useConfirm`), and `DialogProvider` ignores the repeat of a held Enter in every question (PAN-8036).
+
 Merges that say something else keep their own question: a train car, merge alone, a batch, a strike with its Retry, force merge and an edit workspace. A merge by the Flywheel, auto-merge or the merge train asks nothing.
 
 ### The start record

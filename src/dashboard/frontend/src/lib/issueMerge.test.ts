@@ -52,6 +52,7 @@ describe('requestIssueMerge', () => {
       title: 'Merge PAN-1 to main?',
       message: 'Overdeck checks the review and the tests once more, then merges. This cannot be taken back with one click.',
       confirmLabel: 'Merge to main',
+      focusCancel: true,
     });
     expect(fetchMock).not.toHaveBeenCalled();
     expect(message()).toBeUndefined();
@@ -74,6 +75,7 @@ describe('requestIssueMerge', () => {
       message: 'This merges:\n• api #12\n• web #7\n\nOverdeck checks the review and the tests once more, then merges. '
         + 'It stops at the first one that does not merge. What is merged cannot be taken back with one click.',
       confirmLabel: 'Merge 2 pull requests',
+      focusCancel: true,
     });
     expect(fetchMock).not.toHaveBeenCalled();
     answer(true);
@@ -135,6 +137,7 @@ describe('mergeQuestion', () => {
     title: 'Merge PAN-1 to main?',
     message: 'Overdeck checks the review and the tests once more, then merges. This cannot be taken back with one click.',
     confirmLabel: 'Merge to main',
+    focusCancel: true,
   };
 
   it.each<[string, DerivedIssueState | undefined]>([

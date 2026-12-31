@@ -46,6 +46,7 @@ describe('the questions', () => {
       title: 'Force approve PAN-1?',
       message: "This approves #12 on GitHub. It skips the review by Overdeck.\n\nIt does not merge. Overdeck's review and tests go on.",
       confirmLabel: 'Force approve',
+      focusCancel: true,
     });
   });
 

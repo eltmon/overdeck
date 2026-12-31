@@ -54,7 +54,7 @@ async function sendMerge(issueId: string): Promise<string | undefined> {
 const CHECKED_ONCE_MORE = 'Overdeck checks the review and the tests once more, then merges.';
 
 /** The texts of the question. An issue with several open pull requests names each of them (PAN-8036). */
-export function mergeQuestion(issueId: string, derived: DerivedIssueState | undefined): { title: string; message: string; confirmLabel: string } {
+export function mergeQuestion(issueId: string, derived: DerivedIssueState | undefined): { title: string; message: string; confirmLabel: string; focusCancel: true } {
   const urls = derived?.pr?.openPrUrls ?? [];
   const count = Math.max(urls.length, (derived?.requiredCount ?? 0) - (derived?.landedCount ?? 0));
   if (count < 2) {
@@ -62,6 +62,7 @@ export function mergeQuestion(issueId: string, derived: DerivedIssueState | unde
       title: `Merge ${issueId} to main?`,
       message: `${CHECKED_ONCE_MORE} This cannot be taken back with one click.`,
       confirmLabel: 'Merge to main',
+      focusCancel: true,
     };
   }
   const unread = count - urls.length;
@@ -72,6 +73,7 @@ export function mergeQuestion(issueId: string, derived: DerivedIssueState | unde
     title: `Merge the ${count} pull requests of ${issueId}?`,
     message: `This merges:\n${lines.join('\n')}\n\n${CHECKED_ONCE_MORE} It stops at the first one that does not merge. What is merged cannot be taken back with one click.`,
     confirmLabel: `Merge ${count} pull requests`,
+    focusCancel: true,
   };
 }
 

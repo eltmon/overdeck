@@ -321,6 +321,34 @@ for (const width of WIDTHS) {
   });
 }
 
+test('neither a held Enter nor two quick ones answer a question that merges, approves or throws work away', async ({ page }) => {
+  const sent = await open(page, '/work/merge', 1440);
+  await part(page, 'Not ready, merge anyway').getByRole('button', { name: /^Not ready, merge anyway/ }).click();
+  const force = page.getByTestId(`merge-force-${RED}`);
+  const batchOf = (project: string) => page.getByTestId(`merge-train-project-${project}`);
+  const holds = async (button: Locator, name: string) => {
+    await button.focus();
+    // `down` of a key that is down is its repeat.
+    for (let i = 0; i < 12; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40); }
+    await page.keyboard.up('Enter');
+    await expect(question(page, name).getByRole('button', { name: 'Cancel' }), name).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(question(page, name)).toHaveCount(0);
+    await expect(button, 'the focus goes back').toBeFocused();
+    expect(sent, name).toEqual([]);
+  };
+  await holds(page.getByTestId(`merge-btn-${READY}`), `Merge ${READY} to main?`);
+  await holds(page.getByTestId(`car-merge-${READY}`), `Merge ${READY} to main?`);
+  await holds(page.getByTestId('car-retry-PAN-112'), 'Retry the merge of PAN-112?');
+  await holds(page.getByTestId('strike-merge-PAN-115'), 'Merge strike PAN-115 to main?');
+  await holds(batchOf('overdeck').getByRole('button', { name: 'Rebuild', exact: true }), 'Rebuild overdeck-otter-1 from current main?');
+  await holds(force.getByRole('button', { name: 'Force approve…' }), `Force approve ${RED}?`);
+  await holds(force.getByRole('button', { name: 'Force merge…' }), `Force merge ${RED}?`);
+
+  await page.getByTestId(`merge-row-${READY}`).getByRole('link', { name: titleOf(READY) }).click();
+  await holds(drawer(page).getByRole('button', { name: 'Merge to main', exact: true }), `Merge ${READY} to main?`);
+});
+
 test('the project and the search of Work narrow the page, and a project of the train opens', async ({ page }) => {
   await open(page, '/work/merge', 1440);
   await page.getByTestId('work-project').selectOption('web');

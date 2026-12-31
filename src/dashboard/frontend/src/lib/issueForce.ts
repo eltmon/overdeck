@@ -16,7 +16,7 @@ import { useDashboardStore } from './store';
 import { capture, captureException } from './telemetry';
 
 export type ForceOutcome = 'done' | 'running' | 'declined' | 'failed';
-interface ForceQuestion { title: string; message: string; confirmLabel: string; variant?: 'destructive' }
+interface ForceQuestion { title: string; message: string; confirmLabel: string; variant?: 'destructive'; focusCancel?: boolean }
 
 export const forceIssueKey = (issueId: string) => ['force-issue', issueId.toUpperCase()] as const;
 
@@ -41,6 +41,7 @@ export function forceApproveQuestion(issueId: string, derived: DerivedIssueState
     title: `Force approve ${issueId}?`,
     message: `This approves ${target(derived).text}. It skips the review by Overdeck.\n\nIt does not merge. Overdeck's review and tests go on.`,
     confirmLabel: 'Force approve',
+    focusCancel: true,
   };
 }
 

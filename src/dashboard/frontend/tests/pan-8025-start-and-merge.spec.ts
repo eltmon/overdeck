@@ -229,6 +229,15 @@ for (const width of WIDTHS) {
       await expect(asked).toHaveCount(0);
       expect(sent).toEqual([]);
 
+      // PAN-8036: neither a held Enter nor two quick ones merge. `down` of a key that is down is its repeat.
+      await button(page).focus();
+      for (let i = 0; i < 12; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40); }
+      await page.keyboard.up('Enter');
+      await expect(asked.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(asked).toHaveCount(0);
+      expect(sent).toEqual([]);
+
       answer.now = (route) => route.fulfill({ status: 409, json: { error: 'The review is not approved' } });
       await button(page).click();
       await asked.getByRole('button', { name: 'Merge to main' }).click();
