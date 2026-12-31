@@ -1,5 +1,5 @@
 /**
- * `pan worker run | wait | report | list | register` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
+ * `pan worker run | wait | report | list | register | a2a` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
  *
  * `run` starts a registered worker (a native agent with role `worker`) for an
  * issue and blocks until it reports, dies, idles out, or hits the deadline.
@@ -46,6 +46,7 @@ import {
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
 import { callDashboard, errorText } from './dashboard-call.js';
+import { registerA2aCommands } from './worker-a2a.js';
 import {
   defaultRemoteWorkerCliDeps,
   parseNeedsFlag,
@@ -628,4 +629,6 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--session-id <id>', 'Its session or thread id')
     .option('--json', 'Print { id, created }')
     .action(async (options: WorkerRegisterOptions) => exitCli(await workerRegisterCommand(options, deps())));
+
+  registerA2aCommands(worker);
 }

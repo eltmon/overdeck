@@ -21,6 +21,7 @@ export const DirectoryEntrySource = Schema.Literals([
   "codex-subagent",
   "registered", // pan worker register / POST /api/workers/register (Phase C)
   "codex-plugin", // Codex-plugin job adapter (Phase C)
+  "a2a", // a task sent to a registered external agent (PAN-8205)
 ])
 export type DirectoryEntrySource = typeof DirectoryEntrySource.Type
 
