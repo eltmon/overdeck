@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8257",
   "created": "2026-12-31T02:02:58.619Z",
-  "updated": "2026-12-31T02:04:06.594Z",
+  "updated": "2026-12-31T02:11:15.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,9 +32,26 @@
       "doneAt": "2026-12-31T02:04:02.695Z"
     },
     "test-names-routes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8257",
-      "claimedAt": "2026-12-31T02:04:06.594Z"
+      "claimedAt": "2026-12-31T02:04:06.594Z",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
+    },
+    "test-names-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T02:11:15.442Z"
     }
   }
 }
