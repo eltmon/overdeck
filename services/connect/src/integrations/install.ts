@@ -14,8 +14,14 @@
  * `/token`, `/status`, `/allowlist` and `/uninstall` answer 404 `unknown_install` unless the caller's
  * `HDR_ACCOUNT_DO` names the owning account DO.
  *
- * The record, ownership, allowlist, dedupe table and account DO calls live in `InstallHostBase`
- * (install-base.ts, PAN-6141 WI-3); this class keeps everything that talks to Linear.
+ * Installs, uninstalls and the deletion after a revoked probe run one at a time, and `/token`,
+ * `/status` and `/allowlist` wait for them: a machine lists as soon as the account has the index row,
+ * which is before the record is stored (PAN-7695). `/event` does not wait, because Linear wants its
+ * answer within 5 seconds.
+ *
+ * The record, ownership, allowlist, dedupe table, storing an install (`adopt`) and account DO calls
+ * live in `InstallHostBase` (install-base.ts, PAN-6141 WI-3); this class keeps everything that talks
+ * to Linear.
  */
 import type { IntegrationEventEnvelope } from '../../../../packages/contracts/src/connect.ts';
 import type { LinearConfig } from '../env.ts';
@@ -89,9 +95,18 @@ export class IntegrationInstallHost extends InstallHostBase {
       switch (pathname) {
         case INSTALL_PATHS.install: return await this.install(linear, await readBody(req));
         case INSTALL_PATHS.token: return await this.token(linear, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.status: return this.status(req.headers.get(HDR_ACCOUNT_DO));
-        case INSTALL_PATHS.allowlist: return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.uninstall: return await this.uninstall(linear, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
+        case INSTALL_PATHS.status:
+          await this.changes;
+          return this.status(req.headers.get(HDR_ACCOUNT_DO));
+        case INSTALL_PATHS.allowlist: {
+          const body = await readBody(req);
+          await this.changes;
+          return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), body);
+        }
+        case INSTALL_PATHS.uninstall: {
+          const body = await readBody(req);
+          return await this.exclusive(() => this.uninstall(linear, req.headers.get(HDR_ACCOUNT_DO), body));
+        }
         case INSTALL_PATHS.revoked: return this.revoked(linear, await readBody(req));
         case INSTALL_PATHS.event: return await this.event(linear, await readBody(req));
         case INSTALL_PATHS.expired: return this.expired(linear, await readBody(req));
@@ -212,34 +227,25 @@ export class IntegrationInstallHost extends InstallHostBase {
     const expiresIn = body['expiresIn'];
     if (typeof expiresIn !== 'number' || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new BadRequest();
 
-    const previous = this.row();
-    if (previous !== null && previous.account_do_id !== accountDoId) {
-      // D-6140-13: another overdeck.ai account replaces the install; the allowlist resets.
-      await this.callAccount(previous.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: previous.workspace_id });
-      this.ctx.storage.sql.exec('DELETE FROM allowlist');
-    }
+    // The tokens live from now on, however long the install waits in the queue.
     const now = this.deps.now();
-    const accessCt = await encryptToken(linear.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes);
-    const refreshCt = await encryptToken(linear.keys, refreshToken, aad(PROVIDER, workspaceId, 'refresh'), this.deps.randomBytes);
-    this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO install (id, provider, workspace_id, workspace_name, account_do_id, environment_id, app_user_id,
-         installer_id, installer_name, status, access_ct, access_expires_at, refresh_ct, installed_at, updated_at)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)`,
-      PROVIDER, workspaceId, workspaceName, accountDoId, environmentId, appUserId,
-      installer.id, installer.name, accessCt, now + expiresIn * 1000, refreshCt, now, now,
-    );
-    // The installer is always allowed (D-6140-12), so it never also sits in the allowlist.
-    this.ctx.storage.sql.exec('DELETE FROM allowlist WHERE user_id = ?', installer.id);
-    await this.callAccount(accountDoId, INTERNAL.integrationInstalled, {
-      provider: PROVIDER, workspaceId, workspaceName, environmentId, installedAt: now,
-    });
-    logFrame('install', environmentId, previous === null ? 'installed' : 'reinstalled');
-    return json({ ok: true });
+    const next: InstallRow = {
+      provider: PROVIDER, workspace_id: workspaceId, workspace_name: workspaceName,
+      account_do_id: accountDoId, environment_id: environmentId,
+      app_user_id: appUserId, installer_id: installer.id, installer_name: installer.name,
+      status: 'active',
+      access_ct: await encryptToken(linear.keys, accessToken, aad(PROVIDER, workspaceId, 'access'), this.deps.randomBytes),
+      access_expires_at: now + expiresIn * 1000,
+      refresh_ct: await encryptToken(linear.keys, refreshToken, aad(PROVIDER, workspaceId, 'refresh'), this.deps.randomBytes),
+      installed_at: now, updated_at: now,
+    };
+    return this.exclusive(() => this.adopt(next, 'install'));
   }
 
   private async token(linear: Linear, caller: string | null, body: Record<string, unknown>): Promise<Response> {
     const environmentId = field(body, 'environmentId', ID_RE);
     const forceRefresh = body['forceRefresh'] === true;
+    await this.changes;
     const row = this.owned(caller);
     if (row === null) return json({ error: 'unknown_install' }, 404);
     if (row.environment_id !== environmentId) return json({ error: 'not_target_machine' }, 403);
@@ -272,7 +278,8 @@ export class IntegrationInstallHost extends InstallHostBase {
     }
     this.wipe();
     logFrame('install-uninstall', row.environment_id, revoke ? 'revoked' : 'removed');
-    return json({ ok: true, removed: true });
+    // The account object keeps an entry that is newer than the install removed here (PAN-7695 D-4).
+    return json({ ok: true, removed: true, installedAt: row.installed_at });
   }
 
   /**
@@ -308,16 +315,19 @@ export class IntegrationInstallHost extends InstallHostBase {
     const refreshed = await this.refreshOnce(linear);
     if (refreshed.ok) return 'alive';
     if (refreshed.error !== 'invalid_grant') return refreshed.error;
-    // The refusal marked the install `reconnect`; delete it only if nothing replaced it meanwhile.
-    const current = this.row();
-    if (current === null || current.account_do_id !== row.account_do_id || current.status !== 'reconnect') return 'changed';
-    this.wipe();
-    try {
-      await this.callAccount(row.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: row.workspace_id });
-    } catch {
-      logFrame('install-revoked', row.environment_id, 'remove_failed');
-    }
-    return 'deleted';
+    // In the queue: a reinstall has its index row before its record, and this must not delete that row.
+    return this.exclusive(async () => {
+      // The refusal marked the install `reconnect`; delete it only if nothing replaced it meanwhile.
+      const current = this.row();
+      if (current === null || current.account_do_id !== row.account_do_id || current.status !== 'reconnect') return 'changed';
+      this.wipe();
+      try {
+        await this.callAccount(row.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: row.workspace_id });
+      } catch {
+        logFrame('install-revoked', row.environment_id, 'remove_failed');
+      }
+      return 'deleted';
+    });
   }
 
   /** One verified Linear AgentSessionEvent (section 8 `/event`, WI-6 steps 1-5). */
