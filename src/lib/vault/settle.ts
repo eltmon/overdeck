@@ -289,7 +289,9 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
     let forkedFrom: { vaultId: string; version: number } | undefined;
     if (current.record && current.record.owner.environmentId !== me.environmentId) {
       const parentVersion = versionAtLineCount(current.record, tail.lineCount);
-      const forkId = forkIdOf(vaultId, parentVersion, me.environmentId, nativePath);
+      // Not the version: when the parent has no settlement with these lines, that is its last one, which moves
+      // when the other computer saves.
+      const forkId = forkIdOf(vaultId, tail.lineCount, me.environmentId, nativePath);
       const forkName = refName('record', forkId, keys.K_ref);
       if ((await readRecord(store, forkName, keys)).record) {
         await index.setOwnedTail(nativePath, { vaultId: forkId, harness, tail });

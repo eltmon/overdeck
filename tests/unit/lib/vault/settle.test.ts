@@ -232,6 +232,34 @@ describe('vault settle', () => {
       expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three']]);
     });
 
+    it('a fork is made once although the other computer saved before the retry', async () => {
+      const first = await save();
+      if (first.verdict !== 'append') throw new Error('expected append');
+      const name = refName('record', first.vaultId, keys.K_ref);
+      const change = async (record: SessionRecord) =>
+        expect(await store.casRef(name, (await store.readRef(name))!.version, await encryptRef(name, record, keys))).toBe('ok');
+      const mine = await readRecord(first.vaultId);
+      // No settlement of the parent has the line count of this computer.
+      const [settlement] = mine.settlements;
+      const theirs: SessionRecord = { ...mine, owner: { environmentId: 'env-other', label: 'laptop' }, settlements: [{ ...settlement!, lines: 50 }] };
+      await change(theirs);
+      add('two');
+      loseAnswer();
+      expect(await save()).toMatchObject({ verdict: 'offline' });
+      const forkRefs = (await store.listRefs('r/')).filter((ref) => ref.name !== name);
+      expect(forkRefs).toHaveLength(1);
+      const fork = (await readSessionRecord(forkRefs[0]!.name, (await store.readRef(forkRefs[0]!.name))!.value, keys)) as SessionRecord;
+
+      await change({ ...theirs, settlements: [...theirs.settlements, { ...settlement!, lines: 51 }] });
+      add('three');
+      expect(await save()).toMatchObject({ verdict: 'append', vaultId: fork.vaultId, lines: 1 });
+      expect((await getOwned(nativePath))!.vaultId).toBe(fork.vaultId);
+      expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three']]);
+      add('four');
+      expect(await save()).toMatchObject({ verdict: 'append', vaultId: fork.vaultId, lines: 1 });
+      expect(await saved(first.vaultId)).toEqual([[...START, 'two', 'three', 'four']]);
+    });
+
     it('a transcript that differs from what landed is still diverged', async () => {
       await save();
       add('two');

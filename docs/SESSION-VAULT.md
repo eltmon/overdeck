@@ -480,24 +480,27 @@ not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
   signed in at another account service and `OVERDECK_VAULT_URL` is unset, nothing is sent.
 - **The mirror.** `syncOnce` reads every ref one by one, so the store keeps a local copy of all refs, still encrypted, and
   pulls only what changed since the last sequence number. An idle sync of any size sends two requests. `readRef` and
-  `listRefs` never use the network. Opening the store pulls only when there is no usable `state.json`.
-- **Writes.** A batch goes in parts of at most 500 refs and 4 MiB; the last one commits all of them. When nobody else wrote
-  in between, the store enters its own values into the mirror, otherwise it pulls. After a conflict it pulls before it
-  answers, so the caller reads the winning value. If the mirror then still shows what the service refused, the mirror is
-  wrong and is pulled from zero.
+  `listRefs` never use the network. Opening the store pulls only when there is no usable `state.json`: one that names no
+  folder, or a folder without a header although refs have arrived, is not usable. A mirror that is pulled from zero grows
+  in a new folder, and the rename of `state.json` switches to it, so another process sees all old refs or all new ones.
+- **Writes.** A batch goes in parts of at most 500 refs and 4 MiB; the last one commits all of them. After
+  the commit the store enters its own values into the mirror, and pulls when somebody else wrote in between. After a
+  conflict it pulls before it answers, so the caller reads the winning value. If the mirror then still shows what the
+  service refused, the mirror is wrong and is pulled from zero.
 - **Lost answers.** A commit is never sent twice. When its answer is lost, the store throws `VaultOfflineError`, although
   the commit may have landed. `settle()` finds out: when the record holds a newer position of this computer than the local
   index, it continues from there, so each line is saved once. The first save of a conversation writes its id to the index
   before it commits, and a fork gets the same id at each attempt, so that a repeated save finds the record of the lost one.
-  When the commit was confirmed and only the pull after it fails, the save succeeded.
+  When the commit was confirmed and only the pull after it fails, the save succeeded, and what it wrote can be read at once.
 - **Another vault.** Signing in with another account, or a vault that was emptied, replaces the mirror. `refresh()` then
   throws `vault-gone` once if the old mirror had a header.
 - **An emptied vault.** While the vault holds nothing, `openVaultContext()` answers `key-mismatch` with `empty: true`, and
   asks the service each time whether another computer has set it up again. `pan vault setup overdeck://vault` creates it
   with the key of this computer; the recovery phrase stays the same and is not shown again. `sync` then saves every
   conversation of this computer from its first line, because its record is missing. The other computers need no setup.
-- **Setup and join.** `openOrInitBackend()` (`src/lib/vault/backend.ts`) opens the backend for both and undoes what it made
-  when they fail. A computer beyond the plan's number of saving computers can still join and read; `join` prints the
+- **Setup and join.** `openOrInitBackend()` (`src/lib/vault/backend.ts`) opens the backend for both. When they fail, a new
+  git clone is removed, but the mirror stays, because another process can use it by then and it holds only encrypted
+  copies. A computer beyond the plan's number of saving computers can still join and read; `join` prints the
   reason. When the answer to the first write is lost, setup keeps the new key, because the vault may exist with it.
 - **Status.** `pan vault status` asks the service for `Storage:` and `Saving machines:`, and after the end of a plan for the
   day on which a vault above the free cap is deleted; `--json` has the whole answer in `hosted`, or null.
@@ -534,7 +537,7 @@ not open yet ([#8162](https://github.com/eltmon/overdeck/issues/8162)).
 | `${OVERDECK_HOME}/vault/eviction-batch.json` | Pending-deletion batch and declines. |
 | `${OVERDECK_HOME}/vault/browse/<vaultId>.jsonl`, `${OVERDECK_HOME}/vault/browse/rollout-<vaultId>.jsonl` | Decrypted browse copies of records another machine owns (Claude Code, Codex), 0600. Rebuilt from the vault; safe to lose. |
 | `${OVERDECK_HOME}/vault/browse/manifest.json` | Per browse copy: LOG chunks and bytes cached, plus the record metadata, so a refresh appends only new chunks. 0600. |
-| `${OVERDECK_HOME}/vault/hosted/refs/`, `hosted/state.json` | Only with `overdeck://vault`: the encrypted refs, and whose they are and how new (`{ githubId, vaultId, seq }`). A derived copy; without `state.json` everything is pulled again. |
+| `${OVERDECK_HOME}/vault/hosted/refs-<uuid>/`, `hosted/state.json` | Only with `overdeck://vault`: the encrypted refs, and whose they are, how new and in which folder (`{ githubId, vaultId, seq, refs }`). A derived copy; without `state.json` everything is pulled again. Other `refs*` folders are what a replacement left, and the next one deletes them. |
 | `${OVERDECK_HOME}/environment-id.json` | Machine identity shared with PAN-3762. |
 | `${OVERDECK_HOME}/vault/git.lock`, `index.json.lock`, `allowed-secrets.json.lock`, `eviction-batch.json.lock` | Cross-process lock files (O_EXCL, reclaimed after 30 s if a holder crashed). `hosted/lock` is the same for the mirror, reclaimed after 150 s. Every `pan vault` process shares the clone, the index, the allow-list and the batch, so each read-modify-write runs under its lock. |
 
