@@ -1,0 +1,685 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T09:58:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8285: Home and Backlog: rows jump to another group when the agents are known, so a click can hit another issue",
+    "updated": "2026-12-31T09:58:58.252Z"
+  },
+  "plan": {
+    "id": "pan-8285",
+    "title": "Home and Backlog: rows jump to another group when the agents are known, so a click can hit another issue",
+    "status": "proposed",
+    "uid": "430cce73-8828-463f-80f1-e9c40a7876ae",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T09:58:39Z",
+    "updated": "2026-12-31T09:58:58.252Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8285",
+        "label": "PAN-8285",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "home",
+      "backlog",
+      "layout-shift"
+    ],
+    "narratives": {
+      "Problem": "While Home, Backlog and Project Home load, each answer regroups the rows and moves them by up to 1129 px, so a click hits another issue.",
+      "Proposal": "While a page reads, rows stand where this browser last showed them (on a first visit, where they were first shown), and the true groups apply in one step when all is read and the list is not in use.",
+      "NonGoals": "- No change of what moves rows after the page is loaded.\n- No repair of notices above a page, the set-up card, the memory alert, or the line of tickets being read.\n- No held order for a stored column sort whose values arrive late.\n- No change to Loop, the phone app, Forecast, Order books, Work, the drawer or the issue list of the left column.\n- No change on the server and no new request.\n- No new setting, flag or environment variable.\n- No change to the words or the order of the groups; the only new wording is the button \"3 changes · Show\".\n- No loading screen or skeleton in place of rows that are known."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Both ideas of the issue together: the memory of the last places, and one step when the list is not in use.",
+        "rationale": "PRD D-1: each alone fails, the first on a first visit, the second on every load."
+      },
+      {
+        "summary": "\"Home\" means `/` and also Project Home.",
+        "rationale": "The issue names #8034 (one Home, `/`), and the finding in #8276 cites the issue table that Project Home shares with Backlog; probes show the jump on both (PRD, Cause)."
+      },
+      {
+        "summary": "What is known but has no place is counted on a floating button \"3 changes · Show\".",
+        "rationale": "PRD D-4: it is the only way found that neither moves rows nor hides what is known. The wording is new, so the design conversation decides on it (WI-6)."
+      },
+      {
+        "summary": "A silent source holds the list for at most 10 s; a mouse at rest counts as use for 60 s.",
+        "rationale": "PRD D-2 and D-3."
+      },
+      {
+        "summary": "While an item of Needs you has no place yet, Needs you on `/` shows \"–\" instead of its number.",
+        "rationale": "PRD D-6: a number would count an issue in two groups; the top bar keeps its number."
+      },
+      {
+        "summary": "One issue for all three pages, although the file count is above the limit.",
+        "rationale": "See sizeJustification."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "rows-stay",
+          "expected": "A row on the screen keeps its place while Home or Backlog loads.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "While a page of Home or Backlog loads, a row that is on the screen keeps its place when agents, conversations or states arrive."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-hold",
+            "criterion": "home-hold.ac1"
+          }
+        },
+        {
+          "id": "not-held-back",
+          "expected": "Known rows show at once, and nothing known is hidden without a word.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not hold back the list until everything is loaded, and do not hide something that is already known."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-hold",
+            "criterion": "backlog-hold.ac5"
+          }
+        },
+        {
+          "id": "same-design",
+          "expected": "Words, order of the groups and counts are those of the approved design.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The words, the order of the groups and the counts stay those of the approved design"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "design-compare",
+            "criterion": "design-compare.ac1"
+          }
+        },
+        {
+          "id": "counted-once",
+          "expected": "No group counts an issue that stands in another one.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A group must not count an issue that stands in another one."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "home-hold",
+            "criterion": "home-hold.ac4"
+          }
+        },
+        {
+          "id": "news-moves",
+          "expected": "News after the page is loaded may move a row.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "News after the page is loaded (an agent starts, a review ends) may still move a row, as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-hold",
+            "criterion": "backlog-hold.ac4"
+          }
+        },
+        {
+          "id": "browser-test",
+          "expected": "A browser test delays the answers, measures the rows of both pages, and fails without the change.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A browser test that delays the agents and the conversations and measures the rows of both pages before and after. It fails without the change."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "backlog-hold",
+            "criterion": "backlog-hold.ac1"
+          }
+        },
+        {
+          "id": "smallest",
+          "expected": "The pull request says why this is the smallest solution that works.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Choose the smallest solution and say why."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "design-compare",
+            "criterion": "design-compare.ac2"
+          }
+        },
+        {
+          "id": "compared-first",
+          "expected": "The pull request stays a draft until the design conversation has compared it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the design conversation compares it before the merge: keep the pull request a draft until then."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "design-compare",
+            "criterion": "design-compare.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The issue asks for one rule, one browser test and one design comparison for Home and Backlog together. All pages use the same new module, and a page left behind would keep the reported bug. About 950 lines; many of the files are small section files, tests and docs.",
+      "integrationChecks": [
+        {
+          "interface": "listPlaces and useListHold",
+          "owner": "project-home-hold",
+          "check": "Both browser specs pass on one build: Backlog and Project Home with useHeldLanes, Home with useHomePlaces."
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8285-home-and-backlog-rows-jump-to-another-group-when-the-agents-are-known-so-a-click-can-hit-another-issue.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "list-places",
+        "title": "The places of a list and the hold, in one module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8285",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/listPlaces.ts",
+            "src/dashboard/frontend/src/lib/listPlaces.test.ts",
+            "src/dashboard/frontend/src/lib/useListHold.ts",
+            "src/dashboard/frontend/src/lib/useListHold.test.tsx",
+            "src/dashboard/frontend/src/components/shared/ListChanges.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/listPlaces.test.ts src/lib/useListHold.test.tsx"
+          ],
+          "expected_outputs": [
+            "Both Vitest files pass"
+          ],
+          "owns": [
+            "the memory of places, the rule when a hold ends, the button for changes"
+          ],
+          "foundationFor": [
+            "backlog-hold",
+            "home-hold",
+            "project-home-hold"
+          ],
+          "interfaces": [
+            {
+              "name": "listPlaces and useListHold",
+              "expects": "lib/listPlaces.ts exports placeRows, readPlaces and writePlaces, and lib/useListHold.ts exports useListHold, with the signatures of PRD WI-1; heights and width are optional, for lists whose rows wrap"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8285.md: add listPlaces, useListHold and the button ListChanges. Parallel-safe: it only adds new files that no other item changes."
+        },
+        "items": [
+          {
+            "id": "list-places.ac1",
+            "title": "Given a memory of a list, when only some of its rows are known, then placeRows returns every kept group and row in the kept order, a place without a row stays, and a known row without a place or in another group is counted in `changes`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac2",
+            "title": "Given no memory, when more rows become known, then a row joins only where no kept row and nothing else stands below it, and every other new row is counted in `changes`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac3",
+            "title": "Given a source that never answers, when 10 s have passed and the list is not in use, then useListHold returns held false; a source that answers after that does not start the hold again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac4",
+            "title": "Given that everything is read, while a mouse that moved in the last 60 s is over the list or the keyboard focus is in it, then held stays true; it returns false when the mouse leaves, after 60 s without a move, when the tab is hidden, or at once after release().",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-places.ac5",
+            "title": "Given broken JSON, a full storage or no storage, when places are read or written, then readPlaces returns null, writePlaces throws nothing, and the storage keeps at most the 8 lists used last.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backlog-hold",
+        "title": "The rows of Backlog keep their place while the page reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8285",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/PipelineSection.tsx",
+            "src/dashboard/frontend/src/components/backlog/list/issueTable.module.css",
+            "src/dashboard/frontend/src/pages/BacklogSequencerPage.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/BacklogSequencerPage.test.tsx",
+            "src/dashboard/frontend/tests/pan-8285-backlog-rows-stay.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/useHeldLanes.test.tsx src/pages/__tests__/BacklogSequencerPage.test.tsx src/pages/__tests__/BacklogParts.test.tsx src/components/CommandDeck/__tests__/pipeline-helpers.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8285-backlog-rows-stay pan-8038-order-books-in-backlog pan-6981-backlog-sort"
+          ],
+          "expected_outputs": [
+            "The four Vitest files pass",
+            "The three Playwright specs pass"
+          ],
+          "owns": [
+            "the held lanes of the shared issue table and the Backlog page"
+          ],
+          "excludes": [
+            "the places of the lists of Home (/)",
+            "the panels above the table of Project Home"
+          ],
+          "interfaces": [
+            {
+              "name": "listPlaces and useListHold",
+              "expects": "lib/listPlaces.ts exports placeRows, readPlaces and writePlaces, and lib/useListHold.ts exports useListHold, with the signatures of PRD WI-1; heights and width are optional, for lists whose rows wrap"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8285.md: hold the lanes upstream of every count, and give the facts their room. Parallel-safe beside home-hold: the two share no file, and both only read the module of list-places."
+        },
+        "items": [
+          {
+            "id": "backlog-hold.ac1",
+            "title": "Given the isolated dashboard in its own browser context and a second visit to /backlog, when the conversations, the session trees, the project list or the sequence arrive last, at 1440 px and the conversations also at 390 px, then every row on the screen keeps its top within 0.5 px; the same test fails on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-hold.ac2",
+            "title": "Given a first visit with the mouse on a row, when the conversations arrive last, then no row moves, the button `list-changes` shows the number of changes, a click opens the issue under the mouse, and when the mouse leaves the true groups show in one step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-hold.ac3",
+            "title": "Given an issue that was Not released at the last visit and is now being built, while the list is held, then the page renders it once or counts it in `list-changes`, and the lane headers, the facts and the chips count no issue in two groups; after the step it stands in Building.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-hold.ac4",
+            "title": "Given that the step has happened, when an agent starts on an issue, then its row moves to its new group, as before this change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backlog-hold.ac5",
+            "title": "Given rows that are known while others are still read, then the page renders the known ones at once with their true words, and a press on `list-changes` shows all known rows in their true groups.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-hold",
+        "title": "The rows of Home keep their place while the page reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8285",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/home/useHomePlaces.tsx",
+            "src/dashboard/frontend/src/components/home/useHomePlaces.test.tsx",
+            "src/dashboard/frontend/src/components/home/HomeProjectNews.tsx",
+            "src/dashboard/frontend/src/components/home/sections/*.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/ShowMore.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/HomeSection.tsx",
+            "src/dashboard/frontend/src/lib/projectNews.ts",
+            "src/dashboard/frontend/tests/pan-8285-home-rows-stay.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/useHomePlaces.test.tsx src/components/home/HomeProjectNews.test.tsx src/components/home/sections/HomeNeedsYouSection.test.tsx src/components/home/sections/HomeReadySection.test.tsx src/components/home/sections/HomeWorkingSection.test.tsx src/components/home/sections/HomeFinishedSection.test.tsx src/lib/simple/homeRows.test.ts",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8285-home-rows-stay pan-8034-one-home pan-6033-home-sheet"
+          ],
+          "expected_outputs": [
+            "The seven Vitest files pass",
+            "The three Playwright specs pass"
+          ],
+          "owns": [
+            "the places of the lists of Home (/)"
+          ],
+          "excludes": [
+            "the held lanes of the shared issue table and the Backlog page"
+          ],
+          "interfaces": [
+            {
+              "name": "listPlaces and useListHold",
+              "expects": "lib/listPlaces.ts exports placeRows, readPlaces and writePlaces, and lib/useListHold.ts exports useListHold, with the signatures of PRD WI-1; heights and width are optional, for lists whose rows wrap"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8285.md: give the lists of Home their kept places with heights. Parallel-safe beside backlog-hold: the two share no file, and both only read the module of list-places."
+        },
+        "items": [
+          {
+            "id": "home-hold.ac1",
+            "title": "Given the isolated dashboard in its own browser context and a second visit to /, when the `getSnapshot` answer, `/api/needs-you/feeds`, the project news, or the conversations with the session trees arrive last, at 1440 px and the feeds also at 390 px, then every row on the screen keeps its top within 0.5 px; with `getSnapshot`, the feeds or the news last, the same test fails on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-hold.ac2",
+            "title": "Given a first visit with the mouse on a row, when the feeds arrive last, then no row moves, `list-changes` shows the number of changes, a click opens the issue under the mouse, and when the mouse leaves the true groups show in one step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-hold.ac3",
+            "title": "Given an issue that stood in Ready to merge at the last visit and is now being built, while the list is held, then its row shows its true word and the button Open and no \"Merge to main\"; after the step it stands in Working now.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-hold.ac4",
+            "title": "Given an issue that stands in Working now while a question of it waits for a place in Needs you, then Needs you shows \"–\" and no number, in the section and in the status line, and Working now counts the issue once; after the step Needs you shows the number of the top bar.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-hold.ac5",
+            "title": "Given an answer that is being typed in a row of Needs you, when the last source answers, then no row moves, and the text survives the step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "project-home-hold",
+        "title": "The rows of Project Home keep their place while the page reads",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8285",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/ProjectHome.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ProjectOverview.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/ProjectNewsLine.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/useHeldLanes.test.tsx",
+            "src/dashboard/frontend/src/lib/projectNews.ts",
+            "src/dashboard/frontend/tests/pan-8285-backlog-rows-stay.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/CommandDeck/useHeldLanes.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.test.tsx src/components/CommandDeck/__tests__/ProjectOverview.scan.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test pan-8285-backlog-rows-stay pan-5294-project-home"
+          ],
+          "expected_outputs": [
+            "The three Vitest files pass",
+            "Both Playwright specs pass"
+          ],
+          "owns": [
+            "the panels above the table of Project Home"
+          ],
+          "excludes": [
+            "the places of the lists of Home (/)"
+          ],
+          "interfaces": [
+            {
+              "name": "listPlaces and useListHold",
+              "expects": "lib/listPlaces.ts exports placeRows, readPlaces and writePlaces, and lib/useListHold.ts exports useListHold, with the signatures of PRD WI-1; heights and width are optional, for lists whose rows wrap"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8285.md: use the held lanes for the table, its counts and the In review fact, and places for the news line and the Needs-you panel."
+        },
+        "items": [
+          {
+            "id": "project-home-hold.ac1",
+            "title": "Given the isolated dashboard in its own browser context and a second visit to /command-deck/<project>, when the conversations, the session trees, the project list, the project news or the needs-you feeds arrive last, then every row of the table keeps its top within 0.5 px; with the conversations last, the same test fails on main.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-hold.ac2",
+            "title": "Given a held table with an issue in another group than its true one, when the page renders, then the summary line and the In review fact show the same numbers as the lane headers, and each issue is counted in one group only.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "project-home-hold.ac3",
+            "title": "Given a Needs-you panel with another number of rows than at the last visit, when it arrives while the table is held, then it is counted in `list-changes` and appears with the step.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "The docs say how the lists keep their rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8285",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ISSUE-VIEW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "features/dashboard-views.mdx",
+            "features/flywheel.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8285.md",
+            "docs/screenshots/pan-8285/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8285.md: describe the rule for developers and for users, with pictures."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/ISSUE-VIEW.md names `lib/listPlaces.ts` and `lib/useListHold.ts` and states when rows are held, when the step applies, what \"–\" means and that a new list with groups uses the module; docs/BACKLOG-SEQUENCING.md states that lanes are held while they are read.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given the pages features/dashboard-views.mdx, features/flywheel.mdx and features/mission-control.mdx, when a user reads the part about the list, then each page shows a sentence that rows stay where they were while the page loads and one that a press on \"3 changes · Show\" applies the new order; changelog.d/pan-8285.md renders a `#### Fixed` entry with a link to the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "docs/screenshots/pan-8285 shows Home, Backlog and Project Home while held, with the button, and after the step, in light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "design-compare",
+        "title": "The design conversation compares the pages before the review starts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T09:58:39Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "decision",
+          "issueLabel": "pan-8285",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "readiness": "sequential",
+          "verify_commands": [
+            "gh pr view --json isDraft,body"
+          ],
+          "expected_outputs": [
+            "isDraft is true before the answer, and the body has the pictures and the numbers"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8285.md: open the pull request as a draft with pictures and numbers, ask with pan ask, and run pan done only after 'Fits'."
+        },
+        "items": [
+          {
+            "id": "design-compare.ac1",
+            "title": "Given a draft pull request, when the design conversation of #8024 returns the answer 'Fits', then the item is closed with a --result that quotes the answer and links the pull request; before that answer `gh pr view --json isDraft` returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "design-compare.ac2",
+            "title": "The pull request shows the pictures of the three pages, the moves in px on main and on this branch, the reason for both ideas together, what still moves rows, and names the button \"3 changes · Show\" as new wording for the design conversation to accept.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "list-places",
+        "to": "backlog-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "list-places",
+        "to": "home-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "backlog-hold",
+        "to": "project-home-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "home-hold",
+        "to": "project-home-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "project-home-hold",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "docs",
+        "to": "design-compare",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
