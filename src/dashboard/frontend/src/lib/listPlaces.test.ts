@@ -19,6 +19,11 @@ describe('placeRows', () => {
     expect(changes).toBe(2);
   });
 
+  it('does not count a line that is no row', () => {
+    const kept = [group('needs', ':empty'), group('merge', 'A')];
+    expect(placeRows(kept, known({ needs: [':gap', 'Q'], merge: ['A', ':empty'] }), true)).toEqual({ groups: kept, changes: 1 });
+  });
+
   it('gives all known rows their true places on a first visit', () => {
     expect(placeRows(null, known({ building: ['A'], review: [], ready: ['B'] }), true))
       .toEqual({ groups: [group('building', 'A'), group('ready', 'B')], changes: 0 });

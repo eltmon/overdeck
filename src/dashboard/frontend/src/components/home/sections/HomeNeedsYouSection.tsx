@@ -15,6 +15,7 @@ import { relativeTime } from '../../AgentPillPopoverRow';
 import { HomeSection } from '../sheet/HomeSection';
 import { RowButton } from '../sheet/RowButton';
 import { NeedsYouRow } from '../sheet/NeedsYouRow';
+import { NEEDS_LINES, needsPlace, placedAsKnown, type Placed } from '../useHomePlaces';
 import type { HomeRowFactsOf } from '../useHomeRowFacts';
 import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
 import { GapLine } from '../../needsYou/GapLine';
@@ -42,7 +43,7 @@ function OutsideLine({ project }: { project: ChosenProject }) {
   );
 }
 
-export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue }: {
+export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue, placed = placedAsKnown }: {
   cards: SimpleNeedsYouCard[];
   /** The one project that Home shows; `cards` are its own. */
   project?: ChosenProject;
@@ -50,6 +51,7 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
   byIdentifier?: ReadonlyMap<string, SimpleIssueDerivation>;
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
+  placed?: Placed;
 }) {
   const agentsById = useDashboardStore((s) => s.agentsById);
   const gaps = gapsOf(useNeedsYouGaps(), project?.key ?? null);
@@ -60,35 +62,43 @@ export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onO
     // The agent that asks, else the agent of the issue.
     item.subject ? agentsById?.[item.subject.agentId] : item.issueId ? byIdentifier?.get(item.issueId.toLowerCase())?.primaryAgent : undefined,
   );
+  const questions = cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []));
+  const { rows, count, complete, hasRows, lacks } = placed('needs', [
+    ...(gapLine ? [<div key={NEEDS_LINES.gap} className="px-4 py-2.5 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>] : []),
+    ...(questions.length > 0 ? [<AcceptRecommendations key={NEEDS_LINES.accept} className="m-3" questions={questions} />] : []),
+    ...(cards.length > 0 ? cards.map((card) => (
+      <NeedsYouRow
+        key={needsPlace(card.item)}
+        card={card}
+        onOpenIssue={onOpenIssue}
+        facts={factsFor(card)}
+        waiting={card.item.since ? relativeTime(card.item.since, now) : undefined}
+      />
+    )) : [
+      <div key={NEEDS_LINES.empty} className="px-4 py-3.5 text-[13px] text-muted-foreground">
+        {project
+          ? (gapLine ? S.nothingKnownNeedsYouIn : S.nothingNeedsYouIn).replace('{project}', project.name)
+          : gapLine ? 'Nothing known needs you right now.' : S.nothingNeedsYou}
+      </div>,
+    ]),
+    ...(project ? [<OutsideLine key={NEEDS_LINES.outside} project={project} />] : []),
+  ]);
+  // The gap line has no place while the page holds its rows: it stands over the subtitle, which keeps its height.
+  const subtitle = lacks(NEEDS_LINES.gap) ? (
+    <span className="relative block">
+      <span className="invisible">{S.needsYouSub}</span>
+      <span className="absolute inset-x-0 top-0 truncate" data-testid="needs-you-gap"><GapLine gaps={gaps} /></span>
+    </span>
+  ) : S.needsYouSub;
   return (
     <HomeSection
       id="home-needs"
       title={S.needsYouTitle}
-      count={cards.length > 0 ? needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps) : undefined}
-      subtitle={cards.length > 0 ? S.needsYouSub : undefined}
+      count={cards.length === 0 && !hasRows ? undefined
+        : !complete || count === '–' ? '–' : needsYouCount(countNeedsYou(cards.map((card) => card.item)), gaps)}
+      subtitle={hasRows ? subtitle : undefined}
     >
-      {gapLine && <div className="px-4 py-2.5 text-xs text-muted-foreground" data-testid="needs-you-gap"><GapLine gaps={gaps} /></div>}
-      {cards.length === 0 ? (
-        <div className="px-4 py-3.5 text-[13px] text-muted-foreground">
-          {project
-            ? (gapLine ? S.nothingKnownNeedsYouIn : S.nothingNeedsYouIn).replace('{project}', project.name)
-            : gapLine ? 'Nothing known needs you right now.' : S.nothingNeedsYou}
-        </div>
-      ) : (
-        <>
-          <AcceptRecommendations className="m-3" questions={cards.flatMap(({ item }) => (item.decision?.agentQuestion ? [item.decision.agentQuestion] : []))} />
-          {cards.map((card) => (
-            <NeedsYouRow
-              key={card.item.key}
-              card={card}
-              onOpenIssue={onOpenIssue}
-              facts={factsFor(card)}
-              waiting={card.item.since ? relativeTime(card.item.since, now) : undefined}
-            />
-          ))}
-        </>
-      )}
-      {project && <OutsideLine project={project} />}
+      {rows}
     </HomeSection>
   );
 }

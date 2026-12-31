@@ -57,16 +57,16 @@ const READING = {
 const NO_NEWS: ReadonlyMap<string, ProjectNews> = new Map();
 const indexed = ({ asOf, projects }: ProjectNewsBody) => ({ nowMs: asOf, byKey: new Map(projects.map((news) => [news.key, news])) });
 
-/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. */
-export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number } {
-  const { data } = useQuery({
+/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. `answered`: also after an error. */
+export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number; answered: boolean } {
+  const { data, isFetched } = useQuery({
     ...READING,
     queryKey: PROJECT_NEWS_QUERY_KEY,
     queryFn: ({ signal }) => readNews(NEWS_URL, signal),
     select: indexed,
     enabled,
   });
-  return data ?? { byKey: NO_NEWS, nowMs: 0 };
+  return { ...(data ?? { byKey: NO_NEWS, nowMs: 0 }), answered: isFetched };
 }
 
 /** One project, for its page, with its pull requests. */

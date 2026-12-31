@@ -3,6 +3,8 @@
  * last showed them, so that no answer moves a row under the pointer. `useListHold.ts` says how long.
  */
 export interface Place { key: string; height?: number }
+/** A line of the list that is no row, for example "Nothing needs you": it has a place, but never counts as a change. */
+export const isLine = (key: string): boolean => key.startsWith(':');
 /** `more`: a "Show more" line stood under the rows, and further rows are behind it. */
 export interface GroupPlaces { group: string; rows: Place[]; more?: boolean }
 export interface KnownGroup { group: string; keys: readonly string[] }
@@ -24,11 +26,12 @@ export function placeRows(kept: readonly GroupPlaces[] | null, known: readonly K
   let changes = 0;
   for (const { group, keys } of known) {
     for (const key of keys) {
+      const change = isLine(key) ? 0 : 1;
       if (own.get(group)?.has(key)) continue;
-      if (placed.has(key)) { changes += 1; continue; }
+      if (placed.has(key)) { changes += change; continue; }
       const last = groups.at(-1);
       if (groups.find((entry) => entry.group === group)?.more) continue;
-      if (closed || (last && position(group) < position(last.group))) { changes += 1; continue; }
+      if (closed || (last && position(group) < position(last.group))) { changes += change; continue; }
       groups = last?.group === group
         ? [...groups.slice(0, -1), { ...last, rows: [...last.rows, { key }] }]
         : [...groups, { group, rows: [{ key }] }];

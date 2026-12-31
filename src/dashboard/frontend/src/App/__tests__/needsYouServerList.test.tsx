@@ -88,7 +88,7 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
   afterEach(() => {
     cleanup();
     setTabHidden(false);
-    useConnectionState.setState({ streamLive: false });
+    useConnectionState.setState({ streamLive: false, liveSnapshot: false });
     useNeedsYouPush.setState({ pushed: false, gaps: NO_ISSUE_STATE_GAPS, list: null });
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), dismissedSubjectIds: new Set() });
     useDashboardStore.setState({ ...INITIAL_READ_MODEL_STATE });
@@ -137,10 +137,12 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     } as unknown as Parameters<typeof seedDashboardStore>[0]);
     const row = { ...LIST[2]!.row!, key: 'issue:PAN-3', issueId: 'PAN-3', stage: 'could-not-start', retry: 'agent-start', alertId: 'final-failure:agent-start:PAN-3', summary: 'The work agent could not start.' };
     served = [{ key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: row.summary, issueId: 'PAN-3', since: row.at, row } as NeedsYouListItem];
+    // Home holds its rows until the store is live (PAN-8285).
+    act(() => useConnectionState.setState({ liveSnapshot: true }));
     show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><HomePage /><ActivityFeed selectedProjectKey={null} /></>);
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 1'));
     expect(within(screen.getByTestId('needs-you-strip-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
-    expect(within(screen.getByTestId('home-needs-you-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
+    expect(within(await screen.findByTestId('home-needs-you-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     expect(within(screen.getByTestId('feed-section-needs-you')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     fireEvent.click(topBar());
     expect(within(screen.getByTestId('needs-you-panel')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();

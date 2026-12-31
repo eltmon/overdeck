@@ -4,8 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
 import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
-import { makeActions } from './__tests__/sheetFixtures';
+import { blankPlaces, makeActions } from './__tests__/sheetFixtures';
 import { NO_ISSUE_STATE_GAPS, useNeedsYouPush } from '../../../lib/needsYouPush';
+import type { Placed } from '../useHomePlaces';
 import { HomeNeedsYouSection } from './HomeNeedsYouSection';
 
 vi.mock('../../../lib/simple/useSimpleActions', () => ({ useSimpleActions: () => makeActions() }));
@@ -57,5 +58,19 @@ describe('HomeNeedsYouSection', () => {
     render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} />);
     expect(screen.getByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeInTheDocument();
     expect(document.getElementById('home-needs')).not.toBeNull();
+  });
+
+  it('keeps its title and says "–" while it has only a blank place, and not that nothing needs you (PAN-8285)', () => {
+    render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} placed={blankPlaces('needs')} />);
+    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveTextContent(`Needs you–${SIMPLE_STRINGS.home.needsYouSub}`);
+    expect(screen.queryByText(SIMPLE_STRINGS.home.nothingNeedsYou)).toBeNull();
+  });
+
+  it('says what is still read over the subtitle while the line has no place (PAN-8285)', () => {
+    useNeedsYouPush.setState({ firstAnswers: { state: 'reading', reading: [], failed: [] } });
+    const placed: Placed = (group, rows) => ({ ...blankPlaces('needs')(group, rows), lacks: (key) => key === ':gap' });
+    render(<HomeNeedsYouSection cards={[]} onOpenIssue={vi.fn()} placed={placed} />);
+    expect(screen.getByTestId('needs-you-gap')).toHaveTextContent('Still reading what needs you.');
+    useNeedsYouPush.setState({ firstAnswers: null });
   });
 });
