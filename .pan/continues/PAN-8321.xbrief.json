@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T15:01:44.465Z",
+  "updated": "2026-12-31T15:01:45.056Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,6 +65,11 @@
     "one-sign-in.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T15:01:44.465Z"
+    },
+    "google-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8321",
+      "claimedAt": "2026-12-31T15:01:45.056Z"
     }
   }
 }
