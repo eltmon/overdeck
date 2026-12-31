@@ -233,7 +233,8 @@ work wherever a model id goes: a role, a workhorse slot, `pan start --model`,
 **You need:**
 
 - An endpoint that answers `POST <address>/chat/completions` with tool calls.
-  `https://` is required, except for this computer and the local network.
+  `https://` is required, except for this computer and the local network. Over
+  `http://` your key crosses that network unencrypted.
 - Its key. If the server asks for no key, store any word.
 - [Pi or oh-my-pi](/configuration/harnesses). They are the two harnesses that
   can use a gateway; Pi is the default.
@@ -310,7 +311,7 @@ the tokens of each run and one of three amounts:
   zero stays zero.
 - **estimated**: the tokens times your prices. Cached tokens count at the full
   input price, so the real amount can be lower. A price of 0 means free. A
-  changed price applies to later replies only.
+  changed price applies to replies that Overdeck has not counted yet.
 - **unknown**: a price or the token count is missing. If one reply of a run is
   unknown, so is the total.
 

@@ -36,7 +36,7 @@ import { mergeApiTelemetrySettings, telemetrySettingsFromConfig, validateApiTele
 import { jevToggleProblems } from './jev/settings-validation.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
-import { applyGatewayEntries, finishGatewaySave, gatewayChanges, gatewaySettingsFromConfig, isGatewayModelRef, storeGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
+import { applyGatewayEntries, gatewayChanges, gatewaySettingsFromConfig, isGatewayModelRef, saveWithGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from './antigravity-models.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
@@ -1042,9 +1042,7 @@ async function saveSettingsApiPromiseUnlocked(
     }),
   };
 
-  await storeGatewayKeys(gateways);
-  await writeYamlConfigPreservingComments(yamlConfig, gateways);
-  await finishGatewaySave(gateways);
+  await saveWithGatewayKeys(gateways, () => writeYamlConfigPreservingComments(yamlConfig, gateways));
 
   // Clear the cache because rapid writes or coarse filesystem mtime resolution can miss invalidation.
   clearConfigCache();

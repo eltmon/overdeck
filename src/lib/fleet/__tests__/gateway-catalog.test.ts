@@ -36,7 +36,7 @@ import { loadSettingsApi, saveSettingsApi, validateSettingsApi, type ApiSettings
 import type { ApiGateways } from '../../settings-api-gateways.js';
 import { getAvailableModelsWithOpenCodeApi } from '../../settings-model-catalog.js';
 import { catalogGateway, DISCOVERY_TIMEOUT_MS, forgetGatewayCatalogs, gatewayPickerRows } from '../gateway-catalog.js';
-import { readGatewayKey } from '../gateway-keys.js';
+import { readGatewayKey, writeGatewayKey } from '../gateway-keys.js';
 
 const configFile = join(home, 'config.yaml');
 const keyFile = (keyRef: string) => join(home, 'secrets', 'gateways', keyRef);
@@ -302,6 +302,22 @@ describe('a gateway model where only built-in providers are served', () => {
     expect(getModelProvider(model)).toBe('custom');
     expect(isOpenRouterModel(model)).toBe(false);
     expect(() => applyFallback(model as never, new Set(['anthropic', 'openrouter']), 'claude-haiku-5-5')).toThrow('runs on a custom gateway, which background work cannot use');
+  });
+});
+
+describe('a save that cannot write config.yaml', () => {
+  const broken = 'models:\n  providers:\n    anthropic: true\n    custom: []\n';
+
+  it('puts the old key back, and stores no key where there was none', async () => {
+    writeFileSync(configFile, broken); // A list cannot take an entry, so the write fails after the keys are stored.
+    clearConfigCache();
+    const oldKey = `${testKey}-old`;
+    await writeGatewayKey('GATEWAY_ACME_KEY', oldKey);
+    const acme = { baseUrl: 'https://new.example.com/v1', key: testKey };
+    await expect(saveGateways({ acme, second: { ...acme } })).rejects.toThrow();
+    expect(readFileSync(keyFile('GATEWAY_ACME_KEY'), 'utf8')).toBe(oldKey);
+    expect(existsSync(keyFile('GATEWAY_SECOND_KEY'))).toBe(false);
+    expect(readFileSync(configFile, 'utf8')).toBe(broken);
   });
 });
 

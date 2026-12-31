@@ -113,9 +113,10 @@ export function provisionGatewayModel(harness: string | undefined, model: string
   }
 
   // Without a list, keep the models of earlier launches: a session that runs on one may read the file again.
+  // Not another spelling of this one: the harnesses ignore letter case, so they could not tell the two apart.
   const models = gateway.models.length > 0
     ? gateway.models.map(registryModel)
-    : [...(registry.providers?.[providerId]?.models ?? []).filter((known) => known['id'] !== modelId), registryModel({ id: modelId })];
+    : [...(registry.providers?.[providerId]?.models ?? []).filter((known) => String(known['id']).toLowerCase() !== modelId.toLowerCase()), registryModel({ id: modelId })];
   const entry = {
     baseUrl: gateway.baseUrl,
     api: 'openai-completions',

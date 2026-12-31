@@ -9,7 +9,7 @@ import type { Document } from 'yaml';
 
 import { gatewayToYaml, isUsableGatewayModelId, NO_GATEWAYS, parseGateway, type GatewayConfig, type NormalizedGateways, type YamlGatewayConfig } from './config-yaml/gateways.js';
 import { GATEWAY_NAME_PATTERN, parseGatewayModel } from './fleet/gateway-model-id.js';
-import { hasGatewayKey, removeGatewayKey, usableGatewayKey, writeGatewayKey } from './fleet/gateway-keys.js';
+import { hasGatewayKey, readStoredGatewayKey, removeGatewayKey, usableGatewayKey, writeGatewayKey } from './fleet/gateway-keys.js';
 import { forgetGatewayCatalogs } from './fleet/gateway-catalog.js';
 
 export interface ApiGateway extends YamlGatewayConfig {
@@ -118,13 +118,25 @@ export function applyGatewayEntries(doc: Document, changes: GatewayChanges): voi
   }
 }
 
-/** Before config.yaml is written, so that a saved gateway never misses the key that came with it. */
-export async function storeGatewayKeys(changes: GatewayChanges): Promise<void> {
-  for (const { keyRef, key } of changes.keys) await writeGatewayKey(keyRef, key);
-}
-
-/** After config.yaml is written, so that a failed save leaves every gateway its key. */
-export async function finishGatewaySave(changes: GatewayChanges): Promise<void> {
+/**
+ * Runs `writeConfig` with the new keys in place, so that a saved gateway never misses its key. When it
+ * fails, the old keys come back: else the old address would get the new key. Unused keys go last.
+ */
+export async function saveWithGatewayKeys(changes: GatewayChanges, writeConfig: () => Promise<void>): Promise<void> {
+  const replaced: Array<{ keyRef: string; key: string | undefined }> = [];
+  try {
+    for (const { keyRef, key } of changes.keys) {
+      replaced.push({ keyRef, key: await readStoredGatewayKey(keyRef) });
+      await writeGatewayKey(keyRef, key);
+    }
+    await writeConfig();
+  } catch (error) {
+    for (const { keyRef, key } of replaced.reverse()) {
+      const restored = usableGatewayKey(key);
+      await (restored === null ? removeGatewayKey(keyRef) : writeGatewayKey(keyRef, restored));
+    }
+    throw error;
+  }
   for (const keyRef of changes.unusedKeyRefs) await removeGatewayKey(keyRef);
   if (changes.entries.size > 0 || changes.keys.length > 0) forgetGatewayCatalogs();
 }

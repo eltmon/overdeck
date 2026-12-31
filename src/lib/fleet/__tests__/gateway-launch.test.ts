@@ -299,6 +299,11 @@ describe('the registry entry', () => {
     const { models } = JSON.parse(readFileSync(join(piDir, 'models.json'), 'utf8')).providers['custom-acme'];
     expect(models.map((model: { id: string }) => model.id)).toEqual(['one', 'two']);
 
+    // The harnesses ignore letter case, so of two spellings only the started one stays.
+    provisionGatewayModel('pi', 'custom:acme/One', piDir);
+    const after = JSON.parse(readFileSync(join(piDir, 'models.json'), 'utf8')).providers['custom-acme'].models;
+    expect(after.map((model: { id: string }) => model.id)).toEqual(['two', 'One']);
+
     writeFileSync(join(piDir, 'models.json'), '{ broken');
     expect(() => provisionGatewayModel('pi', 'custom:acme/one', piDir)).toThrow('Overdeck does not overwrite it');
     expect(readFileSync(join(piDir, 'models.json'), 'utf8')).toBe('{ broken');

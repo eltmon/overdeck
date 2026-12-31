@@ -68,8 +68,9 @@ Chat text, task ownership, a schedule and worker ancestry grant none of this.
 through no gateway. The registry entry has prices of 0, so a transcript total of
 0 means "not known" unless pi set `totalFromProvider`. pi 1.12 sets it only for
 OpenRouter addresses and omp 17.4 has no such field, so most gateways show an
-estimate. The request id is `<session>#<entry>`, because some servers give every
-answer the same id; reading a transcript again therefore adds nothing.
+estimate. The request id is `<session>#<entry>` for pi's worker transcripts and
+`ohmypi:<session>:<entry>` for `agents/<id>/sessions/`, because some servers give
+every answer the same id; reading a transcript again therefore adds nothing.
 `src/dashboard/server/services/agent-directory-gateway-usage.ts` puts the totals
 on the directory entries, and one unknown call makes a total unknown.
 

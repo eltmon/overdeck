@@ -11,6 +11,9 @@ const PRIMARY = 'inline-flex min-h-8 items-center justify-center rounded-md bg-p
 const ICON_BUTTON = 'inline-flex size-8 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-accent hover:text-foreground max-sm:size-11';
 const HINT = 'block text-xs text-muted-foreground';
 
+/** Plain http:// to another computer. */
+const CLEARTEXT_ADDRESS = /^\s*http:\/\/(?!localhost\b|127\.|\[::1\])./i;
+
 interface ModelRow {
   /** Fields that the form does not show, such as the context window, stay with their row. */
   stored?: GatewayModel;
@@ -98,6 +101,7 @@ export function GatewayForm({ gateway, allowedHeaders, saving, error, onSave, on
       <label className="block space-y-1 text-xs font-medium text-foreground">
         Address
         <span className={`${HINT} font-normal`}>The API root, which usually ends in /v1.</span>
+        {CLEARTEXT_ADDRESS.test(baseUrl) && <span className="block text-[11px] font-normal text-warning">Over http:// the key crosses your network unencrypted.</span>}
         <input autoFocus={gateway !== undefined} required value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://gateway.example.com/v1" autoComplete="off" spellCheck={false} className={INPUT} />
       </label>
       <label className="block space-y-1 text-xs font-medium text-foreground">

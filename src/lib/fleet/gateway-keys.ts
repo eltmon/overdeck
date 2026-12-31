@@ -52,14 +52,19 @@ export async function removeGatewayKey(keyRef: string): Promise<void> {
   await rm(keyFile(keyRef), { force: true });
 }
 
-/** The stored key, else the environment variable of that name, else null. */
-export async function readGatewayKey(keyRef: string): Promise<string | null> {
+/** The content of the key file, or undefined when there is none. */
+export async function readStoredGatewayKey(keyRef: string): Promise<string | undefined> {
   try {
-    return usableGatewayKey(await readFile(keyFile(keyRef), 'utf8'));
+    return await readFile(keyFile(keyRef), 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return usableGatewayKey(process.env[keyRef]);
+    return undefined;
   }
+}
+
+/** The stored key, else the environment variable of that name, else null. */
+export async function readGatewayKey(keyRef: string): Promise<string | null> {
+  return usableGatewayKey(await readStoredGatewayKey(keyRef) ?? process.env[keyRef]);
 }
 
 /** Sync because its caller, `loadSettingsApi`, is. */

@@ -71,6 +71,7 @@ for (const [name, size] of [['desktop', { width: 1280, height: 800 }], ['phone',
     await page.keyboard.type('wrong-word');
     await page.keyboard.press('Enter');
     await expect(panel(page).getByRole('alert')).toContainText('baseUrl must use https://');
+    await expect(panel(page)).toContainText('the key crosses your network unencrypted');
     await expectSound(page);
     await page.screenshot({ path: info.outputPath('refused.png') });
 

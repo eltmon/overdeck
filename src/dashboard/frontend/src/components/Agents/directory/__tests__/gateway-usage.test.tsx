@@ -135,7 +135,14 @@ describe('Settings → Providers → Custom gateways', () => {
     await user.click(screen.getByRole('button', { name: 'Add gateway' }));
     const form = within(screen.getByRole('form', { name: 'New gateway' }));
     await user.type(form.getByLabelText(/^Name/), 'acme');
+    await user.type(form.getByLabelText(/^Address/), 'http://localhost:8000/v1');
+    expect(form.queryByText(/crosses your network unencrypted/)).toBeNull();
+    await user.clear(form.getByLabelText(/^Address/));
+    await user.type(form.getByLabelText(/^Address/), 'http://10.0.0.5:8000/v1');
+    expect(form.getByText(/crosses your network unencrypted/)).toBeInTheDocument();
+    await user.clear(form.getByLabelText(/^Address/));
     await user.type(form.getByLabelText(/^Address/), 'https://gateway.example.com/v1');
+    expect(form.queryByText(/crosses your network unencrypted/)).toBeNull();
     await user.type(form.getByLabelText(/^Key/), KEY);
     await user.click(form.getByRole('button', { name: 'Add model' }));
     await user.type(form.getByLabelText('Model id'), 'vendor/nested/model');
