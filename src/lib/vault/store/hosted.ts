@@ -230,16 +230,20 @@ export class HostedVaultStore implements VaultStore {
     }
     if (result === null) throw new Error('vault.overdeck.ai did not commit the last part of a batch');
     const state = await this.mirrorState();
-    if (state === null || state.vaultId === null || state.seq !== result.prevSeq) {
-      // Others wrote too, or this write made the vault. The commit is known to have landed, so a failure
-      // here must not make the caller write it again; the next refresh pulls the rest.
-      await this.pull().catch((error: unknown) => {
-        if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
-      });
-      return 'ok';
+    // Without a state the refs that are there can be of another account, so they get nothing.
+    if (state !== null) {
+      // Before the pull: one that fails later may already have brought a newer value of the same ref.
+      await this.mirror.writeRefs(ops.flatMap(({ name, value }) => (value === undefined ? [] : [{ name, value }])));
+      if (state.vaultId !== null && state.seq === result.prevSeq) {
+        await this.mirror.writeState({ ...state, seq: result.seq });
+        return 'ok';
+      }
     }
-    await this.mirror.writeRefs(ops.flatMap(({ name, value }) => (value === undefined ? [] : [{ name, value }])));
-    await this.mirror.writeState({ ...state, seq: result.seq });
+    // Others wrote too, or this write made the vault. The commit is known to have landed, so a failure
+    // here must not make the caller write it again; the next refresh pulls the rest.
+    await this.pull().catch((error: unknown) => {
+      if (!(error instanceof VaultOfflineError || error instanceof VaultRefusedError)) throw error;
+    });
     return 'ok';
   }
 

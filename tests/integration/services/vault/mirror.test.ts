@@ -1,5 +1,5 @@
 /** The local mirror of the hosted refs, against the real Worker (PAN-4297 WI-5). */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -147,6 +147,31 @@ describe('the mirror', { timeout: 60_000 }, () => {
     a.network = fetch;
     await store.refresh();
     expect(await text(store, REF)).toBe('landed');
+  });
+
+  it('a confirmed commit is readable although another computer wrote and the pull fails', async () => {
+    const { a, b } = await twoMachines();
+    const [storeA, storeB] = [await a.open(), await b.open()];
+    await storeA.casRefs([{ name: HEADER_REF_NAME, expectedVersion: null, value: Buffer.from('h') }, { name: REF, expectedVersion: null, value: Buffer.from('old') }]);
+    await storeB.refresh();
+    expect(await storeB.casRef('m/1', null, Buffer.from('from b'))).toBe('ok');
+    const seq = () => JSON.parse(readFileSync(join(a.root, 'state.json'), 'utf8')).seq as number;
+    const before = seq();
+
+    a.network = async (input, init) => {
+      if (init?.method === 'GET') throw new TypeError('fetch failed');
+      return fetch(input, init);
+    };
+    expect(await storeA.casRef(REF, await versionOf(storeA, REF), Buffer.from('new'))).toBe('ok');
+    a.requests.length = 0;
+    expect(await text(storeA, REF)).toBe('new');
+    expect(a.requests).toEqual([]);
+    expect(seq()).toBe(before);
+
+    a.network = fetch;
+    await storeA.refresh();
+    expect(await text(storeA, REF)).toBe('new');
+    expect(await text(storeA, 'm/1')).toBe('from b');
   });
 
   it('opens without a request once it has a state, also signed out', async () => {
