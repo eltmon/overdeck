@@ -120,14 +120,15 @@ const PLACES: Place[] = [
   { name: 'usage-sessions', path: '/usage?metric=cost', issue: 'PAN-102', target: (page) => page.getByTitle('Open PAN-102').first() },
   { name: 'usage-limits', path: '/usage?metric=limits', issue: 'PAN-101', short: true, target: (page) => page.getByTestId('limits-section-claude').getByRole('link', { name: 'PAN-101', exact: true }).first() },
   { name: 'epic', path: `/epics/${EPIC.toLowerCase()}`, issue: 'PAN-118', target: (page) => page.getByTestId('epic-row-PAN-118').getByText(titleOf('PAN-118')).first() },
-  { name: 'awaiting-merge', path: '/awaiting-merge', issue: 'PAN-103', short: true, target: (page) => page.getByTestId('merge-row-PAN-103').getByRole('link', { name: titleOf('PAN-103') }) },
-  { name: 'awaiting-merge-blocked', path: '/awaiting-merge', issue: 'PAN-104', short: true, target: (page) => main(page).getByRole('link', { name: titleOf('PAN-104'), exact: true }).last() },
+  { name: 'work-merge', path: '/work/merge', issue: 'PAN-103', short: true, target: (page) => page.getByTestId('merge-row-PAN-103').getByRole('link', { name: titleOf('PAN-103') }) },
+  { name: 'work-merge-blocked', path: '/work/merge', issue: 'PAN-104', short: true, target: (page) => page.getByTestId('merge-blocked-PAN-104').getByRole('link', { name: titleOf('PAN-104') }) },
+  { name: 'merge-policy-number', path: '/work/merge', issue: 'PAN-102', short: true, target: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('link', { name: 'PAN-102', exact: true }) },
   {
-    name: 'merge-train', path: '/awaiting-merge', issue: 'PAN-103', short: true,
+    name: 'merge-train', path: '/work/merge', issue: 'PAN-103', short: true,
     target: (page) => page.getByTestId('train-car-PAN-103').getByRole('link', { name: titleOf('PAN-103') }),
   },
   // The chip of a batch that no longer goes on opens the issue at once; the one of a live batch opens its menu.
-  { name: 'merge-batch', path: '/awaiting-merge', issue: 'PAN-102', short: true, noCard: true, target: (page) => page.getByTestId('batch-member-PAN-102') },
+  { name: 'merge-batch', path: '/work/merge', issue: 'PAN-102', short: true, noCard: true, target: (page) => page.getByTestId('batch-member-PAN-102') },
   {
     name: 'agents-menu', path: '/backlog/orders?project=overdeck', issue: 'PAN-101', short: true, noCard: true,
     before: unlessOpen((page) => page.getByTestId('agents-menu'), (page) => page.getByTestId('agents-menu-trigger').click()),
@@ -390,9 +391,9 @@ const ROWS: { name: string; path: string; issue: string; row: (page: Page) => Lo
   { name: 'Loop, Queue', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-queue-row') },
   { name: 'Loop, Issues', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-issue-row') },
   { name: 'Loop, PRs', path: '/work/loop', issue: 'PAN-102', row: (page) => page.getByTestId('loop-col-2').locator('[data-row-key]') },
-  { name: 'merge train on Awaiting merge', path: '/awaiting-merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
+  { name: 'merge train in Work, Merge', path: '/work/merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
   { name: 'merge train on Flywheel', path: '/flywheel', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
-  { name: 'Merge policy', path: '/awaiting-merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },
+  { name: 'Merge policy', path: '/work/merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },
   { name: 'Board strip, waiting', path: '/work/board', issue: 'PAN-105', oneLink: true, row: (page) => page.getByTestId('needs-you-strip-row') },
   { name: 'Board strip, planned', path: '/work/board', issue: 'PAN-106', row: (page) => page.locator('[data-needs-you="PAN-106"]') },
   { name: 'Resources, held', path: '/resources', issue: 'PAN-112', row: (page) => page.locator('[data-row-id="issue:PAN-112"]') },
@@ -510,7 +511,7 @@ for (const [name, path_, shown] of [
 }
 
 test('the arrow of a merge-train row unfolds it, and opens nothing', async ({ page }) => {
-  await open(page, { path: '/awaiting-merge' }, 1440);
+  await open(page, { path: '/work/merge' }, 1440);
   await page.getByRole('button', { name: 'Expand PAN-103' }).click({ timeout: 30_000 });
   await expect(page.getByTestId('train-car-detail-PAN-103')).toBeVisible();
   await expect(drawer(page)).toHaveCount(0);

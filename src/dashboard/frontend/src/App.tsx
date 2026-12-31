@@ -94,7 +94,6 @@ export {
   getConvIdFromPath,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
-  normalizeLegacyAwaitingMergeRoute,
   parseConversationViewModes,
   serializeConversationViewModes,
 } from './App/routes';

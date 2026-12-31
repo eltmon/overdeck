@@ -58,7 +58,10 @@ export interface IssueActionMenuProps {
   trigger?: boolean;
   /** The drawer: its menu is another one than that of the card of the same issue behind it (PAN-8027). */
   menuScope?: 'drawer';
-  /** 'next-step' only: the menu has the pickup settings in the group "Plan ahead", and reads them when it opens (PAN-8032). */
+  /**
+   * 'next-step' only, for the menus of an open issue: the pickup settings in the group "Plan ahead", read when the menu
+   * opens (PAN-8032), and the force rows under Danger (PAN-8036).
+   */
   planAhead?: boolean;
 }
 
