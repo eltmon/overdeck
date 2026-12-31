@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { conversationListPollMs, isStarting, isWithinSpawnWindow, sessionStartedFromHook, SPAWN_PLACEHOLDER_MAX_AGE_MS } from './sessionStartSignal';
+import { conversationListPollMs, isWithinSpawnWindow, sessionStartedFromHook, SPAWN_PLACEHOLDER_MAX_AGE_MS } from './sessionStartSignal';
 
 const CREATED_AT = '2026-12-02T00:24:12.538Z';
 const CREATED_MS = Date.parse(CREATED_AT);
@@ -74,26 +74,8 @@ describe('conversationListPollMs', () => {
 
   it('polls every 2 s while a fork is pending', () => {
     expect(conversationListPollMs([live, { ...interrupted, forkStatus: 'pending' }], NOW)).toBe(2000);
+    // PAN-8169: a conversation that waits for its start, new or old.
+    expect(conversationListPollMs([live, { ...interrupted, startWait: { state: 'needs-you' } }], NOW)).toBe(2000);
     expect(conversationListPollMs([{ ...interrupted, forkStatus: 'failed' }], NOW)).toBe(10000);
-  });
-});
-
-describe('isStarting (PAN-8132)', () => {
-  const later = CREATED_MS + SPAWN_PLACEHOLDER_MAX_AGE_MS;
-
-  it('holds inside the spawn window, and beyond it only for a row that waits for setup or starts after it', () => {
-    expect(isStarting(starting, NOW)).toBe(true);
-    expect(isStarting(starting, later)).toBe(false);
-    expect(isStarting({ ...starting, setupWait: { blocker: 'sign-in' } }, later)).toBe(true);
-    expect(isStarting({ ...starting, startingAfterSetup: true }, later)).toBe(true);
-  });
-
-  it('sees the hook of a session that started long after its row', () => {
-    expect(sessionStartedFromHook({ ...starting, startingAfterSetup: true }, hook('2026-12-01T19:40:00-05:00'), later)).toBe(true);
-  });
-
-  it('polls fast for the start, not for the wait', () => {
-    expect(conversationListPollMs([{ ...starting, startingAfterSetup: true }], later)).toBe(1000);
-    expect(conversationListPollMs([{ ...starting, setupWait: { blocker: 'sign-in' } }], later)).toBe(10_000);
   });
 });

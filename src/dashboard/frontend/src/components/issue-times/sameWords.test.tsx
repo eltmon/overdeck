@@ -1,7 +1,6 @@
 /** PAN-7616: Home, Backlog and Work say the same of one issue, and keep the order by time while the clock moves. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Command } from 'cmdk';
 import { ISSUE_WORDS, type DerivedIssueState } from '@overdeck/contracts';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
@@ -33,7 +32,7 @@ import { MobilePipeline } from '../mobile/MobilePipeline';
 import { BookIssueList } from '../orders/BookIssueList';
 import type { OrderBookView } from '../orders/types';
 import { StacksSection } from '../resources/StacksSection';
-import { SearchResults } from '../search/SearchResults';
+import { SearchIssueMeta } from '../search/SearchResults';
 import { WorkIssues } from '../work/WorkIssues';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { StartIssueSearch } from '../Stage/HomePane/StartIssueSearch';
@@ -200,6 +199,7 @@ describe('every surface says the word of the table', () => {
   }
   function Card() { return <IssueCard issue={issueNow()} standing={useStandingOf()('PAN-1')} isSelected={false} onSelect={() => undefined} />; }
   function FeedRowOf() { return <IssueFeedRow row={{ kind: 'issue', key: 'issue:PAN-1', issueId: 'PAN-1', projectKey: 'o', title: 'Fix the login', stage: 'notice', summary: 'Something happened.', at: at(3), trail: [], needsYou: false, prNumber: null, retry: null, link: null }} now={new Date(NOW)} standing={useStandingOf()('PAN-1')} />; }
+  function SearchWord() { return <SearchIssueMeta issue={issueNow()} wordsOf={useWordsOf()} />; }
   function TicketRow() {
     const wordOf = useTicketWordOf();
     return <p>{wordOf({ id: 'w', projectId: 'o', kind: 'issue', origin: 'pipeline', name: 'w', issueId: 'PAN-1', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 0, pipeline: { state: derivedNow().state } })}</p>;
@@ -226,7 +226,7 @@ describe('every surface says the word of the table', () => {
     ['Activity', () => <FeedRowOf />, '[data-testid="feed-badge"]'],
     ['an agent of the Agents page', () => <DirectoryIssueLine entry={{ issueId: 'PAN-1', issueTitle: 'Fix the login', parentId: null } as never} parent={undefined} onSelectEntry={() => undefined} />, '[data-component="directory-issue-line"]'],
     ['the tooltip of God View', () => <OrbTooltip orb={ORB} anchor={{ x: 0, y: 0, canvasWidth: 900 }} hookRate={0} eventsFired={0} />, '.confluence-tooltip-chips'],
-    ['the search', () => <Command><SearchResults groupedResults={{ github: [{ issue: { ...issueNow(), source: 'github' }, score: 1, matchType: 'title' }] } as never} onSelect={() => undefined} onExternalLink={() => undefined} /></Command>, '[cmdk-item]'],
+    ['the search', () => <SearchWord />, '[data-testid="search-issue-state"]'],
     ['Start an issue', () => <StartIssueSearch query="" onQueryChange={() => undefined} placeholder="" options={[{ issueId: 'PAN-1', title: 'Fix the login', state: null, outcome: 'start', loaded: true } as never]} hidden={0} onChoose={() => undefined} tracker={undefined} projectName="o" createLabel="" onCreate={() => undefined} onLeave={() => undefined} />, '[role="option"]'],
     ['a stack of the machine', () => <StacksSection stacks={[{ id: 's', issueId: 'PAN-1', issueTitle: 'Fix the login', composeProject: 'c', serviceCount: 0, services: [], aggregates: { cpuPercent: 1, memoryBytes: 1, diskBytes: 1 }, state: 'backlog' }]} filter="" groupBy="workspace" />, '[data-testid="stack-card"]'],
     ['a ticket workspace', () => <TicketRow />, 'p'],

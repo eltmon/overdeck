@@ -32,7 +32,7 @@ let claudeJsonPath: string;
 let lockDir: string;
 let prevHome: string | undefined;
 
-function readClaudeJson(): { bypassPermissionsModeAccepted?: boolean; hasCompletedOnboarding?: boolean; projects: Record<string, { hasTrustDialogAccepted?: boolean }> } {
+function readClaudeJson(): { bypassPermissionsModeAccepted?: boolean; projects: Record<string, { hasTrustDialogAccepted?: boolean }> } {
   return JSON.parse(readFileSync(claudeJsonPath, 'utf8'));
 }
 
@@ -142,6 +142,26 @@ describe('preTrustDirectory (PAN-3905)', () => {
     expect(readdirSync(tempHome).sort()).toEqual(['.claude.json']);
   });
 
+  it('marks the first-run screens of Claude Code as done and keeps the other keys (PAN-8169)', async () => {
+    await preTrustDirectory('/work/a');
+    expect(readClaudeJson()).toMatchObject({ hasCompletedOnboarding: true, numStartups: 7 });
+
+    rmSync(claudeJsonPath);
+    await preTrustDirectory('/work/a');
+    expect(readClaudeJson()).toMatchObject({ hasCompletedOnboarding: true });
+  });
+
+  it('marks them also when the directory is already trusted and remembered (PAN-8169)', async () => {
+    await preTrustDirectory('/work/a');
+    const { hasCompletedOnboarding: _done, ...older } = readClaudeJson() as ReturnType<typeof readClaudeJson> & { hasCompletedOnboarding?: boolean };
+    writeFileSync(claudeJsonPath, JSON.stringify(older));
+    // This call reads the file without the key and remembers the trust it finds.
+    await preTrustDirectory('/work/b');
+    await preTrustDirectory('/work/a');
+    expect(readClaudeJson()).toMatchObject({ hasCompletedOnboarding: true, numStartups: 7 });
+    expect(Object.keys(readClaudeJson().projects).sort()).toEqual(['/work/a', '/work/b']);
+  });
+
   it('skips the parse when the file is unchanged and the cwd is already trusted', async () => {
     await preTrustDirectory('/work/a');
     const { mtimeMs } = statSync(claudeJsonPath);
@@ -157,28 +177,6 @@ describe('preTrustDirectory (PAN-3905)', () => {
       rmdirSync(lockDir);
     }
     expect(statSync(claudeJsonPath).mtimeMs).toBe(mtimeMs);
-  });
-
-  it('marks onboarding as done together with the trust when the key is absent (PAN-8132)', async () => {
-    await preTrustDirectory('/work/a');
-    expect(readClaudeJson()).toMatchObject({ hasCompletedOnboarding: true, projects: { '/work/a': { hasTrustDialogAccepted: true } } });
-
-    // The key is gone again: a directory that is already trusted still gets it.
-    const { hasCompletedOnboarding: _gone, ...rest } = readClaudeJson();
-    writeFileSync(claudeJsonPath, JSON.stringify(rest));
-    await preTrustDirectory('/work/a');
-    expect(readClaudeJson().hasCompletedOnboarding).toBe(true);
-  });
-
-  it.each([true, false])('keeps an existing hasCompletedOnboarding of %s, and needs no second write for it', async (value) => {
-    writeFileSync(claudeJsonPath, JSON.stringify({ hasCompletedOnboarding: value }));
-    await preTrustDirectory('/work/a');
-    expect(readClaudeJson().hasCompletedOnboarding).toBe(value);
-
-    // Held lock: a call that missed the cache would wait here.
-    mkdirSync(lockDir);
-    await preTrustDirectory('/work/a');
-    rmdirSync(lockDir);
   });
 
   it('writes a Windows folder with forward slashes, as Claude Code looks it up', async () => {

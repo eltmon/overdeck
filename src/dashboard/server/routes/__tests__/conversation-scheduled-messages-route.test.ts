@@ -72,7 +72,7 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     await seedConversation('conv-a');
     const response = await request('GET', '/api/conversations/conv-a/scheduled-messages');
     expect(response.status).toBe(200);
-    expect(decode(response)).toEqual({ supported: true, limit: null, messages: [] });
+    expect(decode(response)).toEqual({ supported: true, limit: null, awaitingStart: false, messages: [] });
   });
 
   it('GET answers 404 for an unknown conversation', async () => {
@@ -111,6 +111,26 @@ describe('scheduled-messages routes (PAN-4641 WI-5)', () => {
     const response = await request('POST', '/api/conversations/conv-c/scheduled-messages', { message: 'hi' });
     expect(response.status).toBe(422);
     expect(decode(response)).toMatchObject({ code: 'limit-detection-unsupported' });
+  });
+
+  it('POST with forStart keeps the message behind the others, or answers already-started (PAN-8169)', async () => {
+    const { createKeptConversation, beginStartAttempt, claimKeptMessages, finishStart } = await import('../../../../lib/overdeck/kept-start.js');
+    // Codex: a kept message needs no usage-limit support.
+    createKeptConversation({ name: 'conv-wait', tmuxSession: 'conv-conv-wait', cwd: testHome, harness: 'codex' }, 'one');
+    const path = '/api/conversations/conv-wait/scheduled-messages';
+    const added = await request('POST', path, { message: 'two', forStart: true });
+    expect(added.status).toBe(201);
+    expect(decode(added)).toMatchObject({ message: { text: 'two', status: 'pending', resetSource: 'start' } });
+    expect(decode(await request('GET', path))).toMatchObject({ messages: [{ text: 'one' }, { text: 'two' }] });
+    expect((await request('POST', path, { message: ' ', forStart: true })).status).toBe(422);
+    expect((await request('POST', '/api/conversations/missing/scheduled-messages', { message: 'x', forStart: true })).status).toBe(404);
+
+    const token = beginStartAttempt('conv-wait')!;
+    claimKeptMessages('conv-wait', token);
+    finishStart('conv-wait', token);
+    const late = await request('POST', path, { message: 'three', forStart: true });
+    expect(late.status).toBe(409);
+    expect(decode(late)).toMatchObject({ code: 'already-started' });
   });
 
   it('PATCH edits a pending row and returns 409 once it is sent', async () => {

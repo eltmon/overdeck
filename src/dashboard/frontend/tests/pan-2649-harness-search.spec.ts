@@ -101,7 +101,7 @@ test('choosing the hit of a Codex conversation scrolls to the message', async ({
   await openWhenIndexed(page, 'lighthouse', { conversationId: 'night-watch', harness: 'codex', model: 'gpt-6.3-astra' });
 
   await page.keyboard.press('Control+k');
-  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const palette = page.getByRole('dialog', { name: 'Search', exact: true });
   await palette.getByRole('combobox').fill('lighthouse keeper');
   const hit = palette.locator('[cmdk-item]', { hasText: 'Night watch' });
   await expect(hit).toBeVisible({ timeout: 20_000 });
@@ -117,7 +117,7 @@ test('choosing the hit of a session without a conversation opens it read-only at
   await openWhenIndexed(page, 'harbour', { title: null, harness: 'codex', model: null });
 
   await page.keyboard.press('Control+k');
-  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  const palette = page.getByRole('dialog', { name: 'Search', exact: true });
   await palette.getByRole('combobox').fill('harbour master');
   await palette.locator('[cmdk-item]', { hasText: 'Codex session' }).first().click();
 

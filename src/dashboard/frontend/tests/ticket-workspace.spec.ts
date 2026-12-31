@@ -341,7 +341,7 @@ test('the palette opens the gather panel in the drawer, also for a ticket with n
   const page = await open(browser, '/workspaces');
   await expect(page.getByTestId('ticket-workspaces-row-ws-acme')).toBeVisible(LOAD);
   await page.keyboard.press('Control+k');
-  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('gather abc-999');
+  await page.getByPlaceholder('Search Overdeck').fill('gather abc-999');
   await page.getByText('Gather PRs from other projects for ABC-999').click();
   await expect(page.getByTestId('issue-drawer').getByTestId('gather-pick-ledger-55')).toBeVisible();
   expect(addressOf(page)).toBe('/workspaces?issue=ABC-999&tab=gather');

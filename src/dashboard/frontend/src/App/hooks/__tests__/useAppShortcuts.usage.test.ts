@@ -18,7 +18,6 @@ describe('useAppShortcuts', () => {
       activeTab: 'home',
       openShortcutsSheet: vi.fn(),
       setActiveTab,
-      setIsSearchOpen: vi.fn(),
       setIsPaletteOpen: vi.fn(),
       setPaletteInitialScope: vi.fn(),
     }));

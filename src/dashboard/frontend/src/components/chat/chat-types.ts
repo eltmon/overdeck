@@ -15,7 +15,7 @@ export interface ScheduledMessage {
   text: string;
   status: ScheduledMessageStatus;
   notBefore: string;
-  resetSource: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
+  resetSource: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | /** PAN-8169: waits for its conversation to start. */ 'start' | null;
   limitWindow: string | null;
   attempts: number;
   lastError: string | null;

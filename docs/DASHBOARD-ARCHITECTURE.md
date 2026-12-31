@@ -1982,7 +1982,7 @@ always mountable, never gated behind an open flag. `App/LazyHosts.tsx` is
 the one file that declares
 `lazy()` wrappers for the standalone popout routes (`SharedConversationRoute`,
 the four `Standalone*Route`s, `StandalonePaneRoute`), the shell overlays
-(`SearchModal`, `CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
+(`CommandPalette`, `UpdateDialog`, `ShortcutsSheet`,
 `IssueDrawer`) and the viewer hosts (`TasksViewerHost`, `PrdViewerHost`,
 `XBriefViewerHost`, each gating a lazy `TasksDialog` / `PrdViewer` /
 `XBriefFullscreen` on its own store id being non-null). Every lazy element is
@@ -1994,14 +1994,18 @@ actually mounts.
 window is not lazy is the command palette. `App.tsx` mounts
 `components/CommandPaletteHost.tsx` through a static import: it renders the
 dialog, the `<Command>` root, the search input and the query state, so the input
-takes the keys in the same update as Ctrl+K. The results, scope chips and footer
+takes the keys in the same update as Ctrl+K. The / shortcut opens the same
+host. Ctrl+J selects Conversations. The shared `Modal` handles focus and
+dismissal. The results, scope controls and footer
 (`CommandPalette.tsx`) stay lazy inside the host's `<Suspense>`, whose fallback
 is the "Loading search…" line. With `fallback={null}` around the whole palette,
 keys typed while the chunk loaded went to the Home composer, where Enter starts
 a conversation. Two rules keep it that way: the host imports only types from
 `CommandPalette.tsx` (a value import would make the body eager), and `cmdk` is
 part of the eager bundle, because the input must sit inside the `<Command>` that
-later holds the rows.
+later holds the rows. The host controls the selected row. Changing the scope, filter
+or sort selects the first row and scrolls to the top. Expanding a page selects the
+first new row. Name sorting requests up to 50 local matches before showing 15.
 
 The body is lazy, not late. `DesktopApp` calls `preloadCommandPalette()`
 (`App/LazyHosts.tsx`) in a mount effect, which requests the chunk from
@@ -2815,46 +2819,6 @@ One silent path remains by design: Herdr reports `agent_prompt_stalled`/`timeout
 its contract says never to re-send. The frontend's 4-minute "Not found in transcript" timer is
 the only cover for that case.
 
-## A message sent before setup is done (PAN-8132)
-
-A person can send the first message while Overdeck still installs its tools, before Claude Code is
-installed, or before they signed in. The conversation is created all the same (201), its row says
-**Waiting for setup**, and the message goes out by itself when the way is clear.
-
-**What it waits for.** `findSetupBlocker` (`src/lib/overdeck/conversation-setup-blocker.ts`) knows
-three blockers, asked in this order: `tools` (Herdr cannot serve, Windows has no Git Bash, or the
-hooks of Claude Code have no Node.js, and this dashboard installs tools by itself), `coding-agent` (the program is missing and Get set up has a
-button for it here) and `sign-in` (Claude Code with an Anthropic model, no stored sign-in, and
-`claude auth status` prints `"loggedIn": false`). Every other failure is a spawn error, as before.
-A check that breaks or takes more than 10 seconds is no blocker: the start then names the fault.
-The command runs in the folder of the conversation with the environment of its launch, so a project
-that signs Claude Code in by itself counts (`src/lib/claude-code/sign-in-status.ts`). Conversations in
-one folder share its answer for 15 seconds. A sign-in that only the user's shell file sets stays
-unseen; **Start anyway** is for that. It sends `withoutSignIn: true` to
-`POST /api/conversations/:name/resume`, and the wait then goes on without the sign-in check.
-
-**Who waits.** Only a conversation with `startedBy: operator`, because only a person sees the button.
-Triggers, delegation, agents, linked machines and lanes get `spawnError` at once.
-
-**The kept message.** `conversations.setup_wait` holds `{ blocker, agent, messages, since }`
-(`conversation-setup-store.ts`). `startWhenReady` (`conversation-setup-wait.ts`) looks again every
-3 seconds without a limit, reads and clears the column in one transaction, and starts the
-conversation with the messages joined by an empty line, so each one is sent once. While it waits:
-
-- `POST /api/conversations/:name/message` answers 202 with `{ kept: true }` and adds the message.
-- The session is marked as mid-respawn, so no sweep ends the row for having no session.
-- Ending or archiving the row clears the column in the same statement, and no agent starts.
-- A dashboard restart goes on with the wait (`resumeSetupWaits` in `main.ts`, not in a peer dashboard).
-
-**What the page gets.** The list row carries `setupWait: { blocker, agent, since }`, never the text.
-After the wait it carries `startingAfterSetup: true` until the start has ended, because the row can
-be older than the ten minutes in which a row without a session counts as starting. `SetupWaitNotice`
-shows the text and the buttons (Try again, Install, Sign in with Start anyway).
-
-**Resume** keeps no message. While `tools` blocks, `POST /api/conversations/:name/resume` waits up to
-60 seconds, because Herdr starts again after a restart of the computer, and then answers 409 with
-`code: 'setup-needed'`. A missing coding agent answers 409 at once.
-
 ## Scheduled messages: send when limits reset (PAN-4641)
 
 When a Claude Code conversation stops on a usage limit, the operator can queue a message on the
@@ -2916,8 +2880,8 @@ wait until the conversation is unarchived.
 
 | Route | Answer |
 | --- | --- |
-| `GET /api/conversations/:name/scheduled-messages` | 200 `{ supported, limit, messages }` (rows `pending`, `sending`, `failed`, `unknown`); 404 |
-| `POST /api/conversations/:name/scheduled-messages` `{ message }` | 201 `{ message, limit }`; 404; 422 `{ error, code }` (`empty`, `too-long`, `command-not-schedulable`, `limit-detection-unsupported`, `vault-browse-copy`); 409 `queue-full` |
+| `GET /api/conversations/:name/scheduled-messages` | 200 `{ supported, limit, awaitingStart, messages }` (rows `pending`, `sending`, `failed`, `unknown`); 404 |
+| `POST /api/conversations/:name/scheduled-messages` `{ message, forStart? }` | 201 `{ message, limit }`; 404; 422 `{ error, code }` (`empty`, `too-long`, `command-not-schedulable`, `limit-detection-unsupported`, `vault-browse-copy`); 409 `queue-full`, `already-started` |
 | `PATCH /api/conversations/:name/scheduled-messages/:id` `{ message }` | 200 `{ message }`; 404; 409 `not-editable` (row not `pending`); 400 |
 | `DELETE /api/conversations/:name/scheduled-messages/:id` | 200 `{ removed: true }`; 404; 409 `already-sent` (row `sending` or `sent`) |
 
@@ -2928,6 +2892,67 @@ reset** button. Queued rows render at the end of the timeline as dimmed user bub
 (`messagesTimeline/ScheduledMessageRow.tsx`) with the expected send time, Edit and Cancel
 (Dismiss for a failed or unconfirmed row). From a terminal: `pan tell <conv> --when-limit-resets
 "<msg>"` queues a message and `pan conv pending <conv>` lists the queue.
+
+## Messages kept until a conversation can start (PAN-8169)
+
+Every new conversation is stored first and launched second. `POST /api/conversations` writes the row and its
+first message in one transaction (`createKeptConversation`, `src/lib/overdeck/kept-start.ts`) and wakes the driver.
+When all is ready the launch follows at once. When a tool, the agent, a sign-in or an API key is missing, the
+conversation waits and starts by itself as soon as the gap is closed. Lanes call `startConversationRuntime`
+themselves and don't take part.
+
+**Store.** A kept message is a row of `conversation_scheduled_messages` with `reset_source = 'start'`. The
+scheduled-message patrol leaves these rows alone. The column `conversations.awaiting_start` says where the start is:
+
+| Value | Meaning |
+| --- | --- |
+| `NULL` | The conversation doesn't wait: it has started, or it was made before PAN-8169. |
+| `waiting` | It waits for something, or for its next try. |
+| `failed` | It was tried three times, or nobody can tell whether a message arrived. Only a person starts it again. |
+| any other text | The random token of the attempt that launches and delivers now. |
+
+Every write of an attempt has `WHERE awaiting_start = <token>`, so an attempt that a stop or another server replaced
+can write and paste nothing.
+
+**Readiness.** `checkStartReadiness` (`src/lib/overdeck/start-readiness.ts`) looks for the agent's program, the
+tools of the first start, the terminal backend, the provider's API key and the sign-in. Only a certain gap holds a
+start; an unclear or failed probe launches. A missing agent that Overdeck can install is installed. On a
+metered connection, and where automatic installs are off, the person gets the Install button instead.
+An OpenAI model needs the ChatGPT sign-in of Codex, also when Claude Code or another agent runs it. The person then
+gets the sign-in of Codex, and Overdeck installs Codex first when it is missing.
+A project can sign Claude Code in by itself, with Bedrock, a gateway token or a key in its Claude settings or with its
+`secrets_file`. So `claude auth status` runs in the folder of the conversation with the environment of its launch and the
+sign-in variables of those settings (`src/lib/claude-code/sign-in-status.ts`, PAN-8132). While npm installs an agent,
+its program counts as missing, because npm puts a placeholder at its place first.
+
+**Driver.** `src/lib/overdeck/kept-start-driver.ts` runs in the dashboard process
+(`services/kept-start-service.ts`). It checks a waiting conversation every 5 s, and every 30 s once it has waited
+5 minutes for a person. The first delivery joins the kept messages in order with a blank line into one paste of at
+most 50 000 characters. A message that starts with `/` is never joined. The rest become ordinary queued messages. A
+launch that fails although nothing is missing is tried again after 5 s and 30 s; then the row is `failed`. A peer
+dashboard starts only the conversations it created.
+
+**Crash rule.** A message is claimed (`pending → sending`) in the moment before the paste. A claimed message is
+never sent again before the old session is stopped and its transcript is read (`kept-start-evidence.ts`):
+
+- The transcript has a user row with our text: the message is delivered.
+- It has no user row: the message is sent again.
+- It has only other user rows, or it can't be read: `failed`, with "Overdeck could not check whether your message
+  arrived". Only a person sends it again.
+
+At boot the driver takes over every attempt token that another process left, and settles it by the same rule.
+
+**What the pages get.** Each waiting row of `GET /api/conversations` has `startWait`
+(`packages/contracts/src/start-wait.ts`): a state, one line, and at most one action for a person (`tool`, `sign-in`,
+`settings`, `retry`). `StartWaitNotice.tsx` renders it. The raw reason of a failed launch stays in `spawn_error`.
+**Try again** is `POST /api/conversations/:name/resume`. To add a message, `POST` it to
+`/api/conversations/:name/scheduled-messages` with `forStart: true`. It answers 409 `already-started` when the start has begun
+to send, and the composer then uses the ordinary send. An agent's message to a waiting conversation gets a retryable 409.
+
+**A resume keeps no message (PAN-8132).** Herdr starts again beside Overdeck after a restart of the computer. So
+`POST /api/conversations/:name/resume` of a conversation that has started before waits up to 60 seconds for the tools,
+and then answers 409 with `code: 'setup-needed'`. A missing coding agent answers 409 at once
+(`src/lib/overdeck/conversation-resume-setup.ts`).
 
 ## Codex sign-in failures (PAN-5633)
 
@@ -6350,7 +6375,7 @@ Pipeline row scanned the whole store, and long lists mounted every row. PRD:
   512-character prefix: `GET /api/issues` and the read model's `cleanIssues`
   (snapshot and `issues.delta`) project rows through
   `services/issue-list-projection.ts`; `GET /api/issues/:id` and
-  `GET /api/issues?includeDescriptions=1` (SearchModal Deep search) return
+  `GET /api/issues?includeDescriptions=1` (Issues → Search descriptions) return
   full text, and `useIssueRecord` refetches the full row when the listed
   row's `updatedAt` is newer (PAN-6485).
 
@@ -6756,7 +6781,7 @@ remove it, because several popovers close on Escape without
 `preventDefault()` (D-5). This sees only a `role="dialog"`/`"alertdialog"`
 or `role="menu"` element, so a full-screen overlay with its own Escape
 handler needs one of those roles or it closes together with the panel
-behind it; `SearchModal.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
+behind it; `CommandPaletteHost.tsx` and `PlanDialog.tsx` carry `role="dialog"` for
 this reason. The panels stack by level — the dock at level 0, the feed and
 the left column at level 1 — and only the top one takes Escape (D-6).
 

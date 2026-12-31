@@ -113,11 +113,11 @@ const messages = () => request('GET', conversation('messages'));
 const reply = (words, ms = 90_000) => until(`the answer "mock-reply:${words}"`, ms, async () => (await messages()).includes(`mock-reply:${words}`));
 const say = (message) => request('POST', conversation('message'), { message });
 const row = async () => JSON.parse(await request('GET', '/api/conversations')).find((conv) => conv.name === name);
-/** Wait until the row says that its message is kept until `blocker` is gone. */
-const waitsFor = (blocker, ms) => until(`the row that waits for ${blocker}`, ms, async () => {
-  const conv = await row();
-  if (conv.spawnError) throw new Error(conv.spawnError);
-  return conv.setupWait?.blocker === blocker && `waits for ${blocker}${conv.setupWait.agent ? ` of ${conv.setupWait.agent}` : ''}`;
+/** Wait until the row keeps its message and says one of these lines. */
+const waitsFor = (lines, ms) => until(`the row that says ${lines}`, ms, async () => {
+  const { startWait, spawnError } = await row();
+  if (spawnError || startWait?.state === 'failed') throw new Error(JSON.stringify({ startWait, spawnError }));
+  return startWait && lines.test(startWait.line) && `"${startWait.line}"${startWait.action ? `, ${JSON.stringify(startWait.action)}` : ''}`;
 });
 const claudeHome = join(homedir(), '.claude');
 const claudeSettings = join(claudeHome, 'settings.json');
@@ -183,7 +183,7 @@ try {
     const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message' }));
     name = created.name;
     if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
-    return `${name} ${await waitsFor('tools', 20_000)}`;
+    return `${name} ${await waitsFor(/^(Installing Claude Code|Setting up Overdeck)/, 20_000)}`;
   });
 
   await step('the app gets Node.js, Git and Herdr by itself, and names them with their size', async () => {
@@ -230,14 +230,14 @@ try {
     }
   });
 
-  await step('then the message waits for Claude Code, and one button installs it', async () => {
-    const first = await waitsFor('coding-agent', 60_000);
-    await request('POST', '/api/prereqs/installs/claude');
+  await step('Claude Code installs by itself, and then the message waits for the sign-in', async () => {
     await until('the end of the install', 6 * 60_000, async () => {
       const { job } = JSON.parse(await request('GET', '/api/prereqs/installs')).targets.claude;
       return ['succeeded', 'failed'].includes(job.state) && job;
     }).then((job) => { if (job.state !== 'succeeded') throw new Error(JSON.stringify(job)); });
-    return `${first}, then ${await waitsFor('sign-in', 60_000)}`;
+    const said = await waitsFor(/signed in$/, 60_000);
+    if (!said.includes('"kind":"sign-in","terminal":"claude"')) throw new Error(`no button for the sign-in: ${said}`);
+    return said;
   });
 
   await step('the sign-in button opens the login of Claude Code in a terminal', async () => {
@@ -260,8 +260,8 @@ try {
     writeFileSync(claudeSettings, `${JSON.stringify(settings, null, 2)}\n`);
     await herdr.call('pane.close', { pane_id: signInPane });
     await reply('first message', 150_000);
-    const { setupWait, spawnError } = await row();
-    if (setupWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ setupWait, spawnError })}`);
+    const { startWait, spawnError } = await row();
+    if (startWait || spawnError) throw new Error(`the row still says ${JSON.stringify({ startWait, spawnError })}`);
     const sent = readFileSync(join(claudeHome, transcripts()[0]), 'utf8').split('\n')
       .filter((line) => line.includes('mock-reply:first message') && JSON.parse(line).type === 'assistant').length;
     if (sent !== 1) throw new Error(`the message was answered ${sent} times`);

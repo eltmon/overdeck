@@ -105,7 +105,7 @@ export type AgentLifecycleApplyResult =
   | { applied: true; status: 'running' | 'stopped' | 'unknown' }
   | {
     applied: false;
-    reason: 'no-state' | 'already-stopped' | 'duplicate' | 'respawn-pending' | 'superseded-launch';
+    reason: 'no-state' | 'already-stopped' | 'duplicate' | 'respawn-pending' | 'superseded-launch' | 'awaiting-start';
   };
 
 /**
@@ -365,6 +365,9 @@ async function applyConversationLifecycleEvent(
       if (latestLaunchMs !== undefined && (Number.isNaN(launchedAtMs) || launchedAtMs < latestLaunchMs)) {
         return { applied: false, reason: 'superseded-launch' };
       }
+      // PAN-8169: a harness that exits during the first start is the start driver's to judge; ending
+      // the row here would look like an operator stop and strand the messages it keeps.
+      if (conversation.awaitingStart && conversation.status === 'active') return { applied: false, reason: 'awaiting-start' };
       const exitedAtMs = isoToMs(at);
       // PAN-3974: the companion terminal goes with its owner, before the row is
       // marked ended (later writers skip ended rows). Best-effort, never blocks.

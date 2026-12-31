@@ -26,8 +26,6 @@ export interface TreeConversation {
   pendingInputCount?: number;
   /** PAN-7006: the first message was delivered but never started a turn. */
   firstMessageUnsent?: boolean;
-  /** PAN-8132: the first message is kept until setup is done. */
-  setupWait?: { blocker: string };
   parentConversationId?: number | null;
   criticOfConversationId?: number | null;
   laneKey?: string | null;
@@ -182,10 +180,9 @@ export function findGroupMismatches<C extends TreeConversation>(
   return mismatches;
 }
 
-/** A row that needs the operator: pending input, an unsent first message (PAN-7006), or an install or sign-in to click (PAN-8132). */
+/** A row that needs the operator: pending input, or an unsent first message (PAN-7006). */
 export function conversationNeedsYou(conv: TreeConversation): boolean {
-  return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true
-    || (conv.setupWait !== undefined && conv.setupWait.blocker !== 'tools');
+  return (conv.pendingInputCount ?? 0) > 0 || conv.firstMessageUnsent === true;
 }
 
 /** PAN-7110: the group counts over any set of rows (a whole group, or what a closed member hides). */

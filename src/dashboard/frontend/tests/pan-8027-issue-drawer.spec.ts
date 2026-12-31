@@ -279,7 +279,7 @@ test('the search window opens a result over the page that is on screen', async (
   await open(page, { path: '/resources' }, 1440);
   await expect(page.getByPlaceholder('Filter resources')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('ControlOrMeta+K');
-  await page.getByPlaceholder('Search commands, issues, conversations, memory…').fill('PAN-118');
+  await page.getByPlaceholder('Search Overdeck').fill('PAN-118');
   await page.getByRole('option', { name: /PAN-118/ }).first().click();
   await expect(drawer(page)).toHaveAccessibleName('Issue PAN-118');
   expect(new URL(page.url()).pathname).toBe('/resources');

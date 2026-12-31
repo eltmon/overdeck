@@ -8,8 +8,6 @@ import type { ChatMessage } from './chat/chat-types';
 import { ActivityView } from './CommandDeck/ActivityView';
 import { popoutTerminal } from '../lib/popoutTerminal';
 
-export { popoutTerminal };
-
 interface TerminalPanelProps {
   agent: Agent;
   onClose: () => void;
@@ -20,6 +18,8 @@ interface TerminalPanelProps {
   /** Called when XTerminal exhausts reconnect attempts for this session. */
   onSessionEnded?: (sessionName: string) => void;
 }
+
+export { popoutTerminal };
 
 async function fetchOutput(agentId: string): Promise<string> {
   const res = await fetch(`/api/agents/${agentId}/output?lines=200`);

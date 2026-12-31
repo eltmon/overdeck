@@ -60,7 +60,7 @@ describe('pan tell --when-limit-resets (PAN-4641)', () => {
 
     await tellCommand('conv-x', 'hi', { whenLimitResets: true });
 
-    expect(doorMocks.scheduleConversationMessage).toHaveBeenCalledWith('x', 'hi');
+    expect(doorMocks.scheduleConversationMessage).toHaveBeenCalledWith('x', 'hi', { readUsageLimit: expect.any(Function) });
     expect(agentMocks.messageAgent).not.toHaveBeenCalled();
     expect(exitMocks.exitCli).toHaveBeenCalledWith(0);
     expect(printed(logSpy)).toContain('Queued for conv-x: sends at about');
@@ -75,7 +75,7 @@ describe('pan tell --when-limit-resets (PAN-4641)', () => {
 
     await tellCommand('conv-flywheel', 'hi', { whenLimitResets: true });
 
-    expect(doorMocks.scheduleConversationMessage).toHaveBeenCalledWith('conv-flywheel', 'hi');
+    expect(doorMocks.scheduleConversationMessage).toHaveBeenCalledWith('conv-flywheel', 'hi', { readUsageLimit: expect.any(Function) });
   });
 
   it('refuses an agent target with exit 1 and queues nothing', async () => {

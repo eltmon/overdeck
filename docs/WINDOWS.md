@@ -90,10 +90,10 @@ order:
 
 1. The app starts, and its health route answers.
 2. A message is sent at once, without a project. The conversation keeps it and
-   waits for the tools. The app gets Git, Node.js and Herdr by itself and names
+   says what Overdeck installs (PAN-8169). The app gets Git, Node.js and Herdr by itself and names
    each with its size. The Claude Code hooks are registered with that Node.js, and
    `herdr.exe` does not carry the mark of a file from the internet.
-3. The conversation then waits for Claude Code. The install route gets it.
+3. Claude Code installs by itself too, because a message needs it.
 4. The conversation waits for the sign-in. The sign-in route opens a terminal
    that shows the address of Claude's login. The script puts a gateway token into
    `~/.claude/settings.json` instead, and the kept message is answered once.

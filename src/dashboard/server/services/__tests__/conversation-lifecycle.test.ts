@@ -569,6 +569,23 @@ describe('ConversationLifecycleService — pollConversations', () => {
       expect(mockMarkConversationEnded).not.toHaveBeenCalled();
     });
 
+    it('keeps a conversation that waits an hour for its first start (PAN-8169)', async () => {
+      const row = {
+        name: 'waiting', tmuxSession: 'conv-waiting', status: 'active',
+        cwd: '/tmp/work', claudeSessionId: null, createdAt: new Date().toISOString(), forkStatus: null, awaitingStart: 'waiting',
+      };
+      mockListConversations.mockReturnValue([row]);
+      mockGetConversationByName.mockReturnValue(row);
+      mockListSessionNames.mockReturnValue(Effect.succeed([]));
+
+      await vi.advanceTimersByTimeAsync(60 * 60_000);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
     it('skips a fork pipeline whose spawn step has started but the harness has not taken the foreground yet', async () => {
       const createdAt = new Date().toISOString();
       const row = {
