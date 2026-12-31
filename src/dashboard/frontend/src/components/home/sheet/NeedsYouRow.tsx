@@ -1,6 +1,5 @@
 /**
- * PAN-6033 — one Needs-you row, shared by Simple (a HomeRow) and Advanced (a
- * TableRow). One row per `SimpleNeedsYouCard`, so Home lists exactly what the
+ * PAN-6033 — one Needs-you row of Home. One row per `SimpleNeedsYouCard`, so Home lists exactly what the
  * top bar counts (PAN-5371). Each row has at most one button, with the label that
  * the top of the drawer has; an answer field stands below the row (PAN-8034):
  *  - a question, or a plan to approve, answers in the shared `QuestionCard` (PAN-8026);
@@ -29,29 +28,22 @@ import { IssueRowActions } from '../../needsYou/NeedsYouRowActions';
 import { QuestionCard } from '../../needsYou/QuestionCard';
 import { SignInRequest } from '../../signIn/SignInRequest';
 import type { HomeRowFacts } from '../useHomeRowFacts';
-import { HomeRow, RowDot, RowKind } from './HomeRow';
+import { HomeRow, RowKind } from './HomeRow';
 import { RowButton } from './RowButton';
 import { StartProblemLine } from './StartProblemLine';
-import { TableRow } from './TableRow';
 
 const S = SIMPLE_STRINGS.home;
 
 const ANSWER_KIND: Record<LoopQueueItemKind, string> = { question: 'Question', plan: 'Plan approval', permission: 'Permission', open: 'Question' };
 
-export type NeedsYouRowVariant = 'simple' | 'advanced';
-
 export function NeedsYouRow({
   card,
-  variant,
   onOpenIssue,
-  agentLabel,
   waiting,
   facts,
 }: {
   card: SimpleNeedsYouCard;
-  variant: NeedsYouRowVariant;
   onOpenIssue: (issueId: string) => void;
-  agentLabel?: string;
   waiting?: string;
   facts?: HomeRowFacts;
 }) {
@@ -166,38 +158,9 @@ export function NeedsYouRow({
     </>
   );
 
-  if (variant === 'advanced') {
-    return (
-      <TableRow
-        data-testid="advanced-needs-you-row"
-        data-needs-you-key={item.key}
-        lead={<RowDot tone={tone} />}
-        id={issueId ?? '—'}
-        title={title}
-        onOpen={open}
-        peekIssueId={issueId}
-        linkIssueId={linkIssueId}
-        sub={(
-          <>
-            {lead && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{lead}</span>}
-            {second && ` · ${second}`}
-            {lead && body ? ': ' : null}
-            {body}
-          </>
-        )}
-        who={agentLabel}
-        when={waiting}
-        actions={rowActions}
-      >
-        {startNote}
-        {answer && <div className="mt-2">{answer}</div>}
-      </TableRow>
-    );
-  }
-
   return (
     <HomeRow
-      data-testid="simple-needs-you-card"
+      data-testid="home-needs-you-row"
       data-needs-you-key={item.key}
       tone={tone}
       kind={<RowKind word={lead} wordTone={tone} id={issueId} extra={<>{second && <span>{second}</span>}{waiting && <span className="tabular-nums">{waiting}</span>}</>} />}

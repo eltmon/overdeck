@@ -4,14 +4,14 @@ import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithStarts as render } from './__tests__/renderWithStarts';
 import { d } from './__tests__/sheetFixtures';
-import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
-import { usePlanDialog } from '../../lib/planDialogStore';
-import { useDashboardStore } from '../../lib/store';
-import { SimpleReadySection } from './SimpleReadySection';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
+import { usePlanDialog } from '../../../lib/planDialogStore';
+import { useDashboardStore } from '../../../lib/store';
+import { HomeReadySection } from './HomeReadySection';
 
-vi.mock('../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
-vi.mock('../../lib/wsTransport', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
@@ -24,21 +24,21 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe('SimpleReadySection', () => {
-  it('renders the three subgroups, the plans subgroup limited to two rows', () => {
+describe('HomeReadySection', () => {
+  it('renders the three subgroups, the plans subgroup limited to three rows', () => {
     render(
-      <SimpleReadySection
+      <HomeReadySection
         ready={[d('PAN-1', { prUrl: 'https://example.com/pr/1' })]}
-        readyToStart={[d('PAN-2'), d('PAN-3'), d('PAN-4')]}
+        readyToStart={[d('PAN-2'), d('PAN-3'), d('PAN-4'), d('PAN-6')]}
         filed={[d('PAN-5', { issue: { createdAt: new Date().toISOString() } })]}
         onOpenIssue={vi.fn()}
       />,
     );
     expect(screen.getByText('Ready to merge')).toBeInTheDocument();
     expect(screen.getByText('Just filed')).toBeInTheDocument();
-    const plans = screen.getByTestId('simple-ready-to-start');
+    const plans = screen.getByTestId('home-ready-to-start');
     expect(within(plans).getByText('Plan is written')).toBeInTheDocument();
-    expect(within(plans).getAllByRole('button', { name: 'Start work' })).toHaveLength(2);
+    expect(within(plans).getAllByRole('button', { name: 'Start work' })).toHaveLength(3);
     expect(within(plans).getByRole('button', { name: 'Show 1 more' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'See the changes' })).toBeNull();
     expect(screen.getByText(/filed 1m ago/)).toBeInTheDocument();
@@ -46,7 +46,7 @@ describe('SimpleReadySection', () => {
 
   it('Merge asks first and sends one request after the confirmation (PAN-8025)', async () => {
     fetchMock.mockResolvedValue(Response.json({ success: true }));
-    render(<SimpleReadySection ready={[d('PAN-1')]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
+    render(<HomeReadySection ready={[d('PAN-1')]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Merge to main' }));
     const question = await screen.findByRole('alertdialog', { name: 'Merge PAN-1 to main?' });
     expect(fetchMock).not.toHaveBeenCalled();
@@ -65,7 +65,7 @@ describe('SimpleReadySection', () => {
       if (url === '/api/agents') refuse = resolve;
       else sayWhyItWaits = resolve;
     }));
-    render(<SimpleReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
+    render(<HomeReadySection ready={[]} readyToStart={['PAN-2', 'PAN-3'].map((id) => d(id, { issue: { hasPlan: true } }))} filed={[]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getAllByRole('button', { name: 'Start work' })[0]!);
     expect(await screen.findByRole('button', { name: 'Starting…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Start work' })).toBeEnabled();
@@ -81,20 +81,20 @@ describe('SimpleReadySection', () => {
   });
 
   it('an epic has no start (PAN-8078)', () => {
-    render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4', { issue: { labels: ['epic'] } }), d('PAN-5', { issue: { title: '[EPIC] Maps' } })]} onOpenIssue={vi.fn()} />);
+    render(<HomeReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4', { issue: { labels: ['epic'] } }), d('PAN-5', { issue: { title: '[EPIC] Maps' } })]} onOpenIssue={vi.fn()} />);
     expect(screen.getByText('[EPIC] Maps')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /start/i })).toBeNull();
   });
 
   it('a filed issue asks how to plan and sends nothing by itself (PAN-8025)', () => {
-    render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4')]} onOpenIssue={vi.fn()} />);
+    render(<HomeReadySection ready={[]} readyToStart={[]} filed={[d('PAN-4')]} onOpenIssue={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Plan and start…' }));
     expect(usePlanDialog.getState().planDialogIssue?.identifier).toBe('PAN-4');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('renders nothing when all three lists are empty', () => {
-    const { container } = render(<SimpleReadySection ready={[]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
+    const { container } = render(<HomeReadySection ready={[]} readyToStart={[]} filed={[]} onOpenIssue={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 });

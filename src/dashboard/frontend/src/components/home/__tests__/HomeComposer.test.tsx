@@ -114,8 +114,7 @@ function renderWithProviders(ui: React.ReactElement) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
-function HomeWithActivityShortcut({ mode, guards }: {
-  mode: 'advanced' | 'simple';
+function HomeWithActivityShortcut({ guards }: {
   guards: { paletteOpen: boolean; searchOpen: boolean };
 }) {
   const [open, setOpen] = useState(false);
@@ -126,7 +125,7 @@ function HomeWithActivityShortcut({ mode, guards }: {
     when: () => !guards.paletteOpen && !guards.searchOpen,
     run: () => setOpen((wasOpen) => !wasOpen),
   });
-  return <><output data-testid="activity-open">{String(open)}</output><HomeComposer mode={mode} /></>;
+  return <><output data-testid="activity-open">{String(open)}</output><HomeComposer /></>;
 }
 
 const assignMock = vi.fn();
@@ -167,9 +166,9 @@ afterEach(() => {
 const firstMessageKeys = () => Object.keys(localStorage).filter((key) => key.startsWith('overdeck:first-message:'));
 
 describe('HomeComposer', () => {
-  it.each(['advanced', 'simple'] as const)('leaves the activity shortcut to the registry on %s Home', async (mode) => {
+  it('leaves the activity shortcut to the registry', async () => {
     const guards = { paletteOpen: false, searchOpen: false };
-    renderWithProviders(<HomeWithActivityShortcut mode={mode} guards={guards} />);
+    renderWithProviders(<HomeWithActivityShortcut guards={guards} />);
     await act(async () => { await Promise.resolve(); });
     const pressBodyShortcut = () => fireEvent.keyDown(document.body, { key: ']', code: 'BracketRight' });
     editorState.update.mockClear();
@@ -199,14 +198,14 @@ describe('HomeComposer', () => {
   // PAN-7374: the early search box can take the focus between the render that
   // decides on autofocus and the effect that applies it.
   it('leaves the focus in an input that took it in the same commit', () => {
-    renderWithProviders(<><HomeComposer mode="advanced" /><input aria-label="search" autoFocus /></>);
+    renderWithProviders(<><HomeComposer /><input aria-label="search" autoFocus /></>);
 
     expect(screen.getByRole('textbox', { name: 'search' })).toHaveFocus();
     expect(editorState.focus).not.toHaveBeenCalled();
   });
 
   it('Enter posts the raw message with no projectKey when no projects exist', async () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('hello there');
     localStorage.setItem('conv-draft:home-composer', 'hello there');
     pressEnter();
@@ -226,7 +225,7 @@ describe('HomeComposer', () => {
   it('stores the first message before it leaves Home (PAN-7143)', async () => {
     let storedAtAssign: string | null = null;
     assignMock.mockImplementationOnce(() => { storedAtAssign = localStorage.getItem('overdeck:first-message:conv-e2e'); });
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('line one\nline two');
     pressEnter();
 
@@ -236,7 +235,7 @@ describe('HomeComposer', () => {
   });
 
   it('sends the chosen effort level in the create payload (PAN-4254)', async () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     fireEvent.click(screen.getByRole('button', { name: /^Thinking: high$/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Low' }));
 
@@ -251,7 +250,7 @@ describe('HomeComposer', () => {
 
   it('shows a hint instead of silently no-opping when no model resolves', () => {
     applyDefaultConversationModel('');
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('hello there');
     pressEnter();
 
@@ -260,7 +259,7 @@ describe('HomeComposer', () => {
   });
 
   it('the talk row posts the seeded prompt', async () => {
-    renderWithProviders(<HomeComposer mode="simple" />);
+    renderWithProviders(<HomeComposer />);
     typeText('add dark mode');
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Talk it through first/ }));
@@ -287,7 +286,7 @@ describe('HomeComposer', () => {
       if (url === '/api/issues/resource-allocated?scan=1&kept=1') return Response.json([]);
       return Response.json({});
     });
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     const input = screen.getByTestId('home-composer-input');
     typeText('keep this text');
     pressEnter();
@@ -299,7 +298,7 @@ describe('HomeComposer', () => {
   });
 
   it('Ctrl+Enter writes the hand-off and opens the no-project deck', async () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('npm run dev');
     act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
 
@@ -309,7 +308,7 @@ describe('HomeComposer', () => {
   });
 
   it('only spaces posts nothing and writes no terminal (D-6)', () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('   ');
     pressEnter();
     act(() => editorState.props!.onCommandKeyDown('SteerEnter'));
@@ -327,7 +326,7 @@ describe('HomeComposer', () => {
       }
       return base(input, init);
     });
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     await screen.findByRole('button', { name: 'Other ways to send' });
     fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
     await screen.findByRole('menuitem', { name: /Ask Codex/ });
@@ -341,7 +340,7 @@ describe('HomeComposer', () => {
   });
 
   it('the Codex chord posts nothing when Codex is not installed (FR-4)', async () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url) === '/api/prerequisites')).toBe(true));
     typeText('review this');
     act(() => editorState.props!.onShiftCommandEnter!());
@@ -351,7 +350,7 @@ describe('HomeComposer', () => {
   });
 
   it('runs the editor with / commands but without @ files when no project exists (FR-8, PAN-6034 FR-1)', () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     expect(editorState.props!.slashCommandsEnabled).not.toBe(false);
     expect(editorState.props!.excludeConversationOnlyCommands).toBe(true);
     expect(editorState.props!.fileRootId).toBeNull();
@@ -364,7 +363,7 @@ describe('HomeComposer', () => {
       if (String(input) === '/api/registered-projects') return Response.json([{ key: 'alpha', name: 'Alpha', path: '/p/alpha' }]);
       return base(input, init);
     });
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     await waitFor(() => expect(editorState.props!.fileRootId).toBe('project:alpha'));
     expect(editorState.props!.placeholder).toBe('Ask anything, or describe what to build. @ files, $ skills, / commands');
     expect(screen.getByTestId('home-composer-project')).toHaveTextContent('In Alpha');
@@ -379,25 +378,23 @@ describe('HomeComposer', () => {
       });
     }
 
-    it('Advanced names the project and lists the terminal chord', async () => {
+    it('names the project and lists the terminal chord', async () => {
       withProject('overdeck');
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const hint = screen.getByTestId('home-composer-hint');
       await waitFor(() => expect(hint).toHaveTextContent('starts a conversation in overdeck'));
       expect(hint).toHaveTextContent('terminal');
-      expect(screen.queryByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeNull();
     });
 
     it('names the home folder when no project is chosen', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('starts a conversation in your home folder');
     });
 
-    it('Simple shows the talk link, with no terminal chord, and it posts the seeded prompt', async () => {
-      renderWithProviders(<HomeComposer mode="simple" />);
+    it('shows the talk link beside the key hints, and it posts the seeded prompt', async () => {
+      renderWithProviders(<HomeComposer />);
       const hint = screen.getByTestId('home-composer-hint');
-      expect(hint).not.toHaveTextContent('terminal');
-      const link = screen.getByRole('button', { name: 'Not sure yet? Talk it through first' });
+      const link = within(hint).getByRole('button', { name: 'Not sure yet? Talk it through first' });
       expect(link).toBeDisabled();
       typeText('idea');
       fireEvent.click(link);
@@ -411,7 +408,7 @@ describe('HomeComposer', () => {
   describe('mic (FR-12)', () => {
     it('Voice input opens VoiceWidget inside the card, with no conversation', () => {
       voiceWidget.props = null;
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       expect(screen.queryByTestId('voice-widget')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
       const card = screen.getByTestId('home-composer-card');
@@ -420,7 +417,7 @@ describe('HomeComposer', () => {
     });
 
     it('direct mode sends the transcript on the conversation route', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
       act(() => voiceWidget.props!.onSendDirect('hi'));
 
@@ -430,7 +427,7 @@ describe('HomeComposer', () => {
     });
 
     it('edit mode appends the transcript to the editor text', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       typeText('first line');
       fireEvent.click(screen.getByRole('button', { name: 'Voice input' }));
       act(() => voiceWidget.props!.onInsert('  spoken  '));
@@ -439,14 +436,14 @@ describe('HomeComposer', () => {
     });
 
     it('renders the Attach files button first in the toolbar (PAN-6034)', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const attach = screen.getByRole('button', { name: 'Attach files' });
       expect(attach.parentElement?.firstElementChild).toBe(attach);
     });
   });
 
   it('keeps the text and shows an error when the terminal hand-off cannot be stored (PAN-6032)', () => {
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     typeText('npm run dev');
     const setItem = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
       throw new Error('blocked');
@@ -488,7 +485,7 @@ describe('HomeComposer', () => {
 
     it('uploads a chosen file to the draft route', async () => {
       withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       attach();
       await waitFor(() => expect(draftUploads()).toHaveLength(1));
       expect(draftUploads()[0]![1]!.method).toBe('POST');
@@ -496,7 +493,7 @@ describe('HomeComposer', () => {
 
     it('sends draftId and the uploaded path with the create', async () => {
       withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       attach();
       await screen.findByText('Uploaded');
       typeText('what is this?');
@@ -510,7 +507,7 @@ describe('HomeComposer', () => {
 
     it('waits for an upload in flight: no toast and no create (PAN-7160)', async () => {
       withUploads(() => new Promise<Response>(() => {}));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       attach();
       await waitFor(() => expect(draftUploads()).toHaveLength(1));
       typeText('hello');
@@ -526,7 +523,7 @@ describe('HomeComposer', () => {
       withUploads(async () => (++answers === 1
         ? new Response('', { status: 500 })
         : Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' })));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       attach();
       fireEvent.click(await screen.findByRole('button', { name: 'Retry upload of shot.png' }));
       expect(await screen.findByText('Uploaded')).toBeInTheDocument();
@@ -535,7 +532,7 @@ describe('HomeComposer', () => {
 
     it('the terminal route leaves attachments out and says so', async () => {
       withUploads(async () => Response.json({ path: '/h/.overdeck/conversation-attachments/draft-x/a1.png' }));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       attach();
       await screen.findByText('Uploaded');
       fireEvent.click(screen.getByRole('button', { name: 'Other ways to send' }));
@@ -551,7 +548,7 @@ describe('HomeComposer', () => {
   // PAN-6034 WI-16: / commands on Home; a /pan command runs in the new conversation.
   describe('commands (FR-2, FR-16)', () => {
     it('/pan status creates without a message and hands the command to the new conversation', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       typeText('/pan status');
       pressEnter();
 
@@ -564,7 +561,7 @@ describe('HomeComposer', () => {
     });
 
     it('/pan fork posts nothing and explains why', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       typeText('/pan fork');
       pressEnter();
 
@@ -577,7 +574,7 @@ describe('HomeComposer', () => {
   // PAN-6034 WI-17: the skills list follows the project chip; picks become recents.
   describe('skills (FR-7, FR-12)', () => {
     it('scopes skills to the chosen project, or globally without one', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       expect(editorState.props!.skillContext).toEqual({ global: true });
     });
 
@@ -587,13 +584,13 @@ describe('HomeComposer', () => {
         if (String(input) === '/api/registered-projects') return Response.json([{ key: 'overdeck', path: '/p/overdeck' }]);
         return base(input, init);
       });
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       await waitFor(() => expect(editorState.props!.skillContext).toEqual({ projectKey: 'overdeck' }));
     });
 
     it('remembers an inserted skill first in the recents', () => {
       localStorage.setItem('overdeck:home-recent-skills', JSON.stringify(['docx']));
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       act(() => editorState.props!.onSkillInserted!('bug-fix'));
       expect(JSON.parse(localStorage.getItem('overdeck:home-recent-skills')!)).toEqual(['bug-fix', 'docx']);
     });
@@ -618,7 +615,7 @@ describe('HomeComposer', () => {
 
     it('Ask Codex sends $bug-fix as a Codex conversation', async () => {
       withCodex();
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
       await screen.findByRole('menuitem', { name: /Ask Codex/ });
       pickBugFix();
@@ -631,7 +628,7 @@ describe('HomeComposer', () => {
     });
 
     it('Enter keeps /bug-fix for Claude Code', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       pickBugFix();
       pressEnter();
 
@@ -641,7 +638,7 @@ describe('HomeComposer', () => {
 
     it('names the skill in the hint line and the route subtitles', async () => {
       withCodex();
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       pickBugFix();
       expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('and runs /bug-fix');
       fireEvent.click(await screen.findByRole('button', { name: 'Other ways to send' }));
@@ -660,12 +657,12 @@ describe('HomeComposer', () => {
     }
 
     it('shows the Send mode button for Claude Code, enabled without a session', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       expect(screen.getByRole('button', { name: /^Send: normally/ })).toBeEnabled();
     });
 
     it('"normally" posts the create with the message as before', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       typeText('now please');
       pressEnter();
       await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
@@ -674,7 +671,7 @@ describe('HomeComposer', () => {
     });
 
     it('"when the limit resets" creates without a message, then schedules the text', async () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       chooseWhenLimitResets();
       expect(screen.getByTestId('home-composer-hint')).toHaveTextContent('when the limit resets');
       typeText('later please');
@@ -694,7 +691,7 @@ describe('HomeComposer', () => {
         if (String(input).endsWith('/scheduled-messages')) return Response.json({ error: 'boom' }, { status: 500 });
         return base(input, init);
       });
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       chooseWhenLimitResets();
       typeText('later please');
       pressEnter();
@@ -706,13 +703,13 @@ describe('HomeComposer', () => {
 
   describe('toolbar row (PAN-6168)', () => {
     it('keeps the toolbar on one row from 570 px of card width', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const toolbar = screen.getByTestId('home-composer-toolbar');
       expect(toolbar).toHaveClass('flex-wrap', '@[570px]/home-composer:flex-nowrap');
     });
 
     it('puts the mic and Send last, inside the actions group', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const toolbar = screen.getByTestId('home-composer-toolbar');
       const actions = screen.getByTestId('home-composer-actions');
       expect(toolbar.lastElementChild).toBe(actions);
@@ -722,7 +719,7 @@ describe('HomeComposer', () => {
     });
 
     it('renders Thinking and Send mode as collapsible chips', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
       expect(effortButton.querySelector('span[aria-hidden="true"]')).toBeInTheDocument();
 
@@ -731,7 +728,7 @@ describe('HomeComposer', () => {
     });
 
     it('marks the card as the home-composer container', () => {
-      renderWithProviders(<HomeComposer mode="advanced" />);
+      renderWithProviders(<HomeComposer />);
       const card = screen.getByTestId('home-composer-card');
       expect(styles.homeComposerCard).toBeTruthy();
       expect(card.classList.contains(styles.homeComposerCard)).toBe(true);
@@ -745,7 +742,7 @@ describe('HomeComposer on a default model that is no longer offered (PAN-8044)',
     const answer = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (input, init) =>
       String(input) === '/api/settings' ? Response.json({ models: { default_conversation_model: 'gpt-5.5' } }) : answer(input, init));
-    renderWithProviders(<HomeComposer mode="advanced" />);
+    renderWithProviders(<HomeComposer />);
     expect(await screen.findByTestId('retired-model-notice')).toHaveTextContent(/is no longer offered in Overdeck/);
     fireEvent.change(screen.getByTestId('home-composer-input'), { target: { value: 'hello' } });
     act(() => editorState.props!.onCommandKeyDown('Enter'));

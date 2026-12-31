@@ -1,6 +1,6 @@
-/** PAN-6033 — shared fixtures for the Simple Home section tests. */
+/** PAN-6033 — shared fixtures for the Home section tests. */
 import { vi } from 'vitest';
-import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
+import type { SimpleIssueDerivation } from '../../../../lib/simple/derive';
 
 export function mutation() {
   return { mutate: vi.fn(), isPending: false };

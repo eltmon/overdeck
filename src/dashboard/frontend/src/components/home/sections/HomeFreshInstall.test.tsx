@@ -1,18 +1,18 @@
-/** PAN-6033 WI-10e — the fresh-install blocks of Simple Home. */
+/** PAN-6033 WI-10e — the fresh-install blocks of Home. */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
-import { useHomeComposerSeed } from '../home/homeComposerSeed';
-import { SimpleFreshInstall } from './SimpleFreshInstall';
+import { useAddProjectDialog } from '../../project/new/addProjectDialogStore';
+import { useHomeComposerSeed } from '../homeComposerSeed';
+import { HomeFreshInstall } from './HomeFreshInstall';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-describe('SimpleFreshInstall', () => {
+describe('HomeFreshInstall', () => {
   it('hides the first-project card when showFirstProject is false', () => {
-    render(<SimpleFreshInstall showFirstProject={false} />);
+    render(<HomeFreshInstall showFirstProject={false} />);
     expect(screen.queryByText('Add your first project')).not.toBeInTheDocument();
     expect(screen.getByText('Things to try')).toBeInTheDocument();
     expect(screen.getByText(/Work you start shows up here/)).toBeInTheDocument();
@@ -21,7 +21,7 @@ describe('SimpleFreshInstall', () => {
   it('opens the add-project dialog in new and clone modes', () => {
     const show = vi.fn();
     vi.spyOn(useAddProjectDialog, 'getState').mockReturnValue({ ...useAddProjectDialog.getState(), show });
-    render(<SimpleFreshInstall showFirstProject />);
+    render(<HomeFreshInstall showFirstProject />);
     fireEvent.click(screen.getByRole('button', { name: 'Add a project' }));
     expect(show).toHaveBeenCalledWith('new');
     fireEvent.click(screen.getByRole('button', { name: 'Clone from GitHub' }));
@@ -31,7 +31,7 @@ describe('SimpleFreshInstall', () => {
   it('a starter chip seeds the composer with its text', () => {
     const request = vi.fn();
     vi.spyOn(useHomeComposerSeed, 'getState').mockReturnValue({ ...useHomeComposerSeed.getState(), request });
-    render(<SimpleFreshInstall showFirstProject={false} />);
+    render(<HomeFreshInstall showFirstProject={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Find and fix a failing test' }));
     expect(request).toHaveBeenCalledWith('Find and fix a failing test');
   });

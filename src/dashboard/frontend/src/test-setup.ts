@@ -7,14 +7,6 @@ import { FetchBackedXhr } from './test-utils/fetchBackedXhr';
 // and the unexpected-request guard below cover them.
 globalThis.XMLHttpRequest = FetchBackedXhr as unknown as typeof XMLHttpRequest;
 
-// PAN-2908: tests default to Advanced UI mode (pre-existing behavior). Simple-mode
-// tests opt in explicitly via useUiMode.setState({ mode: 'simple' }).
-try {
-  window.localStorage.setItem('overdeck:ui-mode', 'advanced');
-} catch {
-  // happy-dom without storage — uiMode falls back to 'advanced' anyway
-}
-
 // PAN-2937: the menu-open store is global — reset between tests so menus from
 // one test can't leak into the next.
 beforeEach(async () => {

@@ -6,6 +6,13 @@ import { create } from 'zustand';
 
 const KEY = 'overdeck:home-agents-and-cost';
 
+// The key of Simple and Advanced Home. Old dashboards wrote it without being asked, so its value is no wish.
+try {
+  window.localStorage.removeItem('overdeck:ui-mode');
+} catch {
+  // Nothing reads it.
+}
+
 function stored(): boolean {
   try {
     return window.localStorage.getItem(KEY) === '1';

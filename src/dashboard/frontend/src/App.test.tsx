@@ -18,7 +18,6 @@ import { readDeckHistoryEntry } from './lib/deckHistory';
 import type { ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
-import { useUiMode } from './lib/simple/uiMode';
 import { MissingTrackerKeysBanner } from './App/AppHealthHosts';
 import { takeJiraSetup } from './lib/jiraSetup';
 
@@ -213,7 +212,6 @@ vi.mock('./lib/selectors/needsYou', async (importOriginal) => ({
 vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
-vi.mock('./components/simple/SimpleHomePage', () => ({ SimpleHomePage: () => <div data-testid="my-work" /> }));
 vi.mock('./pages/HomePage', () => ({
   HomePage: () => <div data-testid="home-page" />,
 }));
@@ -681,8 +679,6 @@ describe('App primary routing', () => {
     it('shows only the line at the first render, and opens the drawer once when the list never answers (PAN-8168)', async () => {
       holdProjects();
       const line = () => screen.queryByText('Opening PAN-1234…');
-      // The drawer changes the last surface under it: from the list of Work to Home.
-      useUiMode.setState({ mode: 'simple' });
       vi.useFakeTimers();
       try {
         window.history.replaceState(null, '', '/issues/PAN-1234');
@@ -698,55 +694,41 @@ describe('App primary routing', () => {
         await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
         expect(mockOpenIssueFromRoute).toHaveBeenCalledOnce();
         expect(line()).toBeNull();
-        expect(screen.getByTestId('my-work')).toBeInTheDocument();
+        expect(screen.getByTestId('home-page')).toBeInTheDocument();
         expect(address()).toBe('/issues/PAN-1234');
       } finally {
         vi.useRealTimers();
-        act(() => { useUiMode.setState({ mode: 'advanced' }); });
       }
     });
 
-    // PAN-8033: the mode of Home says nothing about an issue.
-    it.each([
-      ['advanced', ''], ['simple', ''], ['advanced', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=files'],
-    ] as const)('opens the full page in %s mode for the address with "%s", and adds no history entry', async (mode, search) => {
+    it.each(['', '?tab=terminal&agent=agent-pan-1234', '?tab=files'])('opens the full page for the address with "%s", and adds no history entry', async (search) => {
       const answer = holdProjects();
-      useUiMode.setState({ mode });
       const push = vi.spyOn(window.history, 'pushState');
-      try {
-        window.history.replaceState(null, '', `/issues/PAN-1234${search}`);
-        renderApp();
-        await answer();
-        await waitFor(() => expect(address()).toBe(`/command-deck/overdeck/PAN-1234${search}`));
-        expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
-        expect(push).not.toHaveBeenCalled();
-      } finally {
-        push.mockRestore();
-        act(() => { useUiMode.setState({ mode: 'advanced' }); });
-      }
+      window.history.replaceState(null, '', `/issues/PAN-1234${search}`);
+      renderApp();
+      await answer();
+      await waitFor(() => expect(address()).toBe(`/command-deck/overdeck/PAN-1234${search}`));
+      expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
+      expect(push).not.toHaveBeenCalled();
+      push.mockRestore();
     });
 
-    it('goes from Home in Simple mode forward to the full page, and back to Home', async () => {
+    it('goes from Home forward to the full page, and back to Home', async () => {
       await holdProjects()();
-      useUiMode.setState({ mode: 'simple' });
       const goTo = (path: string) => act(() => {
         window.history.replaceState(null, '', path);
         window.dispatchEvent(new PopStateEvent('popstate'));
       });
-      try {
-        window.history.replaceState(null, '', '/');
-        renderApp();
-        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
-        goTo('/issues/PAN-1234');
-        await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234'));
-        expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
-        expect(screen.queryByTestId('my-work')).toBeNull();
-        goTo('/');
-        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
-        expect(screen.queryByTestId('selected-project')).toBeNull();
-      } finally {
-        act(() => { useUiMode.setState({ mode: 'advanced' }); });
-      }
+      window.history.replaceState(null, '', '/');
+      renderApp();
+      expect(await screen.findByTestId('home-page')).toBeInTheDocument();
+      goTo('/issues/PAN-1234');
+      await waitFor(() => expect(address()).toBe('/command-deck/overdeck/PAN-1234'));
+      expect(await screen.findByTestId('selected-project')).toHaveTextContent('overdeck');
+      expect(screen.queryByTestId('home-page')).toBeNull();
+      goTo('/');
+      expect(await screen.findByTestId('home-page')).toBeInTheDocument();
+      expect(screen.queryByTestId('selected-project')).toBeNull();
     });
 
     it('leaves a page alone that the person opened while the list was read', async () => {
@@ -762,46 +744,27 @@ describe('App primary routing', () => {
       expect(address()).toBe('/context');
     });
 
-    it('with ?issue= too is a page under an open drawer: Home in Simple mode, else the last surface', async () => {
+    it.each([[null, 'home-page'], ['pipeline', 'pipeline-view']])('with ?issue= too is a page under an open drawer: the last surface (%s), else Home', async (last, surface) => {
       await holdProjects()();
+      if (last) window.localStorage.setItem('overdeck:last-tab', last);
       window.history.replaceState(null, '', '/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
-      const first = renderApp();
-      expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
-      first.unmount();
-
-      useUiMode.setState({ mode: 'simple' });
-      try {
-        renderApp();
-        expect(await screen.findByTestId('my-work')).toBeInTheDocument();
-      } finally {
-        act(() => { useUiMode.setState({ mode: 'advanced' }); });
-      }
+      renderApp();
+      expect(await screen.findByTestId(surface)).toBeInTheDocument();
       expect(address()).toBe('/issues/PAN-999?issue=PAN-999&agent=agent-pan-999');
       expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
       expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
     });
   });
 
-  it('opens the drawer over the last surface for an issue without a project, without rewriting the URL', async () => {
+  it.each([[null, '/', 'home-page'], ['pipeline', '/work/list', 'pipeline-view']])('opens the drawer over the last surface (%s), else Home, for an issue without a project, without rewriting the URL', async (last, path, surface) => {
+    if (last) window.localStorage.setItem('overdeck:last-tab', last);
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
     expect(window.location.pathname).toBe('/issues/PAN-1234');
     expect(window.location.search).toBe('');
-    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/work/list', '/issues/PAN-1234'));
-  });
-
-  it('opens that drawer over Home in Simple mode (PAN-8033)', async () => {
-    useUiMode.setState({ mode: 'simple' });
-    try {
-      window.history.replaceState(null, '', '/issues/PAN-1234');
-      renderApp();
-      await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', '/', '/issues/PAN-1234'));
-      expect(await screen.findByTestId('my-work')).toBeInTheDocument();
-      expect(window.location.pathname).toBe('/issues/PAN-1234');
-    } finally {
-      act(() => { useUiMode.setState({ mode: 'advanced' }); });
-    }
+    await waitFor(() => expect(mockOpenIssueFromRoute).toHaveBeenCalledWith('PAN-1234', path, '/issues/PAN-1234'));
+    expect(await screen.findByTestId(surface)).toBeInTheDocument();
   });
 
   it('opens a search result in the drawer and stays on the page (PAN-8027)', async () => {
@@ -822,11 +785,11 @@ describe('App primary routing', () => {
     expect(mockDashboardState.syncDrawerFromUrl).toHaveBeenCalled();
   });
 
-  it('defaults /issues/:id to Pipeline when no last tab is stored', async () => {
+  it('defaults /issues/:id to Home when no last tab is stored', async () => {
     window.history.replaceState(null, '', '/issues/PAN-1234');
     renderApp();
 
-    expect(await screen.findByTestId('pipeline-view')).toBeInTheDocument();
+    expect(await screen.findByTestId('home-page')).toBeInTheDocument();
   });
 
   it('restores the last surface on /issues/:id', async () => {

@@ -1,25 +1,26 @@
 /**
- * PAN-6033 (FR-3) — Simple Home's "Ready when you are": work that waits for a
+ * PAN-6033 (FR-3) — Home's "Ready when you are": work that waits for a
  * go-ahead. Subgroups Ready to merge, Plan is written and Just filed, each
  * with one action and Show more. Renders nothing when all three are empty.
  * Presentational (D-12).
  */
 import { GitMerge } from 'lucide-react';
-import type { SimpleIssueDerivation } from '../../lib/simple/derive';
-import { useMergeIssue } from '../../lib/issueMerge';
-import { isEpicIssue } from '../../lib/epicIssue';
-import { PLAN_AND_START } from '../../lib/issueStateWords';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import { useStartIssue } from '../../lib/simple/useStartIssue';
-import { useBusyText } from '../../lib/useBusyText';
-import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
-import { HomeSection } from '../home/sheet/HomeSection';
-import { HomeSubgroup } from '../home/sheet/HomeSubgroup';
-import { HomeRow, RowMeta } from '../home/sheet/HomeRow';
-import { RowButton } from '../home/sheet/RowButton';
-import { StartProblemLine } from '../home/sheet/StartProblemLine';
-import { IssueOpener } from '../issue-link/IssueOpener';
-import { SimpleShowMore } from './SimpleShowMore';
+import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
+import { useMergeIssue } from '../../../lib/issueMerge';
+import { isEpicIssue } from '../../../lib/epicIssue';
+import { PLAN_AND_START } from '../../../lib/issueStateWords';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { useStartIssue } from '../../../lib/simple/useStartIssue';
+import { useBusyText } from '../../../lib/useBusyText';
+import type { HomeRowFactsOf } from '../useHomeRowFacts';
+import { HomeSection } from '../sheet/HomeSection';
+import { HomeSubgroup } from '../sheet/HomeSubgroup';
+import { ShowMore } from '../sheet/ShowMore';
+import { HOME_GROUP_LIMIT } from '../sheet/sheetLimits';
+import { HomeRow, RowMeta } from '../sheet/HomeRow';
+import { RowButton } from '../sheet/RowButton';
+import { StartProblemLine } from '../sheet/StartProblemLine';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -108,7 +109,7 @@ function FiledRow({ d, factsOf, onOpenIssue }: RowProps) {
   );
 }
 
-export function SimpleReadySection({
+export function HomeReadySection({
   ready,
   readyToStart,
   filed,
@@ -132,17 +133,17 @@ export function SimpleReadySection({
     <HomeSection id="home-ready" title={S.readyWhenYouAreTitle} count={total} subtitle={S.readyWhenYouAreSub}>
       {ready.length > 0 && (
         <HomeSubgroup label={S.subReadyToMerge} sub={`${ready.length} · ${S.subReadyToMergeSub}`}>
-          <SimpleShowMore rows={mergeRows} />
+          <ShowMore rows={mergeRows} limit={HOME_GROUP_LIMIT} />
         </HomeSubgroup>
       )}
       {readyToStart.length > 0 && (
-        <HomeSubgroup data-testid="simple-ready-to-start" label={S.subPlanWritten} sub={`${readyToStart.length} · ${S.subPlanWrittenSub}`}>
-          <SimpleShowMore rows={planRows} />
+        <HomeSubgroup data-testid="home-ready-to-start" label={S.subPlanWritten} sub={`${readyToStart.length} · ${S.subPlanWrittenSub}`}>
+          <ShowMore rows={planRows} limit={HOME_GROUP_LIMIT} />
         </HomeSubgroup>
       )}
       {filed.length > 0 && (
         <HomeSubgroup label={S.subJustFiled} sub={`${filed.length} · ${S.subJustFiledSub}`}>
-          <SimpleShowMore rows={filedRows} />
+          <ShowMore rows={filedRows} limit={HOME_GROUP_LIMIT} />
         </HomeSubgroup>
       )}
     </HomeSection>

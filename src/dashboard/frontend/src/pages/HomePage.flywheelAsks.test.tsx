@@ -1,20 +1,16 @@
 /**
- * PAN-5684 — Simple Home renders a Flywheel needs-you item as the generic
+ * PAN-5684 — Home renders a Flywheel needs-you item as the generic
  * item card, whose title opens it through item.open().
- *
- * Kept out of simple-pages.test.tsx (PRD D11): two pre-existing, unrelated
- * failures in that file (also reproduced on origin/main) would otherwise keep
- * this new case out of the CI subset.
  */
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
-import { DialogProvider } from '../DialogProvider';
+import { DialogProvider } from '../components/DialogProvider';
 
-let needsYouItemsOverride: import('../../lib/selectors/needsYou').NeedsYouItem[] | null = null;
-vi.mock('../../lib/selectors/needsYou', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/selectors/needsYou')>();
+let needsYouItemsOverride: import('../lib/selectors/needsYou').NeedsYouItem[] | null = null;
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/selectors/needsYou')>();
   return {
     ...actual,
     useNeedsYouItems: (opts?: { projectKey?: string }) => {
@@ -25,17 +21,16 @@ vi.mock('../../lib/selectors/needsYou', async (importOriginal) => {
 });
 
 // Avoids ModelPicker's async model-catalog fetch (unrelated to this test) racing teardown.
-vi.mock('../home/HomeComposer', () => ({ HomeComposer: () => null }));
-vi.mock('../home/GetSetUpCard', () => ({
+vi.mock('../components/home/HomeComposer', () => ({ HomeComposer: () => null }));
+vi.mock('../components/home/GetSetUpCard', () => ({
   GetSetUpCard: () => null,
   useGetSetUpReport: () => ({ report: undefined, valid: false, requiredFailing: false, dockerMissing: false, recheck: async () => {}, isRefreshing: false }),
 }));
 
-import { SimpleHomePage } from './SimpleHomePage';
-import { useDashboardStore } from '../../lib/store';
-import { useUiMode } from '../../lib/simple/uiMode';
-import type { NeedsYouItem } from '../../lib/selectors/needsYou';
-import type { Issue } from '../../types';
+import { HomePage } from './HomePage';
+import { useDashboardStore } from '../lib/store';
+import type { NeedsYouItem } from '../lib/selectors/needsYou';
+import type { Issue } from '../types';
 
 function makeIssue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -60,9 +55,8 @@ function renderWithProviders(ui: React.ReactElement) {
   );
 }
 
-describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
+describe('HomePage — Flywheel needs-you item (PAN-5684)', () => {
   beforeEach(() => {
-    useUiMode.setState({ mode: 'simple' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/settings/available-models') return Response.json({});
@@ -96,9 +90,9 @@ describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
       { key: 'flywheel:decide-x', kind: 'flywheel', title: 'PAN-1', ask: 'decide X', open: openMock, issueId: 'PAN-1', target: 'https://example.com/x' },
     ] satisfies NeedsYouItem[];
 
-    renderWithProviders(<SimpleHomePage />);
+    renderWithProviders(<HomePage />);
 
-    const [card] = screen.getAllByTestId('simple-needs-you-card');
+    const [card] = screen.getAllByTestId('home-needs-you-row');
     expect(within(card!).getByText('decide X')).toBeInTheDocument();
     fireEvent.click(within(card!).getByRole('button', { name: 'PAN-1' }));
     expect(openMock).toHaveBeenCalledTimes(1);

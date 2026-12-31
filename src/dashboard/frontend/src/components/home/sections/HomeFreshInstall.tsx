@@ -1,19 +1,19 @@
 /**
- * PAN-6033 (FR-10) — Simple Home before any work exists: the first-project
+ * PAN-6033 (FR-10) — Home before any work exists: the first-project
  * card (only when no project is registered), "Things to try" starter chips
  * that put their text in the composer (C-1), and one dashed line saying
  * where work will show up.
  */
 import { MessageSquare } from 'lucide-react';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
-import { useHomeComposerSeed } from '../home/homeComposerSeed';
-import { HomeSection } from '../home/sheet/HomeSection';
-import { RowButton } from '../home/sheet/RowButton';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import { useAddProjectDialog } from '../../project/new/addProjectDialogStore';
+import { useHomeComposerSeed } from '../homeComposerSeed';
+import { HomeSection } from '../sheet/HomeSection';
+import { RowButton } from '../sheet/RowButton';
 
 const S = SIMPLE_STRINGS.home;
 
-export function SimpleFreshInstall({ showFirstProject }: { showFirstProject: boolean }) {
+export function HomeFreshInstall({ showFirstProject }: { showFirstProject: boolean }) {
   return (
     <>
       {showFirstProject && (

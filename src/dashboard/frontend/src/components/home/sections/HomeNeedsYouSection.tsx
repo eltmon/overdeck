@@ -1,23 +1,23 @@
 /**
- * PAN-6033 (FR-3, FR-5) — Simple Home's Needs you section: one row per shared
+ * PAN-6033 (FR-3, FR-5) — Home's Needs you section: one row per shared
  * selector item, in the selector's order, never truncated, so the count
  * always equals the top bar's. Presentational (D-12).
  */
 import { countNeedsYou } from '@overdeck/contracts';
-import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../lib/needsYouPush';
-import type { SimpleNeedsYouCard } from '../../lib/simple/needsYouCards';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import type { SimpleIssueDerivation } from '../../lib/simple/derive';
-import { useDashboardStore } from '../../lib/store';
-import { setWorkFilter } from '../../lib/work/workRoute';
-import { useSharedTick } from '../../lib/useSharedTick';
-import { relativeTime } from '../AgentPillPopoverRow';
-import { HomeSection } from '../home/sheet/HomeSection';
-import { RowButton } from '../home/sheet/RowButton';
-import { NeedsYouRow } from '../home/sheet/NeedsYouRow';
-import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
-import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
-import { GapLine } from '../needsYou/GapLine';
+import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps } from '../../../lib/needsYouPush';
+import type { SimpleNeedsYouCard } from '../../../lib/simple/needsYouCards';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
+import { useDashboardStore } from '../../../lib/store';
+import { setWorkFilter } from '../../../lib/work/workRoute';
+import { useSharedTick } from '../../../lib/useSharedTick';
+import { relativeTime } from '../../AgentPillPopoverRow';
+import { HomeSection } from '../sheet/HomeSection';
+import { RowButton } from '../sheet/RowButton';
+import { NeedsYouRow } from '../sheet/NeedsYouRow';
+import type { HomeRowFactsOf } from '../useHomeRowFacts';
+import { AcceptRecommendations } from '../../needsYou/AgentQuestionCard';
+import { GapLine } from '../../needsYou/GapLine';
 
 const S = SIMPLE_STRINGS.home;
 
@@ -42,7 +42,7 @@ function OutsideLine({ project }: { project: ChosenProject }) {
   );
 }
 
-export function SimpleNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue }: {
+export function HomeNeedsYouSection({ cards, project, byIdentifier, factsOf, onOpenIssue }: {
   cards: SimpleNeedsYouCard[];
   /** The one project that Home shows; `cards` are its own. */
   project?: ChosenProject;
@@ -81,7 +81,6 @@ export function SimpleNeedsYouSection({ cards, project, byIdentifier, factsOf, o
             <NeedsYouRow
               key={card.item.key}
               card={card}
-              variant="simple"
               onOpenIssue={onOpenIssue}
               facts={factsFor(card)}
               waiting={card.item.since ? relativeTime(card.item.since, now) : undefined}

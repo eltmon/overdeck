@@ -80,6 +80,7 @@ export const SIMPLE_STRINGS = {
     sheetTitle: 'How can I help you?',
     statusNeedYou: 'need you',
     statusWorking: 'being worked on',
+    statusPaused: 'paused',
     statusReady: 'ready to merge',
     statusFinished: 'finished this week',
     readyWhenYouAreTitle: 'Ready when you are',
@@ -96,8 +97,6 @@ export const SIMPLE_STRINGS = {
     resume: 'Let agent continue',
     finishedThisWeekTitle: 'Finished this week',
     /** `{n}` is replaced by the number of hidden rows. */
-    showMore: 'Show {n} more',
-    showFewer: 'Show fewer',
     allowOnce: 'Allow once',
     welcome: 'Welcome to Overdeck.',
     firstProjectTitle: 'Add your first project',
@@ -127,10 +126,6 @@ export const SIMPLE_STRINGS = {
     // PAN-7797 — the issue's tabs in Overdeck's browser.
     browserTabsTitle: 'Open browser tabs',
     browserTabLabel: 'Browser tab',
-  },
-  mode: {
-    simple: 'Simple',
-    advanced: 'Advanced',
   },
   setup: {
     title: 'Get set up',

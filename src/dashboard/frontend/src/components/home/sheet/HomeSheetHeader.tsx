@@ -1,11 +1,9 @@
 /**
- * PAN-6033 — the Home sheet heading: one h1, the Simple | Advanced toggle at
- * the right, `tools` before it, a slot under the heading for the status line, and the quiet
+ * PAN-6033 — the Home sheet heading: one h1, `tools` at the right, a slot under the heading for the status line, and the quiet
  * "Open the loop" link to /loop (PAN-6143).
  */
 import type { ReactNode } from 'react';
 import { useHomeColumns } from '../../../lib/homeColumns';
-import { ModeToggle } from '../../simple/parts';
 import { NotificationPauseButton } from '../NotificationPauseButton';
 import { RowButton } from './RowButton';
 
@@ -39,7 +37,6 @@ export function HomeSheetHeader({ title = 'How can I help you?', tools, children
         {tools}
         {/* PAN-6264: one-click pause of every notification on this machine. */}
         <NotificationPauseButton />
-        <ModeToggle />
       </div>
     </header>
   );

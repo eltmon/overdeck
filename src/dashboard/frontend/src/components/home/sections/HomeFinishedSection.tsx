@@ -1,14 +1,15 @@
-/** PAN-6033 (FR-3) — Simple Home's Finished this week. Presentational (D-12). */
+/** PAN-6033 (FR-3) — Home's Finished this week. Presentational (D-12). */
 import { Check } from 'lucide-react';
-import type { SimpleIssueDerivation } from '../../lib/simple/derive';
-import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import type { HomeRowFactsOf } from '../home/useHomeRowFacts';
-import { HomeSection } from '../home/sheet/HomeSection';
-import { HomeRow } from '../home/sheet/HomeRow';
-import { IssueOpener } from '../issue-link/IssueOpener';
-import { SimpleShowMore } from './SimpleShowMore';
+import type { SimpleIssueDerivation } from '../../../lib/simple/derive';
+import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
+import type { HomeRowFactsOf } from '../useHomeRowFacts';
+import { HomeSection } from '../sheet/HomeSection';
+import { ShowMore } from '../sheet/ShowMore';
+import { HOME_GROUP_LIMIT } from '../sheet/sheetLimits';
+import { HomeRow } from '../sheet/HomeRow';
+import { IssueOpener } from '../../issue-link/IssueOpener';
 
-export function SimpleFinishedSection({ finished, factsOf, onOpenIssue }: {
+export function HomeFinishedSection({ finished, factsOf, onOpenIssue }: {
   finished: SimpleIssueDerivation[];
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
@@ -28,7 +29,7 @@ export function SimpleFinishedSection({ finished, factsOf, onOpenIssue }: {
   ));
   return (
     <HomeSection id="home-finished" title={SIMPLE_STRINGS.home.finishedThisWeekTitle} count={finished.length}>
-      <SimpleShowMore rows={rows} />
+      <ShowMore rows={rows} limit={HOME_GROUP_LIMIT} />
     </HomeSection>
   );
 }

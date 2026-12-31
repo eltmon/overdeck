@@ -10,7 +10,7 @@ import { NeedsYouIndicator } from '../../components/flywheel/NeedsYouIndicator';
 import { NeedsYouStrip } from '../../components/KanbanBoard/NeedsYouStrip';
 import { MobileNeedsYou } from '../../components/mobile/MobileNeedsYou';
 import { NeedsYouSync, STREAM_DOWN_MS } from '../../components/NeedsYouSync';
-import { SimpleHomePage } from '../../components/simple/SimpleHomePage';
+import { HomePage } from '../../pages/HomePage';
 import { AGENT_QUESTIONS_QUERY_KEY, type AgentQuestion } from '../../lib/agentQuestions';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { useConnectionState } from '../../lib/connectionState';
@@ -137,19 +137,19 @@ describe('the server\'s Needs you list on the page (PAN-7283)', () => {
     } as unknown as Parameters<typeof seedDashboardStore>[0]);
     const row = { ...LIST[2]!.row!, key: 'issue:PAN-3', issueId: 'PAN-3', stage: 'could-not-start', retry: 'agent-start', alertId: 'final-failure:agent-start:PAN-3', summary: 'The work agent could not start.' };
     served = [{ key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: row.summary, issueId: 'PAN-3', since: row.at, row } as NeedsYouListItem];
-    show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><SimpleHomePage /><ActivityFeed selectedProjectKey={null} /></>);
+    show(<><NeedsYouIndicator /><NeedsYouStrip onOpenIssue={() => {}} /><HomePage /><ActivityFeed selectedProjectKey={null} /></>);
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 1'));
     expect(within(screen.getByTestId('needs-you-strip-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
-    expect(within(screen.getByTestId('simple-needs-you-card')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('home-needs-you-row')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     expect(within(screen.getByTestId('feed-section-needs-you')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
     fireEvent.click(topBar());
     expect(within(screen.getByTestId('needs-you-panel')).getByRole('button', { name: 'Retry start' })).toBeInTheDocument();
   });
 
   it('Home has one button for a row, and the menu of the top bar has them all (PAN-8034)', async () => {
-    show(<><NeedsYouIndicator /><SimpleHomePage /></>);
+    show(<><NeedsYouIndicator /><HomePage /></>);
     await waitFor(() => expect(topBar()).toHaveTextContent('Needs you · 5'));
-    const row = screen.getAllByTestId('simple-needs-you-card').find((card) => card.getAttribute('data-needs-you-key') === 'issue:PAN-2')!;
+    const row = screen.getAllByTestId('home-needs-you-row').find((card) => card.getAttribute('data-needs-you-key') === 'issue:PAN-2')!;
     expect(within(row).getAllByRole('button').map((button) => button.textContent)).toEqual(['Open conversation']);
     expect(row).toHaveTextContent(/\d+d ago/);
 

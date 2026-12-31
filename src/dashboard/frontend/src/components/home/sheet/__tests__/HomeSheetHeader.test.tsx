@@ -11,11 +11,10 @@ afterEach(() => {
 });
 
 describe('HomeSheetHeader', () => {
-  it('keeps the heading and the Simple | Advanced toggle', () => {
+  it('has the heading, and no choice of a mode', () => {
     render(<HomeSheetHeader />);
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('How can I help you?');
-    expect(screen.getByRole('button', { name: 'Simple' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Advanced' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^(Simple|Advanced)$/ })).toBeNull();
   });
 
   it('the button for agents and cost says what a press does, and whether they show (PAN-8034)', () => {

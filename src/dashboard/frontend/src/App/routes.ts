@@ -62,10 +62,10 @@ export function getLastTab(): Tab | null {
 export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
-  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Pipeline when there
-  // is no prior tab. While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
+  // PAN-1234: the user's last surface stands under the drawer of /issues/:id, defaulting to Home when there
+  // is no prior tab (PAN-8034). While the issue waits for its project, IssueAddressRoute shows a line instead (PAN-8168).
   if (path.startsWith('/issues/')) {
-    return getLastTab() ?? 'pipeline';
+    return getLastTab() ?? 'home';
   }
   // Cockpit deep-link: /command-deck/<project>/<issue> (PAN-2005). The bare
   // /command-deck is matched by PATH_TO_TAB below; the nested form needs the prefix.

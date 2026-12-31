@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderWithStarts as render } from '../../../simple/__tests__/renderWithStarts';
+import { renderWithStarts as render } from '../../sections/__tests__/renderWithStarts';
 import { captureNavigation, d } from './fixtures';
 import { useDashboardStore } from '../../../../lib/store';
 import { pickupStateAnswer } from '../../../../test-utils/pickupStateAnswer';
