@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:58:50.562Z",
+  "updated": "2026-12-31T22:26:03.817Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T22:26Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T22:26:03.816Z"
+    }
+  ],
   "items": {
     "gateway-form-saves": {
       "status": "completed",
@@ -135,5 +141,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T21:58:50.561Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T22:26:03Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8267\n\nPull request: https://github.com/eltmon/overdeck/pull/8373 (head `76e1829b`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164257680260/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/53046095304/job/164257680260  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/ci-workflow.test.ts\u001b[2m > \u001b[22mjobs that a pull request can skip\u001b[2m > \u001b[22m`mobile` covers every file that the phone app imports, also through the dashboard\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'src/lib/fleet/gateway-model-id.ts' ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"src/lib/fleet/gateway-model-id.ts\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/ci-workflow.test.ts:\u001b[2m195:67\u001b[22m\u001b[39m\n    \u001b[90m193|\u001b[39m     tracked.filter((file) => /^apps\\/mobile\\/.*\\.(m?[jt]sx?|css)$/.tes…\n\n    \u001b[90m194|\u001b[39m     expect(files.size).toBeGreaterThan(300); // The walk works: the ap…\n    \u001b[90m195|\u001b[39m     expect([...files].filter((file) => !covered('mobile', file))).toEq…\n    \u001b[90m   |\u001b[39m                                                                   \u001b[31m^\u001b[39m\n    \u001b[90m196|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m197|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1315 passed\u001b[39m\u001b[22m\u001b[90m (1316)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
