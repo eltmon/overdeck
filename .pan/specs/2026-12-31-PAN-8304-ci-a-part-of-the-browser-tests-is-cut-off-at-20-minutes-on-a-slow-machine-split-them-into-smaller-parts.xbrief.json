@@ -1,0 +1,347 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T11:50:02.538Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8304: CI: a part of the browser tests is cut off at 20 minutes on a slow machine; split them into smaller parts",
+    "updated": "2026-12-31T11:51:34.143Z"
+  },
+  "plan": {
+    "id": "pan-8304",
+    "title": "CI: a part of the browser tests is cut off at 20 minutes on a slow machine; split them into smaller parts",
+    "status": "proposed",
+    "uid": "52229ee3-b611-470b-9462-8aacb7ea3863",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T11:50:02.538Z",
+    "updated": "2026-12-31T11:51:34.143Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8304",
+        "label": "PAN-8304",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "ci",
+      "playwright",
+      "tests"
+    ],
+    "narratives": {
+      "Problem": "The four browser test parts take 14 to 19 minutes, so a slow machine reaches the limit of 20 minutes, and the red check test does not say that no test had failed.",
+      "Proposal": "Run six parts with fresh measurements, and let the check test name a part that its limit cut off, with the number of tests that had passed.",
+      "NonGoals": "- No higher timeout-minutes for test-e2e-shard, and no deadline inside the Playwright step: a part at its limit must stay cancelled, not become failure\n- No change to how Overdeck judges cancelled checks (checks-rule.ts, merge-gate.ts, the CI failure relay), and no automatic new run of a part that was cut off\n- No change to the split algorithm or to the weight of a spec without a measurement, and no automatic refresh of the measurements\n- No change to the budget of 480 seconds in scripts/ci/job-budget.mjs or to its issue #7395\n- No split, speed-up or exclusion of a browser spec, and no other number of Playwright workers\n- No new number of parts for test-shard and test-frontend"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Six parts instead of the fifth part that the issue names as the simple way",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The split by measured time stays as it is; only its measurements are refreshed",
+        "rationale": "PRD, Cause: the split is by measured seconds already since PAN-7199"
+      },
+      {
+        "summary": "\"The summary\" means the check test, and the summary page of the run shows the same sentence",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The limit of 20 minutes and the result cancelled stay",
+        "rationale": "PRD D-2"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "longest-part-12-min",
+          "expected": "The longest part of the browser tests takes 12 minutes or less on a normal machine",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the goal is 12 minutes or less on a normal machine"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "times-in-pr",
+            "criterion": "times-in-pr.ac2"
+          }
+        },
+        {
+          "id": "count-has-one-source",
+          "expected": "Every place that names the number of parts agrees with the new number",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Everything that names the number of parts follows"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "six-parts",
+            "criterion": "six-parts.ac2"
+          }
+        },
+        {
+          "id": "cut-off-in-plain-words",
+          "expected": "When the time limit ends a part, the check test says so, with the number of tests that had passed",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "When a part is cut off by its limit, the summary says so in plain words"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "cut-off-words",
+            "criterion": "cut-off-words.ac1"
+          }
+        },
+        {
+          "id": "times-in-pull-request",
+          "expected": "The pull request shows the time of each part before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The times of each part before and after are in the pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "times-in-pr",
+            "criterion": "times-in-pr.ac1"
+          }
+        },
+        {
+          "id": "limit-not-only-raised",
+          "expected": "The time limit is not the repair",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Do not only raise the limit."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "six-parts",
+            "criterion": "six-parts.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8304-ci-a-part-of-the-browser-tests-is-cut-off-at-20-minutes-on-a-slow-machine-split-them-into-smaller-parts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "six-parts",
+        "title": "Six browser test parts, balanced by fresh measurements",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:50:02.538Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-8304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            ".github/workflows/ci.yml",
+            "src/dashboard/frontend/scripts/playwright-ci-durations.json",
+            "tests/unit/scripts/run-playwright-ci.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/TESTING.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/run-playwright-ci.test.ts tests/unit/ci-workflow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "run-playwright-ci.test.ts and ci-workflow.test.ts pass",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8304.md: run test-e2e-shard in six parts whose number stands only in the matrix, and measure the specs again."
+        },
+        "items": [
+          {
+            "id": "six-parts.ac1",
+            "title": "Given ci.yml, when a pull request runs, then GitHub shows six checks test-e2e-shard (1/6) to (6/6), and each one runs its own group of whole spec files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "six-parts.ac2",
+            "title": "Given the matrix of test-e2e-shard, when ci-workflow.test.ts and run-playwright-ci.test.ts run, then both read the number of parts from ci.yml, and the parts together cover every CI spec exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "six-parts.ac3",
+            "title": "Given playwright-ci-durations.json, when it is compared with the job logs of the 5 newest green runs of main, then it holds the median seconds of every spec in these logs, including pan-8083-narrow-issue, pan-8265-long-question and pan-8036-work-merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "six-parts.ac4",
+            "title": "Given docs/TESTING.md and docs/PIPELINE-GATES.md, when a reader looks for the browser parts, then they name six parts, the matrix as the one place with the number, and 12 minutes as the time at which to measure again; no text says four parts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "six-parts.ac5",
+            "title": "Given the job test-e2e-shard, when its limit is read, then timeout-minutes is still 20",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cut-off-words",
+        "title": "The check test says which part its time limit cut off",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:50:02.538Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "scripts/ci/cut-off-jobs.mjs",
+            ".github/workflows/ci.yml",
+            "tests/unit/scripts/cut-off-jobs.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/cut-off-jobs.test.ts tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "cut-off-jobs.test.ts, ci-workflow.test.ts and workflow-downloads.test.ts pass",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8304.md: add scripts/ci/cut-off-jobs.mjs and the step of the job test that runs it after a red result."
+        },
+        "items": [
+          {
+            "id": "cut-off-words.ac1",
+            "title": "Given run 52952280976, attempt 1, when the script runs with the result cancelled for test-e2e-shard, then it prints \"test-e2e-shard (3/4): cut off after 20 minutes, 340 of 347 tests had passed, no test had failed\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cut-off-words.ac2",
+            "title": "Given a part with failed tests before the limit, or a job without a readable log or total, when the script runs, then it prints the sentence with the number of failed tests, or the sentence that ends after the minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cut-off-words.ac3",
+            "title": "Given a job that a newer push cancelled, when the script runs, then it prints no sentence for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cut-off-words.ac4",
+            "title": "Given a refused or failed request to GitHub, when the step runs, then the check test keeps the result that the step \"The jobs it needs passed\" gave, and that step still stands first with the same text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cut-off-words.ac5",
+            "title": "Given a draft pull request run in which test-e2e-shard has a limit of 4 minutes, when the check test ends, then its log and the summary of the run name the parts that were cut off after 4 minutes, and a later commit restores the limit of 20 minutes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "times-in-pr",
+        "title": "The times of each part before and after in the pull request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T11:50:02.538Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "research",
+          "issueLabel": "pan-8304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [],
+          "verify_commands": [
+            "gh pr view --json body"
+          ],
+          "expected_outputs": [
+            "The body holds the table with the parts before and after"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8304.md: read the times from the run of the draft pull request and write the table into its description; close this item with --result and the address of the pull request."
+        },
+        "items": [
+          {
+            "id": "times-in-pr.ac1",
+            "title": "Given the description of the pull request, when it is read, then a table shows the minutes of each of the four parts before and each of the six parts after, with links to the runs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "times-in-pr.ac2",
+            "title": "Given a run of the head with six parts and the limit of 20 minutes, when the longest part is read, then it took 12 minutes or less; if one run is above, then the median of each part over two runs is 12 minutes or less",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "six-parts",
+        "to": "cut-off-words",
+        "type": "blocks"
+      },
+      {
+        "from": "cut-off-words",
+        "to": "times-in-pr",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
