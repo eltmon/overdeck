@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8239",
   "created": "2026-12-31T00:00:03.223Z",
-  "updated": "2026-12-31T00:07:22.013Z",
+  "updated": "2026-12-31T00:13:45.332Z",
   "gitState": {
     "branch": "feature/pan-8239",
     "sha": "9c04a0c6ac9",
@@ -20,9 +20,10 @@
   "agentModel": "agent:codex",
   "items": {
     "snapshot": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "conv-20261230-9019",
-      "claimedAt": "2026-12-31T00:07:09.251Z"
+      "claimedAt": "2026-12-31T00:07:09.251Z",
+      "doneAt": "2026-12-31T00:13:45.332Z"
     },
     "guidance": {
       "status": "in_progress",
@@ -33,6 +34,10 @@
       "status": "in_progress",
       "claimedBy": "conv-20261230-9019",
       "claimedAt": "2026-12-31T00:07:22.012Z"
+    },
+    "snapshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:13:45.332Z"
     }
   }
 }
