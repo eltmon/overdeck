@@ -875,7 +875,11 @@ each.
   entry with `project` and nothing else: `all`, `book` and `map` belong to one part. From All projects the project of
   the open book is carried. Each part keeps its own project choice, and only Order books shows all projects. A press on
   the open part does nothing, except List over the full map, which it closes. The head names its own part, because the
-  address under an open issue drawer can be the issue's.
+  address under an open issue drawer can be the issue's. The left menu's **Backlog** asks the head that is on the page
+  (`openBacklogFromMenu`), so it takes the same project as the head's buttons.
+- **The focus.** Order books is another page than the other two parts, so the pressed button is gone after a change to
+  or from it. A press on a head button marks the part, and its button takes the focus when the head of that part shows.
+  A load and Back mark nothing.
 - **The old address.** `normalizeCurrentRoute` rewrites `/orders` in place, with its whole query and hash. The links to
   a book (`orderBooksHref`, `components/orders/projectScope.ts`) are plain links that load the page, which reads its
   address only when it opens.

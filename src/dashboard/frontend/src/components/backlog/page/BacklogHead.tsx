@@ -2,9 +2,9 @@
  * The head of the three parts of Backlog (PAN-8038): the title and the parts stand at the same place on each, and what
  * belongs to the open part follows them.
  */
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 
-import { openBacklogPart, type BacklogPart } from '../backlogMapAddress';
+import { pressBacklogPart, showBacklogHead, takeBacklogFocus, type BacklogPart } from '../backlogMapAddress';
 import styles from './backlogPage.module.css';
 
 const PARTS: ReadonlyArray<{ part: BacklogPart; label: string }> = [
@@ -20,12 +20,19 @@ export function BacklogHead({ part, project, children }: {
   project: string | null;
   children: ReactNode;
 }) {
+  const buttons = useRef<HTMLDivElement>(null);
+  useEffect(() => showBacklogHead(part, project), [part, project]);
+  // Order books is another page than the other two parts, so the pressed button is gone when the new part shows.
+  useEffect(() => {
+    if (takeBacklogFocus(part)) buttons.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+  }, [part]);
+
   return (
     <header className={styles.head}>
       <h1>Backlog</h1>
-      <div className={styles.segments} role="group" aria-label="View">
+      <div ref={buttons} className={styles.segments} role="group" aria-label="View">
         {PARTS.map((entry) => (
-          <button key={entry.part} type="button" aria-pressed={part === entry.part} onClick={() => openBacklogPart(entry.part, project, part)}>{entry.label}</button>
+          <button key={entry.part} type="button" aria-pressed={part === entry.part} onClick={() => pressBacklogPart(entry.part, project, part)}>{entry.label}</button>
         ))}
       </div>
       {children}

@@ -15,6 +15,7 @@ import { useWorkDockStore } from '../../dock/workDockStore';
 import type { Tab } from '../../Header';
 import { useDashboardStore } from '../../../lib/store';
 import { account, provider, snapshot, win } from '../../plan-usage/__tests__/fixtures';
+import { BacklogHead } from '../../backlog/page/BacklogHead';
 
 let flywheelRunning = false;
 vi.mock('../../../lib/flywheelApi', () => ({ useFlywheelRunning: () => flywheelRunning }));
@@ -113,6 +114,8 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
 
   it('a press on Backlog over the Forecast shows the list of the same project', () => {
     window.history.replaceState(null, '', '/backlog?project=overdeck&view=forecast');
+    // The head of the page tells the menu which part and project are open.
+    render(<BacklogHead part="forecast" project="overdeck">{null}</BacklogHead>);
     renderNav({ activeTab: 'backlog' });
     fireEvent.click(screen.getByTestId('sidebar-backlog'));
     expect(`${window.location.pathname}${window.location.search}`).toBe('/backlog?project=overdeck');

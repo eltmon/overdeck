@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { normalizeCurrentRoute } from '../../App/routes';
+import { openBacklogFromMenu } from '../../components/backlog/backlogMapAddress';
 import { DialogProvider } from '../../components/DialogProvider';
 import { useDashboardStore } from '../../lib/store';
 import { BacklogSequencerPage } from '../BacklogSequencerPage';
@@ -66,9 +67,13 @@ beforeEach(() => {
     if (url.startsWith('/api/backlog/sequencer-status')) return Response.json({ running: false, total: 0, processed: 0, startedAt: null });
     if (url.startsWith('/api/backlog/sequence')) return Response.json({ nodes: [], edges: [], zones: [], unranked: [], autoPickupBacklog: false, project: 'demo', slots: null });
     if (url.startsWith('/api/backlog/forecast')) return Response.json({ n: 1, inFlight: [], waves: [], lanes: { makespan: 0, blocks: [] } });
-    if (url === '/api/registered-projects') return Response.json([{ key: 'demo', name: 'Demo', path: '/demo', issuePrefixes: ['A'] }]);
+    if (url === '/api/registered-projects') return Response.json([{ key: 'demo', name: 'Demo', path: '/demo', issuePrefixes: ['A'] }, { key: 'acme', name: 'Acme', path: '/acme', issuePrefixes: ['AC'] }]);
     if (url.startsWith('/api/orders?all=1')) return Response.json({ books: [BOOK], reading: 0, failed: [] });
-    if (url.startsWith('/api/orders')) return Response.json({ books: [BOOK], project: 'demo' });
+    if (url.startsWith('/api/orders')) {
+      // `demo` is the server's own project.
+      const project = new URL(url, 'http://dashboard').searchParams.get('project') ?? 'demo';
+      return Response.json({ books: [{ ...BOOK, project }], project });
+    }
     if (url.startsWith('/api/flywheel/status')) return Response.json({ run: 'idle' });
     return Response.json({});
   }));
@@ -136,5 +141,40 @@ describe('the parts of Backlog (PAN-8038)', () => {
     press('Order books');
     expect(window.history.length).toBe(entries);
     expect(address()).toBe('/backlog/orders?project=demo&book=release');
+  });
+
+  it.each([
+    ['/backlog/orders?project=acme&book=release', '/backlog?project=acme'],
+    // All projects names no project in the address; the head has the one of the open book.
+    ['/backlog/orders?all=1', '/backlog?project=demo'],
+  ])('from %s, the menu entry keeps the project of the open book', async (from, to) => {
+    mount(from);
+    await bookHeading();
+    act(() => { expect(openBacklogFromMenu()).toBe(true); });
+    expect(address()).toBe(to);
+    expect(pressed()).toEqual(['What starts next']);
+  });
+
+  it.each([
+    ['/backlog?project=demo', 'Order books'],
+    ['/backlog?project=demo', 'Forecast'],
+    ['/backlog/orders?project=demo&book=release', 'Forecast'],
+    ['/backlog/orders?project=demo&book=release', 'What starts next'],
+  ])('from %s, a press on %s puts the focus on the button of that part', async (from, part) => {
+    mount(from);
+    if (from.includes('book=')) await bookHeading();
+    press(part);
+    await waitFor(() => expect(parts().getByRole('button', { name: part })).toHaveFocus());
+  });
+
+  it('takes no focus on a load or with Back', async () => {
+    mount('/backlog/orders?project=demo&book=release');
+    await bookHeading();
+    expect(document.body).toHaveFocus();
+    press('Forecast');
+    (document.activeElement as HTMLElement).blur();
+    back('/backlog/orders?project=demo&book=release');
+    await bookHeading();
+    expect(document.body).toHaveFocus();
   });
 });

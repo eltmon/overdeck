@@ -21,7 +21,7 @@ import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
-import { openBacklogPart } from '../backlog/backlogMapAddress';
+import { openBacklogFromMenu } from '../backlog/backlogMapAddress';
 import { useWorkDockStore } from '../dock/workDockStore';
 import { currentPlatform, formatSpec } from '../../lib/shortcuts/keys';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
@@ -106,10 +106,9 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
     onOpenProjectDeck();
   };
 
-  // PAN-8038: the entry opens the list. On the Backlog page itself the tab does not change, so the part does.
+  // PAN-8038: the entry opens the list. In a part of Backlog it takes the open project along.
   const openBacklog = () => {
-    if (activeTab === 'backlog') openBacklogPart('list', new URLSearchParams(window.location.search).get('project'));
-    else onTabChange('backlog');
+    if (!openBacklogFromMenu()) onTabChange('backlog');
   };
 
   const needsText = needsYouCount(needsCount, needsGaps);

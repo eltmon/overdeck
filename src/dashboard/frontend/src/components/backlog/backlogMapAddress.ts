@@ -57,6 +57,42 @@ export function openBacklogPart(part: BacklogPart, project: string | null, open:
   }
 }
 
+/** The head that is on the page: its part, and the project another part opens with. */
+let shownHead: { part: BacklogPart; project: string | null } | null = null;
+/** The part whose button takes the focus after a press on a head. Its page can have to mount first. */
+let focusPart: BacklogPart | null = null;
+
+/** Called by the head while it is on the page. Returns what takes it away again. */
+export function showBacklogHead(part: BacklogPart, project: string | null): () => void {
+  const head = { part, project };
+  shownHead = head;
+  return () => { if (shownHead === head) shownHead = null; };
+}
+
+/** A press on a button of a head. Only this moves the focus, not a load or Back. */
+export function pressBacklogPart(part: BacklogPart, project: string | null, open: BacklogPart): void {
+  if (part !== open) focusPart = part;
+  openBacklogPart(part, project, open);
+}
+
+/** Whether the button of this part takes the focus now. It does so once. */
+export function takeBacklogFocus(part: BacklogPart): boolean {
+  if (focusPart !== part) return false;
+  focusPart = null;
+  return true;
+}
+
+/**
+ * The entry of the left menu, while a head is on the page: the list, with the project that the head would take along.
+ * From Order books of All projects that is the project of the open book, which the address need not name.
+ * Returns false where no head is, so the caller opens the page.
+ */
+export function openBacklogFromMenu(): boolean {
+  if (!shownHead) return false;
+  openBacklogPart('list', shownHead.project, shownHead.part);
+  return true;
+}
+
 /** The issue that the address shows on the map, or null for the list. */
 export function readBacklogMapParam(): string | null {
   return new URLSearchParams(window.location.search).get('map')?.toUpperCase() || null;

@@ -111,7 +111,10 @@ async function serve(page: Page, theme: 'light' | 'dark', state: Book[] = books(
   await page.route('**/api/dashboard/session', (route) => route.fulfill({ json: { csrfToken: 'test-token' } }));
   await page.route('**/api/linear-mcp-auth', (route) => route.fulfill({ json: { status: 'none' } }));
   await page.route('**/api/cliproxy/status', (route) => route.fulfill({ json: { running: true } }));
-  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{ key: 'overdeck', name: 'Overdeck', path: '/home/dev/Projects/overdeck', issuePrefixes: ['PAN'] }] }));
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [
+    { key: 'overdeck', name: 'Overdeck', path: '/home/dev/Projects/overdeck', issuePrefixes: ['PAN'] },
+    { key: 'acme', name: 'Acme', path: '/home/dev/Projects/acme', issuePrefixes: ['ACME'] },
+  ] }));
   await page.route('**/api/flywheel/status', (route) => route.fulfill({ json: FLYWHEEL }));
   await page.route('**/api/conversations', (route) => route.fulfill({ json: [] }));
   await page.route('**/api/conversations/pending-input', (route) => route.fulfill({ json: [] }));
@@ -138,7 +141,10 @@ async function serve(page: Page, theme: 'light' | 'dark', state: Book[] = books(
     if (url.pathname === '/api/orders/backlog-candidates') return route.fulfill({ json: { candidates: [{ issue: 'PAN-401', position: 1, why: TITLES['PAN-401'] }] } });
     if (method === 'GET' && url.pathname === '/api/orders') {
       if (url.searchParams.get('all') === '1') return route.fulfill({ json: { books: all(), reading: 0, failed: [] } });
-      return route.fulfill({ json: { books: all(), project: 'overdeck', projectName: 'Overdeck' } });
+      // `overdeck` is the server's own project; a second one answers with the same books under its name.
+      const project = url.searchParams.get('project') ?? 'overdeck';
+      const projectName = project === 'acme' ? 'Acme' : 'Overdeck';
+      return route.fulfill({ json: { books: all().map((book) => ({ ...book, project, projectName })), project, projectName } });
     }
     const [, , , bookId, part, issue] = url.pathname.split('/');
     const book = state.find((entry) => entry.id === bookId);
@@ -308,6 +314,33 @@ for (const width of WIDTHS) {
     await fits(page);
   });
 }
+
+test('a second project stays open through the menu entry and the head, and the focus follows the part', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await serve(page, 'light');
+  await open(page, '/backlog/orders?project=acme&book=release');
+  await page.getByTestId('sidebar-backlog').click();
+  await expect(part(page, 'What starts next')).toHaveAttribute('aria-pressed', 'true');
+  expect(address(page)).toBe('/backlog?project=acme');
+
+  for (const [name, to] of [
+    ['Order books', '/backlog/orders?project=acme'],
+    ['Forecast', '/backlog?project=acme&view=forecast'],
+    ['Order books', '/backlog/orders?project=acme'],
+    ['What starts next', '/backlog?project=acme'],
+  ] as const) {
+    await part(page, name).focus();
+    await page.keyboard.press('Enter');
+    await expect(part(page, name)).toHaveAttribute('aria-pressed', 'true');
+    await expect(part(page, name)).toBeFocused();
+    expect(address(page)).toBe(to);
+  }
+
+  // After a press with the mouse the focus moves too, and no ring is drawn.
+  await part(page, 'Order books').click();
+  await expect(part(page, 'Order books')).toBeFocused();
+  expect(await part(page, 'Order books').evaluate((node) => node.matches(':focus-visible'))).toBe(false);
+});
 
 // The check of the shared address: `/orders` opens the new one, each change of part keeps the project, and the links lead to a book.
 test('the old address opens the book, and the links lead to it', async ({ page }) => {
