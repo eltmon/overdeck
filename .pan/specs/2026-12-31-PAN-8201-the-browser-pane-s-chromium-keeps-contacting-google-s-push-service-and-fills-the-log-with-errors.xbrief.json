@@ -4,17 +4,17 @@
     "created": "2026-12-31T00:01:23.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8201: The browser pane's Chromium keeps contacting Google's push service and fills the log with errors",
-    "updated": "2026-12-31T00:08:43.026Z"
+    "updated": "2026-12-31T00:09:34.801Z"
   },
   "plan": {
     "id": "pan-8201",
     "title": "The browser pane's Chromium keeps contacting Google's push service and fills the log with errors",
-    "status": "proposed",
+    "status": "running",
     "uid": "d76fe576-16d6-4aed-b7df-0af30a642957",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T00:01:23.000Z",
-    "updated": "2026-12-31T00:08:43.026Z",
+    "updated": "2026-12-31T00:09:34.801Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8201",
@@ -467,5 +467,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
