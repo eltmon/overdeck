@@ -3,14 +3,18 @@ import { useEffect, useState } from 'react';
 import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
 import { useOpenClaim } from '../../lib/openProjects';
+import { cn } from '../../lib/utils';
 import DrawerActionBar from './DrawerActionBar';
+import { DRAWER_PANEL_CLASS, DRAWER_SCRIM_CLASS } from './drawerFrame';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import { useOpenFullPage } from '../issue-link/useOpenFullPage';
 import { IssueDetail, type IssueDetailTabId } from '../issue-detail/IssueDetail';
 import { useDrawerData } from './useDrawerData';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
+import { IssueProjectNotice } from '../issue-view/IssueProjectNotice';
 import { IssueStartProblem } from '../issue-view/IssueStartProblem';
+import { recordStatusBeside, useIssueProject } from '../issue-view/useIssueProject';
 import { RowCloseButton } from './RowCloseButton';
 
 function taskBadge(tasks: ReturnType<typeof useDrawerData>['tasks']) {
@@ -33,6 +37,7 @@ export function IssueDrawer() {
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
   const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
+  const { state: projectState } = useIssueProject(drawer.issueId);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
   const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);
@@ -98,7 +103,7 @@ export function IssueDrawer() {
     <div
       data-component="issue-drawer"
       data-testid="issue-drawer-scrim"
-      className="fixed inset-0 z-[100] flex justify-end bg-black/20 backdrop-blur-[2px]"
+      className={DRAWER_SCRIM_CLASS}
       onClick={closeIssue}
     >
       {/* No transform utility at rest: a transformed ancestor, even identity scale-100,
@@ -112,7 +117,7 @@ export function IssueDrawer() {
         aria-label={issue ? `Issue ${issue.identifier}` : `Issue ${drawer.issueId}`}
         data-testid="issue-drawer"
         data-issue-scroller=""
-        className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 whole-scroll:[overflow-anchor:none] shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
+        className={cn(DRAWER_PANEL_CLASS, 'origin-right whole-scroll:[overflow-anchor:none] animate-[issue-drawer-slide-in_200ms_ease-in-out]')}
         onClick={(event) => event.stopPropagation()}
       >
         {/* PAN-8265: the ✕ stands here between the header and the row of tabs. Sticky, not fixed: over a fixed button the wheel
@@ -127,11 +132,16 @@ export function IssueDrawer() {
           <IssueTitleRow
             issueId={drawer.issueId}
             title={issue?.title ?? null}
-            titleStatus={issueStatus}
+            titleStatus={recordStatusBeside(issueStatus, projectState)}
             agents={agents}
             trackerStatus={issue?.status}
             actions={<div data-section="DrawerActionBar"><DrawerActionBar /></div>}
-            notice={issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
+            notice={
+              <>
+                <IssueProjectNotice issueId={drawer.issueId} />
+                {issue ? <IssueStartProblem issueId={issue.identifier} /> : null}
+              </>
+            }
             trailing={
               <span className="flex shrink-0 items-center gap-[10px]">
                 <TrackerButton issueId={drawer.issueId} url={issue?.url ?? drawer.trackerUrl} data-testid="header-tracker-link" />

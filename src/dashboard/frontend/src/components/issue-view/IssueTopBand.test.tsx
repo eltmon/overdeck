@@ -34,7 +34,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response> }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response> }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -42,7 +42,7 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
   const lastTick = {
@@ -69,6 +69,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
         state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
       });
     }
+    if (url === '/api/registered-projects') return projectsRead ? projectsRead() : Response.json([]);
     if (url.endsWith('/costs')) return Response.json({ sessions: [] });
     if (url === '/api/agent-requests') return Response.json({ requests });
     if (url === '/api/questions') return Response.json({ questions, endedIds: [] });
@@ -139,6 +140,22 @@ describe('IssueTopBand: the sentence', () => {
     expect(await band.findByText('No tracker knows PAN-1, so Overdeck cannot say where it stands.')).toBeInTheDocument();
     expect(band.queryByText('Checking where this issue stands.')).toBeNull();
     expect(names()).toEqual([]);
+  });
+
+  it.each([
+    ['is still read', () => new Promise<Response>(() => {}), 'Checking where this issue stands.'],
+    ['failed', async () => new Response(null, { status: 500 }), 'Overdeck cannot say yet where this issue stands.'],
+  ])('does not say that no tracker knows the ticket while the list of projects %s (PAN-8168)', async (_name, projectsRead, sentence) => {
+    const band = show({ issue: { hasPlan: false, status: 'Todo', state: 'todo' }, derived: null, projectsRead });
+    const answer = fetch;
+    const recordRead = vi.fn(() => Response.json({ error: 'Issue not found' }, { status: 404 }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input) === '/api/issues/PAN-1' ? recordRead() : answer(input, init))));
+    act(() => useDashboardStore.setState({ issuesRaw: [] }));
+    await waitFor(() => expect(recordRead).toHaveBeenCalled());
+    // The answer of the record goes through the page before the sentence is read.
+    await act(async () => { await Promise.resolve(); });
+    expect(await band.findByText(sentence)).toBeInTheDocument();
+    expect(band.queryByText(/No tracker knows/)).toBeNull();
   });
 });
 

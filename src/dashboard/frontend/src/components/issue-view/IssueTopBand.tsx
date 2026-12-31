@@ -43,6 +43,7 @@ import { bandSteps, type AgentStep, type BandQuestion, type BandStep } from './b
 import { NO_SPECIFIC_REASON } from './derivations';
 import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
+import { recordStatusBeside, useIssueProject } from './useIssueProject';
 import { useAnswerCards } from './useAnswerCards';
 import { useIssueRecord } from './useIssueRecord';
 import { useIssueView } from './useIssueView';
@@ -108,6 +109,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
   const record = useIssueRecord(issueId);
+  const { state: projectState } = useIssueProject(issueId);
   const offline = isWriteBlockedPhase(useConnectionPhase());
 
   const stage = pickupStageFor(derived?.state);
@@ -245,7 +247,11 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
     : null;
 
   // The server sends no state for such a ticket, so "checking" would stand there for good (PAN-8029).
-  const noTracker = record.status === 'not-found';
+  // While the project of the ticket is not known, "no tracker" is not known either (PAN-8168).
+  const noTracker = record.status !== 'not-found' ? undefined : recordStatusBeside(record.status, projectState);
+  const unknownState = noTracker === 'not-found' ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.`
+    : noTracker === 'unavailable' ? 'Overdeck cannot say yet where this issue stands.'
+      : 'Checking where this issue stands.';
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
   const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
   const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
@@ -269,7 +275,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
             </h3>
           ) : null}
           <p data-testid="status-narrative-next" className="mt-[2px] text-[12.5px] text-body-foreground">
-            {words.headline ? next : noTracker ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.` : 'Checking where this issue stands.'}
+            {words.headline ? next : unknownState}
           </p>
         </div>
         {/* It stays mounted without a step, so that a dialog that it opened survives a change of the state. */}

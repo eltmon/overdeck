@@ -678,6 +678,34 @@ describe('App primary routing', () => {
       push.mockRestore();
     });
 
+    it('shows only the line at the first render, and opens the drawer once when the list never answers (PAN-8168)', async () => {
+      holdProjects();
+      const line = () => screen.queryByText('Opening PAN-1234…');
+      // The drawer changes the last surface under it: from the list of Work to Home.
+      useUiMode.setState({ mode: 'simple' });
+      vi.useFakeTimers();
+      try {
+        window.history.replaceState(null, '', '/issues/PAN-1234');
+        renderApp();
+        expect(line()).toHaveAttribute('role', 'status');
+        expect(line()).toHaveFocus();
+        expect(screen.queryByTestId('pipeline-view')).toBeNull();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(4_900); });
+        expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
+        await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+        expect(mockOpenIssueFromRoute).toHaveBeenCalledExactlyOnceWith('PAN-1234', '/', '/issues/PAN-1234');
+        await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+        expect(mockOpenIssueFromRoute).toHaveBeenCalledOnce();
+        expect(line()).toBeNull();
+        expect(screen.getByTestId('my-work')).toBeInTheDocument();
+        expect(address()).toBe('/issues/PAN-1234');
+      } finally {
+        vi.useRealTimers();
+        act(() => { useUiMode.setState({ mode: 'advanced' }); });
+      }
+    });
+
     // PAN-8033: the mode of Home says nothing about an issue.
     it.each([
       ['advanced', ''], ['simple', ''], ['advanced', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=terminal&agent=agent-pan-1234'], ['simple', '?tab=files'],
