@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8264",
+  "created": "2026-12-31T04:01:40.902Z",
+  "updated": "2026-12-31T04:01:40.902Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stop-aurora": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8264",
+      "claimedAt": "2026-12-31T04:01:40.902Z"
+    }
+  }
+}
