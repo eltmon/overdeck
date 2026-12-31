@@ -7,7 +7,8 @@
 
 import { isHomeView, type HomeViewState } from "@overdeck/contracts";
 
-const READ_LIMIT_MS = 5_000;
+/** Long, because a new server on Windows answers nothing for about 6 s after it starts to listen. Only the questions wait. */
+const READ_LIMIT_MS = 30_000;
 
 /** Null when the server cannot say: an older one without the route, a failure, or no answer in time. */
 export async function readHomeView(get: (path: string, init: RequestInit) => Promise<Response>): Promise<HomeViewState | null> {

@@ -42,13 +42,13 @@ describe("readHomeView", () => {
     expect(await readHomeView(get)).toBeNull();
   });
 
-  it("gives null after 5 seconds without an answer", async () => {
+  it("waits for a server that is busy after its start, and gives null after 30 seconds", async () => {
     vi.useFakeTimers();
     const done = vi.fn();
     void readHomeView((_path, { signal }) => new Promise((_resolve, reject) => {
       signal!.addEventListener("abort", () => reject(signal!.reason));
     })).then(done);
-    await vi.advanceTimersByTimeAsync(4_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     expect(done).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(done).toHaveBeenCalledWith(null);

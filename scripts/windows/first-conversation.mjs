@@ -7,6 +7,7 @@
  * PAN-8238: files attached to a message reach that API as they are, and an install of Claude Code
  * that is cut off is done again.
  * PAN-8228: a close request ends the app at its first start, after its dialog and with it open.
+ * PAN-8315: that dialog waits while Home shows the first screen, so it comes at the second start.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -259,7 +260,7 @@ async function closeApp() {
   }
 }
 
-/** Wait for the dialog of the first start. It has to disable the window, or closing with it open proves nothing. */
+/** Wait for the dialog about Windows. It has to disable the window, or closing with it open proves nothing. */
 const noticeOpen = () => until('the dialog "Overdeck on Windows" in front of the disabled window', 60_000, () =>
   windowsOfApp(DIALOG).some(({ title }) => title === 'Overdeck on Windows') && windowsOfApp(APP_WINDOW).some(({ enabled }) => !enabled));
 
@@ -321,6 +322,13 @@ try {
     await until('the health route', 240_000, async () => (await fetch(`${ORIGIN}/api/health`, { signal: AbortSignal.timeout(5_000) })).ok);
   };
   await step('the app starts, and its dashboard is healthy', startApp);
+
+  // PAN-8315: the app reads what Home shows when it makes its window. The message below ends the first screen.
+  await step('the window opens on the first screen', async () => {
+    await until('the window of the app', 60_000, () => windowsOfApp(APP_WINDOW).length > 0);
+    const { view } = JSON.parse(await request('GET', '/api/home-view'));
+    if (view !== 'simple') throw new Error(`Home shows ${view}`);
+  });
 
   const draftId = randomUUID();
   await step('a picture and a text file, each with a space and an umlaut in its name, are uploaded', async () => {
@@ -390,7 +398,15 @@ try {
   };
   await step('Claude Code installs by itself, and then the message waits for the sign-in', claudeInstalls);
 
-  await step('at the first start the app closes after its dialog', async () => {
+  await step('at the first start no dialog stands over the first screen, and the app closes', async () => {
+    const dialogs = windowsOfApp(DIALOG);
+    if (dialogs.length > 0) throw new Error(`open: ${dialogs.map(({ title }) => `'${title}'`).join(', ')}`);
+    return closeApp();
+  });
+
+  // The message came from outside the first screen, so Home shows everything now, and the dialog comes.
+  await step('at the next start the app closes after its dialog', async () => {
+    await startApp();
     await noticeOpen();
     windowsOfApp(DIALOG, { close: true });
     await until('the end of the dialog, with the window enabled again', 30_000, () =>
@@ -399,7 +415,7 @@ try {
   });
 
   await step('the app also closes while that dialog is open', async () => {
-    // The dialog shows once. Without the mark of it, the next start is a first start again.
+    // The dialog shows once. Without the mark of it, the next start shows it again.
     const file = join(process.env.APPDATA, 'Overdeck', 'desktop-settings.json');
     const settings = JSON.parse(readFileSync(file, 'utf8'));
     writeFileSync(file, JSON.stringify({ ...settings, windowsNotice: { ...settings.windowsNotice, revision: 0 } }));

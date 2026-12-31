@@ -94,7 +94,8 @@ warning "Without Defender".
 The script presses no button. It uses the routes behind the buttons, in this
 order:
 
-1. The app starts, and its health route answers.
+1. The app starts, and its health route answers. Its window opens on the first
+   screen (PAN-8315).
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
    conversation keeps the message and says what Overdeck installs (PAN-8169). The
@@ -102,10 +103,12 @@ order:
    Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
    carry the mark of a file from the internet.
 3. Claude Code installs by itself too, because a message needs it. The app is
-   still in its first start, and the script closes it twice with a close request
-   (PAN-8228). First it closes the dialog "Overdeck on Windows" and then asks the
-   window. Then it starts the app as at a first start again and asks the window
-   while the dialog is open and the window is disabled. Next it removes Claude
+   still in its first start. No dialog may stand over the first screen, and a
+   close request ends the app (PAN-8228, PAN-8315). The message came from outside
+   the first screen, so Home shows everything from then on. At the next start the
+   script closes the dialog "Overdeck on Windows" and then asks the window. Then it
+   makes the app show the dialog once more and asks the window while the dialog is
+   open and the window is disabled. Next it removes Claude
    Code and starts the app. When Claude Code installs again, the script ends npm
    and the app while npm's text file still stands at `claude.exe`. After one more
    start of the app, the conversation says that Claude Code installs, and it
