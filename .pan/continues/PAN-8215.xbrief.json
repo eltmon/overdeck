@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8215",
   "created": "2026-12-31T10:16:18.290Z",
-  "updated": "2026-12-31T10:22:06.959Z",
+  "updated": "2026-12-31T10:22:48.181Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,22 @@
       "doneAt": "2026-12-31T10:22:06.346Z"
     },
     "stable-fork-id": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8215",
-      "claimedAt": "2026-12-31T10:22:06.959Z"
+      "claimedAt": "2026-12-31T10:22:06.959Z",
+      "doneAt": "2026-12-31T10:22:48.181Z"
+    },
+    "stable-fork-id.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T10:22:48.181Z"
+    },
+    "stable-fork-id.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T10:22:48.181Z"
+    },
+    "stable-fork-id.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T10:22:48.181Z"
     }
   }
 }
