@@ -196,10 +196,23 @@ export function bridgePoolLimitFromPools(pools: unknown[] | null): number | null
   return capacity > 0 ? capacity : null;
 }
 
+/** The pools the daemon itself reports, in the shape of daemon.json; null when it reports none or does not answer. */
+async function askDaemonForPools(): Promise<unknown[] | null> {
+  try {
+    const { stdout } = await execFileAsync('docker', ['info', '--format', '{{json .DefaultAddressPools}}'], { timeout: 15_000, encoding: 'utf8' });
+    const pools = JSON.parse(stdout) as Array<{ Base?: unknown; Size?: unknown }> | null;
+    return Array.isArray(pools) ? pools.map((pool) => ({ base: pool.Base, size: Number(pool.Size) })) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Reads `default-address-pools` from daemon.json. Returns null when the file is
- * missing, unreadable, or declares no pools — which is itself the signal that
- * the host is on Docker's narrow built-in pools.
+ * Reads `default-address-pools` from daemon.json, and asks the daemon when the
+ * file is missing or unreadable, because a rootless daemon or Docker Desktop
+ * keeps its settings elsewhere (PAN-8174). Returns null when no pools are
+ * declared — which is itself the signal that the host is on Docker's narrow
+ * built-in pools.
  */
 export async function readDockerDaemonPools(): Promise<unknown[] | null> {
   try {
@@ -208,7 +221,7 @@ export async function readDockerDaemonPools(): Promise<unknown[] | null> {
     const pools = parsed['default-address-pools'];
     return Array.isArray(pools) ? pools : null;
   } catch {
-    return null;
+    return askDaemonForPools();
   }
 }
 

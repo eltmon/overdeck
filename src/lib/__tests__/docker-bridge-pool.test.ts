@@ -1,3 +1,4 @@
+import { promises as fsp } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -34,6 +35,7 @@ import {
   listPoolNetworkNames,
   parseBridgeNetworks,
   readBridgePoolRefusal,
+  readDockerDaemonPools,
   recordBridgePoolRefusal,
   resolveBridgePoolLimit,
   writeBridgePoolRefusal,
@@ -122,6 +124,25 @@ describe('pool membership (PAN-8174)', () => {
     execFileMock.mockReturnValue({ stdout: '\n' });
     expect(await listBridgeNetworks()).toEqual([]);
     expect(execFileMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('readDockerDaemonPools without a readable daemon.json (PAN-8174)', () => {
+  beforeEach(() => {
+    execFileMock.mockReset();
+    vi.spyOn(fsp, 'readFile').mockRejectedValue(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+  });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('takes the pools that the daemon reports', async () => {
+    execFileMock.mockReturnValue({ stdout: '[{"Base":"10.200.0.0/16","Size":24}]\n' });
+    expect(await readDockerDaemonPools()).toEqual([{ base: '10.200.0.0/16', size: 24 }]);
+    expect(execFileMock).toHaveBeenCalledExactlyOnceWith(['info', '--format', '{{json .DefaultAddressPools}}']);
+  });
+
+  it.each([{ stdout: 'null\n' }, { stdout: '', code: 1 }])('has none when the daemon answers %j', async (answer) => {
+    execFileMock.mockReturnValue(answer);
+    expect(await readDockerDaemonPools()).toBeNull();
   });
 });
 
