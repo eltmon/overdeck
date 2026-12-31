@@ -161,17 +161,10 @@ for (const width of WIDTHS) {
   test(`a failing list, and an issue from the search window: the same sentence, at ${width} px`, async ({ page }) => {
     const list: ProjectList = { answer: 'error' };
     await prepare(page, list, width);
+    await page.keyboard.press('/');
     const search = page.getByRole('dialog', { name: 'Search' });
-    // The first open reads the issues and does not find them yet: the built page keeps the empty list until the window
-    // opens again. PAN-8039 replaces this window.
-    const read = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/issues');
-    await page.keyboard.press('/');
-    await (await read).finished();
-    await page.keyboard.press('Escape');
-    await expect(search).toHaveCount(0);
-    await page.keyboard.press('/');
-    await search.getByPlaceholder(/^Search .*issues…$/).fill('PAN-1');
-    await search.getByText(TITLE).click();
+    await search.getByPlaceholder('Search Overdeck').fill('PAN-1');
+    await search.getByText(TITLE, { exact: true }).click();
     await expect(notice(page)).toContainText(FAILED);
     await expect(notice(page).getByRole('button', { name: 'Try again' })).toBeVisible();
   });
