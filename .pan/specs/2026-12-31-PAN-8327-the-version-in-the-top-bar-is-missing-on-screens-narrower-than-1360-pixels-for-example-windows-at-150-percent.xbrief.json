@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:53:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8327: The version in the top bar is missing on screens narrower than 1360 pixels, for example Windows at 150 percent",
-    "updated": "2026-12-31T14:54:19.044Z"
+    "updated": "2026-12-31T14:54:45.148Z"
   },
   "plan": {
     "id": "pan-8327",
     "title": "The version in the top bar is missing on screens narrower than 1360 pixels, for example Windows at 150 percent",
-    "status": "proposed",
+    "status": "running",
     "uid": "8181bedb-f395-447c-bee2-a77788e71906",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:53:35Z",
-    "updated": "2026-12-31T14:54:19.044Z",
+    "updated": "2026-12-31T14:54:45.148Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8327",
@@ -228,5 +228,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
