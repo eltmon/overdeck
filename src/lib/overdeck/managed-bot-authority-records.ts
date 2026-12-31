@@ -463,6 +463,11 @@ export function stopManagedBotJobs(jobIds: readonly string[], code: string, nowM
   })();
 }
 
+/** Whether a person stopped this job, or the access behind it was taken away. A chat that starts a new session stops the old job too, and that is neither. */
+export function wasManagedBotJobCalledOff(jobId: string): boolean {
+  return managedBotAuthorityDatabase().prepare("SELECT 1 FROM managed_bot_receipts WHERE job_id = ? AND kind = 'request' AND outcome = 'stopped' AND code IN ('stopped-on-request', 'access-revoked', 'project-not-allowed') LIMIT 1").get(jobId) !== undefined;
+}
+
 /**
  * Hands a queued job to the session that will work on it, before that session is launched. Checks the
  * access again, so what was revoked while the job or its bot waited does not start. The words of an

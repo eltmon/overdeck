@@ -123,24 +123,25 @@ function matching(entries: readonly BotDirectoryEntry[], bot: string): BotDirect
     && (entry.id === text || named(entry, text)));
 }
 
+/** Whether the computer of a bot can be reached now. `link` is the live link to it. */
+export function managedBotHostAvailability(hostId: string, selfId: string, link: { readonly id: string } | undefined, linkState: ManagedBotDirectoryDeps['linkState']): ManagedBotAvailability {
+  if (hostId === selfId) return 'available';
+  if (!link) return 'not-linked';
+  const state = linkState(link.id);
+  return state === 'online' ? 'available' : state === 'connecting' ? 'connecting' : 'unavailable';
+}
+
 export function directoryManagedBotIdentity(deps: ManagedBotDirectoryDeps = defaultManagedBotDirectoryDeps()): ManagedBotDirectory {
   async function managedEntries(bots: readonly ManagedBotProfile[]): Promise<ManagedBotEntry[]> {
     const [selfId, links] = await Promise.all([deps.selfId(), deps.links()]);
     return bots.map((bot) => {
       const link = links.find((candidate) => candidate.environmentId === bot.hostId && candidate.revokedAt === null);
-      let availability: ManagedBotAvailability;
-      if (bot.hostId === selfId) availability = 'available';
-      else if (!link) availability = 'not-linked';
-      else {
-        const state = deps.linkState(link.id);
-        availability = state === 'online' ? 'available' : state === 'connecting' ? 'connecting' : 'unavailable';
-      }
       return {
         ...bot,
         kind: 'managed',
         qualifiedId: managedBotQualifiedId(bot),
         hostLabel: link?.label ?? bot.hostLabel,
-        availability,
+        availability: managedBotHostAvailability(bot.hostId, selfId, link, deps.linkState),
         inFlight: countLiveForBot(bot.id),
       };
     });
@@ -204,7 +205,7 @@ export function directoryManagedBotIdentity(deps: ManagedBotDirectoryDeps = defa
   };
 }
 
-function defaultManagedBotDirectoryDeps(): ManagedBotDirectoryDeps {
+export function defaultManagedBotDirectoryDeps(): ManagedBotDirectoryDeps {
   return {
     profiles: profilesManagedBotIdentity(),
     selfId: async () => (await ensureEnvironmentIdentity()).environmentId,
