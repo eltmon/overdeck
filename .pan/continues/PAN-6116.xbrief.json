@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6116",
   "created": "2026-12-31T15:40:58.329Z",
-  "updated": "2026-12-31T15:41:46.965Z",
+  "updated": "2026-12-31T15:41:50.741Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "keep-largest-peak.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T15:41:46.965Z"
+    },
+    "incremental-lanes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6116",
+      "claimedAt": "2026-12-31T15:41:50.741Z"
     }
   }
 }
