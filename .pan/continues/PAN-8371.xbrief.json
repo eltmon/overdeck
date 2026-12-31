@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8371",
   "created": "2026-12-31T22:12:00.938Z",
-  "updated": "2026-12-31T22:14:46.899Z",
+  "updated": "2026-12-31T22:24:03.431Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,30 @@
       "doneAt": "2026-12-31T22:14:45.617Z"
     },
     "saved-mail-store": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8371",
-      "claimedAt": "2026-12-31T22:14:46.899Z"
+      "claimedAt": "2026-12-31T22:14:46.899Z",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
+    },
+    "saved-mail-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T22:24:03.431Z"
     }
   }
 }
