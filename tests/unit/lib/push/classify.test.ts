@@ -31,6 +31,13 @@ describe('push classifier (PAN-2354)', () => {
     expect(approve({ kind: 'answer', text: 'Yes.', mixed: true })).toBe('read');
   });
 
+  it('a prepared message can only be read from the notification (PAN-8348)', () => {
+    const prepared = { ...entry, kind: 'answer', text: 'The budget is ready.', prepared: { to: null } } as const;
+    const shown = (includePreview: boolean) => toNotification(pendingItemFromToApprove(prepared), { includePreview, now: NOW });
+    expect(shown(true)).toMatchObject({ title: 'Approval · a message to a chat', body: 'To Team, Google Chat: The budget is ready.', approve: 'read' });
+    expect(shown(false)).toMatchObject({ publicTitle: 'Approval · a message to a chat', body: 'A conversation wants to send a message. It waits for you.', approve: 'read' });
+  });
+
   describe('a message that goes on by itself (PAN-8246)', () => {
     const START = '2026-11-01T09:00:00.000Z';
     const END = '2026-11-01T09:00:30.000Z';

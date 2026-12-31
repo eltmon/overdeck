@@ -117,6 +117,14 @@ function filesOfAnswer(id: string, noFiles: string | null, asText: boolean): str
   return `${noFiles === null ? can : cannot} Never say that a file is ready, or that your operator has it for them, when you did not send it.`;
 }
 
+/** How a file or a result that comes later than the answer gets there (PAN-8348). */
+function laterMessage(id: string, place: string): string {
+  return (
+    'If something comes later than this answer, do not ask them to write again. When it is ready, call the tool prepare_chat_message ' +
+    `with reply_to "${id}", or without reply_to for a new message in the ${place}. Your operator reads it first and may not send it, so promise no time.`
+  );
+}
+
 interface TextOfMessage {
   readonly id: string;
   readonly writer: { readonly id: string; readonly name: string; readonly owner: boolean; readonly automatic?: true };
@@ -125,6 +133,8 @@ interface TextOfMessage {
   readonly files: readonly string[];
   /** Why the conversation cannot name files for its answer; null when it can. */
   readonly noFiles: string | null;
+  /** The conversation has the tool that prepares a later message. */
+  readonly canPrepare: boolean;
   /** It quoted a message that was not passed on. */
   readonly quote?: boolean;
   /** The message it quoted. */
@@ -135,7 +145,7 @@ interface TextOfMessage {
 export function tiedMessage(
   name: ChatName,
   { placeLabel }: { readonly placeLabel: string },
-  { id, writer, text, files, noFiles, quote, quoted }: TextOfMessage,
+  { id, writer, text, files, noFiles, canPrepare, quote, quoted }: TextOfMessage,
 ): string {
   const { source, label, place } = name;
   const who = memberText(writer.name) || memberText(writer.id);
@@ -146,6 +156,7 @@ export function tiedMessage(
       'Leave out secrets and what your operator told you alone. If you need your operator, say in the answer that you will come back to it.',
     ...filesSentence(files),
     filesOfAnswer(id, noFiles, source === 'google-chat'),
+    ...(canPrepare ? [laterMessage(id, place)] : []),
     '',
     buildTrackerTextEnvelope({ source, kind: 'request', text: requestText(text, files, quoted?.text) }),
     ...quoteParts(name, quote === true ? { text: null, writer: null } : quoted),

@@ -21,8 +21,10 @@ const env = vi.hoisted(() => ({
   gateHeads: [] as string[],
   duringGates: undefined as (() => void) | undefined,
   exitCodes: [] as number[],
+  notice: null as string | null,
 }));
 
+vi.mock('../done-open-questions.js', () => ({ openQuestionNotice: async () => env.notice }));
 vi.mock('../../exit.js', () => ({ exitCli: async (code: number) => { env.exitCodes.push(code); } }));
 vi.mock('../../../lib/projects.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/projects.js')>()),
@@ -47,7 +49,7 @@ vi.mock('../../../lib/orders/release-task-evidence.js', async (importOriginal) =
 }));
 vi.mock('../../../lib/work/done-preflight.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/work/done-preflight.js')>()),
-  runPreflightChecks: async () => { env.events.push('preflight'); return []; },
+  runPreflightChecks: async () => { env.events.push('preflight'); console.log('preflight ran'); return []; },
 }));
 vi.mock('../../../lib/projects/push-policy.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../lib/projects/push-policy.js')>()),
@@ -124,7 +126,7 @@ const output = (): string => logs.join('\n');
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'done-check-order-')));
-  Object.assign(env, { policy: 'agent', red: [], events: [], gateHeads: [], duringGates: undefined, exitCodes: [] });
+  Object.assign(env, { policy: 'agent', red: [], events: [], gateHeads: [], duringGates: undefined, exitCodes: [], notice: null });
   env.checkout = join(root, 'repo');
   seed = join(root, 'seed');
   env.workspace = join(env.checkout, 'workspaces', 'feature-pan-1');
@@ -170,6 +172,17 @@ describe('pan done check order (PAN-7390)', () => {
     expect(head()).toBe(before);
     expect(git(env.workspace, 'status', '--porcelain')).toBe('');
     expect(published()).toBe(before);
+  });
+
+  it('names the open questions first, and goes on the same (PAN-8361)', async () => {
+    env.notice = 'You have 1 open question to the operator:';
+
+    await doneCommand(ISSUE);
+
+    expect(logs[0]).toContain('You have 1 open question to the operator:');
+    expect(logs.indexOf('preflight ran')).toBeGreaterThan(0);
+    expect(env.events).toEqual(['preflight', 'gate:one', 'gate:two', 'pr']);
+    expect(env.exitCodes).toEqual([]);
   });
 
   it('checks a branch behind its target once, updated, and pushes what it checked (ac2)', async () => {

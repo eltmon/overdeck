@@ -29,6 +29,8 @@ vi.mock('../../../../lib/workspace/stack-health.js', async (importOriginal) => (
 }));
 
 const { _resetStashListCacheForTests } = await import('../../../../lib/stashes.js');
+const { insertCostEvent } = await import('../../../../lib/overdeck/cost-sync.js');
+const { closeOverdeckDatabase } = await import('../../../../lib/overdeck/infra.js');
 const { workspaceDataRouteLayer } = await import('../workspaces/workspace-data.js');
 
 const STASH = 'salvageable:PAN-1:2026-12-19T00:00:00Z:kept';
@@ -75,6 +77,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  closeOverdeckDatabase();
   vi.unstubAllEnvs();
   rmSync(root, { recursive: true, force: true });
 });
@@ -101,5 +104,26 @@ describe('GET /api/workspaces/:issueId and host git (PAN-6895)', () => {
     const { status, body } = await getWorkspace('PAN-1');
     expect(status).toBe(500);
     expect(body).not.toHaveProperty('salvageableStashes');
+  });
+});
+
+describe('GET /api/workspaces/:issueId costs (PAN-4544)', () => {
+  it("holds the database's total, tokens and stages", async () => {
+    const event = {
+      ts: '2026-12-01T00:00:00.000Z', input: 100, output: 50, cacheRead: 20, cacheWrite: 10,
+      provider: 'anthropic', model: 'claude-test', issueId: 'PAN-1',
+    };
+    insertCostEvent({ ...event, cost: 1.5, sessionType: 'work', requestId: 'c1' });
+    insertCostEvent({ ...event, cost: 2, sessionType: 'review', requestId: 'c2' });
+
+    const { status, body } = await getWorkspace('PAN-1');
+
+    expect(status).toBe(200);
+    expect(body['costs']).toMatchObject({
+      issueId: 'PAN-1', totalCost: 3.5, totalTokens: 360, inputTokens: 200, outputTokens: 100,
+      cacheReadTokens: 40, cacheWriteTokens: 20,
+      byModel: { 'claude-test': { cost: 3.5, tokens: 360 } },
+      byStage: { work: { cost: 1.5, tokens: 180 }, review: { cost: 2, tokens: 180 } },
+    });
   });
 });

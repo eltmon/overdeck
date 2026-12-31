@@ -9,7 +9,7 @@
  * drawer in IssueDrawer.test.tsx.
  */
 import { useState } from 'react';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConnectionState } from '../../lib/connectionState';
@@ -849,6 +849,32 @@ describe('the tab Folder (PAN-8030)', () => {
     expect(container.querySelector('[data-section="Folder tab"]')).not.toBeNull();
     // The live terminal is the input of the session.
     expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+  });
+
+  it('has a message box for the live session while the folder list failed, and none beside the terminal (PAN-8079)', async () => {
+    let answer: () => Response | Promise<Response> = () => new Promise<Response>(() => {});
+    list = () => answer() as Response;
+    vi.useFakeTimers();
+    try {
+      open('folder', 'page');
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      // While the list loads there is no box: it would move the page.
+      expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+      cleanup();
+
+      answer = () => Response.json({}, { status: 500 });
+      open('folder', 'page');
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(screen.getByTestId('folder-list-failed')).toBeInTheDocument();
+      expect(screen.getByTestId('issue-message-dock')).toHaveTextContent(/^To /);
+
+      answer = () => Response.json({ workspaces: [ROW] });
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-work-1');
+      expect(screen.queryByTestId('issue-message-dock')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without a session it says so, and a message starts a conversation', async () => {

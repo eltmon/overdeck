@@ -47,7 +47,7 @@ import { useConversationReadReports } from '../../lib/conversationReadReports';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
-import { buildMessagesQueryFn, type MessagesResponse } from './messagesQuery';
+import { buildMessagesQueryFn, retryHistoryRead, type MessagesResponse } from './messagesQuery';
 import { useOlderHistory } from './useOlderHistory';
 import { ToolBodyLoaderContext, toolBodyLoaderFor } from './messagesTimeline/toolBodyLoader';
 import { useMessagesHttpFallback } from './useMessagesHttpFallback';
@@ -73,6 +73,7 @@ import { UsageLimitConversationContext } from './UsageLimitActions';
 import { BackgroundTasksContext, WorkEntryRevealContext, useWorkEntryRevealState } from './messagesTimeline/backgroundTaskOutput';
 import { BackgroundTaskWaitingStrip } from './messagesTimeline/BackgroundTaskWaitingStrip';
 import { ChatTieBar } from './chatTies/ChatTieBar';
+import { ExplainMatch } from '../Agents/directory/match-explain';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
@@ -230,6 +231,7 @@ export function ConversationPanel({
   const { data: messagesData, isLoading: messagesLoading } = useQuery({
     queryKey: messagesQueryKey,
     queryFn: messagesQueryFn,
+    retry: retryHistoryRead,
     enabled: !streamMessagesEnabled || Boolean(agentId) || httpFallbackDue,
     refetchInterval: streamMessagesEnabled || agentId ? false : (conversation.sessionAlive ? 2000 : false),
   });
@@ -941,6 +943,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
       <EditFromHereHost conversationName={conversation.name} />
       {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
       <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={permissionOpenTerminal} />
+      <ExplainMatch callerId={agentId ?? conversation.tmuxSession} live={conversation.sessionAlive} />
       <ChatTieBar conversation={conversation} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar

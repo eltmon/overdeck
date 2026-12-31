@@ -289,7 +289,7 @@ export function getManagedBotChatMessage(id: string): ManagedBotChatMessageRecor
 
 /** Stores what a person wrote. It waits until it is handed to the agent. */
 export function insertManagedBotChatMessage(
-  message: { id: string; chat: Pick<ManagedBotChatRecord, 'id' | 'botId' | 'hostId'>; author: ManagedBotPrincipal; text: string; /** Ids of what the author has put into the chat. */ files: readonly string[]; /** Names a chat that has no name yet. */ title: string },
+  message: { id: string; chat: Pick<ManagedBotChatRecord, 'id' | 'botId' | 'hostId'>; /** Null: Overdeck itself, about an item (PAN-8190). */ author: ManagedBotPrincipal | null; text: string; /** Ids of what the author has put into the chat. */ files: readonly string[]; /** Names a chat that has no name yet. */ title: string },
   operation: ManagedBotOperation,
   nowMs: number,
 ): ManagedBotChatMessageOutcome {
@@ -305,7 +305,7 @@ export function insertManagedBotChatMessage(
     for (const id of message.files) {
       // Each file goes with one message, and only its own author sends it.
       const file = db.prepare('UPDATE managed_bot_chat_files SET message_id = ? WHERE id = ? AND chat_id = ? AND owner_kind = ? AND owner_id = ? AND message_id IS NULL RETURNING id, name, size')
-        .get<ManagedBotChatFile>(message.id, id, chat.id, author.kind, author.id);
+        .get<ManagedBotChatFile>(message.id, id, chat.id, author?.kind ?? null, author?.id ?? null);
       if (file) files.push({ id: file.id, name: file.name, size: file.size });
     }
     if (files.length !== message.files.length) {
@@ -315,7 +315,7 @@ export function insertManagedBotChatMessage(
     db.prepare(`
       INSERT INTO managed_bot_chat_messages (id, chat_id, host_id, bot_id, sender, author_kind, author_id, author_label, text, files, status, operation_id, fingerprint, created_at)
       VALUES (?, ?, ?, ?, 'person', ?, ?, ?, ?, ?, 'waiting', ?, ?, ?)
-    `).run(message.id, chat.id, chat.hostId, chat.botId, author.kind, author.id, author.label, message.text, JSON.stringify(files), operation.id, operation.fingerprint, nowMs);
+    `).run(message.id, chat.id, chat.hostId, chat.botId, author?.kind ?? null, author?.id ?? null, author?.label ?? null, message.text, JSON.stringify(files), operation.id, operation.fingerprint, nowMs);
     db.prepare('UPDATE managed_bot_chats SET title = ? WHERE id = ? AND title IS NULL').run(message.title, chat.id);
     return { kind: 'stored', message: getManagedBotChatMessage(message.id)!, replayed: false };
   })();

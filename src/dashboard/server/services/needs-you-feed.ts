@@ -19,6 +19,7 @@ import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { isCodexHooksReviewToolUseId } from '../../../lib/overdeck/conversation-delivery.js';
 import type { ConversationReadResult } from '../../../lib/overdeck/conversation-reads.js';
 import { listWaitingManagedBotEffects } from '../../../lib/overdeck/managed-bot-effect-records.js';
+import { listManagedBotItemsOfOperator, type ManagedBotItemRecord } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { getManagedBot } from '../../../lib/overdeck/managed-bot-records.js';
 import { type AgentPendingRow, type NeedsYouAgent, readAgentSnapshots } from './agent-snapshots-access.js';
 
@@ -121,18 +122,29 @@ export async function conversationApprovalWaits(): Promise<ReadonlyMap<string, s
 }
 
 /**
- * PAN-8187: one row for each managed bot with a step that waits for the operator, for this computer's own
- * Needs you list. It says which bot waits and nothing about the step: the Bots page shows that, to the
+ * PAN-8187: one row for each managed bot with a step that waits for the operator, and one with items that were handed to
+ * the operator (PAN-8190; a question of an item has its own card), for this computer's own Needs you list. It says which bot waits and nothing about the step: the Bots page shows that, to the
  * operator only. Not part of `buildNeedsYou`, because linked machines read that feed.
  */
 export function managedBotNeedsYouRows(nowMs: number = Date.now()): FeedEntryRow[] {
   const byBot = new Map<string, ManagedBotEffect[]>();
   for (const effect of listWaitingManagedBotEffects(nowMs)) byBot.set(effect.botId, [...(byBot.get(effect.botId) ?? []), effect]);
-  return [...byBot].map(([botId, [first, ...more]]) => ({
+  const items = new Map<string, ManagedBotItemRecord[]>();
+  for (const item of listManagedBotItemsOfOperator()) items.set(item.botId, [...(items.get(item.botId) ?? []), item]);
+  const handed = [...items].map(([botId, list]): FeedEntryRow => {
+    const at = new Date(list[0]!.updatedAtMs).toISOString();
+    return {
+      kind: 'entry', key: `entry:managed-bot-items:${botId}`, family: 'other', source: 'managed-bots', level: 'info',
+      message: `${list.length === 1 ? 'One item' : `${list.length} items`} of ${getManagedBot(botId)?.name ?? 'a bot'} ${list.length === 1 ? 'needs' : 'need'} you. See the Bots page.`,
+      details: null, at, since: at, needsYou: true, link: '/bots?view=items',
+    };
+  });
+  const steps = [...byBot].map(([botId, [first, ...more]]): FeedEntryRow => ({
     kind: 'entry', key: `entry:managed-bot:${botId}`, family: 'other', source: 'managed-bots', level: 'info',
     message: `${getManagedBot(botId)?.name ?? 'A bot'} asks to do ${more.length === 0 ? 'one step' : `${more.length + 1} steps`}. Approve or deny on the Bots page.`,
     details: null, at: first!.createdAt, since: first!.createdAt, needsYou: true, link: '/bots',
   }));
+  return [...steps, ...handed];
 }
 
 export const defaultNeedsYouDeps: NeedsYouDeps = { conversations: pendingConversations, agents: readAgentSnapshots, now: Date.now };

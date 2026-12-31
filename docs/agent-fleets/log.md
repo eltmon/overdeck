@@ -24,9 +24,10 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 1. **`openDelegation`** (`src/lib/fleet/log-open.ts`) runs in every door before its first check. It works out the caller, the project
    and how the target is chosen, and never throws. The doors are `self-workers.ts`, `fleet-work.ts`, `machines-work.ts` (received
-   work), `a2a-workers.ts` and `workers.ts`. `startWorker` opens the row itself when no door did, for example for the CLI.
+   work), `a2a-workers.ts` and `workers.ts`. Messages of outside callers to a published bot come from
+   `src/lib/fleet/serve-receive.ts` ([serving](./serve.md)): direction `received`, route `a2a`, and the id of a chat message in place of a worker. `startWorker` opens the row itself when no door did, for example for the CLI.
 2. The door hands the **id** on, so one request has one row, however many doors it passes. A body cannot name an id.
-3. **`place`** records a chosen machine and what it was chosen over.
+3. **`place`** records a chosen machine and what it was chosen over, or a whole decision by capabilities (`selection.match`, [match](./match.md)).
 4. **`admit`** moves the row from `queued` to `running` in one SQL statement, after the budget and just before the launch or the send.
    It is false only for a canceled row, also when the write itself fails, and the start then ends with `DelegationCanceledError`.
 5. **`reported`** and **`ended`** close the row by the worker's id: from `writeWorkerReport`, from the stand-in of a remote worker, from the
@@ -36,7 +37,7 @@ The shapes are in `packages/contracts/src/delegation-log.ts`.
 
 `refuse` closes a row that got no worker. It leaves the row of a launched local worker alone, whichever door calls it, because the worker runs. Before `admit` the outcome is `refused`, after it `failed`, `rejected` or `unknown-delivery`.
 The same request within `RETRY_JOIN_MS` after a refusal reopens its row; the fingerprint covers the caller, issue, target, capabilities and task.
-Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`.
+Reopening sets route, target and selection back to the request and clears `reason`. How the earlier try ended stays in `decisions`, and its decision by capabilities in `selection.earlier` (the last five).
 
 A `blocked` report ends the row as `needs-input` while its worker may still wait. `ended` and `settle` therefore still take the end of such a worker.
 
@@ -59,7 +60,8 @@ session. The log approves nothing, and no code derives a grant from it, from a t
 | Agent on a linked machine, member, connector, other token | nothing: 403 |
 
 The scope table comes first: reads need `read:costs`, which no agent's token has, so an agent reaches only the cancel route (`operate`).
-Every function of `queryLog` applies the access before the filter. A row of somebody else answers 404, as an unknown id does.
+Every function of `queryLog` applies the access before the filter. A row of somebody else answers 404, as an unknown id does. `forReader` also
+leaves out the names in a decision that was made with somebody else's view ([match](./match.md)).
 
 ## Cancel
 
@@ -82,6 +84,8 @@ the pointer, as in the issue list (PAN-8276):
   ends when a page has read everything, so it does not cover rows that arrive later; its button `ListChanges` can replace the one here
   once both are on main.
 - A row that waited keeps its height on a narrow page, the filter has a fixed width, and messages are toasts or stand over the page.
+
+`delegation=<id>` in the address shows one delegation above the list, read by its id, so it is there whatever the filter is. The list waits for that read too.
 
 "Narrow" is the width of the log itself (`@container`, 672 px), because the left column can make it narrow in a wide window.
 

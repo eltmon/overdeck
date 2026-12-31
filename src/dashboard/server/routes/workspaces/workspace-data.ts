@@ -46,7 +46,7 @@ import type { AgentState } from '../../../../lib/agents/agent-state.js';
 import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.js';
 import { VcsError } from '../../../../lib/errors.js';
 import { findPlan, isPlanningComplete, parseXBriefDocument, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
-import { getCostsForIssue } from '../../../../lib/costs/index.js';
+import { getIssueCostFromRollup } from '../../../../lib/overdeck/cost-sync.js';
 import { readIssueMrUrl } from '../../services/issue-mr-url.js';
 import { resolveIssueHeadlineCost } from '../../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../../services/running-agents-cache.js';
@@ -650,7 +650,7 @@ const getWorkspaceRoute = HttpRouter.add(
         const planningComplete = hasPlan ? yield* isPlanningComplete(workspacePath) : false;
         const hasTasks = planningComplete;
 
-        const issueData = getCostsForIssue(issueId);
+        const issueData = getIssueCostFromRollup(issueId);
         const agents = yield* Effect.promise(() => getCachedRunningAgents());
         const resolvedCost = resolveIssueHeadlineCost({
           issueId: issueId,

@@ -31,6 +31,7 @@ import type { Harness } from '../shared/ModelPicker';
 import { getDefaultConversationModel } from './defaultConversationModel';
 import type { DeliverAs } from './SendModeMenu';
 import { LimitResetNotice } from './LimitResetNotice';
+import { OutdatedToolsNotice } from './OutdatedToolsNotice';
 import { SignInResumeNotice } from './SignInResumeNotice';
 import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
 import { useCompactAndSend } from './useCompactAndSend';
@@ -647,6 +648,7 @@ function ComposerFooterInput({
       )}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {!agentId && <SignInResumeNotice conversation={conversation} />}
+      {!agentId && <OutdatedToolsNotice conversation={conversation} />}
       {/* Single unified container — T3Chat style */}
       <ComposerBody
         body={body}

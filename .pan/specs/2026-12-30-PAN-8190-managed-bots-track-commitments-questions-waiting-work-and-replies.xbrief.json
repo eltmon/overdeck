@@ -1,0 +1,329 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2026-12-31T17:48:19.454Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8190: Managed bots: track commitments, questions, waiting work and replies"
+  },
+  "plan": {
+    "id": "pan-8190",
+    "title": "Managed bots: track commitments, questions, waiting work and replies",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:07:46.000Z",
+    "updated": "2026-12-31T17:48:19.454Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8190",
+        "label": "PAN-8190",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8188",
+        "label": "Prerequisite PAN-8188",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "managed-bots"
+    ],
+    "narratives": {
+      "Problem": "Track lightweight commitments independently of issues. Link questions, workers, pulls, checks, deadlines and original threads. Reassign work and recover pending answers after a restart.",
+      "Proposal": "After PAN-8188 (chats), follow .pan/drafts/pan-8190.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "No release or automatic implementation start. Do not replace the connected bot API."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "commitments",
+          "expected": "A repeated external event returns the same item after restart and a second authorized reporting destination receives only its allowed summary.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "commitments",
+            "criterion": "commitments.ac1"
+          }
+        },
+        {
+          "id": "resume",
+          "expected": "A worker ending leaves an unanswered question open. A matching answer resumes once while a stale or unauthorized answer fails.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "resume",
+            "criterion": "resume.ac1"
+          }
+        },
+        {
+          "id": "board",
+          "expected": "A waiting item shows its exact dependency. One operator answer clears the desktop and phone badges for that question.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "feature parity at least with Orca"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "board",
+            "criterion": "board.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8190-managed-bots-track-commitments-questions-waiting-work-and-replies.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "commitments",
+        "title": "Record and link commitments",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8190",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/agent-question-records.ts",
+            "src/dashboard/server/services/chat-threads.ts",
+            "src/dashboard/server/services/managed-bots/items-commitments.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/items-commitments.test.ts",
+            "src/dashboard/server/routes/managed-bots.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/items-commitments.test.ts"
+          ],
+          "expected_outputs": [
+            "A repeated external event returns the same item after restart and a second authorized reporting destination receives only its allowed summary.",
+            "The commitments test shows that concurrent edits return one conflict. An unrelated person cannot discover the item by guessing its ID."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Persist an item ID, owning bot, audience, assignee, linked conversation, provider thread, source event, issue, PR and exact head, workers, evidence, version, due time and transition history. Use planned, working, waiting, needs-you, done and canceled states. Read issue and PR state through existing records. One commitment may have multiple authorized destinations. Lightweight jobs require no issue. Follow FR-1. In `src/dashboard/server/services/managed-bots/items-commitments.ts` add `commitmentsManagedBotItems`. Integrate with `src/lib/overdeck/agent-question-records.ts`, `src/dashboard/server/services/chat-threads.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/items-commitments.test.ts`. See WI-1 of .pan/drafts/pan-8190.md."
+        },
+        "items": [
+          {
+            "id": "commitments.ac1",
+            "title": "A repeated external event returns the same item after restart and a second authorized reporting destination receives only its allowed summary.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "commitments.ac2",
+            "title": "The commitments test shows that concurrent edits return one conflict. An unrelated person cannot discover the item by guessing its ID.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume",
+        "title": "Reconcile questions and waiting work",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8190",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/agent-questions.ts",
+            "src/dashboard/server/services/needs-you-feed.ts",
+            "src/dashboard/server/routes/needs-you.ts",
+            "src/dashboard/server/services/managed-bots/items-resume.ts",
+            "src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts"
+          ],
+          "expected_outputs": [
+            "A worker ending leaves an unanswered question open. A matching answer resumes once while a stale or unauthorized answer fails.",
+            "Reassignment preserves links, evidence and comments, wakes only the target bot, and gives it no new approval authority. A superseded PR check cannot close work."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Store transition and pending notification together. Tie each question to the exact existing decision record. Require a reason and wake source for external waits, with a three-day checkback if no signal arrives. Reconcile unanswered decisions and delivery after restart. Transfer to the operator or an eligible bot with a fresh access check and one handoff message. Refuse completion with a live dependency unless the operator records an override reason. Follow FR-2. In `src/dashboard/server/services/managed-bots/items-resume.ts` add `resumeManagedBotItems`. Integrate with `src/dashboard/server/services/agent-questions.ts`, `src/dashboard/server/services/needs-you-feed.ts`, `src/dashboard/server/routes/needs-you.ts`. Cover both outcomes in `src/dashboard/server/services/managed-bots/__tests__/items-resume.test.ts`. See WI-2 of .pan/drafts/pan-8190.md."
+        },
+        "items": [
+          {
+            "id": "resume.ac1",
+            "title": "A worker ending leaves an unanswered question open. A matching answer resumes once while a stale or unauthorized answer fails.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume.ac2",
+            "title": "Reassignment preserves links, evidence and comments, wakes only the target bot, and gives it no new approval authority. A superseded PR check cannot close work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board",
+        "title": "Inspect and answer from the item",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8190",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotTaskList.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx",
+            "src/dashboard/frontend/src/components/bots/items-board.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/items-board.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/items-board.test.tsx"
+          ],
+          "expected_outputs": [
+            "A waiting item shows its exact dependency. One operator answer clears the desktop and phone badges for that question.",
+            "Disabling optional tracking preserves pending permissions and the originating chat. Canceling an item never marks an open PR merged."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Render searchable work by state, including urgency, wait reason, wake time, conversation, evidence and assigned person. Support comments, inline replies, reassignment and cancellation. Distinguish consent from a question. When tracking is disabled keep the delivery receipt and mandatory approval prompt visible in chat. Follow FR-3. In `src/dashboard/frontend/src/components/bots/items-board.tsx` add `BoardManagedBotItems`. Integrate with `src/dashboard/frontend/src/components/bots/BotTaskList.tsx`, `src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx`. Cover both outcomes in `src/dashboard/frontend/src/components/bots/__tests__/items-board.test.tsx`. See WI-3 of .pan/drafts/pan-8190.md."
+        },
+        "items": [
+          {
+            "id": "board.ac1",
+            "title": "A waiting item shows its exact dependency. One operator answer clears the desktop and phone badges for that question.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board.ac2",
+            "title": "Disabling optional tracking preserves pending permissions and the originating chat. Canceling an item never marks an open PR merged.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:07:46.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8190",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "features/conversations.mdx",
+            "docs/managed-bots/items.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/bots.mdx shows how to record and link commitments with prerequisites, a refusal and a recovery path.",
+            "docs/managed-bots/items.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to record and link commitments in configuration/bots.mdx and features/conversations.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/managed-bots/items.md record state ownership, authorization checks and the test evidence for commitments, resume, board. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/bots.mdx shows how to record and link commitments with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/managed-bots/items.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "commitments",
+        "to": "resume",
+        "type": "blocks"
+      },
+      {
+        "from": "resume",
+        "to": "board",
+        "type": "blocks"
+      },
+      {
+        "from": "board",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

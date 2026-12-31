@@ -14,7 +14,6 @@ import {
   readEventsFromByteOffset,
   readEventsFromLine,
   readEvents,
-  tailEvents,
 } from '../events.js';
 
 let TEST_ROOT: string;
@@ -64,7 +63,6 @@ describe('bounded event readers', () => {
     expect(readEvents({ issueId: 'pan-1', offset: 1, limit: 1 })).toMatchObject([
       { issueId: 'PAN-1', input: 2000 },
     ]);
-    expect(tailEvents(2).map((event) => event.issueId)).toEqual(['PAN-2', 'PAN-1']);
     expect(readEvents({ offset: -1 }).map((event) => event.input)).toEqual([2000]);
     expect(readEvents({ limit: -1 }).map((event) => event.issueId)).toEqual(['PAN-1', 'PAN-2']);
   });

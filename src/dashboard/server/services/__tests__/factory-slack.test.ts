@@ -34,9 +34,10 @@ import { chatFileDoors } from '../chat-file-delivery.js';
 import { chatFileKey, ChatFiles } from '../chat-files.js';
 import { SlackAskStore } from '../slack-ask-store.js';
 import { SlackAsks } from '../slack-asks.js';
+import { preparedCommand } from '../chat-tie-look.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
 import { ChatStatusLines } from '../chat-status-line.js';
-import { ChatTies, ChatTieStore } from '../chat-ties.js';
+import { type ChatTie, ChatTies, ChatTieStore } from '../chat-ties.js';
 import { SLACK_TEXT } from '../slack-request.js';
 import { slackRecordKey, SlackThreadStore, type SlackThreadRecord } from '../slack-threads.js';
 import { SlackApiError, type SlackButton, type SlackDirectMessage, type SlackPost, type SlackThread, type SlackWebApi } from '../slack-web-api.js';
@@ -122,9 +123,9 @@ class FakeSlack implements SlackWebApi {
     if (this.postFailure) throw this.postFailure;
     ('text' in message && BEGAN.test(message.text) ? this.begun : this.posts).push(message);
   }
-  readonly filePosts: Array<{ readonly to: { channel: string; threadTs: string }; readonly names: readonly string[] }> = [];
+  readonly filePosts: Array<{ readonly to: { channel: string; threadTs: string | null }; readonly names: readonly string[] }> = [];
   filesFailure: Error | null = null;
-  async postFiles(_team: string, to: { channel: string; threadTs: string }, given: readonly { name: string }[]): Promise<void> {
+  async postFiles(_team: string, to: { channel: string; threadTs: string | null }, given: readonly { name: string }[]): Promise<void> {
     if (this.filesFailure) throw this.filesFailure;
     this.filePosts.push({ to, names: given.map(({ name }) => name) });
   }
@@ -1354,6 +1355,23 @@ describe('through the intake', () => {
         expect(await lastError()).toContain('Slack did not confirm the files. Look in the channel before you press Send again.');
         expect(slack.texts()).not.toContain('Here it is.');
       });
+    });
+
+    it('an answer without a thread goes into the channel, and nothing else is done with it (PAN-8348)', async () => {
+      const tie: ChatTie = { id: 'tie-1', provider: 'slack', installationId: TEAM, place: 'C1', placeLabel: '#dev', conversation: 'badger', introduced: true, createdAt: NOW };
+      const door = handler.door!;
+      const signal = new AbortController().signal;
+      for (const thread of [null, ROOT]) {
+        const command = preparedCommand(tie, { id: 'p1', thread, ownerId: ALICE, at: NOW });
+        await door.postFiles!(command, [{ name: 'budget.csv', type: 'text/csv', bytes: Buffer.from('a,b') }], { arrived: () => undefined, signal });
+        await door.postAnswer!(command, 'The budget.');
+        expect(slack.filePosts.at(-1)).toEqual({ to: { channel: 'C1', threadTs: thread }, names: ['budget.csv'] });
+        expect(slack.posts.at(-1)).toEqual({ channel: 'C1', threadTs: thread, markdown: 'The budget.' });
+      }
+      const command = preparedCommand(tie, { id: 'p1', thread: null, ownerId: ALICE, at: NOW });
+      await door.tell(command, 'a line');
+      expect(await door.current(command)).toBe('unknown');
+      expect(slack.posts).toHaveLength(2);
     });
 
     it('an approved start has the thread as it was and the text of the owner', async () => {

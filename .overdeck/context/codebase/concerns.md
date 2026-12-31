@@ -24,7 +24,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   live spawn path.
 - **Every agent launch path must stamp `startedBy`** — the token identifies the immediate operator or autonomous path and must survive `state.json`, the agents-table `started_by` column, detached `pan start` environment propagation, and planning-agent state. `flywheelRunId` exposed both failure modes: launch code resolved it without persisting it, and state cleanup later dropped it. Treat any new provenance field as a no-loss audit across both state stores and every spawn/resume entry point. Flywheel provenance is the `flywheel:` prefix on `startedBy` (the `conv-flywheel` shell mints `flywheel:conv-flywheel`); PAN-3634 moves the operator-started reaping exemption onto it because `flywheelRunId` was fed only by the dead `flywheel.active_run_id` setting.
 - **JSONL resume across model/harness change** — `spawnMode: 'resume'`
-  (`agents.ts:2647`, `resumeAgent` ~:4537) emits `--resume <sessionId>`
+  (`src/lib/agents/resume.ts`, `resumeAgent`) emits `--resume <sessionId>`
   (`launcher-generator.ts:427,529`). Resuming a session created under a different
   model/harness corrupts/loses context; PAN-1787 adds a guard (fresh session +
   continue.json re-onboarding instead). Compact recovery (PAN-1781) already
@@ -965,6 +965,18 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   App Store Connect API keys. `connect.overdeck.ai/healthz` `apns:true`/`fcm:true` only means the
   secrets parse; a delivered push is the proof. Steps and store facts: `apps/mobile/RELEASE.md`.
 
+- **Which harness takes a changed MCP tool list in a running session** (PAN-8349 planning probes, 2026-12-31) — a stdio
+  server added a tool, sent `notifications/tools/list_changed`, and the added tool was then called in the same session.
+  Works: Claude Code 2.1.358, Antigravity 1.6.7, OpenCode 2.7.0 (the tool is found with `search` inside its `execute`
+  tool), Kimi Code 2.12.0 over ACP for models with the `dynamically_loaded_tools` capability. Does not: Codex 0.180.0
+  (its `mcp_tool_list_changed` feature is "under development" and off; with `--enable` it works;
+  `config/mcpServer/reload` does not help a running thread) and Grok Build 1.0.122 (`use_tool` answers "Tool not
+  found"). A re-read is no proof of use: Kimi re-reads for every model, but tells a model without that capability
+  (`kimi-for-coding-highspeed`) not to call the added tool. A stopped and resumed Codex thread reads the new list.
+- **A running `pan mcp serve` is old code after an update** (PAN-8349 planning) — it froze its tools at start, and
+  sessions keep processes of both `.pan-reload-generation-a` and `-b`. A new list and a new tool's `run` can come only
+  from the dashboard. `POST /mcp` answers 406 unless `Accept` names both `application/json` and `text/event-stream`;
+  `createFetchDashboardApi` sends only the first.
 - **Launch-context tools block keys on the MCP gate** (PAN-4935 planning) — the managed launch context ends with
   an "Overdeck tools" (MCP) or "Overdeck commands" (`pan`) block chosen by `overdeckMcpEnabledFor`, the same gate
   `prepareClaudeOverdeckMcp`/`prepareCodexOverdeckMcp` check, computed in `claudeSystemPromptFiles`,
@@ -1322,5 +1334,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
   (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
   `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
+- **Keys into a pane** (PAN-8345 planning probe, Herdr 0.9.1): Herdr's `pane.send_keys` refuses `C-m` (`invalid_key`);
+  press `Enter`. `tmux send-keys` into a dead pane exits 0. An agent at Claude Code's plan menu is `blocked` in Herdr,
+  so `deliverAgentMessage` is refused there; feedback goes into the menu's last row by paste. The number of rows in
+  that menu differs between versions and modes, so pick a row by its label.
 
 <!-- last-verified: 2026-11-04 -->

@@ -97,8 +97,8 @@ export const previewManagedBotAdoption = (botId: string, conversation: string) =
 export const adoptConversation = (botId: string, preview: Pick<ManagedBotAdoptionPreview, 'conversation' | 'token'>) =>
   post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats/adopt`, 'chat', { conversation: preview.conversation, token: preview.token, kind: 'home' });
 
-/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189). */
-export function goToBots(params: { bot?: string; chat?: string; save?: string; view?: 'memory' }): void {
+/** `/bots?bot=<id>&chat=<id>`. `chat` is also `home` or `new`: a chat is made with its first message. `view=memory` is what the bot knows and can use (PAN-8189), `/bots?view=items` what the bots promised to do, and `/bots?view=approvals` the steps that wait for the operator (PAN-8190). */
+export function goToBots(params: { bot?: string; chat?: string; save?: string; view?: 'memory' | 'items' | 'approvals' }): void {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value !== undefined)).toString();
   window.history.pushState({ tab: 'bots' }, '', `/bots${query === '' ? '' : `?${query}`}`);
   window.dispatchEvent(new PopStateEvent('popstate'));

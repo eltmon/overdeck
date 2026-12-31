@@ -16,6 +16,7 @@ import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { AnswerFilesRefused, type AnswerSource, FILES_REFUSED_MS, FILES_SEND_MS } from '../approval-answer-files.js';
 import { type ApprovalGate, DELIVERY_OVERDUE_MS, EXPIRES_AFTER_MS, type ForeignMessage, type GateDoor, isPassed, KEPT_AFTER_END_MS, makeApprovalGate, TEXT_ONLY_YES_MS, WAITING_MAX, WAITING_PER_WRITER, type WrittenMessage } from '../approval-gate.js';
 import { APPROVAL_SWEEP_MS, startApprovalGate } from '../approval-gate-boot.js';
+import type { PreparedMessage } from '../approval-kept-answers.js';
 import { chatFileKey, chatFileRefs, ChatFiles } from '../chat-files.js';
 
 const T0 = Date.parse('2026-12-28T12:00:00.000Z');
@@ -1004,6 +1005,161 @@ describe('an answer with files of its own (PAN-8250)', () => {
     expect(await send({ withoutFiles: 'yes' })).toMatchObject({ status: 400 });
     const message = await waits();
     expect(await gate.approve(OWNER, message, { revision: 1, withoutFiles: true })).toMatchObject({ status: 400 });
+  });
+});
+
+describe('a message that a conversation prepared (PAN-8348)', () => {
+  let place: string[];
+  let ids: number;
+
+  const restart = (): void => {
+    gate = makeGate();
+    gate.register({
+      ...door,
+      postFiles: async (_payload, files, { arrived }) => {
+        for (const { name, bytes } of files) {
+          place.push(`${name}: ${String(bytes)}`);
+          arrived(name);
+        }
+      },
+    });
+  };
+  const prepare = async (text: string, { files, ...more }: { tieId?: string; files?: Record<string, string>; to?: PreparedMessage['to'] } = {}) => {
+    const id = `p${++ids}`;
+    const key = chatFileKey('slack', 'T1', `prepared:${id}`);
+    const names = Object.keys(files ?? {});
+    if (files !== undefined) await new ChatFiles().load(key, names.map((name) => ({ name, type: null, size: null, ref: name })), async ({ ref }) => ({ bytes: Buffer.from(files[ref!]!) }));
+    const result = gate.keepPrepared({
+      id, tieId: 'tie-1', door: 'slack', payload: { prepared: id }, owner: { id: 'U1', name: 'Ed' }, place: { key: 'C1', label: '#launch' }, threadKey: 'T1|C1|', conversation: 'otter', text, to: null,
+      ...(files === undefined ? {} : { files: { key, names, kept: names } }), ...more,
+    });
+    await gate.idle();
+    return result;
+  };
+  const only = async () => {
+    const { entries } = await feed();
+    expect(entries).toHaveLength(1);
+    return entries[0]!;
+  };
+  const send = async (body: object = {}, credential: DashboardCredential | null = OWNER) => gate.approve(credential, (await only()).id, { revision: 1, ...body });
+  const onDisk = (): string[] => readdirSync(join(home, 'chat-files'));
+
+  beforeEach(() => {
+    place = [];
+    ids = 0;
+    door.postAnswer.mockImplementation(async (_payload, text) => void place.push(text));
+    restart();
+  });
+
+  it('a prepared message waits and tells the place nothing', async () => {
+    expect(await prepare('The budget.', { files: { 'budget.csv': 'a,b' }, to: { writer: 'Mia', at: '2026-12-28T11:00:00.000Z' } })).toBe('waits');
+    const entry = await only();
+    expect(entry).toMatchObject({
+      kind: 'answer', status: 'waiting', text: 'The budget.', writerId: 'U1', placeLabel: '#launch', files: 1, answers: null, answerFirst: null, target: { conversation: 'otter' },
+      attachments: { state: 'ready', kept: [{ n: 1, name: 'budget.csv' }], left: [] },
+    });
+    expect(entry.prepared).toEqual({ to: { writer: 'Mia', at: '2026-12-28T11:00:00.000Z' } });
+    expect(entry).not.toHaveProperty('automatic');
+    expect([await told(), place]).toEqual([[], []]);
+    expect(lines.join()).not.toMatch(/budget|launch|Ed/);
+
+    expect((await send({ withFiles: true })).status).toBe(200);
+    expect(place).toEqual(['budget.csv: a,b', 'The budget.']);
+    expect((await feed()).decided[0]).toMatchObject({ status: 'sent', prepared: true });
+  });
+
+  it('keeps nothing without words, and nothing while the service is off', async () => {
+    expect(await prepare(' \n')).toBe('empty');
+    gate = makeGate();
+    expect(await prepare('The budget.')).toBe('off');
+    expect((await feed()).entries).toEqual([]);
+  });
+
+  it('a newer prepared message replaces the waiting one and deletes its files', async () => {
+    await prepare('For another place.', { tieId: 'tie-2' });
+    await prepare('One.', { files: { 'one.csv': '1' } });
+    expect(await prepare('Two.', { files: { 'two.csv': '2' } })).toBe('replaced');
+    const { entries, decided } = await feed();
+    expect(entries.map(({ text, prepared }) => [text, prepared])).toEqual([
+      ['For another place.', { to: null }], ['Two.', { to: null, replaced: { trouble: null } }],
+    ]);
+    expect(decided).toEqual([expect.objectContaining({ text: 'One.', status: 'withdrawn', prepared: true })]);
+    await eventually(() => expect(onDisk()).toHaveLength(1));
+    expect([await told(), place]).toEqual([[], []]);
+  });
+
+  it('says why the replaced one was not sent, also when that one was replaced too', async () => {
+    await prepare('One.');
+    door.postAnswer.mockRejectedValueOnce(new Error('offline'));
+    expect((await send()).status).toBe(502);
+    await prepare('Two.');
+    expect((await only()).prepared).toEqual({ to: null, replaced: { trouble: 'Not sent: offline' } });
+    await prepare('Three.');
+    expect(await only()).toMatchObject({ text: 'Three.', lastError: null, prepared: { replaced: { trouble: 'Not sent: offline' } } });
+  });
+
+  it('a prepared message that is being sent is not replaced', async () => {
+    await prepare('One.');
+    let finish: () => void = () => {};
+    door.postAnswer.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const sending = send();
+    await eventually(() => expect(door.postAnswer).toHaveBeenCalled());
+    expect(await prepare('Two.')).toBe('being-sent');
+    expect(await only()).toMatchObject({ text: 'One.', status: 'sending' });
+    finish();
+    expect((await sending).status).toBe(200);
+    expect(await prepare('Two.')).toBe('waits');
+  });
+
+  it('replaces one that a restart left half sent, after 3 minutes', async () => {
+    await prepare('One.');
+    claimForeignMessage((await only()).id, 1, { editedText: null, answerFirst: false, nowMs: Date.now() });
+    restart();
+    expect(await prepare('Two.')).toBe('being-sent');
+    vi.setSystemTime(T0 + DELIVERY_OVERDUE_MS + 1);
+    expect(await prepare('Two.')).toBe('replaced');
+    expect((await only()).prepared?.replaced?.trouble).toContain('it may have arrived');
+  });
+
+  it('a rule for the writer never sends a prepared message', async () => {
+    const own = await waits({ writer: { id: 'U1', name: 'Ed' }, owner: { id: null, name: null }, target: TALK });
+    expect(gate.switchOn(OWNER, own, { seconds: 5 }).status).toBe(200);
+    await prepare('The budget.');
+    for (let second = 0; second < 10; second += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await gate.tick();
+    }
+    const { entries, decided } = await feed();
+    expect(decided).toEqual([expect.objectContaining({ id: own, automaticAfter: 5 })]);
+    expect(entries).toEqual([expect.objectContaining({ text: 'The budget.', status: 'waiting' })]);
+    expect(gate.switchOn(OWNER, entries[0]!.id, { seconds: 5 })).toMatchObject({ status: 400, body: { code: 'is-answer' } });
+    expect(place).toEqual([]);
+  });
+
+  it.each(['declined', 'expired'])('declining or ending a prepared message posts nothing: %s', async (end) => {
+    await prepare('The budget.', { files: { 'budget.csv': 'a,b' } });
+    if (end === 'declined') gate.decline(OWNER, (await only()).id, { revision: 1, reason: 'Not yet.' });
+    else {
+      vi.setSystemTime(T0 + EXPIRES_AFTER_MS);
+      gate.sweep();
+    }
+    expect((await feed()).decided[0]!.status).toBe(end);
+    expect([await told(), place]).toEqual([[], []]);
+    await eventually(() => expect(onDisk()).toEqual([]));
+  });
+
+  it('an agent token cannot approve a prepared message', async () => {
+    await prepare('The budget.');
+    for (const credential of [null, { kind: 'internal-token' }, { kind: 'token', tokenId: 't', scopes: ['approve'], agentId: 'otter', agentKind: 'conversation' }] as (DashboardCredential | null)[]) {
+      expect(await send({}, credential)).toMatchObject({ status: 403 });
+    }
+    expect(place).toEqual([]);
+  });
+
+  it('says "message" in the line for files that do not go', async () => {
+    await prepare('The budget.', { files: { 'budget.csv': 'a,b' } });
+    expect((await send({ withoutFiles: true })).status).toBe(200);
+    expect(place).toEqual(['The budget.\n\nNot sent with this message: budget.csv.']);
   });
 });
 

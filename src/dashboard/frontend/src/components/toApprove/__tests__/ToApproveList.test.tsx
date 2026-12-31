@@ -1,4 +1,4 @@
-/** PAN-8246: what the list says about messages that go on by themselves. */
+/** What the list says about messages that go on by themselves (PAN-8246), and about those that a conversation prepared (PAN-8348). */
 import { act, cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -38,5 +38,26 @@ describe('the list of To approve with countdowns', () => {
     const [automatic, approved] = screen.getAllByTestId('to-approve-decided-row');
     expect(automatic).toHaveTextContent(/^Approved automatically after 30 s · Mia · Slack/);
     expect(approved).toHaveTextContent(/^Approved · Mia/);
+  });
+});
+
+describe('the list of To approve with prepared messages (PAN-8348)', () => {
+  const prepared = { kind: 'answer', prepared: true, placeLabel: '#launch', editedText: null } as const;
+
+  it('a replaced message is listed as replaced', () => {
+    renderWithClient(<ToApproveList feed={{ ...feedOf(), decided: [decided({ ...prepared, status: 'withdrawn' }), decided({ ...prepared, id: 'm-9' })] }} />);
+    const [replaced, sent] = screen.getAllByTestId('to-approve-decided-row');
+    expect(replaced).toHaveTextContent(/^Replaced by a newer message · Message from your conversation · Slack · #launch · /);
+    expect(sent).toHaveTextContent(/^Sent · Message from your conversation · Slack · #launch · /);
+    expect(replaced).not.toHaveTextContent('Mia');
+  });
+
+  it('says nothing about messages of other people while nobody else can write', () => {
+    const feed = { ...feedOf(entry({ kind: 'answer', answerFirst: null, prepared: { to: null } })), noticeSeen: false };
+    const { unmount } = renderWithClient(<ToApproveList feed={{ ...feed, othersCanWrite: false }} />);
+    expect(screen.queryByTestId('to-approve-notice')).toBeNull();
+    unmount();
+    renderWithClient(<ToApproveList feed={feed} />);
+    expect(screen.getByTestId('to-approve-notice')).toBeInTheDocument();
   });
 });

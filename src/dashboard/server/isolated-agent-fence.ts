@@ -118,8 +118,8 @@ export function managedBotCallerOf(credential: DashboardCredential | null, deps:
   return job === null ? null : caller;
 }
 
-/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), and what its harness reports about its own turns. */
-const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|[^/]+\/requests)|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
+/** Its own job, the broker, its skills and tools, a suggestion for its notes (PAN-8189), its items (PAN-8190), and what its harness reports about its own turns. */
+const MANAGED_BOT_CALLS = /^(?:GET \/api\/managed-bots\/(?:jobs\/[^/]+|abilities|abilities\/skill|items|items\/[^/]+)|POST \/api\/managed-bots\/(?:effects|suggestions|jobs\/[^/]+\/stop|items\/[^/]+\/(?:change|state)|[^/]+\/(?:requests|items))|POST \/api\/hooks\/(?:turn-complete|user-prompt-submit|permission-event))$/;
 
 function managedBotMayCall(caller: IsolatedCaller, method: string, lower: string): boolean {
   if (MANAGED_BOT_CALLS.test(`${method} ${lower}`)) return true;
@@ -357,6 +357,8 @@ const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
   '/api/browser/dev-servers',
   '/api/browser/status', // the browser host status (pan browser status); no cross-agent content
   '/api/questions', // PAN-7201: the route answers an agent token only with its own questions
+  '/api/agent-directory/targets', // PAN-8207: who can be given work (list_agents); the service leaves the bots out for an isolated caller
+  '/api/agent-directory/match', // PAN-8208: which of them would get the work (match_capability)
   '/api/skills/packs/available', // the skill-pack catalog (list_skill_packs); not conversation content
 ]);
 // `/api/self/` is the agent's own namespace; `/api/browser/agent/` is its own browser session.

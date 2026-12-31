@@ -20,7 +20,7 @@ const step = (overrides: Partial<ManagedBotWaitingEffect['effect']> = {}): Manag
     revision: '4f1c2ab', status: 'waiting', code: null, digest: 'digest-1', createdAt: AT, expiresAt: '2026-12-31T13:00:00.000Z', ...overrides,
   },
   hostLabel: 'Desk', projectKey: 'site', principal: ADA, source: 'team', grant: GRANT,
-  chain: [{ jobId: 'mbj_1', botId: 'mb_ops', botName: 'Ops' }, { jobId: 'mbj_2', botId: 'mb_docs', botName: 'Docs' }],
+  chain: [{ jobId: 'mbj_1', botId: 'mb_ops', botName: 'Ops' }, { jobId: 'mbj_2', botId: 'mb_docs', botName: 'Docs' }], tool: null, chatId: null,
 });
 let seq = 0;
 const receipt = (overrides: Partial<ManagedBotReceipt>): ManagedBotReceipt => ({ seq: ++seq, at: AT, botId: 'mb_ops', jobId: null, effectId: null, kind: 'request', outcome: 'filed', code: null, principal: ADA, action: null, ...overrides });

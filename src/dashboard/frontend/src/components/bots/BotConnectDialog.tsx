@@ -17,6 +17,8 @@ import { openSettingsSection } from '../../lib/settingsSection';
 import { SignInArea } from '../Settings/anywhere/AccountCard';
 import { type AccountView, plansUrl } from '../Settings/anywhere/accountApi';
 import { BOT_PLATFORMS, type BotPlatform } from '../Settings/anywhere/botSnippets';
+import { openInApp } from '../analytics/AppLink';
+import { SERVED_HREF } from '../Agents/directory/serve-grants';
 import { SettingsPath } from '../settings-path/SettingsPath';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
@@ -94,6 +96,9 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
             </ConsentStep>
           </ol>
           <p className={`${formStyles.hint} mt-3`}>You can turn both off at any time, on the Bots page or in <SettingsPath to="anywhere" onNavigate={closeDialog} />.</p>
+          <p className={`${formStyles.hint} mt-3`}>
+            This lets {label} work with this machine. To let another agent only ask one of your bots, <button type="button" className="text-primary underline-offset-2 hover:underline" onClick={() => { closeDialog(); openInApp(SERVED_HREF); }}>publish that bot</button> instead.
+          </p>
         </div>
       </Modal>
     );

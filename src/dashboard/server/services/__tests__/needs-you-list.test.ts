@@ -174,4 +174,16 @@ describe('needsYouReader: no caller gets more than on the routes themselves', ()
     expect(feeds).not.toContain('questions');
     expect(inputs).toEqual(['waiting', 'issues']);
   });
+
+  it('gives a token the questions only for the list that is text (PAN-8361)', async () => {
+    const { list } = setup();
+    const token = { kind: 'token', scopes: ['read:conversations', 'read:state'], viaChannel: false };
+    const text = needsYouReader(token, { questionTitles: true });
+    expect(await keysOf(list, text)).toContain('decision:q-0000000a');
+    expect(await keysOf(list, text)).not.toContain('flywheel:see q-0000000a');
+    expect(await keysOf(list, needsYouReader(token))).not.toContain('decision:q-0000000a');
+    // The option adds the questions and nothing else, and only for a token.
+    expect(NEEDS_YOU_FEEDS.filter((name) => text.feed(name) !== needsYouReader(token).feed(name))).toEqual(['questions']);
+    expect(needsYouReader({ ...token, kind: undefined }, { questionTitles: true }).feed('questions')).toBe(false);
+  });
 });

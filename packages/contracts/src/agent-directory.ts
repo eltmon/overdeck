@@ -150,6 +150,8 @@ export const DirectoryEntry = Schema.Struct({
   runtimeId: Schema.optional(Schema.String),
   /** A provider error detected at the transcript's end, conversations only (PAN-4222). */
   providerError: Schema.optional(DirectoryProviderError),
+  /** The managed bot behind this conversation answers outside callers over A2A (PAN-8206). They never read this conversation. */
+  servedOutside: Schema.optional(Schema.Literal(true)),
 })
 export type DirectoryEntry = typeof DirectoryEntry.Type
 
@@ -167,3 +169,210 @@ export const AgentDirectoryResponse = Schema.Struct({
   entries: Schema.Array(DirectoryEntry),
 })
 export type AgentDirectoryResponse = typeof AgentDirectoryResponse.Type
+
+/**
+ * What can be asked for work, with its curated capability tags (PAN-8207). A role of this computer, a
+ * managed bot (its PAN-8186 record), or a registered external agent.
+ */
+export const DelegationTargetKind = Schema.Literals(["role", "bot", "a2a"])
+export type DelegationTargetKind = typeof DelegationTargetKind.Type
+
+/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. */
+export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile"])
+export type TargetOrigin = typeof TargetOrigin.Type
+
+export const TargetReachability = Schema.Literals(["reachable", "connecting", "unreachable", "not-linked"])
+export type TargetReachability = typeof TargetReachability.Type
+
+export const TargetTag = Schema.Struct({
+  tag: Schema.String,
+  /** `operator`, `registry` or both. */
+  origins: Schema.Array(TargetOrigin),
+})
+export type TargetTag = typeof TargetTag.Type
+
+/** Being listed, being reachable and being granted are three separate facts; a tag changes none of them. */
+export const DelegationTarget = Schema.Struct({
+  /** `<host>/<target>`; a rename keeps it. */
+  id: Schema.String,
+  kind: DelegationTargetKind,
+  hostId: Schema.String,
+  hostLabel: Schema.String,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  /** Null without a description. `card`: the agent says so itself, and nobody checked it. */
+  descriptionOrigin: Schema.NullOr(TargetOrigin),
+  tags: Schema.Array(TargetTag),
+  /** 0 until something was curated. */
+  revision: Schema.Number,
+  reachability: TargetReachability,
+  /** Whether the caller may give it work. */
+  grant: Schema.Literals(["granted", "not-granted"]),
+  /** Reachable, granted and taking work. */
+  selectable: Schema.Boolean,
+  /** Why it is not selectable; null when it is. */
+  unavailable: Schema.NullOr(Schema.String),
+})
+export type DelegationTarget = typeof DelegationTarget.Type
+
+/** `GET /api/agent-directory/targets`: only what the caller may see. It never says how many others there are. */
+export const DelegationTargetsResponse = Schema.Struct({
+  targets: Schema.Array(DelegationTarget),
+  /** Whether this caller may edit tags. */
+  mayEdit: Schema.Boolean,
+})
+export type DelegationTargetsResponse = typeof DelegationTargetsResponse.Type
+
+export interface TargetFilter {
+  /** Normalized tags; the target has all of them. */
+  capabilities?: readonly string[]
+  /** The id or the name of a computer or host. */
+  host?: string
+  /** Only what the caller can give work now. */
+  available?: boolean
+}
+
+/** One rule for the page, `pan agents list` and `list_agents`, so that a filter always finds the same targets. */
+export function matchesTarget(target: DelegationTarget, { capabilities = [], host = "", available = false }: TargetFilter): boolean {
+  const wanted = host.trim().toLowerCase()
+  return capabilities.every((tag) => target.tags.some((has) => has.tag === tag))
+    && (wanted === "" || target.hostId.toLowerCase() === wanted || target.hostLabel.toLowerCase() === wanted)
+    && (!available || target.selectable)
+}
+
+/** The computers and hosts of these targets, `[id, name]` by name. Each id finds with `matchesTarget` the targets of that host only. */
+export function targetHosts(targets: readonly DelegationTarget[]): Array<[id: string, label: string]> {
+  return [...new Map(targets.map(({ hostId, hostLabel }) => [hostId, hostLabel]))].sort(([, a], [, b]) => a.localeCompare(b))
+}
+
+/** What one origin says about a target. */
+export const TargetValues = Schema.Struct({
+  tags: Schema.Array(Schema.String),
+  description: Schema.NullOr(Schema.String),
+})
+export type TargetValues = typeof TargetValues.Type
+
+/** One change of a target. Changes are never edited or deleted. */
+export const TargetChange = Schema.Struct({
+  at: Schema.String,
+  revision: Schema.Number,
+  origin: TargetOrigin,
+  author: Schema.Struct({ kind: Schema.Literals(["operator", "registry", "agent"]), id: Schema.String, label: Schema.String }),
+  before: TargetValues,
+  after: TargetValues,
+})
+export type TargetChange = typeof TargetChange.Type
+
+export const RegistryIssueCode = Schema.Literals([
+  // The row changed nothing, and what was imported for its target before stays.
+  "unknown-target", "ambiguous-name", "duplicate-name", "invalid-row", "invalid-tag", "reserved-tag", "tag-collision", "too-many-tags", "invalid-description",
+  // Imported, and the operator's own description is the one that shows.
+  "description-kept",
+  // A row without a name could be about any target, so nothing was taken away.
+  "removal-held",
+])
+export type RegistryIssueCode = typeof RegistryIssueCode.Type
+
+/** Something in a registry that was not taken as it is (PAN-8207). */
+export const RegistryIssue = Schema.Struct({
+  code: RegistryIssueCode,
+  /** The name in the registry; null for a row without one. */
+  name: Schema.NullOr(Schema.String),
+  message: Schema.String,
+})
+export type RegistryIssue = typeof RegistryIssue.Type
+
+export const RegistryChange = Schema.Struct({
+  targetId: Schema.String,
+  /** As the target is called here; its id when it is gone. */
+  name: Schema.String,
+  before: TargetValues,
+  after: TargetValues,
+})
+export type RegistryChange = typeof RegistryChange.Type
+
+/** What an import would do. `digest` and `version` go back with the import, which refuses when either is out of date. */
+export const RegistryPreview = Schema.Struct({
+  url: Schema.String,
+  digest: Schema.String,
+  version: Schema.Number,
+  changes: Schema.Array(RegistryChange),
+  issues: Schema.Array(RegistryIssue),
+})
+export type RegistryPreview = typeof RegistryPreview.Type
+
+/** The approved registry. A problem leaves the tags of the last import as they are. */
+export const RegistryView = Schema.Struct({
+  url: Schema.String,
+  approvedAt: Schema.String,
+  /** Counts the imports that changed something. */
+  revision: Schema.Number,
+  importedAt: Schema.String,
+  checkedAt: Schema.String,
+  nextCheckAt: Schema.String,
+  problem: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String, at: Schema.String })),
+  issues: Schema.Array(RegistryIssue),
+})
+export type RegistryView = typeof RegistryView.Type
+
+/**
+ * From where an agent that is served over A2A can be reached (PAN-8206). `loopback`: programs on this
+ * computer. `private`: also the local network, at the exact address the operator gave. `public`: also
+ * the internet, through Overdeck's own public address.
+ */
+export const ServedReach = Schema.Literals(["loopback", "private", "public"])
+export type ServedReach = typeof ServedReach.Type
+
+/** Somebody outside who may ask one served agent. The credential itself is shown once and never again. */
+export const ServedCaller = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  /** The project the agent may read for this caller. Null unless the operator chose one. */
+  project: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  lastUsedAt: Schema.NullOr(Schema.String),
+  /** The conversation behind the chat it wrote in last, for the operator to read. Null before its first message. */
+  conversation: Schema.NullOr(Schema.String),
+})
+export type ServedCaller = typeof ServedCaller.Type
+
+/** A managed bot that the operator published. Everybody who reaches its card can read `name`, `description` and `skills`. */
+export const ServedAgent = Schema.Struct({
+  /** Random, and new with every publication, so an address that was copied before stays dead. */
+  id: Schema.String,
+  botId: Schema.String,
+  /** What the bot is called here. The card shows `name`. */
+  botName: Schema.String,
+  name: Schema.String,
+  description: Schema.String,
+  /** The published tags that the bot still has. */
+  skills: Schema.Array(Schema.String),
+  reach: ServedReach,
+  endpoint: Schema.String,
+  cardUrl: Schema.String,
+  createdAt: Schema.String,
+  /** Why it answers nobody now; null when it does. */
+  unavailable: Schema.NullOr(Schema.String),
+  callers: Schema.Array(ServedCaller),
+})
+export type ServedAgent = typeof ServedAgent.Type
+
+/** A managed bot of this computer that is not published. */
+export const ServeCandidate = Schema.Struct({
+  botId: Schema.String,
+  name: Schema.String,
+  /** Its curated tags now: what a card can name. */
+  tags: Schema.Array(Schema.String),
+})
+export type ServeCandidate = typeof ServeCandidate.Type
+
+/** `GET /api/agent-directory/serving`, for the operator only. */
+export const ServingView = Schema.Struct({
+  served: Schema.Array(ServedAgent),
+  candidates: Schema.Array(ServeCandidate),
+  /** Projects that each bot may work in, by bot id: what a caller can be given. */
+  projects: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  /** The public addresses of this Overdeck that are switched on. Empty: nothing can be published to the internet. */
+  publicOrigins: Schema.Array(Schema.String),
+})
+export type ServingView = typeof ServingView.Type

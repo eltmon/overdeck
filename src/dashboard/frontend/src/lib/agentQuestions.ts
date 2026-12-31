@@ -40,12 +40,14 @@ export function useAgentQuestionFeed(opts: { poll?: boolean } = {}): AgentQuesti
 }
 
 /** Null when it worked, else the whole sentence to show. */
-export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss', body: { answer?: string } = {}): Promise<string | null> {
+export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss', body: { answer?: string; commentOn?: string } = {}): Promise<string | null> {
   try {
     const res = await fetchWithTimeout(`/api/questions/${encodeURIComponent(id)}/${action}`, {
       method: 'POST',
       headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify(body),
+      // An answer may first start a stopped conversation again (PAN-8359) or wake an agent that has ended (PAN-8361).
+      ...(action === 'answer' ? { timeoutMs: 120_000 } : {}),
     });
     if (res.ok) return null;
     const payload = await res.json().catch(() => null) as { error?: unknown; reason?: unknown } | null;
@@ -56,6 +58,15 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
   } catch {
     return 'The dashboard did not answer, so it is not known whether this arrived. Try again: an answer is only ever sent once.'
   }
+}
+
+/** Where the answer goes when the asker has ended (PAN-8361), or null when nobody can take one. An older server names no place. */
+export function endedAnswerPlace({ answerRoute: route }: Pick<AgentQuestion, 'answerRoute'>): string | null {
+  if (!route) return null;
+  const comment = `a comment on ${route.issueId}, which others can read.`;
+  if (route.wakes) return `Your answer wakes it.${route.issueId === null ? '' : ` If that fails, it becomes ${comment}`}`;
+  if (route.issueId !== null) return `Your answer becomes ${comment}${route.flywheel ? ' The Flywheel gets it too.' : ''}`;
+  return route.flywheel ? 'Your answer goes to the Flywheel.' : null;
 }
 
 /** True while the operator still has to act; an answer on its way is no longer waiting for them. */
@@ -72,9 +83,10 @@ export function orderedChoices(question: Pick<AgentQuestion, 'choices' | 'recomm
 /**
  * The questions "Accept … recommendations" would answer, or none: it needs
  * more than one, and a recommendation for each. Careful questions and those of
- * an ended conversation are never part of it.
+ * an asker that has ended are never part of it. Neither is one from Codex's own
+ * tool, which cannot say that it is about deleting, publishing or money (PAN-8359).
  */
 export function acceptableQuestions(questions: readonly AgentQuestion[]): AgentQuestion[] {
-  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded);
+  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded && q.source !== 'codex');
   return candidates.length > 1 && candidates.every((q) => q.recommended !== null) ? candidates : [];
 }

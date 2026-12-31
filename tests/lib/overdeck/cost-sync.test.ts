@@ -11,6 +11,7 @@ import {
   COST_ISSUE_ROLLUP_READ_SQL,
   getCostForIssueAggregate,
   getIssueTotalCost,
+  getIssueCostFromRollup,
   getAgentCostStats,
   getAgentRollup,
   getEffortRollup,
@@ -130,6 +131,20 @@ describe('getIssueTotalCost (PAN-7176)', () => {
     expect(getIssueTotalCost('PAN-42')).toBeCloseTo(3.5, 8);
     expect(getIssueTotalCost('PAN-43')).toBe(0);
     expect(getIssueTotalCost('PAN-44')).toBeNull();
+  });
+});
+
+describe('getIssueCostFromRollup (PAN-4544)', () => {
+  it("equals the issue's entry of the rollup aggregate, for any case of the id, and is null without events", () => {
+    insertCostEvent(costEvent({ issueId: 'pan-42', model: 'a', cost: 1.5, sessionType: 'work', requestId: 'r1' }));
+    insertCostEvent(costEvent({ issueId: 'PAN-42', model: 'b', provider: 'anthropic', cost: 2, sessionType: 'review', requestId: 'r2' }));
+    insertCostEvent(costEvent({ issueId: 'PAN-43', cost: 4, requestId: 'r3' }));
+
+    for (const id of ['PAN-42', 'pan-42', 'Pan-43']) {
+      expect(getIssueCostFromRollup(id), id).toEqual(getCostsByIssue()[id.toUpperCase()]);
+    }
+    expect(getIssueCostFromRollup('pan-42')?.totalCost).toBeCloseTo(3.5, 8);
+    expect(getIssueCostFromRollup('PAN-44')).toBeNull();
   });
 });
 

@@ -245,8 +245,8 @@ work wherever a model id goes: a role, a workhorse slot, `pan start --model`,
 2. Enter a name, the address (it usually ends in `/v1`) and the key.
 3. List the models with their prices, or leave the list empty. With an empty
    list, Overdeck asks `GET <address>/models` and the pickers show up to 100 of
-   the answered models. A gateway that does not answer can hold the pickers for
-   up to 5 seconds, so list the models of a slow one.
+   the answered models. The pickers show all other models at once, and those of
+   the gateway when it answers. Models that you list need no answer.
 4. Choose **Save**. The gateway shows its number of models.
 5. In Settings → Model Routing, pick one of them for a role.
 
