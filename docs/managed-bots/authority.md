@@ -17,8 +17,10 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
   with `use_connected_tool` (`tool.call`, [Managed bot memory, skills and tools](memory.md)).
 - Only `reply`, `finish` and `tool.call` have executors. Every other action is refused with `no-executor` until an
   issue registers one in `ManagedBotEffectsDeps.executors`.
-- Paired rooms and the A2A boundary (PAN-8205, PAN-8206) must call `admission.request`, and must not keep
-  a second rule.
+- Paired rooms must call `admission.request`, and must not keep a second rule.
+- An outside caller of a published bot (PAN-8206) comes in as an ingress of its own, `{ via: 'a2a', caller }`, with the principal kind `a2a`.
+  It uses the chats like a teammate. A step that would wait for a yes is refused at once with `outside-caller`: nobody is asked because an outside text wants something.
+  Work for another bot and suggested facts are refused for such a job too. See [Serving agents](../agent-fleets/serve.md).
 - A bot has three built-in tools, `Read`, `Glob` and `Grep`. The settings of its launch let them read its working
   directory and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate
   can be the requester. The Claude project directory of the session is denied too: Claude Code keeps the transcripts of all
@@ -62,6 +64,7 @@ Rules the stores keep:
 | Operator in person (browser session, paired device or phone with the scope) | yes | yes, with `approve` | yes, with `admin` |
 | Internal token (CLI, agents that are not isolated) | yes, as the operator | no | no |
 | Teammate, chat person, connected bot, linked computer | what a live grant says, and only their own jobs | no | no |
+| Outside caller of a published bot (A2A) | its own chats and tasks with that one bot | no | no |
 | Session of a managed bot | through its job, never more than the job's requester | no | no |
 | Other access token or agent token | no | no | no |
 
