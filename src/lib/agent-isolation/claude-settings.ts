@@ -41,6 +41,9 @@ function projectConfigRules(roots: readonly string[]): string[] {
 /** The characters of a name in `~/.claude/projects`; rules match without regard to case. */
 const PROJECT_DIR_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz_.-';
 
+/** `path` in a rule, where `*`, `?`, `[` and `]` would stand for something else than themselves. */
+const literal = (path: string): string => path.replace(/[[\]*?\\]/g, '\\$&');
+
 /** A gitignore class of every `PROJECT_DIR_CHARS` character not in `excluded` (`-` stays last, as a literal). */
 function classWithout(excluded: ReadonlySet<string>): string {
   const ranges = ['0123456789', 'abcdefghijklmnopqrstuvwxyz'].flatMap((run) =>
@@ -65,14 +68,48 @@ export function transcriptReadRules(root: string, own: readonly string[]): strin
   return [...prefixes].flatMap((prefix) => {
     const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
     return [
-      `Read(/${root}/${prefix}${classWithout(next)}*)`,
-      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${root}/${prefix})`]),
+      `Read(/${literal(root)}/${literal(prefix)}${classWithout(next)}*)`,
+      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${literal(root)}/${literal(prefix)})`]),
     ];
   });
 }
 
-/** Characters of file names that `PROJECT_DIR_CHARS` leaves out. */
-const OTHER_NAME_CHARS = [' ', '+', '@', '=', '~', ',', '%', '#', '&', "'", '$'];
+/** The characters of file names that `PROJECT_DIR_CHARS` leaves out, as ranges. `/` is in none, and the letters of ASCII are not here either. */
+const OTHER_NAME_RANGES = [['\u0080', '\uffff'], [' ', '.'], [':', '@'], ['[', '`'], ['{', '~']] as const;
+
+/** Every form of `chars` that matches the same without regard to case. */
+function inAnyCase(chars: ReadonlySet<string>): Set<string> {
+  const all = new Set(chars);
+  const upper = new Set([...chars].filter((char) => char > '\u007f').map((char) => char.toUpperCase()));
+  for (let code = 0x80; upper.size > 0 && code <= 0xffff; code++) {
+    const char = String.fromCharCode(code);
+    if (upper.has(char.toUpperCase())) all.add(char);
+  }
+  return all;
+}
+
+/**
+ * A gitignore class of the `OTHER_NAME_RANGES` without `excluded`. The pattern language cannot name `*`, `?`, `]` and
+ * `\` in a class, so they are only ever inside a range: one of them right beside an excluded character is left out.
+ */
+function otherClassWithout(excluded: ReadonlySet<string>): string {
+  const skipped = inAnyCase(excluded);
+  const isNameable = (code: number) => !'*?]\\'.includes(String.fromCharCode(code));
+  let ranges = '';
+  for (const [first, last] of OTHER_NAME_RANGES) {
+    const [from, to] = [first.charCodeAt(0), last.charCodeAt(0)];
+    const holes = [...skipped].map((char) => char.charCodeAt(0)).filter((code) => code >= from && code <= to).sort((a, b) => a - b);
+    let start = from;
+    for (const hole of [...holes, to + 1]) {
+      let end = hole - 1;
+      while (start <= end && !isNameable(start)) start++;
+      while (start <= end && !isNameable(end)) end--;
+      if (start <= end) ranges += start === end ? String.fromCharCode(start) : `${String.fromCharCode(start)}-${String.fromCharCode(end)}`;
+      start = hole + 1;
+    }
+  }
+  return `[${ranges}]`;
+}
 
 /**
  * PAN-8188: `Read` rules for everything outside `roots`: at each directory on the way to one, everything that is not
@@ -95,8 +132,8 @@ export function readOnlyWithinRules(roots: readonly string[]): string[] {
     return [
       ...transcriptReadRules(parent, names.map((name) => `${parent}/${name}`)),
       ...[...prefixes].map((prefix) => {
-        const others = OTHER_NAME_CHARS.filter((char) => !names.some((name) => name.startsWith(prefix + char)));
-        return `Read(/${parent}/${prefix}[${others.join('')}\u0080-\uffff]*)`;
+        const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
+        return `Read(/${literal(parent)}/${literal(prefix)}${otherClassWithout(next)}*)`;
       }),
     ];
   });

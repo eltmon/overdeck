@@ -194,14 +194,14 @@ export function cutAnswer(answer: string): string {
   return text.length <= ANSWER_POST_MAX_CHARS ? text : `${text.slice(0, ANSWER_POST_MAX_CHARS)}…${CUT_NOTE}`;
 }
 
-/** The last assistant answer written since the send, cut to the post limit; null when none. */
-export function answerSince(messages: readonly RelayMessage[], sentAt: number): string | null {
+/** The last assistant answer written since the send, cut to the post limit unless `cut` says otherwise; null when none. */
+export function answerSince(messages: readonly RelayMessage[], sentAt: number, cut: (answer: string) => string = cutAnswer): string | null {
   for (let i = messages.length - 1; i >= 0; i -= 1) {
     const message = messages[i]!;
     if (message.role !== 'assistant' || message.text.trim() === '') continue;
     const at = Date.parse(message.createdAt);
     if (Number.isNaN(at) || at < sentAt - ANSWER_CLOCK_SLACK_MS) continue;
-    return cutAnswer(message.text);
+    return cut(message.text);
   }
   return null;
 }
@@ -212,6 +212,7 @@ export async function readTurn(
   turn: Pick<ConversationTurn, 'sentAt' | 'baselineMessageId'> & { readonly timeoutFrom?: number | null },
   now: number,
   readers: TurnReaders,
+  cut?: (answer: string) => string,
 ): Promise<TurnReading> {
   if (now - Math.max(turn.sentAt, turn.timeoutFrom ?? 0) > ANSWER_TIMEOUT_MS) return { kind: 'timed_out' };
   let state: ConversationActivity;
@@ -230,6 +231,6 @@ export async function readTurn(
   } catch {
     return { kind: 'unreadable', step: 'messages' };
   }
-  const text = answerSince(messages, turn.sentAt);
+  const text = answerSince(messages, turn.sentAt, cut);
   return text === null ? { kind: 'no_answer' } : { kind: 'answered', text };
 }

@@ -32,6 +32,8 @@ export function SaveConversationAsBot({ name }: { name: string }) {
       title: `Make this conversation the Home of ${bot.name}?`,
       message: `${bot.name} goes on with “${title}” and can read all of it. It works in ${folder} (${projectKey}).${running ? ' The conversation stops now and starts again as the bot when you write to it.' : ''} Its transcript stays where it is. Only you see this Home.`,
       confirmLabel: 'Make it the Home',
+      // The yes stops a conversation that runs, and the question comes right after "Create bot".
+      focusCancel: true,
     });
     if (yes) {
       const adopted = await adoptConversation(bot.id, preview.value);

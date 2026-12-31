@@ -139,7 +139,7 @@ const CREATE_TABLES = [
   'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_chats_job` ON `managed_bot_chats` (`job_id`) WHERE `job_id` IS NOT NULL',
   'CREATE TABLE IF NOT EXISTS `managed_bot_chat_members` (`chat_id` text NOT NULL, `kind` text NOT NULL, `id` text NOT NULL, `label` text NOT NULL, `after_seq` integer NOT NULL, `read_seq` integer NOT NULL, `joined_at` integer NOT NULL, PRIMARY KEY (`chat_id`, `kind`, `id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_chat_members_who` ON `managed_bot_chat_members` (`kind`, `id`)',
-  'CREATE TABLE IF NOT EXISTS `managed_bot_chat_messages` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `id` text NOT NULL UNIQUE, `chat_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `sender` text NOT NULL, `author_kind` text, `author_id` text, `author_label` text, `text` text NOT NULL, `files` text NOT NULL, `status` text, `code` text, `attempt` integer NOT NULL DEFAULT 0, `sent_at` integer, `baseline` text, `operation_id` text, `fingerprint` text, `created_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_chat_messages` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `id` text NOT NULL UNIQUE, `chat_id` text NOT NULL, `host_id` text NOT NULL, `bot_id` text NOT NULL, `sender` text NOT NULL, `author_kind` text, `author_id` text, `author_label` text, `text` text NOT NULL, `files` text NOT NULL, `status` text, `code` text, `attempt` integer NOT NULL DEFAULT 0, `sent_at` integer, `baseline` text, `answer_id` text, `operation_id` text, `fingerprint` text, `created_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_chat_messages_chat` ON `managed_bot_chat_messages` (`chat_id`, `seq`)',
   `CREATE INDEX IF NOT EXISTS \`managed_bot_chat_messages_open\` ON \`managed_bot_chat_messages\` (\`chat_id\`) WHERE ${OPEN_MESSAGE}`,
   'CREATE TABLE IF NOT EXISTS `managed_bot_chat_files` (`id` text PRIMARY KEY NOT NULL, `chat_id` text NOT NULL, `owner_kind` text NOT NULL, `owner_id` text NOT NULL, `name` text NOT NULL, `type` text NOT NULL, `size` integer NOT NULL, `message_id` text, `created_at` integer NOT NULL)',
@@ -209,6 +209,11 @@ export function openManagedBotChat(chat: NewManagedBotChat, nowMs: number): { ch
       .get<ChatRow>(chat.hostId, chat.botId, chat.kind, chat.owner.kind, chat.owner.id, chat.threadKey)!;
     return { chat: chatFromRow(row), created };
   })();
+}
+
+/** Makes a Home a side chat, so that its person can have another Home. */
+export function retireManagedBotHome(chatId: string): void {
+  database().prepare("UPDATE managed_bot_chats SET kind = 'side', thread_key = 'home:' || id, revision = revision + 1 WHERE id = ? AND kind = 'home'").run(chatId);
 }
 
 function addMember(db: SqliteDatabase, chatId: string, who: ManagedBotPrincipal, afterSeq: number, nowMs: number): boolean {
@@ -399,9 +404,24 @@ export function hasManagedBotChatReply(chatId: string, afterSeq: number, text: s
   return database().prepare("SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = ? AND seq > ? AND sender = 'bot' AND text = ? LIMIT 1").get(chatId, afterSeq, text) !== undefined;
 }
 
-/** What the bot said first after this message. */
-export function managedBotChatReplyAfter(chatId: string, seq: number): string | null {
-  return database().prepare("SELECT text FROM managed_bot_chat_messages WHERE chat_id = ? AND seq > ? AND sender = 'bot' ORDER BY seq LIMIT 1").get<{ text: string }>(chatId, seq)?.text ?? null;
+/**
+ * Ends the messages of one turn with the answer `text`, which the chat has by now, and notes which answer that is: the
+ * order in the chat does not say it, because a message that waits for the next turn stands before the answer of this one.
+ */
+export function answerManagedBotChatMessages(chatId: string, messages: readonly Pick<ManagedBotChatMessageRecord, 'id' | 'seq'>[], text: string): void {
+  const db = database();
+  db.transaction(() => {
+    // Under an operation id that was used before, the chat can have another text of the same turn: its newest answer.
+    const answer = db.prepare("SELECT id FROM managed_bot_chat_messages WHERE chat_id = ? AND seq > ? AND sender = 'bot' ORDER BY text = ? DESC, seq DESC LIMIT 1")
+      .get<{ id: string }>(chatId, Math.min(...messages.map(({ seq }) => seq)), text);
+    const end = db.prepare(`UPDATE managed_bot_chat_messages SET status = 'answered', code = NULL, answer_id = ? WHERE id = ? AND ${OPEN_MESSAGE}`);
+    for (const { id } of messages) end.run(answer?.id ?? null, id);
+  })();
+}
+
+/** The answer this message got. Messages of one turn have the same one. */
+export function managedBotChatAnswerTo(messageId: string): { id: string; text: string } | null {
+  return database().prepare('SELECT a.id, a.text FROM managed_bot_chat_messages m JOIN managed_bot_chat_messages a ON a.id = m.answer_id WHERE m.id = ?').get<{ id: string; text: string }>(messageId) ?? null;
 }
 
 /** The newest messages that were given to an agent, with the number of the last time. */

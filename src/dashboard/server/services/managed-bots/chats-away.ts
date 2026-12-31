@@ -52,7 +52,8 @@ export interface ManagedBotAwayStop {
 export interface ManagedBotAwayState {
   readonly status: ManagedBotChatMessageStatus;
   readonly code: string | null;
-  readonly reply: string | null;
+  /** Messages that went into one turn over there have the same one. */
+  readonly reply: { readonly id: string; readonly text: string } | null;
 }
 
 /** `away`: nothing was sent, because the computer cannot be reached. A request that may have arrived throws. */
@@ -67,7 +68,8 @@ export interface ManagedBotAwayDeps {
 export interface ManagedBotAwayDriver {
   end(messages: readonly ManagedBotChatMessageRecord[], status: 'failed' | 'unknown', code: string): void;
   wait(message: ManagedBotChatMessageRecord, code: string): void;
-  relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string): Promise<number>;
+  /** `operationId`: the same for every message that has this answer. */
+  relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string, operationId: string): Promise<number>;
   abandon(chat: ManagedBotChatRecord, code: string): Promise<void>;
   earlier(chat: ManagedBotChatRecord, before: number): ManagedBotAwayTurn['earlier'];
 }
@@ -87,6 +89,7 @@ const codeOf = (json: unknown): string | null => {
   const code = (json as { code?: unknown } | null)?.code;
   return typeof code === 'string' && /^[a-z][a-z-]{1,40}$/.test(code) ? code : null;
 };
+const ANSWER_ID = /^mbm_[0-9a-f]{32}$/;
 const STATES: ReadonlySet<unknown> = new Set(['waiting', 'sending', 'running', 'answered', 'failed', 'unknown', 'cancelled']);
 
 export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedBotAwayDeps) {
@@ -111,7 +114,7 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
   }
 
   /** Notes what the other computer says about a message it may have. Null: it has the final answer in `reply`. */
-  function note(message: ManagedBotChatMessageRecord, answer: { status: number; json: unknown }): string | null {
+  function note(message: ManagedBotChatMessageRecord, answer: { status: number; json: unknown }): NonNullable<ManagedBotAwayState['reply']> | null {
     const { status, code, reply } = (answer.json ?? {}) as Partial<ManagedBotAwayState>;
     if (answer.status >= 500) return null;
     if (answer.status >= 300 || !STATES.has(status)) {
@@ -120,7 +123,7 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
     }
     switch (status!) {
       case 'answered':
-        if (typeof reply === 'string') return reply;
+        if (typeof reply?.text === 'string' && ANSWER_ID.test(reply.id)) return reply;
         driver.end([message], 'failed', codeOf({ code }) ?? 'answer-refused');
         return null;
       case 'failed': case 'cancelled':
@@ -146,7 +149,7 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
       await driver.abandon(chat, access.code);
       return 0;
     }
-    const replies: string[] = [];
+    const turns = new Map<string, { text: string; messages: ManagedBotChatMessageRecord[] }>();
     for (const message of messages) {
       let answer = await askAbout(message, message.attempt, chat);
       if (answer !== 'away' && codeOf(answer.json) === 'unknown-turn') {
@@ -163,10 +166,15 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
         return AWAY_MS;
       }
       const reply = note(message, answer);
-      if (reply !== null) replies.push(reply);
+      if (reply === null) continue;
+      const turn = turns.get(reply.id) ?? { text: reply.text, messages: [] };
+      turns.set(reply.id, { ...turn, messages: [...turn.messages, message] });
     }
-    // Everything that went into one turn has one answer.
-    return replies.length === messages.length ? driver.relay(chat, messages, replies.at(-1)!) : TICK_MS;
+    // One answer for each turn over there. A message that was asked about just before its turn ended comes with the next look:
+    // the broker knows the operation id by then, and the chat gets no second answer.
+    let delay = [...turns.values()].flatMap((turn) => turn.messages).length === messages.length ? 0 : TICK_MS;
+    for (const [id, turn] of turns) delay = Math.max(delay, await driver.relay(chat, turn.messages, turn.text, `${chat.jobId}_${id}`));
+    return delay;
   }
 
   /** Takes the message and sends it. `away` puts it back, because nothing has left. */

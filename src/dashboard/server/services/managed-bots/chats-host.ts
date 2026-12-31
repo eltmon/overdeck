@@ -34,7 +34,7 @@ import {
   getManagedBotChatMessage,
   inManagedBotChatTransaction,
   insertManagedBotChatMessage,
-  managedBotChatReplyAfter,
+  managedBotChatAnswerTo,
   type ManagedBotChatMessageRecord,
   openManagedBotChat,
   seedManagedBotChat,
@@ -92,7 +92,7 @@ function parseTurn(body: unknown): ManagedBotAwayTurn | null {
 }
 
 function stateOf(message: ManagedBotChatMessageRecord): ManagedBotAnswer {
-  const reply = message.status === 'answered' ? managedBotChatReplyAfter(message.chatId, message.seq) : null;
+  const reply = message.status === 'answered' ? managedBotChatAnswerTo(message.id) : null;
   return { status: 200, body: { status: message.status!, code: message.code, reply } satisfies ManagedBotAwayState };
 }
 

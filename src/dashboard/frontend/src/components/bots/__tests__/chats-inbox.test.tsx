@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import type { ManagedBotChatAction, ManagedBotChatMessage, ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
 
 vi.mock('../../../lib/wsTransport', () => ({ dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })) }));
@@ -11,7 +12,7 @@ import type { Conversation } from '../../CommandDeck/conversation-types';
 import { DialogProvider } from '../../DialogProvider';
 import { AskBotDialogHost, BotMenuItems } from '../chats-ask';
 import { ManagedBotHomeRows } from '../chats-home-rows';
-import { InboxManagedBotChats } from '../chats-inbox';
+import { InboxManagedBotChats, useChatDrafts } from '../chats-inbox';
 import { SaveConversationAsBot } from '../chats-save';
 import { UNREACHABLE } from '../managedBotsApi';
 
@@ -110,6 +111,7 @@ const actions = () => posts.filter(({ path }) => path.endsWith('/state')).map(({
 
 beforeEach(() => {
   localStorage.clear();
+  useChatDrafts.setState({ drafts: {} });
   bots = [bot('mb_ops', 'Ops'), bot('mb_docs', 'Docs', { hostLabel: 'Laptop', availability: 'unavailable', projects: ['overdeck', 'site'] })];
   chats = [chat('ops-home', 'mb_ops', 'Ops', { kind: 'home' }), chat('ops-a', 'mb_ops', 'Check the changelog', { lastMessageAt: '2026-12-31T13:00:00.000Z' }), chat('ops-b', 'mb_ops', 'Old question', { closedAt: AT })];
   messages = {};
@@ -122,6 +124,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -180,6 +183,16 @@ describe('inbox.ac1', () => {
 });
 
 describe('inbox.ac2', () => {
+  it('says so when the chat is to have no project, because the server would else take the only one of the bot', async () => {
+    chats = [];
+    show(undefined, '/bots?bot=mb_ops&chat=home');
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    fireEvent.change(field, { target: { value: 'Hello' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await screen.findByRole('button', { name: 'Cancel: Hello' });
+    expect(posts[0]!.body).toEqual({ kind: 'home', project: null });
+  });
+
   it('shows a message for an offline computer as pending, and cancels it', async () => {
     show(undefined, '/bots?bot=mb_docs&chat=home');
     const field = await screen.findByRole('textbox', { name: 'Message' });
@@ -224,7 +237,81 @@ describe('inbox.ac2', () => {
   });
 });
 
+describe('what a person must not lose', () => {
+  it('keeps a half-written message over a visit to another page', async () => {
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    fireEvent.change(field, { target: { value: 'Half a thou' } });
+    fireEvent.drop(field.closest('form')!, { dataTransfer: { types: ['Files'], files: [new File(['Heron'], 'notes.txt')] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Manage bots' }));
+    expect(window.location.search).toBe('');
+    cleanup();
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Message' })).value).toBe('Half a thou');
+    expect(screen.getByRole('button', { name: 'Remove notes.txt' })).toBeTruthy();
+  });
+
+  it('names the limit and the files it did not take', async () => {
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    const form = (await screen.findByRole('textbox', { name: 'Message' })).closest('form')!;
+    const files = [1, 2, 3, 4, 5, 6].map((number) => new File(['x'], `${number}.txt`));
+    fireEvent.drop(form, { dataTransfer: { types: ['Files'], files } });
+    expect(screen.getByRole('alert').textContent).toBe('One message takes up to 5 files. Not added: 6.txt');
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(5);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove 1.txt' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the keyboard', () => {
+  const pressed = async (name: string | RegExp) => {
+    const button = await screen.findByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+  };
+
+  it('is in the message field after Cancel and Stop', async () => {
+    say('ops-a', 'One', { status: 'running' });
+    say('ops-a', 'Two');
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    for (const name of ['Cancel: Two', 'Stop: One']) {
+      await pressed(name);
+      await waitFor(() => expect(screen.queryByRole('button', { name })).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' })));
+    }
+  });
+
+  it('is on the title after Rename, saved or left', async () => {
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    const field = () => screen.getByRole('textbox', { name: 'Name of the chat' });
+    await pressed('Rename');
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Check the changelog' }));
+    await pressed('Rename');
+    fireEvent.click(within(field().closest('form')!).getByRole('button', { name: 'Cancel' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Check the changelog' }));
+    expect(actions()).toEqual([]);
+    await pressed('Rename');
+    fireEvent.change(field(), { target: { value: 'Links' } });
+    fireEvent.submit(field().closest('form')!);
+    await waitFor(() => expect(document.activeElement).toBe(within(thread()).getByRole('heading', { name: 'Links' })));
+  });
+
+  it('is in the message field when a person comes from another page', async () => {
+    show(undefined, '/bots?bot=mb_ops');
+    const field = await screen.findByRole('textbox', { name: 'Message' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+});
+
 describe('the state of a message', () => {
+  it('does not promise that the bot never got a message that was given to it before', async () => {
+    say('ops-a', 'Once', { status: 'unknown', code: 'cannot-tell', attempt: 1 });
+    show(undefined, '/bots?bot=mb_ops&chat=ops-a');
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel: Once' }));
+    expect(await screen.findByText('Cancelled. The bot may have got it.')).toBeTruthy();
+  });
+
   it('tells a queued message from one in the current turn, and sends it now on request', async () => {
     say('ops-a', 'One', { status: 'running' });
     say('ops-a', 'Two');
@@ -335,6 +422,31 @@ describe('bots in the rest of the page', () => {
     ]);
   });
 
+  it('says that the message waits when the computer of the bot is off', async () => {
+    const said = vi.spyOn(toast, 'success').mockReturnValue('1');
+    show(<><BotMenuItems conversation={conversation} onDone={() => undefined} /><AskBotDialogHost /></>, '/');
+    for (const [id, words] of [['mb_docs', 'Your message to Docs is saved. It goes out when Laptop is back.'], ['mb_ops', 'Ops has your message.']] as const) {
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Ask a bot…' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Ask a bot' });
+      const choice = await within(dialog).findByRole('combobox', { name: 'Bot' });
+      expect(within(choice).getAllByRole('option').map(({ textContent }) => textContent)).toEqual(['Ops · Desk', 'Docs · Laptop (offline)']);
+      fireEvent.change(choice, { target: { value: id } });
+      fireEvent.change(within(dialog).getByRole('textbox', { name: 'Message' }), { target: { value: 'Update the guide' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Ask' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(said.mock.lastCall?.[0]).toBe(words);
+    }
+  });
+
+  it('leads to the Bots page when there is no bot to ask', async () => {
+    bots = [];
+    show(<><BotMenuItems conversation={conversation} onDone={() => undefined} /><AskBotDialogHost /></>, '/');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Ask a bot…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the Bots page' }));
+    expect(window.location.pathname).toBe('/bots');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('makes a bot of a conversation, and takes it over only after a yes', async () => {
     show(<SaveConversationAsBot name="conv-1" />, '/bots?save=conv-1');
     expect((await screen.findByRole<HTMLInputElement>('textbox', { name: 'Name' })).value).toBe('Release notes');
@@ -342,6 +454,8 @@ describe('bots in the rest of the page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create bot' }));
     const question = await screen.findByRole('alertdialog');
     expect(question.textContent).toContain('It works in /work (overdeck). The conversation stops now');
+    // A second Enter after "Create bot" must not stop it.
+    expect(document.activeElement).toBe(within(question).getByRole('button', { name: 'Cancel' }));
     expect(posts.some(({ path }) => path.endsWith('/adopt'))).toBe(false);
     adoption = { status: 409, body: { error: 'The conversation or the bot has changed since you looked. Look again.', code: 'changed' } };
     fireEvent.click(within(question).getByRole('button', { name: 'Make it the Home' }));

@@ -21,7 +21,7 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
 }));
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
-const { insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
+const { getManagedBot, insertManagedBot, setManagedBotState, updateManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const { getManagedBotJob, insertManagedBotGrant, managedBotAuthorityDatabase, managedBotJobOfRunner, revokeManagedBotGrant } = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { addManagedBotNote } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
 const { getManagedBotChat, moveManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
@@ -33,7 +33,7 @@ const { admissionManagedBotAuthority } = await import('../authority-admission.js
 const { effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
-const { managedBotChatFence } = await import('../../../managed-bot-chat-fence.js');
+const { managedBotChatFence, withoutManagedBotSessions } = await import('../../../managed-bot-chat-fence.js');
 const { teamMemberFence } = await import('../../../team-member-fence.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -55,7 +55,12 @@ let operations = 0;
 const op = (): string => `operation-${++operations}`;
 
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: managedBotJobOfSession, messageOrigin: () => null });
-const stopConversation = async (name: string) => { stopped.push(name); markConversationEnded(name); };
+let stopFails: boolean;
+const stopConversation = async (name: string) => {
+  if (stopFails) throw new Error('the agent still runs');
+  stopped.push(name);
+  markConversationEnded(name);
+};
 let folder: string | null;
 const resume = resumeManagedBotChats(admission, effectsManagedBotAuthority(admission), {
   ...defaultManagedBotResumeDeps(),
@@ -107,6 +112,7 @@ beforeEach(() => {
   folder = TEST_HOME;
   launched = [];
   stopped = [];
+  stopFails = false;
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
   for (const [id, handle, projects] of [[OPS, 'ops', ['overdeck', 'site']], [DOCS, 'docs', ['site']]] as const) {
@@ -154,6 +160,32 @@ describe('binding.ac1', () => {
     expect(getManagedBotJob(getManagedBotChat(ada)!.jobId!)).toMatchObject({ principal: { kind: 'member', id: 'org/ada' }, source: 'team', installation: 'org' });
     for (const stranger of [OWNER, BOB]) expect(await read(stranger, ada)).toMatchObject({ status: 404, json: { error: 'There is no such chat.', code: 'unknown-chat' } });
     expect((await call(BOB, 'GET', '/api/managed-bots/chats')).json['chats'].map(({ id }: { id: string }) => id)).toEqual([bob]);
+  });
+
+  it('gives a new Home to somebody whose Home is on a project the bot has lost, and keeps the old one behind its project', async () => {
+    const setProjects = (projects: string[]) => updateManagedBot(OPS, getManagedBot(OPS)!.revision, { projects }, true, { id: op(), fingerprint: projects.join() }, now);
+    const open = async (project: string | null) => (await call(OWNER, 'POST', `/api/managed-bots/${OPS}/chats`, { kind: 'home', project })).json['chat'].id as string;
+    const old = await open('overdeck');
+    await send(OWNER, old, 'About overdeck');
+    expect(await open('site')).toBe(old);
+    setProjects(['site']);
+    expect((await read(OWNER, old)).status).toBe(404);
+    const fresh = await open('site');
+    expect(fresh).not.toBe(old);
+    expect(await open(null)).toBe(fresh);
+    expect((await read(OWNER, fresh)).json).toMatchObject({ chat: { kind: 'home', projectKey: 'site' }, messages: [] });
+    expect((await read(OWNER, old)).status).toBe(404);
+    // With the project the old one comes back, beside the Home of now.
+    setProjects(['overdeck', 'site']);
+    expect((await read(OWNER, old)).json).toMatchObject({ chat: { kind: 'side' }, messages: [{ text: 'About overdeck' }] });
+    expect(await open('overdeck')).toBe(fresh);
+  });
+
+  it('takes "no project" at its word, and the only project only when nothing is said', async () => {
+    const open = async (credential: DashboardCredential, body: Record<string, unknown>) => (await call(credential, 'POST', `/api/managed-bots/${DOCS}/chats`, { kind: 'home', ...body })).json['chat'].projectKey;
+    insertManagedBotGrant({ id: 'mbg_docs', botId: DOCS, principal: { kind: 'member', id: 'org/ada', label: 'ada' }, rights: ['view', 'request'], projects: null }, null, now);
+    expect(await open(OWNER, { project: null })).toBeNull();
+    expect(await open(ADA, {})).toBe('site');
   });
 
   it('keeps the histories of two jobs apart when the server and the page start again', async () => {
@@ -234,7 +266,8 @@ describe('binding.ac2', () => {
     expect((await read(ADA, chat)).status).toBe(404);
     expect((await send(ADA, chat, 'What did they say?')).status).toBe(404);
     const row = String(getConversationByName('release-talk')!.id);
-    for (const ref of ['release-talk', 'conv-release-talk', row, 'release%2Dtalk']) {
+    // The router ends a path at `;`, and somebody can still know the id of the transcript from before.
+    for (const ref of ['release-talk', 'conv-release-talk', row, `${row};x`, 'release%2Dtalk', '22222222-2222-4222-8222-222222222222']) {
       for (const tail of ['', '/messages', '/attachments/plan.pdf']) {
         const link = `/api/conversations/${ref}${tail}`;
         expect(teamMemberFence(ADA, 'GET', link), link).toBe(true);
@@ -242,10 +275,14 @@ describe('binding.ac2', () => {
         expect(managedBotChatFence(OWNER, link), link).toBe(false);
       }
     }
-    expect(managedBotChatFence(CONNECTED, '/ws/terminal?session=conv-release-talk')).toBe(true);
+    for (const address of ['/ws/terminal?session=conv-release-talk', '/ws/terminal?session=conv-release-talk#x', '/ws/terminal;session=conv-release-talk']) expect(managedBotChatFence(CONNECTED, address), address).toBe(true);
     // Every other conversation stays open to a caller whose scope covers it.
     createConversation({ name: 'plain', tmuxSession: 'conv-plain', cwd: TEST_HOME });
     expect(managedBotChatFence(CONNECTED, '/api/conversations/plain/messages?limit=1')).toBe(false);
+    // The list of conversations is the operator's too, so an adopted one stays in it only for them.
+    const listed = (who: DashboardCredential) => withoutManagedBotSessions(listConversations({ withoutBots: true }), who).map(({ name }) => name).sort();
+    expect(listed(OWNER)).toEqual(['plain', 'release-talk']);
+    expect(listed(CONNECTED)).toEqual(['plain']);
   });
 
   it('shows somebody who comes in later nothing from before, not through the bot either', async () => {
@@ -258,6 +295,11 @@ describe('binding.ac2', () => {
     reply(chat, 'Noted');
     answerAll(chat);
     const { conversation, jobId } = getManagedBotChat(chat)!;
+    // Nobody comes in while the session that knows the earlier part may still run.
+    stopFails = true;
+    expect(await invite()).toMatchObject({ status: 503, json: { code: 'stop-failed' } });
+    expect((await read(ADA, chat)).status).toBe(404);
+    stopFails = false;
     expect((await invite()).json['members']).toHaveLength(2);
     // The conversation knows the earlier part, so the next message starts another one.
     expect(stopped).toEqual([conversation]);

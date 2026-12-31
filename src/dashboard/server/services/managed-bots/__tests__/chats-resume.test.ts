@@ -1,10 +1,10 @@
 /** PAN-8188 WI-2: messages to the agent and answers back, across restarts and changes of the agent. The database and the broker are real, the agent is a fake. */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ManagedBotChatAction, ManagedBotRuntime } from '@overdeck/contracts';
+import { MANAGED_BOT_REQUEST_MAX, type ManagedBotChatAction, type ManagedBotRuntime } from '@overdeck/contracts';
 
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 import type { RelayMessage } from '../../delegation-conversations.js';
@@ -46,6 +46,8 @@ let log: string[];
 /** What the terminal does with the next message. */
 let terminal: 'takes it' | 'dies after' | 'dies before' | 'refuses' | 'asks something';
 let transcripts: boolean;
+/** The agent does not stop when it is told to. */
+let stopFails: boolean;
 
 const agentOf = (name: string): FakeAgent => {
   if (!agents.has(name)) agents.set(name, { alive: false, rows: [], turnEnded: true, limitedUntil: null });
@@ -60,6 +62,7 @@ function typed(name: string, text: string): void {
 const admission = admissionManagedBotAuthority({ now: () => now, selfId: async () => HERE, jobOfSession: managedBotJobOfSession, messageOrigin: () => null });
 const stopConversation = async (name: string) => {
   log.push(`stop ${name}`);
+  if (stopFails) throw new Error('the agent still runs');
   agentOf(name).alive = false;
   conversations.markConversationEnded(name);
 };
@@ -161,6 +164,7 @@ beforeEach(() => {
   log = [];
   terminal = 'takes it';
   transcripts = true;
+  stopFails = false;
   closeOverdeckDatabase();
   for (const file of ['overdeck.db', 'overdeck.db-wal', 'overdeck.db-shm']) rmSync(join(TEST_HOME, file), { force: true });
   insertManagedBot({
@@ -241,6 +245,37 @@ describe('resume.ac1', () => {
     await turn(OWNER, home, 'Who are you?', 'Ops');
     expect(sessionOf(home)).toBe(session);
     expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} claude-opus-5-6`, `send ${session}`]);
+  });
+
+  it('changes the model also when the message first had to wait for the account', async () => {
+    const home = await open(OWNER, { kind: 'home' });
+    await turn(OWNER, home, 'Hello', 'Hi');
+    const session = sessionOf(home);
+    setRuntime({ model: 'claude-opus-5-6' });
+    agentOf(session).limitedUntil = now + 600_000;
+    const id = await send(OWNER, home, 'Who are you?');
+    await settle(1);
+    expect(statusOf(id)).toBe('waiting quota');
+    // It still runs with the first model.
+    expect(getManagedBotChat(home)!.runtime.model).toBe(SONNET.model);
+    agentOf(session).limitedUntil = null;
+    now += 600_000;
+    await settle(1);
+    expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} claude-opus-5-6`, `send ${session}`]);
+    expect(getManagedBotChat(home)!.runtime.model).toBe('claude-opus-5-6');
+  });
+
+  it('takes a transcript whose file is gone for lost', async () => {
+    const { hasTranscript } = defaultManagedBotResumeDeps();
+    conversations.createConversation({ name: 'talk', tmuxSession: 'conv-talk', cwd: TEST_HOME, claudeSessionId: '33333333-3333-4333-8333-333333333333', harness: 'claude-code', model: SONNET.model });
+    const conversation = conversations.getConversationByName('talk')!;
+    const { resolveSessionFile } = await import('../../../../../lib/overdeck/conversation-reads.js');
+    const file = (await resolveSessionFile(conversation))!;
+    expect(file).toContain('33333333-3333-4333-8333-333333333333');
+    expect(await hasTranscript(conversation)).toBe(false);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '{}\n');
+    expect(await hasTranscript(conversation)).toBe(true);
   });
 
   it('opens a closed side chat again and goes on in it', async () => {
@@ -420,6 +455,44 @@ describe('resume.ac2', () => {
     expect((await act(OWNER, side, { action: 'steer', message: last })).body).toMatchObject({ code: 'too-late' });
   });
 
+  it('keeps the answer of a turn that ended just before "Send now", and gives the message a turn of its own', async () => {
+    const first = await send(OWNER, side, 'One');
+    await settle(1);
+    const second = await send(OWNER, side, 'Two');
+    says(side, 'Answer one');
+    // No look at the chat has seen the end of the turn yet.
+    expect((await act(OWNER, side, { action: 'steer', message: second })).body).toMatchObject({ code: 'too-late' });
+    expect([statusOf(first), statusOf(second), sent('steer')]).toEqual(['answered', 'waiting', 0]);
+    await settle(1);
+    expect(statusOf(second)).toBe('running');
+    says(side, 'Answer two');
+    await settle(1);
+    expect((await texts(OWNER, side)).filter((line) => line.startsWith('bot')).slice(-2)).toEqual(['bot: Answer one', 'bot: Answer two']);
+  });
+
+  it('gives a message once when "Send now" and the look at the chat come together', async () => {
+    const first = await send(OWNER, side, 'One');
+    await settle(1);
+    const second = await send(OWNER, side, 'Two');
+    says(side, 'Answer one');
+    now += 31_000;
+    await Promise.all([current.resume.pass(), act(OWNER, side, { action: 'steer', message: second }), current.resume.pass()]);
+    await settle(1);
+    expect([statusOf(first), statusOf(second)]).toEqual(['answered', 'running']);
+    expect(agentOf(sessionOf(side)).rows.filter(({ role, text }) => role === 'user' && text.endsWith('Two'))).toHaveLength(1);
+    expect((await texts(OWNER, side)).filter((line) => line === 'bot: Answer one')).toHaveLength(1);
+  });
+
+  it('brings a long answer whole, and says so when a message cannot hold it', async () => {
+    const long = `${'word '.repeat(3000)}end`;
+    await turn(OWNER, side, 'Tell me all', long);
+    expect((await messages(OWNER, side)).at(-1).text).toBe(long);
+    await turn(OWNER, side, 'And more', 'x'.repeat(MANAGED_BOT_REQUEST_MAX + 1));
+    const { text } = (await messages(OWNER, side)).at(-1);
+    expect(text).toHaveLength(MANAGED_BOT_REQUEST_MAX);
+    expect(text).toMatch(/x…\n\n\(The answer is longer than a message can be\. Ask the bot for the rest\.\)$/);
+  });
+
   it('ends a turn on request and goes on with the next message; a cancelled one never runs', async () => {
     const [first, second, third] = [await send(OWNER, side, 'One'), await send(OWNER, side, 'Two'), await send(OWNER, side, 'Three')];
     await settle(1);
@@ -435,6 +508,41 @@ describe('resume.ac2', () => {
     expect(statusOf(third)).toBe('running');
     expect(sessionOf(side)).toBe(session);
     expect(agentOf(session).rows.some(({ text }) => text.endsWith('Two'))).toBe(false);
+  });
+
+  it('says that the agent could not be stopped, keeps its message, and stops it on the next try', async () => {
+    const id = await send(OWNER, side, 'One');
+    await settle(1);
+    stopFails = true;
+    expect(await act(OWNER, side, { action: 'interrupt', message: id })).toMatchObject({ status: 503, body: { code: 'stop-failed' } });
+    expect(statusOf(id)).toBe('running');
+    expect((await act(OWNER, side, { action: 'close', revision: getManagedBotChat(side)!.revision })).body).toMatchObject({ code: 'chat-busy' });
+    stopFails = false;
+    expect((await act(OWNER, side, { action: 'interrupt', message: id })).status).toBe(200);
+    expect(statusOf(id)).toBe('cancelled interrupted');
+    expect(sent('stop')).toBe(2);
+    expect(agentOf(sessionOf(side)).alive).toBe(false);
+  });
+
+  it('gives the answer of a turn that could not be stopped', async () => {
+    const id = await send(OWNER, side, 'One');
+    await settle(1);
+    stopFails = true;
+    await act(OWNER, side, { action: 'interrupt', message: id });
+    says(side, 'Done anyway');
+    await settle(1);
+    expect(statusOf(id)).toBe('answered');
+    expect((await texts(OWNER, side)).at(-1)).toBe('bot: Done anyway');
+  });
+
+  it('closes no chat over an agent that still runs', async () => {
+    const close = () => act(OWNER, side, { action: 'close', revision: getManagedBotChat(side)!.revision });
+    stopFails = true;
+    expect(await close()).toMatchObject({ status: 503, body: { code: 'stop-failed' } });
+    expect(getManagedBotChat(side)!.closedAtMs).toBeNull();
+    stopFails = false;
+    expect((await close()).status).toBe(200);
+    expect(getManagedBotChat(side)!.closedAtMs).not.toBeNull();
   });
 
   it('waits while the account is at its limit or the bot is paused, and says so', async () => {
@@ -500,9 +608,36 @@ describe('resume.ac2', () => {
     authority.revokeManagedBotGrant('mbg_ada', now);
     agentOf(session).rows.push(row('assistant', 'Too late'));
     agentOf(session).turnEnded = true;
+    stopFails = true;
     await settle();
-    expect(log).toContain(`stop ${session}`);
+    expect(agentOf(session).alive).toBe(true);
+    // Whatever stood in the way, the next look tries again.
+    stopFails = false;
+    await settle();
+    expect(agentOf(session).alive).toBe(false);
+    expect(getManagedBotChat(home)!.conversation).toBeNull();
     expect(getOverdeckDatabase().prepare("SELECT status, code FROM managed_bot_chat_messages WHERE chat_id = ? ORDER BY seq").all(home)).toEqual([{ status: 'failed', code: 'job-stopped' }]);
+  });
+
+  it('does not give the bot what a guest wrote who has lost the access or was taken out meanwhile', async () => {
+    grant('ada');
+    grant('bob');
+    const chat = await open(OWNER, { kind: 'side', thread: 'task-5', project: 'overdeck' });
+    for (const id of ['ada', 'bob']) await current.chats.invite(OWNER, chat, { principal: { kind: 'member', id: `org/${id}` } });
+    const first = await send(OWNER, chat, 'One');
+    await settle(1);
+    launch(chat);
+    await settle(1);
+    const [ada, bob, own] = [await send(ADA, chat, 'From Ada'), await send(BOB, chat, 'From Bob'), await send(OWNER, chat, 'Mine')];
+    authority.revokeManagedBotGrant('mbg_ada', now);
+    expect((await act(OWNER, chat, { action: 'steer', message: ada })).body).toMatchObject({ code: 'too-late' });
+    await current.chats.remove(OWNER, chat, { principal: { kind: 'member', id: 'org/bob' } });
+    await settle(1);
+    expect([statusOf(first), statusOf(ada), statusOf(bob), statusOf(own)]).toEqual(['running', 'failed author-left', 'failed author-left', 'waiting']);
+    says(chat, 'Done');
+    await settle(2);
+    expect(statusOf(own)).toBe('running');
+    expect(agentOf(sessionOf(chat)).rows.some(({ role, text }) => role === 'user' && text.includes('From '))).toBe(false);
   });
 
   it('keeps an answer for the operator when the person may not have it without asking', async () => {

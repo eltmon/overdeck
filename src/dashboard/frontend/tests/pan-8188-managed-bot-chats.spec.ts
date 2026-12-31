@@ -74,6 +74,8 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await expect(list.getByRole('button', { name: 'Home' })).toBeVisible({ timeout: 30_000 });
     await expect(list.getByRole('combobox', { name: 'Bot' })).toHaveValue(botId);
     await expect(thread).toBeVisible({ visible: !isPhone });
+    // The button that was pressed is gone with its page. The keyboard goes on in the chat, or in the list where only that fits.
+    await expect(isPhone ? list.locator('[aria-current]') : field).toBeFocused();
 
     // A first side chat, only with the keyboard.
     await list.getByRole('button', { name: 'New chat' }).press('Enter');
@@ -90,6 +92,22 @@ for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', 
     await page.keyboard.press('Enter');
     await thread.getByRole('button', { name: 'Cancel: Drop this one' }).press('Enter');
     await expect(thread.getByText('Cancelled. The bot never got it.')).toBeVisible();
+    await expect(isPhone ? thread.getByRole('heading', { name: 'Check the changelog' }) : field).toBeFocused();
+    if (isPhone) for (const button of await thread.getByRole('button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await thread.getByRole('button', { name: 'Rename' }).press('Enter');
+    await shot('rename');
+    await thread.getByRole('form', { name: 'Rename the chat' }).getByRole('button', { name: 'Cancel' }).press('Enter');
+    await expect(thread.getByRole('heading', { name: 'Check the changelog' })).toBeFocused();
+
+    // A half-written message outlives a visit to the Bots page.
+    await field.fill('Half a thought');
+    if (isPhone) await thread.getByRole('button', { name: 'Back to the chats' }).press('Enter');
+    await list.getByRole('button', { name: 'Manage bots' }).press('Enter');
+    await expect(page.getByTestId('bots-page')).toBeVisible();
+    await page.goBack();
+    if (isPhone) await page.goBack();
+    await expect(field).toHaveValue('Half a thought');
+    await field.fill('');
     await shot('pending');
     const first = chatOf();
 

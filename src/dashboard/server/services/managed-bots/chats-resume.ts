@@ -19,8 +19,10 @@
  *
  * When the bot lives on a linked computer, `chats-away.ts` takes the messages there and brings the answers back.
  */
+import { access } from 'node:fs/promises';
+
 import type { ManagedBotProfile, ManagedBotRuntime, RuntimeName } from '@overdeck/contracts';
-import { getHarnessBehavior, MANAGED_BOT_CHAT_TITLE_MAX } from '@overdeck/contracts';
+import { getHarnessBehavior, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
 import { conversationHarnessAlive } from '../../../../lib/overdeck/conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from '../../../../lib/overdeck/conversation-clear-chain.js';
@@ -33,6 +35,7 @@ import { type KeptStartEvidence, readMarkedEvidence } from '../../../../lib/over
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
 import { endManagedBotJob, managedBotJobAccess, stopManagedBotJobs } from '../../../../lib/overdeck/managed-bot-authority-records.js';
 import {
+  answerManagedBotChatMessages,
   changeManagedBotChat,
   claimManagedBotChatMessage,
   followManagedBotChat,
@@ -60,12 +63,12 @@ import { UNCHECKED_DELIVERY } from '../../../../lib/overdeck/start-readiness.js'
 import { readStartWait } from '../../../../lib/overdeck/start-wait-registry.js';
 import { isShutdownDrainingSync } from '../../../../lib/shutdown/drain-record.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
-import { defaultRecentMessages, defaultStopConversation, type DoorAnswer, readTurn, type TurnReaders } from '../delegation-conversations.js';
+import { defaultRecentMessages, type DoorAnswer, readTurn, type TurnReaders, type TurnReading } from '../delegation-conversations.js';
 import { readConversationActivity } from '../linear-conversation-activity.js';
 import { managedBotRefusals as refusals, type ManagedBotAdmission, objectWith } from './authority-admission.js';
 import type { ManagedBotEffects } from './authority-effects.js';
 import { awayManagedBotChats, defaultManagedBotHostRequest, type ManagedBotHostRequest } from './chats-away.js';
-import { canRunManagedBot, chatAnswer, defaultManagedBotSessionDeps, isSamePrincipal, managedBotChatFor, managedBotChatMessageView, managedBotChatView, type ManagedBotSessionDeps, startManagedBotChatSession, UNKNOWN_CHAT } from './chats-binding.js';
+import { canRunManagedBot, chatAnswer, defaultManagedBotSessionDeps, isSamePrincipal, managedBotChatFor, managedBotChatMessageView, managedBotChatView, type ManagedBotSessionDeps, mayManagedBotChatAuthorAsk, startManagedBotChatSession, STOP_FAILED, stopManagedBotSession, UNKNOWN_CHAT } from './chats-binding.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
 
 export interface ManagedBotResumeDeps extends ManagedBotSessionDeps {
@@ -76,7 +79,8 @@ export interface ManagedBotResumeDeps extends ManagedBotSessionDeps {
   /** Starts the ended session again with its transcript, and without a message of its own. */
   resume: (name: string, runtime: ManagedBotRuntime) => Promise<DoorAnswer>;
   message: (name: string, text: string, steer: boolean) => Promise<DoorAnswer>;
-  stopConversation: (name: string) => Promise<unknown>;
+  /** Throws when the agent may still run (`stopManagedBotSession`). */
+  stopConversation: (name: string) => Promise<void>;
   hasTranscript: (conversation: Readonly<LegacyConversation>) => Promise<boolean>;
   evidence: (conversation: Readonly<LegacyConversation>, mark: string) => Promise<KeptStartEvidence>;
   /** When the account limit that ended the last turn is over, also in the past; null when it ended in another way. */
@@ -117,8 +121,16 @@ const HISTORY_MESSAGES = 200;
 /** A job this close to its limit of steps is replaced before the next turn. */
 const EFFECTS_RESERVE = 5;
 
+const CUT_NOTE = '…\n\n(The answer is longer than a message can be. Ask the bot for the rest.)';
+
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const describe = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/** The answer as far as a message can hold it. */
+const fitted = (answer: string): string => {
+  const text = answer.trim();
+  return text.length <= MANAGED_BOT_REQUEST_MAX ? text : `${text.slice(0, MANAGED_BOT_REQUEST_MAX - CUT_NOTE.length)}${CUT_NOTE}`;
+};
 
 /** Names one delivery of one message. It is in the text the agent gets, so the transcript shows what arrived. */
 export const managedBotMessageMark = (id: string, attempt: number): string => `${id.slice(0, 16)}.${attempt}`;
@@ -131,12 +143,12 @@ function handed(message: Pick<ManagedBotChatMessageRecord, 'id' | 'attempt' | 'a
 /** The end of what everybody in the chat can read already, as far as a new session is told. */
 function earlierIn(chat: ManagedBotChatRecord, before: number): { from: 'person' | 'bot'; author: string | null; text: string }[] {
   const earlier: ReturnType<typeof earlierIn> = [];
-  let length = 0;
+  let room = HISTORY_MAX_CHARS;
   for (const { from, author, text } of listManagedBotChatMessages(chat.id, managedBotChatSharedAfter(chat.id), HISTORY_MESSAGES, before).reverse()) {
     if (from === 'notice') continue;
-    length += text.length;
-    if (length > HISTORY_MAX_CHARS) break;
-    earlier.unshift({ from, author: author?.label ?? null, text });
+    earlier.unshift({ from, author: author?.label ?? null, text: text.length <= room ? text : `…${text.slice(-room)}` });
+    room -= text.length;
+    if (room <= 0) break;
   }
   return earlier;
 }
@@ -171,6 +183,10 @@ export function resumeManagedBotChats(
       failures.delete(id);
     }
   };
+  const answered = (chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string): void => {
+    answerManagedBotChatMessages(chat.id, messages, text);
+    for (const { id } of messages) failures.delete(id);
+  };
   const wait = (message: ManagedBotChatMessageRecord, code: string | null): void => {
     if (message.code !== code) moveManagedBotChatMessage(message.id, ['waiting'], 'waiting', code);
   };
@@ -188,15 +204,18 @@ export function resumeManagedBotChats(
     return delay;
   };
 
-  /** Takes the session from behind the chat. The next message starts another one, under a job of its own. */
+  /**
+   * Takes the session from behind the chat. The next message starts another one, under a job of its own. Its rights end
+   * first. A session that could not be stopped stays bound, so that the next look tries it again.
+   */
   const abandon = async (chat: ManagedBotChatRecord, code: string): Promise<void> => {
-    inManagedBotChatTransaction(() => {
-      if (getManagedBotChat(chat.id)?.conversation !== chat.conversation) return;
-      if (chat.jobId !== null) stopManagedBotJobs([chat.jobId], code, deps.now());
-      releaseManagedBotChat(chat.id);
-    });
-    // The release has noted that a session on a linked computer has to stop.
+    const isBound = () => getManagedBotChat(chat.id)?.conversation === chat.conversation;
+    if (chat.jobId !== null && isBound()) stopManagedBotJobs([chat.jobId], code, deps.now());
     if (chat.conversation !== null && !isManagedBotSessionAway(chat.conversation)) await deps.stopConversation(chat.conversation);
+    // The release notes that a session on a linked computer has to stop.
+    inManagedBotChatTransaction(() => {
+      if (isBound()) releaseManagedBotChat(chat.id);
+    });
   };
 
   /** Stops the session behind the chat. It can go on later. */
@@ -219,12 +238,20 @@ export function resumeManagedBotChats(
     return head;
   };
 
+  const mayAsk = (chat: ManagedBotChatRecord, { author }: ManagedBotChatMessageRecord): boolean =>
+    author === null || mayManagedBotChatAuthorAsk(admission, chat, author, deps.now());
+
   /** Returns after how long to look again; null when nothing has to move on. */
   async function step(chatId: string): Promise<number | null> {
     const chat = getManagedBotChat(chatId);
     const bot = chat && getManagedBot(chat.botId);
     const open = chat && bot ? listOpenManagedBotChatMessages(chatId) : [];
     if (!chat || !bot) return null;
+    const refused = open.filter((message) => message.status === 'waiting' && !mayAsk(chat, message));
+    if (refused.length > 0) {
+      end(refused, 'failed', 'author-left');
+      return 0;
+    }
     if (chat.hostId !== await deps.selfId()) return away.step(chat, bot, open);
     if (open.length === 0) return null;
     const withAgent = open.filter(({ status }) => status !== 'waiting');
@@ -235,14 +262,14 @@ export function resumeManagedBotChats(
     if (messages.some(({ id }) => inFlight.has(id))) return MANAGED_BOT_CHAT_TICK_MS;
     const access = chat.jobId === null ? null : managedBotJobAccess(chat.jobId, deps.now());
     if (access && !access.ok && access.code !== 'bot-unavailable') {
-      end(messages, 'failed', access.code);
       await abandon(chat, access.code);
+      end(messages, 'failed', access.code);
       return 0;
     }
     const conversation = conversationOf(chat);
     if (!conversation) {
-      end(messages, 'failed', 'session-lost');
       await abandon(chat, 'session-lost');
+      end(messages, 'failed', 'session-lost');
       return 0;
     }
     if (conversation.awaitingStart !== null) return starting(chat, conversation, messages);
@@ -254,21 +281,21 @@ export function resumeManagedBotChats(
       moveManagedBotChatMessage(message.id, ['sending'], 'running', null);
       working.push(message);
     }
-    if (working.length > 0) return follow(chat, conversation, working);
+    if (working.length > 0) return conclude(chat, conversation, working, await turnOf(conversation, working));
     return settle(conversation, sending[0]!);
   }
 
   /** The first start belongs to its own driver (`kept-start-driver.ts`), which also checks the delivery. */
   async function starting(chat: ManagedBotChatRecord, conversation: Readonly<LegacyConversation>, messages: readonly ManagedBotChatMessageRecord[]): Promise<number> {
     if (conversation.status === 'ended' || conversation.archivedAt) {
-      end(messages, 'failed', 'stopped');
       await abandon(chat, 'session-stopped');
+      end(messages, 'failed', 'stopped');
       return 0;
     }
     if (conversation.awaitingStart === AWAITING_START_FAILED) {
       const isUnclear = conversation.spawnError === UNCHECKED_DELIVERY;
-      end(messages, isUnclear ? 'unknown' : 'failed', isUnclear ? 'cannot-tell' : 'start-failed');
       await abandon(chat, 'start-failed');
+      end(messages, isUnclear ? 'unknown' : 'failed', isUnclear ? 'cannot-tell' : 'start-failed');
       return 0;
     }
     const code = readStartWait(conversation)?.state === 'needs-you' ? 'needs-setup' : null;
@@ -303,13 +330,17 @@ export function resumeManagedBotChats(
     }
   }
 
-  /** Waits for the end of the turn. All messages that went into it get its one answer. */
-  async function follow(chat: ManagedBotChatRecord, conversation: Readonly<LegacyConversation>, messages: readonly ManagedBotChatMessageRecord[]): Promise<number> {
-    const [first] = messages as [ManagedBotChatMessageRecord];
-    const last = messages.at(-1)!;
+  /** What has become of the turn these messages went into. */
+  function turnOf(conversation: Readonly<LegacyConversation>, messages: readonly ManagedBotChatMessageRecord[]): Promise<TurnReading> {
+    const times = messages.map(({ sentAtMs, createdAtMs }) => sentAtMs ?? createdAtMs);
+    // The message that was given last names the end of the transcript before it. Someone can steer a later one first.
+    const last = messages[times.lastIndexOf(Math.max(...times))]!;
     const now = deps.now();
-    const sentAt = first.sentAtMs ?? first.createdAtMs;
-    const reading = await readTurn(conversation.name, { sentAt, baselineMessageId: last.baseline, timeoutFrom: now }, now, deps.readers);
+    return readTurn(conversation.name, { sentAt: Math.min(...times), baselineMessageId: last.baseline, timeoutFrom: now }, now, deps.readers, fitted);
+  }
+
+  /** Once the turn has ended, all messages that went into it get its one answer. */
+  async function conclude(chat: ManagedBotChatRecord, conversation: Readonly<LegacyConversation>, messages: readonly ManagedBotChatMessageRecord[], reading: TurnReading): Promise<number> {
     if (reading.kind === 'unreadable') return MANAGED_BOT_CHAT_TICK_MS;
     if (reading.kind !== 'waiting' && await deps.limitedUntil(conversation) !== null) {
       // The account ran out in the middle. The message goes out again when it is refilled.
@@ -326,16 +357,16 @@ export function resumeManagedBotChats(
     return 0;
   }
 
-  async function relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string): Promise<number> {
+  async function relay(chat: ManagedBotChatRecord, messages: readonly ManagedBotChatMessageRecord[], text: string, ofTurn?: string): Promise<number> {
     const [first] = messages as [ManagedBotChatMessageRecord];
     const propose = (operationId: string): Promise<ManagedBotAnswer> => effects.proposeFor(chat.jobId!, { action: 'reply', resource: 'thread', args: { text }, operationId });
-    const operationId = `${first.id}_${first.attempt}`;
+    const operationId = ofTurn ?? `${first.id}_${first.attempt}`;
     let result = await propose(operationId);
     const effectOf = ({ body }: ManagedBotAnswer) => (body as { effect?: { status: string; code: string | null } }).effect;
     if (effectOf(result)?.status === 'unknown') {
       // The server stopped while it wrote the answer. The chat itself shows whether it got there.
       if (hasManagedBotChatReply(chat.id, first.seq, text)) {
-        end(messages, 'answered', null);
+        answered(chat, messages, text);
         return 0;
       }
       result = await propose(`${operationId}_again`);
@@ -344,7 +375,7 @@ export function resumeManagedBotChats(
     const code = effect ? effect.code : (result.body as { code?: string }).code ?? null;
     if (code === 'bot-unavailable') return PAUSED_MS;
     // Another text under this id: the answer was given before.
-    if (effect?.status === 'done' || code === 'operation-reused') end(messages, 'answered', null);
+    if (effect?.status === 'done' || code === 'operation-reused') answered(chat, messages, text);
     else if (effect?.status === 'waiting') end(messages, 'answered', 'answer-waits');
     else end(messages, 'failed', code ?? 'answer-refused');
     return 0;
@@ -374,8 +405,10 @@ export function resumeManagedBotChats(
     const reason = before.conversation === null ? null : await unfit(before, conversation, runtime);
     if (reason !== null) await abandon({ ...before, conversation: conversation?.name ?? before.conversation }, reason);
     const isOther = (['harness', 'model', 'effort'] as const).some((key) => before.runtime[key] !== runtime[key]);
-    if (isOther) setManagedBotChatRuntime(before.id, runtime);
-    if (conversation === null || reason !== null) return begin(getManagedBotChat(before.id)!, bot, message);
+    if (conversation === null || reason !== null) {
+      if (isOther) setManagedBotChatRuntime(before.id, runtime);
+      return begin(getManagedBotChat(before.id)!, bot, message);
+    }
 
     const limited = await deps.limitedUntil(conversation);
     if (limited !== null && limited > deps.now()) {
@@ -386,6 +419,8 @@ export function resumeManagedBotChats(
     if (isOther || conversation.status === 'ended' || !(await deps.isAlive(conversation))) {
       const resumed = await deps.resume(conversation.name, runtime).catch((): DoorAnswer => ({ status: 500, body: null }));
       if (resumed.status >= 300) return again(message, 'start-failed');
+      // Only now: until the session runs with it, the next look has to find that it is another one.
+      if (isOther) setManagedBotChatRuntime(before.id, runtime);
     }
     return await deliver(conversation.name, message, false) === 'gone' ? 0 : MANAGED_BOT_CHAT_TICK_MS;
   }
@@ -414,8 +449,12 @@ export function resumeManagedBotChats(
       const result = await deps.message(conversation, text, steer).catch((): DoorAnswer => ({ status: 500, body: null }));
       const { status, body } = result;
       if (status < 300) {
+        if (moveManagedBotChatMessage(message.id, ['sending'], 'running', null)) return 'given';
         // Interrupted while it was on its way.
-        if (!moveManagedBotChatMessage(message.id, ['sending'], 'running', null)) await deps.stopConversation(conversation);
+        await deps.stopConversation(conversation).catch((error: unknown) => {
+          console.error(`[managed-bot-chats] ${message.chatId}: ${describe(error)}`);
+          moveManagedBotChatMessage(message.id, ['cancelled'], 'running', null);
+        });
         return 'given';
       }
       // The agent asks somebody something, or it cannot be steered: nothing was typed, and nothing is wrong.
@@ -428,11 +467,25 @@ export function resumeManagedBotChats(
     }
   }
 
+  /** Runs `task` while nothing else moves the messages of this chat on. */
+  function alone<T>(chatId: string, task: () => Promise<T>): Promise<T> {
+    const run = (running.get(chatId) ?? Promise.resolve()).then(async () => {
+      try {
+        return await task();
+      } finally {
+        if (running.get(chatId) === over) running.delete(chatId);
+      }
+    });
+    const over: Promise<void> = run.then(() => undefined, () => undefined);
+    running.set(chatId, over);
+    return run;
+  }
+
   /** One look at a chat; never two at the same time. */
   function look(chatId: string): Promise<void> {
     const known = running.get(chatId);
     if (known) return known;
-    const run = (async () => {
+    return alone(chatId, async () => {
       const before = deps.now();
       dueAt.delete(chatId);
       try {
@@ -442,12 +495,8 @@ export function resumeManagedBotChats(
       } catch (error) {
         console.error(`[managed-bot-chats] ${chatId}: ${describe(error)}`);
         dueAt.set(chatId, before + PAUSED_MS);
-      } finally {
-        running.delete(chatId);
       }
-    })();
-    running.set(chatId, run);
-    return run;
+    });
   }
 
   async function pass(): Promise<void> {
@@ -465,22 +514,41 @@ export function resumeManagedBotChats(
     if (timer !== null) tick();
   };
 
-  /** Ends the turn at the agent, and every message in it. */
-  async function interrupt(chat: ManagedBotChatRecord): Promise<void> {
-    end(listOpenManagedBotChatMessages(chat.id).filter(({ status }) => status !== 'waiting'), 'cancelled', 'interrupted');
-    await pause(chat);
+  /** Ends the turn at the agent, and every message in it. False when the agent may still work. */
+  async function interrupt(chat: ManagedBotChatRecord): Promise<boolean> {
+    const withAgent = listOpenManagedBotChatMessages(chat.id).filter(({ status }) => status !== 'waiting');
+    end(withAgent, 'cancelled', 'interrupted');
+    try {
+      await pause(chat);
+      return true;
+    } catch (error) {
+      console.error(`[managed-bot-chats] ${chat.id}: ${describe(error)}`);
+      // Its messages are with it again, so that its answer is not lost and a person can stop it once more.
+      for (const { id, status, code } of withAgent) moveManagedBotChatMessage(id, ['cancelled'], status!, code);
+      wake(chat.id);
+      return false;
+    }
   }
 
   /** Gives a waiting message to the agent beside the one it works on, when it can take it. */
-  async function steer(chat: ManagedBotChatRecord, message: ManagedBotChatMessageRecord): Promise<'given' | 'too-late' | 'cannot'> {
-    const bot = getManagedBot(chat.botId);
-    if (!bot || message.status !== 'waiting' || !listOpenManagedBotChatMessages(chat.id).some(({ status }) => status === 'running')) return 'too-late';
+  const steer = (chatId: string, messageId: string): Promise<'given' | 'too-late' | 'cannot'> => alone(chatId, async () => {
+    const [chat, message] = [getManagedBotChat(chatId), getManagedBotChatMessage(messageId)];
+    const bot = chat && getManagedBot(chat.botId);
+    const working = listOpenManagedBotChatMessages(chatId).filter(({ status }) => status === 'running');
+    if (!chat || !bot || message?.chatId !== chatId || message.status !== 'waiting' || working.length === 0 || !mayAsk(chat, message)) return 'too-late';
     if (chat.conversation !== null && isManagedBotSessionAway(chat.conversation)) return await away.steer(chat, bot, message) ? 'given' : 'too-late';
     const conversation = conversationOf(chat);
     if (!conversation || conversation.awaitingStart !== null || conversation.status === 'ended') return 'too-late';
     if (getHarnessBehavior(conversation.harness).steerKind === null) return 'cannot';
+    // A turn that has ended has an answer nobody has fetched yet. A message typed now would open the next turn, and only
+    // the last words of that one would be read.
+    const reading = await turnOf(conversation, working);
+    if (reading.kind !== 'waiting') {
+      dueAt.set(chatId, deps.now() + await conclude(chat, conversation, working, reading));
+      return 'too-late';
+    }
     return await deliver(conversation.name, message, true) === 'given' ? 'given' : 'too-late';
-  }
+  });
 
   const away = awayManagedBotChats({ end, wait, relay, abandon, earlier: earlierIn }, deps);
 
@@ -509,6 +577,15 @@ export function resumeManagedBotChats(
           if (typeof title !== 'string' || title.trim() === '' || title.length > MANAGED_BOT_CHAT_TITLE_MAX) return refusals.badRequest(`title must be 1 to ${MANAGED_BOT_CHAT_TITLE_MAX} characters`);
           if (chat.title === title.trim()) return shown();
         } else if ((chat.closedAtMs !== null) === (action === 'close')) return shown();
+        // First the session, so that a chat is never closed over an agent that still runs. A later message starts it again.
+        if (action === 'close' && !isManagedBotChatBusy(chatId)) {
+          try {
+            await pause(chat);
+          } catch (error) {
+            console.error(`[managed-bot-chats] ${chatId}: ${describe(error)}`);
+            return STOP_FAILED;
+          }
+        }
         const outcome = inManagedBotChatTransaction(() => {
           if (action === 'close' && isManagedBotChatBusy(chatId)) return 'busy' as const;
           const change = action === 'rename' ? { title: (title as string).trim() } : { closedAtMs: action === 'close' ? deps.now() : null };
@@ -522,7 +599,6 @@ export function resumeManagedBotChats(
         });
         if (outcome === 'busy') return chatAnswer(409, 'chat-busy', 'A message is still open in this chat. Stop or cancel it first.');
         if (outcome === 'changed') return chatAnswer(409, 'changed', 'The chat has changed since you looked. Look again.');
-        if (action === 'close') await pause(chat);
         return shown();
       }
 
@@ -550,12 +626,11 @@ export function resumeManagedBotChats(
         case 'interrupt': {
           if (message.status === 'cancelled') return now();
           if (message.status !== 'sending' && message.status !== 'running') return TOO_LATE;
-          await interrupt(chat);
-          return now();
+          return await interrupt(chat) ? now() : STOP_FAILED;
         }
         case 'steer': {
           if (message.status === 'sending' || message.status === 'running') return now();
-          const result = await steer(chat, message);
+          const result = await steer(chatId, message.id);
           if (result === 'cannot') return chatAnswer(409, 'cannot-steer', 'This agent takes a message only between two turns.');
           return result === 'given' ? now() : TOO_LATE;
         }
@@ -564,10 +639,7 @@ export function resumeManagedBotChats(
 
     wake,
     pass,
-    async steer(chatId, messageId) {
-      const [chat, message] = [getManagedBotChat(chatId), getManagedBotChatMessage(messageId)];
-      return chat !== null && message?.chatId === chatId && await steer(chat, message) === 'given';
-    },
+    steer: async (chatId, messageId) => await steer(chatId, messageId) === 'given',
     async halt(chatId, over) {
       const chat = getManagedBotChat(chatId);
       if (!chat) return;
@@ -609,8 +681,12 @@ export function defaultManagedBotResumeDeps(): ManagedBotResumeDeps {
       const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import('../../../../lib/overdeck/conversation-message.js')]);
       return decodeDoorResponse(await handleConversationMessage(name, { message, ...(steer ? { deliverAs: 'steer' } : {}) }, { resolveSessionFile, generateAiTitle: async () => {} }));
     },
-    stopConversation: defaultStopConversation,
-    hasTranscript: async (conversation) => (await (await doors()).resolveSessionFile(conversation)) !== null,
+    stopConversation: stopManagedBotSession,
+    async hasTranscript(conversation) {
+      // The path of a Claude transcript is known also when the file is gone.
+      const file = await (await doors()).resolveSessionFile(conversation);
+      return file !== null && access(file).then(() => true, () => false);
+    },
     evidence: readMarkedEvidence,
     async limitedUntil(conversation) {
       const limit = await readConversationUsageLimit(conversation);

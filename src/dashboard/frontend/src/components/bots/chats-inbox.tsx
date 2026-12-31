@@ -9,12 +9,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
+import { create } from 'zustand';
 
 import { UnreadMark } from '../CommandDeck/UnreadMark';
 import formStyles from '../shared/ModalForm.module.css';
-import { type ChatDraft, ManagedBotChatThread } from './chats-thread';
+import { type ChatDraft, ManagedBotChatThread, touchable } from './chats-thread';
 import {
   addManagedBotChatFile,
+  computerOf,
   goToBots,
   loadManagedBotChats,
   MANAGED_BOT_CHATS_QUERY_KEY,
@@ -48,6 +50,11 @@ function storeLastChats(last: Record<string, string>): void {
 
 /** The first change of a draft gives it an id of its own, so two new chats never share one. */
 const BLANK_DRAFT: ChatDraft = { text: '', files: [], project: '', operationId: '' };
+
+/** What is written and not sent yet, by bot and chat. It outlives the page: a person looks something up under "Manage bots" and comes back. */
+export const useChatDrafts = create<{ drafts: Record<string, ChatDraft> }>(() => ({ drafts: {} }));
+const setDrafts = (change: (drafts: Record<string, ChatDraft>) => Record<string, ChatDraft>): void => useChatDrafts.setState(({ drafts }) => ({ drafts: change(drafts) }));
+
 const without = (drafts: Record<string, ChatDraft>, key: string): Record<string, ChatDraft> => Object.fromEntries(Object.entries(drafts).filter(([other]) => other !== key));
 const byNewest = (a: ManagedBotChatView, b: ManagedBotChatView): number => (b.lastMessageAt ?? '').localeCompare(a.lastMessageAt ?? '');
 
@@ -65,7 +72,7 @@ export function InboxManagedBotChats() {
   const queryClient = useQueryClient();
   const address = useBotsAddress();
   const [search, setSearch] = useState('');
-  const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
+  const drafts = useChatDrafts((state) => state.drafts);
   const [sending, setSending] = useState<string | null>(null);
   const [failed, setFailed] = useState<{ key: string; error: string } | null>(null);
   const [isWide, setIsWide] = useState(true);
@@ -111,6 +118,12 @@ export function InboxManagedBotChats() {
     listRef.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
   }, [address.chat]);
 
+  // Whoever comes from another page has lost the button they used. The chat takes the keyboard, or, without room for it, the list.
+  const isReady = bot !== null && list.data !== undefined;
+  useEffect(() => {
+    if (isReady && document.activeElement === document.body) listRef.current?.querySelector<HTMLElement>('[aria-current]')?.focus();
+  }, [isReady]);
+
   const patch = (change: Partial<ChatDraft>) => {
     setFailed(null);
     const fresh = { ...BLANK_DRAFT, operationId: crypto.randomUUID() };
@@ -120,9 +133,10 @@ export function InboxManagedBotChats() {
   const fail = (error: string) => setFailed({ key: draftKey, error });
 
   async function deliver(to: ManagedBotEntry) {
+    const from = window.location.search;
     let target = chatId;
     if (target === null) {
-      const project = draft.project === '' ? {} : { project: draft.project };
+      const project = { project: draft.project === '' ? null : draft.project };
       const opened = await openManagedBotChat(to.id, isHome ? { kind: 'home', ...project } : { kind: 'side', operationId: draft.operationId, ...project });
       if (!opened.ok) return fail(opened.failure.error);
       target = opened.value.id;
@@ -146,7 +160,8 @@ export function InboxManagedBotChats() {
     if (!sent.ok) return fail(sent.failure.error);
     setDrafts((current) => without(current, draftKey));
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
-    if (!isHome && chatId === null) goTo({ bot: to.id, chat: target }, 'composer');
+    // Not when the person has gone somewhere else meanwhile.
+    if (!isHome && chatId === null && window.location.search === from) goTo({ bot: to.id, chat: target }, 'composer');
   }
 
   function send() {
@@ -191,7 +206,7 @@ export function InboxManagedBotChats() {
       <nav ref={listRef} aria-label="Chats" onKeyDown={moveFocus} className={`min-h-0 shrink-0 overflow-y-auto border-border p-3 ${isWide ? 'w-60 border-r' : address.chat === null ? 'w-full' : 'hidden'}`}>
         <div className="flex items-center justify-between gap-2">
           <h1 className="text-base font-medium text-foreground">Chats</h1>
-          <button type="button" className={formStyles.button} onClick={() => goToBots({})}>Manage bots</button>
+          <button type="button" className={`${formStyles.button} ${touchable}`} onClick={() => goToBots({})}>Manage bots</button>
         </div>
         {problem && (
           <p role="alert" className="mt-2 text-sm text-destructive">
@@ -203,13 +218,13 @@ export function InboxManagedBotChats() {
           <>
             <label className="mt-3 block text-xs text-muted-foreground">
               Bot
-              <select className={formStyles.select} value={bot.id} onChange={(event) => { setSearch(''); goTo({ bot: event.target.value }, null); }}>
-                {bots.map(({ id, name, hostLabel, availability }) => <option key={id} value={id}>{name} · {hostLabel}{availability === 'available' ? '' : ' (offline)'}</option>)}
+              <select className={`${formStyles.select} ${touchable}`} value={bot.id} onChange={(event) => { setSearch(''); goTo({ bot: event.target.value }, null); }}>
+                {bots.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {computerOf(entry)}</option>)}
               </select>
             </label>
             <div className="mt-2 flex gap-2">
-              <input type="search" aria-label="Search chats" placeholder="Search chats" className={formStyles.input} value={search} onChange={(event) => setSearch(event.target.value)} />
-              <button type="button" className={`${formStyles.button} shrink-0`} onClick={() => goTo({ bot: bot.id, chat: 'new' }, 'composer')}>New chat</button>
+              <input type="search" aria-label="Search chats" placeholder="Search chats" className={`${formStyles.input} ${touchable}`} value={search} onChange={(event) => setSearch(event.target.value)} />
+              <button type="button" className={`${formStyles.button} ${touchable} shrink-0`} onClick={() => goTo({ bot: bot.id, chat: 'new' }, 'composer')}>New chat</button>
             </div>
             <ul aria-label="Home" className="mt-2">{matches('Home') && row('home', 'Home', home?.unread ?? 0)}</ul>
             {group('Side chats', openSides)}

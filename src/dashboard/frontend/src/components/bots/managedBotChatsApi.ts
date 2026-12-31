@@ -5,7 +5,7 @@
  * sent again to the same chat is the same message.
  */
 import { useSyncExternalStore } from 'react';
-import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFile, ManagedBotChatMember, ManagedBotChatMessage, ManagedBotChatView } from '@overdeck/contracts';
+import type { ManagedBotAdoptionPreview, ManagedBotChatAction, ManagedBotChatFile, ManagedBotChatMember, ManagedBotChatMessage, ManagedBotChatView, ManagedBotEntry } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { answerOf, type ManagedBotAnswer, UNREACHABLE, unreachable } from './managedBotsApi';
@@ -54,7 +54,8 @@ async function post<T>(path: string, key: string, body: unknown): Promise<Manage
 /** Makes the chat, or gives the one there is: for a Home, for the same thread, and for the same operation id. */
 export const openManagedBotChat = (
   botId: string,
-  chat: { kind: 'home'; project?: string } | { kind: 'side'; project?: string; title?: string } & ({ thread: string } | { operationId: string }),
+  /** Without `project`, a Home takes the only project of the bot; null is no project. */
+  chat: { kind: 'home'; project?: string | null } | { kind: 'side'; project?: string | null; title?: string } & ({ thread: string } | { operationId: string }),
 ) => post<ManagedBotChatView>(`/api/managed-bots/${botId}/chats`, 'chat', chat);
 
 const unanswered = new Map<string, string>();
@@ -79,6 +80,10 @@ export async function addManagedBotChatFile(chatId: string, file: File): Promise
   if (contentBase64 === '') return { ok: false, failure: { code: 'file-refused', error: 'The file is empty, or the browser could not read it.' } };
   return post(`/api/managed-bots/chats/${chatId}/files`, 'file', { name: file.name, type: file.type, contentBase64 });
 }
+
+/** The computer of a bot, and whether it is there. */
+export const computerOf = ({ hostLabel, availability }: Pick<ManagedBotEntry, 'hostLabel' | 'availability'>): string =>
+  `${hostLabel}${availability === 'available' ? '' : availability === 'connecting' ? ' (connecting)' : ' (offline)'}`;
 
 export const managedBotChatFileUrl = (fileId: string): string => `/api/managed-bots/files/${fileId}`;
 

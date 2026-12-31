@@ -40,6 +40,8 @@ let operations = 0;
 const op = (): string => `operation-${++operations}`;
 /** What the link does with the next request. `lost answer`: the laptop has it, and nobody hears so. */
 let link: 'online' | 'offline' | 'lost answer' | 'old version';
+/** The agent there asks somebody something, so its terminal takes no message now. */
+let isAsking: boolean;
 let agents: Map<string, { alive: boolean; turnEnded: boolean; rows: RelayMessage[] }>;
 let log: string[];
 
@@ -104,6 +106,7 @@ const computer = (which: Computer) => {
       return { status: 200, body: null };
     },
     message: async (name, text, steer) => {
+      if (isAsking) return { status: 409, body: { deliveryUnknown: false } };
       log.push(steer ? 'steered' : 'typed');
       typed(name, text);
       return { status: 200, body: null };
@@ -176,6 +179,7 @@ vi.mock('../../../../../lib/overdeck/managed-bot-authority-records.js', async (i
 beforeEach(() => {
   now = Date.parse('2026-12-31T12:00:00.000Z');
   link = 'online';
+  isAsking = false;
   agents = new Map();
   log = [];
   closeOverdeckDatabase();
@@ -318,6 +322,71 @@ describe('a bot on a linked computer', () => {
     link = 'online';
     await settle(1);
     expect(stopped()).toBe(before + 1);
+  });
+
+  it('brings both answers when the agent there did not take the second message into its turn', async () => {
+    const home = await open(OWNER);
+    const first = await send(OWNER, home, 'Question one');
+    await settle();
+    const second = await send(OWNER, home, 'Question two');
+    isAsking = true;
+    expect((await act(OWNER, home, { action: 'steer', message: second })).status).toBe(200);
+    expect(log).not.toContain('steered');
+    isAsking = false;
+    says('ANSWER ONE');
+    await settle(1);
+    await settle();
+    expect([statusOf(first), statusOf(second)]).toEqual(['answered', 'running']);
+    says('ANSWER TWO');
+    await settle();
+    expect(statusOf(second)).toBe('answered');
+    expect((await texts(OWNER, home)).filter((line) => line.startsWith('bot'))).toEqual(['bot: ANSWER ONE', 'bot: ANSWER TWO']);
+  });
+
+  it('brings both answers when both turns ended while the computer was away', async () => {
+    const home = await open(OWNER);
+    const first = await send(OWNER, home, 'Question one');
+    await settle();
+    const second = await send(OWNER, home, 'Question two');
+    isAsking = true;
+    await act(OWNER, home, { action: 'steer', message: second });
+    isAsking = false;
+    link = 'offline';
+    says('ANSWER ONE');
+    await settle();
+    says('ANSWER TWO');
+    await settle();
+    link = 'online';
+    await settle();
+    expect([statusOf(first), statusOf(second)]).toEqual(['answered', 'answered']);
+    expect((await texts(OWNER, home)).filter((line) => line.startsWith('bot'))).toEqual(['bot: ANSWER ONE', 'bot: ANSWER TWO']);
+  });
+
+  it('brings one answer for one turn, also when it ended between the questions about its two messages', async () => {
+    const home = await open(OWNER);
+    const first = await send(OWNER, home, 'Question one');
+    await settle();
+    const second = await send(OWNER, home, 'Question two');
+    await act(OWNER, home, { action: 'steer', message: second });
+    expect(log).toContain('steered');
+    const { state } = laptop.host;
+    let asked = 0;
+    laptop.host.state = async (...args) => {
+      const answer = await state(...args);
+      // Right after the first message was reported as running.
+      if (asked++ === 0) {
+        says('Both');
+        now += 31_000;
+        await laptop.resume.pass();
+      }
+      return answer;
+    };
+    now += 31_000;
+    await desk.resume.pass();
+    expect([statusOf(first), statusOf(second)]).toEqual(['running', 'answered']);
+    await settle();
+    expect([statusOf(first), statusOf(second)]).toEqual(['answered', 'answered']);
+    expect((await texts(OWNER, home)).filter((line) => line.startsWith('bot'))).toEqual(['bot: Both']);
   });
 
   it('gives no answer when the access was taken away during the turn, and stops the session there', async () => {

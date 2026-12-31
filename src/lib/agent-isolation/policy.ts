@@ -424,11 +424,15 @@ export const DELEGATED_DENIED_TOOLS: readonly string[] = [
 /**
  * PAN-8187: the policy of a session that works on a job of a managed bot. Everything outside its own
  * cache goes through the broker (`authority-effects.ts`), so it gets three tools that read, no shell, no
- * network and no writable workspace. PAN-8188: these tools read its working directory, and nothing beside it. The operator's `allow_docker` and `allow_write` do not apply: they were given to
+ * network and no writable workspace. The operator's `allow_docker` and `allow_write` do not apply: they were given to
  * the operator's own agents, and a teammate can ask a bot.
+ *
+ * PAN-8188: the three tools read its working directory and its attachments, and nothing beside them. Its Claude project
+ * directory is not among them: Claude Code keeps the transcript of every session with the same working directory there,
+ * so those of the operator, of other people's chats, and of the session an invitation has replaced.
  */
 export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): IsolationPolicy {
-  const policy = buildIsolationPolicy({ ...input, allowDocker: false, extraAllowWrite: [] });
+  const policy = buildIsolationPolicy({ ...input, allowDocker: false, extraAllowWrite: [], ownClaudeProjectDirs: [] });
   return {
     ...policy,
     allowWrite: [input.agentCacheDir],
@@ -437,7 +441,7 @@ export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): Isol
     builtInTools: [...DELEGATED_TOOLS],
     deniedTools: [...DELEGATED_DENIED_TOOLS],
     // Whoever may ask the bot would otherwise read what the operator's account can read.
-    readOnlyWithin: unique([...input.workspaces, ...input.ownClaudeProjectDirs, input.attachmentsDir]),
+    readOnlyWithin: unique([...input.workspaces, input.attachmentsDir]),
   };
 }
 

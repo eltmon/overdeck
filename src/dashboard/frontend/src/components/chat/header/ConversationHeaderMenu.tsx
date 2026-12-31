@@ -426,6 +426,7 @@ export function ConversationHeaderMenu({
             Hand off to new conversation
           </MenuItemButton>
         )}
+        <BotMenuItems conversation={conversation} onDone={onClose} />
         {conversation.claudeSessionId && conversation.harness !== 'pi' && (
           <MenuItemButton
             onClick={() => { convMutations.openForkModal(conversation); onClose(); }}
@@ -458,7 +459,6 @@ export function ConversationHeaderMenu({
             Continue on another device
           </MenuItemButton>
         )}
-        <BotMenuItems conversation={conversation} onDone={onClose} />
         <ShareConversationMenuItem conversation={conversation} onDone={onClose} />
         {conversation.handoffDocPath && (
           <MenuItemButton

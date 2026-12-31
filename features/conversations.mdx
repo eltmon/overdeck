@@ -1829,6 +1829,10 @@ You have a bot `Release Echo` that may work on the project `overdeck`.
 
 You can drop files into a chat: up to 5 for one message, 5 MB each and 20 MB together. The bot gets a copy of them.
 
+A chat without a project works in an empty folder and sees no project files. You choose the project before the first
+message and cannot change it later. What you have written and not sent stays while you look at other pages, until you
+reload the page.
+
 Move through the list with the arrow keys and open a chat with `Enter`. When you switch to another bot and back, the chat you
 had open comes back. Search looks at the names of chats, not at what was said.
 
@@ -1837,10 +1841,11 @@ had open comes back. Search looks at the names of chats, not at what was said.
 A message you send now waits until the bot has answered, and shows as **Queued**.
 
 - **Send now** gives a waiting message to the bot in the middle of its turn. It then shows **Added to the current turn**.
-- **Cancel** takes back a message that waits. The bot never gets it.
+- **Cancel** takes back a message that waits. The bot never gets it, unless Overdeck had given it to the bot before; then
+  the message says so.
 - **Stop** ends the turn. The next message goes on with the same session.
 
-**Close chat** puts a side chat under **Closed** and keeps everything in it. **Reopen** brings it back. A Home cannot be
+**Close chat** puts a side chat under **Closed** and keeps everything in it. **Open again** brings it back. A Home cannot be
 renamed or closed.
 
 ### From another conversation
@@ -1868,13 +1873,14 @@ Leave it, and it is delivered once when Laptop is back. Or click **Cancel**, and
 | **Failed**, with a reason | Fix the reason, then click **Send again**. |
 | `Overdeck cannot run a bot with this harness yet.` | Choose Claude Code for the bot. A side chat keeps the agent it was made with, so start a new one. |
 | **Not sure** | Overdeck cannot tell whether the bot got the message, for example after a crash. Read what the bot did last. **Send again** may make it do the work twice; **Cancel** leaves it. |
-| `This chat is closed. Open it again first.` | Click **Reopen**. |
+| `This chat is closed. Open it again first.` | Click **Open again**. |
 | `The bot cannot go on with this conversation.` | The bot must use Claude Code, may work on the conversation's project, and be on this computer. The conversation cannot already be a chat of a bot. The new bot stays, with an empty Home. |
 | `This chat may be old.` | Overdeck does not answer. What you wrote stays. Start Overdeck with `pan up` and send it again; it is stored once. |
 
 ### What a bot may do
 
-A bot in a chat can read the files in the folder of its project and answer you. It cannot change files, run commands or use the
+A bot in a chat can read the files in the folder of its project and the files you send it, and answer you. It cannot read
+your conversations or its other chats. It cannot change files, run commands or use the
 network. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
 see [Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
 

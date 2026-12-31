@@ -62,6 +62,7 @@ import {
   openManagedBotChat,
   releaseManagedBotChat,
   removeFromManagedBotChat,
+  retireManagedBotHome,
 } from '../../../../lib/overdeck/managed-bot-chat-records.js';
 import { getManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
@@ -89,7 +90,8 @@ export interface ManagedBotChatsDeps {
   selfId: () => Promise<string>;
   /** A message waits in this chat (`chats-resume.ts` gives it to the agent). */
   wake: (chatId: string) => void;
-  stopConversation: (name: string) => Promise<unknown>;
+  /** Throws when the agent may still run (`stopManagedBotSession`). */
+  stopConversation: (name: string) => Promise<void>;
   conversation: (name: string) => Readonly<LegacyConversation> | null;
 }
 
@@ -206,6 +208,32 @@ function accessOf(admission: Pick<ManagedBotAdmission, 'rightsAt'>, caller: Mana
   return { caller, chat, seen };
 }
 
+/** Whether what `author` wrote may still go to the bot. The access of the owner is that of the job of the chat. */
+export function mayManagedBotChatAuthorAsk(admission: Pick<ManagedBotAdmission, 'rightsAt'>, chat: ManagedBotChatRecord, author: ManagedBotPrincipal, nowMs: number): boolean {
+  return isSamePrincipal(author, chat.owner) || accessOf(admission, { principal: author, installation: chat.installation, source: chat.source, own: null, parentJobId: null }, chat, 'request', nowMs) !== null;
+}
+
+export const STOP_FAILED = chatAnswer(503, 'stop-failed', 'The bot could not be stopped. Try again.');
+
+/** Ends the agent of a session. The door answers a failure instead of throwing it, and a session that may still run must not count as stopped. */
+export async function stopManagedBotSession(name: string): Promise<void> {
+  const { status } = await defaultStopConversation(name);
+  if (status >= 300 && status !== 404) throw new Error(`the agent of ${name} could not be stopped (${status})`);
+}
+
+/**
+ * The chat with this key. The Home of somebody who may not use its project any more would keep them from having one:
+ * it becomes a side chat, which its project still guards, and they get a new Home.
+ */
+function openChat(chat: Parameters<typeof openManagedBotChat>[0], usable: readonly string[], nowMs: number): ReturnType<typeof openManagedBotChat> {
+  return inManagedBotChatTransaction(() => {
+    const found = openManagedBotChat(chat, nowMs);
+    if (found.chat.kind !== 'home' || found.chat.projectKey === null || usable.includes(found.chat.projectKey)) return found;
+    retireManagedBotHome(found.chat.id);
+    return openManagedBotChat(chat, nowMs);
+  });
+}
+
 export function managedBotChatView({ caller, chat, seen }: ManagedBotChatAccess): ManagedBotChatView {
   const { unread, lastAtMs } = managedBotChatActivity(chat.id, caller.principal, seen);
   const mine = isSamePrincipal(chat.owner, caller.principal);
@@ -233,6 +261,10 @@ export function bindingManagedBotChats(
   admission: Pick<ManagedBotAdmission, 'identify' | 'rightsAt'>,
   deps: ManagedBotChatsDeps,
 ): ManagedBotChats {
+  const stopped = (name: string): Promise<boolean> => deps.stopConversation(name).then(() => true, (error: unknown) => {
+    console.error(`[managed-bot-chats] ${error instanceof Error ? error.message : String(error)}`);
+    return false;
+  });
   const inPerson = async (credential: DashboardCredential | null): Promise<ManagedBotCaller | null> => {
     const caller = await admission.identify({ via: 'credential', credential });
     return isPersonCredential(credential) && caller?.own?.includes('administer') ? caller : null;
@@ -284,12 +316,12 @@ export function bindingManagedBotChats(
       if (project !== null && (typeof project !== 'string' || !usable.includes(project))) return refusals.blocked('project-not-allowed');
       if (bot.status !== 'active') return refusals.blocked('bot-unavailable');
 
-      const { chat, created } = openManagedBotChat({
+      const { chat, created } = openChat({
         id: newId('mbc_'), botId, hostId: bot.hostId, hostIsLocal: bot.hostId === await deps.selfId(), kind,
         threadKey: kind === 'home' ? '' : thread === null ? `chat:${operationId as string}` : `thread:${thread as string}`,
         owner: caller.principal, installation: caller.installation, source: caller.source,
         title: kind === 'home' ? bot.name : (title as string | null)?.trim() ?? null, projectKey: project, runtime: bot.runtime,
-      }, deps.now());
+      }, usable, deps.now());
       const access = accessOf(admission, caller, chat, 'request', deps.now());
       return access ? { status: created ? 201 : 200, body: { chat: managedBotChatView(access) } } : UNKNOWN_CHAT;
     },
@@ -368,6 +400,9 @@ export function bindingManagedBotChats(
       const grant = liveManagedBotGrant(chat.botId, { kind: who['kind'] as ManagedBotGranteeKind, id: who['id'] }, deps.now());
       const covers = grant && grant.rights.includes('view') && (chat.projectKey === null || grant.projects === null || grant.projects.includes(chat.projectKey));
       if (!grant || !covers) return chatAnswer(409, 'no-access', 'They cannot use this bot on this project yet. The operator has to allow it first.');
+      // First the session, which knows what was said so far. Nobody comes in while it may still run.
+      const isIdle = !managedBotChatMembership(chatId, grant.principal) && !isManagedBotChatBusy(chatId);
+      if (isIdle && chat.conversation !== null && !isManagedBotSessionAway(chat.conversation) && !await stopped(chat.conversation)) return STOP_FAILED;
       const outcome = inManagedBotChatTransaction(() => {
         if (managedBotChatMembership(chatId, grant.principal)) return 'in' as const;
         if (isManagedBotChatBusy(chatId)) return 'busy' as const;
@@ -378,10 +413,7 @@ export function bindingManagedBotChats(
         return { conversation };
       });
       if (outcome === 'busy') return chatAnswer(409, 'chat-busy', 'The bot is still working in this chat. Wait for its answer first.');
-      if (outcome !== 'in' && outcome.conversation !== null) {
-        if (isManagedBotSessionAway(outcome.conversation)) deps.wake(chatId);
-        else await deps.stopConversation(outcome.conversation);
-      }
+      if (outcome !== 'in' && outcome.conversation !== null && isManagedBotSessionAway(outcome.conversation)) deps.wake(chatId);
       return { status: 200, body: { members: listManagedBotChatMembers(chatId) } };
     },
 
@@ -424,16 +456,16 @@ export function bindingManagedBotChats(
       const CHANGED = chatAnswer(409, 'changed', 'The conversation or the bot has changed since you looked. Look again.');
       if (shown.preview.token !== token) return CHANGED;
       // It runs outside the boundary of a bot until its next start.
-      if (shown.conversation.status === 'active') await deps.stopConversation(name);
+      if (shown.conversation.status === 'active' && !await stopped(name)) return STOP_FAILED;
 
       const outcome = inManagedBotChatTransaction((): ManagedBotChatRecord | ManagedBotAnswer => {
         const now = adoption(bot, name);
         if (!now || now.conversation.status === 'active' || now.conversation.claudeSessionId !== shown.conversation.claudeSessionId) return CHANGED;
-        const { chat } = openManagedBotChat({
+        const { chat } = openChat({
           id: newId('mbc_'), botId, hostId: bot.hostId, hostIsLocal: true, kind, threadKey: kind === 'home' ? '' : `conversation:${name}`,
           owner: caller.principal, installation: caller.installation, source: caller.source,
           title: kind === 'home' ? bot.name : titleFrom(shown.preview.title ?? '') || bot.name, projectKey: shown.preview.projectKey, runtime: shown.preview.runtime,
-        }, deps.now());
+        }, bot.projects, deps.now());
         if (chat.conversation !== null || chat.projectKey !== shown.preview.projectKey || managedBotChatActivity(chat.id, caller.principal, { afterSeq: 0, readSeq: 0 }).lastAtMs !== null) {
           return chatAnswer(409, 'home-in-use', 'You already use the Home of this bot. Take the conversation over as a side chat.');
         }
@@ -462,7 +494,7 @@ export function defaultManagedBotChatsDeps(wake: (chatId: string) => void): Mana
     now: () => Date.now(),
     selfId: async () => (await ensureEnvironmentIdentity()).environmentId,
     wake,
-    stopConversation: defaultStopConversation,
+    stopConversation: stopManagedBotSession,
     conversation: getConversationByName,
   };
 }

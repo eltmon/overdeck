@@ -68,9 +68,10 @@ describe('buildDelegatedIsolationPolicy (PAN-8187)', () => {
   });
 
   it('lets its file tools read its working directory and nothing beside it (PAN-8188)', () => {
-    expect(buildDelegatedIsolationPolicy(input()).readOnlyWithin).toEqual([
-      '/r/workspaces/feature-pan-1', '/home/op/.claude/projects/-r-ws', `${OD}/conversation-attachments/agent-pan-1`,
-    ]);
+    const policy = buildDelegatedIsolationPolicy(input());
+    expect(policy.readOnlyWithin).toEqual(['/r/workspaces/feature-pan-1', `${OD}/conversation-attachments/agent-pan-1`]);
+    expect(policy.claudeProjects.own).toEqual([]);
+    expect(policy.allowRead).not.toContain('/home/op/.claude/projects/-r-ws');
   });
 
   it('changes nothing for the operator\'s own agents', () => {

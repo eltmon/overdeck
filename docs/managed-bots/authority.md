@@ -20,8 +20,9 @@ approver: no text, task sender, task ownership, schedule, relay identity, parent
 - Paired rooms and the A2A boundary (PAN-8205, PAN-8206) must call `admission.request`, and must not keep
   a second rule.
 - A bot has three built-in tools, `Read`, `Glob` and `Grep`. The settings of its launch let them read its working
-  directory, its own session files and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate
-  can be the requester. The tests check the generated settings. No test ran them in a live Claude Code.
+  directory and its own attachment folder, and nothing else (`src/lib/agent-isolation/claude-settings.ts`), because a teammate
+  can be the requester. The Claude project directory of the session is denied too: Claude Code keeps the transcripts of all
+  sessions with the same working directory there. So a bot cannot read a tool result that Claude Code has put into a file. The tests check the generated settings. No test ran them in a live Claude Code.
 - A connected bot (OAuth client) keeps its sign-in, tokens and tasks. Being connected gives no right to
   ask a managed bot.
 

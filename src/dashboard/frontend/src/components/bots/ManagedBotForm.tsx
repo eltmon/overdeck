@@ -284,12 +284,13 @@ export function ManagedBotForm({ bot, start, onClose, onSaved, onReload }: Manag
             <ModelSelect labelId={`${id}-model`} label="Model" groups={groups} value={model} selectedHarness={harness as Harness | undefined} onChange={(next, row) => update({ model: next, harness: row?.harness })} />
             {errorLine('model')}
           </fieldset>
-          <fieldset className={formStyles.field} disabled={saving} data-field="harness" aria-labelledby={`${id}-harness`} aria-describedby={fieldError('harness') === null ? undefined : `${id}-harness-error`}>
+          <fieldset className={formStyles.field} disabled={saving} data-field="harness" aria-labelledby={`${id}-harness`} aria-describedby={fieldError('harness') === null ? `${id}-harness-hint` : `${id}-harness-error`}>
             <span id={`${id}-harness`} className={formStyles.label}>Harness</span>
             {harness === undefined
               ? <p className={formStyles.hint}>Set by the model.</p>
               : <HarnessSelect labelId={`${id}-harness`} value={harness as Harness} modelId={model} harnessPolicy={harnessPolicy} onChange={(next) => { if (next !== harness || planned === null) update({ harness: next }); }} />}
             {errorLine('harness')}
+            <p id={`${id}-harness-hint`} className={formStyles.hint}>For now only Claude Code can answer in chats.{harness === undefined || harness === 'claude-code' ? '' : ' This bot can be saved, but it does not answer yet.'}</p>
           </fieldset>
           <div className={formStyles.field}>
             <label className={formStyles.label} htmlFor={`${id}-effort`}>Effort</label>

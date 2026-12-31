@@ -966,6 +966,45 @@ const PanRpcLayer = PanRpcGroup.toLayer(
   }),
 );
 
+/** The answer for a session that does not exist, as far as this caller may know. */
+const noSuchSession = () => new PanRpcError({ message: 'Session not found', code: 'SESSION_NOT_FOUND' });
+
+/** Every method that takes the name of a session, for a caller who is not the operator: they reach no conversation behind a chat with a managed bot (PAN-8188). */
+const withoutBotSessionsLayer = Layer.mergeAll(
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeConversationMessages, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
+      const isBehindChat = () => isManagedBotSession(input.conversationName);
+      // An ordinary conversation can be taken into a chat while somebody follows it. What it says from then on is not theirs.
+      return isBehindChat() ? conversationDiscoveringStream() : subscribe(input, options).pipe(Stream.takeWhile(() => !isBehindChat()));
+    };
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeTerminal, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeTerminal);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
+      const isBehindChat = () => isManagedBotSession(input.sessionName);
+      return isBehindChat() ? Stream.fail(noSuchSession()) : subscribe(input, options).pipe(Stream.takeWhile(() => !isBehindChat()));
+    };
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeAgentOutput, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeAgentOutput);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) =>
+      isManagedBotSession(input.agentId) ? Stream.fail(noSuchSession()) : subscribe(input, options);
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalOpen, Effect.gen(function* () {
+    const open = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalOpen);
+    return (input: Parameters<typeof open>[0], options: Parameters<typeof open>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : open(input, options));
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalWrite, Effect.gen(function* () {
+    const write = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalWrite);
+    return (input: Parameters<typeof write>[0], options: Parameters<typeof write>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : write(input, options));
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalResize, Effect.gen(function* () {
+    const resize = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalResize);
+    return (input: Parameters<typeof resize>[0], options: Parameters<typeof resize>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : resize(input, options));
+  })),
+);
+
 // ─── WebSocket route layer ────────────────────────────────────────────────────
 
 /**
@@ -980,15 +1019,7 @@ export const websocketRpcRouteLayer = Layer.unwrap(
     // shared by the full group and every scoped group (PAN-4645 D-4645-14).
     const rpcContext = yield* Layer.build(Layer.mergeAll(PanRpcLayer, RpcSerialization.layerJson));
     const rpcWebSocketHttp = yield* RpcServer.toHttpEffectWebsocket(PanRpcGroup).pipe(Effect.provide(rpcContext));
-    // PAN-8188: a caller who is not the operator reads no conversation behind a chat with a managed bot.
-    const withoutBotSessions = Context.merge(rpcContext, yield* Layer.build(PanRpcGroup.toLayerHandler(
-      WS_METHODS.subscribeConversationMessages,
-      Effect.gen(function* () {
-        const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages);
-        return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) =>
-          isManagedBotSession(input.conversationName) ? conversationDiscoveringStream() : subscribe(input, options);
-      }),
-    )).pipe(Effect.provide(rpcContext)));
+    const withoutBotSessions = Context.merge(rpcContext, yield* Layer.build(withoutBotSessionsLayer).pipe(Effect.provide(rpcContext)));
     const buildRestricted = (omit: ReadonlyArray<string>, opensBotSessions: boolean) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
       .pipe(Effect.provide(opensBotSessions ? rpcContext : withoutBotSessions), Effect.provideService(Scope.Scope, scope));
 

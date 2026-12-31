@@ -16,7 +16,7 @@ import type { Conversation } from '../CommandDeck/conversation-types';
 import { MenuItemButton } from '../shared/ContextMenu';
 import { Modal } from '../shared/Modal';
 import formStyles from '../shared/ModalForm.module.css';
-import { goToBots, MANAGED_BOT_CHATS_QUERY_KEY, openManagedBotChat, sendManagedBotChatMessage } from './managedBotChatsApi';
+import { computerOf, goToBots, MANAGED_BOT_CHATS_QUERY_KEY, openManagedBotChat, sendManagedBotChatMessage } from './managedBotChatsApi';
 import { loadBotDirectory, MANAGED_BOTS_QUERY_KEY } from './managedBotsApi';
 
 type AskTarget = Pick<Conversation, 'name' | 'title' | 'projectKey'>;
@@ -77,7 +77,9 @@ function AskBotDialog({ target, onClose }: { target: AskTarget; onClose: () => v
     setBusy(false);
     if (!chat.ok || !answer.ok) return setError(answer.ok ? null : answer.failure.error);
     void queryClient.invalidateQueries({ queryKey: MANAGED_BOT_CHATS_QUERY_KEY });
-    toast.success(`${bot.name} has your message.`, { action: { label: 'Open the chat', onClick: () => goToBots({ bot: bot.id, chat: chat.value.id }) } });
+    // Overdeck has it in any case; the bot only when its computer is there.
+    const told = bot.availability === 'available' ? `${bot.name} has your message.` : `Your message to ${bot.name} is saved. It goes out when ${bot.hostLabel} is back.`;
+    toast.success(told, { action: { label: 'Open the chat', onClick: () => goToBots({ bot: bot.id, chat: chat.value.id }) } });
     onClose();
   }
 
@@ -97,13 +99,18 @@ function AskBotDialog({ target, onClose }: { target: AskTarget; onClose: () => v
     >
       <div className={formStyles.form}>
         {directory.isError && <p role="alert" className={formStyles.error}>Could not load your bots. {directory.error.message}</p>}
-        {directory.data && bots.length === 0 && <p className={formStyles.text}>No bot can take work now. Create or resume one on the Bots page.</p>}
+        {directory.data && bots.length === 0 && (
+          <div>
+            <p className={formStyles.text}>No bot can take work now. Create or resume one on the Bots page.</p>
+            <button type="button" className={`${formStyles.button} mt-3`} onClick={() => { onClose(); goToBots({}); }}>Open the Bots page</button>
+          </div>
+        )}
         {bot && (
           <>
             <label className={formStyles.field}>
               <span className={formStyles.label}>Bot</span>
               <select className={formStyles.select} value={bot.id} disabled={busy} onChange={(event) => setChosen(event.target.value)}>
-                {bots.map(({ id, name, hostLabel }) => <option key={id} value={id}>{name} · {hostLabel}</option>)}
+                {bots.map((entry) => <option key={entry.id} value={entry.id}>{entry.name} · {computerOf(entry)}</option>)}
               </select>
             </label>
             <label className={formStyles.field}>

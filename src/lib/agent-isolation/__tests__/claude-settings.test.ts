@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { renderBashEnvFile, readOnlyWithinRules, renderIsolationClaudeSettings, transcriptReadRules, writeIsolationFiles } from '../claude-settings.js';
-import { buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
+import { claudeProjectDir } from '../../runtimes/storage/claude-code.js';
+import { buildDelegatedIsolationPolicy, buildIsolationPolicy, type IsolationPolicy } from '../policy.js';
 
 function policy(overdeckHome = '/home/op/.overdeck', allowDocker = false, found: { home?: string[]; overdeck?: string[] } = {}): IsolationPolicy {
   return buildIsolationPolicy({
@@ -194,20 +195,66 @@ describe('transcript Read rules (PAN-7023)', () => {
   });
 });
 
+/** Whether one of the `Read` rules denies `path`, matching as Claude Code does: `*` within a name, `**` below, classes, no case. */
+function readDenied(rules: readonly string[], path: string): boolean {
+  return rules.filter((rule) => rule.startsWith('Read(//')).some((rule) => {
+    const pattern = rule.slice('Read(/'.length, -1).replace(/\\.|\[[^\]]*\]|[.+(){}|$^]|\*+/g, (part) => (/^[[\\]/.test(part) ? part : part.startsWith('*') ? '[^/]*' : `\\${part}`));
+    return new RegExp(`^${pattern}(?:/.*)?$`, 'i').test(path);
+  });
+}
+
 describe('readOnlyWithinRules (PAN-8188)', () => {
-  const ROOTS = ['/home/op/Projects/shop', '/home/op/.claude/projects/-home-op-Projects-shop'];
-  const patterns = readOnlyWithinRules(ROOTS).map((rule) => new RegExp(`^${rule.slice('Read(/'.length, -1).replace(/\[[^\]]*\]|\./g, (part) => (part === '.' ? '\\.' : part)).replace(/\*/g, '[^/]*')}(?:/.*)?$`, 'i'));
-  const denied = (path: string) => patterns.some((pattern) => pattern.test(path));
+  const ROOTS = ['/home/op/Projects/shop', '/home/op/.overdeck/conversation-attachments/mbot-1'];
+  const denied = (path: string) => readDenied(readOnlyWithinRules(ROOTS), path);
 
   it('leaves the given directories readable, and every directory on the way to them', () => {
-    for (const path of [...ROOTS, `${ROOTS[0]}/src/a.ts`, `${ROOTS[0]}/My notes.md`, `${ROOTS[1]}/tool-results/1.txt`, '/home', '/home/op', '/home/op/Projects']) expect(denied(path), path).toBe(false);
+    for (const path of [...ROOTS, `${ROOTS[0]}/src/a.ts`, `${ROOTS[0]}/My notes.md`, `${ROOTS[1]}/notes.txt`, '/home', '/home/op', '/home/op/Projects']) expect(denied(path), path).toBe(false);
   });
 
   it('denies everything beside them, also what is created later', () => {
     for (const path of [
       '/etc/passwd', '/home/ada/plan.md', '/home/op/notes.txt', '/home/op/Documents/tax.pdf', '/home/op/My Files/a', '/home/op/Projects/shop2/a', '/home/op/Projects/sho', '/home/op/Projects/shop@old/a',
+      '/home/op/Projects/!private/notes.txt', '/home/op/Projects/(old)/a', '/home/op/Projects/[x]/a', '/home/op/Projects/^/a', '/home/op/Projects/a;b', '/home/op/Projects/{a}/b', '/home/op/Projects/shop|x', '/home/op/Projects/shop"/a',
       '/home/op/Projects/other/a', '/home/op/Ärzte/a', '/home/op/.claude/settings.json', '/home/op/.claude/projects/-home-op/x.jsonl', '/r/a',
     ]) expect(denied(path), path).toBe(true);
+  });
+});
+
+describe('readOnlyWithinRules with names that are not plain ASCII letters', () => {
+  it.each([
+    ['/home/josé/project', ['/home/josf/a', '/home/josè/a', '/home/jos/a', '/home/josé2/a', '/home/josé/other']],
+    ['/home/JOSÉ/project', ['/home/joseph/a']],
+    ['/srv/日本/shop', ['/srv/日/a', '/srv/日本語/a', '/srv/中/a']],
+    ['/srv/😀/shop', ['/srv/😁/a', '/srv/a/b']],
+    ['/srv/[x]/shop', ['/srv/x/a', '/srv/[y]/a', '/srv/[x]/other', '/srv/[x]2/a']],
+    ['/srv/a+b (new)/shop', ['/srv/a/x', '/srv/a-b/x', '/srv/a+c/x', '/srv/a+b (old)/x', '/srv/a+b [new)/x']],
+  ])('leaves %s readable and nothing beside it', (root, beside) => {
+    const rules = readOnlyWithinRules([root]);
+    for (const path of [root, `${root}/a.ts`, root.toLowerCase(), root.toUpperCase()]) expect(readDenied(rules, path), path).toBe(false);
+    for (const path of beside) expect(readDenied(rules, path), path).toBe(true);
+  });
+});
+
+describe('the session of a managed bot and the transcripts beside its own (PAN-8188)', () => {
+  const PROJECTS = '/home/op/.claude/projects';
+  /** The settings of a session `mbot-new` in `cwd`, as its launch writes them. */
+  const rulesIn = (cwd: string): string[] => (renderIsolationClaudeSettings(buildDelegatedIsolationPolicy({
+    overdeckHome: '/home/op/.overdeck', homeDir: '/home/op', workspace: cwd, workspaces: [cwd], attachmentsDir: '/home/op/.overdeck/conversation-attachments/mbot-new',
+    repoRoots: [cwd], gitDirs: [], owner: { kind: 'conversation', id: 'mbot-new' }, herdrSessionsDir: '/home/op/.config/herdr/sessions', tmuxSocketDir: '/tmp/tmux-1000', xdgRuntimeDir: '/run/user/1000',
+    allowDocker: false, extraAllowWrite: [], agentCacheDir: '/home/op/.overdeck/agent-caches/conversation/mbot-new', homeSecretPaths: [], overdeckSecretPaths: [], homeAllowReadPaths: [], homeTranscriptPaths: [],
+    claudeProjectsDir: PROJECTS, ownClaudeProjectDirs: [claudeProjectDir(cwd, PROJECTS)], projectConfigPaths: [],
+  }), '/g', '/p', '/n/node') as unknown as Settings).permissions.deny;
+
+  it.each([
+    ["the operator's own conversation in the same project", '/home/op/Projects/shop', '11111111-0000-4000-8000-000000000001'],
+    ["another person's chat with the same bot, without a project", `/home/op/.overdeck/managed-bots/mb_${'a'.repeat(32)}`, '22222222-0000-4000-8000-000000000002'],
+    ['the session of this chat that an invitation has replaced', '/home/op/Projects/shop', '33333333-0000-4000-8000-000000000003'],
+  ])('cannot read %s', (_whose, cwd, session) => {
+    const rules = rulesIn(cwd);
+    const folder = claudeProjectDir(cwd, PROJECTS);
+    for (const path of [folder, `${folder}/${session}.jsonl`, `${folder}/${session}/tool-results/1.txt`, `${folder}/${session}/subagents/a.jsonl`]) expect(readDenied(rules, path), path).toBe(true);
+    // What it is there for stays readable.
+    for (const path of [`${cwd}/README.md`, '/home/op/.overdeck/conversation-attachments/mbot-new/notes.txt']) expect(readDenied(rules, path), path).toBe(false);
   });
 });
 

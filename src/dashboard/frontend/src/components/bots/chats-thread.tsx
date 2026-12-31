@@ -5,17 +5,22 @@
  * for a computer, not delivered. The server decides that; `stateOf` only words its fixed codes. What a bot writes is
  * text of a machine, so it is shown as a chat message and never as a control.
  */
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { MANAGED_BOT_CHAT_MAX_FILES, MANAGED_BOT_CHAT_TITLE_MAX, MANAGED_BOT_REQUEST_MAX, type ManagedBotChatAction, type ManagedBotChatMessage, type ManagedBotEntry } from '@overdeck/contracts';
 
 import { ChatMarkdown } from '../chat/ChatMarkdown';
 import { HARNESS_OPTIONS } from '../shared/ModelPicker';
 import formStyles from '../shared/ModalForm.module.css';
-import { actOnManagedBotChat, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
+import { actOnManagedBotChat, computerOf, loadManagedBotChat, MANAGED_BOT_CHATS_QUERY_KEY, ManagedBotChatError, managedBotChatFileUrl } from './managedBotChatsApi';
 
 const OPEN_POLL_MS = 2000;
 const QUIET_POLL_MS = 5000;
+
+/** On the phone a finger has to hit it. */
+export const touchable = 'max-md:min-h-11';
+const BUTTON = `${formStyles.button} ${touchable}`;
 
 export interface ChatDraft {
   readonly text: string;
@@ -33,6 +38,7 @@ const WHY: Record<string, string> = {
   'access-revoked': 'The access to this bot was taken away.',
   'agent-not-supported': 'Overdeck cannot run a bot with this harness yet. Choose Claude Code for the bot.',
   'answer-refused': 'The bot answered, but you may not have the answer.',
+  'author-left': 'The person who wrote it may not ask this bot any more, or is not in this chat any more.',
   'bot-unavailable': 'The bot is paused or archived.',
   'host-refused': 'The other computer did not take it.',
   'host-too-old': 'The other computer runs an older version of Overdeck. Update it, then send again.',
@@ -66,7 +72,7 @@ export function stateOf(message: ManagedBotChatMessage, open: readonly ManagedBo
     case 'running':
       if (code === 'host-offline') return { label: 'Working', why: `${bot.hostLabel} does not answer now. The answer comes when it is back.` };
       return running[0]?.id === message.id ? { label: 'Working', why: '' } : { label: 'Added to the current turn', why: '' };
-    case 'cancelled': return code === 'interrupted' ? { label: 'Stopped', why: '' } : { label: 'Cancelled', why: 'The bot never got it.' };
+    case 'cancelled': return code === 'interrupted' ? { label: 'Stopped', why: '' } : { label: 'Cancelled', why: message.attempt === 0 ? 'The bot never got it.' : 'The bot may have got it.' };
     case 'unknown': return { label: 'Not sure', why: 'Overdeck cannot tell whether the bot got it. If you send it again, the bot may do it twice.' };
     case 'failed': return { label: 'Failed', why: WHY[code ?? ''] ?? `The bot did not finish it (${code ?? 'no reason given'}).`, failed: true };
   }
@@ -85,7 +91,7 @@ function Message({ message, open, bot, canSend, onAct }: {
   const state = stateOf(message, open, bot);
   const { id, status } = message;
   const button = (label: string, action: ManagedBotChatAction) => (
-    <button type="button" className={formStyles.button} aria-label={`${label}: ${short(message.text)}`} onClick={() => onAct(action)}>{label}</button>
+    <button type="button" className={BUTTON} aria-label={`${label}: ${short(message.text)}`} onClick={() => onAct(action)}>{label}</button>
   );
   if (message.from === 'notice') return <li className="mx-auto mb-4 max-w-2xl text-center text-xs text-muted-foreground">{message.text}</li>;
   return (
@@ -114,7 +120,8 @@ function Message({ message, open, bot, canSend, onAct }: {
   );
 }
 
-function Composer({ takeFocus, bot, draft, projects, sending, blocked, error, onDraft, onSend }: {
+function Composer({ fieldRef, takeFocus, bot, draft, projects, sending, blocked, error, onDraft, onSend }: {
+  fieldRef: RefObject<HTMLTextAreaElement | null>;
   takeFocus: boolean;
   bot: ManagedBotEntry;
   draft: ChatDraft;
@@ -128,8 +135,15 @@ function Composer({ takeFocus, bot, draft, projects, sending, blocked, error, on
   onSend: () => void;
 }) {
   const [over, setOver] = useState(false);
+  const [tooMany, setTooMany] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const add = (files: Iterable<File>) => onDraft({ files: [...draft.files, ...[...files].map((file) => ({ file }))].slice(0, MANAGED_BOT_CHAT_MAX_FILES) });
+  const add = (files: Iterable<File>) => {
+    const added = [...files];
+    const room = MANAGED_BOT_CHAT_MAX_FILES - draft.files.length;
+    const left = added.slice(room).map(({ name }) => name).join(', ');
+    setTooMany(left === '' ? null : `One message takes up to ${MANAGED_BOT_CHAT_MAX_FILES} files. Not added: ${left}`);
+    onDraft({ files: [...draft.files, ...added.slice(0, room).map((file) => ({ file }))] });
+  };
   const accepts = !sending && blocked === null;
   const drag = (event: DragEvent, isOver: boolean) => {
     if (![...event.dataTransfer.types].includes('Files')) return;
@@ -140,22 +154,28 @@ function Composer({ takeFocus, bot, draft, projects, sending, blocked, error, on
     <form
       aria-label={`Write to ${bot.name}`}
       className="border-t border-border px-4 py-3"
-      onSubmit={(event) => { event.preventDefault(); if (accepts) onSend(); }}
+      onSubmit={(event) => { event.preventDefault(); if (accepts) { setTooMany(null); onSend(); } }}
       onDragOver={(event) => drag(event, true)}
       onDragLeave={(event) => drag(event, false)}
       onDrop={(event) => { drag(event, false); if (accepts) add(event.dataTransfer.files); }}
     >
       <div className="mx-auto max-w-2xl">
         {projects !== null && projects.length > 0 && (
-          <label className="mb-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            Project of this chat
-            <select className={`${formStyles.select} !w-auto max-w-full`} disabled={sending} value={draft.project} onChange={(event) => onDraft({ project: event.target.value })}>
-              <option value="">None</option>
-              {projects.map((key) => <option key={key} value={key}>{key}</option>)}
-            </select>
-          </label>
+          <div className="mb-2 text-muted-foreground">
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              Project of this chat
+              <select aria-describedby="bot-chat-project-hint" className={`${formStyles.select} ${touchable} !w-auto max-w-full`} disabled={sending} value={draft.project} onChange={(event) => onDraft({ project: event.target.value })}>
+                <option value="">None</option>
+                {projects.map((key) => <option key={key} value={key}>{key}</option>)}
+              </select>
+            </label>
+            <p id="bot-chat-project-hint" className="mt-1 text-xs">
+              {draft.project === '' ? 'Without a project the bot works in an empty folder and sees no project files.' : `The bot can read the files of ${draft.project}.`} You cannot change this after the first message.
+            </p>
+          </div>
         )}
         <textarea
+          ref={fieldRef}
           aria-label="Message"
           autoFocus={takeFocus}
           className={`${formStyles.textarea} ${over ? 'border-dashed !border-primary' : ''}`}
@@ -177,18 +197,19 @@ function Composer({ takeFocus, bot, draft, projects, sending, blocked, error, on
             {draft.files.map(({ file }, index) => (
               <li key={`${file.name}-${index}`} className="flex max-w-full items-center gap-2 rounded-md border border-border bg-card py-1 pl-2 pr-1">
                 <span className="min-w-0 truncate">{file.name}</span>
-                <button type="button" className={formStyles.button} aria-label={`Remove ${file.name}`} disabled={sending} onClick={() => onDraft({ files: draft.files.filter((_, other) => other !== index) })}>Remove</button>
+                <button type="button" className={BUTTON} aria-label={`Remove ${file.name}`} disabled={sending} onClick={() => { setTooMany(null); onDraft({ files: draft.files.filter((_, other) => other !== index) }); fieldRef.current?.focus(); }}>Remove</button>
               </li>
             ))}
           </ul>
         )}
+        {tooMany && <p role="alert" className="mt-2 break-words text-sm text-destructive">{tooMany}</p>}
         {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
         {blocked && <p className="mt-2 text-sm text-muted-foreground">{blocked}</p>}
         <div className="mt-2 flex items-center gap-2">
           <input ref={picker} type="file" multiple hidden aria-label="Files" onChange={(event) => { add(event.target.files ?? []); event.target.value = ''; }} />
-          <button type="button" className={formStyles.button} disabled={!accepts || draft.files.length >= MANAGED_BOT_CHAT_MAX_FILES} onClick={() => picker.current?.click()}>Add files</button>
-          <span className="min-w-0 flex-1 text-xs text-muted-foreground">or drop them here</span>
-          <button type="submit" className={formStyles.primaryButton} disabled={!accepts}>{sending ? 'Sending…' : 'Send'}</button>
+          <button type="button" className={BUTTON} disabled={!accepts || draft.files.length >= MANAGED_BOT_CHAT_MAX_FILES} onClick={() => picker.current?.click()}>Add files</button>
+          <span className="min-w-0 flex-1 text-xs text-muted-foreground"><span className="max-md:hidden">or drop them here</span></span>
+          <button type="submit" className={`${formStyles.primaryButton} ${touchable}`} disabled={!accepts}>{sending ? 'Sending…' : 'Send'}</button>
         </div>
       </div>
     </form>
@@ -218,6 +239,7 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
   const scroller = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -238,8 +260,13 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
   const lastSeq = messages.at(-1)?.seq ?? 0;
   const unread = chat?.unread ?? 0;
 
+  // The button that had the keyboard is gone. On a narrow page the field would open the keyboard of a phone.
+  const takeKeyboard = () => ((onBack === null ? field.current : null) ?? heading.current)?.focus();
+  const isKeyboardLost = () => document.activeElement === null || document.activeElement === document.body;
+
   useEffect(() => {
     if (focus === 'heading') heading.current?.focus();
+    else if (isKeyboardLost()) takeKeyboard();
     // Only when the chat opens: later the person has put the keyboard somewhere.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -260,12 +287,24 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
     return answer.ok;
   }
 
+  /** The button that was pressed goes away with the state of its message. */
+  async function actOnMessage(action: ManagedBotChatAction) {
+    const pressed = document.activeElement;
+    const isDone = await act(action);
+    if (isDone && (isKeyboardLost() || document.activeElement === pressed)) takeKeyboard();
+  }
+
+  function endRename() {
+    flushSync(() => setTitle(null));
+    heading.current?.focus();
+  }
+
   const closed = chat?.closedAt != null;
   const isGone = query.error instanceof ManagedBotChatError && query.error.code === 'unknown-chat';
   const { harness, model } = chat?.runtime ?? bot.runtime;
   const people = (page?.members ?? []).map(({ principal }) => principal.label);
   const about = [
-    `${bot.hostLabel}${bot.availability === 'available' ? '' : bot.availability === 'connecting' ? ' (connecting)' : ' (offline)'}`,
+    computerOf(bot),
     HARNESS_OPTIONS.find((option) => option.id === harness)?.label ?? harness, model,
     ...(chat?.projectKey ? [chat.projectKey] : []),
     ...(isHome ? ['only you see this chat'] : people.length > 1 ? [`with ${people.join(', ')}`] : []),
@@ -273,12 +312,12 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
   const name = isHome ? `${bot.name}: Home` : chat?.title ?? 'New chat';
   const blocked = isGone ? 'You cannot write here.' : bot.status === 'paused' ? `${bot.name} is paused. Resume it to write to it.` : bot.status === 'archived' ? `${bot.name} is archived. Restore it to write to it.` : null;
   const canChange = chat !== null && chat.mine && !isHome;
-  const headerButton = (label: string, run: () => void): ReactNode => <button type="button" className={formStyles.button} onClick={run}>{label}</button>;
+  const headerButton = (label: string, run: () => void): ReactNode => <button type="button" className={BUTTON} onClick={run}>{label}</button>;
 
   return (
     <section aria-label="Chat" data-testid="bot-chat" className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        {onBack && <button type="button" className={formStyles.button} aria-label="Back to the chats" onClick={onBack}>Chats</button>}
+        {onBack && <button type="button" className={BUTTON} aria-label="Back to the chats" onClick={onBack}>Chats</button>}
         {title === null ? (
           <div className="min-w-0 flex-1 basis-40">
             <h2 ref={heading} tabIndex={-1} className="truncate text-sm font-medium text-foreground">{name}</h2>
@@ -290,13 +329,14 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
             className="flex min-w-0 flex-1 basis-40 items-center gap-2"
             onSubmit={(event) => {
               event.preventDefault();
-              if (chat && title.trim() !== '') void act({ action: 'rename', title: title.trim(), revision: chat.revision }).then((ok) => { if (ok) { setTitle(null); heading.current?.focus(); } });
+              if (chat && title.trim() !== '') void act({ action: 'rename', title: title.trim(), revision: chat.revision }).then((ok) => { if (ok) endRename(); });
             }}
-            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); setTitle(null); } }}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); endRename(); } }}
           >
             {/* The person asked for this field with the button before it. */}
-            <input autoFocus aria-label="Name of the chat" className={formStyles.input} maxLength={MANAGED_BOT_CHAT_TITLE_MAX} value={title} onChange={(event) => setTitle(event.target.value)} />
-            <button type="submit" className={formStyles.button}>Save</button>
+            <input autoFocus aria-label="Name of the chat" className={`${formStyles.input} ${touchable}`} maxLength={MANAGED_BOT_CHAT_TITLE_MAX} value={title} onChange={(event) => setTitle(event.target.value)} />
+            <button type="submit" className={BUTTON}>Save</button>
+            <button type="button" className={BUTTON} onClick={endRename}>Cancel</button>
           </form>
         )}
         {canChange && title === null && (
@@ -323,14 +363,14 @@ export function ManagedBotChatThread({ bot, chatId, isHome, visible, focus, draf
         {isGone && <p className="text-center text-sm text-muted-foreground">This chat is not here, or you are not in it any more.</p>}
         {chatId !== null && query.isPending && <p className="text-center text-sm text-muted-foreground">Loading the chat…</p>}
         {(chatId === null || (page && messages.length === 0)) && <p className="text-center text-sm text-muted-foreground">Nothing here yet. The bot starts when you send the first message.</p>}
-        {query.hasNextPage && <p className="mb-4 text-center"><button type="button" className={formStyles.button} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Show earlier messages</button></p>}
+        {query.hasNextPage && <p className="mb-4 text-center"><button type="button" className={BUTTON} disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>Show earlier messages</button></p>}
         <ol className="m-0 list-none p-0">
-          {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void act(action)} />)}
+          {messages.map((message) => <Message key={message.id} message={message} open={open} bot={bot} canSend={!closed && blocked === null} onAct={(action) => void actOnMessage(action)} />)}
         </ol>
       </div>
       {closed
         ? <p className="border-t border-border px-4 py-3 text-center text-sm text-muted-foreground">This chat is closed. Its messages stay here. Open it again to go on.</p>
-        : <Composer takeFocus={focus === 'composer'} bot={bot} draft={draft} projects={chatId === null ? bot.projects : null} sending={sending} blocked={blocked} error={error} onDraft={onDraft} onSend={() => { atEnd.current = true; onSend(); }} />}
+        : <Composer fieldRef={field} takeFocus={focus === 'composer'} bot={bot} draft={draft} projects={chatId === null ? bot.projects : null} sending={sending} blocked={blocked} error={error} onDraft={onDraft} onSend={() => { atEnd.current = true; onSend(); }} />}
     </section>
   );
 }
