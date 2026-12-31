@@ -4,17 +4,17 @@
     "created": "2026-12-31T19:57:24Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8357: An agent with an old, large Claude session can no longer be resumed: Claude Code changed the words of its resume question",
-    "updated": "2026-12-31T20:12:59.210Z"
+    "updated": "2026-12-31T20:13:56.871Z"
   },
   "plan": {
     "id": "pan-8357",
     "title": "An agent with an old, large Claude session can no longer be resumed: Claude Code changed the words of its resume question",
-    "status": "proposed",
+    "status": "running",
     "uid": "d47fa5fa-e114-4e54-ba54-2c4749c706e0",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T19:57:24Z",
-    "updated": "2026-12-31T20:12:59.210Z",
+    "updated": "2026-12-31T20:13:56.871Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8357",
@@ -519,5 +519,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
