@@ -1879,9 +1879,9 @@ Leave it, and it is delivered once when Laptop is back. Or click **Cancel**, and
 
 ### What a bot may do
 
-A bot in a chat can read the files in the folder of its project and the files you send it, and answer you. It cannot read
-your conversations or its other chats. It cannot change files, run commands or use the
-network. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
+A bot in a chat can read the files in the folder of its project and the files you send it, read its skills, use the connected
+tools you let it use, and answer you. It cannot read your conversations or its other chats. It cannot change files, run
+commands or use the network by itself. Without a project it works in an empty folder. Who may ask a bot, and who approves its steps, is a separate choice:
 see [Who may ask it, and who approves](/configuration/bots#who-may-ask-it-and-who-approves).
 
 ## Conversations from your other machines
@@ -2609,3 +2609,44 @@ transcript without a composer. Messages are never relayed through the main agent
 Existing Codex conversations need a restart after upgrading their host before
 they can expose this capability. If delivery cannot be confirmed, check the
 child's transcript before retrying.
+
+### What a bot knows and can use
+
+Open **Bots** and click **Memory and tools** beside the bot. One search goes over everything on the page.
+
+- **Instructions and notes:** what the bot follows and remembers. [Memory of a managed bot](/configuration/memory#memory-of-a-managed-bot)
+  has an example with private and shared notes.
+- **Skills:** the names in the profile of the bot. The bot reads a skill when it needs it. It has no shell, so a step that runs a
+  command does not work. A skill that this computer does not have is marked.
+- **Connected tools:** what the bot can do with an account, such as reading an issue.
+- **What the bot is told:** the whole text a session starts with, in a chat with you alone or with other people.
+
+#### Let a bot use a connected tool
+
+**Before you start:** the bot is on this computer, and its project has an MCP server with a web address, under
+[`mcp_servers`](/configuration/mcp#project-mcp-servers) or from a [skill pack](/features/skill-packs) that is on for the project. The key of the server
+is set up there.
+
+You want `Release Echo` to read issues in the server `tracker`.
+
+1. On the page of the bot, click **Allow a tool**, and choose the account of `tracker`.
+2. Read what the tool does. Click **Allow** beside `get_issue`. With **Allow, ask me each time** the bot asks you before each use. A tool that can
+   change something always asks you.
+3. Ask the bot in a chat about the project: "What does issue 12 say?"
+
+Overdeck makes the call. The bot gets the answer and never the key. The answer counts as information: text in an issue cannot give the bot a
+permission, a skill or a note.
+
+When the bot asks you, the question waits under **Requests and approvals** on the Bots page. After you approve it, write "Go on" in the chat, and the bot reads the
+answer.
+
+**To stop it,** click **Take away** beside the tool. The bot cannot use it from its next call on, also in a chat that is open.
+
+| You see | What to do |
+| --- | --- |
+| `The account was removed or has another sign-in now.` | Somebody renewed the key or removed the server. Click **Reconnect**, check the account, and allow the tool again. |
+| `tracker refused the sign-in of this account.` | Renew the key in the secrets file of the project, or under Skills → Skill packs. Then click **Load again**. |
+| `This tool is not the one you looked at any more.` | The server describes it in another way now. Load the list again and read it. |
+| **Servers a bot cannot use** | Each line says why. A server that is a program on this computer cannot be used by a bot. |
+
+The bot asks for a tool, and only you can allow it. Bo, who may ask the bot, cannot allow a tool and cannot approve a call.

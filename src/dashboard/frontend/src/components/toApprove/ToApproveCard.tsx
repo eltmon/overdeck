@@ -11,7 +11,7 @@ import { TO_APPROVE_REASON_MAX, TO_APPROVE_TEXT_MAX } from '@overdeck/contracts'
 
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
-import { changePeople, holdEntry, keepKeys, SERVICE_LABELS, storeAnswerFirst, switchOnAutomatic, useToApproveDrafts, writerOf, type Decision, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
+import { changePeople, filesToSend, holdEntry, keepKeys, SERVICE_LABELS, storeAnswerFirst, switchOnAutomatic, useToApproveDrafts, writerOf, type Decision, type ToApproveDraft, type ToApproveEntry } from '../../lib/toApprove';
 import { cn } from '../../lib/utils';
 import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 import { IssueOpener } from '../issue-link/IssueOpener';
@@ -108,7 +108,8 @@ export interface ToApproveCardProps {
   readonly marked?: boolean;
   /** Automatic approval is paused for everybody (PAN-8246). */
   readonly paused?: boolean;
-  onApprove(entry: ToApproveEntry): void;
+  /** `withoutFiles`: an answer goes without the files that the card shows. */
+  onApprove(entry: ToApproveEntry, withoutFiles?: boolean): void;
   onDecline(entry: ToApproveEntry, reason: string): void;
   /** Changes something about an entry that goes on waiting. True when the machine took it, after the list was read again. */
   onAdjust(entry: ToApproveEntry, run: () => Promise<Decision>): Promise<boolean>;
@@ -123,6 +124,8 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
   const send = entry.mixed ? `Send it to the ${entry.service === 'slack' ? 'channel' : 'space'}` : 'Send';
+  const files = filesToSend(entry);
+  const withFiles = files === 0 ? '' : ` with ${files} ${files === 1 ? 'file' : 'files'}`;
   const isSending = busy || entry.status === 'sending';
   // The machine is asked to change something about this entry.
   const [isAdjusting, setIsAdjusting] = useState(false);
@@ -130,6 +133,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   // The owner approves the files that the card shows.
   const loadingFiles = entry.attachments?.state === 'loading';
   const editing = typeof draft.text === 'string';
+  const cannotSend = locked || loadingFiles || (editing && draft.text?.trim() === '');
   const declining = typeof draft.decline === 'string';
   const edited = editing && draft.text !== entry.text;
   // The writer changed the message while the owner edited the text before it.
@@ -312,9 +316,10 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
         </form>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <RowButton variant="primary" disabled={locked || loadingFiles || projectMissing || (editing && draft.text?.trim() === '')} onClick={() => onApprove(entry)}>
-            {isSending ? 'Sending…' : counting ? 'Approve now' : answer ? (edited ? 'Send the edited answer' : send) : edited ? 'Approve the edited text' : 'Approve'}
+          <RowButton variant="primary" disabled={cannotSend || projectMissing} onClick={() => onApprove(entry)}>
+            {isSending ? 'Sending…' : counting ? 'Approve now' : answer ? `${edited ? 'Send the edited answer' : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
+          {files > 0 && <RowButton disabled={cannotSend} onClick={() => onApprove(entry, true)}>Send without the files</RowButton>}
           {editing
             ? <RowButton disabled={locked} onClick={() => change(entry.id, { text: null })}>Undo the edit</RowButton>
             : <RowButton disabled={locked} onClick={edit}>Edit</RowButton>}

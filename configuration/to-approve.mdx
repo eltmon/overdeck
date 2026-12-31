@@ -62,7 +62,7 @@ You can let the messages of a person go on by themselves after some seconds, unl
 - **It holds for one account of the person in one service**, in every place there, and not for somebody else with the same name. Mia in Slack and Mia in GitHub are two choices.
 - **It starts at once for the messages of this person that wait already.** They go on one after the other, oldest first: with 30 seconds, the third one goes on after 90.
 - **While a message counts**, the card shows the seconds that are left, and the list says how many messages go on and when the next one does. **Approve now** sends it at once. **Wait for me** stops only this message.
-- **Some messages always wait for you**: an answer of Overdeck, a message for which you must choose a project, one that you stopped, and one that Overdeck tried to send and could not.
+- **Some messages always wait for you**: an answer of Overdeck, with or without [files](#an-answer-with-files), a message for which you must choose a project, one that you stopped, and one that Overdeck tried to send and could not.
 - **A message with files** starts to count when its files are loaded and the card shows them.
 - **If your computer slept or Overdeck was off when a countdown ended**, nothing is sent. The countdown starts again in full when Overdeck runs.
 
@@ -175,6 +175,22 @@ Overdeck remembers the box for the channel or space, and in direct messages for 
 
 A message for an issue has no box, because the issue's agent posts no answer in the thread.
 
+### An answer with files
+
+**An answer with files waits without the tick too.** A conversation that is connected to a [Slack channel](/configuration/slack#files-with-an-answer) can attach files to its answer. In a [Google Chat space](/configuration/google-chat#files-with-an-answer) it can send text files: the card says that they go out as text, one message for each with its whole content. Everybody in the channel or space can read them, so look at each one: the card shows a picture as a picture, a text or a patch with its first 2,000 characters. **Show all** opens the rest on the card, and **Download** saves the file.
+
+- **Send with 2 files** posts the files first and then the text. The button names how many files go along. After an edit it reads **Send the edited answer with 2 files**.
+- **Send without the files** posts the text with one line at its end that names the files, for example "Not sent with this answer: login-fix.patch." The card shows this line before you press.
+- **Do not send** posts nothing.
+
+A file that Overdeck does not attach is listed with the reason in a list that only you see, for example "Not attached: .env (it may hold a key, a password or a sign-in)". The text that is posted says that a file is missing and why. It does not name one that may hold a secret or that lies outside the conversation's folders. When no file is left, the button is **Send** as usual.
+
+**Example.** You ask in the channel `#launch`: "@Overdeck send me the login fix as a patch". The thread reads "The answer has files, so it waits for Ed." The card shows the text and `login-fix.patch`, and you press **Send with 1 file**.
+
+If a file does not arrive, the text is not posted either. The card says why and which files arrived. Press the button again to send the rest, or press **Send without the files**. When it says that Slack did not confirm the files, look in the channel first, or they may stand there twice.
+
+An older page or Overdeck app does not show these files. If you press **Send** there, the card tells you to reload the page or update the app, as for [files of a message](#pictures-and-files).
+
 ## Questions of the agent
 
 When work that somebody else started stops at a question or a permission request, **you** get it in Needs you, and for Slack and Google Chat also in your direct messages with Overdeck. The writer cannot answer it and does not see it. Their thread reads only that Overdeck asked you. In Linear, GitHub and Jira it reads "A decision is waiting in Overdeck.", and in Rally that the issue needs a person.
@@ -218,7 +234,7 @@ An Overdeck app from before this version shows the notification too, but does no
 
 - One person can have 5 messages waiting, and the list holds 200. The writer hears when there is no more room. Messages that count down are among them.
 - A message that you do not decide within 7 days ends, and the writer hears that nothing ran. A held answer ends in the same way and is not posted.
-- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why.
+- 30 days after an entry ended, Overdeck deletes it with its text. Until then the last 20 are under **Decided**, with your edit and your answer. An approved message with files names there which were passed on, and which were not and why. An answer names the files that were sent.
 - Of a comment in Linear, GitHub, Jira or Rally, Overdeck then keeps its number, its issue and whether you approved it, without text or name. So a declined comment stays held back.
 
 ## Who can decide

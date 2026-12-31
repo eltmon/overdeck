@@ -355,6 +355,8 @@ A card has no link to the tracker page of its own issue (`isSamePage` in `lib/is
 
 The steps of the issue itself are **Start work**, **Plan and start…**, **Merge to main**, **Open pull request**, **Close out**, **Reopen**, **Release for pickup** and **Unpark**. While an agent waits, the phase is the one the issue has without the question, because the phase `INPUT` would hide what the issue could do. An agent waits when there is an agent card, a need `awaiting_input` or the phase `INPUT`.
 
+The band takes a stopped or waiting agent from the store and never waits for the list of sessions (`GET /api/command-deck/activity/:id`), so a late or failed answer of that route changes no button (PAN-8092). The agent that counts as stopped is `agent-<id>` unless its role is `plan`, else `strike-<id>`; slots and workers never count. It is stopped when its status is not `running`, `starting` or `unknown` and it has no pane in a state other than `exited`; the need also waits until the state of the issue is known and is neither merged nor closed. Every agent of the issue in the store that has pending input gives the need `awaiting_input`, also before its session is listed.
+
 The button, first match wins. While an agent waits for an answer and its card shows, or the answer was just given, only the steps of the issue itself are left of the result, outlined:
 
 | Condition | Button |
@@ -365,7 +367,7 @@ The button, first match wins. While an agent waits for an answer and its card sh
 | an agent waits, and the list of "Needs you" is still being read | none: a card for the question may arrive |
 | an agent is paused | **Let agent continue** |
 | an agent waits, the list is read or could not be read, and no card shows what it asks | **Open conversation** |
-| an agent is stuck or stopped | **Recover agent**, else **Restart agent…**; outlined while a review runs |
+| an agent is stuck (state of the issue) or stopped (the store, above) | **Recover agent**, else **Restart agent…**; outlined while a review runs |
 | something blocks the merge | **Open pull request**, outlined |
 | changes requested, and a work agent is live | **Tell the agent to fix them**; after the press, the text "Sent to the agent" until the state changes or another review finds problems (`fixFindingsPress.ts`), so one press sends one message |
 | anything else | `issueNextSteps` (below): the filled ones first, then the outlined |

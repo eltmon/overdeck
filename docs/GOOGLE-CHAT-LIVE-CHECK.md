@@ -37,6 +37,7 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | `health --expect dark\|live [--connect <url>] [--account <url>]` | Four requests without a secret, no retry. `/healthz` has `googleChat` false or true. `/i/google-chat/install` answers 503 or 400. An event without a token answers 503 or 401. The account Worker's owner check names `state`; an old account Worker names `redirect_uri`. |
 | `record --port <n> --public-url <url> --project-number <n> --key-file <path> --client-file <path> --out <dir>` | Listens on 127.0.0.1 for the probe app's events, checks Google's token, and writes each masked body to `<dir>/<nn>-<kind>.json`. `<dir>` must be new or empty. It prints the probe's sign-in page at the start. Ends with Ctrl+C. |
 | `probe-off --key-file <path> --space <id>` | One post while the probe project's Chat API is off (C3). Any well-formed space id will do, for example `AAAA`. |
+| `upload --key-file <path> --space <id> [--size <bytes>]` | Uploads and posts a made-up patch twice, once for each way that Google has: resumable, which the Worker uses, and multipart. 300 KiB without `--size`, so the resumable way needs two pieces. Test space only (PAN-8250). |
 
 **Words.** The first word of a message to the probe app chooses the answer. On a card, it is the first word typed into the field.
 
@@ -48,6 +49,25 @@ How to register Overdeck's Google Chat app, prove the facts that Google does not
 | any other word | "Recorded." |
 
 **What is stored.** Masking is an allowlist. These stay as they are: keys, numbers, booleans, times in fields that end with `Time`, the enum values of `type`, `spaceType`, `hostApp`, `platform`, `spaceThreadingState` and `messageHistoryState` and `source`, and the words `users`, `spaces`, `threads` and `messages` in a resource name. `authorizationEventObject` becomes `{}` and a link `https://example.com/x`. Every other string becomes a random stand-in of the same length, so ids still match each other within one run. A body whose token Google did not sign is never read. A body with a Google token whose claims differ is stored, but starts no post.
+
+### Files of an answer (PAN-8250)
+
+**Result of 2026-12-31: Google takes no file from our app.** Two trials ran through a Worker that was live for a few minutes. No file was posted in either. The second one printed Google's answers:
+
+| Request | Google's answer |
+| --- | --- |
+| Sign-in of the app | 200 |
+| The space | 200; it belongs to no organization, and people from outside are allowed |
+| Resumable upload at `/resumable/upload/v1/…` | 404 without JSON |
+| Multipart upload at `/upload/v1/…` | 403 `PERMISSION_DENIED`: "When authenticating as an app with a service account, apps created by a consumer account cannot use this API." |
+
+**The refusal is about the app, not the space.** A personal Google account made the app. Google [documents](https://developers.google.com/workspace/chat/api/reference/rest/v1/media/upload) that an app may upload with its own sign-in and the scope `chat.bot`, which the Worker uses, but "only for private apps": they belong to one Workspace organization, are not published in the Marketplace, and upload only to spaces of that organization that "don't allow external users". A public app ([PAN-7676](https://github.com/eltmon/overdeck/issues/7676)) is therefore excluded too. With a person's sign-in and `chat.messages.create` or `chat.messages`, that limit is not named, but the person is then the sender. So no attachment is sent in Google Chat, and a text file goes out as a message; [CONNECT-SERVICE.md](CONNECT-SERVICE.md#files-with-an-answer-pan-8250) has both ways.
+
+**The 404 was a wrong address.** Google's API description (`chat.googleapis.com/$discovery/rest?version=v1`) names `/resumable/upload/v1/…`, but a request without a sign-in gets the same 404 there as at a made-up path. `/upload/v1/…?uploadType=resumable` answers 401, and Google's own client library for Python uses that way. The Worker uses it now. That a resumable upload gets through there is not proven, because no app of an organization has tried it.
+
+**With an app of an organization**, `google-chat-live-check.ts upload` tries both ways with its key file and without the Worker: once in a space with only people of the organization, and once in a space with a person from outside. Write the statuses here, and no space id or name.
+
+**Do not rely on `wrangler tail` for this.** In the first trial it showed nothing. A file goes through the handler of a hibernating WebSocket. Cloudflare says that logs of such handlers "are hidden until the WebSocket client closes the connection", and [an open issue](https://github.com/cloudflare/workerd/issues/2089) reports that they are missing without a pattern. That this is the cause is likely and not proven.
 
 ## 1. Dark deploy
 

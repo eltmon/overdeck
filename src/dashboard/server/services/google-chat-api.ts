@@ -16,14 +16,19 @@
  *   Google's name of the message (PAN-7719). `updateText` does the same for a text, with its first part only (PAN-8249).
  * - `file` loads one file of a message piece by piece (PAN-7891): the directory's socket takes no large frames.
  *
+ * - `postFile` brings one file in pieces and then posts it as a message of its own (PAN-8250). It waits when it is
+ *   told to, until its `signal` stops it. A second try uploads the file again and posts it with the same id.
+ *
  * Every failure is a `GoogleChatPostError` with a fixed reason, never with text of the message.
  */
 import { createHash } from 'node:crypto';
 
-import { CHAT_FILE_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
+import { CHAT_FILE_LIMITS, INTEGRATION_CHAT_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatFile, type IntegrationChatMessage } from '@overdeck/contracts';
 
+import { unlessAborted } from '../../../lib/time-limit.js';
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
+import { googleChatFileText } from './google-chat-file-text.js';
 import { splitMessage } from './google-chat-text.js';
 import { IntegrationRequestError, requestIntegration, type IntegrationDirectoryPort, type IntegrationRequestErrorCode } from './integration-requests.js';
 
@@ -35,7 +40,8 @@ export const POST_PATIENCE_MS = 30_000;
 /** How long one piece of a file may take. The Worker itself gives Google 20 seconds. */
 export const FILE_PIECE_TIMEOUT_MS = 30_000;
 
-export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'unknown';
+/** `upload_unanswered`: nobody answered the first piece of a file. A Worker from before PAN-8250 does that. */
+export type GoogleChatPostReason = IntegrationChatError | IntegrationRequestErrorCode | 'upload_unanswered' | 'unknown';
 
 export class GoogleChatPostError extends Error {
   constructor(
@@ -73,6 +79,14 @@ export type GoogleChatPost = { readonly key: string; readonly what: string } & (
 
 export type GoogleChatCardPost = { readonly key: string; readonly what: string; readonly card: IntegrationChatCard };
 
+/** A file of an answer. `what` must differ for another name and for other bytes. */
+export interface GoogleChatFilePost {
+  readonly key: string;
+  readonly what: string;
+  readonly name: string;
+  readonly bytes: Buffer;
+}
+
 export type GoogleChatTextPost = { readonly key: string; readonly what: string; readonly markdown: string };
 
 export interface GoogleChatCallOptions {
@@ -84,6 +98,13 @@ export interface GoogleChatApi {
   isOnline(): boolean;
   /** Resolves when every part is posted. */
   post(installationId: string, to: GoogleChatTarget, post: GoogleChatPost, options?: GoogleChatCallOptions): Promise<void>;
+  /**
+   * Resolves when the file stands in the space: a text file as one message with its whole content, any other as an
+   * attachment. Google takes attachments only from the app of a Google Workspace organization, and ours was made with a
+   * personal account: a trial on 2026-12-31 was refused (docs/GOOGLE-CHAT-LIVE-CHECK.md). So `chat-answer-files.ts`
+   * lets only text files come here. `google-chat-live-check.ts upload` shows whether Google agrees to another app.
+   */
+  postFile(installationId: string, to: GoogleChatTarget, file: GoogleChatFilePost, options: { readonly signal: AbortSignal }): Promise<void>;
   /** Resolves with the thread that the card is in, when Google named one. */
   postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: GoogleChatCallOptions): Promise<string | null>;
   /** Replaces the whole card that was posted in `space` with the same `key` and `what`. */
@@ -143,7 +164,7 @@ export function createGoogleChatApi({
   }
 
   /** Repeats a call that is told to try later, until the time `until`. */
-  async function patiently<T>(until: number, call: () => Promise<T>): Promise<T> {
+  async function patiently<T>(until: number, call: () => Promise<T>, pause = sleep): Promise<T> {
     for (;;) {
       try {
         return await call();
@@ -151,7 +172,7 @@ export function createGoogleChatApi({
         if (!(error instanceof GoogleChatPostError) || error.reason !== 'try_later') throw error;
         const wait = Math.max(1, error.retryAfterSeconds ?? 1) * 1_000;
         if (now() + wait > until) throw error;
-        await sleep(wait);
+        await pause(wait);
       }
     }
   }
@@ -166,6 +187,30 @@ export function createGoogleChatApi({
         if (index > 0) await sleep(PART_PAUSE_MS);
         await patiently(until, () => send<'post'>(installationId, { op: 'post', postId: postIdOf(post.key, post.what, index + 1), ...to, message }));
       }
+    },
+    async postFile(installationId, to, { key, what, name, bytes }, { signal }) {
+      const { uploadPieceBytes } = INTEGRATION_CHAT_LIMITS;
+      const size = bytes.length;
+      // Only the signal ends the waiting.
+      const call = <T>(run: () => Promise<T>): Promise<T> => patiently(Infinity, () => unlessAborted(run(), signal), (ms) => unlessAborted(sleep(ms), signal));
+      const post = (message: IntegrationChatMessage | IntegrationChatFile, timeoutMs?: number) =>
+        call(() => send<'post'>(installationId, { op: 'post', postId: postIdOf(key, what, 1), ...to, message }, timeoutMs));
+      const asText = googleChatFileText(name, bytes);
+      if ('text' in asText) {
+        await post({ kind: 'text', text: asText.text });
+        return;
+      }
+      let ticket: string | null = null;
+      for (let offset = 0; offset < size; offset += uploadPieceBytes) {
+        const piece = { op: 'upload', space: to.space, name, size, offset, ticket, data: bytes.subarray(offset, offset + uploadPieceBytes).toString('base64') } as const;
+        const answer: Extract<IntegrationChatAnswer, { op: 'upload' }> = await call(() => send<'upload'>(installationId, piece, FILE_PIECE_TIMEOUT_MS)).catch((error: unknown) => {
+          throw offset === 0 && error instanceof GoogleChatPostError && error.reason === 'timeout' ? new GoogleChatPostError('upload_unanswered') : error;
+        });
+        if (answer.done !== offset + uploadPieceBytes >= size) throw new GoogleChatPostError('unknown');
+        ticket = answer.ticket;
+      }
+      if (ticket === null) throw new GoogleChatPostError('unknown');
+      await post({ kind: 'file', ticket }, FILE_PIECE_TIMEOUT_MS);
     },
     async postCard(installationId, to, { key, what, card }, { patienceMs = 0 } = {}) {
       const message = { kind: 'card', card } as const;

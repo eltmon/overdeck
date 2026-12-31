@@ -4,7 +4,7 @@
  * the same thread, or into the Google Chat space for a mention that opens its thread (PAN-7990). Only the provider's API, the agents and the conversations are fakes.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,11 +20,13 @@ import type { MachineKeyPair } from '../../../../lib/anywhere/machine-key.js';
 import { setForeignMessageFiles } from '../../../../lib/overdeck/foreign-message-records.js';
 import type { TieConversation, TieDoors } from '../chat-tie-doors.js';
 import { chatFileDoors } from '../chat-file-delivery.js';
+import { AnswerFiles } from '../chat-answer-files.js';
 import { ChatFiles } from '../chat-files.js';
+import { AnswerFilesRefused } from '../approval-answer-files.js';
 import { ChatTieRunner, TIE_STILL_WORKING_MS } from '../chat-tie-runner.js';
 import { TIE_HOW_TO_ANSWER, TIE_TEXT } from '../chat-tie-text.js';
 import { ChatStatusLines } from '../chat-status-line.js';
-import { ChatTies, ChatTieStore } from '../chat-ties.js';
+import { ChatTies, ChatTieStore, type TiedMessage } from '../chat-ties.js';
 import { createGoogleChatHandler } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
 import { createSlackHandler } from '../factory-slack.js';
@@ -127,6 +129,10 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
   let turn: 'over' | 'runs';
   /** Something else spoke in the turn. */
   let isMixed: boolean;
+  /** What the turn said; null for nothing, `cut` when it was interrupted. */
+  let said: string | null | 'cut';
+  /** The next file fails like this in the service. */
+  let trouble: Error | null;
   let defaults: Record<string, string>;
   let files: ChatFiles;
   /** The refs of the files that the service was asked for. */
@@ -145,6 +151,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     pendingAsks: async () => 0,
     menuOpen: async () => false,
     usageLimit: async () => null,
+    canAttach: async () => true,
     resume: async () => ({ status: 200, body: {} }),
     async deliver(name, message) {
       read.push(`${name}: ${message}`);
@@ -152,7 +159,12 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       return { status: 200, body: {} };
     },
     // The answer belongs to the message whose id was delivered.
-    answerTo: async (name, marker) => (read.some((text) => text.startsWith(`${name}: `) && text.includes(marker)) ? { kind: isMixed ? 'mixed' : 'answer', text: 'A test is flaky.' } : { kind: 'unseen' }),
+    async answerTo(name, marker) {
+      if (!read.some((text) => text.startsWith(`${name}: `) && text.includes(marker))) return { kind: 'unseen' };
+      if (said === 'cut') return { kind: 'interrupted' };
+      if (said === null) return { kind: isMixed ? 'mixed' : 'none' };
+      return { kind: isMixed ? 'mixed' : 'answer', text: said };
+    },
   };
 
   const connect = async (conversation = 'otter', replace = false): Promise<void> => {
@@ -190,7 +202,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, holdMixed: approval.gate.holdMixed, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -254,7 +266,16 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       keyPair: async () => keys, environmentId: async () => 'env-1', installs, ledger: new IntegrationLedgerStore(() => join(dir, 'ledger.json')),
       handlers, tokens: null, gate: approval.gate, now: () => clock, log: () => undefined,
     };
-    approval.gate.register(intakeDoor(provider, handler.door!, intake));
+    approval.gate.register(intakeDoor(provider, {
+      ...handler.door!,
+      async postFiles(_command, sent, { arrived }) {
+        for (const { name, bytes } of sent) {
+          if (trouble !== null) throw trouble;
+          posts.push(`file ${name}: ${String(bytes)}`);
+          arrived(name);
+        }
+      },
+    }, intake));
     idle = async () => {
       await handler.idle();
       await approval.gate.idle();
@@ -283,6 +304,8 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     read = [];
     turn = 'over';
     isMixed = false;
+    said = 'A test is flaky.';
+    trouble = null;
     defaults = { [place]: 'web' };
     loaded = [];
     start();
@@ -535,6 +558,138 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await passes(1);
       await eventually(async () => expect(await sets()).toEqual([]));
       expect([read, await copies()]).toEqual([[], []]);
+    });
+  });
+
+  // The check of the interface "answer file set": the tool, the runner and the gate mean one set.
+  describe('with files that the conversation named (PAN-8250)', () => {
+    const PATCH = '--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n';
+    const FILES_WAIT = 'The answer has files, so it waits for Ada.';
+    const sets = (): Promise<string[]> => readdir(join(db.home, 'chat-files')).catch(() => []);
+    const current = async (): Promise<TiedMessage> => (await ties.messages())[0]!.message;
+    const attach = async (...paths: string[]) => runner.answerFiles.attach('otter', (await current()).id, paths);
+    /** The owner's own message is on its way to the conversation, which has these files. */
+    const ask = async (question: Partial<Said> = {}): Promise<void> => {
+      await writeFile(join(dir, 'fix.patch'), PATCH);
+      await writeFile(join(dir, 'notes.md'), 'the notes');
+      await writeFile(join(dir, '.env'), 'A=1');
+      await connect();
+      await deliver({ text: 'the patch, please', by: 'ada', ...question });
+      if (question.by === 'bob') await approve();
+      await passes(1);
+      posts = [];
+    };
+    const text = async () => (await approval.entries())[0]?.text;
+
+    it.each<[string, Partial<Said>]>([['in a thread', { thread: 2 }], ['that opens a thread', { opens: true }], ['of somebody else, approved without a wish to see the answer first', { by: 'bob' }]])(
+      'the answer to a question %s waits, and Send brings the bytes of the call and then the text', async (_which, question) => {
+        await ask(question);
+        expect(await attach('fix.patch', 'notes.md')).toMatchObject({ ok: true });
+        await writeFile(join(dir, 'fix.patch'), 'changed later');
+        await finishTurn();
+        expect(posts).toEqual([`${threads[question.thread ?? 1]}: ${FILES_WAIT}`]);
+        expect(await approval.entries()).toMatchObject([{ kind: 'answer', files: 2, attachments: { state: 'ready', left: [] } }]);
+        expect(await ties.messages()).toEqual([]);
+
+        runner.stop();
+        start();
+        approval.gate.sweep();
+        await approval.gate.idle();
+        posts = [];
+        expect((await approve({ withFiles: true })).status).toBe(200);
+        expect(posts).toEqual([`file fix.patch: ${PATCH}`, 'file notes.md: the notes', expect.stringContaining('A test is flaky.')]);
+        await eventually(async () => expect(await sets()).toEqual([]));
+      });
+
+    it('at the end of a mixed turn it waits with its files, and the thread hears the line of a mixed one', async () => {
+      isMixed = true;
+      await ask({ thread: 2 });
+      await attach('fix.patch');
+      await finishTurn();
+      expect(posts).toEqual(inThread(2, TIE_TEXT.mixedHeld));
+      expect(await approval.entries()).toMatchObject([{ mixed: true, files: 1 }]);
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect(posts[1]).toBe(`file fix.patch: ${PATCH}`);
+    });
+
+    it.each([false, true])('files without a text wait with a text of ours (mixed: %s)', async (mixed) => {
+      isMixed = mixed;
+      said = null;
+      await ask();
+      await attach('fix.patch');
+      await finishTurn();
+      expect(await text()).toContain('Here are the files.');
+    });
+
+    it('a refused file is named in the text, but not one that may hold a secret or lies elsewhere', async () => {
+      await ask();
+      await attach('.env', 'gone.md', '/etc/hostname');
+      await finishTurn();
+      expect(await text()).toContain('A test is flaky.\n\nNot attached: a file (it may hold a key, a password or a sign-in).\nNot attached: gone.md (there is no such file).\nNot attached: a file (it is not in the project or the scratch folder of this conversation).');
+      expect(await approval.entries()).toMatchObject([{ files: 3, attachments: { kept: [], left: [{ name: '.env' }, { name: 'gone.md' }, { name: 'hostname' }] } }]);
+      expect((await approve()).status).toBe(200);
+      expect(posts.join()).not.toMatch(/\.env|hostname/);
+    });
+
+    it('a path in the text sends no file, and neither does one that was taken back', async () => {
+      said = `The patch is in ${join('out', 'fix.patch')}.`;
+      await ask({ thread: 2 });
+      await attach('fix.patch');
+      await attach();
+      await finishTurn();
+      expect(posts).toEqual(inThread(2, `${said}${how}`));
+      expect([await approval.entries(), await sets()]).toEqual([[], []]);
+    });
+
+    it('the next message says that no files can be sent once the service has refused them here', async () => {
+      await ask();
+      await attach('fix.patch');
+      await finishTurn();
+      trouble = new AnswerFilesRefused('Not in this space.', true);
+      expect((await approve({ withFiles: true })).status).toBe(502);
+      expect(await approval.entries()).toMatchObject([{ lastError: 'Not sent: Not in this space. Try again, or press Send without the files.' }]);
+      await deliver({ text: 'and now?', by: 'ada' });
+      await passes(1);
+      expect(read.at(-1)).toContain('refused files in this place, so this answer cannot have any. If somebody needs one,');
+      expect(await attach('fix.patch')).toMatchObject({ status: 409, code: 'no-files-here' });
+      expect((await approve({ withoutFiles: true })).status).toBe(200);
+      expect(posts.at(-1)).toContain('Not sent with this answer: fix.patch.');
+    });
+
+    it('the answer is posted with a line and without the files when nobody could keep it', async () => {
+      await ask();
+      await attach('fix.patch');
+      approval.gate.register({ name: provider, tell: async () => undefined, allowed: async () => true, current: async () => 'same', run: async () => ({ ok: true }) });
+      await finishTurn();
+      expect(await approval.entries()).toEqual([]);
+      expect(posts).toEqual([expect.stringContaining('A test is flaky.\n\nNot sent with this answer: fix.patch.')]);
+      expect(await sets()).toEqual([]);
+    });
+
+    it.each<[string, () => Promise<void>]>([
+      ['the turn is interrupted', async () => { said = 'cut'; await finishTurn(); }],
+      ['the tie ends', async () => void (await ties.end((await ties.all())[0]!.id))],
+      ['another conversation takes the place', () => connect('badger', true)],
+    ])('the files are deleted when %s', async (_when, end) => {
+      await ask();
+      await attach('fix.patch');
+      expect(await sets()).toHaveLength(1);
+      await end();
+      await eventually(async () => expect(await sets()).toEqual([]));
+      expect(await approval.entries()).toEqual([]);
+    });
+
+    it('the files of an answer that waits stay when its tie ends', async () => {
+      await ask();
+      await attach('fix.patch');
+      const { id } = await current();
+      const [tie] = await ties.all();
+      vi.spyOn(ties, 'remove').mockResolvedValue(undefined);
+      await finishTurn();
+      expect((await current()).id).toBe(id);
+      await ties.end(tie!.id);
+      expect(await sets()).toHaveLength(1);
+      expect((await approve({ withFiles: true })).status).toBe(200);
     });
   });
 

@@ -98,14 +98,14 @@ The thread names each file that did not go along, with the reason. The rest of t
 
 The files of other people wait in [To approve](/configuration/to-approve) with their message. Your machine loads a file directly from Slack.
 
-### If Overdeck was installed in Slack before it could read files
+### If Overdeck was installed in Slack before it could read or send files
 
-Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read files yet. When a message has some, the thread names them and says what to press.
+Your installation keeps working. Text, buttons and answers are as before, but Overdeck may not read or send files yet. When a message has some, the thread names them and says what to press. When an answer has some, the card in To approve says it.
 
-To add the right, the person who installed Overdeck does this **on the same machine**:
+To add the rights, the person who installed Overdeck does this **on the same machine**:
 
 1. Press **Install Slack** in **Settings → Anywhere → Integrations**, or run `pan integrations install --provider slack`.
-2. Choose the same Slack workspace. Slack asks for one more right: "View files shared in channels and conversations that Overdeck has been added to".
+2. Choose the same Slack workspace. Slack asks for what is missing: "View files shared in channels and conversations that Overdeck has been added to" and "Upload, edit, and delete files as Overdeck". Overdeck uses the second one only to upload the files of an answer that you send.
 
 The allowlist, the threads, the channel defaults and the connected conversations stay. Nobody else should do it: another person would become the installer, and another overdeck.ai account would empty the allowlist. If only admins may add apps in your workspace, Slack may ask an admin again.
 
@@ -167,7 +167,7 @@ While the channel is connected:
 - **An issue or a project that you name still comes first.** `@Overdeck fix PAN-123` starts the issue, `@Overdeck krux: why is CI red?` opens a new conversation in `krux`, and a thread that already has work keeps it. Everything else goes to the connected conversation, and the channel's default project is not used.
 - **Earlier messages of the thread stay out**, because other people may have written them. The card in To approve shows none of them either.
 - **A message that you share goes along as background**, if Slack sends its text to Overdeck: share the message into the channel and mention Overdeck in the text that you add. The conversation gets the shared text and the name of its writer, but not its files. If the shared message has no text, the answer says so. If you write nothing but the mention, that is a request about the shared message. When another person shares a message, the card in To approve shows it, and it goes along only after you approve. A link to a message that you paste does not bring its text.
-- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to.
+- **[Pictures and files](#pictures-and-files) go along** with the message they are attached to. The conversation can also [send files back](#files-with-an-answer), after you allow it.
 - **Questions and permission requests of the conversation never go to the channel.** The line of your message in the thread only says that the conversation waits for its operator. Answer in Overdeck. Then the same line says that the conversation still works on it.
 
 **When the conversation is busy**, your message waits for its turn, in order of arrival. The channel gets no line about that; the answer comes when it is ready. To see what waits, open the conversation: the line above the message box lists each waiting message with its writer and its age. `pan integrations connections` prints how many wait and when the oldest came. At most 20 messages wait for a channel, each for at most a day. When you or anything else writes in the conversation while it works on a message from the channel, Overdeck cannot tell whose answer it is. The report of a background task that ran before counts too. It then posts no answer by itself. The answer waits in [To approve](/configuration/to-approve#show-me-the-answer-first), and the channel hears that you look at it first. Read the whole text, because it may be about something else, then press **Send it to the channel** or **Do not send**.
@@ -184,6 +184,24 @@ While the channel is connected:
 | It is archived or deleted | The thread hears that your message was not passed on. Connect another conversation. |
 
 **Disconnect** with one click: in the line above the conversation's message box, or in Settings, also when the channel is no longer listed. Threads that still wait for an answer hear that none will come.
+
+### Files with an answer
+
+The conversation can attach files to its answer, for example a finished patch or a picture. Ask for it in your message: "@Overdeck send me the patch as a file". Nothing goes out by itself: **an answer with files always waits in [To approve](/configuration/to-approve#an-answer-with-files), also when the question was yours.** You see each file there and press **Send with 2 files** or **Send without the files**. The thread reads "The answer has files, so it waits for Ed."
+
+| | What the conversation can attach |
+| --- | --- |
+| Kinds | The same as above: pictures, PDF files and text files, which includes patches and source code. |
+| Size and number | At most 5 MB for a file, 10 files and 20 MB for an answer |
+| Folders | Files in the conversation's own folder, in its project, and in its scratch folder |
+| Left out | A file that may hold a key, a password or a sign-in, such as `.env`, and a patch that changes such a file |
+| Where they appear | In the thread of the question: the files first, then the text |
+
+Everybody in the channel can open the files. Overdeck copies each file when the conversation attaches it, so you send what the card shows, also when the file on the disk changes later. The check for keys and passwords finds the usual forms and not every one, so look at each file yourself.
+
+**It needs one more right.** If Overdeck was installed in Slack before it could send files, the card says: "Overdeck may not send files in this Slack workspace yet. Press Install Slack again in Settings → Anywhere → Integrations." Do that as [described below](#if-overdeck-was-installed-in-slack-before-it-could-read-or-send-files), then press **Send** again. Until then you can send the answer without the files.
+
+Your machine uploads the files directly to Slack. Only a conversation that is connected to the channel can attach files, not one that Overdeck opened for a request.
 
 ## Questions and approvals
 
