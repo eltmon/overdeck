@@ -1,0 +1,27 @@
+{
+  "version": "1",
+  "issueId": "PAN-8266",
+  "created": "2026-12-31T13:52:13.974Z",
+  "updated": "2026-12-31T13:52:57.059Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "unpack-without-pipe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8266",
+      "claimedAt": "2026-12-31T13:52:13.974Z",
+      "doneAt": "2026-12-31T13:52:57.059Z"
+    },
+    "unpack-without-pipe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:52:57.059Z"
+    },
+    "unpack-without-pipe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:52:57.059Z"
+    }
+  }
+}
