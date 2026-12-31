@@ -4,17 +4,17 @@
     "created": "2026-12-31T04:02:00.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8264: God View: a click on a row of the news feed sometimes does nothing (browser test of the issue drawer turns main red)",
-    "updated": "2026-12-31T04:01:14.226Z"
+    "updated": "2026-12-31T04:01:34.522Z"
   },
   "plan": {
     "id": "pan-8264",
     "title": "God View: a click on a row of the news feed sometimes does nothing (browser test of the issue drawer turns main red)",
-    "status": "proposed",
+    "status": "running",
     "uid": "7f0f0716-96f0-4da4-b21f-5c2c6c796eb1",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T04:02:00.000Z",
-    "updated": "2026-12-31T04:01:14.226Z",
+    "updated": "2026-12-31T04:01:34.522Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8264",
@@ -208,5 +208,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
