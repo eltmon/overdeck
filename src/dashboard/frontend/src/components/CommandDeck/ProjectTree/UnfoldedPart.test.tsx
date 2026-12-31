@@ -16,11 +16,50 @@ const room = () => screen.queryByTestId('feature-room')?.firstElementChild?.chil
 describe('the unfolded part of an issue row (PAN-8276)', () => {
   afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
 
-  it('says that it reads, and shows no row until both answers are there', () => {
-    render(part({ reading: true, conversations: 1 }));
+  it('says that it reads while nothing is known', () => {
+    render(part({ reading: true }));
     expect(screen.getByText(READING)).toBeInTheDocument();
     expect(screen.queryByTestId('rows')).toBeNull();
     expect(room()).toBe(0);
+  });
+
+  it('shows the known agents at once when they have room, before the conversations are read', () => {
+    localStorage.setItem(KEY, '3,1');
+    const view = render(part({ reading: true, agents: 3 }));
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+    expect(screen.queryByText(READING)).toBeNull();
+    view.rerender(part({ agents: 3, conversations: 1 }));
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+  });
+
+  it('names the known agents in one line that has no room, and adds the conversations when they are read', () => {
+    const view = render(part({ reading: true, agents: 3 }));
+    expect(screen.getByTestId('feature-late')).toHaveTextContent('3 agents');
+    view.rerender(part({ agents: 3, conversations: 1 }));
+    expect(screen.getByTestId('feature-late')).toHaveTextContent('3 agents and 1 conversation');
+  });
+
+  it('turns the rows into the line when more arrives than the room holds', () => {
+    localStorage.setItem(KEY, '3,0');
+    const view = render(part({ reading: true, agents: 3 }));
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+    view.rerender(part({ agents: 3, conversations: 1 }));
+    expect(screen.getByTestId('feature-late')).toHaveTextContent('3 agents and 1 conversation');
+    expect(room()).toBe(3);
+  });
+
+  it('stays open after a press while the conversations are still read', () => {
+    const view = render(part({ reading: true, agents: 1 }));
+    fireEvent.click(screen.getByTestId('feature-late'));
+    view.rerender(part({ agents: 1, conversations: 1 }));
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+    expect(screen.queryByTestId('feature-late')).toBeNull();
+  });
+
+  it.each([['the keyboard', 0, true], ['the pointer', 1, false]] as const)('after a press with %s the first row has the focus: %#', (_with, detail, focused) => {
+    render(<UnfoldedPart issueId="PAN-1" reading agents={1} conversations={0}><button type="button">first agent</button></UnfoldedPart>);
+    fireEvent.click(screen.getByTestId('feature-late'), { detail });
+    expect(document.activeElement === screen.getByRole('button', { name: 'first agent' })).toBe(focused);
   });
 
   it('keeps the room it had before, and fills it in one step', () => {

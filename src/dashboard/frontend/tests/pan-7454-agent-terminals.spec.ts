@@ -167,6 +167,8 @@ async function openTree(page: Page): Promise<Locator> {
   await page.getByTestId('left-list-tab-issues').click({ timeout: 30_000 });
   const item = page.locator(`[data-component="feature-item"][data-issue-id="${ISSUE}"]`);
   await expect(item).toBeVisible({ timeout: 30_000 });
+  // On a first visit the unfolded row names its agents in one line; a press shows them (PAN-8276).
+  await item.getByTestId('feature-late').click({ timeout: 30_000 });
   await expect(row(item, 'Review')).toBeVisible({ timeout: 30_000 });
   return item;
 }
