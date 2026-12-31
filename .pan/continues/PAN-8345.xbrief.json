@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8345",
   "created": "2026-12-31T18:46:10.946Z",
-  "updated": "2026-12-31T18:51:35.640Z",
+  "updated": "2026-12-31T18:55:06.388Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,26 @@
       "doneAt": "2026-12-31T18:51:34.932Z"
     },
     "channels-dialog-and-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8345",
-      "claimedAt": "2026-12-31T18:51:35.640Z"
+      "claimedAt": "2026-12-31T18:51:35.640Z",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
+    },
+    "channels-dialog-and-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:55:06.387Z"
     }
   }
 }
