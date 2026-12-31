@@ -29,6 +29,9 @@
  * A message's files stay with Google (PAN-7891). The sealed event carries a ticket for each instead of
  * Google's name, and the machine reads a file piece by piece with the call `file` (google-chat-files.ts).
  *
+ * A file of an answer goes the other way with the call `upload` (PAN-8250, google-chat-upload.ts), and a post
+ * then names it by its ticket. Google's no to a file is about files, so the space stays on the list.
+ *
  * Logs carry outcome codes only.
  */
 import type { IntegrationChatCall, IntegrationChatError, IntegrationChatResult, IntegrationChatSpace } from '../../../../packages/contracts/src/connect.ts';
@@ -43,9 +46,10 @@ import { bytesToBase64 } from '../inbox.ts';
 import { logFrame } from '../log.ts';
 import { plain } from './google-chat-api.ts';
 import { chatCallOf } from './google-chat-call.ts';
-import { openTicket, sealFiles } from './google-chat-files.ts';
-import type { ChatFailure, ChatRest } from './google-chat-rest.ts';
+import { openTicket, sealFiles, sealTicket } from './google-chat-files.ts';
+import type { ChatFailure, ChatRest, PostContent } from './google-chat-rest.ts';
 import { downloadPiece, findDirect, listPeople, postMessage, updateMessage } from './google-chat-rest.ts';
+import { startUpload, uploadPiece } from './google-chat-upload.ts';
 import type { InstallRow } from './install-base.ts';
 import { ACCOUNT_DO_ID_RE, BadRequest, field, ID_RE, InstallHostBase, name, parseJsonObject, readAnswer, readBody, user } from './install-base.ts';
 import { cleanName } from './linear-routes.ts';
@@ -381,14 +385,19 @@ export class GoogleChatInstallHost extends InstallHostBase {
     if (reader !== null && !this.allowed(row, reader)) return refusal('not_allowed');
     if (call.op === 'direct' && !this.known(row, call.person)) return refusal('not_allowed');
     // Every customer shares the quota of one Google app. Files count by themselves, or a few would use up the calls that posts need.
-    const limiter = call.op === 'file' ? 'google-chat-file' : 'google-chat-call';
+    const limiter = call.op === 'file' || call.op === 'upload' ? `google-chat-${call.op}` : 'google-chat-call';
     if (this.env.INTEGRATION_LIMIT && !(await this.env.INTEGRATION_LIMIT.limit({ key: `${limiter}:${row.workspace_id}` })).success) {
       return refusal('try_later', LIMIT_RETRY_SECONDS);
     }
     const rest = this.rest(row.workspace_id);
     if (rest === null) return null;
     switch (call.op) {
-      case 'post': return this.post(rest, call, space);
+      case 'post': {
+        if (call.message.kind !== 'file') return this.post(rest, { ...call, message: call.message }, space);
+        const token = await openTicket(this.env, 'google-chat-attachment', call.message.ticket, { workspaceId: row.workspace_id, space: call.space });
+        return token === null ? refusal('unknown_message') : this.post(rest, { ...call, message: { kind: 'attachment', token } }, space);
+      }
+      case 'upload': return this.upload(rest, call);
       case 'update': {
         const res = await updateMessage(rest, call);
         // Google does not say whether an app may change a private message, so a 403 is about this one message
@@ -407,7 +416,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
         return { ok: true, answer: { op: 'direct', space: res.space } };
       }
       case 'file': {
-        const file = await openTicket(this.env, call.ticket, { workspaceId: row.workspace_id, space: call.space });
+        const file = await openTicket(this.env, 'google-chat-file', call.ticket, { workspaceId: row.workspace_id, space: call.space });
         if (file === null) return refusal('unknown_message');
         const res = await downloadPiece(rest, file, call.offset);
         // A refusal is about this one file, so the space stays on the list.
@@ -416,7 +425,33 @@ export class GoogleChatInstallHost extends InstallHostBase {
     }
   }
 
-  private async post(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'post' }>, space: SpaceRow | null): Promise<IntegrationChatResult | null> {
+  /**
+   * One piece of a file (PAN-8250). The first one also opens the upload at Google. Nothing is stored: the
+   * address of the upload, with the size it was opened for, and at the end Google's token are the tickets.
+   */
+  private async upload(rest: ChatRest, call: Extract<IntegrationChatCall, { op: 'upload' }>): Promise<IntegrationChatResult | null> {
+    const place = { workspaceId: rest.workspaceId, space: call.space };
+    let session: string;
+    if (call.ticket === null) {
+      const started = await startUpload(rest, call);
+      if (!started.ok) return this.refused(started, {});
+      session = started.session;
+    } else {
+      const opened = await openTicket(this.env, 'google-chat-upload', call.ticket, place);
+      if (opened === null) return refusal('unknown_message');
+      const [size, address] = opened.split(' ') as [string, string];
+      if (size !== String(call.size)) return refusal('refused');
+      session = address;
+    }
+    const res = await uploadPiece(rest, session, { offset: call.offset, size: call.size, bytes: Uint8Array.from(atob(call.data), (char) => char.charCodeAt(0)) });
+    if (!res.ok) return this.refused(res, {});
+    const ticket = res.token !== null
+      ? await sealTicket(this.env, this.deps, 'google-chat-attachment', res.token, place)
+      : await sealTicket(this.env, this.deps, 'google-chat-upload', `${call.size} ${session}`, place);
+    return ticket === null ? null : { ok: true, answer: { op: 'upload', ticket, done: res.token !== null } };
+  }
+
+  private async post(rest: ChatRest, call: Omit<Extract<IntegrationChatCall, { op: 'post' }>, 'message'> & { readonly message: PostContent }, space: SpaceRow | null): Promise<IntegrationChatResult | null> {
     const res = await postMessage(rest, call);
     if (res.ok) return { ok: true, answer: { op: 'post', thread: res.thread } };
     // With a reader, Google's refusal can be about that person and not about the space.
@@ -455,6 +490,7 @@ export class GoogleChatInstallHost extends InstallHostBase {
   private refused(failure: ChatFailure, on: { gone?: SpaceRow | null; missing?: SpaceRow | 'unknown_message' | null }): IntegrationChatResult | null {
     if (failure.reason === 'unavailable') return null;
     if (failure.reason === 'try_later') return refusal('try_later', failure.retryAfterSeconds);
+    if (failure.reason === 'files_refused') return refusal('files_refused');
     const meaning = failure.reason === 'refused' ? null : on[failure.reason];
     if (meaning == null) return refusal('refused');
     if (meaning === 'unknown_message') return refusal('unknown_message');

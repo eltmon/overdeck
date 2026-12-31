@@ -6,7 +6,7 @@
  * not lost. Ids, cursors and button values are never changed: they must arrive exactly as sent.
  */
 import { CHAT_FILE_LIMITS } from '../../../../packages/contracts/src/chat-files.ts';
-import type { IntegrationChatCall, IntegrationChatCard, IntegrationChatMessage } from '../../../../packages/contracts/src/connect.ts';
+import type { IntegrationChatCall, IntegrationChatCard, IntegrationChatFile, IntegrationChatMessage } from '../../../../packages/contracts/src/connect.ts';
 import { INTEGRATION_CHAT_LIMITS as LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { googleChatThreadKey } from '../../../../packages/contracts/src/google-chat.ts';
 import { isObject } from './install-base.ts';
@@ -16,6 +16,7 @@ const PERSON_RE = /^\d{1,64}$/;
 const PAGE_RE = /^[\x21-\x7e]{1,2048}$/;
 /** What `encryptToken` writes: a key id and two base64 texts, joined by dots. */
 const TICKET_RE = /^[0-9A-Za-z+/=.]+$/;
+const BASE64_RE = /^[0-9A-Za-z+/]+={0,2}$/;
 /** Every control character but the tab and the line feed. */
 // eslint-disable-next-line no-control-regex -- text must not carry control characters
 const TEXT_CONTROL_RE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
@@ -25,19 +26,19 @@ const LINE_CONTROL_RE = /[\u0000-\u001f\u007f-\u009f]+/g;
 // eslint-disable-next-line no-control-regex -- a value must not carry control characters
 const VALUE_RE = /^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 
-/** The call in a frame's `call`, or null when it is not one of the six calls. */
+/** The call in a frame's `call`, or null when it is not one of the seven calls. */
 export function chatCallOf(value: unknown): IntegrationChatCall | null {
   if (!isObject(value)) return null;
   switch (value['op']) {
     case 'post': {
-      const target = messageTarget(value);
+      const target = messageTarget(value, fileOf(value['message']) ?? messageOf(value['message']));
       const { thread, viewer } = value;
       if (target === null || (viewer !== null && !matches(PERSON_RE, viewer))) return null;
       if (thread !== null && (typeof thread !== 'string' || googleChatThreadKey(target.space, thread) === null)) return null;
       return { op: 'post', ...target, thread, viewer };
     }
     case 'update': {
-      const target = messageTarget(value);
+      const target = messageTarget(value, messageOf(value['message']));
       return target === null ? null : { op: 'update', ...target };
     }
     case 'people': {
@@ -51,8 +52,17 @@ export function chatCallOf(value: unknown): IntegrationChatCall | null {
       return matches(PERSON_RE, value['person']) ? { op: 'direct', person: value['person'] } : null;
     case 'file': {
       const { space, ticket, offset } = value;
-      if (!isSpace(space) || !matches(TICKET_RE, ticket) || ticket.length > CHAT_FILE_LIMITS.refChars || !isPieceOffset(offset)) return null;
+      if (!isSpace(space) || !isTicket(ticket) || !isPieceOffset(offset)) return null;
       return { op: 'file', space, ticket, offset };
+    }
+    case 'upload': {
+      const { space, size, offset, ticket, data } = value;
+      const name = lineOf(value['name'], CHAT_FILE_LIMITS.nameChars);
+      if (!isSpace(space) || name === null || !isWhole(size) || size < 1 || size > CHAT_FILE_LIMITS.fileBytes) return null;
+      if (!isWhole(offset) || offset >= size || offset % LIMITS.uploadPieceBytes !== 0) return null;
+      if (offset === 0 ? ticket !== null : !isTicket(ticket)) return null;
+      if (typeof data !== 'string' || base64Bytes(data) !== Math.min(LIMITS.uploadPieceBytes, size - offset)) return null;
+      return { op: 'upload', space, name, size, offset, ticket: ticket as string | null, data };
     }
     default:
       return null;
@@ -60,10 +70,14 @@ export function chatCallOf(value: unknown): IntegrationChatCall | null {
 }
 
 /** What a post and an update share. */
-function messageTarget(call: Record<string, unknown>): { postId: string; space: string; message: IntegrationChatMessage } | null {
+function messageTarget<M>(call: Record<string, unknown>, message: M | null): { postId: string; space: string; message: M } | null {
   const { postId, space } = call;
-  const message = messageOf(call['message']);
   return matches(POST_ID_RE, postId) && isSpace(space) && message !== null ? { postId, space, message } : null;
+}
+
+/** An uploaded file; only a post can carry one. */
+function fileOf(value: unknown): IntegrationChatFile | null {
+  return isObject(value) && value['kind'] === 'file' && isTicket(value['ticket']) ? { kind: 'file', ticket: value['ticket'] } : null;
 }
 
 function messageOf(value: unknown): IntegrationChatMessage | null {
@@ -109,6 +123,20 @@ function lineOf(value: unknown, max: number): string | null {
 
 function isSpace(value: unknown): value is string {
   return typeof value === 'string' && googleChatThreadKey(value, null) !== null;
+}
+
+function isTicket(value: unknown): value is string {
+  return matches(TICKET_RE, value) && value.length <= CHAT_FILE_LIMITS.refChars;
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** How many bytes a base64 text holds; null when it is not one. */
+function base64Bytes(data: string): number | null {
+  if (data.length % 4 !== 0 || !BASE64_RE.test(data)) return null;
+  return (data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
 }
 
 /** Where a piece of a file that may be passed on can start. */

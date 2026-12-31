@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFrame, decodeMachineFrame } from '../../../../services/connect/src/protocol.ts';
+import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
+import { decodeFrame, decodeMachineFrame, MAX_FRAME_CHARS, MAX_UPLOAD_FRAME_CHARS } from '../../../../services/connect/src/protocol.ts';
 
 const CLIENT_ID = '00000000-0000-4000-9000-000000000001';
 const ENV = '00000000-0000-4000-8000-000000000001';
@@ -145,6 +146,26 @@ describe('decodeFrame for client sockets (PAN-4829 WI-2)', () => {
       expect(decodeFrame('[]', role)).toEqual(BAD);
       expect(decodeFrame(JSON.stringify({ ...helloClient(), pad: 'x'.repeat(65_536) }), role)).toEqual(BAD);
     }
+  });
+
+  it('takes a larger frame only for an upload of a machine (PAN-8250)', () => {
+    const { uploadPieceBytes } = INTEGRATION_CHAT_LIMITS;
+    const call = { op: 'upload', space: 'AAAA', name: 'n'.repeat(200), size: 5_242_880, offset: uploadPieceBytes, ticket: 't'.repeat(4_000), data: Buffer.alloc(uploadPieceBytes, 7).toString('base64') };
+    const frame = { type: 'integration-chat', requestId: 'r'.repeat(64), provider: 'google-chat', workspaceId: '4'.repeat(64), call };
+    const padded = (value: object, chars: number) => JSON.stringify({ ...value, pad: 'x'.repeat(chars - JSON.stringify({ ...value, pad: '' }).length) });
+    expect(JSON.stringify(frame).length).toBeLessThan(MAX_UPLOAD_FRAME_CHARS);
+    const largest = padded(frame, MAX_UPLOAD_FRAME_CHARS);
+    expect(largest).toHaveLength(360_000);
+    expect(decodeFrame(largest, 'machine')).toEqual({ ok: true, role: 'machine', frame });
+    expect(decodeMachineFrame(largest)).toEqual({ ok: true, frame });
+    expect(decodeFrame(`${largest} `, 'machine')).toEqual(BAD);
+    for (const role of ['client', null] as const) expect(decodeFrame(largest, role)).toEqual(BAD);
+
+    const file = { ...frame, call: { op: 'file', space: 'AAAA', ticket: 't', offset: 0 } };
+    for (const other of [hello, file, { ...hello, call: { op: 'upload' } }]) {
+      expect(decodeFrame(padded(other, MAX_FRAME_CHARS + 1), 'machine')).toEqual(BAD);
+    }
+    expect(decodeFrame(padded(file, MAX_FRAME_CHARS), 'machine')).toMatchObject({ ok: true });
   });
 
   it('leaves decodeMachineFrame results unchanged', () => {
