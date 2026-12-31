@@ -4217,8 +4217,26 @@ review or merge code reads it. The rules are in
 - A delivered answer is `sent` until the asker's transcript shows it, and then
   the card goes. When the conversation moved to a new session, that transcript
   is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
-- "Conversation ended" is read from the conversation when questions are
-  listed, never stored.
+- Whether the asker has ended is read when questions are listed, never stored.
+- A question outlives its asker (PAN-8361). `agent-question-route.ts` finds the
+  place for the answer, and a listed question carries it as `answerRoute`. The
+  asker is woken when its state, its workspace and an open issue are still
+  there, or when its conversation is not archived; the Flywheel is never woken.
+  Else the answer becomes a comment on the issue that the question names, and
+  the Flywheel gets it too when it runs. When no issue can take a comment, the
+  Flywheel gets it alone. An answer that no place took opens the question again
+  with the reason.
+- A comment can be public. The request names the issue that the card showed
+  (`commentOn`); without it, or for another issue, the server refuses with
+  `comment-not-confirmed`. The comment never has the question's background, and
+  secrets in it are replaced. `commentOnIssue`
+  (`src/lib/tracker/issue-comment.ts`) is the one door for it, on every tracker
+  but GitLab.
+- A `sent` answer whose asker ended before its transcript showed it opens the
+  question again and names that answer. It is not sent on by itself, because the
+  operator chose it for the asker.
+- The question of a managed bot's conversation has no such place: only an item
+  can take its answer.
 
 A question can also come from Codex's own tool `request_user_input_async`
 (PAN-8359). Its row has the source `codex`:
@@ -4232,7 +4250,9 @@ A question can also come from Codex's own tool `request_user_input_async`
 - When the conversation is stopped or its process is gone, the feed says
   `answerResumes` instead of `askerEnded`. An answer then resumes the
   conversation first and is delivered as the normal message. A failed resume
-  opens the question again with the reason.
+  opens the question again with the reason; the answer never becomes a comment.
+  For an ended pipeline agent, the Flywheel and a managed bot's conversation the
+  rules of PAN-8361 above apply instead.
 - **Edit from here** ends the questions that were asked after that message.
 - The questions of an archived conversation are not listed until it is back.
 - `PendingAgentRequestCards` pins the open card in the conversation itself. It can
@@ -4250,7 +4270,9 @@ question's card stands for it (`namedQuestionIds`). `AcceptRecommendations`
 sends exactly the answers it listed and never includes a `careful` question.
 Questions of linked machines are not listed here. The shared Needs-you read
 carries them as its `questions` feed (PAN-7177), but not to a token: an agent may
-read only its own, on `GET /api/questions`.
+read only its own, on `GET /api/questions`. The text list of `GET /api/needs-you`
+names every open question also for a token, with its title and asker and nothing
+else (PAN-8361).
 
 `useAgentsWorking({ projectKey? })` (`lib/selectors/agentsWorking.ts`) counts
 agents with a running status and conversations with `isWorking`. An agent id

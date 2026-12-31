@@ -10,7 +10,8 @@
  *
  * Status: `open` → `sending` (one answer claimed it) → `sent` (the terminal
  * took the message) → `received` (the agent has it). A failed delivery goes
- * back to `open` with `lastError`. `resolved` (the agent closed it) and
+ * back to `open` with `lastError`, and so does a `sent` answer whose asker ended
+ * before it read it (PAN-8361). `resolved` (the agent closed it) and
  * `dismissed` (the operator closed it) end a question that was not answered.
  * Whether the asking conversation has ended is never stored: it is read from
  * the conversation when questions are listed.
@@ -234,6 +235,13 @@ export function reopenAgentQuestion(id: string, error: string): void {
   database().prepare(
     "UPDATE agent_questions SET status = 'open', answer = NULL, answered_at = NULL, last_error = ? WHERE id = ? AND status = 'sending'",
   ).run(error, id);
+}
+
+/** The asker ended before it read a sent answer: the question is open again and says so (PAN-8361). */
+export function reopenUnreadAgentQuestion(id: string, error: string): boolean {
+  return database().prepare(
+    "UPDATE agent_questions SET status = 'open', answer = NULL, answered_at = NULL, receipt = NULL, last_error = ? WHERE id = ? AND status = 'sent'",
+  ).run(error, id).changes === 1;
 }
 
 /** The terminal took the message; `receipt` says where the agent's transcript will show it. */

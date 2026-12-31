@@ -50,6 +50,7 @@ import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/c
 import { issuesRepoStop, splitProjectOf } from '../../lib/projects/issues-repo.js';
 import { buildPullRequestText } from '../../lib/pull-request-text.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
+import { openQuestionNotice } from './done-open-questions.js';
 import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
@@ -419,6 +420,8 @@ export async function checkBeforeUpdate(issueId: string, roots: readonly Trusted
 
 export async function doneCommand(id: string, options: DoneOptions = {}): Promise<void> {
   const issueId = resolveIssueId(id);
+  const questions = await openQuestionNotice(issueId); // PAN-8361: it only tells.
+  if (questions) console.log(`\n${questions}\n`);
 
   if (options.strike) {
     const resolved = resolveProjectFromIssueSync(issueId);

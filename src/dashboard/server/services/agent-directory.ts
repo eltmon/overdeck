@@ -54,6 +54,7 @@ import { latestWorkerReportAt as defaultLatestWorkerReportAt } from '../../../li
 import { readWorkerFacts } from '../../../lib/agents/worker/facts.js';
 import { workerFactsPath, workerNumber } from '../../../lib/agents/worker/ids.js';
 import { createSettledTtlPromiseCache, withConcurrencyLimit } from '../../../lib/concurrency.js';
+import { publishServe } from '../../../lib/fleet/serve-publish.js';
 import { getEnrichedConversationList } from '../../../lib/overdeck/conversation-list.js';
 import { resolveSessionFile } from '../../../lib/overdeck/conversation-reads.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
@@ -144,6 +145,8 @@ export interface AgentDirectoryDeps {
   readonly listExternalEntries?: (now: number) => Promise<readonly ExternalDirectoryCandidate[]>;
   /** PAN-8204: ledger totals of agents on a custom gateway, by agent id or conversation session. */
   readonly readGatewayUsage?: ReadGatewayUsage;
+  /** PAN-8206: which of these conversations belong to a bot that answers outside callers. */
+  readonly servedConversations?: (names: readonly string[]) => ReadonlySet<string>;
   readonly projectKeyForIssue?: (issueId: string) => string | null;
   /** Issue id (uppercase) → title, from the tracker cache the dashboard already holds. */
   readonly issueTitles?: () => ReadonlyMap<string, string> | Promise<ReadonlyMap<string, string>>;
@@ -576,6 +579,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
   // 3. Conversations.
   const conversationParents: Array<{ entry: DirectoryEntry; row: DirectoryConversationRow }> = [];
   const conversationIdBySession = new Map<string, string>();
+  const served = (deps.servedConversations ?? publishServe.servedConversations)(conversationRows.filter(isConversationRow).map(({ name }) => name));
   for (const row of conversationRows.filter(isConversationRow)) {
     conversationIdBySession.set(row.tmuxSession.toLowerCase(), `conv:${row.name}`);
     conversationIdBySession.set(row.name.toLowerCase(), `conv:${row.name}`);
@@ -620,6 +624,7 @@ async function buildDirectoryEntries(now: number, deps: AgentDirectoryDeps): Pro
       ...(row.providerError
         ? { providerError: { message: row.providerError.message, at: row.providerError.at } }
         : {}),
+      ...(served.has(row.name) ? { servedOutside: true as const } : {}),
     };
     candidates.push({ entry, cwd: row.cwd || null, explicitProjectKey: row.projectKey });
     if (entry.state !== 'stopped') conversationParents.push({ entry, row });
@@ -736,7 +741,10 @@ export function getLiveAgentDirectory(deps?: AgentDirectoryDeps): Promise<AgentD
   return liveMemo(0, () => buildLiveAgentDirectory(deps));
 }
 
-export function _resetAgentDirectoryForTests(): void {
+/** Forgets the kept answers, so the next read shows what just changed (PAN-8206). */
+export function forgetAgentDirectory(): void {
   memo = createSettledTtlPromiseCache<number, AgentDirectoryResponse>(DIRECTORY_MEMO_MS);
   liveMemo = createSettledTtlPromiseCache<number, AgentDirectoryResponse>(DIRECTORY_MEMO_MS);
 }
+
+export const _resetAgentDirectoryForTests = forgetAgentDirectory;

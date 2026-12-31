@@ -65,6 +65,7 @@ The folder `managed-bot-memory/` is on the read-deny list of every isolated agen
 | Operator in person | instructions, all facts, their own private notes | yes | yes |
 | Internal token (CLI, agents that are not isolated) | instructions and facts | no | no |
 | Teammate with a grant | instructions, the facts of projects they may use, their own private notes | their own private notes | no |
+| Session of a managed bot that works for an outside caller (PAN-8206) | its own skills and no tools; the instructions and facts as the text of its launch | no | no |
 | Session of a managed bot | its own skills and tools; its notes only as the text of its launch | suggests only | no |
 
 The history of a note is read by whoever may change it. A note that the caller may not read gets the 404 of one that does not exist.
