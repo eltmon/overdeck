@@ -942,12 +942,15 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('home'));
   });
 
-  it('leads "pull requests" to Work (PAN-8037)', async () => {
+  it.each(['pull requests', 'prs', 'merge', 'ready to merge'])('leads the query %s to Work, Merge, and not to the Board (PAN-8037)', async (query) => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();
-    await user.type(screen.getByPlaceholderText('Search Overdeck'), 'pull requests');
-    await user.click(document.querySelector('[role="option"][data-value="open-kanban"]') as Element);
-    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('kanban'));
+    await user.type(screen.getByPlaceholderText('Search Overdeck'), query);
+    expect(document.querySelector('[role="option"][data-value="open-kanban"]')).toBeNull();
+    const option = document.querySelector('[role="option"][data-value="open-merge"]');
+    expect(option?.textContent).toContain('Open Work: Merge');
+    await user.click(option as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('awaiting-merge'));
   });
 
   it('shows Context navigation and opens the Context page', async () => {

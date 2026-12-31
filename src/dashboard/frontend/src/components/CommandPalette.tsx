@@ -35,6 +35,7 @@ import {
   Clock,
   Power,
   House,
+  GitMerge,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -581,8 +582,14 @@ export function CommandPalette({ isOpen, query, onQueryChange, onSearchingChange
       description: 'View issues and agent status',
       icon: FolderOpen,
       group: 'Navigation',
-      keywords: ['board', 'issues', 'prs', 'pull requests', 'work'],
+      keywords: ['board', 'issues', 'work'],
       onSelect: () => onNavigate('kanban'),
+    },
+    {
+      id: 'open-merge', label: 'Open Work: Merge', icon: GitMerge, group: 'Navigation',
+      description: 'Every open pull request, what is ready to merge and the merge train',
+      keywords: ['merge', 'pull requests', 'prs', 'ready to merge', 'work'],
+      onSelect: () => onNavigate('awaiting-merge'),
     },
     {
       id: 'open-terminal',
