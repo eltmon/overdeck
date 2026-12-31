@@ -2,8 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { INTEGRATION_CHAT_LIMITS } from '../../../../packages/contracts/src/connect.ts';
 import { base64UrlBytes } from '../../../../services/connect/src/push/jwt.ts';
-import { callSharedFile, SHARED_FILE_KEPT_MS } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
-import { sharedFileUrl, sizeText } from '../../../../services/connect/src/integrations/google-chat-shared-file-routes.ts';
+import { callSharedFile, SHARED_FILE_KEPT_MS, sharedFileUrl, sizeText } from '../../../../services/connect/src/integrations/google-chat-shared-file.ts';
 import { handle } from '../../../../services/connect/src/routes.ts';
 import { ADA, googleChatWorld, NOW } from './google-chat-harness.ts';
 

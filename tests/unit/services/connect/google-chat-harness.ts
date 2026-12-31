@@ -84,8 +84,8 @@ export interface ChatMessage {
 }
 
 /**
- * Google as it documents its token endpoint, the four Chat calls, the download of a file, which
- * obeys `Range`, and the two uploads (PAN-8250): a repeated `requestId` returns the message that is there. Any other address throws and is kept in `unexpected`, which a test expects empty.
+ * Google as it documents its token endpoint, the four Chat calls and the download of a file, which
+ * obeys `Range`: a repeated `requestId` returns the message that is there. Any other address throws and is kept in `unexpected`, which a test expects empty.
  */
 export function googleChatApi() {
   const messages = new Map<string, ChatMessage>();
@@ -95,22 +95,19 @@ export function googleChatApi() {
   const intercept: { answer: ((method: string, path: string, url: URL) => Response | null | Promise<Response | null>) | null } = { answer: null };
   /** What every media name holds; without it there is no such file. */
   const media: { file: Uint8Array | null } = { file: null };
-  /** Every upload, by its order; `token` is null until it is complete. */
-  const uploads: ChatUpload[] = [];
   const fetch = (async (input: string, init: RequestInit = {}) => {
     const url = new URL(input);
     const method = init.method ?? 'GET';
     const path = url.host === 'chat.googleapis.com' ? url.pathname.replace(/^\/(?:v1\/)?/, '') : url.host;
     requests.push(`${method} ${path}`);
     if (input === 'https://oauth2.googleapis.com/token') return Response.json({ access_token: CHAT_TOKEN, expires_in: 3600 });
-    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+|upload\/v1\/spaces\/[\w-]+\/attachments:upload)$/.exec(path);
+    const chat = /^(?:spaces\/([\w-]+)\/(messages|members)(?:\/(client-[0-9a-f]{32}))?|spaces:findDirectMessage|media\/.+)$/.exec(path);
     if (chat === null || new Headers(init.headers).get('authorization') !== `Bearer ${CHAT_TOKEN}`) {
       unexpected.push(`${method} ${input}`);
       throw new Error(`unexpected request to ${input}`);
     }
     const intercepted = await intercept.answer?.(method, path, url);
     if (intercepted) return intercepted;
-    if (path.endsWith('/attachments:upload')) return uploadAnswer(uploads, method, url, init);
     if (path.startsWith('media/')) return mediaAnswer(media.file, new Headers(init.headers).get('range'));
     const [, space = '', kind, id] = chat;
     const body = init.body === undefined ? {} : (JSON.parse(String(init.body)) as Json);
@@ -127,40 +124,7 @@ export function googleChatApi() {
     messages.set(requestId, message);
     return Response.json({ name: `spaces/${space}/messages/x.y`, thread: message.body['thread'] ?? { name: `spaces/${space}/threads/new` } });
   }) as unknown as typeof globalThis.fetch;
-  return { fetch, requests, unexpected, intercept, media, uploads, messages: (): ChatMessage[] => [...messages.values()] };
-}
-
-export interface ChatUpload {
-  space: string;
-  name: string;
-  size: number;
-  bytes: Buffer;
-  token: string | null;
-}
-
-function uploadAnswer(uploads: ChatUpload[], method: string, url: URL, init: RequestInit): Response {
-  const headers = new Headers(init.headers);
-  const space = /spaces\/([\w-]+)\//.exec(url.pathname)![1]!;
-  const add = (upload: Omit<ChatUpload, 'space' | 'token'>) => uploads.push({ ...upload, space, token: null });
-  const finished = (upload: ChatUpload) => {
-    upload.token = `upload-token-${uploads.indexOf(upload) + 1}`;
-    return Response.json({ attachmentDataRef: { attachmentUploadToken: upload.token } });
-  };
-  if (url.searchParams.get('uploadType') === 'multipart') {
-    const [, json, file] = Buffer.from(init.body as Uint8Array).toString('latin1').split(`--${headers.get('content-type')!.split('boundary=')[1]}`).map((part) => part.slice(part.indexOf('\r\n\r\n') + 4, -2));
-    const bytes = Buffer.from(file!, 'latin1');
-    add({ name: (JSON.parse(json!) as { filename: string }).filename, size: bytes.length, bytes });
-    return finished(uploads.at(-1)!);
-  }
-  if (method === 'POST') {
-    add({ name: (JSON.parse(String(init.body)) as { filename: string }).filename, size: Number(headers.get('x-upload-content-length')), bytes: Buffer.alloc(0) });
-    return new Response(null, { status: 200, headers: { Location: `${url.href}&upload_id=${uploads.length}` } });
-  }
-  const upload = uploads[Number(url.searchParams.get('upload_id')) - 1];
-  const bytes = Buffer.from(init.body as Uint8Array);
-  if (upload === undefined || headers.get('content-range') !== `bytes ${upload.bytes.length}-${upload.bytes.length + bytes.length - 1}/${upload.size}`) return Response.json({ error: { code: 400 } }, { status: 400 });
-  upload.bytes = Buffer.concat([upload.bytes, bytes]);
-  return upload.bytes.length === upload.size ? finished(upload) : new Response(null, { status: 308, headers: { Range: `bytes=0-${upload.bytes.length - 1}` } });
+  return { fetch, requests, unexpected, intercept, media, messages: (): ChatMessage[] => [...messages.values()] };
 }
 
 function mediaAnswer(file: Uint8Array | null, range: string | null): Response {

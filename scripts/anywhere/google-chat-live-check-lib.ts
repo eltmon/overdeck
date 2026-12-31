@@ -10,15 +10,14 @@
  *   - A body is masked in memory before it is written, and never written when Google did not sign its token.
  */
 import type { IntegrationChatCall, IntegrationChatMessage } from '../../packages/contracts/src/connect.ts';
-import { INTEGRATION_BODY_MAX_BYTES, INTEGRATION_CHAT_LIMITS } from '../../packages/contracts/src/connect.ts';
+import { INTEGRATION_BODY_MAX_BYTES } from '../../packages/contracts/src/connect.ts';
 import type { GoogleChatInbound } from '../../packages/contracts/src/google-chat.ts';
 import { googleChatForwardBody, googleChatThreadKey, readGoogleChatEvent, readGoogleChatLifecycle } from '../../packages/contracts/src/google-chat.ts';
 import type { Deps, GoogleChatConfig } from '../../services/connect/src/env.ts';
 import { readCapped } from '../../services/connect/src/inbox-intake.ts';
 import { GOOGLE_CHAT_PATHS, GOOGLE_PERSON_URL, GOOGLE_TOKEN_URL, googleAuthorizeUrl, readGooglePerson } from '../../services/connect/src/integrations/google-chat-api.ts';
 import type { ChatRest } from '../../services/connect/src/integrations/google-chat-rest.ts';
-import { accessOf, CHAT_API, CHAT_SCOPE, findDirect, listPeople, postMessage, updateMessage } from '../../services/connect/src/integrations/google-chat-rest.ts';
-import { startUpload, uploadPiece } from '../../services/connect/src/integrations/google-chat-upload.ts';
+import { CHAT_API, CHAT_SCOPE, findDirect, listPeople, postMessage, updateMessage } from '../../services/connect/src/integrations/google-chat-rest.ts';
 import { GOOGLE_CERTS_URL, googleJson, verifyGoogleBearer } from '../../services/connect/src/integrations/google-id-token.ts';
 import { base64UrlToBytes } from '../../services/connect/src/push/jwt.ts';
 import { GoogleTokenCache } from '../../services/connect/src/push/service-account.ts';
@@ -282,74 +281,6 @@ export async function probeOff(options: { config: GoogleChatConfig; publicBaseUr
   const result = await postMessage(rest, post(options.space, null, 'probe-off', text('Overdeck probe.')));
   const seen = watched.last(CHAT_API);
   return { name: 'post-while-api-off', ok: seen?.status === 403 && !result.ok && result.reason === 'unavailable', detail: `${answerDetail(seen)}; ${outcomeOf(result)}` };
-}
-
-// ── upload ──────────────────────────────────────────────────────────────────────────────────────
-
-export const UPLOAD_DEFAULT_BYTES = 300 * 1_024;
-const UPLOAD_NAME = 'overdeck-probe.patch';
-
-/** A text that looks like a patch, of exactly `size` bytes. */
-function madeUpPatch(size: number): Uint8Array {
-  const head = '--- a/overdeck-probe.txt\n+++ b/overdeck-probe.txt\n@@ -0,0 +1 @@\n';
-  const line = '+This line fills a test file of Overdeck.\n';
-  return new TextEncoder().encode((head + line.repeat(Math.ceil(size / line.length))).slice(0, size));
-}
-
-/**
- * PAN-8250 CP-1: does Google take a file of the app in this space? First as the Worker sends it, with its
- * own functions, and then with the `multipart` upload of Google's guide, which the Worker does
- * not have. Each posts its file. A line holds which request failed, and Google's status.
- */
-export async function checkUpload(options: { config: GoogleChatConfig; space: string; size: number; deps: Deps; wait: (ms: number) => Promise<void> }): Promise<Step[]> {
-  const { space, size, wait } = options;
-  const watched = watch(options.deps);
-  const rest: ChatRest = { deps: watched.deps, account: options.config.serviceAccount, publicBaseUrl: 'https://probe.invalid', workspaceId: '1' };
-  const bytes = madeUpPatch(size);
-  // An id of an earlier run would answer with that run's message.
-  const run = Array.from(options.deps.randomBytes(8), (byte) => byte.toString(16).padStart(2, '0')).join('');
-
-  const resumable = async (): Promise<string | null> => {
-    const started = await startUpload(rest, { space, name: UPLOAD_NAME, size });
-    if (!started.ok) return null;
-    const { uploadPieceBytes } = INTEGRATION_CHAT_LIMITS;
-    for (let offset = 0; offset < size; offset += uploadPieceBytes) {
-      const sent = await uploadPiece(rest, started.session, { offset, size, bytes: bytes.slice(offset, offset + uploadPieceBytes) });
-      if (!sent.ok) return null;
-      if (sent.token !== null) return sent.token;
-    }
-    return null;
-  };
-  const multipart = async (): Promise<string | null> => {
-    const access = await accessOf(rest);
-    if (access === null) return null;
-    const boundary = `overdeck-${run}`;
-    const part = (type: string): string => `--${boundary}\r\nContent-Type: ${type}\r\n\r\n`;
-    const body = new Blob([part('application/json; charset=UTF-8'), JSON.stringify({ filename: UPLOAD_NAME }), '\r\n', part('application/octet-stream'), bytes, `\r\n--${boundary}--\r\n`]);
-    const res = await watched.deps.fetch(new URL(`/upload/v1/spaces/${space}/attachments:upload?uploadType=multipart`, CHAT_API).href, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${access.token}`, 'Content-Type': `multipart/related; boundary=${boundary}` },
-      body: new Uint8Array(await body.arrayBuffer()),
-      redirect: 'manual',
-    });
-    const token = res.status === 200 ? field(await res.json(), 'attachmentDataRef', 'attachmentUploadToken') : null;
-    return typeof token === 'string' ? token : null;
-  };
-
-  const steps: Step[] = [];
-  for (const [name, upload] of [['resumable', resumable], ['multipart', multipart]] as const) {
-    watched.clear();
-    const token = await upload().catch(() => null);
-    if (token === null) {
-      steps.push({ name: `upload-${name}`, ok: false, detail: `the upload: ${statusDetail(watched.last('https://'))}` });
-      continue;
-    }
-    watched.clear();
-    const posted = await postMessage(rest, { op: 'post', postId: `${name}-${run}`, space, thread: null, viewer: null, message: { kind: 'attachment', token } });
-    steps.push({ name: `upload-${name}`, ok: posted.ok, detail: posted.ok ? '' : `the post: ${statusDetail(watched.last(CHAT_API))}` });
-    await wait(WRITE_PAUSE_MS);
-  }
-  return steps;
 }
 
 // ── The recorder ────────────────────────────────────────────────────────────────────────────────

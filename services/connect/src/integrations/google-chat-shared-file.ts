@@ -52,6 +52,18 @@ const SEAL_BYTES = IV_BYTES + 16;
 
 export type SharedFileCall = 'open' | 'piece' | 'page' | 'file' | 'delete';
 
+/** The link that a card carries. `filesBase` is `filesBaseUrl(env)`. */
+export function sharedFileUrl(filesBase: string, id: string, key: string): string {
+  return `${filesBase}/f/${id}/${key}`;
+}
+
+/** `812 bytes`, `24 KB`, `2.4 MB`; the units of the 5 MB limit. */
+export function sizeText(bytes: number): string {
+  if (bytes < 1_024) return bytes === 1 ? '1 byte' : `${bytes} bytes`;
+  const kb = Math.round(bytes / 1_024);
+  return kb < 1_024 ? `${kb} KB` : `${(bytes / 1_048_576).toFixed(1).replace(/\.0$/, '')} MB`;
+}
+
 interface FileRow extends Record<string, SqlStorageValue> {
   meta: ArrayBuffer;
   size: number;

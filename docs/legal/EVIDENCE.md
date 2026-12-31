@@ -282,6 +282,7 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `chat_route` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P145, P159 |
 | `chat_spaces` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
 | `chat_people` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P144, P156 |
+| `chat_links` | Install Durable Object, `services/connect/src/integrations/google-chat-install.ts` | P158 |
 | `room` | Room Durable Object, key `room` in `services/share/src/room.ts` (not an SQL table) | P84 |
 | `vault_meta` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |
 | `vault_refs` | Vault Durable Object, `services/vault/src/schema.ts` | None yet: the vault is not open. The words are in #8162. |

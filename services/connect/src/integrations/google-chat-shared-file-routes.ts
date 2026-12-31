@@ -8,15 +8,10 @@
  * The address holds the key: nothing here logs it, no referrer leaves the page, and every "no" is the same page.
  */
 import type { Handler, RequestContext } from '../routes.ts';
-import { callSharedFile, HDR_SHARED_FILE_NAME, SHARED_FILE_ID_RE, SHARED_FILE_KEY_RE } from './google-chat-shared-file.ts';
+import { callSharedFile, HDR_SHARED_FILE_NAME, SHARED_FILE_ID_RE, SHARED_FILE_KEY_RE, sizeText } from './google-chat-shared-file.ts';
 import { escapeHtml, htmlDocument, htmlPage } from './pages.ts';
 
 export const SHARED_FILE_PATHS = { page: '/f/:id/:key', file: '/f/:id/:key/file' } as const;
-
-/** The link that a card carries. `filesBase` is `filesBaseUrl(env)`. */
-export function sharedFileUrl(filesBase: string, id: string, key: string): string {
-  return `${filesBase}/f/${id}/${key}`;
-}
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -85,13 +80,6 @@ function attachment(name: string): string {
   const ascii = name.replace(/[^\x20-\x7e]|["\\%]/gu, '_');
   const encoded = encodeURIComponent(name).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
-}
-
-/** `812 bytes`, `24 KB`, `2.4 MB`; the units of the 5 MB limit. */
-export function sizeText(bytes: number): string {
-  if (bytes < 1_024) return bytes === 1 ? '1 byte' : `${bytes} bytes`;
-  const kb = Math.round(bytes / 1_024);
-  return kb < 1_024 ? `${kb} KB` : `${(bytes / 1_048_576).toFixed(1).replace(/\.0$/, '')} MB`;
 }
 
 /** `7 January 2027, 21:14 UTC` */
