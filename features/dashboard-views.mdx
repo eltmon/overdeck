@@ -12,7 +12,7 @@ install). This page lists every view, where it lives in the navigation, and what
 ## Find a view
 
 The menu at the far left holds these always-visible entries: **Project home** and **Files** (shown
-only when a project is selected), **Work** (Board, List, Merge, Loop and Analytics, with the Needs-you
+only when a project is selected), **Work** (Board, List, Merge and Analytics, with the Needs-you
 count), **Flywheel** (shows "running" while a run is active), **Backlog** (what starts next, the
 forecast and the order books), **Usage** and **More**,
 and at its bottom **Machines**, **Bots**, **Settings** and **Help**. It shows icons; **Show names** at
@@ -35,7 +35,7 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Work | `/work/board` | Board, List, [Merge](#work-merge), Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
+| Work | `/work/board` | Board, List, [Merge](#work-merge), Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Projects | `/projects` | Every project with what is going on in it, its tags and its last check. [Filter them, change several at once and put them to sleep](/configuration/projects#manage-projects). Open it with **Manage projects** in the project switcher. |
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
@@ -116,13 +116,32 @@ Home has four sections:
 
 - **Needs you:** every item the top bar counts, so the two numbers always agree. Each row says how long
   it has waited, and a question, a plan or a sign-in is answered in the row itself. A single permission
-  request offers **Allow once**; other permission prompts open the conversation view to answer there.
+  request shows its command with **Allow once** and **Deny**; other permission prompts open the
+  conversation view to answer there. While a row answers a question, no window opens over it.
 - **Ready when you are:** the subgroups Ready to merge, Plan is written and Just filed. Home never merges
   on its own; you click **Merge to main** yourself, and it asks before it merges. A task under Just filed
   has no plan yet: its **Plan and start…** asks [how to plan it](/features/planning#from-the-dashboard).
 - **Working now:** first the rows that hit a problem, with **Recover agent** or **Tell the agent to fix
   them**, then the work in motion, then the agents you paused, with **Let agent continue**.
 - **Finished this week.**
+
+**With the keyboard.** You can go through Home without the mouse. Press `↓` to select the first row; a
+bar at its left marks it. Then:
+
+| Key | What it does |
+| --- | --- |
+| `↓` `↑` or `J` `K` | Select the next or the previous row. |
+| `1`–`9` | Pick an answer. For a question that sends at a click, the number goes to the answer and `↵` sends it. |
+| `↵` | Send a complete answer, else open the row. |
+| `A` | Approve the plan, allow the request once, or confirm a careful answer. |
+| `R` | Type a reply. `↵` sends it, `Esc` leaves the text box. |
+| `S` | Start the issue. Without a plan it asks how to plan it. |
+| `Esc` | End the selection. What you type then goes to the message box again. |
+
+After an answer the next row is selected at once, so you can answer one question after another. If an
+answer does not arrive, its row shows the reason and your text again, and you can send it once more. A
+click with the mouse selects nothing, and no key merges. The same keys answer in the
+[issue drawer](#issue-drawer-and-full-issue-view).
 
 Long groups show their first rows and a **Show more** button; Needs you is never cut short. Before any
 work exists, Home shows an "Add your first project" card (when no project is registered), "Things to
@@ -245,7 +264,7 @@ this browser tab, or **Board** the first time. It has these tabs:
 
 - **Board** (`/work/board`) shows the issues as cards in columns.
 - **List** (`/work/list`) shows the same issues as rows.
-- **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
+- **Merge** (`/work/merge`) shows every open pull request and [what merges](#work-merge).
 - **Analytics** (`/work/analytics`) shows what today cost, which agents run and how long work takes. It is experimental.
 - **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
 
@@ -267,8 +286,8 @@ The filters live in the URL, `/work/<view>?project=<key>&q=<text>&issue=<ID>`, s
 can be bookmarked or shared. Switching tabs keeps the project, the search, the
 [filters of Board and List](#filters-of-board-and-list) and the open issue. Entering Work from
 elsewhere brings back the last project and search, but never reopens an issue you closed. Back and Forward move between
-tabs with their filters. The old paths `/board`, `/pipeline`, `/loop`, `/metrics` and `/work` still
-work and redirect to their tab.
+tabs with their filters. The old paths `/board`, `/pipeline`, `/metrics` and `/work` still
+work and redirect to their tab. `/loop` and `/work/loop` lead to [Home](#home) and keep the project.
 
 For example, open **Work**, choose the project `overdeck` and type `board` in **Find work**. The URL
 becomes `/work/board?project=overdeck&q=board`. Press `G` then `P`: List opens at
@@ -280,7 +299,7 @@ focus back on that issue's row or card.
 
 With [Experimental features](#experimental-features) off, the Analytics tab is hidden, and a link to
 `/work/analytics` shows "Analytics is an experimental view" with an **Open Settings** button instead
-of the dashboard. Board, List and Loop do not depend on the setting.
+of the dashboard. Board, List and Merge do not depend on the setting.
 
 Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
 appears only under **All projects**, and an unregistered `project=` in a link shows "Project &lt;key&gt;
@@ -352,8 +371,8 @@ The results show in three places, all as the same summary:
 - The drawer's **Changes → Acceptance** view shows the summary expanded. The link
   `/work/board?project=<key>&issue=<ID>&tab=acceptance` opens it directly, and **Acceptance results**
   in a conversation's `⋯` menu opens it for that conversation's issue.
-- Each open pull request row in [Loop](#loop) shows the collapsed summary. **Acceptance in Work** on a
-  project's Home pane opens Loop for that project.
+- Each open pull request in [Merge](#work-merge) shows the collapsed summary. **Acceptance in Work** on a
+  project's Home pane opens Merge for that project, with **Not ready, merge anyway** open.
 
 Each recorded result has a **View &lt;file&gt;** button per evidence file, which shows the redacted file
 under the button. **Replay** runs a stored evaluation again with its stored fixtures, at that
@@ -408,7 +427,7 @@ To fix a `stale` row, run a new verification or `pan acceptance run <ID>`, which
 head. `pan acceptance list <ID>` lists every recorded result, newest first.
 
 Nothing about acceptance shows for a project until its `projects.yaml` entry sets
-`verification.acceptance.enabled: true`. Without it, the drawer, Loop, Home and the conversation menu
+`verification.acceptance.enabled: true`. Without it, the drawer, Merge, Home and the conversation menu
 look as before, and only a direct Changes → Acceptance link says the checks are off, with the
 setting to add.
 
@@ -678,58 +697,6 @@ Recovery: the data lives under `~/.overdeck/customer-feedback/<project>/`. If `s
 cannot be read, the view says so and Overdeck never overwrites the file. Move it aside to start the
 project empty; `audit.jsonl` beside it keeps the history of every change.
 
-## Loop
-
-The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
-one screen: issues go in, agents ask you things, and pull requests come out. Open it from the Work
-tabs, from **Open the loop** under the Home heading, from the command palette's **Open Work: Loop**,
-or with `G` then `L`. Work's project select and **Find work** narrow all three columns and their
-counts. When the page itself, not the window, is narrower than 960 px, for example beside both side
-panels, the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
-
-**Issues** lists every open issue in four groups. An issue that something in the Queue is about is
-in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
-from planning to ready to merge, is in **In progress**. An issue with a written plan, or one marked
-ready (a `ready` label, or a Linear Todo issue), is in **Todo**. Everything else is in **Backlog**,
-most important first (priority, then the newest update), the same order as the Pipeline. Closed,
-merged and canceled issues are left out. Each row says the state of the issue in the same words as every other list, and after it when the agent got stuck or cannot go on. Todo shows ten rows and Backlog fifty, each with a **Show
-more** button, and Backlog has a filter that matches the ID, the title or a label.
-
-**Start** on a Todo or Backlog row (or `S`) starts the issue. An issue with a plan starts work at
-once, as Home's Start does. On an issue without a plan the button reads **Plan and start…**
-and asks [how to plan it](/features/planning#from-the-dashboard). **Answer** on a Needs-you row selects its item in the Queue, and **PR** on
-an In-progress row selects its pull request.
-
-**Queue** lists everything the top bar's Needs-you count counts, oldest first, so the two numbers
-always agree. A question shows its options numbered 1 to 9 and a box for your own answer; **Send**
-delivers it the same way the question popup does. A plan approval offers **Approve**, **Read the
-plan** (the existing plan dialog) and a box to ask for changes. A single permission request offers
-**Allow once** and **Deny**. Everything else, such as a permission prompt in a terminal, a secret
-request or a Flywheel item, shows **Open**, which goes where it is answered today. While the Loop
-page is open, the question, plan and permission popups stay closed so they do not cover the Queue;
-leaving the page, or opening an issue over it, lets them open again. Nothing is dismissed.
-
-**PRs** lists one row per issue with a pull request, in six groups: **Ready to merge**, **Needs
-fixes** (checks failed or changes requested), **In review**, **Being built**, **Outside the
-pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
-the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
-opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
-as the issue page; no key merges. For a project with acceptance checks, each open row also shows its
-[acceptance summary](#acceptance-results), which expands in place without opening the row.
-
-The keys work when you are not typing and no dialog is open:
-
-| Key | What it does |
-| --- | --- |
-| `←` `→` or `H` `L` | Move between columns. `→` on a Needs-you issue selects its Queue item. |
-| `↑` `↓` or `K` `J` | Move the selected row. |
-| `↵` | Open the selected issue or pull request. In the Queue, send a question whose answer is complete, else open the item. |
-| `S` | Start the selected Todo or Backlog issue. |
-| `1`–`9` | Pick an option of the selected question. |
-| `R` | Type a reply to the selected question or plan. |
-| `A` | Approve the selected plan, or allow the selected permission request once. |
-| `Esc` | Leave the text box you are typing in. |
-
 ## Board
 
 The **Board** tab of Work (`/work/board`) shows five columns, in order: **Not started**, **Planned**, **Building**,
@@ -741,14 +708,14 @@ and each card says the state of its issue in the same words as every other list,
 
 A card for a question, a plan approval or a single permission request answers in place: pick an
 option or type an answer and click Send, click **Approve** or Read the plan, or click **Allow once**
-or Deny — the same forms the Loop's Queue uses. Everything else (a plain "needs you" item with no
+or Deny — the same forms that Home uses. Everything else (a plain "needs you" item with no
 structured payload) falls back to its plain card with an Open button, which still takes you to
 wherever that subject is answered today. While the strip is on screen and the issue drawer is
 closed, its cards are the only place to answer those subjects — the app-wide popup for the same
 question or plan stays closed, so answering twice from two places can't happen. In an open issue
 drawer the card at the top of the issue takes over: its question opens no popup, and a question of
 another issue does. The strip shows at
-most 6 cards; a "+N more in Loop" button opens Work's Loop view for the rest. Work's project select
+most 6 cards; a "+N more on Home" button opens Home, for the same project, with the rest. Work's project select
 and search filter the strip the same way they filter the columns.
 
 A refused send keeps your typed answer and its error on the card, so a retry doesn't make you retype
@@ -759,7 +726,7 @@ lives only in memory — reloading the page loses whatever you had typed but not
 question or merge a card.
 
 Worked example: PAN-1's agent asks "Which database?" with options Postgres and SQLite. Click Postgres,
-then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer
+then Send — the agent gets the answer and the card disappears from the strip. Home no longer
 lists it either, since both read the same answered state.
 
 On a project shared with a team, a task can belong to a teammate. Answering one of its questions then
@@ -954,7 +921,7 @@ and `clean-uv-cache`; they only preview until you add `--yes`.
 ## Issue drawer and full issue view
 
 A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown:
-on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
+on Home, in the left column, on the Board, the List and in Merge, in Activity, Usage,
 Resources, To approve and the Flywheel page, on an epic, in the search window and in a
 conversation. The page behind it stays as it was, with its scroll position and its filters. `Escape`, the
 close button, a click outside or your browser's Back button closes the drawer.
@@ -1149,7 +1116,7 @@ With the switch off, a direct URL to one of the six More views above, a matching
 entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
 and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Backlog with its order books, Usage, Work (Board, List, Merge and Loop), Activity, Deacon, Knowledge,
+Flywheel, Backlog with its order books, Usage, Work (Board, List and Merge), Activity, Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

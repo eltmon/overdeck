@@ -15,7 +15,7 @@ The kit currently owns these reusable pieces:
 - Registered workers (`pan worker run`, role `worker`, PAN-3920) appear in the issue's agent list and in the Command Deck issue tree and the conversation header's agent menu as `work`-type rows labeled **Worker &lt;n&gt;**, one per `agent-<issue>-worker-<n>` state directory. Their transcript resolves from the worker's own working directory (`.swarm/worker-<n>` or the workspace).
 - `ActiveAgentPanel` renders selected-agent metadata plus resume and message actions; the rich transcript stays in the Session surface. The issue view no longer mounts it (PAN-6327 D-9).
 - `IssueMessageDock` is the message box at the bottom of every tab that has no input of its own, and `SessionBox` in it uses the transcript's `ComposerFooter`, so one conversation never has two mounted composers (see [The message box](#the-message-box-pan-8026)). `TellComposer` is the message form of `ActiveAgentPanel`.
-- `IssueTopBand` is the top of the drawer and of the full page: the sentence with the one button, and below them the question cards (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar and both Home modes render it, and its body, `DecisionAnswer`, is also in the Loop and on the Board.
+- `IssueTopBand` is the top of the drawer and of the full page: the sentence with the one button, and below them the question cards (see [The top band](#the-top-band-pan-8026)). `components/needsYou/QuestionCard.tsx` is the one card that answers a question, a plan, a permission, a sign-in or a Flywheel request; the band, the top bar and both Home modes render it, and its body, `DecisionAnswer`, is also on the Board.
 - `IssueText` shows the issue's own text, folded above 480 px on the Overview. `WorkStory` tells what a session did in sentences: with a limit it is **Latest** on the Overview, without one it is **Short** on the Conversation tab. Both read `useSessionMessages`.
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
@@ -110,7 +110,7 @@ The row has no button that starts, merges or cleans up something, and it reads n
 | In progress in &lt;tracker&gt;; In review in &lt;tracker&gt; | the word | No Overdeck agent works on it. Ask who does before you start one. |
 | Not started | the word | It has no plan yet. An agent plans it first. |
 
-- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home, Backlog and Loop say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
+- An agent that is stuck, cannot reach its model or did not start changes the headline and the sentence. The word stays the state. A list has no headline, so Home and Backlog say the reason after the word (`agentStoppedReason`): "Building: the agent got stuck", "Building: the agent cannot go on".
 - An open epic with a merged part has the headline "One part is merged (#N)".
 - "Needs you" comes from `derived.attention`, and no surface sets it. A merged or closed issue keeps its own words. The hover text of "Needs you" is the state.
 - A group name (a lane, a column, a tab, a chip) is no state of an issue and has its own name. A reason ("not released", "waits for PAN-12") stands after the word.
@@ -186,7 +186,7 @@ Merge (`/work/merge`, Tab id `awaiting-merge`) is the third view of Work. It sho
 | Merge policy | `MergePolicySection` | every issue in flight, with Auto or Hold |
 | Not ready, merge anyway | `ForceRow` | an open pull request that is not ready; folded |
 
-`MergeRow` is the shared frame of the three rows; `buttons.ts` has their buttons. The project of Work narrows all parts. The search narrows all but the merge train, which says so. `/awaiting-merge` leads here (`LEGACY_WORK_PATHS`).
+`MergeRow` is the shared frame of the three rows; `buttons.ts` has their buttons. For a project with acceptance checks it also has the collapsed summary of the results (PAN-8037, `useAcceptanceRows`). The project of Work narrows all parts. The search narrows all but the merge train, which says so. `/awaiting-merge` leads here (`LEGACY_WORK_PATHS`).
 
 **Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. Each asks to type its name first, like **Reset to Todo** and **Cancel issue**. In the menus of an issue with an open pull request that is not ready to merge, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
 
@@ -393,6 +393,26 @@ A registry action is rendered by `IssueActionMenu mode="next-step"` with `trigge
 **After an answer** the sentence is "Sending your answer…", then "Your answer was sent", until the state no longer asks (`useSentAnswer`). An answer that did not arrive brings the card back.
 
 **A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
+
+### The keys of Home and the drawer (PAN-8037)
+
+Home and the issue drawer take the same keys. Each key presses the button that a mouse would press; the modules are in [Answer keys](DASHBOARD-ARCHITECTURE.md#answer-keys-pan-8037).
+
+| Key | Home, on the selected row | The drawer |
+| --- | --- | --- |
+| `↓` `↑`, `J` `K` | select the next or previous row; `↓` also selects the first row from the empty message box | scroll |
+| `1`–`9` | pick an answer | the same |
+| Enter | send a complete answer, else open the row | send a complete answer |
+| `A` | approve the plan, allow the request once, or confirm a careful answer | the same |
+| `R` | go to the text field; Escape leaves it | the same |
+| `S` | start the issue, or ask how to plan it | the same |
+| Escape | end the selection | close the drawer |
+
+- **Which question a key answers.** In the drawer, and in a row with several questions, it is the one that has the focus, else the first without an answer.
+- **The next row.** After an answer it is the next row of the same section without an answer, else the last such row before it, else none. A row whose issue has another question stays selected. When a question goes away while the person writes a reply to it, no row is selected, so the next letters press no key on another question.
+- **A digit never sends** an answer that a click would send at once: it moves the focus to the choice, and Enter sends it. A held key does nothing again, except moving.
+- **A refused answer** comes back to its row with the reason and the text. The selection stays where the person is.
+- **A mouse click selects nothing.** Without a selected row, letters go to the message box, `?` too. No key merges.
 
 ### Why it waits, and Plan ahead (PAN-8032)
 
@@ -778,7 +798,7 @@ The server honors `clearGates` only for a trusted operator-origin request. It cl
 
 ## What Home says about an issue
 
-`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Home (`pages/HomePage.tsx`, one page for everybody since PAN-8034), the Board's Needs-you strip and the Loop read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
+`deriveSimpleIssue` (`src/dashboard/frontend/src/lib/simple/derive.ts`) turns the read model into a pipeline state, and `userFacingDisplay` (`lib/simple/userFacingState.ts`) turns that into a title, one sentence and at most one main button. Home (`pages/HomePage.tsx`, one page for everybody since PAN-8034) and the Board's Needs-you strip read it. The issue itself does not: its top band has its own sentence and button ([The top band](#the-top-band-pan-8026)).
 
 The title is the word of `issueStateWords`, except for a start, which answers a press of the button. The first match wins: a question, a start that is open or failed, a stuck agent, a reason to hold the issue back, then the pipeline state.
 
@@ -821,7 +841,7 @@ Once a work agent exists, a planner that stays idle after finalize is neither a 
 
 ### Start
 
-Every button that starts or plans an issue goes through `lib/issueStart.ts`, so each says the same about the same answer of the server (PAN-8025). It covers both Home lists, the drawer, the issue tab, the Actions menu, the Board, the Needs-you rows, the activity feed, the Loop, the backlog, the Start an issue dialog and the Flywheel's cards. Resume, Restart and Recover, which continue something that ran before, keep their own way.
+Every button that starts or plans an issue goes through `lib/issueStart.ts`, so each says the same about the same answer of the server (PAN-8025). It covers both Home lists, the drawer, the issue tab, the Actions menu, the Board, the Needs-you rows, the activity feed, the backlog, the Start an issue dialog and the Flywheel's cards. Resume, Restart and Recover, which continue something that ran before, keep their own way.
 
 `requestIssueStart(deps, issueId, { model?, harness? })` is what a button calls. It reads the issue at the press and decides in this order:
 
@@ -871,7 +891,7 @@ Every other surface takes its actions from `useIssueActions`. There, the derived
 
 ### Merge
 
-`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?` and sends `POST /api/issues/:id/merge` only after **Merge to main**. When the issue has more than one pull request, the question names each. One toast per issue then says that the merge has started, or `<ID> was not merged` with the server's reason.
+`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?` and sends `POST /api/issues/:id/merge` only after **Merge to main**. When the issue has more than one pull request, the question names each. One toast per issue then says that the merge has started, or `<ID> was not merged` with the server's reason.
 
 A question that merges, approves, rebuilds a batch or ships a version opens with the focus on **Cancel** (`focusCancel` of `useConfirm`), and `DialogProvider` ignores the repeat of a held Enter in every question (PAN-8036).
 
