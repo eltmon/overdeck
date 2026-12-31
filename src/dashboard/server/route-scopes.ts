@@ -346,6 +346,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/to-approve/notice-seen', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/approve', scope: 'approve' },
   { method: 'POST', path: '/api/to-approve/:id/decline', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/automatic', scope: 'approve' }, // PAN-8246, this one and the next three
+  { method: 'POST', path: '/api/to-approve/:id/hold', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/:id/answer-first', scope: 'approve' },
+  { method: 'POST', path: '/api/to-approve/people', scope: 'approve' },
   // PAN-6363: bot tasks; the handler admits only an agent token or a root credential as the sender.
   { method: 'POST', path: '/api/bot-tasks', scope: 'tell' },
   { method: 'GET', path: '/api/bot-tasks', scope: 'read:state' },

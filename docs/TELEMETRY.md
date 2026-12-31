@@ -707,10 +707,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
+- `/api/to-approve/:id/answer-first`
 - `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/automatic`
 - `/api/to-approve/:id/decline`
 - `/api/to-approve/:id/files/:n`
+- `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
+- `/api/to-approve/people`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`

@@ -9,6 +9,15 @@ export const TO_APPROVE_TEXT_MAX = 40_000
 /** The most characters of the owner's answer to a declined message. */
 export const TO_APPROVE_REASON_MAX = 500
 
+/** How long a message of a chosen person counts before it goes on by itself (PAN-8246). Whole seconds. */
+export const AUTOMATIC_SECONDS = { min: 5, max: 3_600, default: 30 } as const
+
+/** "30 seconds"; whole minutes from 120 seconds on: "2 minutes". */
+export function countdownWords(seconds: number): string {
+  if (seconds >= 120 && seconds % 60 === 0) return `${seconds / 60} minutes`
+  return seconds === 1 ? "1 second" : `${seconds} seconds`
+}
+
 /** `message`: somebody wrote to Overdeck. `answer`: Overdeck's answer that the owner wants to see first. */
 export type ToApproveKind = "message" | "answer"
 
@@ -56,6 +65,26 @@ export type ToApproveAttachments =
       readonly left: readonly { readonly name: string; readonly why: string }[]
     }
 
+/** Whether a message goes on by itself (PAN-8246). `rule` belongs to the writer, the rest to this message. */
+export interface ToApproveAutomatic {
+  /** The rule for the writer of this entry; null when there is none. */
+  readonly rule: { readonly id: string; readonly seconds: number } | null
+  /** It counts now. The time is absolute, so nothing here changes by itself. */
+  readonly countdown: { readonly endsAt: string; readonly seconds: number } | null
+  /** `owner`: they stopped it for this message. `failed`: an automatic try did not send it. */
+  readonly stopped: "owner" | "failed" | null
+}
+
+/** One person whose messages go on by themselves: one account of one writer in one service, in all its places. */
+export interface ToApprovePerson {
+  readonly id: string
+  readonly service: DelegationProvider
+  readonly writerId: string
+  readonly writerName: string | null
+  readonly seconds: number
+  readonly since: string
+}
+
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
@@ -89,6 +118,8 @@ export interface ToApproveEntry {
   readonly answers: string | null
   /** Why the last try did not send it, or that its text changed. */
   readonly lastError: string | null
+  /** Only for a `message`. Absent from a machine that has no countdown. */
+  readonly automatic?: ToApproveAutomatic
 }
 
 /** An entry that has ended, with what the owner did. */
@@ -98,6 +129,8 @@ export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "
   readonly reason: string | null
   /** The files of a message that was sent: the names that were passed on, and those that were not with the reason. */
   readonly files?: { readonly passedOn: readonly string[]; readonly left: readonly { readonly name: string; readonly why: string }[] }
+  /** It was sent by its countdown of so many seconds, not by the owner. */
+  readonly automaticAfter?: number
 }
 
 /** The answer of `GET /api/to-approve`. */
@@ -109,4 +142,8 @@ export interface ToApproveFeed {
   /** Somebody else is on a list of a connected service. */
   readonly othersCanWrite: boolean
   readonly noticeSeen: boolean
+  /** The people whose messages go on by themselves. Absent from a machine that has no countdown. */
+  readonly people?: readonly ToApprovePerson[]
+  /** No message counts, whoever wrote it. */
+  readonly paused?: boolean
 }
