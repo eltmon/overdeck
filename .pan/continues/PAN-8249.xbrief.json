@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8249",
   "created": "2026-12-31T01:18:21.267Z",
-  "updated": "2026-12-31T01:24:38.864Z",
+  "updated": "2026-12-31T01:24:39.631Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "operator-sees-queue.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "gate-status-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:24:39.630Z"
     }
   }
 }
