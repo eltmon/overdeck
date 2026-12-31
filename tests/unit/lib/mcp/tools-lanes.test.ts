@@ -32,7 +32,7 @@ describe('MCP lane tools (PAN-4938 W-DEL1)', () => {
 
   it('a read:state-only non-agent token still lists list_machines, get_plan_usage, list_bots, the order-book read tools and list_skill_packs, no lane tools', async () => {
     const client = await connectClient(fakeApi({}), ['read:state']);
-    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_agents', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs']);
+    expect((await client.listTools()).tools.map((tool) => tool.name)).toEqual(['list_machines', 'get_plan_usage', 'list_bots', 'list_order_books', 'get_order_book', 'list_order_book_candidates', 'preview_order_book_brief', 'list_skill_packs', 'list_agents']);
   });
 
   it('each lane tool\'s scope equals its route\'s', () => {
