@@ -961,6 +961,30 @@ describe('an answer with files of its own (PAN-8250)', () => {
       expect(place).toEqual(['Here it is.\n\nNot sent with this answer: fix.patch, notes.md.']);
     });
 
+    // The check of the interface "linksShown of a yes": the page's own body, and the same one from an older page.
+    it('goes with the body that the page makes for it, and not without its linksShown', async () => {
+      await holdLink();
+      const bodies: Record<string, unknown>[] = [];
+      vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+        if (String(path).endsWith('/approve')) bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+        return Response.json({ csrfToken: 'csrf-1', status: 'sent' });
+      });
+      // Its module graph listens to the window as soon as it is loaded.
+      vi.stubGlobal('window', Object.assign(new EventTarget(), { location: new URL('http://localhost/') }));
+      try {
+        const { approveEntry } = await import('../../../frontend/src/lib/toApprove.js');
+        await approveEntry((await feed()).entries[0]!);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      const [body] = bodies as [Record<string, unknown>];
+      const { linksShown, ...older } = body;
+      expect(linksShown).toBe(true);
+      expect(await gate.approve(OWNER, id, older)).toMatchObject({ status: 409, body: { code: 'files-not-shown' } });
+      expect((await gate.approve(OWNER, id, body)).status).toBe(200);
+      expect(place).toHaveLength(3);
+    });
+
     it('that arrived asks for nothing more when the rest goes', async () => {
       await holdLink();
       postFiles.mockImplementationOnce(async (_payload, _files, { arrived }) => {

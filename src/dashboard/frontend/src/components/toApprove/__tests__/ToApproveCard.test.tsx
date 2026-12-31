@@ -318,14 +318,50 @@ describe('a card of To approve', () => {
       expect(screen.getByText('Everybody in the channel can open these files. Look at each one before you send it.')).toBeInTheDocument();
     });
 
+    const AS_TEXT = 'Goes out as text: a message with its whole content.';
+    const AS_LINK = 'Goes out as a download link. overdeck.ai keeps an encrypted copy for 7 days. Everybody who has the link can download it.';
+    const UNCHECKED = `${AS_LINK} Overdeck did not check it for keys and passwords.`;
+
     it('says in Google Chat that a file goes out as text', async () => {
       await show(feedOf(answer([KEPT[1]!], { service: 'google-chat' })), undefined, { '/api/to-approve/x/files/2': PATCH });
-      expect(screen.getByText('This file goes out as text: a message with its name and its whole content, which everybody in the space can read. Look at it before you send it.')).toBeInTheDocument();
+      expect(screen.getByText('Everybody in the space can read or download this file. Look at it before you send it.')).toBeInTheDocument();
+      expect(screen.getByText(AS_TEXT)).toBeInTheDocument();
       expect(await screen.findByText((shown) => shown.startsWith('--- a/login.ts'))).toBeInTheDocument();
       expect(buttons()[0]).toBe('Send with 1 file');
       cleanup();
       await show(feedOf(answer([KEPT[1]!, { ...KEPT[1]!, n: 3, name: 'notes.md' }], { service: 'google-chat' })));
-      expect(screen.getByText('These files go out as text: one message for each, with its name and its whole content, which everybody in the space can read. Look at each one before you send it.')).toBeInTheDocument();
+      expect(screen.getByText('Everybody in the space can read or download these files. Look at each one before you send it.')).toBeInTheDocument();
+      expect(screen.getAllByText(AS_TEXT)).toHaveLength(2);
+    });
+
+    it('shows no text of an archive, and says of every file how it goes out (PAN-8329)', async () => {
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
+      vi.spyOn(URL, 'revokeObjectURL').mockReturnValue(undefined);
+      const kept: Kept = [
+        { ...KEPT[0]!, link: 'binary' }, KEPT[1]!,
+        { n: 3, name: 'long.log', type: 'application/octet-stream', size: 30_000, link: 'text' },
+        { n: 4, name: 'site.zip', type: 'application/octet-stream', size: 9, link: 'binary' },
+      ];
+      const { sent } = await show(feedOf(answer(kept, { service: 'google-chat' })), undefined, {
+        '/api/to-approve/x/files/1': 'picture', '/api/to-approve/x/files/2': PATCH, '/api/to-approve/x/files/3': 'line one', '/api/to-approve/x/files/4': 'PK zipped',
+      });
+      expect(await screen.findByRole('img', { name: 'shot.png' })).toBeInTheDocument();
+      expect(await screen.findByText('line one')).toBeInTheDocument();
+      const [shot, patch, log, site] = screen.getAllByTestId('to-approve-file');
+      for (const [row, says] of [[shot, UNCHECKED], [patch, AS_TEXT], [log, AS_LINK], [site, UNCHECKED]] as const) expect(within(row!).getByText(says)).toBeInTheDocument();
+      expect(site).toHaveTextContent(`site.zip 1 KBDownload${UNCHECKED}`);
+      expect(site).not.toHaveTextContent(/PK|Loading|could not be shown/);
+      click('Send with 4 files');
+      await waitFor(() => expect(sent).toEqual([{ path: '/api/to-approve/x/approve', body: { revision: 1, withFiles: true, linksShown: true } }]));
+    });
+
+    it('says nothing of links in Slack or without the files', async () => {
+      await show(feedOf(answer(KEPT, { service: 'slack' })));
+      expect(screen.getByTestId('to-approve-card')).not.toHaveTextContent(/goes out as/i);
+      cleanup();
+      const { sent } = await show(feedOf(answer([{ ...KEPT[1]!, link: 'text' }], { service: 'google-chat' })));
+      click('Send without the files');
+      await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, withoutFiles: true }]));
     });
 
     it('shows a long text in full before the press, and folds it again', async () => {
@@ -382,7 +418,7 @@ describe('a card of To approve', () => {
     });
 
     it('shows the sentence of the server when the files were refused, and both buttons stay usable', async () => {
-      const lastError = 'Not sent: Google Chat does not let Overdeck send files to this space. Try again, or press Send without the files.';
+      const lastError = 'Not sent: 100 files are already online for this connection. Each one ends after 7 days. Try again, or press Send without the files.';
       await show(feedOf(answer(KEPT, { lastError })));
       expect(screen.getByRole('alert')).toHaveTextContent(lastError);
       for (const name of ['Send with 2 files', 'Send without the files']) expect(screen.getByRole('button', { name })).toBeEnabled();

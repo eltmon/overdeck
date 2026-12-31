@@ -3,7 +3,8 @@
  * the rest by name, kind and size. The owner approves the bytes that are shown here.
  *
  * An answer of Overdeck can have files too (PAN-8250): the ones that its conversation named, which go to the place. In
- * Google Chat each one goes out as text, as a message with its whole content.
+ * Google Chat a file goes out as text, or as a download link when it has `link` (PAN-8329), and each one says which. The
+ * yes tells the machine that the card said so, so these sentences and `linksShown` in lib/toApprove.ts belong together.
  *
  * The owner can read the whole text of an answer's file here, because all of it goes out.
  *
@@ -25,15 +26,23 @@ type KeptFile = Extract<ToApproveEntry['attachments'], { state: 'ready' }>['kept
 const TEXT_SHOWN = 2_000;
 const UNKNOWN_TYPE = 'application/octet-stream';
 
-/** Overdeck keeps only pictures, PDF files and text. */
-function kindOf({ name, type }: KeptFile): 'picture' | 'text' | 'other' {
+/** A picture has a kind only when Overdeck checked it. Without `link` the rest are PDF files and text. */
+function kindOf({ name, type, link }: KeptFile): 'picture' | 'text' | 'other' {
   if (type.startsWith('image/')) return 'picture';
+  if (link !== undefined) return link === 'text' ? 'text' : 'other';
   return name.toLowerCase().endsWith('.pdf') ? 'other' : 'text';
+}
+
+/** How a file of an answer gets into a Google Chat space. */
+function wayOut({ link }: KeptFile): string {
+  if (link === undefined) return 'Goes out as text: a message with its whole content.';
+  const asLink = 'Goes out as a download link. overdeck.ai keeps an encrypted copy for 7 days. Everybody who has the link can download it.';
+  return link === 'binary' ? `${asLink} Overdeck did not check it for keys and passwords.` : asLink;
 }
 
 type Preview = { readonly url: string } | { readonly text: string } | 'failed';
 
-function FileRow({ entryId, file, answer }: { entryId: string; file: KeptFile; answer: boolean }) {
+function FileRow({ entryId, file, answer, inGoogleChat }: { entryId: string; file: KeptFile; answer: boolean; inGoogleChat: boolean }) {
   const { n, name, type, size } = file;
   const kind = kindOf(file);
   const capabilities = usePhoneCapabilities();
@@ -83,6 +92,7 @@ function FileRow({ entryId, file, answer }: { entryId: string; file: KeptFile; a
         </p>
         <RowButton disabled={busy} onClick={download}>Download</RowButton>
       </div>
+      {answer && inGoogleChat && <p className="text-xs text-muted-foreground">{wayOut(file)}</p>}
       {kind !== 'other' && preview === null && <p className="text-xs text-muted-foreground">Loading…</p>}
       {preview === 'failed' && <p className="text-xs text-muted-foreground">The file could not be shown.</p>}
       {preview !== null && preview !== 'failed' && ('url' in preview
@@ -109,18 +119,17 @@ export function ToApproveFiles({ entry: { id, kind, service, files, attachments,
   if (attachments.state === 'loading') return <p role="status" className="text-xs text-muted-foreground">Loading files…</p>;
   const { kept, left } = attachments;
   const answer = kind === 'answer';
+  const inGoogleChat = service === 'google-chat';
   const what = prepared === undefined ? 'answer' : 'message';
   const refused = answer ? 'Not attached' : 'Not passed on';
   return (
     <div className="space-y-1.5">
       {answer && kept.length > 0 && (
         <p className="text-xs text-foreground">
-          {service === 'google-chat'
-            ? `${kept.length === 1 ? 'This file goes out as text: a message with its name and its' : 'These files go out as text: one message for each, with its name and its'} whole content, which everybody in the space can read. Look at ${kept.length === 1 ? 'it' : 'each one'} before you send it.`
-            : `Everybody in the channel can open ${kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.`}
+          {inGoogleChat ? 'Everybody in the space can read or download' : 'Everybody in the channel can open'} {kept.length === 1 ? 'this file. Look at it' : 'these files. Look at each one'} before you send it.
         </p>
       )}
-      {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} answer={answer} />)}</ul>}
+      {kept.length > 0 && <ul aria-label="Files that go along" className="space-y-1.5">{kept.map((file) => <FileRow key={file.n} entryId={id} file={file} answer={answer} inGoogleChat={inGoogleChat} />)}</ul>}
       {answer && left.length > 0 && <p className="text-xs text-foreground">Only you see this list:</p>}
       {left.length > 0 && (
         <ul aria-label={answer ? 'Files that are not attached' : 'Files that are not passed on'} className="space-y-0.5 text-xs text-muted-foreground">
