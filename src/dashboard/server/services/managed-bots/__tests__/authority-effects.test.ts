@@ -186,9 +186,12 @@ describe('effects.ac1', () => {
 
     const interrupted = await asked();
     let release: (done: boolean) => void = () => {};
-    onMerge = () => new Promise((resolve) => { release = resolve; });
+    let started: () => void = () => {};
+    const running = new Promise<void>((resolve) => { started = resolve; });
+    onMerge = () => new Promise((resolve) => { release = resolve; started(); });
     const pending = decide(interrupted);
-    await vi.waitFor(() => expect(merges).toHaveLength(2));
+    await running;
+    expect(merges).toHaveLength(2);
     // Another run of the server finds it in the middle.
     const restarted = broker('run-2');
     expect(await restarted.decide(OWNER, interrupted.id, { decision: 'approve', digest: interrupted.digest })).toMatchObject({ status: 409, body: { effect: { status: 'unknown' } } });

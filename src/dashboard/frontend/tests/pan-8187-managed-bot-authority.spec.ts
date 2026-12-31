@@ -44,7 +44,7 @@ async function seed(name: string): Promise<void> {
   insertManagedBot({
     id: botId, ownerId: `operator:${hostId}`, hostId, hostLabel: 'Desk', hostIsLocal: true, handle: slug, name, purpose: '', avatar: 'bot',
     runtime: { harness: 'claude-code', model: 'claude-haiku-5-5', effort: 'high' }, projects: [], skills: [],
-  }, { id: `create-${slug}-1`, fingerprint: slug }, Date.now());
+  }, { id: `create-bot-${slug}`, fingerprint: slug }, Date.now());
   const member = (login: string) => ({ via: 'credential' as const, credential: { kind: 'member' as const, tokenId: `t-${login}`, userId: login, orgId: 'org', login, scopes: [] } });
   const ada: ManagedBotPrincipal = { kind: 'member', id: 'org/ada', label: 'ada' };
   insertManagedBotGrant({ id: `mbg_${slug}`, botId, principal: ada, rights: ['view', 'request'], projects: null }, null, Date.now());
