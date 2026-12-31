@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8304",
   "created": "2026-12-31T11:52:09.778Z",
-  "updated": "2026-12-31T11:54:02.438Z",
+  "updated": "2026-12-31T11:54:06.226Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "six-parts.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T11:54:02.438Z"
+    },
+    "cut-off-words": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8304",
+      "claimedAt": "2026-12-31T11:54:06.226Z"
     }
   }
 }
