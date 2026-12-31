@@ -196,6 +196,8 @@ export interface ConversationHeaderMenuProps {
   projectName?: string | null;
   /** Draws the open menu's entries in the caller's surface, e.g. the phone's sheet (PAN-8340), in place of the overlay menu. */
   renderSurface?: (items: ReactNode) => ReactNode;
+  /** Opens another conversation inside the caller's page; without it, its `/conv/<id>` page loads. */
+  onOpenConversation?: (id: number) => void;
 }
 
 /** The header's ⋯ menu (PAN-5291 D1-3): view toggles, the conversation's actions, Advanced, and the end-of-life actions. */
@@ -221,6 +223,7 @@ export function ConversationHeaderMenu({
   projectKey = null,
   projectName = null,
   renderSurface,
+  onOpenConversation,
 }: ConversationHeaderMenuProps) {
   const confirm = useConfirm();
   // The diff window's Open file actions use the panel's explorer root (PAN-5295 WI-5).
@@ -307,10 +310,10 @@ export function ConversationHeaderMenu({
   }, [conversation.name]);
 
   const openHandoffTarget = useCallback(() => {
-    if (conversation.handoffTargetConvId) {
-      window.location.href = `/conv/${conversation.handoffTargetConvId}`;
-    }
-  }, [conversation.handoffTargetConvId]);
+    if (!conversation.handoffTargetConvId) return;
+    if (onOpenConversation) onOpenConversation(conversation.handoffTargetConvId);
+    else window.location.href = `/conv/${conversation.handoffTargetConvId}`;
+  }, [conversation.handoffTargetConvId, onOpenConversation]);
 
   if (!open) return null;
 

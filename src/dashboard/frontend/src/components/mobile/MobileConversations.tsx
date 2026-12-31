@@ -5,8 +5,8 @@
  * hidden. A local id or name is read from `GET /api/conversations/:id`; a linked
  * name `@<machine>/<name>` is taken from the merged list (PAN-4871), because the
  * proxied single-row read returns the owner's own row. The view then mounts
- * `ConversationPanel` exactly as the standalone popout does. `ConversationPanel.tsx`
- * is never edited for the phone; layout fixes go in this wrapper's classes only.
+ * `ConversationPanel` as the standalone popout does, with the phone's own header
+ * (`renderHeader`, PAN-8340); layout fixes go in this wrapper's classes only.
  *
  * PAN-5045: rows are grouped by project with the desktop's resolver
  * (`groupMobileConversations`), one collapsible section per registered
@@ -25,14 +25,15 @@ import { fetchWithTimeout } from '../../lib/apiFetch';
 import { findLinkedConversationRow } from '../../lib/linkedConversation';
 import { useConnectionBreakFeed } from '../../lib/useConnectionBreak';
 import { groupMobileConversations, readExpandedProjects, writeExpandedProjects } from './conversationGroups';
-import { ConversationBrowserButton } from './browser/MobileBrowserEntry';
 import { fetchConversationList, mobileConversationsQuery } from './mobileConversationList';
 import { fetchMobileProjects, MOBILE_PROJECTS_QUERY_KEY } from './mobileProjects';
 import { MobileConversationThreads } from './MobileConversationThreads';
 import { MobileTokenRate } from './MobileTokenRate';
 import './phoneConversation.css';
 import { PhoneBackHeader, phoneListPhase, PhoneListState } from './PhonePrimitives';
-import { ConversationActionSlot } from './phoneActions';
+import { PhoneConversationHeader } from './PhoneConversationHeader';
+import { phoneSlotKey } from './phoneActions';
+import { machineKeyOf, usePhoneCapabilities } from './phoneCapabilities';
 import { PhoneStartNotice, usePhoneStart } from './phoneStart';
 import { useThreadOpenState } from '../CommandDeck/useThreadOpenState';
 import { useArchivedChildren } from '../CommandDeck/useArchivedChildren';
@@ -146,7 +147,7 @@ function ConversationListView({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-/** Below this height, the page header, the panel's header and a long draft do not fit above each other. */
+/** Below this height, the header, a notice of the panel and a long draft do not fit above each other. */
 const SHORT_PAGE_PX = 520;
 
 /** Whether little height is left for the page. The composer is kept in view whenever that height changes. */
@@ -157,7 +158,7 @@ function useShortPage(loaded: boolean) {
   const showComposer = () => {
     const scroller = panel.current;
     const active = document.activeElement;
-    // Somebody who renames the conversation needs the top of the panel.
+    // Somebody who types into another field of the panel needs that field.
     if (!scroller || (scroller.contains(active) && !active?.closest('[data-composer-editor]'))) return;
     scroller.scrollTop = scroller.scrollHeight;
   };
@@ -204,27 +205,36 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
     onRetry: () => void refetch(),
   };
   const { page, panel, short, showComposer } = useShortPage(conversation !== undefined);
+  const machine = machineKeyOf(usePhoneCapabilities());
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   return (
     <div ref={page} data-short={short || undefined} className="phone-conversation flex h-full flex-col bg-background">
-      <PhoneBackHeader
-        title={conversation ? conversation.title?.trim() || conversation.name : 'Conversation'}
-        onBack={onBack}
-        // PAN-6051 D-4: this conversation's browser tabs. A linked conversation's tabs live on its machine.
-        trailing={conversation && !parseLinkedConversationName(conversationId) ? (
-          <>
-            <ConversationBrowserButton name={conversation.name} />
-            <ConversationActionSlot conversation={conversation} />
-          </>
-        ) : undefined}
-      />
+      {(isError || conversation === undefined) && <PhoneBackHeader title={conversation?.title?.trim() || conversation?.name || 'Conversation'} onBack={onBack} />}
+      {/* The bar of the conversation comes here, above the part that scrolls. */}
+      <div ref={setSlot} className="contents" />
       <div ref={panel} onFocus={showComposer} className="phone-conversation-panel min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
         {isLoading && !isError && conversation === undefined ? (
           <PhoneListState {...state} phase="loading" />
         ) : isError || conversation === undefined ? (
           <PhoneListState {...state} phase="error" />
         ) : (
-          <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={onBack} noTerminal />
+          <ConversationPanel
+            conversation={conversation}
+            viewMode="conversation"
+            onArchived={onBack}
+            noTerminal
+            renderHeader={(header, about) => slot && (
+              // Keyed, so that an open sheet never stays for another chat.
+              <PhoneConversationHeader
+                key={phoneSlotKey(machine, { kind: 'conversation', id: conversation.name })}
+                header={header}
+                about={about}
+                slot={slot}
+                onBack={onBack}
+              />
+            )}
+          />
         )}
       </div>
     </div>
