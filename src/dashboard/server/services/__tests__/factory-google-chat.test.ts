@@ -1473,6 +1473,22 @@ describe('through the intake', () => {
       expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`]);
     });
 
+    it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+      await fromBob({ text: 'fix PAN-123' });
+      expect((await approval.switchOn()).status).toBe(200);
+      await approval.pass(29);
+      expect([launches, messages, created]).toEqual([[], [], []]);
+      await approval.pass(31);
+      await handler.idle();
+      expect(launches).toHaveLength(1);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), let through automatically by a rule of the owner, who may not have read it');
+      expect(messages[0]!.text).not.toContain('approved by the owner');
+      expect(chat.said()).toEqual([
+        `all@t1: ${WAITS}`, 'all@t1: Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'all@t1: Your message went on automatically. Overdeck works on it now.',
+      ]);
+    });
+
     it('the person who connected Google Chat starts work at once', async () => {
       await deliver(messageBody({ text: 'fix PAN-123' }));
       expect(launches).toHaveLength(1);
