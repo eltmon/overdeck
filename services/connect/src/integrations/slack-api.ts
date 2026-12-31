@@ -20,7 +20,7 @@ export const SLACK_AUTHORIZE_URL = 'https://slack.com/oauth/v2/authorize';
 export const SLACK_API_BASE = 'https://slack.com/api/';
 /**
  * D-13: a workspace gets a scope that is added later only when Slack is installed in it again. `files:read` came
- * with PAN-7891: until then the machine passes on the text and says in the thread what to press.
+ * with PAN-7891: until then the machine passes on the text and says in the thread what to press. `files:write` came with PAN-8250: until then an answer goes without its files.
  */
 export const SLACK_BOT_SCOPES = [
   'app_mentions:read',
@@ -34,6 +34,7 @@ export const SLACK_BOT_SCOPES = [
   'channels:read',
   'groups:read',
   'files:read',
+  'files:write',
 ] as const;
 export const SLACK_BOT_EVENTS = ['app_mention', 'message.im', 'message.channels', 'message.groups', 'message.mpim', 'app_uninstalled', 'tokens_revoked'] as const;
 /** Every Slack request is aborted after this long. */

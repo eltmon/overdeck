@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto';
 
 import { CHAT_FILE_LIMITS, INTEGRATION_CHAT_LIMITS, type IntegrationChatAnswer, type IntegrationChatCall, type IntegrationChatCard, type IntegrationChatError, type IntegrationChatMessage } from '@overdeck/contracts';
 
+import { unlessAborted } from '../../../lib/time-limit.js';
 import { keepLineBreaks } from './answer-line-breaks.js';
 import { ChatFileTryLater, type ChatFileLoader } from './chat-files.js';
 import { splitMessage } from './google-chat-text.js';
@@ -132,16 +133,6 @@ export interface GoogleChatApiDeps {
 function postIdOf(key: string, what: string, part: number): string {
   const digest = createHash('sha256').update(`${key}\n${what}`).digest('hex').slice(0, 32);
   return part === 1 ? digest : `${digest}-${part}`;
-}
-
-/** The outcome of `work`, or the reason of the signal when that comes first. Nothing can call back a frame that was sent. */
-export function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const stop = (): void => reject(signal.reason);
-    if (signal.aborted) stop();
-    signal.addEventListener('abort', stop, { once: true });
-    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
 }
 
 export function createGoogleChatApi({

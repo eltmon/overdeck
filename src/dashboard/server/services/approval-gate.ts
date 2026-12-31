@@ -148,7 +148,7 @@ export interface AnswerFile {
   readonly bytes: Buffer;
 }
 
-/** How a door posts files: it calls `arrived` once for each one that the place has, and stops at `signal`. */
+/** How a door posts files: it calls `arrived` once for each one that the place has, and stops at `signal` with its reason. */
 export interface PostFilesHow {
   arrived(name: string): void;
   readonly signal: AbortSignal;
@@ -765,7 +765,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     } catch (error) {
       log(id, error instanceof AnswerFilesRefused ? 'files_refused' : 'files_not_sent');
       if (error instanceof AnswerFilesRefused && error.forPlace) setForeignMessageSetting(filesRefusedKey(name, placeKey), String(deps.now()));
-      return messageOf(late.signal.aborted ? late.signal.reason : error);
+      return messageOf(error);
     } finally {
       clearTimeout(timer);
     }

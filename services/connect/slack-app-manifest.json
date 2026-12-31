@@ -27,7 +27,8 @@
         "users:read",
         "channels:read",
         "groups:read",
-        "files:read"
+        "files:read",
+        "files:write"
       ]
     }
   },

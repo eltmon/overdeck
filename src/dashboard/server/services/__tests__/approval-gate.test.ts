@@ -907,7 +907,7 @@ describe('an answer with files of its own (PAN-8250)', () => {
 
   it('stops after 2 minutes, before another dashboard may think that the send was cut off', async () => {
     await hold();
-    postFiles.mockImplementationOnce((_payload, _files, { signal }) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(new Error('aborted'))); }));
+    postFiles.mockImplementationOnce((_payload, _files, { signal }) => new Promise((_resolve, reject) => { signal.addEventListener('abort', () => reject(signal.reason)); }));
     const sending = send();
     // The bytes are read from the disk first.
     await eventually(() => expect(postFiles).toHaveBeenCalledTimes(1));

@@ -35,6 +35,16 @@ export function settleWithin<T>(work: Promise<T>, limitMs: number, onLimit: () =
   });
 }
 
+/** The outcome of `work`, or the reason of the signal when that comes first. The work itself is not stopped. */
+export function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = (): void => reject(signal.reason);
+    if (signal.aborted) stop();
+    signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
 /** A request, its body included, did not finish within its limit. */
 export class RequestTimeLimitError extends Error {
   constructor(readonly operation: string, readonly limitMs: number) {

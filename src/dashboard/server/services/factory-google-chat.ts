@@ -44,6 +44,7 @@ import { chatFileFacts, type ChatQuoteFacts, type DelegationCommand } from '@ove
 import { loadConfigNoMigration } from '../../../lib/config-yaml.js';
 import type { NormalizedIntegrationsConfig } from '../../../lib/config-yaml/integrations.js';
 import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
+import { unlessAborted } from '../../../lib/time-limit.js';
 import { AnswerFilesRefused, NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
@@ -52,7 +53,7 @@ import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type Cha
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
-import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, PART_PAUSE_MS, POST_PATIENCE_MS, type GoogleChatApi, type GoogleChatTarget, unlessAborted } from './google-chat-api.js';
+import { createGoogleChatApi, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, loadGoogleChatFile, PART_PAUSE_MS, POST_PATIENCE_MS, type GoogleChatApi, type GoogleChatTarget } from './google-chat-api.js';
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
