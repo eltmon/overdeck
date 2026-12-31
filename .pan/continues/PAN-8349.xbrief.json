@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8349",
   "created": "2026-12-31T20:05:48.054Z",
-  "updated": "2026-12-31T20:22:29.124Z",
+  "updated": "2026-12-31T20:22:29.851Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "idle-restart.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T20:22:29.124Z"
+    },
+    "old-tools-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8349",
+      "claimedAt": "2026-12-31T20:22:29.850Z"
     }
   }
 }
