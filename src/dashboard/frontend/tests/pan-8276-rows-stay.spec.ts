@@ -240,6 +240,13 @@ for (const mode of ['light', 'dark'] as const) {
     const release = await open(page, HOME, { mode });
     const shot = (name: string) => page.screenshot({ path: `${PICTURES}/${name}-${mode}.png`, clip: { x: 0, y: 0, width: 560, height: 1000 } });
     await listShown(page);
+    // With all three answers held back, every row already has its title, its ID and its words.
+    for (const { id, title } of ROWS) {
+      await expect(listRow(page, id)).toContainText(title);
+      await expect(listRow(page, id)).toContainText(id);
+      await expect(words(page, id)).toBeVisible();
+    }
+    for (const { id } of [EMPTY, AGENTS]) await expect(listRow(page, id).getByTestId('feature-reading')).toBeVisible();
     await shot('reading');
     for (const answer of ANSWERS) await release(answer);
     await allArrived(page);
