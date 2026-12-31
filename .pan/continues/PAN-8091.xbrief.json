@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-31T00:02:26.512Z",
+  "updated": "2026-12-31T00:02:27.605Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,6 +112,11 @@
     "plan-in-folder.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T00:02:26.511Z"
+    },
+    "refuse-build": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8091",
+      "claimedAt": "2026-12-31T00:02:27.604Z"
     }
   }
 }
