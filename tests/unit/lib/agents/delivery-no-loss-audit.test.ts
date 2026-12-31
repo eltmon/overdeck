@@ -150,6 +150,8 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, { dedupKey });',
   'dashboard/server/services/delegation-agents.ts|outcome = await messageAgent(agentId, message, caller, {});',
   'dashboard/server/services/delegation-agents.ts|(await import(\'../../../lib/agents/messaging.js\')).messageAgent(agentId, message, caller, opts.dedupKey === undefined ? {} : { dedupKey: opts.dedupKey });',
+  // PAN-8191: a worker that was lost without a report gets its own session back, once. Not told means that the task has failed, and the bot hears of it.
+  'dashboard/server/services/managed-bots/work-supervise.ts|const { success, error } = await resumeAgent(id, message, { resumeCause: \'system\' });',
   // PAN-7865: an acceptance follow-up is recorded before delivery, with conflict repair's unkeyed fallback; the
   // outcome is stored beside the record and shown at the failed check, and an unknown one is never retried by an agent.
   'lib/cloister/acceptance-follow-up.ts|outcome = await d.messageAgent(target, message, CALLER, { sender, dedupKey: `acceptance-follow-up:${projectKey}:${issueId}:${number}` });',
@@ -204,6 +206,10 @@ const DOORS = new Map<string, string>([
   ['dashboard/server/services/factory-jira.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/services/factory-linearStart.ts|launch: launchIssueCommand,', 'gated'],
   ['dashboard/server/services/rally-delegation-service.ts|launch: launchIssueCommand,', 'gated'],
+  // PAN-8191: the operator reads each start and every brief, and approves it in person.
+  ['dashboard/server/services/managed-bots/work-supervise.ts|return launchIssueCommand(args, { issueId, cwd: project.projectPath });', 'gated'],
+  ['dashboard/server/services/managed-bots/work-supervise.ts|const [{ startWorkerFromBody }, { startWorker }] = await Promise.all([import(\'../../routes/workers.js\'), import(\'../../../../lib/agents/worker/start.js\')]);', 'gated'],
+  ['dashboard/server/services/managed-bots/work-supervise.ts|return startWorkerFromBody(body, (options) => startWorker({ ...options, ...trusted }), actorId);', 'gated'],
   ['dashboard/server/routes/trigger-hooks.ts|await handleConversationMessage(conversationName, { message }, {', 'not-held'],
   ['dashboard/server/routes/trigger-hooks.ts|startConversation: async (body) => readJsonResponse(await handleConversationCreate(body, { generateAiTitle: generateTitle })),', 'not-held'],
   ['dashboard/server/services/managed-bots/chats-resume.ts|const [{ resolveSessionFile, decodeDoorResponse }, { handleConversationMessage }] = await Promise.all([doors(), import(\'../../../../lib/overdeck/conversation-message.js\')]);', 'not-held'],

@@ -5,7 +5,8 @@
  * Auth: `rejectUnsafeDashboardMutationRequest` (a credential, a JSON content
  * type, and CSRF for cookie credentials; a Bearer token skips CSRF). The
  * route-scope table maps it to `operate`. Body: `issueId` and `prompt`
- * (required), optional `model`, `harness`, `effort`, `readOnly`, `name`. It
+ * (required), optional `model`, `harness`, `effort`, `readOnly`, `name`, and
+ * `repo` for one repository of a workspace with several (PAN-8191). It
  * calls the same `startWorker()` core as `pan worker run`, in process, with
  * `parentId: null` (D-4649-11). 200 `{ id, cwd, branch }`; an invalid body or
  * a `startWorker` error answers 400 with the error text `pan worker run`
@@ -58,7 +59,7 @@ export type ParsedStartWorkerBody = { ok: true; value: StartWorkerOptions } | { 
 export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, error: 'body must be a JSON object' };
   const input = body as Record<string, unknown>;
-  const { issueId, prompt, model, harness, effort, readOnly, name } = input;
+  const { issueId, prompt, model, harness, effort, readOnly, name, repo } = input;
   if (typeof issueId !== 'string' || !issueId.trim()) return { ok: false, error: 'issueId must be a non-empty string' };
   if (typeof prompt !== 'string' || !prompt.trim()) return { ok: false, error: 'prompt must be a non-empty string' };
   if (model !== undefined && typeof model !== 'string') return { ok: false, error: 'model must be a string' };
@@ -70,6 +71,7 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   }
   if (readOnly !== undefined && typeof readOnly !== 'boolean') return { ok: false, error: 'readOnly must be a boolean' };
   if (name !== undefined && typeof name !== 'string') return { ok: false, error: 'name must be a string' };
+  if (repo !== undefined && (typeof repo !== 'string' || !repo.trim())) return { ok: false, error: 'repo must be the key of a repository' };
 
   const value: StartWorkerOptions = { issueId: issueId.trim(), prompt, parentId: null };
   if (model !== undefined) value.model = model;
@@ -77,6 +79,7 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
   if (effort !== undefined) value.effort = effort;
   if (readOnly !== undefined) value.readOnly = readOnly;
   if (name !== undefined) value.name = name;
+  if (repo !== undefined) value.repo = repo;
   return { ok: true, value };
 }
 

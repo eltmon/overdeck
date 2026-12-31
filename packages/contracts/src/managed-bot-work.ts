@@ -92,6 +92,10 @@ export interface ManagedBotWork {
   readonly route: "chat" | "agent"
   readonly chatId: string | null
   readonly agentId: string | null
+  /** False: the person wants it done without workers. */
+  readonly workers: boolean
+  /** False: the person wants no item for it. */
+  readonly track: boolean
   readonly createdAt: string
 }
 
@@ -103,6 +107,10 @@ export interface ManagedBotWorkInput {
   /** Texts of comments the person picked. */
   readonly comments?: readonly string[]
   readonly files?: readonly { readonly name: string; readonly type: string; readonly contentBase64: string }[]
+  /** Whether the bot may ask for workers. Default true. */
+  readonly workers?: boolean
+  /** Whether Overdeck keeps an item for it once its issue is started. Default true. */
+  readonly track?: boolean
   readonly operationId: string
 }
 
@@ -125,4 +133,81 @@ export interface ManagedBotWorkChoices {
   /** An agent works on the issue now, so a request goes to it. */
   readonly running: boolean
   readonly bots: readonly ManagedBotWorkChoice[]
+}
+
+/** The step of the broker that starts the agent of an issue. Its resource is the id of the issue. */
+export const MANAGED_BOT_ISSUE_START = "issue.start"
+/** The step that starts workers for it. The same resource; `tasks` holds `ManagedBotWorkTask[]`. */
+export const MANAGED_BOT_WORKERS_START = "workers.start"
+
+/** Tasks of one step, and of one piece of work. */
+export const MANAGED_BOT_WORK_MAX_TASKS = 6
+export const MANAGED_BOT_WORK_MAX_ALL_TASKS = 18
+/** Workers of one piece of work that run at the same time. */
+export const MANAGED_BOT_WORK_MAX_RUNNING = 3
+export const MANAGED_BOT_WORK_BRIEF_MAX = 8_000
+
+/** One bounded job for one worker. */
+export interface ManagedBotWorkTask {
+  /** Small letters, digits and hyphens. No two tasks of the same work share one. */
+  readonly name: string
+  readonly brief: string
+  /** The repository, in a project that has several. */
+  readonly repo?: string
+  /** Names of tasks that have to be done first. */
+  readonly after?: readonly string[]
+  /** `change`: in a worktree of its own. `read`: looks and reports. `review`: reads what the tasks in `after` did. Default `change`. */
+  readonly kind?: "change" | "read" | "review"
+  readonly model?: string
+  readonly harness?: string
+}
+
+export type ManagedBotWorkTaskState = "waiting" | "running" | "done" | "blocked" | "failed" | "stopped" | "unknown"
+
+export interface ManagedBotWorkTaskView {
+  readonly name: string
+  readonly kind: "change" | "read" | "review"
+  readonly repo: string | null
+  readonly after: readonly string[]
+  readonly state: ManagedBotWorkTaskState
+  /** Why it waits or did not work, as a fixed word. */
+  readonly code: string | null
+  readonly workerId: string | null
+  readonly branch: string | null
+  /** What the worker wrote. `text` is null for somebody who may not read it. It is evidence and approves nothing. */
+  readonly report: { readonly status: "done" | "blocked" | "failed"; readonly at: string; readonly text: string | null } | null
+  /** Billed so far. Null when it is not known, or not for this reader. */
+  readonly costUsd: number | null
+  /** The file with its session, for the operator only. */
+  readonly transcript: string | null
+  /** Whom the worker asked itself, here or outside. */
+  readonly helpers: readonly { readonly id: string; readonly external: boolean; readonly status: "done" | "blocked" | "failed" | null }[]
+}
+
+export interface ManagedBotWorkPullRequest {
+  readonly repository: string
+  readonly number: number
+  readonly url: string
+  readonly state: "open" | "closed" | "merged"
+  readonly head: string | null
+  /** Null when nobody has read them. */
+  readonly checks: string | null
+}
+
+/** `GET /api/managed-bots/work/:id`. */
+export interface ManagedBotWorkProgress {
+  readonly work: ManagedBotWork
+  /** `done` is read from the issue, its pull requests and its workers. No bot and no report can set it. */
+  readonly state: "open" | "done" | "stopped"
+  readonly startedAt: string | null
+  readonly stoppedAt: string | null
+  readonly issue: { readonly id: string; readonly state: string | null } | null
+  /** The agent that owns the issue. */
+  readonly agent: { readonly id: string; readonly running: boolean } | null
+  /** The keys of the repositories of the issue, for `ManagedBotWorkTask.repo`. */
+  readonly repositories: readonly string[]
+  readonly pullRequests: readonly ManagedBotWorkPullRequest[]
+  readonly tasks: readonly ManagedBotWorkTaskView[]
+  /** What is not over. */
+  readonly open: readonly { readonly kind: "issue" | "pull-request" | "task"; readonly ref: string; readonly state: string }[]
 }

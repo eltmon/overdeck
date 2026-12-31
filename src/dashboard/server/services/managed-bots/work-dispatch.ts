@@ -99,13 +99,15 @@ interface Request {
   readonly note: string;
   readonly comments: readonly string[];
   readonly files: readonly unknown[];
+  readonly workers: boolean;
+  readonly track: boolean;
   readonly operationId: string;
 }
 
 function requestFrom(body: unknown): Request | ManagedBotAnswer {
-  const input = objectWith(body, ['target', 'note', 'comments', 'files', 'operationId']);
-  if (!input) return refusals.badRequest('work has only these fields: target, note, comments, files, operationId');
-  const { target, note = '', comments = [], files = [], operationId } = input;
+  const input = objectWith(body, ['target', 'note', 'comments', 'files', 'workers', 'track', 'operationId']);
+  if (!input) return refusals.badRequest('work has only these fields: target, note, comments, files, workers, track, operationId');
+  const { target, note = '', comments = [], files = [], workers = true, track = true, operationId } = input;
   if (typeof target !== 'string' || target.length > MANAGED_BOT_WORK_TARGET_MAX) return refusals.badRequest('target must be the address or the id of an issue or a pull request');
   if (typeof note !== 'string' || note.length > MANAGED_BOT_WORK_NOTE_MAX) return refusals.badRequest(`note can have at most ${MANAGED_BOT_WORK_NOTE_MAX} characters`);
   const isTexts = Array.isArray(comments) && comments.length <= MANAGED_BOT_WORK_MAX_COMMENTS && comments.every((text) => typeof text === 'string' && text.trim() !== '');
@@ -113,13 +115,14 @@ function requestFrom(body: unknown): Request | ManagedBotAnswer {
     return refusals.badRequest(`comments can hold at most ${MANAGED_BOT_WORK_MAX_COMMENTS} texts with ${MANAGED_BOT_WORK_COMMENTS_MAX} characters together`);
   }
   if (!Array.isArray(files) || files.length > MANAGED_BOT_CHAT_MAX_FILES) return refusals.badRequest(`files can hold at most ${MANAGED_BOT_CHAT_MAX_FILES} files`);
+  if (typeof workers !== 'boolean' || typeof track !== 'boolean') return refusals.badRequest('workers and track must be true or false');
   if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
-  return { target, note: note.trim(), comments: comments as string[], files, operationId };
+  return { target, note: note.trim(), comments: comments as string[], files, workers, track, operationId };
 }
 
 export function managedBotWorkView(work: ManagedBotWorkRecord): ManagedBotWork {
-  const { id, botId, target, projectKey, issueId, mode, route, chatId, agentId, createdAtMs } = work;
-  return { id, botId, target, projectKey, issueId, mode, route, chatId, agentId, createdAt: new Date(createdAtMs).toISOString() };
+  const { id, botId, target, projectKey, issueId, mode, route, chatId, agentId, workers, track, createdAtMs } = work;
+  return { id, botId, target, projectKey, issueId, mode, route, chatId, agentId, workers, track, createdAt: new Date(createdAtMs).toISOString() };
 }
 
 /** What the bot or the agent is told. Only the first lines are Overdeck's. */
@@ -136,7 +139,7 @@ function messageFor(work: ManagedBotWorkRecord, request: Request, text: ManagedB
   if (route === 'chat') {
     parts.push(mode === 'investigate'
       ? 'This is an investigation: read, and report in this chat what you found. No issue of Overdeck stands behind it, so change no code, and do not comment, approve or merge.'
-      : `A change to code goes through ${issueId} and its review. Do not edit the project yourself.`);
+      : `A change to code goes through ${issueId} and its review. Do not edit the project yourself: ask for the start of ${issueId} with start_bot_issue${work.workers ? ', and for workers with start_bot_workers' : ''}. The operator decides about it.${work.workers ? '' : ' The person wants no workers for this.'}`);
   }
   if (text) parts.push(buildTrackerTextEnvelope({ source, kind: `${target.kind}-text`, text: `${text.title}\n\n${text.body}`.trim().slice(0, BODY_SHOWN) }));
   else parts.push('Overdeck could not read its text now.');
@@ -221,7 +224,7 @@ export function dispatchManagedBotWork(
       if (!bot) return UNKNOWN_BOT;
       const request = requestFrom(body);
       if (isAnswer(request)) return request;
-      const operation = { id: request.operationId, fingerprint: sha256([caller.principal.kind, caller.principal.id, request.target, request.note, request.comments, request.files]) };
+      const operation = { id: request.operationId, fingerprint: sha256([caller.principal.kind, caller.principal.id, request.target, request.note, request.comments, request.files, request.workers, request.track]) };
       const before = managedBotWorkReplay({ botId, hostId: bot.hostId }, operation);
       if (before?.kind === 'operation-reused') return refusals.operationReused;
       if (before && before.work.sentAtMs !== null) return stored(before.work, true);
@@ -238,7 +241,7 @@ export function dispatchManagedBotWork(
       const text = await resolved.text();
       const outcome = insertManagedBotWork({
         id: `mbw_${randomBytes(16).toString('hex')}`, botId, hostId: bot.hostId, hostIsLocal: bot.hostId === await deps.selfId(), owner: caller.principal,
-        targetKey, target, projectKey, issueId, mode, route: agentId === null ? 'chat' : 'agent', agentId,
+        targetKey, target, projectKey, issueId, mode, route: agentId === null ? 'chat' : 'agent', agentId, workers: request.workers, track: request.track,
       }, operation, deps.now());
       if (outcome.kind === 'operation-reused') return refusals.operationReused;
       const { work } = outcome;
@@ -272,7 +275,7 @@ export function dispatchManagedBotWork(
 }
 
 /** An operator pause, a state nobody can read, and an agent that failed too often. */
-function defaultHold(issueId: string): string | null {
+export function managedBotIssueHold(issueId: string): string | null {
   const pause = getIssuePause(issueId);
   if (pause.status === 'paused') return pause.pausedReason?.trim() || 'it is paused';
   if (pause.status === 'unknown') return 'the state of its agent cannot be read';
@@ -290,7 +293,7 @@ export function defaultManagedBotWorkDispatchDeps(): ManagedBotWorkDispatchDeps 
       return managedBotHostAvailability(hostId, await selfId(), link, linkState);
     },
     hostProjects: (hostId) => currentLinkedProjects()?.projectsFor(hostId) ?? null,
-    hold: defaultHold,
+    hold: managedBotIssueHold,
     runningAgent: runningAgentOf,
     messageAgent: messageIssueAgent,
   };

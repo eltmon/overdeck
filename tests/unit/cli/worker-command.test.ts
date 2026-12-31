@@ -79,6 +79,23 @@ describe('pan worker run --a2a (PAN-8205)', () => {
   });
 });
 
+describe('one repository of several, and the work of a bot (PAN-8191)', () => {
+  it('passes --repo on, and refuses it with a directory or another machine', async () => {
+    const { deps, err } = makeDeps();
+    expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', repo: 'api' }, deps)).toBe(WORKER_EXIT.done);
+    expect(deps.startWorker).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repo: 'api' }));
+    for (const other of [{ cwd: 'api' }, { machine: 'auto' }]) expect(await workerRunCommand({ issue: 'PAN-9', prompt: 'x', repo: 'api', ...other }, deps)).toBe(WORKER_EXIT.usage);
+    expect(err.at(-1)).toContain('--repo cannot be combined');
+    expect(deps.startWorker).toHaveBeenCalledOnce();
+  });
+
+  it('lists the workers of one work', async () => {
+    const { deps } = makeDeps();
+    await workerListCommand({ work: 'mbw_1' }, deps);
+    expect(deps.listWorkers).toHaveBeenCalledWith({ workId: 'mbw_1' });
+  });
+});
+
 describe('pan worker run', () => {
   it('exits 0 on a done report: body on stdout, status on stderr', async () => {
     const { deps, out, err } = makeDeps();
