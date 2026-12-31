@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T02:03:08.677Z",
+  "updated": "2026-12-31T02:03:23.736Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "card.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T02:03:08.676Z"
+    },
+    "google-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8250",
+      "claimedAt": "2026-12-31T02:03:23.735Z"
     }
   }
 }
