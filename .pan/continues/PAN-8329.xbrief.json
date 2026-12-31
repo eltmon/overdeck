@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8329",
   "created": "2026-12-31T23:24:14.122Z",
-  "updated": "2026-12-31T23:24:16.967Z",
+  "updated": "2026-12-31T23:24:20.255Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -42,6 +42,11 @@
         "kind": "result",
         "text": "The operator chose way 2, the download link, on 2026-12-31 (pan ask od-d03e0447). The dialog showed the six privacy blocks P154, P168, P169, P170, P158 and P161 word for word, and said that this answer approves them; the operator changed no word. ac3 did not occur: neither the Google sign-in nor 'Neither' was chosen. The Worker deploy is not approved yet and gets its own question."
       }
+    },
+    "file-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8329",
+      "claimedAt": "2026-12-31T23:24:20.255Z"
     }
   }
 }
