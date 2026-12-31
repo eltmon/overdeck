@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { DIR_BACKEND_PREFIX } from './open.js';
 import { DirVaultStore } from './store/dir.js';
 import { GitVaultStore, gitVaultCloneDir, initGitVault } from './store/git.js';
-import { HostedVaultStore, hostedMirrorExists, hostedVaultDir, isHostedBackend } from './store/hosted.js';
+import { HostedVaultStore, isHostedBackend } from './store/hosted.js';
 import { VaultRefusedError, type VaultStore } from './store/types.js';
 
 const execFileAsync = promisify(execFile);
@@ -14,25 +14,22 @@ export interface InitializedBackend {
   store: VaultStore;
   /** False for a git clone that was here before: it shows the vault as of its last fetch. */
   current: boolean;
-  /** Removes what this call made on this computer, for a setup or join that fails later. */
+  /**
+   * Removes the git clone that this call made, for a setup or join that fails later. The mirror of the
+   * vault on overdeck.ai stays: another process can use it by then, and it holds only encrypted copies.
+   */
   discard(): Promise<void>;
 }
 
 const nothingMade = async (): Promise<void> => undefined;
 
 async function initHosted(): Promise<InitializedBackend> {
-  const discard = (await hostedMirrorExists()) ? nothingMade : () => rm(hostedVaultDir(), { recursive: true, force: true });
-  try {
-    const store = await HostedVaultStore.open();
-    await store.refresh().catch((error: unknown) => {
-      // The caller looks for the header itself.
-      if (!(error instanceof VaultRefusedError && error.code === 'vault-gone')) throw error;
-    });
-    return { store, current: true, discard };
-  } catch (error) {
-    await discard();
-    throw error;
-  }
+  const store = await HostedVaultStore.open();
+  await store.refresh().catch((error: unknown) => {
+    // The caller looks for the header itself.
+    if (!(error instanceof VaultRefusedError && error.code === 'vault-gone')) throw error;
+  });
+  return { store, current: true, discard: nothingMade };
 }
 
 async function initGit(url: string, sameAddress: boolean): Promise<InitializedBackend> {
