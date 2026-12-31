@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8209",
+  "created": "2026-12-31T23:39:05.866Z",
+  "updated": "2026-12-31T23:39:05.867Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "compile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8209",
+      "claimedAt": "2026-12-31T23:39:05.866Z"
+    }
+  }
+}
