@@ -340,7 +340,7 @@ export interface MemberToUpdate {
   pushedHead: string;
   /**
    * PAN-5814: `pushedHead` is the workspace HEAD ahead of the pushed branch
-   * (bookkeeping-only commits sync-main never pushed). The door pushes it as a
+   * (a clean merge of the target sync-main never pushed). The door pushes it as a
    * fast-forward even when the target needs no merge.
    */
   unpushed?: boolean;
