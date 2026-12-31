@@ -1,0 +1,69 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T12:19:57.408Z",
+    "updated": "2026-12-31T12:20:10.610Z",
+    "author": "overdeck/auto-start",
+    "description": "Auto-synthesized minimal plan for PAN-8308: Test JiraConnection.test.tsx fails sometimes: it checks the focus before the page has set it",
+    "inspectionPolicy": "never"
+  },
+  "plan": {
+    "id": "pan-8308",
+    "title": "Test JiraConnection.test.tsx fails sometimes: it checks the focus before the page has set it",
+    "status": "running",
+    "uid": "cc5be676-e67f-41ef-8085-378a9e0ad313",
+    "author": "overdeck/auto-start",
+    "sequence": 3,
+    "created": "2026-12-31T12:19:57.408Z",
+    "updated": "2026-12-31T12:20:10.610Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8308",
+        "label": "PAN-8308",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "auto-start",
+      "inline-plan"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-31-PAN-8308-test-jiraconnection-test-tsx-fails-sometimes-it-checks-the-focus-before-the-page-has-set-it.xbrief.json"
+    },
+    "narratives": {
+      "Problem": "`src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx` fails sometimes and turns a pull request red that does not touch Jira.\n\n## What was seen\n\nCI run 52960228573 (pull request #8303), part `test-frontend (1/3)`: \"sign_in works while the box is already open, and shows the link when the tab was blocked\" failed at `expect(link).toHaveFocus()` (line 428). The focus was still on `<body>`. The same file passed three times on a developer machine.\n\n## Cause\n\n`JiraConnection.tsx` line 583 sets the focus in an effect: `useEffect(() => link.current?.focus(), [url])`. React runs it after the link is in the page. `findByRole` can return between the two, and the test then checks the focus at once. For a person nothing is wrong: the focus arrives a moment later.\n\n## Wanted\n\n1. The checks of the focus right after a `findBy…` wait for it: `await waitFor(() => expect(link).toHaveFocus())`, as line 479 and 514 already do. This concerns lines 428 and 506; look at 354, 440 and 469 too.\n2. A short look at the other frontend tests with the same order (`findBy…`, then `toHaveFocus` at once, where the focus comes from an effect). Repair those that can fail the same way and name them in the pull request.\n3. 20 runs in a row of the changed files pass.\n\nOnly tests change. No longer timeouts, no quarantine.",
+      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+    },
+    "items": [
+      {
+        "id": "auto-start",
+        "title": "Implement issue",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T12:19:57.408Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-8308",
+          "requiresInspection": false,
+          "inspectionDepth": "fast"
+        },
+        "narrative": {
+          "Action": "`src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx` fails sometimes and turns a pull request red that does not touch Jira.\n\n## What was seen\n\nCI run 52960228573 (pull request #8303), part `test-frontend (1/3)`: \"sign_in works while the box is already open, and shows the link when the tab was blocked\" failed at `expect(link).toHaveFocus()` (line 428). The focus was still on `<body>`. The same file passed three times on a developer machine.\n\n## Cause\n\n`JiraConnection.tsx` line 583 sets the focus in an effect: `useEffect(() => link.current?.focus(), [url])`. React runs it after the link is in the page. `findByRole` can return between the two, and the test then checks the focus at once. For a person nothing is wrong: the focus arrives a moment later.\n\n## Wanted\n\n1. The checks of the focus right after a `findBy…` wait for it: `await waitFor(() => expect(link).toHaveFocus())`, as line 479 and 514 already do. This concerns lines 428 and 506; look at 354, 440 and 469 too.\n2. A short look at the other frontend tests with the same order (`findBy…`, then `toHaveFocus` at once, where the focus comes from an effect). Repair those that can fail the same way and name them in the pull request.\n3. 20 runs in a row of the changed files pass.\n\nOnly tests change. No longer timeouts, no quarantine."
+        },
+        "items": [
+          {
+            "id": "auto-start.ac1",
+            "title": "Issue's stated fix implemented with tests",
+            "status": "pending",
+            "created": "2026-12-31T12:19:57.408Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
