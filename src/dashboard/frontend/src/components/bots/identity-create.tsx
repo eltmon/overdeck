@@ -57,8 +57,8 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
     ...(bot.inFlight === 0 ? [] : [`${tasksText(bot.inFlight)} in flight`]),
   ];
   // Not `disabled` while a change runs: that would drop the keyboard focus.
-  const button = (label: string, run: () => void, name = `${label} ${bot.name}`) => (
-    <button type="button" className={formStyles.button} aria-label={name} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
+  const button = (label: string, run: () => void, name?: string) => (
+    <button type="button" className={formStyles.button} aria-label={name ?? `${label} ${bot.name}`} aria-disabled={busy} onClick={() => { if (!busy) run(); }}>
       {label}
     </button>
   );
