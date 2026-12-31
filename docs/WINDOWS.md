@@ -109,8 +109,8 @@ order:
    close first and kills the app when a dialog waits in front of it.
 
 All steps passed for both users in
-[run 52852914287](https://github.com/eltmon/overdeck/actions/runs/52852914287) of
-2026-12-30.
+[run 52879582989](https://github.com/eltmon/overdeck/actions/runs/52879582989) of
+2026-12-31.
 
 Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
