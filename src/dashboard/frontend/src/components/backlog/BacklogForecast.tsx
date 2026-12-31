@@ -40,7 +40,10 @@ export interface BacklogForecastProps {
 
 /** What a delayed issue waits for; null when only the order of the queue holds it. */
 export function forecastReason(reason: ForecastNode['waitReason']): string | null {
-  if (reason?.kind === 'blocked-by') return `After ${reason.blockers[0]} lands`;
+  if (reason?.kind === 'blocked-by') {
+    const first = reason.blockers[0]!;
+    return reason.landings?.[first]?.state.startsWith('main-') ? `After main is green for ${first}` : `After ${first} lands`;
+  }
   if (reason?.kind === 'zone-busy') return `After ${reason.holder}, same area: ${reason.zoneTitle}`;
   return null;
 }

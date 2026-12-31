@@ -202,7 +202,7 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
     };
     ties = new ChatTies({ store: new ChatTieStore(() => join(dir, 'chat-ties.json')), installs, files, queued: () => undefined, now: () => clock, newId: randomUUID });
     const status = new ChatStatusLines({ path: () => join(dir, 'chat-status-lines.json'), now: () => clock });
-    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, refused: () => undefined });
+    runner = new ChatTieRunner({ ties, doors, files, status, fileDoors: chatFileDoors(), answerFiles: new AnswerFiles({ ties, files, folders: async () => ({ cwd: dir, folders: [dir] }), placeRefuses: approval.gate.refusesFiles }), now: () => clock, log: (line) => { logged.push(line); }, holdAnswer: approval.gate.holdAnswer, keepAnswer: approval.gate.keepAnswer, keepPrepared: approval.gate.keepPrepared, refused: () => undefined });
     vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
 
     const project = (key: string): ProjectEntry => ({ key, config: { name: key, path: `/work/${key}` } as ProjectEntry['config'] });
@@ -690,6 +690,81 @@ describe.each(['slack', 'google-chat'] as const)('a message of another person in
       await ties.end(tie!.id);
       expect(await sets()).toHaveLength(1);
       expect((await approve({ withFiles: true })).status).toBe(200);
+    });
+  });
+
+  // The check of the interface "keepPrepared": the tie, the files, the real gate and the door mean one message.
+  describe('and a message that the conversation prepares by itself (PAN-8348)', () => {
+    const sets = (): Promise<string[]> => readdir(join(db.home, 'chat-files')).catch(() => []);
+    const prepare = async (text: string | null, more: { readonly files?: readonly string[]; readonly replyTo?: string } = {}) => {
+      const result = await runner.preparedMessages.prepare('otter', { text, files: more.files ?? [], replyTo: more.replyTo ?? null, place: null });
+      await approval.gate.idle();
+      return result;
+    };
+    /** In a space, the message says how to answer too. */
+    const words = (text: string): string => `${text}${how}`;
+
+    beforeEach(async () => {
+      await writeFile(join(dir, 'budget.csv'), 'a,b');
+      await connect();
+    });
+
+    it('a prepared message is posted only after Send', async () => {
+      expect(await prepare('The budget is ready.')).toMatchObject({ ok: true, place: '#web', service: provider === 'slack' ? 'Slack' : 'Google Chat', thread: 'new', replaced: false });
+      await passes(3);
+      expect(posts).toEqual([]);
+      expect(await approval.entries()).toMatchObject([{ kind: 'answer', text: words('The budget is ready.'), writerId: people.ada, placeLabel: '#web', prepared: { to: null }, target: { conversation: 'otter' } }]);
+      expect((await approve()).status).toBe(200);
+      expect(posts).toEqual([`null: ${words('The budget is ready.')}`]);
+    });
+
+    it('it goes into the thread of an earlier message, also while its turn still runs', async () => {
+      await deliver({ text: 'what does it cost?', thread: 2 });
+      await approve();
+      await passes(1);
+      const [{ message }] = await ties.messages() as [{ message: TiedMessage }];
+      expect(await prepare('Soon.', { replyTo: message.id })).toMatchObject({ ok: true, thread: 'reply' });
+      await finishTurn();
+      posts = [];
+      expect(await prepare('The budget is ready.', { replyTo: message.id })).toMatchObject({ ok: true, thread: 'reply', replaced: true });
+      const [entry] = await approval.entries();
+      expect(entry!.prepared).toEqual({ to: { writer: 'Ada', at: new Date(message.at).toISOString() }, replaced: { trouble: null } });
+      expect((await approve()).status).toBe(200);
+      expect(posts).toEqual([expect.stringMatching(new RegExp(`^${threads[2]}: The budget is ready\\.`))]);
+    });
+
+    it('a prepared message with files sends them before its text, as they were at the call', async () => {
+      expect(await prepare(null, { files: ['budget.csv'] })).toMatchObject({ ok: true, kept: [{ name: 'budget.csv', size: 3 }], left: [], folders: [dir] });
+      await writeFile(join(dir, 'budget.csv'), 'changed later');
+      runner.stop();
+      start();
+      approval.gate.sweep();
+      await approval.gate.idle();
+      expect(posts).toEqual([]);
+      expect((await approve({ withFiles: true })).status).toBe(200);
+      expect(posts).toEqual(['file budget.csv: a,b', `null: ${words('Here are the files.')}`]);
+      await eventually(async () => expect(await sets()).toEqual([]));
+    });
+
+    it('two calls at once leave one that waits, and the files of the other one are deleted', async () => {
+      await writeFile(join(dir, 'plan.md'), 'the plan');
+      const results = await Promise.all([prepare('One.', { files: ['budget.csv'] }), prepare('Two.', { files: ['plan.md'] })]);
+      expect(results).toMatchObject([{ ok: true, replaced: false }, { ok: true, replaced: true }]);
+      expect(await approval.entries()).toMatchObject([{ text: words('Two.'), attachments: { kept: [{ name: 'plan.md' }] } }]);
+      await eventually(async () => expect(await sets()).toHaveLength(1));
+      expect((await approval.decline()).status).toBe(200);
+      expect(posts).toEqual([]);
+      await eventually(async () => expect(await sets()).toEqual([]));
+    });
+
+    it('is refused for a place that refused files, and a text alone still goes', async () => {
+      await prepare('One.', { files: ['budget.csv'] });
+      trouble = new AnswerFilesRefused('Not in this space.', true);
+      expect((await approve({ withFiles: true })).status).toBe(502);
+      expect(await prepare('Two.', { files: ['budget.csv'] })).toMatchObject({ ok: false, status: 409, code: 'no-files-here' });
+      expect(await approval.entries()).toMatchObject([{ files: 1 }]);
+      expect(await prepare('Two.')).toMatchObject({ ok: true, replaced: true });
+      expect((await approval.entries())[0]!.prepared!.replaced!.trouble).toContain('Not in this space.');
     });
   });
 

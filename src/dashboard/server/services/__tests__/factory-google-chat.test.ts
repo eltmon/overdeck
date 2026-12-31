@@ -26,9 +26,9 @@ import { chatFileDoors } from '../chat-file-delivery.js';
 import { chatFileKey, ChatFiles } from '../chat-files.js';
 import { chatPlaceNotices } from '../chat-places.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
-import { lookCommand } from '../chat-tie-look.js';
+import { lookCommand, preparedCommand } from '../chat-tie-look.js';
 import { ChatStatusLines } from '../chat-status-line.js';
-import { ChatTies, ChatTieStore, type TiedMessage } from '../chat-ties.js';
+import { type ChatTie, ChatTies, ChatTieStore, type TiedMessage } from '../chat-ties.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
@@ -1615,6 +1615,39 @@ describe('through the intake', () => {
         expect((await send()).status).toBe(200);
         expect(sentFiles()).toEqual([`${SPACE}@-: fix.patch`, `${SPACE}@-: shot.png`]);
         expect(chat.said()).toEqual(['all@-: Here it is.']);
+      });
+
+      it('a prepared message goes into its thread, or into the space without one (PAN-8348)', async () => {
+        // In a connected space, where the answer to a question that opened a thread leaves that thread.
+        const ties = new ChatTies({
+          store: new ChatTieStore(() => join(dir, 'ties.json')), installs: { get: async () => null }, files: { forget: async () => undefined },
+          queued: () => undefined, now: () => clock, newId: randomUUID,
+        });
+        await ties.connect({ provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger' });
+        const door = open({ ties }).door!;
+        const [tie] = await ties.all();
+        for (const thread of ['t1', null]) {
+          const command = preparedCommand(tie!, { id: 'p1', thread, ownerId: ALICE, at: clock });
+          await door.postFiles!(command, [{ name: 'fix.patch', type: 'text/plain', bytes: PATCH }], { arrived: () => undefined, signal: new AbortController().signal });
+          await door.postAnswer!(command, 'Here it is.');
+        }
+        expect(sentFiles()).toEqual([`${SPACE}@t1: fix.patch`, `${SPACE}@-: fix.patch`]);
+        expect(chat.said()).toEqual(['all@t1: Here it is.', 'all@-: Here it is.']);
+      });
+
+      it('a second try of a prepared message has the same post id, and another message has another one (PAN-8348)', async () => {
+        const tie: ChatTie = { id: 'tie-1', provider: 'google-chat', installationId: ALICE, place: SPACE, placeLabel: 'Team', conversation: 'badger', introduced: true, createdAt: clock };
+        const post = vi.spyOn(chat, 'post');
+        const door = handler.door!;
+        const command = (id: string) => preparedCommand(tie, { id, thread: null, ownerId: ALICE, at: clock });
+        chat.failure = new GoogleChatPostError('timeout');
+        await expect(door.postAnswer!(command('p1'), 'Here it is.')).rejects.toThrow();
+        chat.failure = null;
+        await door.postAnswer!(command('p1'), 'Here it is.');
+        await door.postAnswer!(command('p2'), 'Here it is.');
+        const [lost, again, other] = post.mock.calls.map(([, , { key, what }]) => `${key} ${what}`);
+        expect(again).toBe(lost);
+        expect(other).not.toBe(lost);
       });
 
       it('says that Google allows no files here, remembers it, and sends the text alone', async () => {

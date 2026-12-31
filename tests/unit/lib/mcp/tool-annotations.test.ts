@@ -94,6 +94,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   list_pull_request_watches: { method: 'GET', path: '/api/self/pull-request-watches' },
   unwatch_pull_request: { method: 'DELETE', path: '/api/self/pull-request-watches/abc' },
   attach_chat_files: { method: 'POST', path: '/api/self/chat-answer-files' },
+  prepare_chat_message: { method: 'POST', path: '/api/self/chat-messages' },
   link_machine: { method: 'POST', path: '/api/self/machine-link-requests' },
   link_machine_wait: { method: 'GET', path: '/api/self/machine-link-requests/abc/wait' },
   memory_add: { method: 'POST', path: '/api/self/memory/facts' },
@@ -105,6 +106,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6363: bot task tools.
   send_bot_task: { method: 'POST', path: '/api/bot-tasks' },
   list_bot_tasks: { method: 'GET', path: '/api/bot-tasks/inbox' },
+  list_agents: { method: 'GET', path: '/api/agent-directory/targets' },
   list_bots: { method: 'GET', path: '/api/managed-bots' },
   claim_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/claim' },
   report_bot_task: { method: 'POST', path: '/api/bot-tasks/bt_0123456789abcdef/report' },
@@ -202,6 +204,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   list_pull_request_watches: 'List pull request watches',
   unwatch_pull_request: 'Stop watching pull request',
   attach_chat_files: 'Attach chat files',
+  prepare_chat_message: 'Prepare a chat message',
   list_pending_input: 'List pending input',
   answer_question: 'Answer question',
   answer_permission: 'Answer permission prompt',
@@ -285,6 +288,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   // PAN-6363: bot task tools.
   send_bot_task: 'Send task to bot',
   list_bot_tasks: 'List my Overdeck tasks',
+  list_agents: 'List agents by capability',
   list_bots: 'List bots',
   claim_bot_task: 'Claim an Overdeck task',
   report_bot_task: 'Report an Overdeck task',

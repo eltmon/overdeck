@@ -259,6 +259,45 @@ describe('a card of To approve', () => {
     });
   });
 
+  describe('a message that a conversation prepared (PAN-8348)', () => {
+    const prepared = (more: Partial<ToApproveEntry> = {}) => entry({
+      id: 'x', kind: 'answer', service: 'slack', placeLabel: '#launch', writerName: 'Olive', text: 'The budget is ready.', answerFirst: null, prepared: { to: null },
+      target: { ...target, projectKey: null, conversation: 'otter', conversationTitle: 'Budget plan' }, ...more,
+    });
+
+    it('a prepared message says where it goes and what it replaces', async () => {
+      await show(feedOf(prepared({ prepared: { to: null, replaced: { trouble: 'Slack did not answer.' } } })));
+      const card = screen.getByTestId('to-approve-card');
+      expect(within(card).getByRole('heading')).toHaveTextContent('Message from Budget plan');
+      expect(card).toHaveTextContent('It starts a new message in the channel. Everybody in the channel can read it once you send it.');
+      expect(card).toHaveTextContent('It takes the place of an earlier message that you did not send. The last try to send that one ended with: Slack did not answer.');
+      expect(card).not.toHaveTextContent('Olive');
+    });
+
+    it('names the message whose thread it goes into', async () => {
+      const at = new Date(Date.now() - 7_200_000).toISOString();
+      await show(feedOf(
+        prepared({ service: 'google-chat', prepared: { to: { writer: 'Mia', at } }, target }),
+        prepared({ id: 'y', prepared: { to: { writer: null, at }, replaced: { trouble: null } } }),
+      ));
+      const [first, second] = screen.getAllByTestId('to-approve-card');
+      expect(first).toHaveTextContent(/Message from your conversation.*It goes into the thread of Mia’s message \(2h ago\)\. Everybody in the space can read it once you send it\./);
+      expect(second).toHaveTextContent('It goes into the thread of your message (2h ago). Everybody in the channel');
+      expect(second).toHaveTextContent('It takes the place of an earlier message that you did not send.');
+      expect(second).not.toHaveTextContent('The last try');
+      expect(screen.getAllByRole('checkbox', { name: 'Select the message to #launch' })).toHaveLength(2);
+    });
+
+    it('is edited and sent like a message, and its files are not those of an answer', async () => {
+      const { sent } = await show(feedOf(prepared({ files: 1, attachments: { state: 'ready', kept: [{ n: 1, name: 'budget.csv', type: 'text/csv', size: 3 }], left: [] } })), undefined, { '/api/to-approve/x/files/1': 'a,b' });
+      expect(screen.getByTestId('to-approve-card')).toHaveTextContent('Without the files, the message ends with: Not sent with this message: budget.csv.');
+      click('Edit');
+      fireEvent.change(screen.getByRole('textbox', { name: 'The message to #launch' }), { target: { value: 'Here is the budget.' } });
+      click('Send the edited message with 1 file');
+      await waitFor(() => expect(sent.map(({ body }) => body)).toEqual([{ revision: 1, text: 'Here is the budget.', withFiles: true }]));
+    });
+  });
+
   describe('an answer with files (PAN-8250)', () => {
     type Kept = Extract<ToApproveEntry['attachments'], { state: 'ready' }>['kept'];
     const PATCH = '--- a/login.ts\n+++ b/login.ts\n-old\n+new';

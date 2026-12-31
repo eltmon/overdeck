@@ -85,6 +85,14 @@ export interface ToApprovePerson {
   readonly since: string
 }
 
+/** A message that a conversation prepared for its connected place (PAN-8348). It answers nobody. */
+export interface ToApprovePrepared {
+  /** The earlier message whose thread it goes into; null: it starts a new one. `writer` is null for the owner. */
+  readonly to: { readonly writer: string | null; readonly at: string } | null
+  /** It took the place of one that was not sent. `trouble`: why the last try to send that one failed. */
+  readonly replaced?: { readonly trouble: string | null }
+}
+
 export interface ToApproveEntry {
   readonly id: string
   readonly kind: ToApproveKind
@@ -103,6 +111,8 @@ export interface ToApproveEntry {
   readonly quoteMissing?: true
   /** For an `answer`: something else was written in the conversation during its turn, so it may be about something else. */
   readonly mixed?: true
+  /** For an `answer` that is none: a conversation prepared it by itself. Only the owner's Send posts it. */
+  readonly prepared?: ToApprovePrepared
   readonly thread: ToApproveThread | null
   /** How many files the message has, or the answer (PAN-8250). */
   readonly files: number
@@ -131,6 +141,8 @@ export interface ToApproveDecided extends Pick<ToApproveEntry, "id" | "kind" | "
   readonly files?: { readonly passedOn: readonly string[]; readonly left: readonly { readonly name: string; readonly why: string }[] }
   /** It was sent by its countdown of so many seconds, not by the owner. */
   readonly automaticAfter?: number
+  /** A conversation prepared it by itself. `withdrawn` means that a newer one took its place. */
+  readonly prepared?: true
 }
 
 /** The answer of `GET /api/to-approve`. */

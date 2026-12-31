@@ -119,6 +119,26 @@ describe('BookIssueList', () => {
     expect(note()).not.toContain('(dependency)');
   });
 
+  it('says once how far a merged prereq is, and that it was taken back after the start (PAN-8314)', () => {
+    const note = (id: string) => (document.querySelector(`[data-issue="${id}"]`) as HTMLElement).textContent ?? '';
+    const dependency = buildPrereqReasoner({
+      edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }], zones: [], effectiveZones: () => [],
+    });
+    const waiting = render(<BookIssueList book={{ ...book(), prerequisiteLandings: { 'PAN-1': { state: 'main-checking' } } }} prereqReasoner={dependency} />);
+    expect(note('PAN-2').split('PAN-1')).toHaveLength(2);
+    expect(note('PAN-2')).toContain('Waiting for PAN-1 (merged, main is being checked)');
+    waiting.unmount();
+
+    const takenBack = { ...book(), prerequisiteLandings: { 'PAN-1': { state: 'taken-back' as const } } };
+    const before = render(<BookIssueList book={takenBack} />);
+    expect(note('PAN-2')).toContain('Waiting for PAN-1 (taken back)');
+    before.unmount();
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-2': { issueId: 'PAN-2', state: 'working' } as DerivedIssueState } } as never);
+    render(<BookIssueList book={takenBack} />);
+    expect(note('PAN-2')).toContain('PAN-1, which came before it, was taken back');
+    expect(note('PAN-2').split('PAN-1')).toHaveLength(2);
+  });
+
   it('keeps an issue closed without its work outside the landed group (PAN-7627)', () => {
     const value = book();
     const progress = value.progress.items!.map((entry) => (entry.issue === 'PAN-11' ? { ...entry, abandoned: true } : entry));

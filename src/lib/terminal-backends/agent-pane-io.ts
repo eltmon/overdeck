@@ -16,12 +16,19 @@
  * with `cache: false`) also reads through here (PAN-5685).
  */
 
+import { randomUUID } from 'node:crypto';
+import { unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 
 import { Effect } from 'effect';
 
+import { toWellFormedText } from '../well-formed-text.js';
+
 import { getHerdrApiClient, type HerdrApiClient } from './herdr-api.js';
 import { HERDR_BLOCKED_AFTER_PASTE, HERDR_UNSUBMITTED } from './herdr-submit.js';
+import { sanitizePanePasteText } from './pane-paste-text.js';
 import { STEER_HERDR_KEYS, STEER_TMUX_KEYS } from './steer-keys.js';
 import type { SelectorKey } from './selector-key.js';
 import type { TerminalBackend } from './types.js';
@@ -113,8 +120,16 @@ export type { SelectorKey } from './selector-key.js';
 export interface AgentPaneIo {
   readonly backend: 'herdr' | 'tmux';
   read(lines: number): Promise<string>;
-  sendKey(key: SelectorKey): Promise<void>;
+  /** `caller` only names the sender in the tmux key log; Herdr ignores it. */
+  sendKey(key: SelectorKey, caller?: string): Promise<void>;
+  /** Cleans the text, pastes it in one bracketed paste and presses no key (PAN-8345). */
+  pasteText(text: string): Promise<void>;
   pressSendNow(): Promise<void>;
+}
+
+/** PAN-6231: the pane receives the sanitized text, the same on both backends. */
+function cleanPaneText(text: string): string {
+  return sanitizePanePasteText(toWellFormedText(text));
 }
 
 /** PAN-5169: `legacyTmuxFallback: false` is the strict read the polled conversation reads use. */
@@ -147,6 +162,12 @@ export async function resolveAgentPaneIo(
         backend: 'herdr',
         read: (lines) => readHerdrPaneText(pane.paneId, lines, 'visible'),
         sendKey: (key) => sendHerdrPaneKeys(pane.paneId, [key]),
+        pasteText: async (text) => {
+          await getHerdrApiClient().call('pane.send_text', {
+            pane_id: pane.paneId,
+            text: `\x1b[200~${cleanPaneText(text)}\x1b[201~`,
+          });
+        },
         pressSendNow: async () => {
           await getHerdrApiClient().call('pane.send_keys', { pane_id: pane.paneId, keys: [...STEER_HERDR_KEYS] });
         },
@@ -158,7 +179,19 @@ export async function resolveAgentPaneIo(
   return {
     backend: 'tmux',
     read: (lines) => capturePane(agentId, lines),
-    sendKey: (key) => Effect.runPromise(sendRawKeystroke(agentId, key, 'input-target')),
+    sendKey: (key, caller = 'input-target') => Effect.runPromise(sendRawKeystroke(agentId, key, caller)),
+    pasteText: async (text) => {
+      const sendId = randomUUID();
+      const tmpFile = join(tmpdir(), `pan-pane-paste-${sendId}.txt`);
+      const bufferName = `pan-pane-paste-${sendId}`;
+      try {
+        await writeFile(tmpFile, cleanPaneText(text), 'utf-8');
+        await tmuxExecAsync(['load-buffer', '-b', bufferName, tmpFile], { encoding: 'utf-8' });
+        await tmuxExecAsync(['paste-buffer', '-b', bufferName, '-p', '-t', exactPaneTarget(agentId)], { encoding: 'utf-8' });
+      } finally {
+        await unlink(tmpFile).catch(() => {});
+      }
+    },
     pressSendNow: async () => {
       validateSessionName(agentId);
       await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(agentId), ...STEER_TMUX_KEYS], { encoding: 'utf-8' });

@@ -1,7 +1,7 @@
 /**
  * One entry of "To approve" (PAN-7881 WI-4): the whole message of somebody else, where it goes, which
  * model reads it, and the owner's decision. The same card shows an answer of Overdeck that the owner
- * wanted to see first (`kind: 'answer'`).
+ * wanted to see first (`kind: 'answer'`), and a message that a conversation prepared by itself (PAN-8348).
  *
  * Every text here was written by another person or a model: it renders as React text only.
  */
@@ -97,6 +97,23 @@ function Target({ entry }: { entry: ToApproveEntry }) {
   );
 }
 
+const roomOf = ({ service }: ToApproveEntry): string => (service === 'slack' ? 'channel' : 'space');
+
+/** Where a message that a conversation prepared goes, and what it took the place of. */
+function Prepared({ entry, now }: { entry: ToApproveEntry; now: Date }) {
+  const { to, replaced } = entry.prepared!;
+  const room = roomOf(entry);
+  return (
+    <div className="space-y-0.5 break-words text-xs text-muted-foreground">
+      <p>
+        {to === null ? `It starts a new message in the ${room}.` : `It goes into the thread of ${to.writer === null ? 'your' : `${to.writer}’s`} message (${formatRelativeTime(to.at, now)}).`}
+        {` Everybody in the ${room} can read it once you send it.`}
+      </p>
+      {replaced && <p className="text-foreground">It takes the place of an earlier message that you did not send.{replaced.trouble !== null && ` The last try to send that one ended with: ${replaced.trouble}`}</p>}
+    </div>
+  );
+}
+
 export interface ToApproveCardProps {
   readonly entry: ToApproveEntry;
   /** Why the owner's last try did not work. */
@@ -123,7 +140,10 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
   const headingId = useId();
   const writer = writerOf(entry);
   const answer = entry.kind === 'answer';
-  const send = entry.mixed ? `Send it to the ${entry.service === 'slack' ? 'channel' : 'space'}` : 'Send';
+  const isPrepared = entry.prepared !== undefined;
+  const heading = isPrepared ? `Message from ${entry.target.conversationTitle ?? 'your conversation'}` : answer ? `Answer to ${writer}` : writer;
+  const fieldLabel = isPrepared ? `The message to ${entry.placeLabel}` : answer ? `The answer to ${writer}` : `The text that Overdeck gets from ${writer}`;
+  const send = entry.mixed ? `Send it to the ${roomOf(entry)}` : 'Send';
   const files = filesToSend(entry);
   const withFiles = files === 0 ? '' : ` with ${files} ${files === 1 ? 'file' : 'files'}`;
   const isSending = busy || entry.status === 'sending';
@@ -198,7 +218,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
           <label className="-my-1 flex items-center max-sm:min-h-touch max-sm:min-w-8">
             <input
               type="checkbox"
-              aria-label={`Select the message of ${writer}`}
+              aria-label={isPrepared ? `Select the message to ${entry.placeLabel}` : `Select the message of ${writer}`}
               checked={draft.selected === true}
               disabled={locked || loadingFiles}
               onChange={(event) => change(entry.id, { selected: event.target.checked })}
@@ -207,12 +227,14 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
           </label>
         )}
         <div className="min-w-0 flex-1">
-          <h3 id={headingId} className="break-words text-[13px] font-medium text-foreground">{answer ? `Answer to ${writer}` : writer}</h3>
+          <h3 id={headingId} className="break-words text-[13px] font-medium text-foreground">{heading}</h3>
           <p className="break-words text-[11.5px] text-muted-foreground">
             {SERVICE_LABELS[entry.service]} · {entry.placeLabel} · {formatRelativeTime(entry.arrivedAt, now)}
           </p>
         </div>
       </header>
+
+      {isPrepared && <Prepared entry={entry} now={now} />}
 
       {answer && entry.answers !== null && <Folded label={`The message it answers (${characters(entry.answers)})`}><p className={TEXT}>{entry.answers}</p></Folded>}
 
@@ -222,7 +244,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       {editing && (
         <textarea
           ref={field}
-          aria-label={answer ? `The answer to ${writer}` : `The text that Overdeck gets from ${writer}`}
+          aria-label={fieldLabel}
           value={draft.text ?? ''}
           rows={6}
           maxLength={TO_APPROVE_TEXT_MAX}
@@ -317,7 +339,7 @@ export function ToApproveCard({ entry, problem, busy, selectable, marked = false
       ) : (
         <div className="flex flex-wrap gap-2">
           <RowButton variant="primary" disabled={cannotSend || projectMissing} onClick={() => onApprove(entry)}>
-            {isSending ? 'Sending…' : counting ? 'Approve now' : answer ? `${edited ? 'Send the edited answer' : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
+            {isSending ? 'Sending…' : counting ? 'Approve now' : answer ? `${edited ? `Send the edited ${isPrepared ? 'message' : 'answer'}` : send}${withFiles}` : edited ? 'Approve the edited text' : 'Approve'}
           </RowButton>
           {files > 0 && <RowButton disabled={cannotSend} onClick={() => onApprove(entry, true)}>Send without the files</RowButton>}
           {editing

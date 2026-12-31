@@ -107,7 +107,7 @@ function Groups({ title, of, groups, open, onOpen }: { title: string; of: string
 }
 
 /** As wide with its options as before they are read, so that the filter never wraps anew. */
-function Choice({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void }) {
+export function Choice({ label, value, options, onChange }: { label: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void }) {
   // While the numbers load there are no options yet, and the chosen one must stay.
   const shown = options.some(([id]) => id === value) ? options : [...options, [value, value] as const];
   return (

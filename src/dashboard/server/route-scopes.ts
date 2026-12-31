@@ -103,6 +103,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
+  // PAN-8207: the service shows each caller only the targets they may see. Editing and the history need admin, so they have no row.
+  { method: 'GET', path: '/api/agent-directory/targets', scope: 'read:state' },
   // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
   { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },
@@ -431,8 +433,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/self/pull-request-watches', scope: 'read:state' },
   { method: 'DELETE', path: '/api/self/pull-request-watches/:id', scope: 'tell' },
   { method: 'POST', path: '/api/self/pull-requests', scope: 'tell' },
-  // PAN-8250: the handler takes only a conversation's own token.
+  // PAN-8250, PAN-8348: the handlers take only a conversation's own token.
   { method: 'POST', path: '/api/self/chat-answer-files', scope: 'tell' },
+  { method: 'POST', path: '/api/self/chat-messages', scope: 'tell' },
   // PAN-4650 WI-9: the owner's half of Pull here (a linked machine's operator only, checked by the routes).
   { method: 'POST', path: '/api/conversations/:name/release', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/release/transfer/:transferId', scope: 'operate' },

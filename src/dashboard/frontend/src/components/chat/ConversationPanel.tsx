@@ -47,7 +47,7 @@ import { useConversationReadReports } from '../../lib/conversationReadReports';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
-import { buildMessagesQueryFn, type MessagesResponse } from './messagesQuery';
+import { buildMessagesQueryFn, retryHistoryRead, type MessagesResponse } from './messagesQuery';
 import { useOlderHistory } from './useOlderHistory';
 import { ToolBodyLoaderContext, toolBodyLoaderFor } from './messagesTimeline/toolBodyLoader';
 import { useMessagesHttpFallback } from './useMessagesHttpFallback';
@@ -233,6 +233,7 @@ export function ConversationPanel({
   const { data: messagesData, isLoading: messagesLoading } = useQuery({
     queryKey: messagesQueryKey,
     queryFn: messagesQueryFn,
+    retry: retryHistoryRead,
     enabled: !streamMessagesEnabled || Boolean(agentId) || httpFallbackDue,
     refetchInterval: streamMessagesEnabled || agentId ? false : (conversation.sessionAlive ? 2000 : false),
   });

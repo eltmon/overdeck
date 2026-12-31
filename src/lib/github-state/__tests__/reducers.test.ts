@@ -40,6 +40,19 @@ describe('reduceGitHubWebhook (PAN-6698 WI-13)', () => {
     expect(sink.wantMergeable).not.toHaveBeenCalled();
   });
 
+  it('pull_request: keeps the lines of the body that name the ticket, also through a payload without a body (PAN-8314)', () => {
+    send('pull_request', { action: 'opened', pull_request: pullRequest() });
+    expect(pr()).not.toHaveProperty('referenceLines');
+    send('pull_request', { action: 'edited', pull_request: pullRequest({ body: 'A text.\n\nCloses #7\n' }) });
+    expect(pr()?.referenceLines).toBe('Closes #7\n');
+    send('pull_request', { action: 'labeled', pull_request: pullRequest() });
+    expect(pr()?.referenceLines).toBe('Closes #7\n');
+    send('pull_request', { action: 'edited', pull_request: pullRequest({ body: `Closes #7 ${'x'.repeat(2_000)}` }) });
+    expect(pr()?.referenceLines).toBeNull();
+    send('pull_request', { action: 'edited', pull_request: pullRequest({ body: null }) });
+    expect(pr()?.referenceLines).toBe('');
+  });
+
   it('pull_request: a merge reads as merged, and the other PRs on its base need mergeable again', () => {
     send('pull_request', { action: 'opened', pull_request: pullRequest({ mergeable: true }) });
     send('pull_request', { action: 'opened', pull_request: pullRequest({ number: 8, mergeable: true, base: { ref: 'release' } }) });
