@@ -272,8 +272,13 @@ try {
       return found;
     });
     await closeTerminal(sessionName);
+    // While agy waits for the browser it ignores the end of its terminal, so that a sign-in can still be
+    // finished there. Nobody finishes this one, and the steps below count the running agy.
+    await sleep(3_000);
+    const waiting = agyProcesses();
+    for (const pid of waiting) process.kill(Number(pid));
     await until('the end of the login', 20_000, () => agyProcesses().length === 0);
-    return address;
+    return `${address}${waiting.length > 0 ? '; the login still waited for the browser' : ''}`;
   });
 
   await step('with a key instead of an account, the kept message goes out once and is answered', async () => {
