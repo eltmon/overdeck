@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8242",
+  "created": "2026-12-31T00:51:50.622Z",
+  "updated": "2026-12-31T00:51:50.622Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "trial-triggers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8242",
+      "claimedAt": "2026-12-31T00:51:50.622Z"
+    }
+  }
+}
