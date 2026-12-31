@@ -15,6 +15,7 @@ import { useDashboardStore } from '../../../lib/store';
 import { useSharedTick } from '../../../lib/useSharedTick';
 import { cn } from '../../../lib/utils';
 import { LANE_GLYPH } from '../live/live-model';
+import { delegationLine } from './delegation-text';
 import { DirectoryStateBadge } from './DirectoryStateBadge';
 import { displayStateOf, hoursSince, known } from './directory-state';
 import type { DirectoryRow } from './directory-tree';
@@ -95,6 +96,7 @@ export const DirectoryList = forwardRef<HTMLDivElement, DirectoryListProps>(func
           const harness = known(entry.harness);
           const model = known(entry.model);
           const effort = formatEffortLabel(entry.effort, entry.effortSource);
+          const delegated = delegationLine(entry, now);
           const runtime = [harness, model && compactModelName(model), effort].filter(Boolean).join(' · ');
           const runtimeFull = [harness, model, effort].filter(Boolean).join(' · ');
           return (
@@ -142,6 +144,9 @@ export const DirectoryList = forwardRef<HTMLDivElement, DirectoryListProps>(func
               </div>
               {entry.gatewayUsage && (
                 <div role="gridcell" className="mt-0.5 text-[11px] text-muted-foreground"><UsageGateway usage={entry.gatewayUsage} /></div>
+              )}
+              {delegated && (
+                <div role="gridcell" className="mt-0.5 truncate text-[11px] text-muted-foreground" title={delegated}>{delegated}</div>
               )}
               {flattenedFrom && (
                 <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={`continued from ${flattenedFrom}`}>↳ continued from {flattenedFrom}</div>

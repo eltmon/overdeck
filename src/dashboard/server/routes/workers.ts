@@ -34,6 +34,7 @@ import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
 import { idleAgeMs, isAlive, isConfirmedDead, type LivenessVerdict } from '../../../lib/agents/liveness.js';
 import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/facts.js';
+import { readRemoteStandIn } from '../../../lib/agents/worker/remote-standin.js';
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
@@ -41,7 +42,7 @@ import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
-import { handleA2aWorkerStart } from './a2a-workers.js';
+import { clientFileResponse, handleA2aWorkerStart } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
@@ -166,9 +167,20 @@ const defaultFollowDeps: WorkerFollowDeps = {
 const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse({ code: 'unknown-worker', error: 'no such worker' }, { status: 404 });
 
 /** `GET /api/workers/:id/status?after=<seq>`. */
-export async function handleWorkerStatus(id: string, after: number, deps: WorkerFollowDeps = defaultFollowDeps): Promise<HttpServerResponse.HttpServerResponse> {
+export async function handleWorkerStatus(
+  id: string,
+  after: number,
+  deps: WorkerFollowDeps = defaultFollowDeps,
+  credential: DashboardCredential | null = null,
+): Promise<HttpServerResponse.HttpServerResponse> {
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
-  if (!(await deps.readFacts(id))) return unknownWorker();
+  if (!(await deps.readFacts(id))) {
+    const run = credential?.kind === 'machine' ? null : await readRemoteStandIn(id);
+    if (!run?.a2a) return unknownWorker();
+    const reports = (await deps.listReports(id)).filter((report) => report.seq > after).slice(0, WORKER_STATUS_REPORT_LIMIT);
+    const alive = run.state === 'running';
+    return jsonResponse({ id, liveness: { alive, confirmedDead: !alive }, idleAgeMs: null, reports, lastAssistantMessage: run.lastAssistantMessage });
+  }
   const verdict = await deps.isAlive(id);
   const confirmedDead = isConfirmedDead(verdict);
   // Read reports after liveness: a worker that reported in the moment before it exited is never missed.
@@ -211,7 +223,19 @@ const getWorkerStatusRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const url = HttpServerRequest.toURL(request);
     const after = Number.parseInt((Option.isSome(url) ? url.value.searchParams.get('after') : null) ?? '0', 10);
-    return yield* Effect.promise(() => handleWorkerStatus(params['id'] ?? '', Number.isFinite(after) ? after : 0));
+    return yield* Effect.promise(() => handleWorkerStatus(params['id'] ?? '', Number.isFinite(after) ? after : 0, defaultFollowDeps, resolveRequestCredential(request)));
+  })),
+);
+
+/** `GET /api/workers/:id/files/:name` (PAN-8205): a file of an external agent's answer, for this computer's operator. */
+const getWorkerFileRoute = HttpRouter.add(
+  'GET',
+  '/api/workers/:id/files/:name',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const params = yield* HttpRouter.params;
+    if (resolveRequestCredential(request)?.kind === 'machine') return unknownWorker();
+    return yield* Effect.promise(() => clientFileResponse(params['id'] ?? '', params['name'] ?? ''));
   })),
 );
 
@@ -231,4 +255,4 @@ const postWorkerStopRoute = HttpRouter.add(
   })),
 );
 
-export const workersRouteLayer = Layer.mergeAll(postWorkersRoute, getWorkerStatusRoute, postWorkerStopRoute);
+export const workersRouteLayer = Layer.mergeAll(postWorkersRoute, getWorkerStatusRoute, getWorkerFileRoute, postWorkerStopRoute);

@@ -14,8 +14,9 @@
  * While a known task cannot be read, the receipt says since when
  * (`unreachableSince`), and Overdeck goes on asking until the time is over.
  *
- * What the agent answers is data of somebody else: it becomes the text of a
- * report and never a state, an id or an address outside the `a2a` block.
+ * What the agent answers is data of somebody else (`client-parts.ts`): it
+ * becomes the text and the files of a report, and never a state, an id or an
+ * address outside the `a2a` block.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -24,9 +25,10 @@ import { agentsRoot, allocateWorkerId, isWorkerId, workerDir } from '../agents/w
 import {
   A2A_ENVIRONMENT, type A2aOutcome, type A2aRun, listRemoteStandIns, readRemoteStandIn, type RemoteStandIn, writeRemoteStandIn,
 } from '../agents/worker/remote-standin.js';
-import { latestWorkerReport, type WorkerReportStatus, writeWorkerReport } from '../agents/worker/report.js';
+import { latestWorkerReport, type WorkerReportFile, type WorkerReportStatus, writeWorkerReport } from '../agents/worker/report.js';
 import { removeAgentStateDir } from '../agents/state-dir-removal.js';
 import { contextKeyOf, readContext, storeContext } from './client-context.js';
+import { type ClientParts, partsClient } from './client-parts.js';
 import { findClientAgent } from './client-register.js';
 import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentialHeaders, isRecord } from './client-transport.js';
 
@@ -36,8 +38,6 @@ export const POLL_MS = 2_000;
 const POLL_TIMEOUT_MS = 30_000;
 const CANCEL_TIMEOUT_MS = 10_000;
 const MAX_ID_LENGTH = 1_000;
-/** Fits a report in every script. */
-const MAX_TEXT_LENGTH = 250_000;
 
 export interface SendClientRequest {
   /** The id of a registered agent. */
@@ -83,6 +83,7 @@ interface Ending {
   outcome: A2aOutcome;
   status: WorkerReportStatus;
   body: string;
+  files?: readonly WorkerReportFile[];
 }
 
 const running = new Map<string, { run: Run; done: Promise<void> }>();
@@ -154,7 +155,7 @@ async function follow(run: Run): Promise<void> {
     await save(run, { state: 'stopped', unreachableSince: null, lastAssistantMessage: ending.body }, { outcome: 'stopped', endedAt: new Date().toISOString() });
     return;
   }
-  const seq = await writeWorkerReport(run.id, { status: ending.status, body: ending.body });
+  const seq = await writeWorkerReport(run.id, { status: ending.status, body: ending.body, files: ending.files });
   await save(run, { state: 'exited', unreachableSince: null, lastSeq: seq }, { outcome: ending.outcome, endedAt: new Date().toISOString() });
 }
 
@@ -167,8 +168,8 @@ async function save(run: Run, fields: Partial<RemoteStandIn>, a2a: Partial<A2aRu
 async function converse(run: Run): Promise<Ending> {
   let reply: Reply | null = run.a2a.taskId === null ? await deliver(run) : await look(run, run.a2a.taskId);
   for (;;) {
-    if (reply?.kind === 'message') return { outcome: 'completed', status: 'done', body: textOf(run.agent, reply.message) };
-    const ending = reply && endingOfTask(run.agent, reply);
+    if (reply?.kind === 'message') return completed(run.agent, await partsClient(run.id, run.agent.id, reply.message));
+    const ending = reply && await endingOfTask(run, reply);
     if (ending) return ending;
     await pause(POLL_MS, run.signal);
     reply = await look(run, run.a2a.taskId!);
@@ -238,18 +239,27 @@ function decodeReply(agent: A2aAgent, { task, message }: Record<string, unknown>
   return { kind: 'task', task, state };
 }
 
-function endingOfTask(agent: A2aAgent, reply: Reply & { kind: 'task' }): Ending | null {
-  const said = textOf(agent, reply.task);
-  switch (reply.state) {
-    case 'COMPLETED': return { outcome: 'completed', status: 'done', body: said };
-    case 'FAILED': return { outcome: 'failed', status: 'failed', body: `${agent.id} says that the task failed.\n\n${said}` };
-    case 'REJECTED': return { outcome: 'rejected', status: 'failed', body: `${agent.id} did not take the task.\n\n${said}` };
-    case 'CANCELED': return { outcome: 'canceled', status: 'failed', body: `The task was canceled at ${agent.id}.\n\n${said}` };
-    case 'INPUT_REQUIRED': return { outcome: 'needs-input', status: 'blocked', body: `${agent.id} needs an answer. Send it to the same agent without a fresh context, and it goes on with this task.\n\n${said}` };
-    case 'AUTH_REQUIRED': return { outcome: 'needs-input', status: 'blocked', body: `${agent.id} needs a sign-in that only the operator can do. Overdeck did not open any address from the answer.\n\n${said}` };
-    default: return null;
-  }
+/** What each end of a task means here, and what Overdeck says above the agent's answer. */
+const ENDINGS: Readonly<Record<string, { outcome: A2aOutcome; status: WorkerReportStatus; says: (agent: string) => string }>> = {
+  FAILED: { outcome: 'failed', status: 'failed', says: (agent) => `${agent} says that the task failed.` },
+  REJECTED: { outcome: 'rejected', status: 'failed', says: (agent) => `${agent} did not take the task.` },
+  CANCELED: { outcome: 'canceled', status: 'failed', says: (agent) => `The task was canceled at ${agent}.` },
+  INPUT_REQUIRED: { outcome: 'needs-input', status: 'blocked', says: (agent) => `${agent} needs an answer. Send it to the same agent without a fresh context, and it goes on with this task.` },
+  AUTH_REQUIRED: { outcome: 'needs-input', status: 'blocked', says: (agent) => `${agent} needs a sign-in that only the operator can do. Overdeck did not open any address from the answer.` },
+};
+
+async function endingOfTask({ id, agent }: Run, { state, task }: Reply & { kind: 'task' }): Promise<Ending | null> {
+  if (state === 'COMPLETED') return completed(agent, await partsClient(id, agent.id, task));
+  const ending = ENDINGS[state];
+  if (!ending) return null;
+  const { body, files, problem } = await partsClient(id, agent.id, task);
+  const lost = problem === null ? '' : ` Its answer could not be used in full: ${problem} No file was saved.`;
+  return { outcome: ending.outcome, status: ending.status, body: `${ending.says(agent.id)}${lost}\n\n${body}`, files };
 }
+
+const completed = (agent: A2aAgent, { body, files, problem }: ClientParts): Ending => (problem === null
+  ? { outcome: 'completed', status: 'done', body, files }
+  : { outcome: 'failed', status: 'failed', body: `${agent.id} finished, but its answer could not be used in full: ${problem} No file was saved.\n\n${body}` });
 
 async function endingOfFailure(run: Run, error: unknown): Promise<Ending> {
   const { agent, a2a } = run;
@@ -300,15 +310,6 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
     if (signal.aborted) leave();
     else signal.addEventListener('abort', leave, { once: true });
   });
-}
-
-/** The text of a message, or of a task's artifacts and status. */
-function textOf(agent: A2aAgent, reply: Record<string, unknown>): string {
-  const artifacts = Array.isArray(reply['artifacts']) ? reply['artifacts'].filter(isRecord) : [];
-  const status = isRecord(reply['status']) && isRecord(reply['status']['message']) ? [reply['status']['message']] : [];
-  const texts = [reply, ...status, ...artifacts].flatMap((holder) => (Array.isArray(holder['parts']) ? holder['parts'].filter(isRecord) : []))
-    .map((part) => part['text']).filter((text) => typeof text === 'string');
-  return texts.join('\n\n').slice(0, MAX_TEXT_LENGTH) || `${agent.id} sent no text.`;
 }
 
 /**

@@ -14,6 +14,8 @@
  *   external agent (`a2a-workers.ts`) and never reaches the fleet door either.
  * - `POST /api/self/workers/:id/stop` (`operate`, PAN-8205) ends a run at an
  *   external agent that the caller started; any other worker has its own route.
+ * - `GET /api/self/workers/:id/files/:name` (`read:state`, PAN-8205) serves a file
+ *   that such a run brought back.
  * - `GET /api/self/workers/:id/wait?afterSeq=<n>&timeoutMs=<1..50000>`
  *   (`read:state`, D-3, D-5) → `worker/wait-any.waitForAnyWorker` for one of
  *   the caller's workers, local or a stand-in, for at most 50 s. Answers
@@ -62,7 +64,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { buildNeedsYou } from '../services/needs-you-feed.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
-import { handleA2aWorkerStart } from './a2a-workers.js';
+import { clientFileResponse, handleA2aWorkerStart } from './a2a-workers.js';
 import { type FleetCaller, fleetCaller, handleFleetWorker, readFleetBody } from './fleet-work.js';
 import { httpHandler } from './http-handler.js';
 import { isolatedLaunchRefusal } from '../isolated-agent-fence.js';
@@ -325,6 +327,18 @@ export async function handleSelfWorkerStop(
   return { status: 200, body: { stopped: await (deps.stop ?? stopClientRun)(id) } };
 }
 
+/** `GET /api/self/workers/:id/files/:name`: a file of the answer to the caller's own run. */
+export async function handleSelfWorkerFile(
+  credential: DashboardCredential | null,
+  id: string,
+  name: string,
+  deps: OwnedWorkerDeps & { caller?: SelfCallerDeps } = {},
+): Promise<HttpServerResponse.HttpServerResponse> {
+  const resolved = selfCallerFromCredential(credential, deps.caller);
+  if (!resolved.ok) return jsonResponse(resolved.body, { status: resolved.status });
+  return await ownedWorker(id, resolved.caller, deps) ? clientFileResponse(id, name) : jsonResponse(UNKNOWN_WORKER, { status: 404 });
+}
+
 export function makeSelfWorkersRouteLayer() {
   const startSelfWorkerRoute = HttpRouter.add(
     'POST',
@@ -392,7 +406,18 @@ export function makeSelfWorkersRouteLayer() {
     })),
   );
 
-  return Layer.mergeAll(stopSelfWorkerRoute, startSelfWorkerRoute, waitSelfWorkerRoute, listSelfWorkersRoute, getSelfWorkerRoute);
+  const getSelfWorkerFileRoute = HttpRouter.add(
+    'GET',
+    '/api/self/workers/:id/files/:name',
+    httpHandler(Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const params = yield* HttpRouter.params;
+      const credential = resolveRequestCredential(request);
+      return yield* Effect.promise(() => handleSelfWorkerFile(credential, params['id'] ?? '', params['name'] ?? ''));
+    })),
+  );
+
+  return Layer.mergeAll(stopSelfWorkerRoute, getSelfWorkerFileRoute, startSelfWorkerRoute, waitSelfWorkerRoute, listSelfWorkersRoute, getSelfWorkerRoute);
 }
 
 export const selfWorkersRouteLayer = makeSelfWorkersRouteLayer();

@@ -10,17 +10,23 @@
  * approve: nothing here, and nothing that the external agent answers, reaches an
  * approval.
  */
+import { HttpServerResponse } from 'effect/http';
+
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
+import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 import { PARENT_ID_RE } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
+import { readClientFile } from '../../../lib/fleet/client-parts.js';
 import { sendClient } from '../../../lib/fleet/client-send.js';
 import { A2aError } from '../../../lib/fleet/client-transport.js';
 import { listClientAgents } from '../../../lib/fleet/client-register.js';
+import { contentDisposition, DOWNLOAD_CSP } from '../../../lib/http/download-headers.js';
 import { requireIssueProjectPath, requireStartableIssue } from '../../../lib/issue-home.js';
 import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
 import { IssueHomeMissingError } from '../../../lib/workspace-manager/issue-members.js';
 import { admissionManagedBotAuthority, type ManagedBotCaller } from '../services/managed-bots/authority-admission.js';
+import { jsonResponse } from '../http-helpers.js';
 import type { DashboardCredential } from './dashboard-auth.js';
 import type { SelfRouteResult } from './self-jobs.js';
 
@@ -101,4 +107,25 @@ async function refusalOf(error: A2aError, agentId: string): Promise<SelfRouteRes
     status: 409,
     body: { ...body, ...(agent?.secretRef ? { next: { tool: 'request_secret', arguments: { name: agent.secretRef, prompt: `The key of the gateway ${agent.gateway}, which opens external agents` } } } : {}) },
   };
+}
+
+/** A file of a run, as a download that no browser renders and no cache keeps. */
+export async function clientFileResponse(workerId: string, rawName: string): Promise<HttpServerResponse.HttpServerResponse> {
+  let name = '';
+  try {
+    name = decodeURIComponent(rawName);
+  } catch {
+    // Not a name.
+  }
+  const found = isWorkerId(workerId) ? await readClientFile(workerId, name) : null;
+  if (!found) return jsonResponse({ code: 'unknown-file', error: 'no such file' }, { status: 404 });
+  return HttpServerResponse.uint8Array(new Uint8Array(found.bytes), {
+    contentType: 'application/octet-stream',
+    headers: {
+      'Content-Disposition': contentDisposition('attachment', found.file.name),
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': DOWNLOAD_CSP,
+      'Cache-Control': 'no-store',
+    },
+  });
 }

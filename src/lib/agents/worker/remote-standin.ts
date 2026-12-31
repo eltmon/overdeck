@@ -17,20 +17,12 @@
 import { access, chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { agentsRoot, reportsDir, workerDir } from './ids.js';
+import type { DelegationOutcome } from '@overdeck/contracts';
+
+import { agentsRoot, isWorkerId, reportsDir, workerDir } from './ids.js';
 import type { WorkerReport } from './report.js';
 
-export type A2aOutcome =
-  /** The agent ended the task. */
-  | 'completed' | 'failed' | 'rejected' | 'canceled'
-  /** The agent waits for an answer or a sign-in. */
-  | 'needs-input'
-  /** The request did not reach the agent, or was refused. */
-  | 'not-delivered'
-  /** It may have reached the agent; no usable answer says so. */
-  | 'unknown-delivery'
-  /** The agent had the task, and Overdeck lost it or gave up. */
-  | 'timed-out' | 'lost' | 'stopped';
+export type A2aOutcome = DelegationOutcome;
 
 export interface A2aRun {
   /** The registered agent (`src/lib/fleet/client-register.ts`), and which registration of it. */
@@ -97,9 +89,9 @@ export async function readRemoteStandIn(localId: string): Promise<RemoteStandIn 
   }
 }
 
-/** Every stand-in under `~/.overdeck/agents/`. */
+/** Every stand-in under `~/.overdeck/agents/`. Only worker folders can hold one; the folder has thousands of others. */
 export async function listRemoteStandIns(): Promise<Array<{ localId: string; standIn: RemoteStandIn }>> {
-  const names = await readdir(agentsRoot()).catch(() => [] as string[]);
+  const names = (await readdir(agentsRoot()).catch(() => [] as string[])).filter(isWorkerId);
   const found = await Promise.all(names.map(async (localId) => ({ localId, standIn: await readRemoteStandIn(localId) })));
   return found.filter((entry): entry is { localId: string; standIn: RemoteStandIn } => entry.standIn !== null);
 }

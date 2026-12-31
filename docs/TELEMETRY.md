@@ -699,6 +699,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/worker-report`
 - `/api/self/workers`
 - `/api/self/workers/:id`
+- `/api/self/workers/:id/files/:name`
 - `/api/self/workers/:id/stop`
 - `/api/self/workers/:id/wait`
 - `/api/settings/resolved`
@@ -735,6 +736,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/versions/self`
 - `/api/versions/self/update`
 - `/api/workers`
+- `/api/workers/:id/files/:name`
 - `/api/workers/:id/status`
 - `/api/workers/:id/stop`
 - `/api/workspace-registry/:id/timelapse`
