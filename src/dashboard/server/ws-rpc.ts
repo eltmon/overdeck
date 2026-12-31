@@ -983,8 +983,11 @@ export const websocketRpcRouteLayer = Layer.unwrap(
     // PAN-8188: a caller who is not the operator reads no conversation behind a chat with a managed bot.
     const withoutBotSessions = Context.merge(rpcContext, yield* Layer.build(PanRpcGroup.toLayerHandler(
       WS_METHODS.subscribeConversationMessages,
-      Effect.map(PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages), (subscribe): typeof subscribe =>
-        (input, options) => isManagedBotSession(input.conversationName) ? conversationDiscoveringStream() : subscribe(input, options)),
+      Effect.gen(function* () {
+        const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages);
+        return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) =>
+          isManagedBotSession(input.conversationName) ? conversationDiscoveringStream() : subscribe(input, options);
+      }),
     )).pipe(Effect.provide(rpcContext)));
     const buildRestricted = (omit: ReadonlyArray<string>, opensBotSessions: boolean) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
       .pipe(Effect.provide(opensBotSessions ? rpcContext : withoutBotSessions), Effect.provideService(Scope.Scope, scope));
