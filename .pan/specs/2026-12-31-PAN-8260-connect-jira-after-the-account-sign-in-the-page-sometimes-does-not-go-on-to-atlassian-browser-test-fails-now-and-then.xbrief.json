@@ -4,17 +4,17 @@
     "created": "2026-12-31T02:44:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8260: Connect Jira: after the account sign-in the page sometimes does not go on to Atlassian",
-    "updated": "2026-12-31T02:45:14.850Z"
+    "updated": "2026-12-31T02:45:38.206Z"
   },
   "plan": {
     "id": "pan-8260",
     "title": "Connect Jira: after the account sign-in the page sometimes does not go on to Atlassian (browser test fails now and then)",
-    "status": "proposed",
+    "status": "running",
     "uid": "791d35fd-2926-4ffb-8482-50d365c48ee6",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T02:44:49Z",
-    "updated": "2026-12-31T02:45:14.850Z",
+    "updated": "2026-12-31T02:45:38.206Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8260",
@@ -192,5 +192,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
