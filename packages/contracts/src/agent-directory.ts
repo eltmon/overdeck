@@ -167,3 +167,74 @@ export const AgentDirectoryResponse = Schema.Struct({
   entries: Schema.Array(DirectoryEntry),
 })
 export type AgentDirectoryResponse = typeof AgentDirectoryResponse.Type
+
+/**
+ * What can be asked for work, with its curated capability tags (PAN-8207). A role of this computer, a
+ * managed bot (its PAN-8186 record), or a registered external agent.
+ */
+export const DelegationTargetKind = Schema.Literals(["role", "bot", "a2a"])
+export type DelegationTargetKind = typeof DelegationTargetKind.Type
+
+/** Who a tag or a description comes from. `card` and `profile` give descriptions only, never a tag. */
+export const TargetOrigin = Schema.Literals(["operator", "registry", "card", "profile"])
+export type TargetOrigin = typeof TargetOrigin.Type
+
+export const TargetReachability = Schema.Literals(["reachable", "connecting", "unreachable", "not-linked"])
+export type TargetReachability = typeof TargetReachability.Type
+
+export const TargetTag = Schema.Struct({
+  tag: Schema.String,
+  /** `operator`, `registry` or both. */
+  origins: Schema.Array(TargetOrigin),
+})
+export type TargetTag = typeof TargetTag.Type
+
+/** Being listed, being reachable and being granted are three separate facts; a tag changes none of them. */
+export const DelegationTarget = Schema.Struct({
+  /** `<host>/<target>`; a rename keeps it. */
+  id: Schema.String,
+  kind: DelegationTargetKind,
+  hostId: Schema.String,
+  hostLabel: Schema.String,
+  name: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  /** Null without a description. `card`: the agent says so itself, and nobody checked it. */
+  descriptionOrigin: Schema.NullOr(TargetOrigin),
+  tags: Schema.Array(TargetTag),
+  /** 0 until something was curated. */
+  revision: Schema.Number,
+  reachability: TargetReachability,
+  /** Whether the caller may give it work. */
+  grant: Schema.Literals(["granted", "not-granted"]),
+  /** Reachable, granted and taking work. */
+  selectable: Schema.Boolean,
+  /** Why it is not selectable; null when it is. */
+  unavailable: Schema.NullOr(Schema.String),
+})
+export type DelegationTarget = typeof DelegationTarget.Type
+
+/** `GET /api/agent-directory/targets`: only what the caller may see. It never says how many others there are. */
+export const DelegationTargetsResponse = Schema.Struct({
+  targets: Schema.Array(DelegationTarget),
+  /** Whether this caller may edit tags. */
+  mayEdit: Schema.Boolean,
+})
+export type DelegationTargetsResponse = typeof DelegationTargetsResponse.Type
+
+/** What one origin says about a target. */
+export const TargetValues = Schema.Struct({
+  tags: Schema.Array(Schema.String),
+  description: Schema.NullOr(Schema.String),
+})
+export type TargetValues = typeof TargetValues.Type
+
+/** One change of a target. Changes are never edited or deleted. */
+export const TargetChange = Schema.Struct({
+  at: Schema.String,
+  revision: Schema.Number,
+  origin: TargetOrigin,
+  author: Schema.Struct({ kind: Schema.Literals(["operator", "registry", "agent"]), id: Schema.String, label: Schema.String }),
+  before: TargetValues,
+  after: TargetValues,
+})
+export type TargetChange = typeof TargetChange.Type
