@@ -298,12 +298,12 @@ describe('create.ac2', () => {
     expect(rows()[1]).toHaveTextContent('Desk (no longer linked)');
   });
 
-  it('gives a viewer who may not manage bots the list without buttons', async () => {
+  it('gives a viewer who may not manage bots the list, and only the way to their own notes', async () => {
     bots = [entry()];
     mayManage = false;
     renderBots();
     const row = await screen.findByTestId('managed-bot-row');
-    expect(within(row).queryAllByRole('button')).toEqual([]);
+    expect(within(row).queryAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Memory and tools of Ops']);
     expect(screen.queryByRole('button', { name: 'Create a bot' })).toBeNull();
   });
 });

@@ -1,0 +1,173 @@
+/**
+ * PAN-8189 WI-3: the memory and tools of a managed bot at desktop and phone width, from the keyboard.
+ *
+ * `npm run build` first: the fixture serves the *built* frontend and runs the *built* server on a throwaway
+ * `OVERDECK_HOME`. The connected account is an MCP server of this test on this computer. All data here is made up.
+ */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
+import { test, expect } from '@playwright/test';
+import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
+
+const SHOT_DIR = 'test-results/pan-8189';
+let dashboard: IsolatedDashboard | null = null;
+let vendor: Server;
+let secrets = '';
+/** The credential the vendor takes now. */
+let accepted = '';
+
+test.setTimeout(180_000);
+test.beforeAll(async () => {
+  vendor = createServer(async (request, response) => {
+    let text = '';
+    for await (const part of request) text += String(part);
+    if (request.headers.authorization !== `Bearer ${accepted}`) return void response.writeHead(401).end();
+    if (request.method !== 'POST') return void response.writeHead(405).end();
+    const { id, method, params } = JSON.parse(text);
+    if (id === undefined) return void response.writeHead(202).end();
+    const result = method === 'initialize'
+      ? { protocolVersion: params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'tracker', version: '1' } }
+      : { tools: [
+        { name: 'get_issue', description: `Read an issue. ${'Long'.repeat(40)}`, inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+        { name: 'close_issue', description: 'Close an issue', inputSchema: { type: 'object' } },
+      ] };
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id, result }));
+  });
+  await new Promise<void>((resolve) => vendor.listen(0, '127.0.0.1', resolve));
+  dashboard = await startIsolatedDashboard();
+  process.env['OVERDECK_HOME'] = dashboard.home;
+  mkdirSync(SHOT_DIR, { recursive: true });
+  const project = join(dashboard.home, 'sample');
+  mkdirSync(project);
+  secrets = join(dashboard.home, 'sample.env');
+  writeFileSync(join(dashboard.home, 'projects.yaml'), JSON.stringify({ projects: { sample: {
+    name: 'Sample', path: project, workspace: { env: { secrets_file: secrets } },
+    mcp_servers: [{ tracker: { type: 'http', url: `http://127.0.0.1:${(vendor.address() as AddressInfo).port}/mcp`, headers: { Authorization: 'Bearer ${SAMPLE_TRACKER_KEY}' } } }, { local: { command: 'node' } }],
+  } } }));
+});
+test.afterAll(async () => {
+  await (await import('../../../lib/overdeck/infra.js')).closeOverdeckDatabase();
+  await dashboard?.stop();
+  vendor.closeAllConnections();
+  await new Promise((resolve) => vendor.close(resolve));
+  dashboard = null;
+});
+
+function setKey(key: string): void {
+  accepted = key;
+  writeFileSync(secrets, `SAMPLE_TRACKER_KEY=${key}\n`);
+}
+
+/** A bot of this computer, and a fact it suggests. */
+async function seed(name: string): Promise<void> {
+  const { insertManagedBot } = await import('../../../lib/overdeck/managed-bot-records.js');
+  const { insertManagedBotSuggestion } = await import('../../../lib/overdeck/managed-bot-ability-records.js');
+  const { defaultManagedBotAdmissionDeps } = await import('../../server/services/managed-bots/authority-admission.js');
+  const slug = name.toLowerCase();
+  const id = `mb_${Buffer.from(slug.padEnd(16, '-')).toString('hex').slice(0, 32)}`;
+  const hostId = await defaultManagedBotAdmissionDeps().selfId();
+  insertManagedBot({
+    id, ownerId: `operator:${hostId}`, hostId, hostLabel: 'Desk', hostIsLocal: true, handle: slug, name, purpose: '', avatar: 'bot',
+    runtime: { harness: 'claude-code', model: 'claude-haiku-5-5', effort: 'high' }, projects: ['sample'], skills: ['not-installed'],
+  }, { id: `create-bot-${slug}`, fingerprint: slug }, Date.now());
+  insertManagedBotSuggestion({ botId: id, jobId: `mbj_${slug}`, kind: 'project', projectKey: 'sample', reader: null, text: 'Releases go out on Friday' }, { id: `suggest-${slug}`, fingerprint: slug }, Date.now());
+}
+
+for (const { name, width } of [{ name: 'Wide', width: 1280 }, { name: 'Narrow', width: 390 }]) {
+  test(`${name}: instructions, notes, tools and what the bot is told at ${width} px`, async ({ browser }) => {
+    setKey(`first-key-of-${name}-0815`);
+    const context = await browser.newContext({ viewport: { width, height: 900 } });
+    const page = await context.newPage();
+    const answers: string[] = [];
+    page.on('response', (response) => void (response.url().includes('/api/managed-bots') && response.text().then((text) => answers.push(text)).catch(() => undefined)));
+    const shot = (step: string) => page.screenshot({ path: join(SHOT_DIR, `${width}-${step}.png`), fullPage: true });
+    const press = (button: string | RegExp) => page.getByRole('button', { name: button }).press('Enter');
+    const status = page.getByTestId('bot-memory').getByRole('status');
+    const heading = page.getByRole('heading', { name: `${name}: memory and tools` });
+    const told = page.getByRole('region', { name: 'Text for the bot' });
+    await seed(name);
+
+    await page.goto(`${dashboard!.baseUrl}/bots`, { waitUntil: 'domcontentloaded' });
+    await press(`Memory and tools of ${name}`);
+    await expect(heading).toBeFocused({ timeout: 30_000 });
+    await expect(page.getByText('This bot has no instructions.')).toBeVisible();
+    await expect(page.getByText('No notes yet.')).toBeVisible();
+    await expect(page.getByText('This computer has no skill with this name.')).toBeVisible();
+    await shot('empty');
+
+    // Only with the keyboard: write, change, compare, restore.
+    await press('Write instructions');
+    await expect(page.getByRole('textbox', { name: 'Text' })).toBeFocused();
+    await page.keyboard.type('Answer in one paragraph');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(status).toHaveText(`Saved. ${name} knows it in new chats.`);
+    await expect(heading).toBeFocused();
+    await press('Edit: Answer in one paragraph');
+    await page.getByRole('textbox', { name: 'Text' }).fill('Answer in one sentence');
+    await press('Save');
+    await press('History of: Answer in one sentence');
+    await expect(page.getByRole('heading', { name: 'History' })).toBeFocused();
+    await expect(page.getByRole('region', { name: 'Changes in version 2' })).toContainText('Answer in one paragraph');
+    await shot('history');
+    await press('Restore version 1');
+    await expect(status).toHaveText('Version 1 is back, as a new version.');
+    await expect(told).toContainText('Answer in one paragraph');
+
+    // A suggestion counts for nothing before the yes.
+    await expect(told).not.toContainText('Friday');
+    await page.getByRole('combobox', { name: 'About' }).selectOption('sample');
+    await press('Accept: Releases go out on Friday');
+    await expect(told).toContainText('Releases go out on Friday');
+
+    await press('Add a note');
+    await page.getByRole('textbox', { name: 'Text' }).fill('The board meets in Lisbon');
+    await press('Save');
+    await expect(told).toContainText('Lisbon');
+    await page.getByRole('combobox', { name: 'In a chat with' }).selectOption('others');
+    await expect(told).toContainText('Friday');
+    await expect(told).not.toContainText('Lisbon');
+    await page.getByRole('combobox', { name: 'In a chat with' }).selectOption('me');
+
+    await page.getByRole('searchbox', { name: 'Search' }).fill('lisbon');
+    await expect(page.getByTestId('managed-bot-note')).toHaveCount(1);
+    await press('Delete: The board meets in Lisbon');
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).press('Enter');
+    await expect(page.getByTestId('managed-bot-note')).toHaveCount(0);
+    await expect(told).not.toContainText('Lisbon');
+    await page.getByRole('searchbox', { name: 'Search' }).fill('');
+
+    // One tool, and the way back after the account got another sign-in.
+    await press('Allow a tool');
+    await expect(page.getByRole('combobox', { name: 'Account' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Allow close_issue' })).toHaveCount(0);
+    await shot('tools');
+    await press('Allow get_issue');
+    await expect(status).toHaveText(`${name} may use get_issue now.`);
+    setKey(`second-key-of-${name}-4711`);
+    await expect(page.getByRole('button', { name: 'Reconnect get_issue' })).toBeVisible({ timeout: 30_000 });
+    await press('Reconnect get_issue');
+    await press('Allow get_issue');
+    await expect(page.getByRole('button', { name: 'Reconnect get_issue' })).toHaveCount(0);
+    await expect(page.getByTestId('managed-bot-tool')).toHaveCount(1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    if (width < 768) for (const button of await page.getByTestId('bot-memory').getByRole('button').all()) expect((await button.boundingBox())!.height, (await button.getAttribute('aria-label')) ?? '').toBeGreaterThanOrEqual(44);
+    await shot('done');
+    expect(answers.length).toBeGreaterThan(10);
+    for (const text of [...answers, await page.content()]) expect(text).not.toMatch(/(first|second)-key-of/);
+
+    await context.setOffline(true);
+    await expect(page.getByRole('alert')).toContainText('This page may be old.', { timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Edit: Releases go out on Friday' })).toBeVisible();
+    await shot('offline');
+    await context.setOffline(false);
+    await press('Try again');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await press('Back to Bots');
+    await expect(page.getByTestId('bots-page')).toBeVisible();
+    await context.close();
+  });
+}
