@@ -600,6 +600,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/authority`
+- `/api/managed-bots/effects`
+- `/api/managed-bots/effects/:id/decide`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
 - `/api/managed-bots/jobs/:id`

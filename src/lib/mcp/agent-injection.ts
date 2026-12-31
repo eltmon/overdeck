@@ -214,6 +214,14 @@ export async function prepareClaudeOverdeckMcp(
   }
 }
 
+/** The `overdeck` server alone, and `--strict-mcp-config`, which also keeps the user's own servers out. */
+async function prepareManagedBotMcp(owner: OverdeckMcpLaunchOwner): Promise<{ overdeckMcpConfig: string; mcpStrict: true }> {
+  const minted = await mintOverdeckTokenFile(owner);
+  const dir = minted?.dir ?? launchDir(owner);
+  if (dir === undefined) throw new Error('a conversation launch needs its state dir');
+  return { overdeckMcpConfig: await writeLaunchMcpConfig(dir, minted ? { [OVERDECK_MCP_SERVER_NAME]: overdeckStdioServer(minted.tokenFile) } : {}), mcpStrict: true };
+}
+
 /** FR-8: a harness that provisions no MCP logs one warning naming the project and pack servers it cannot use. */
 async function warnUnprovisionedProjectServers(owner: OverdeckMcpLaunchOwner): Promise<void> {
   let projectKey: string | null = null;
@@ -311,6 +319,7 @@ export async function prepareAgentLaunchAccess(
     const cleared = await clearSandboxMountPointExclude(owner.cwd);
     if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${owner.agentId}: ${cleared.warning}`);
   }
-  const mcp = await prepareClaudeOverdeckMcp(owner);
+  // PAN-8187: a project or pack MCP server runs outside the sandbox, so a managed bot gets Overdeck's own server only.
+  const mcp = checked?.managedBot ? await prepareManagedBotMcp(owner) : await prepareClaudeOverdeckMcp(owner);
   return { ...mcp, ...members, ...(checked ? await finishIsolatedLaunch(checked) : {}) };
 }

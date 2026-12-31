@@ -44,3 +44,14 @@ export function managedBotJobOfTerminal(session: string, parents: SessionParents
   const conversation = parents.conversationName(session);
   return managedBotJobOfSession(conversation === null ? 'agent' : 'conversation', conversation ?? session, parents);
 }
+
+/**
+ * Why nobody may allow a prompt of this session, or null. A yes at the prompt would run a command that
+ * no decision is bound to, so only the broker (`authority-effects.ts`) can allow a step. A no is always fine.
+ */
+export function managedBotPromptRefusal(session: string): { error: string; code: 'managed-bot-effect' } | null {
+  return managedBotJobOfTerminal(session) === null ? null : {
+    error: 'This session works for a managed bot. You decide its steps on the Bots page, not at its prompt. You can still deny this one.',
+    code: 'managed-bot-effect',
+  };
+}

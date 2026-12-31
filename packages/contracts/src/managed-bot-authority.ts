@@ -88,6 +88,34 @@ export interface ManagedBotJobView {
   readonly thread: readonly ManagedBotJobNote[]
 }
 
+/**
+ * `refused`: a rule forbids it, and nobody can approve it. `changed`: the target is no longer what the
+ * operator would decide about. `unknown`: Overdeck stopped while it ran; it is never run again.
+ */
+export type ManagedBotEffectStatus = "waiting" | "running" | "done" | "failed" | "unknown" | "denied" | "refused" | "expired" | "revoked" | "changed"
+
+/** One exact step a bot asks for. The operator decides about these fields and no others. */
+export interface ManagedBotEffect {
+  readonly id: string
+  readonly jobId: string
+  readonly botId: string
+  /** The Overdeck the step runs on. */
+  readonly hostId: string
+  readonly action: string
+  /** What it acts on or where it goes. */
+  readonly resource: string
+  /** The arguments as canonical JSON. Null once the step is over: they are not kept. */
+  readonly args: string | null
+  /** The state of the target it was asked for, for example a commit. Null when the target has none. */
+  readonly revision: string | null
+  readonly status: ManagedBotEffectStatus
+  readonly code: string | null
+  /** Covers every field above, the expiry and a random number. A decision must repeat it. */
+  readonly digest: string
+  readonly createdAt: string
+  readonly expiresAt: string
+}
+
 export type ManagedBotReceiptKind = "request" | "grant" | "authorization" | "effect"
 
 /** One line of the append-only record. It holds ids and fixed words, never a command, an argument or a text. */

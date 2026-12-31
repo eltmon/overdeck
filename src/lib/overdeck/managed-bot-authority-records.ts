@@ -2,7 +2,11 @@
  * PAN-8187: who may ask a managed bot for work, the jobs that were asked for, and the record of every
  * decision, in `overdeck.db` (`managed_bot_grants`, `managed_bot_jobs`, `managed_bot_receipts`).
  *
- * This is the only module that writes these tables. It holds the live check, `managedBotJobAccess`: a
+ * The effects a job asks for (`managed_bot_effects`) and its thread (`managed_bot_notes`) are created here
+ * and written by `managed-bot-effect-records.ts`. One write to them is here: a job that stops takes its
+ * waiting effects along in the same transaction.
+ *
+ * This is the only module that writes the first three tables. It holds the live check, `managedBotJobAccess`: a
  * job never relies on what was true when it was filed. The check walks from the job to the job that
  * filed it, up to the root, and keeps only the rights that every hop still has.
  *
@@ -55,7 +59,7 @@ export interface ManagedBotRunner {
   readonly id: string;
 }
 
-/** `read-only`: the session's computer or agent cannot hold it to the broker, so it may only read its own job. */
+/** `read-only`: nothing has shown yet that the session is held to the broker, so it may only read its own job. */
 export type ManagedBotRunMode = 'brokered' | 'read-only';
 
 export type NewManagedBotJob = Omit<ManagedBotJobRecord, 'grantRevision' | 'status' | 'rights' | 'runner' | 'mode'>;
@@ -70,10 +74,11 @@ export type ManagedBotJobBlock =
   | 'project-not-allowed'
   | 'message-not-approved'
   | 'job-started'
+  | 'session-used'
   | 'too-deep';
 
 export type ManagedBotJobAccess =
-  | { readonly ok: true; readonly job: ManagedBotJobRecord; readonly rights: readonly ManagedBotJobRight[]; readonly delegated: boolean }
+  | { readonly ok: true; readonly job: ManagedBotJobRecord; readonly rights: readonly ManagedBotJobRight[] }
   | { readonly ok: false; readonly code: ManagedBotJobBlock };
 
 export type ManagedBotJobOutcome =
@@ -149,7 +154,12 @@ const CREATE_TABLES = [
   'CREATE TABLE IF NOT EXISTS `managed_bot_jobs` (`id` text PRIMARY KEY NOT NULL, `parent_id` text, `bot_id` text NOT NULL, `host_id` text NOT NULL, `project_key` text, `principal_kind` text NOT NULL, `principal_id` text NOT NULL, `label` text NOT NULL, `installation` text NOT NULL, `source` text NOT NULL, `grant_revision` integer NOT NULL, `rights` text NOT NULL, `text` text NOT NULL, `message_id` text, `status` text NOT NULL, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `created_at` integer NOT NULL, `runner_kind` text, `runner_id` text, `mode` text, `started_at` integer, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
   'CREATE INDEX IF NOT EXISTS `managed_bot_jobs_parent` ON `managed_bot_jobs` (`parent_id`)',
   'CREATE INDEX IF NOT EXISTS `managed_bot_jobs_principal` ON `managed_bot_jobs` (`bot_id`, `principal_kind`, `principal_id`, `status`)',
-  'CREATE INDEX IF NOT EXISTS `managed_bot_jobs_runner` ON `managed_bot_jobs` (`runner_kind`, `runner_id`, `started_at`) WHERE `runner_id` IS NOT NULL',
+  'CREATE UNIQUE INDEX IF NOT EXISTS `managed_bot_jobs_runner` ON `managed_bot_jobs` (`runner_kind`, `runner_id`) WHERE `runner_id` IS NOT NULL',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_effects` (`id` text PRIMARY KEY NOT NULL, `job_id` text NOT NULL, `bot_id` text NOT NULL, `host_id` text NOT NULL, `action` text NOT NULL, `resource` text NOT NULL, `args` text, `revision` text, `expires_at` integer NOT NULL, `nonce` text NOT NULL, `digest` text NOT NULL, `status` text NOT NULL, `code` text, `approver` text, `run_by` text, `operation_id` text NOT NULL, `fingerprint` text NOT NULL, `created_at` integer NOT NULL, UNIQUE (`host_id`, `bot_id`, `operation_id`))',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_effects_job` ON `managed_bot_effects` (`job_id`, `status`)',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_effects_open` ON `managed_bot_effects` (`status`, `expires_at`)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_notes` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `job_id` text NOT NULL, `kind` text NOT NULL, `text` text NOT NULL, `at` integer NOT NULL)',
+  'CREATE INDEX IF NOT EXISTS `managed_bot_notes_job` ON `managed_bot_notes` (`job_id`, `seq`)',
   'CREATE TABLE IF NOT EXISTS `managed_bot_receipts` (`seq` integer PRIMARY KEY AUTOINCREMENT NOT NULL, `at` integer NOT NULL, `bot_id` text NOT NULL, `job_id` text, `effect_id` text, `kind` text NOT NULL, `outcome` text NOT NULL, `code` text, `principal_kind` text NOT NULL, `principal_id` text NOT NULL, `label` text NOT NULL, `action` text)',
   "CREATE TRIGGER IF NOT EXISTS `managed_bot_receipts_no_update` BEFORE UPDATE ON `managed_bot_receipts` BEGIN SELECT RAISE(ABORT, 'managed_bot_receipts is append-only'); END",
   "CREATE TRIGGER IF NOT EXISTS `managed_bot_receipts_no_delete` BEFORE DELETE ON `managed_bot_receipts` BEGIN SELECT RAISE(ABORT, 'managed_bot_receipts is append-only'); END",
@@ -342,7 +352,7 @@ export function managedBotJobAccess(jobId: string, nowMs: number): ManagedBotJob
     hop = getManagedBotJob(hop.parentJobId);
     if (hop === null) return { ok: false, code: 'unknown-job' };
   }
-  return { ok: true, job, rights, delegated: job.parentJobId !== null || job.principal.kind !== 'operator' };
+  return { ok: true, job, rights };
 }
 
 /**
@@ -388,6 +398,27 @@ export function insertManagedBotJob(job: NewManagedBotJob, operation: ManagedBot
   })();
 }
 
+/** What still waited for a decision can never be approved now. */
+function dropWaitingEffects(db: SqliteDatabase, job: ManagedBotJobRecord, code: string, nowMs: number): void {
+  const waiting = db.prepare("SELECT id, action FROM managed_bot_effects WHERE job_id = ? AND status = 'waiting'").all<{ id: string; action: string }>(job.jobId);
+  for (const effect of waiting) {
+    db.prepare("UPDATE managed_bot_effects SET status = 'revoked', code = ?, args = NULL WHERE id = ?").run(code, effect.id);
+    appendManagedBotReceipt({ botId: job.botId, jobId: job.jobId, effectId: effect.id, kind: 'effect', outcome: 'revoked', code, principal: job.principal, action: effect.action }, nowMs);
+  }
+}
+
+/** The bot says the job is finished. */
+export function endManagedBotJob(jobId: string, nowMs: number): boolean {
+  const db = managedBotAuthorityDatabase();
+  return db.transaction((): boolean => {
+    if (db.prepare("UPDATE managed_bot_jobs SET status = 'ended' WHERE id = ? AND status = 'running'").run(jobId).changes !== 1) return false;
+    const job = getManagedBotJob(jobId)!;
+    appendManagedBotReceipt({ botId: job.botId, jobId, kind: 'request', outcome: 'ended', principal: job.principal }, nowMs);
+    dropWaitingEffects(db, job, 'job-ended', nowMs);
+    return true;
+  })();
+}
+
 /** Stops open jobs and every open job below them. Returns the ids that were stopped. */
 export function stopManagedBotJobs(jobIds: readonly string[], code: string, nowMs: number): string[] {
   const db = managedBotAuthorityDatabase();
@@ -402,6 +433,7 @@ export function stopManagedBotJobs(jobIds: readonly string[], code: string, nowM
       if (db.prepare(`UPDATE managed_bot_jobs SET status = 'stopped' WHERE id = ? AND status IN ${OPEN}`).run(id).changes !== 1) continue;
       const job = getManagedBotJob(id)!;
       appendManagedBotReceipt({ botId: job.botId, jobId: id, kind: 'request', outcome: 'stopped', code, principal: job.principal }, nowMs);
+      dropWaitingEffects(db, job, code, nowMs);
       stopped.push(id);
     }
     return stopped;
@@ -409,21 +441,31 @@ export function stopManagedBotJobs(jobIds: readonly string[], code: string, nowM
 }
 
 /**
- * Hands a queued job to the session that will work on it. Checks the access again, so what was revoked
- * while the job or its bot waited does not start. The words of an approved chat message become the job's.
+ * Hands a queued job to the session that will work on it, before that session is launched. Checks the
+ * access again, so what was revoked while the job or its bot waited does not start. The words of an
+ * approved chat message become the job's.
+ *
+ * A session works on one job in its life: what it read for one person must not reach another. The job is
+ * `read-only` until the launch has put the session behind its boundary (`confirmManagedBotBoundary`).
  */
-export function startManagedBotJob(jobId: string, runner: ManagedBotRunner, mode: ManagedBotRunMode, nowMs: number): ManagedBotJobAccess {
+export function startManagedBotJob(jobId: string, runner: ManagedBotRunner, nowMs: number): ManagedBotJobAccess {
   const db = managedBotAuthorityDatabase();
   return db.transaction((): ManagedBotJobAccess => {
     const access = managedBotJobAccess(jobId, nowMs);
     if (!access.ok) return access;
     const { job } = access;
     if (job.status !== 'queued') return { ok: false, code: 'job-started' };
-    db.prepare("UPDATE managed_bot_jobs SET status = 'running', runner_kind = ?, runner_id = ?, mode = ?, started_at = ?, text = ? WHERE id = ?")
-      .run(runner.kind, runner.id, mode, nowMs, job.messageId === null ? job.text : foreignMessageWords(job.messageId) ?? '', jobId);
-    appendManagedBotReceipt({ botId: job.botId, jobId, kind: 'request', outcome: 'started', code: mode, principal: job.principal }, nowMs);
+    if (managedBotJobOfRunner(runner) !== null) return { ok: false, code: 'session-used' };
+    db.prepare("UPDATE managed_bot_jobs SET status = 'running', runner_kind = ?, runner_id = ?, mode = 'read-only', started_at = ?, text = ? WHERE id = ?")
+      .run(runner.kind, runner.id, nowMs, job.messageId === null ? job.text : foreignMessageWords(job.messageId) ?? '', jobId);
+    appendManagedBotReceipt({ botId: job.botId, jobId, kind: 'request', outcome: 'started', principal: job.principal }, nowMs);
     return { ...access, job: getManagedBotJob(jobId)! };
   })();
+}
+
+/** Only the launch calls this, after it wrote the sandbox and the deny rules the session starts with. */
+export function confirmManagedBotBoundary(runner: ManagedBotRunner): void {
+  managedBotAuthorityDatabase().prepare("UPDATE managed_bot_jobs SET mode = 'brokered' WHERE runner_kind = ? AND runner_id = ? AND status = 'running'").run(runner.kind, runner.id);
 }
 
 /** Whether any job was ever started here. Most computers answer no, and then no request pays for a search. */
@@ -431,8 +473,8 @@ export function hasManagedBotRunners(): boolean {
   return managedBotAuthorityDatabase().prepare('SELECT 1 FROM managed_bot_jobs WHERE runner_id IS NOT NULL LIMIT 1').get() !== undefined;
 }
 
-/** The job this session was given last, whatever became of it: a stopped job still binds its session. */
+/** The job this session was given, whatever became of it: a stopped job still binds its session. */
 export function managedBotJobOfRunner(runner: ManagedBotRunner): string | null {
-  return managedBotAuthorityDatabase().prepare('SELECT id FROM managed_bot_jobs WHERE runner_kind = ? AND runner_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1')
+  return managedBotAuthorityDatabase().prepare('SELECT id FROM managed_bot_jobs WHERE runner_kind = ? AND runner_id = ?')
     .get<{ id: string }>(runner.kind, runner.id)?.id ?? null;
 }

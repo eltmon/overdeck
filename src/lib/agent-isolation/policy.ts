@@ -96,6 +96,10 @@ export interface IsolationPolicy {
   createBeforeLaunch: PlaceholderFile[];
   /** Unix sockets are denied unless Docker access is allowed (then only the masks apply). */
   allowAllUnixSockets: boolean;
+  /** The hosts a sandboxed command may reach. */
+  allowedDomains: string[];
+  /** Tools of Claude Code that are denied altogether. */
+  deniedTools: string[];
 }
 
 /** The operator secret set inside `<OVERDECK_HOME>` (D-8 read deny). */
@@ -385,6 +389,28 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
       ...commonDirs.map((dir) => ({ path: join(dir, 'commondir'), content: '.' })),
     ],
     allowAllUnixSockets: input.allowDocker,
+    allowedDomains: ['*'],
+    deniedTools: [],
+  };
+}
+
+/** Each of these runs a command, or reaches the network outside the sandbox. */
+export const DELEGATED_DENIED_TOOLS: readonly string[] = ['Bash', 'BashOutput', 'Monitor', 'PowerShell', 'WebFetch', 'WebSearch'];
+
+/**
+ * PAN-8187: the policy of a session that works on a job of a managed bot. Everything outside its own
+ * cache goes through the broker (`authority-effects.ts`), so it gets no shell, no network and no
+ * writable workspace. The operator's `allow_docker` and `allow_write` do not apply: they were given to
+ * the operator's own agents, and a teammate can ask a bot.
+ */
+export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): IsolationPolicy {
+  const policy = buildIsolationPolicy({ ...input, allowDocker: false, extraAllowWrite: [] });
+  return {
+    ...policy,
+    allowWrite: [input.agentCacheDir],
+    denyWrite: unique([...policy.denyWrite, input.workspace]),
+    allowedDomains: [],
+    deniedTools: [...DELEGATED_DENIED_TOOLS],
   };
 }
 

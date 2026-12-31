@@ -26,6 +26,7 @@ const { getManagedBotJob, listManagedBotReceipts, managedBotAuthorityDatabase, m
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const { makeManagedBotAuthorityRouteLayer } = await import('../../../routes/managed-bots.js');
 const { admissionManagedBotAuthority } = await import('../authority-admission.js');
+const { effectsManagedBotAuthority } = await import('../authority-effects.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
 const T0 = Date.parse('2026-12-31T12:00:00.000Z');
@@ -52,7 +53,7 @@ const admission = admissionManagedBotAuthority({
   jobOfSession: (kind, id) => managedBotJobOfSession(kind, id, { parentOf: (runner) => parents[runner.id] ?? null, conversationName: () => null }),
   messageOrigin: (id) => (id.startsWith('msg-') ? { door: 'slack', account: 'T1', writer: { id: 'U1', name: 'the operator' } } : null),
 });
-const layer = makeManagedBotAuthorityRouteLayer(admission);
+const layer = makeManagedBotAuthorityRouteLayer(admission, effectsManagedBotAuthority(admission));
 
 async function call(credential: DashboardCredential | null, method: string, path: string, body: unknown = {}) {
   auth.credential = credential;
@@ -188,9 +189,9 @@ describe('admission.ac1', () => {
     const filed = await admission.request({ via: 'message', messageId: 'msg-first-0001' }, OPS, {});
     const job = (filed.body as { job: { id: string; text: string } }).job;
     expect(job.text).toBe('');
-    expect(startManagedBotJob(job.id, { kind: 'conversation', id: 'ops-1' }, 'brokered', now)).toEqual({ ok: false, code: 'message-not-approved' });
+    expect(startManagedBotJob(job.id, { kind: 'conversation', id: 'ops-1' }, now)).toEqual({ ok: false, code: 'message-not-approved' });
     expect(claimForeignMessage('msg-first-0001', 1, { editedText: 'Check it.', answerFirst: false, nowMs: now })).toBe(true);
-    expect(startManagedBotJob(job.id, { kind: 'conversation', id: 'ops-1' }, 'brokered', now)).toMatchObject({ ok: true, rights: ['view', 'request'], job: { text: 'Check it.', status: 'running' } });
+    expect(startManagedBotJob(job.id, { kind: 'conversation', id: 'ops-1' }, now)).toMatchObject({ ok: true, rights: ['view', 'request'], job: { text: 'Check it.', status: 'running' } });
   });
 });
 
@@ -198,7 +199,7 @@ describe('admission.ac2', () => {
   async function runningJobOfAda(rights: string[] = ['view', 'request', 'reply']): Promise<string> {
     await grant(OWNER, ADA_PRINCIPAL, { rights });
     const id = (await ask(ADA, { project: 'overdeck' })).json['job'].id as string;
-    expect(startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, 'brokered', now).ok).toBe(true);
+    expect(startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, now).ok).toBe(true);
     return id;
   }
 
@@ -219,7 +220,7 @@ describe('admission.ac2', () => {
 
   it('keeps an owner job in its own project when its bot asks another bot', async () => {
     const id = (await ask(OWNER, { project: 'overdeck' })).json['job'].id;
-    startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, 'brokered', now);
+    startManagedBotJob(id, { kind: 'agent', id: 'agent-ops' }, now);
     expect((await ask(agentToken('agent-ops'), { project: 'site' }, DOCS)).json['code']).toBe('project-not-allowed');
     expect((await ask(agentToken('agent-ops'), { project: 'overdeck' }, DOCS)).status).toBe(201);
     expect((await grant(agentToken('agent-ops'), ADA_PRINCIPAL)).status).toBe(403);
@@ -229,7 +230,7 @@ describe('admission.ac2', () => {
     const parent = await runningJobOfAda();
     await grant(OWNER, ADA_PRINCIPAL, {}, DOCS);
     const child = (await ask(agentToken('agent-ops'), { project: 'overdeck' }, DOCS)).json['job'].id;
-    expect(managedBotJobAccess(child, now)).toMatchObject({ ok: true, delegated: true });
+    expect(managedBotJobAccess(child, now)).toMatchObject({ ok: true });
     const live = (await call(OWNER, 'GET', '/api/managed-bots/authority')).json['grants'].find((entry: { botId: string }) => entry.botId === OPS);
     const revoked = await call(OWNER, 'POST', `/api/managed-bots/grants/${live.id}/revoke`);
     expect(revoked.json['stoppedJobs'].sort()).toEqual([parent, child].sort());

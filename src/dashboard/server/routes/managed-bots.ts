@@ -14,6 +14,9 @@
  * - `POST /api/managed-bots/:id/requests` (`tell`; also a teammate) `{ text, project?, operationId }`: ask for work.
  * - `GET /api/managed-bots/jobs/:id` (`read:state`; also a teammate): the caller's own job.
  * - `POST /api/managed-bots/jobs/:id/stop` (`operate`; also a teammate): stop it, and what it asked for.
+ * - `POST /api/managed-bots/effects` (`tell`; only the session of a bot, `services/managed-bots/authority-effects.ts`)
+ *   `{ action, resource, args?, revision?, operationId }`: one exact step.
+ * - `POST /api/managed-bots/effects/:id/decide` (`approve`) `{ decision, digest }`: the operator's yes or no to it.
  * - `GET /api/managed-bots/authority` (`approve`): the operator's private view.
  * - `POST /api/managed-bots/:id/grants` `{ principal, rights, projects?, expiresInHours? }`: let somebody ask.
  * - `POST /api/managed-bots/grants/:id/revoke` (`approve`): take it away. Open jobs behind it stop.
@@ -26,6 +29,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { admissionManagedBotAuthority, type ManagedBotAdmission } from '../services/managed-bots/authority-admission.js';
+import { effectsManagedBotAuthority, type ManagedBotEffects } from '../services/managed-bots/authority-effects.js';
 import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDirectory } from '../services/managed-bots/identity-directory.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -72,7 +76,7 @@ export function makeManagedBotsRouteLayer(directory: ManagedBotDirectory) {
   );
 }
 
-export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission) {
+export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission, effects: ManagedBotEffects) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/managed-bots/:id/requests', write((credential, id, body) => admission.request({ via: 'credential', credential }, id, body))),
     HttpRouter.add('GET', '/api/managed-bots/jobs/:id', read((credential, _query, id) => admission.job(credential, id))),
@@ -80,10 +84,14 @@ export function makeManagedBotAuthorityRouteLayer(admission: ManagedBotAdmission
     HttpRouter.add('GET', '/api/managed-bots/authority', read((credential) => admission.overview(credential))),
     HttpRouter.add('POST', '/api/managed-bots/:id/grants', write((credential, id, body) => admission.grant(credential, id, body))),
     HttpRouter.add('POST', '/api/managed-bots/grants/:id/revoke', write((credential, id) => admission.revoke(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/effects', write((credential, _id, body) => effects.propose(credential, body))),
+    HttpRouter.add('POST', '/api/managed-bots/effects/:id/decide', write((credential, id, body) => effects.decide(credential, id, body))),
   );
 }
 
+const admission = admissionManagedBotAuthority();
+
 export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
-  makeManagedBotAuthorityRouteLayer(admissionManagedBotAuthority()),
+  makeManagedBotAuthorityRouteLayer(admission, effectsManagedBotAuthority(admission)),
 );

@@ -7,6 +7,7 @@ import {
   normalizeChannelPermissionRequestFields,
   type NormalizedChannelPermissionRequestFields,
 } from '../../../lib/channels/permission-payload.js';
+import { managedBotPromptRefusal } from '../../../lib/overdeck/managed-bot-runner.js';
 
 const MAX_ACTIVITY_PREVIEW_CHARS = 2048;
 
@@ -111,6 +112,10 @@ export async function processPermissionResponse(
   },
   now: () => number = Date.now,
 ): Promise<ProcessPermissionResponseResult> {
+  // PAN-8187: a yes here would let a managed bot do a step that no decision is bound to.
+  const forBot = args.behavior === 'allow' ? managedBotPromptRefusal(args.agentId) : null;
+  if (forBot) return { status: 409, body: { ok: false, ...forBot } };
+
   const pendingRequest = await deps.getPendingRequest(args.requestId);
   if (pendingRequest) {
     if (pendingRequest.agentId !== args.agentId) {

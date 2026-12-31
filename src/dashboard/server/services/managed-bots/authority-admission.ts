@@ -46,12 +46,14 @@ import {
   listLiveManagedBotGrants,
   listManagedBotReceipts,
   liveManagedBotGrant,
+  managedBotJobAccess,
   type ManagedBotJobBlock,
   type ManagedBotJobRecord,
   noteManagedBotDenial,
   revokeManagedBotGrant,
   stopManagedBotJobs,
 } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { listManagedBotNotes } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { getManagedBot, listManagedBots } from '../../../../lib/overdeck/managed-bot-records.js';
 import { managedBotJobOfSession } from '../../../../lib/overdeck/managed-bot-runner.js';
 import { isPersonCredential } from '../../person-credential.js';
@@ -120,20 +122,29 @@ function blocked(code: ManagedBotJobBlock): ManagedBotAnswer {
     case 'access-revoked': return NOT_ALLOWED;
     case 'project-not-allowed': return answer(403, 'project-not-allowed', 'The bot may not work on this project for you.');
     case 'too-deep': return answer(409, 'too-deep', 'Too many bots asked each other for this. Ask the bot directly.');
-    case 'job-stopped': case 'job-ended': case 'job-started': case 'unknown-job': case 'message-not-approved':
+    case 'job-stopped': case 'job-ended': case 'job-started': case 'session-used': case 'unknown-job': case 'message-not-approved':
       return answer(409, code, 'The work behind this request has ended or may not start yet.');
     case 'bot-unavailable': return answer(409, 'bot-unavailable', 'The bot takes no work now.');
   }
 }
 
-function objectWith(body: unknown, fields: readonly string[]): Record<string, unknown> | null {
+/** The refusals the broker shares (`authority-effects.ts`). */
+export const managedBotRefusals = {
+  notAllowed: NOT_ALLOWED,
+  operatorInPerson: OPERATOR_IN_PERSON,
+  operationReused: answer(409, 'operation-reused', 'This operation id was used for another request.'),
+  badRequest,
+  blocked,
+};
+
+export function objectWith(body: unknown, fields: readonly string[]): Record<string, unknown> | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   // Not dropped silently: whoever sends `requester` or `rights` must learn that it counts for nothing.
   return Object.keys(body).every((key) => fields.includes(key)) ? body as Record<string, unknown> : null;
 }
 
 export function managedBotJobView(job: ManagedBotJobRecord): ManagedBotJobView {
-  return { id: job.jobId, botId: job.botId, status: job.status, projectKey: job.projectKey, text: job.text, createdAt: new Date(job.createdAtMs).toISOString(), thread: [] };
+  return { id: job.jobId, botId: job.botId, status: job.status, projectKey: job.projectKey, text: job.text, createdAt: new Date(job.createdAtMs).toISOString(), thread: listManagedBotNotes(job.jobId) };
 }
 
 export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = defaultManagedBotAdmissionDeps()): ManagedBotAdmission {
@@ -191,7 +202,10 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
   /** The job, when it is the caller's to see or to stop. A caller that runs a job reaches that job and what it filed. */
   function ownJob(caller: ManagedBotCaller, jobId: string, right: 'view' | 'stop'): ManagedBotJobRecord | null {
     const job = getManagedBotJob(jobId);
-    if (!job || !rightsAt(caller, job.botId).includes(right)) return null;
+    if (!job) return null;
+    // A bot can always read the job it works on; that is all it can do before its boundary is confirmed.
+    if (caller.parentJobId === jobId && right === 'view') return managedBotJobAccess(jobId, deps.now()).ok ? job : null;
+    if (!rightsAt(caller, job.botId).includes(right)) return null;
     if (caller.own !== null) return job;
     if (caller.parentJobId === null) return job.principal.kind === caller.principal.kind && job.principal.id === caller.principal.id ? job : null;
     for (let at: ManagedBotJobRecord | null = job; at !== null; at = at.parentJobId === null ? null : getManagedBotJob(at.parentJobId)) {
@@ -238,7 +252,7 @@ export function admissionManagedBotAuthority(deps: ManagedBotAdmissionDeps = def
       }, deps.now());
       switch (outcome.kind) {
         case 'filed': return { status: outcome.replayed ? 200 : 201, body: { job: managedBotJobView(outcome.job), replayed: outcome.replayed } };
-        case 'operation-reused': return answer(409, 'operation-reused', 'This operation id was used for another request.');
+        case 'operation-reused': return managedBotRefusals.operationReused;
         case 'too-many-jobs': return answer(429, 'too-many-jobs', 'You have too many open jobs at this bot. Wait until one has ended, or stop one.');
         case 'refused':
           noteManagedBotDenial(botId, principal, outcome.code, deps.now());

@@ -766,6 +766,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/managed-bots/authority',          kind: 'http', disposition: 'READ', door: 'services/managed-bots/authority-admission.overview, the operator in person (PAN-8187)' },
   { surface: 'POST /api/managed-bots/:id/grants',        kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/authority-admission.grant, the operator in person (PAN-8187)' },
   { surface: 'POST /api/managed-bots/grants/:id/revoke', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/authority-admission.revoke, the operator in person (PAN-8187)' },
+  { surface: 'POST /api/managed-bots/effects',           kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/authority-effects.propose, the session of a bot (PAN-8187)' },
+  { surface: 'POST /api/managed-bots/effects/:id/decide', kind: 'http', disposition: 'WRITE', door: 'services/managed-bots/authority-effects.decide, the operator in person (PAN-8187)' },
   { surface: 'POST /api/agent-requests/:id/decline',       kind: 'http', disposition: 'WRITE',       door: 'services/agent-requests.settle, either kind, root credentials only (PAN-4927 W-SEC1, W-LINK1)' },
   { surface: 'POST /api/self/pull-request-watches',        kind: 'http', disposition: 'WRITE',       door: 'lib/overdeck/pull-request-watches store, agent tokens only (PAN-4943 W-PR1)' },
   { surface: 'GET /api/self/pull-request-watches',         kind: 'http', disposition: 'READ',        door: 'lib/overdeck/pull-request-watches store, agent tokens only (PAN-4943 W-PR1)' },

@@ -24,6 +24,7 @@ import {
   type PermissionPromptAnswer,
 } from './conversation-permission.js';
 import { getConversationByTmuxSession } from './conversations.js';
+import { managedBotPromptRefusal } from './managed-bot-runner.js';
 
 export interface SessionPermissionGuardOptions {
   via: string;
@@ -43,12 +44,14 @@ export async function guardSessionPermissionAnswer(
   const conv = getConversationByTmuxSession(sessionName);
   if (conv) return guardConversationPermissionAnswer(conv, prompt, choice, confirmedSince, options);
 
+  const nothing = () => {};
+  const forBot = choice === 'deny' ? null : managedBotPromptRefusal(sessionName);
+  if (forBot) return { refusal: { body: forBot, status: 409 }, answered: nothing, failed: nothing };
   const nowMs = (options.now ?? Date.now)();
   const path = await (options.transcriptPath ?? getAgentJsonlPath)(sessionName).catch(() => null);
   const call = path ? await waitingToolCall(prompt, path) : null;
   const answeredAt = new Date(nowMs).toISOString();
   const since = call?.startedAt ?? answeredAt;
-  const nothing = () => {};
   const refusal = choice === 'deny' ? null : latePermissionAnswerRefusal({ since, nowMs, confirmedSince });
   if (refusal) return { refusal: { body: { ...refusal }, status: 409 }, answered: nothing, failed: nothing };
   return {
