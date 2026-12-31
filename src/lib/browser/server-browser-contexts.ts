@@ -35,6 +35,10 @@
 // `--disable-extensions`, so extensions load at runtime through `Extensions.loadUnpacked` (D-2). The
 // shared browser (Incognito, isolated contexts, scratch pages) keeps today's options.
 //
+// PAN-8201 (D-1, D-2): no web push. The `PushMessaging` Blink feature is off on every launch, and a
+// partition's stored subscriptions are removed before its Chromium starts, so the engine does not
+// contact Google's push service by itself.
+//
 // PAN-6050 (P14 D-1): `connectDesktopPage` is ported as a module function, not a pool method, so a
 // native desktop tab needs no installed engine.
 import { constVoid } from "effect/Function";
@@ -45,6 +49,7 @@ import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
 import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
+import { dropPushSubscriptions } from "./network/profile-preferences.js";
 import { ensureWebRtcPreference } from "./network/webrtc-preference.js";
 import {
   isPartitionOfProfile,
@@ -278,7 +283,8 @@ export class ServerBrowserContexts {
       args: [
         "--disable-gpu",
         "--force-device-scale-factor=2",
-        "--disable-blink-features=AutomationControlled",
+        // One switch: Chromium uses only the last `--disable-blink-features`.
+        "--disable-blink-features=AutomationControlled,PushMessaging",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
         ...policyArgs,
         ...(extensions ? ["--enable-unsafe-extension-debugging"] : []),
@@ -428,6 +434,8 @@ export class ServerBrowserContexts {
     try {
       // PAN-6047 D-3: WebRTC must not gather this machine's UDP candidates.
       if (host.kind === "linked") await (this.options.prepareLinkedPartition ?? ensureWebRtcPreference)(directory);
+      // PAN-8201: a profile that cannot be edited still opens.
+      await dropPushSubscriptions(directory).catch(constVoid);
       const { chromium } = loadPlaywright();
       context = await this.launch(executable, (executablePath) =>
         chromium.launchPersistentContext(directory, {
