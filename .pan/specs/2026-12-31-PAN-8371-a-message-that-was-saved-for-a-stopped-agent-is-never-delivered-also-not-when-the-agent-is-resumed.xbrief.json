@@ -4,17 +4,17 @@
     "created": "2026-12-31T22:05:59.591Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8371: A message that was saved for a stopped agent is never delivered, also not when the agent is resumed",
-    "updated": "2026-12-31T22:11:24.146Z"
+    "updated": "2026-12-31T22:11:49.571Z"
   },
   "plan": {
     "id": "pan-8371",
     "title": "A message that was saved for a stopped agent is never delivered, also not when the agent is resumed",
-    "status": "proposed",
+    "status": "running",
     "uid": "c2f63806-9b9b-4657-8d88-0d2a09fa6dbd",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T22:05:59.591Z",
-    "updated": "2026-12-31T22:11:24.146Z",
+    "updated": "2026-12-31T22:11:49.571Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8371",
@@ -684,5 +684,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
