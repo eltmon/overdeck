@@ -230,6 +230,18 @@ merge before it stamps any success commit status (PAN-5771; see
   same three bypass variables; `--ui`, `--ui-host`, `--ui-port`, `--debug`,
   `PWDEBUG` and the editor extension's `test-server` sessions skip the queue,
   because a person paces them (PAN-7024).
+- **Typecheck lanes reuse earlier results (PAN-6116).**
+  `scripts/tsc-admitted.mjs` runs each local `--noEmit` lane with
+  `--incremental` and keeps one build-info file for each lane in `.cache/tsc/`
+  of the worktree, so a rerun checks only what changed. CI and the Effect
+  diagnostics lanes always check from scratch (tsc keeps stored plugin findings
+  when only the plugin's options change). A line that starts with
+  `[tsc-cache]` means that the file cannot be written; that lane then checks
+  from scratch and its result is still valid. To start over, delete
+  `.cache/tsc`. A lane checks everything again when a declaration file that it
+  imports changes, so the `@overdeck/contracts` build, which `pretypecheck`
+  runs each time, uses `stableTypeOrdering` to write the same file for the same
+  source.
 - **Gates yield CPU.** Local host gates run as `nice -n 19`, and the whole
   verification worker runs under a systemd user scope with `CPUWeight=20`
   (default), so gates run slower when the dashboard or other agents are busy.
