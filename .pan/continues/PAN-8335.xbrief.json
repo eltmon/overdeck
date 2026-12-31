@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8335",
+  "created": "2026-12-31T16:16:15.542Z",
+  "updated": "2026-12-31T16:16:15.543Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "windows-memory-reading": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8335",
+      "claimedAt": "2026-12-31T16:16:15.542Z"
+    }
+  }
+}
