@@ -292,7 +292,7 @@ describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
     expect(drawer().issueId).toBe(issueId);
     expect(screen.queryByRole('complementary')).toBeNull();
     if (place === 'a box of the map') press('Back to the list');
-    else press('List');
+    else press('What starts next');
     expect(filter()).toHaveValue('title a');
   });
 

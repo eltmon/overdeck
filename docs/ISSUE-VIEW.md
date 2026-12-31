@@ -888,3 +888,38 @@ A failed start leaves no trace in git, the tracker or a pane, and it can happen 
 - An answer of 400 or above from `POST /api/agents` is recorded as `failed`. A 409 is not: it asks the person who clicked something, or says that a start already runs. A refusal of `start-planning` shows only in the tab that asked.
 
 A start that was accepted runs to its end when the browser that asked for it reloads or leaves. `lib/simple/startProblem.ts` turns the raw reason into a plain sentence and a next step; the raw text stays behind **Read the report**.
+
+## Backlog: one head, three parts (PAN-8038)
+
+Order books are a part of Backlog. The three parts share one head, `components/backlog/page/BacklogHead.tsx`: the
+title "Backlog", the parts, then what belongs to the open part. The title and the parts stand at the same place on
+each.
+
+| Part | Address | Page |
+| --- | --- | --- |
+| What starts next | `/backlog` | `BacklogSequencerPage.tsx` |
+| Forecast | `/backlog?view=forecast` | the same page |
+| Order books | `/backlog/orders` | `OrderBookPage.tsx` |
+
+- **What a change of part carries.** `openBacklogPart` (`components/backlog/backlogMapAddress.ts`) adds a history
+  entry with `project` and nothing else: `all`, `book` and `map` belong to one part. From All projects the project of
+  the open book is carried. Each part keeps its own project choice, and only Order books shows all projects. A press on
+  the open part does nothing, except List over the full map, which it closes. The head names its own part, because the
+  address under an open issue drawer can be the issue's. The left menu's **Backlog** asks the head that is on the page
+  (`openBacklogFromMenu`), so it takes the same project as the head's buttons.
+- **The focus.** Order books is another page than the other two parts, so the pressed button is gone after a change to
+  or from it. A press on a head button marks the part, and its button takes the focus when the head of that part shows.
+  A load and Back mark nothing.
+- **The old address.** `normalizeCurrentRoute` rewrites `/orders` in place, with its whole query and hash. The links to
+  a book (`orderBooksHref`, `components/orders/projectScope.ts`) are plain links that load the page, which reads its
+  address only when it opens.
+- **The left menu** has one entry **Backlog**, marked in all three parts. Order books reads neither the forecast nor the
+  state of the sequencer.
+- **Touch.** Where a finger can touch (`any-pointer: coarse`; a laptop with a touch screen reports `hover: hover` and
+  still sends taps), no action of a row lies on its title. One button "⋯" opens a menu with the same actions, because
+  a tap sends the hover first and the click of the same tap would hit a button drawn over the title (#7133).
+- **The issues in Order books** are links to the drawer in the rows of a book, in Add issues and in the box of problems.
+  An ID in a problem of the whole book is the ID of the book and stays text; the IDs in **Choose homes** stay text,
+  because a dialog covers the drawer.
+- **Membership.** A write marks the reads of the other views as old (`useOrderBooks.ts`), so no view shows the old
+  membership (#5919).

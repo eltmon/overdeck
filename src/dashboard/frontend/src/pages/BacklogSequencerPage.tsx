@@ -1,7 +1,8 @@
 /**
  * The Backlog page (PAN-6396): the shared issue table of Project Home at full
  * size, with the pipeline first, the forecast, and the full map around one
- * issue (`?map=<ID>`). A click on an issue opens the drawer, where "Why it
+ * issue (`?map=<ID>`). It is two of the three parts of Backlog (PAN-8038):
+ * What starts next and, at `?view=forecast`, the Forecast. A click on an issue opens the drawer, where "Why it
  * waits" explains it and corrects the sequencer (PAN-8032).
  * Approved mockup: docs/design/mockups/backlog-page, page A with Lines.
  */
@@ -10,7 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MoreHorizontal } from 'lucide-react';
 
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
-import { readBacklogMapParam, writeBacklogMapParam } from '../components/backlog/backlogMapAddress';
+import { clearBacklogViewParam, readBacklogMapParam, readBacklogView, writeBacklogMapParam } from '../components/backlog/backlogMapAddress';
 import { BacklogProjectPicker, readBacklogProjectParam } from '../components/backlog/BacklogProjectPicker';
 import { BacklogPanel } from '../components/backlog/list/BacklogPanel';
 import { writePickupLabels } from '../components/backlog/pickupWrites';
@@ -20,6 +21,7 @@ import { type BacklogGroupKey, type RowAction, type RowStatus } from '../compone
 import { issuePrefixOf, useBacklogRows, useBacklogSequence } from '../components/backlog/list/useProjectBacklog';
 import tableStyles from '../components/backlog/list/issueTable.module.css';
 import { BacklogFacts, type FactTarget } from '../components/backlog/page/BacklogFacts';
+import { BacklogHead } from '../components/backlog/page/BacklogHead';
 import { BacklogFocusMap, MapKey } from '../components/backlog/page/BacklogFocusMap';
 import { CodeAreasDialog } from '../components/backlog/page/CodeAreasDialog';
 import { buildBacklogIndex } from '../components/backlog/page/backlogIndex';
@@ -46,7 +48,6 @@ import { selectIsBootstrapped, useDashboardStore } from '../lib/store';
 import { useSharedTick } from '../lib/useSharedTick';
 import { TicketsBeingRead } from '../components/tickets-being-read/TicketsBeingRead';
 
-type View = 'list' | 'forecast';
 type Condition = '' | 'needs-refinement' | 'stale' | 'unranked';
 const CONDITIONS: ReadonlyArray<{ value: Exclude<Condition, ''>; label: string }> = [
   { value: 'needs-refinement', label: 'Needs a clearer description' },
@@ -73,7 +74,8 @@ export function BacklogSequencerPage() {
   // PAN-1999 FR-17: one project at a time, kept in ?project=. No key is the dashboard project.
   const [projectParam, setProjectParam] = useState<string | null>(() => readBacklogProjectParam());
   const [mapIssue, setMapIssue] = useState<string | null>(() => readBacklogMapParam());
-  const [view, setView] = useState<View>('list');
+  // The map is a part of the list, so an address with `map` shows the list.
+  const [view, setView] = useState(() => (readBacklogMapParam() ? 'list' : readBacklogView()));
   const leaveMap = () => {
     setMapIssue(null);
     writeBacklogMapParam(null);
@@ -83,7 +85,7 @@ export function BacklogSequencerPage() {
       const issueId = readBacklogMapParam();
       setProjectParam(readBacklogProjectParam());
       setMapIssue(issueId);
-      if (issueId) setView('list');
+      setView(issueId ? 'list' : readBacklogView());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -172,6 +174,7 @@ export function BacklogSequencerPage() {
 
   const showList = (group: BacklogGroupKey | 'all', target: FactTarget) => {
     setView('list');
+    clearBacklogViewParam();
     leaveMap();
     setFilter('');
     setCondition('');
@@ -274,13 +277,7 @@ export function BacklogSequencerPage() {
   return (
     <div className="h-full">
       <div className={styles.page} data-testid="backlog-page">
-        <header className={styles.head}>
-          <h1>Backlog</h1>
-          <div className={styles.segments} role="group" aria-label="View">
-            {(['list', 'forecast'] as const).map((value) => (
-              <button key={value} type="button" aria-pressed={view === value} onClick={() => { setView(value); leaveMap(); }}>{value === 'list' ? 'List' : 'Forecast'}</button>
-            ))}
-          </div>
+        <BacklogHead part={view} project={projectParam}>
           <BacklogProjectPicker
             value={project}
             onChange={(key) => { setProjectParam(key); leaveMap(); setChip('all'); setCondition(''); }}
@@ -312,7 +309,7 @@ export function BacklogSequencerPage() {
               </MenuSurface>
             )}
           </div>
-        </header>
+        </BacklogHead>
 
         {pass.running && (
           <div className={styles.notice} data-tone="live" role="status">

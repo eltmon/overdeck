@@ -102,18 +102,20 @@ test.describe('PAN-5293 left column checklist', () => {
       await expect(page).toHaveURL(`${DASHBOARD_URL}/`);
     });
 
-    await test.step('Flywheel and Order Book → nav entries', async () => {
+    await test.step('Flywheel and Backlog → nav entries; Order books is a part of Backlog', async () => {
       await page.getByTestId('sidebar-flywheel').click();
       await expect(page).toHaveURL(/\/flywheel$/);
-      await page.getByTestId('sidebar-orders').click();
-      await expect(page).toHaveURL(/\/orders/);
+      await page.getByTestId('sidebar-backlog').click();
+      await expect(page).toHaveURL(/\/backlog$/);
+      await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Order books' }).click();
+      await expect(page).toHaveURL(/\/backlog\/orders/);
     });
 
-    await test.step('More groups → More ▾ opens Backlog', async () => {
+    await test.step('More groups → More ▾ opens Activity', async () => {
       await page.getByTestId('left-nav-more').click();
       await expect(page.getByTestId('left-nav-group-System')).toBeVisible();
-      await page.getByTestId('sidebar-backlog').click();
-      await expect(page).toHaveURL(/\/backlog/);
+      await page.getByTestId('sidebar-activity').click();
+      await expect(page).toHaveURL(/\/activity/);
     });
 
     // PAN-6510: Board, List, Loop and Analytics are one Work entry.

@@ -132,7 +132,7 @@ const PLACES: Place[] = [
   // The chip of a batch that no longer goes on opens the issue at once; the one of a live batch opens its menu.
   { name: 'merge-batch', path: '/work/merge', issue: 'PAN-102', short: true, noCard: true, target: (page) => page.getByTestId('batch-member-PAN-102') },
   {
-    name: 'agents-menu', path: '/orders?project=overdeck', issue: 'PAN-101', short: true, noCard: true,
+    name: 'agents-menu', path: '/backlog/orders?project=overdeck', issue: 'PAN-101', short: true, noCard: true,
     before: unlessOpen((page) => page.getByTestId('agents-menu'), (page) => page.getByTestId('agents-menu-trigger').click()),
     target: (page) => page.getByTestId('agents-menu-row').getByText(titleOf('PAN-101')),
   },
@@ -142,7 +142,7 @@ const PLACES: Place[] = [
     target: (page) => page.getByRole('option').filter({ hasText: 'PAN-118' }).getByText(titleOf('PAN-118')),
   },
   {
-    name: 'to-approve', path: '/orders?project=overdeck', issue: 'PAN-106', short: true,
+    name: 'to-approve', path: '/backlog/orders?project=overdeck', issue: 'PAN-106', short: true,
     before: async (page) => { if (!await page.getByTestId('to-approve-card').isVisible()) await page.getByTestId('to-approve-indicator').click(); },
     target: (page) => page.getByTestId('to-approve-card').getByRole('link', { name: /PAN-106/ }).first(),
   },
@@ -158,7 +158,7 @@ const PLACES: Place[] = [
   },
   { name: 'board', path: '/work/board', issue: 'PAN-106', target: (page) => page.getByTestId('issue-card-PAN-106').getByText(titleOf('PAN-106')).first() },
   { name: 'board-strip-title', path: '/work/board', issue: 'PAN-106', short: true, target: (page) => page.getByTestId('needs-you-strip-ready-to-start').getByTestId('board-strip-title').filter({ hasText: titleOf('PAN-106') }) },
-  { name: 'order-book', path: '/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
+  { name: 'order-book', path: '/backlog/orders?project=overdeck', issue: 'PAN-120', target: (page) => page.locator('[data-issue="PAN-120"]').getByRole('link', { name: 'PAN-120', exact: true }) },
   { name: 'backlog-row', path: BACKLOG, issue: 'PAN-128', noCard: true, target: (page) => backlogRow(page, 'PAN-128').getByText(titleOf('PAN-128')) },
   { name: 'backlog-lane-row', path: BACKLOG, issue: 'PAN-102', short: true, noCard: true, target: (page) => laneRow(page, 'PAN-102').getByText(titleOf('PAN-102')) },
   { name: 'backlog-forecast', path: BACKLOG, issue: 'PAN-128', short: true, noCard: true, before: openForecast, target: (page) => forecastBlock(page, 'PAN-128').getByText(titleOf('PAN-128')) },
@@ -434,7 +434,8 @@ for (const [name, issue, row, before] of [
       await expect(drawer(page)).toHaveAccessibleName(`Issue ${issue}`);
       await page.keyboard.press('Escape');
       await expect(drawer(page)).toHaveCount(0);
-      expect(pathOf(page)).toBe(BACKLOG);
+      // The Forecast has an address of its own (PAN-8038), and closing the drawer returns to it.
+      expect(pathOf(page)).toBe(before === openForecast ? `${BACKLOG}&view=forecast` : BACKLOG);
     }
   });
 }

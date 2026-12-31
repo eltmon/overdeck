@@ -27,12 +27,12 @@ import { TAB_PATHS, getTabFromPath, normalizeCurrentRoute } from '../../../src/d
 // there (see the cost view row below).
 // PAN-6510 relocated `pipeline`, `kanban` and `metrics` (and the later `loop`) under
 // `/work/<view>`; their old paths redirect there (see PAN_6510_RELOCATED_PATHS).
+// PAN-8038 relocated `orders` under Backlog; its old path redirects there (see PAN_8038_RELOCATED_PATHS).
 const PRE_PAN_1990_TAB_PATHS: Record<string, string> = {
   home: '/',
   flywheel: '/flywheel',
   'command-deck': '/command-deck',
   agents: '/agents',
-  orders: '/orders',
   backlog: '/backlog',
   resources: '/resources',
   knowledge: '/knowledge',
@@ -57,6 +57,11 @@ const PAN_6510_RELOCATED_PATHS: Record<string, { tab: string; legacy: string; pa
   loop: { tab: 'loop', legacy: '/loop', path: '/work/loop' },
 };
 
+// PAN-8038: Order books became a part of Backlog; the tab keeps its id.
+const PAN_8038_RELOCATED_PATHS: Record<string, { tab: string; legacy: string; path: string }> = {
+  orders: { tab: 'orders', legacy: '/orders', path: '/backlog/orders' },
+};
+
 describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
   it('every pre-change tab route is preserved with its exact path', () => {
     for (const [tab, path] of Object.entries(PRE_PAN_1990_TAB_PATHS)) {
@@ -70,8 +75,9 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     // and metrics relocated, plus `loop` from PAN-6143), +1 for the Work view Feedback (PAN-6522),
     // +1 for the All workspaces page (PAN-6979), +1 for the epic page (PAN-7139),
     // +1 for the page Projects (PAN-7684), +1 for the page that browses an organization (PAN-7686),
-    // and +1 for Awaiting Merge, which became the Work view Merge (PAN-8036).
-    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 15);
+    // +1 for Awaiting Merge, which became the Work view Merge (PAN-8036),
+    // and +1 for `orders`, relocated under Backlog (PAN-8038).
+    expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_1990_TAB_PATHS).length + 16);
     expect(TAB_PATHS.projects).toBe('/projects');
     expect(TAB_PATHS['project-browse']).toBe('/projects/browse');
     expect(TAB_PATHS.epic).toBe('/epics');
@@ -83,9 +89,9 @@ describe('no-loss audit (PAN-1990 ac1, ac2)', () => {
     expect(TAB_PATHS['project-new']).toBe('/projects/new'); // PAN-3836
   });
 
-  it('Board, Pipeline, Loop and Metrics relocated under /work and their old paths redirect (PAN-6510)', () => {
+  it('Board, Pipeline, Loop, Metrics (PAN-6510), Merge (PAN-8036) and Order books (PAN-8038) moved, and their old paths redirect', () => {
     try {
-      for (const { tab, legacy, path } of Object.values(PAN_6510_RELOCATED_PATHS)) {
+      for (const { tab, legacy, path } of [...Object.values(PAN_6510_RELOCATED_PATHS), ...Object.values(PAN_8038_RELOCATED_PATHS)]) {
         expect(TAB_PATHS[tab as keyof typeof TAB_PATHS]).toBe(path);
         window.history.replaceState(null, '', `${legacy}?issue=PAN-1`);
         expect(getTabFromPath()).toBe(tab);

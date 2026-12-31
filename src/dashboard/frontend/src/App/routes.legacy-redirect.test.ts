@@ -87,3 +87,23 @@ describe('legacy redirects', () => {
     expect(isExperimentalTab('costs' as Tab)).toBe(false);
   });
 });
+
+describe('the old address of Order books (PAN-8038)', () => {
+  // The five addresses of configuration/order-books.mdx, and a book alone.
+  it.each([
+    '',
+    '?project=overdeck',
+    '?all=1',
+    '?project=overdeck&book=release',
+    '?all=1&project=overdeck&book=release',
+    '?book=release',
+  ])('rewrites /orders%s to /backlog/orders with the same query and hash', (query) => {
+    window.history.replaceState(null, '', `/orders${query}#top`);
+    expect(getTabFromPath()).toBe('orders');
+    const entries = window.history.length;
+    normalizeCurrentRoute();
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(`/backlog/orders${query}#top`);
+    expect(window.history.length).toBe(entries);
+    expect(getTabFromPath()).toBe('orders');
+  });
+});

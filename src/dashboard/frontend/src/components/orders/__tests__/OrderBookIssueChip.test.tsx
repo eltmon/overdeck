@@ -36,7 +36,7 @@ describe('OrderBookIssueChip', () => {
     const { rerender } = renderWithQuery(<OrderBookIssueChip issueId="PAN-2" />);
 
     const chip = await screen.findByRole('link', { name: 'B11 in order book Active campaign' });
-    expect(chip).toHaveAttribute('href', '/orders?book=active-book');
+    expect(chip).toHaveAttribute('href', '/backlog/orders?book=active-book');
     expect(chip).toHaveTextContent('B11');
     expect(chip).not.toHaveTextContent('· book');
     expect(chip).toHaveTextContent('Active campaign');
@@ -49,6 +49,6 @@ describe('OrderBookIssueChip', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ project: 'my own', books: [{ ...book, project: 'my own' }] })));
     renderWithQuery(<OrderBookIssueChip issueId="PAN-1" />);
 
-    expect(await screen.findByRole('link')).toHaveAttribute('href', '/orders?book=active-book&project=my%20own');
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/backlog/orders?project=my%20own&book=active-book');
   });
 });

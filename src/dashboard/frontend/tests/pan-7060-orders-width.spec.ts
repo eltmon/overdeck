@@ -111,7 +111,7 @@ async function routeOrders(page: Page): Promise<void> {
 async function openOrders(page: Page, baseUrl: string): Promise<void> {
   await page.addInitScript((cache) => localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify(cache)), snapshotCacheEntry());
   await routeOrders(page);
-  await page.goto(`${baseUrl}/orders?project=${PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${baseUrl}/backlog/orders?project=${PROJECT_KEY}`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('heading', { name: ACTIVE_BOOK_NAME })).toBeVisible({ timeout: 30_000 });
 }
 

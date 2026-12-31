@@ -13,11 +13,12 @@ install). This page lists every view, where it lives in the navigation, and what
 
 The menu at the far left holds these always-visible entries: **Project home** and **Files** (shown
 only when a project is selected), **Work** (Board, List, Merge, Loop and Analytics, with the Needs-you
-count), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage** and **More**,
+count), **Flywheel** (shows "running" while a run is active), **Backlog** (what starts next, the
+forecast and the order books), **Usage** and **More**,
 and at its bottom **Machines**, **Bots**, **Settings** and **Help**. It shows icons; **Show names** at
 its top opens the names. **More** has every other view in four groups:
 
-- **Operations**: Backlog, Agents, AutoPreso
+- **Operations**: Agents, AutoPreso
 - **Infrastructure**: Resources
 - **Observability**: Activity, Sessions, Health, Deacon
 - **System**: Knowledge, Skills, Context, God View
@@ -39,8 +40,9 @@ once [Experimental features](#experimental-features) is turned on.
 | Projects | `/projects` | Every project with what is going on in it, its tags and its last check. [Filter them, change several at once and put them to sleep](/configuration/projects#manage-projects). Open it with **Manage projects** in the project switcher. |
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its Needs-you items, switches and conversation, and a link to its steps in Work. |
-| Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for, and the pickup forecast. A click opens the issue over the list. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for. A click opens the issue over the list. Its other parts are the Forecast and the order books. |
+| Backlog: Forecast | `/backlog?view=forecast` | When the issues are expected to be picked up. |
+| Backlog: Order books | `/backlog/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
@@ -1144,7 +1146,7 @@ With the switch off, a direct URL to one of the six More views above, a matching
 entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
 and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Order books, Usage, Backlog, Work (Board, List, Merge and Loop), Activity, Deacon, Knowledge,
+Flywheel, Backlog with its order books, Usage, Work (Board, List, Merge and Loop), Activity, Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.
