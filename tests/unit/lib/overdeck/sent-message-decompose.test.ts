@@ -29,6 +29,17 @@ describe('decomposeSentMessage (PAN-5852 D-19)', () => {
     expect(decomposeSentMessage(delivered, DIR)).toEqual({ prompt, attachmentPaths: attachments });
   });
 
+  it('returns the files of a Windows folder with a space, in both forms (PAN-8238)', () => {
+    const dir = 'C:\\Users\\Jörg Test\\.overdeck\\conversation-attachments\\conv-a';
+    const files = ['one.png', 'two.txt'].map((file) => `C:/Users/Jörg Test/.overdeck/conversation-attachments/conv-a/${file}`);
+    const sent = `${files.map((path) => `@"${path}"`).join('\n')}\nhi`;
+    for (const text of [sent, transformMessageForHarness(sent, 'opencode', files)]) {
+      expect(decomposeSentMessage(text, dir, 'win32')).toEqual({ prompt: 'hi', attachmentPaths: files });
+    }
+    const outside = '@"C:/Users/Jörg Test/.overdeck/conversation-attachments/conv-a/../conv-b/secret.png"\nhi';
+    expect(decomposeSentMessage(outside, dir, 'win32')).toEqual({ prompt: outside, attachmentPaths: [] });
+  });
+
   it('keeps an @path line outside the attachment dir in the prompt', () => {
     const text = '@/some/path/file.ts\nexplain this';
     expect(decomposeSentMessage(text, DIR)).toEqual({ prompt: text, attachmentPaths: [] });
