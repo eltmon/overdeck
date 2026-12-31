@@ -12,6 +12,10 @@
  * prints. A hard budget that has no room answers 409 `budget-paused`, and an
  * unreadable budget ledger 503 (PAN-7866).
  *
+ * With `a2a` (PAN-8205) the brief goes to a registered external agent instead
+ * (`a2a-workers.ts`): `freshContext`, `parentId` and `name` are then the only
+ * other options, and the caller comes from the credential.
+ *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
  * answers liveness, idle age, the reports newer than `after` (at most 20) and,
@@ -19,7 +23,8 @@
  * `POST /api/workers/:id/stop` (`operate`) stops it; an agent actor on a
  * machine credential may stop only a worker its own machine started
  * (`worker.json` `startedBy`), else 403 `agent-fenced`. Both answer 404
- * `unknown-worker` for an id without a `worker.json`.
+ * `unknown-worker` for an id without a `worker.json`. The stop also ends the run
+ * of an external agent, for this computer's own callers.
  */
 import { isEffortLevel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
@@ -32,9 +37,11 @@ import { readWorkerFacts, type WorkerFacts } from '../../../lib/agents/worker/fa
 import { listWorkerReports, type WorkerReport } from '../../../lib/agents/worker/report.js';
 import { startWorker, type StartWorkerOptions } from '../../../lib/agents/worker/start.js';
 import { budgetRefusalResponse, type BudgetRefusalResponse } from '../../../lib/cloister/factory-limits-gate.js';
+import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
+import { handleA2aWorkerStart } from './a2a-workers.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
@@ -115,8 +122,10 @@ const postWorkersRoute = HttpRouter.add(
     } catch {
       return jsonResponse({ error: 'body must be JSON' }, { status: 400 });
     }
+    const credential = resolveRequestCredential(request);
     return yield* Effect.promise(async () => {
-      const result = await startWorkerFromBody(body);
+      const external = typeof body === 'object' && body !== null && !Array.isArray(body) && 'a2a' in body;
+      const result = external ? await handleA2aWorkerStart(credential, body as Record<string, unknown>) : await startWorkerFromBody(body);
       return jsonResponse(result.body, { status: result.status });
     });
   })),
@@ -181,7 +190,11 @@ export async function handleWorkerStop(
 ): Promise<HttpServerResponse.HttpServerResponse> {
   if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
   const facts = await deps.readFacts(id);
-  if (!facts) return unknownWorker();
+  if (!facts) {
+    // Only this computer's operator and agents start such a run, so no linked computer stops one.
+    if (credential?.kind === 'machine' || !await isClientRun(id)) return unknownWorker();
+    return jsonResponse({ stopped: await stopClientRun(id) });
+  }
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {
     return jsonResponse({ code: AGENT_FENCED, error: 'An agent on a linked machine can stop only workers its machine started' }, { status: 403 });
   }

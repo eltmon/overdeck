@@ -285,6 +285,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/self/workers/:id/wait', scope: 'read:state' },
   { method: 'GET', path: '/api/self/workers', scope: 'read:state' },
   { method: 'GET', path: '/api/self/workers/:id', scope: 'read:state' },
+  { method: 'POST', path: '/api/self/workers/:id/stop', scope: 'operate' },
   { method: 'POST', path: '/api/self/lanes', scope: 'operate' },
   { method: 'POST', path: '/api/self/skills', scope: 'operate' },
   { method: 'POST', path: '/api/self/lanes/wait', scope: 'read:state' },

@@ -8,12 +8,42 @@
  * worker runs and the follower's last observation. It is written 0600 through a
  * temp file + rename. A stand-in never has a `state.json`: it is not an agent
  * state row.
+ *
+ * PAN-8205: a task sent to an external A2A agent has one too, with `a2a` set.
+ * No machine link stands behind it: `src/lib/fleet/client-send.ts` in this
+ * dashboard is its only follower, so the machine follower and the fleet stop
+ * leave it alone.
  */
 import { access, chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { agentsRoot, reportsDir, workerDir } from './ids.js';
 import type { WorkerReport } from './report.js';
+
+export type A2aOutcome =
+  /** The agent ended the task. */
+  | 'completed' | 'failed' | 'rejected' | 'canceled'
+  /** The agent waits for an answer or a sign-in. */
+  | 'needs-input'
+  /** The request did not reach the agent, or was refused. */
+  | 'not-delivered'
+  /** It may have reached the agent; no usable answer says so. */
+  | 'unknown-delivery'
+  /** The agent had the task, and Overdeck lost it or gave up. */
+  | 'timed-out' | 'lost' | 'stopped';
+
+export interface A2aRun {
+  /** The registered agent (`src/lib/fleet/client-register.ts`), and which registration of it. */
+  agentId: string;
+  registeredAt: string;
+  messageId: string;
+  /** The agent's id for the task; null until it answered. */
+  taskId: string | null;
+  contextKey: string;
+  deadlineAt: string;
+  outcome: A2aOutcome | null;
+  endedAt: string | null;
+}
 
 export interface RemoteStandIn {
   v: 1;
@@ -32,7 +62,12 @@ export interface RemoteStandIn {
   idleAgeMs: number | null;
   /** Set while the owner cannot be reached; the wait keeps waiting. */
   unreachableSince: string | null;
+  /** PAN-8205: set for a task of an external agent. `environmentId` is then `a2a`, `label` and `remoteId` the agent's id. */
+  a2a?: A2aRun;
+  name?: string;
 }
+
+export const A2A_ENVIRONMENT = 'a2a';
 
 export function remoteStandInPath(localId: string): string {
   return join(workerDir(localId), 'remote.json');

@@ -96,7 +96,8 @@ export class RemoteWorkerFollower {
   async start(): Promise<void> {
     this.stopped = false;
     for (const { localId, standIn } of await this.deps.list()) {
-      if (standIn.state === 'running') this.track(localId);
+      // An external A2A agent is followed by `fleet/client-send.ts`; there is no machine to ask.
+      if (standIn.state === 'running' && !standIn.a2a) this.track(localId);
     }
   }
 

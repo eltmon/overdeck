@@ -699,6 +699,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/worker-report`
 - `/api/self/workers`
 - `/api/self/workers/:id`
+- `/api/self/workers/:id/stop`
 - `/api/self/workers/:id/wait`
 - `/api/settings/resolved`
 - `/api/shutdown`

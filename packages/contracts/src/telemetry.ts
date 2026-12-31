@@ -584,6 +584,7 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/self/worker-report",
   "/api/self/workers",
   "/api/self/workers/:id",
+  "/api/self/workers/:id/stop",
   "/api/self/workers/:id/wait",
   "/api/settings/resolved",
   "/api/shutdown",

@@ -205,7 +205,7 @@ function refuseStatus(agent: A2aAgent, status: number): void {
 
 const malformed = (agent: A2aAgent): A2aError =>
   new A2aError('malformed-response', `${agent.id} answered with something that is not an A2A ${A2A_VERSION} ${agent.binding} answer.`);
-const taskNotFound = (agent: A2aAgent): A2aError => new A2aError('task-not-found', `${agent.id} no longer knows this task.`);
+const taskNotFound = (agent: A2aAgent): A2aError => new A2aError('task-not-found', `${agent.id} does not know this task any more. For a new request, use a fresh context.`);
 const versionRefused = (agent: A2aAgent): A2aError => new A2aError('incompatible-interface', `${agent.id} does not accept A2A ${A2A_VERSION}.`);
 const rejected = (agent: A2aAgent, code: string): A2aError =>
   new A2aError('rejected', `${agent.id} rejected the request (${code}). If this was a follow-up, its old context may be gone: try again with a fresh context.`);

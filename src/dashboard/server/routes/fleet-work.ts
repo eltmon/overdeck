@@ -410,7 +410,7 @@ const defaultFleetWorkerStopDeps = (): FleetWorkerStopDeps => ({
 /** `POST /api/fleet/workers/:id/stop`. */
 export async function handleFleetWorkerStop(localId: string, caller: FleetCaller, deps: FleetWorkerStopDeps = defaultFleetWorkerStopDeps()): Promise<HttpServerResponse.HttpServerResponse> {
   const standIn = await deps.read(localId);
-  if (!standIn) return jsonResponse({ code: 'unknown-stand-in', error: `${localId} is not a worker on another machine; stop it with POST /api/workers/${localId}/stop` }, { status: 404 });
+  if (!standIn || standIn.a2a) return jsonResponse({ code: 'unknown-stand-in', error: `${localId} is not a worker on another machine; stop it with POST /api/workers/${localId}/stop` }, { status: 404 });
   const link = { environmentId: standIn.environmentId, label: standIn.label } as MachineLink;
   const answer = await postWorkDoor({ fetchPeer: deps.fetchPeer }, link, `/api/workers/${encodeURIComponent(standIn.remoteId)}/stop`, {}, caller);
   if (answer.status !== 200 && !(answer.status === 404 && (answer.json as { code?: unknown } | null)?.code === 'unknown-worker')) {
