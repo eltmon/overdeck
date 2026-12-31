@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8227",
   "created": "2026-12-31T11:35:18.844Z",
-  "updated": "2026-12-31T11:52:41.237Z",
+  "updated": "2026-12-31T11:52:42.242Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "unpack-in-place.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T11:52:41.236Z"
+    },
+    "measure-and-document": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8227",
+      "claimedAt": "2026-12-31T11:52:42.242Z"
     }
   }
 }
