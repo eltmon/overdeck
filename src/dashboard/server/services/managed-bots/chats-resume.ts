@@ -9,7 +9,7 @@
  * - `sending`: Overdeck stopped, or the terminal gave no clear answer. Each delivery carries a mark of its own, so the
  *   transcript shows whether it arrived. It is sent again only when the session is stopped and the mark is not there.
  *   When nobody can read that, the message is `unknown` and only a person sends it again.
- * - `working`: when the turn has ended, its last words go through the broker (`authority-effects.ts`) as one `reply` with
+ * - `running`: when the turn has ended, its last words go through the broker (`authority-effects.ts`) as one `reply` with
  *   an operation id of the message, so the chat gets the answer once.
  *
  * The agent can change only between two turns. A Home follows its bot; a side chat keeps the agent it was made with.
@@ -167,7 +167,7 @@ export function resumeManagedBotChats(
 
   const end = (messages: readonly ManagedBotChatMessageRecord[], status: 'failed' | 'unknown' | 'answered' | 'cancelled', code: string | null): void => {
     for (const { id } of messages) {
-      moveManagedBotChatMessage(id, ['waiting', 'sending', 'working'], status, code);
+      moveManagedBotChatMessage(id, ['waiting', 'sending', 'running'], status, code);
       failures.delete(id);
     }
   };
@@ -184,7 +184,7 @@ export function resumeManagedBotChats(
       return 0;
     }
     failures.set(message.id, failed + 1);
-    moveManagedBotChatMessage(message.id, ['waiting', 'sending', 'working'], 'waiting', code);
+    moveManagedBotChatMessage(message.id, ['waiting', 'sending', 'running'], 'waiting', code);
     return delay;
   };
 
@@ -248,10 +248,10 @@ export function resumeManagedBotChats(
     if (conversation.awaitingStart !== null) return starting(chat, conversation, messages);
 
     const sending = messages.filter(({ status }) => status === 'sending');
-    const working = messages.filter(({ status }) => status === 'working');
+    const working = messages.filter(({ status }) => status === 'running');
     for (const message of sending) {
       if (!(await hasArrived(conversation, message))) continue;
-      moveManagedBotChatMessage(message.id, ['sending'], 'working', null);
+      moveManagedBotChatMessage(message.id, ['sending'], 'running', null);
       working.push(message);
     }
     if (working.length > 0) return follow(chat, conversation, working);
@@ -286,7 +286,7 @@ export function resumeManagedBotChats(
   /** A delivery without a clear answer. The session is stopped before the message may go out again. */
   async function settle(conversation: Readonly<LegacyConversation>, message: ManagedBotChatMessageRecord): Promise<number> {
     const arrived = (): number => {
-      moveManagedBotChatMessage(message.id, ['sending'], 'working', null);
+      moveManagedBotChatMessage(message.id, ['sending'], 'running', null);
       return 0;
     };
     for (let waited = 0; waited < LANDING_WAIT_MS && await deps.isAlive(conversation); waited += LANDING_POLL_MS) {
@@ -313,7 +313,7 @@ export function resumeManagedBotChats(
     if (reading.kind === 'unreadable') return MANAGED_BOT_CHAT_TICK_MS;
     if (reading.kind !== 'waiting' && await deps.limitedUntil(conversation) !== null) {
       // The account ran out in the middle. The message goes out again when it is refilled.
-      for (const { id } of messages) moveManagedBotChatMessage(id, ['working'], 'waiting', 'quota');
+      for (const { id } of messages) moveManagedBotChatMessage(id, ['running'], 'waiting', 'quota');
       return 0;
     }
     if (reading.kind === 'answered') return relay(chat, messages, reading.text);
@@ -415,7 +415,7 @@ export function resumeManagedBotChats(
       const { status, body } = result;
       if (status < 300) {
         // Interrupted while it was on its way.
-        if (!moveManagedBotChatMessage(message.id, ['sending'], 'working', null)) await deps.stopConversation(conversation);
+        if (!moveManagedBotChatMessage(message.id, ['sending'], 'running', null)) await deps.stopConversation(conversation);
         return 'given';
       }
       // The agent asks somebody something, or it cannot be steered: nothing was typed, and nothing is wrong.
@@ -474,7 +474,7 @@ export function resumeManagedBotChats(
   /** Gives a waiting message to the agent beside the one it works on, when it can take it. */
   async function steer(chat: ManagedBotChatRecord, message: ManagedBotChatMessageRecord): Promise<'given' | 'too-late' | 'cannot'> {
     const bot = getManagedBot(chat.botId);
-    if (!bot || message.status !== 'waiting' || !listOpenManagedBotChatMessages(chat.id).some(({ status }) => status === 'working')) return 'too-late';
+    if (!bot || message.status !== 'waiting' || !listOpenManagedBotChatMessages(chat.id).some(({ status }) => status === 'running')) return 'too-late';
     if (chat.conversation !== null && isManagedBotSessionAway(chat.conversation)) return await away.steer(chat, bot, message) ? 'given' : 'too-late';
     const conversation = conversationOf(chat);
     if (!conversation || conversation.awaitingStart !== null || conversation.status === 'ended') return 'too-late';
@@ -549,12 +549,12 @@ export function resumeManagedBotChats(
         }
         case 'interrupt': {
           if (message.status === 'cancelled') return now();
-          if (message.status !== 'sending' && message.status !== 'working') return TOO_LATE;
+          if (message.status !== 'sending' && message.status !== 'running') return TOO_LATE;
           await interrupt(chat);
           return now();
         }
         case 'steer': {
-          if (message.status === 'sending' || message.status === 'working') return now();
+          if (message.status === 'sending' || message.status === 'running') return now();
           const result = await steer(chat, message);
           if (result === 'cannot') return chatAnswer(409, 'cannot-steer', 'This agent takes a message only between two turns.');
           return result === 'given' ? now() : TOO_LATE;

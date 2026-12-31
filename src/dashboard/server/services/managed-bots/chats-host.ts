@@ -24,9 +24,7 @@ import {
   MANAGED_BOT_NAME_MAX,
   MANAGED_BOT_PURPOSE_MAX,
   MANAGED_BOT_REQUEST_MAX,
-  type ManagedBotChatMessageStatus,
   type ManagedBotPrincipal,
-  type ManagedBotRuntime,
 } from '@overdeck/contracts';
 
 import { ensureEnvironmentIdentity } from '../../../../lib/environment-identity.js';
@@ -44,38 +42,11 @@ import {
 import { mirrorManagedBot } from '../../../../lib/overdeck/managed-bot-records.js';
 import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import { managedBotRefusals as refusals, objectWith } from './authority-admission.js';
+import type { ManagedBotAwayState, ManagedBotAwayTurn } from './chats-away.js';
 import { chatAnswer } from './chats-binding.js';
 import { keepManagedBotChatFile, type NewManagedBotChatFile } from './chats-files.js';
 import type { ManagedBotChatResume } from './chats-resume.js';
 import type { ManagedBotAnswer } from './identity-directory.js';
-
-/** One message of a chat, for the computer of its bot. */
-export interface ManagedBotAwayTurn {
-  /** The job at the computer that keeps the bot. Everything of one thread goes to one session. */
-  readonly thread: string;
-  readonly title: string;
-  readonly projectKey: string | null;
-  readonly runtime: ManagedBotRuntime;
-  readonly bot: { readonly id: string; readonly name: string; readonly purpose: string; readonly skills: readonly string[] };
-  /** What everybody in the chat may read. It is used only when the thread is new here. */
-  readonly earlier: readonly { readonly from: 'person' | 'bot'; readonly author: string | null; readonly text: string }[];
-  readonly message: { readonly id: string; readonly attempt: number; readonly author: string; readonly text: string; readonly files: readonly { readonly name: string; readonly type: string; readonly contentBase64: string }[] };
-  /** Into the turn that runs, when there is one that takes it. */
-  readonly steer: boolean;
-}
-
-export interface ManagedBotAwayStop {
-  readonly thread: string;
-  readonly messages: readonly { readonly id: string; readonly attempt: number }[];
-  /** Nothing more comes for this thread. */
-  readonly over: boolean;
-}
-
-export interface ManagedBotAwayState {
-  readonly status: ManagedBotChatMessageStatus;
-  readonly code: string | null;
-  readonly reply: string | null;
-}
 
 export interface ManagedBotChatHost {
   turn(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;

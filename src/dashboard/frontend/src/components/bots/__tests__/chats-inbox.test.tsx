@@ -89,7 +89,7 @@ async function server(input: RequestInfo | URL, init?: RequestInit): Promise<Res
   if (action.action === 'rename') change({ title: action.title });
   if (action.action === 'seen') change({ unread: 0 });
   if ('message' in action) {
-    const next = { cancel: 'cancelled', retry: 'waiting', steer: 'working', interrupt: 'cancelled' } as const;
+    const next = { cancel: 'cancelled', retry: 'waiting', steer: 'running', interrupt: 'cancelled' } as const;
     messages[third!] = messages[third!]!.map((entry) => (entry.id === action.message ? { ...entry, status: next[action.action], code: null } : entry));
     return json({ message: messages[third!]!.find(({ id }) => id === action.message) });
   }
@@ -226,7 +226,7 @@ describe('inbox.ac2', () => {
 
 describe('the state of a message', () => {
   it('tells a queued message from one in the current turn, and sends it now on request', async () => {
-    say('ops-a', 'One', { status: 'working' });
+    say('ops-a', 'One', { status: 'running' });
     say('ops-a', 'Two');
     say('ops-a', 'Three', { code: 'quota' });
     say('ops-a', 'Four', { status: 'failed', code: 'session-lost', attempt: 2 });

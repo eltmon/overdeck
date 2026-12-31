@@ -6,6 +6,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { eventually } from '../../../../../../tests/helpers/eventually.js';
 import type { DashboardCredential } from '../../../routes/dashboard-auth.js';
 
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-8188-binding-'));
@@ -89,7 +90,7 @@ const side = async (credential: DashboardCredential, thread: string, fields: Rec
 const send = (credential: DashboardCredential, chat: string, text: string, operationId = op()) => call(credential, 'POST', `/api/managed-bots/chats/${chat}/messages`, { text, operationId });
 const read = (credential: DashboardCredential, chat: string) => call(credential, 'GET', `/api/managed-bots/chats/${chat}`);
 const texts = async (credential: DashboardCredential, chat: string): Promise<string[]> => (await read(credential, chat)).json['messages'].map(({ text }: { text: string }) => text);
-const started = (count: number) => vi.waitFor(() => expect(launched).toHaveLength(count));
+const started = (count: number) => eventually(() => expect(launched).toHaveLength(count));
 /** What the bot says in its job, as the broker writes it. */
 function reply(chat: string, text: string): void {
   addManagedBotNote(getManagedBotChat(chat)!.jobId!, 'reply', text, now);
@@ -183,7 +184,7 @@ describe('binding.ac1', () => {
     const chat = await home(OWNER);
     folder = null;
     expect((await send(OWNER, chat, 'Hello')).status).toBe(202);
-    await vi.waitFor(async () => expect((await read(OWNER, chat)).json['messages'][0]).toMatchObject({ status: 'failed', code: 'project-missing' }));
+    await eventually(async () => expect((await read(OWNER, chat)).json['messages'][0]).toMatchObject({ status: 'failed', code: 'project-missing' }));
     expect(getManagedBotChat(chat)!.conversation).toBeNull();
   });
 });

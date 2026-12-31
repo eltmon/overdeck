@@ -313,7 +313,7 @@ describe('resume.ac2', () => {
     const other = await open(OWNER, { kind: 'side', thread: 'task-2' });
     const id = await send(OWNER, side, 'Check the release');
     await settle(1);
-    expect(statusOf(id)).toBe('working');
+    expect(statusOf(id)).toBe('running');
     current = server();
     await settle();
     says(side, 'It is ready');
@@ -334,7 +334,7 @@ describe('resume.ac2', () => {
     // Once with the step done, and once with the step left in the middle.
     for (const effect of ['done', 'running']) {
       db.prepare("UPDATE managed_bot_effects SET status = ? WHERE operation_id LIKE ?").run(effect, `${id}%`);
-      db.prepare("UPDATE managed_bot_chat_messages SET status = 'working' WHERE id = ?").run(id);
+      db.prepare("UPDATE managed_bot_chat_messages SET status = 'running' WHERE id = ?").run(id);
       current = server();
       await settle();
       expect(statusOf(id)).toBe('answered');
@@ -350,7 +350,7 @@ describe('resume.ac2', () => {
     terminal = 'takes it';
     current = server();
     await settle(1);
-    expect(statusOf(id)).toBe('working');
+    expect(statusOf(id)).toBe('running');
     says(side, 'It is ready');
     await settle();
     expect(sent()).toBe(1);
@@ -364,7 +364,7 @@ describe('resume.ac2', () => {
     terminal = 'takes it';
     current = server();
     await settle();
-    expect(statusOf(id)).toBe('working');
+    expect(statusOf(id)).toBe('running');
     expect(sent()).toBe(2);
     expect(log.indexOf(`stop ${sessionOf(side)}`)).toBeLessThan(log.lastIndexOf(`send ${sessionOf(side)}`));
     expect(agentOf(sessionOf(side)).rows.filter(({ text }) => text.includes('Check the release'))).toHaveLength(1);
@@ -393,7 +393,7 @@ describe('resume.ac2', () => {
     const id = await send(OWNER, side, 'Check the release');
     for (let lost = 0; lost < 3; lost++) {
       await settle(1);
-      expect(statusOf(id)).toBe('working');
+      expect(statusOf(id)).toBe('running');
       agentOf(sessionOf(side)).alive = false;
       await settle(1);
     }
@@ -404,15 +404,15 @@ describe('resume.ac2', () => {
   it('keeps messages in order, one turn after the other, unless a person steers', async () => {
     const [first, second, third] = [await send(OWNER, side, 'One'), await send(OWNER, side, 'Two'), await send(OWNER, side, 'Three')];
     await settle();
-    expect([statusOf(first), statusOf(second), statusOf(third)]).toEqual(['working', 'waiting', 'waiting']);
-    expect((await act(OWNER, side, { action: 'steer', message: third })).body).toMatchObject({ message: { status: 'working' } });
+    expect([statusOf(first), statusOf(second), statusOf(third)]).toEqual(['running', 'waiting', 'waiting']);
+    expect((await act(OWNER, side, { action: 'steer', message: third })).body).toMatchObject({ message: { status: 'running' } });
     await act(OWNER, side, { action: 'steer', message: third });
     expect([sent('send'), sent('steer')]).toEqual([1, 1]);
     says(side, 'One and three');
     await settle(1);
     expect([statusOf(first), statusOf(second), statusOf(third)]).toEqual(['answered', 'waiting', 'answered']);
     await settle(1);
-    expect(statusOf(second)).toBe('working');
+    expect(statusOf(second)).toBe('running');
     // Nothing runs that a waiting message could go into.
     says(side, 'Two');
     await settle(1);
@@ -429,10 +429,10 @@ describe('resume.ac2', () => {
     expect((await act(OWNER, side, { action: 'interrupt', message: first })).status).toBe(200);
     expect(statusOf(first)).toBe('cancelled interrupted');
     await settle(1);
-    expect(statusOf(third)).toBe('working');
+    expect(statusOf(third)).toBe('running');
     // A late second click does not end the turn that runs now.
     await act(OWNER, side, { action: 'interrupt', message: first });
-    expect(statusOf(third)).toBe('working');
+    expect(statusOf(third)).toBe('running');
     expect(sessionOf(side)).toBe(session);
     expect(agentOf(session).rows.some(({ text }) => text.endsWith('Two'))).toBe(false);
   });
@@ -457,7 +457,7 @@ describe('resume.ac2', () => {
     expect(statusOf(next)).toBe('waiting bot-unavailable');
     setManagedBotState(OPS, 2, 'resume', { id: op(), fingerprint: 'resume' }, now);
     await settle(1);
-    expect(statusOf(next)).toBe('working');
+    expect(statusOf(next)).toBe('running');
   });
 
   it('retries what surely did not arrive three times, and never counts a question of the agent', async () => {
@@ -485,7 +485,7 @@ describe('resume.ac2', () => {
     await settle(1);
     launch(chat);
     await settle(1);
-    expect(statusOf(id)).toBe('working');
+    expect(statusOf(id)).toBe('running');
     expect(sessionOf(chat)).not.toBe(name);
   });
 

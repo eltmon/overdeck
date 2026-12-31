@@ -80,7 +80,7 @@ export interface ManagedBotChatMessageRecord {
 }
 
 /** What a message can still move on from by itself. */
-const OPEN_MESSAGE = "status IN ('waiting', 'sending', 'working')";
+const OPEN_MESSAGE = "status IN ('waiting', 'sending', 'running')";
 
 export type ManagedBotChatMessageOutcome =
   | { readonly kind: 'stored'; readonly message: ManagedBotChatMessageRecord; readonly replayed: boolean }
@@ -262,7 +262,7 @@ export function managedBotChatActivity(chatId: string, who: Pick<ManagedBotPrinc
 
 /** Whether a message of a person still waits or is being worked on. */
 export function isManagedBotChatBusy(chatId: string): boolean {
-  return database().prepare("SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = ? AND status IN ('waiting', 'sending', 'working', 'unknown') LIMIT 1").get(chatId) !== undefined;
+  return database().prepare("SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = ? AND status IN ('waiting', 'sending', 'running', 'unknown') LIMIT 1").get(chatId) !== undefined;
 }
 
 /** The newest `limit` messages after `afterSeq`, oldest first. */
@@ -382,7 +382,7 @@ export function claimManagedBotChatMessage(id: string, claim: { conversation: st
     UPDATE managed_bot_chat_messages AS m SET status = 'sending', code = NULL, attempt = attempt + 1, sent_at = ?, baseline = ?
     WHERE id = ? AND status = 'waiting'
       AND EXISTS (SELECT 1 FROM managed_bot_chats WHERE id = m.chat_id AND conversation = ?)
-      AND (? OR NOT EXISTS (SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = m.chat_id AND status IN ('sending', 'working')))
+      AND (? OR NOT EXISTS (SELECT 1 FROM managed_bot_chat_messages WHERE chat_id = m.chat_id AND status IN ('sending', 'running')))
   `).run(nowMs, claim.baseline, id, claim.conversation, claim.beside ? 1 : 0).changes === 1;
 }
 

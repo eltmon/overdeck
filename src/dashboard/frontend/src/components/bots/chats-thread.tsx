@@ -27,7 +27,7 @@ export interface ChatDraft {
   readonly operationId: string;
 }
 
-const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiting' || status === 'sending' || status === 'working';
+const isOpen = ({ status }: ManagedBotChatMessage): boolean => status === 'waiting' || status === 'sending' || status === 'running';
 
 const WHY: Record<string, string> = {
   'access-revoked': 'The access to this bot was taken away.',
@@ -50,7 +50,7 @@ const WHY: Record<string, string> = {
 /** Where a message is, for the person who reads the chat. Null: the answer says it. */
 export function stateOf(message: ManagedBotChatMessage, open: readonly ManagedBotChatMessage[], bot: Pick<ManagedBotEntry, 'name' | 'hostLabel'>): { label: string; why: string; failed?: boolean } | null {
   const { status, code } = message;
-  const running = open.filter((other) => other.status === 'working' || other.status === 'sending');
+  const running = open.filter((other) => other.status === 'running' || other.status === 'sending');
   switch (status) {
     case null: return null;
     case 'answered': return code === 'answer-waits' ? { label: 'Answered', why: 'The answer waits for the approval of the operator.' } : null;
@@ -63,7 +63,7 @@ export function stateOf(message: ManagedBotChatMessage, open: readonly ManagedBo
         default: return { label: 'Queued', why: running.length > 0 ? 'It goes to the bot after this answer.' : '' };
       }
     case 'sending': return code === 'host-offline' ? { label: 'Sending', why: `${bot.hostLabel} does not answer now. Overdeck asks again.` } : { label: 'Sending', why: '' };
-    case 'working':
+    case 'running':
       if (code === 'host-offline') return { label: 'Working', why: `${bot.hostLabel} does not answer now. The answer comes when it is back.` };
       return running[0]?.id === message.id ? { label: 'Working', why: '' } : { label: 'Added to the current turn', why: '' };
     case 'cancelled': return code === 'interrupted' ? { label: 'Stopped', why: '' } : { label: 'Cancelled', why: 'The bot never got it.' };
@@ -104,9 +104,9 @@ function Message({ message, open, bot, canSend, onAct }: {
       {state && (
         <div className={`mt-1 flex flex-wrap items-center gap-2 text-xs ${state.failed ? 'text-destructive' : 'text-muted-foreground'}`}>
           <span>{state.label}{state.why === '' ? '' : `. ${state.why}`}</span>
-          {canSend && status === 'waiting' && open.some((other) => other.status === 'working') && button('Send now', { action: 'steer', message: id })}
+          {canSend && status === 'waiting' && open.some((other) => other.status === 'running') && button('Send now', { action: 'steer', message: id })}
           {(status === 'waiting' || status === 'unknown') && button('Cancel', { action: 'cancel', message: id })}
-          {(status === 'sending' || status === 'working') && button('Stop', { action: 'interrupt', message: id })}
+          {(status === 'sending' || status === 'running') && button('Stop', { action: 'interrupt', message: id })}
           {canSend && (status === 'failed' || status === 'unknown') && button('Send again', { action: 'retry', message: id, attempt: message.attempt })}
         </div>
       )}

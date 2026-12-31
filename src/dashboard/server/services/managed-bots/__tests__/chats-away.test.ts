@@ -205,7 +205,7 @@ describe('inbox.ac2', () => {
     desk = computer('desk');
     link = 'online';
     await settle();
-    expect(statusOf(kept)).toBe('working');
+    expect(statusOf(kept)).toBe('running');
     says('It is ready');
     await settle();
     expect(await texts(OWNER, home)).toEqual(['person: Check the release', 'person: Drop the tables', 'bot: It is ready']);
@@ -223,11 +223,11 @@ describe('inbox.ac2', () => {
     laptop = computer('laptop');
     link = 'online';
     await settle();
-    expect(statusOf(id)).toBe('working');
+    expect(statusOf(id)).toBe('running');
     // It works on while the link is down.
     link = 'offline';
     await settle(1);
-    expect(statusOf(id)).toBe('working host-offline');
+    expect(statusOf(id)).toBe('running host-offline');
     says('It is ready');
     await settle(1);
     link = 'online';
@@ -259,7 +259,7 @@ describe('inbox.ac2', () => {
     // The chat goes on.
     const next = await send(OWNER, home, 'And now?');
     await settle();
-    expect(statusOf(next)).toBe('working');
+    expect(statusOf(next)).toBe('running');
   });
 });
 
@@ -301,7 +301,7 @@ describe('a bot on a linked computer', () => {
     expect((await act(OWNER, home, { action: 'steer', message: second })).status).toBe(200);
     await settle(1);
     expect(log).toContain('steered');
-    expect([statusOf(first), statusOf(second)]).toEqual(['working', 'working']);
+    expect([statusOf(first), statusOf(second)]).toEqual(['running', 'running']);
     says('Both done');
     await settle();
     expect([statusOf(first), statusOf(second)]).toEqual(['answered', 'answered']);
@@ -371,7 +371,7 @@ describe('a bot on a linked computer', () => {
     await settle();
     const next = await send(OWNER, home, 'Again');
     await settle();
-    expect(statusOf(next)).not.toBe('working');
+    expect(statusOf(next)).not.toBe('running');
     expect(heard('Again')).toBe(0);
   });
 });

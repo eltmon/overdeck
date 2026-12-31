@@ -8,7 +8,7 @@
  *
  * A stop is a row of its own (`managed_bot_host_stops`) and goes before everything else of the chat.
  */
-import type { ManagedBotProfile } from '@overdeck/contracts';
+import type { ManagedBotChatMessageStatus, ManagedBotProfile, ManagedBotRuntime } from '@overdeck/contracts';
 
 import { LinkUnavailableError, linkFetch } from '../../../../lib/anywhere/link-client.js';
 import { confirmManagedBotBoundary, managedBotJobAccess } from '../../../../lib/overdeck/managed-bot-authority-records.js';
@@ -26,7 +26,34 @@ import {
 import { managedBotEffectsLeft } from '../../../../lib/overdeck/managed-bot-effect-records.js';
 import { bindManagedBotChatJob } from './chats-binding.js';
 import { readManagedBotChatFile } from './chats-files.js';
-import type { ManagedBotAwayState, ManagedBotAwayStop, ManagedBotAwayTurn } from './chats-host.js';
+
+/** One message of a chat, for the computer of its bot. */
+export interface ManagedBotAwayTurn {
+  /** The job at the computer that keeps the bot. Everything of one thread goes to one session. */
+  readonly thread: string;
+  readonly title: string;
+  readonly projectKey: string | null;
+  readonly runtime: ManagedBotRuntime;
+  readonly bot: { readonly id: string; readonly name: string; readonly purpose: string; readonly skills: readonly string[] };
+  /** What everybody in the chat may read. It is used only when the thread is new here. */
+  readonly earlier: readonly { readonly from: 'person' | 'bot'; readonly author: string | null; readonly text: string }[];
+  readonly message: { readonly id: string; readonly attempt: number; readonly author: string; readonly text: string; readonly files: readonly { readonly name: string; readonly type: string; readonly contentBase64: string }[] };
+  /** Into the turn that runs, when there is one that takes it. */
+  readonly steer: boolean;
+}
+
+export interface ManagedBotAwayStop {
+  readonly thread: string;
+  readonly messages: readonly { readonly id: string; readonly attempt: number }[];
+  /** Nothing more comes for this thread. */
+  readonly over: boolean;
+}
+
+export interface ManagedBotAwayState {
+  readonly status: ManagedBotChatMessageStatus;
+  readonly code: string | null;
+  readonly reply: string | null;
+}
 
 /** `away`: nothing was sent, because the computer cannot be reached. A request that may have arrived throws. */
 export type ManagedBotHostRequest = (hostId: string, method: 'GET' | 'POST', path: string, body?: unknown) => Promise<{ readonly status: number; readonly json: unknown } | 'away'>;
@@ -60,7 +87,7 @@ const codeOf = (json: unknown): string | null => {
   const code = (json as { code?: unknown } | null)?.code;
   return typeof code === 'string' && /^[a-z][a-z-]{1,40}$/.test(code) ? code : null;
 };
-const STATES: ReadonlySet<unknown> = new Set(['waiting', 'sending', 'working', 'answered', 'failed', 'unknown', 'cancelled']);
+const STATES: ReadonlySet<unknown> = new Set(['waiting', 'sending', 'running', 'answered', 'failed', 'unknown', 'cancelled']);
 
 export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedBotAwayDeps) {
   /** It changes nothing over there, so a question that got lost is as good as one that never left. */
@@ -102,12 +129,12 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
       case 'unknown':
         driver.end([message], 'unknown', codeOf({ code }) ?? 'cannot-tell');
         return null;
-      case 'working':
-        moveManagedBotChatMessage(message.id, ['sending', 'working'], 'working', null);
+      case 'running':
+        moveManagedBotChatMessage(message.id, ['sending', 'running'], 'running', null);
         return null;
       case 'waiting': case 'sending':
         // It lost its agent over there and waits for the next one.
-        moveManagedBotChatMessage(message.id, ['sending', 'working'], 'sending', codeOf({ code }));
+        moveManagedBotChatMessage(message.id, ['sending', 'running'], 'sending', codeOf({ code }));
         return null;
     }
   }
@@ -123,7 +150,7 @@ export function awayManagedBotChats(driver: ManagedBotAwayDriver, deps: ManagedB
     for (const message of messages) {
       let answer = await askAbout(message, message.attempt, chat);
       if (answer !== 'away' && codeOf(answer.json) === 'unknown-turn') {
-        if (message.status === 'working') {
+        if (message.status === 'running') {
           driver.end([message], 'unknown', 'cannot-tell');
           continue;
         }

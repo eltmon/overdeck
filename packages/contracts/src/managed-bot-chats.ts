@@ -22,11 +22,11 @@ export const MANAGED_BOT_CHAT_FILE_NAME_MAX = 200
  * What became of a message a person sent.
  * - `waiting`: stored. Nothing was given to the agent yet, so it can be cancelled.
  * - `sending`: on its way to the agent.
- * - `working`: the agent has it. `answered`: the answer is in the chat.
+ * - `running`: the agent has it. `answered`: the answer is in the chat.
  * - `failed`: it surely did not arrive, or the agent ended without an answer.
  * - `unknown`: nobody can tell whether it arrived. Only a person sends it again.
  */
-export type ManagedBotChatMessageStatus = "waiting" | "sending" | "working" | "answered" | "failed" | "unknown" | "cancelled"
+export type ManagedBotChatMessageStatus = "waiting" | "sending" | "running" | "answered" | "failed" | "unknown" | "cancelled"
 
 export interface ManagedBotChatFile {
   readonly id: string
