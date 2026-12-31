@@ -386,15 +386,25 @@ export class DirectoryHost {
 
   /**
    * Account deletion (PAN-4959 WI-3, D-6): closes every machine and phone socket with 4001, empties
-   * every table and keeps the schema, which only the constructor creates. Idempotent.
+   * every table and keeps the schema, which only the constructor creates. Idempotent. While an
+   * integration install could not be uninstalled, its index row stays and the answer is 503, so the
+   * account Worker's deletion job calls again (PAN-7695 D-7).
    */
   private async deleteAccount(): Promise<Response> {
     // PAN-6140 FR-12: revoke and wipe every integration install before the tables go.
     await uninstallAllIntegrations(this.integrationHost());
     for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'account deleted');
-    for (const table of ACCOUNT_TABLES) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
+    // Counted here, with no await before the tables go, so an install that came meanwhile counts too.
+    const left = this.integrations.installs().length;
+    for (const table of ACCOUNT_TABLES) {
+      if (table !== 'integration_installs' || left === 0) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
+    }
     await this.ctx.storage.deleteAlarm();
     this.state = EMPTY_DIRECTORY;
+    if (left > 0) {
+      logFrame('delete-account', null, 'uninstall_failed');
+      return json({ error: 'uninstall_failed' }, 503);
+    }
     logFrame('delete-account', null, 'ok');
     return json({ deleted: true });
   }

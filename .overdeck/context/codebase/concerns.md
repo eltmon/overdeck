@@ -730,6 +730,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   green commit on its second parent; and the
   Command Deck chip uses `resolveCiHead` (`ci/project-ci-github.ts`, newest push
   run of `ci.yml`).
+- **`git log --first-parent origin/main` does not list what landed on `main`** — a pushed
+  `Merge remote-tracking branch 'origin/main' into <branch>` (the Flywheel's notes, a
+  `git pull --no-rebase`) puts the real main line on the second parent, so every pull request
+  before it disappears: 157 of 605 commits were left for the week to 2026-12-31. The readers
+  `mergeCommitsSince` and `changesBetween` (`cloister/factory-release-git.ts`) and `red-main.ts`
+  still read only that line. Dropping the flag is no repair either: it
+  lists the inner commits of every pull request that lands as a merge commit.
 - **`fetch-depth: 0` in CI fetches every branch, including `overdeck-state`** (PAN-4917) —
   `actions/checkout` with `fetch-depth: 0` pulls all ~716 heads and ~588 tags. The archived
   `overdeck-state` branch alone holds ~195k commits and ~391k trees not on `main` (main has

@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-7629",
+  "created": "2026-12-31T14:03:48.996Z",
+  "updated": "2026-12-31T14:07:43.582Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "landed-walk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7629",
+      "claimedAt": "2026-12-31T14:03:48.996Z",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "landed-walk.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:05:15.238Z"
+    },
+    "flywheel-count": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7629",
+      "claimedAt": "2026-12-31T14:05:16.231Z",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "flywheel-count.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "flywheel-count.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "flywheel-count.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "flywheel-count.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "flywheel-count.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:06:26.110Z"
+    },
+    "landed-week": {
+      "status": "completed",
+      "claimedBy": "agent-pan-7629",
+      "claimedAt": "2026-12-31T14:06:26.693Z",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    },
+    "landed-week.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    },
+    "landed-week.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    },
+    "landed-week.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    },
+    "landed-week.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    },
+    "landed-week.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T14:07:43.582Z"
+    }
+  }
+}

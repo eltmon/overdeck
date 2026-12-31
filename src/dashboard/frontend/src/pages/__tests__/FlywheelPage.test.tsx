@@ -226,12 +226,12 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
 
   it('the header counts the in-flight issues; their cards are in Work (PAN-8035)', async () => {
     const base = flywheelStatus();
-    const merge = (sha: string) => ({
-      sha: sha.repeat(40), at: '2026-09-23T09:00:00.000Z', subject: 'feat: x (#1)', prNumber: 1, prUrl: null, issueId: null, title: null, deployed: true,
+    const merge = (sha: string, prNumber: number) => ({
+      sha: sha.repeat(40), at: '2026-09-23T09:00:00.000Z', subject: `feat: x (#${prNumber})`, prNumber, prUrl: null, issueId: null, title: null, deployed: true,
     });
     setup(flywheelStatus({
       inFlight: ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4', 'PAN-5', 'PAN-6', 'PAN-7'].map((issueId, i) => ({ ...base.inFlight[1]!, issueId, inTick: i < 5 })),
-      shipped: { merges: [merge('a'), merge('b')], events: [] },
+      shipped: { merges: [merge('a', 1), merge('b', 2)], events: [] },
     }));
     renderWithQuery(<FlywheelPage />);
     expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('7 in flight · 2 shipped today');

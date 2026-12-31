@@ -5,7 +5,7 @@
  * in flight with the link to their steps in Work (PAN-8035), and the shipped-today timeline.
  */
 import type { FlywheelDerivedStatus, FlywheelFreshness } from '@overdeck/contracts';
-import { needsYouTick, shippedCardCount } from '@overdeck/contracts';
+import { needsYouTick, shippedIssueCount } from '@overdeck/contracts';
 import { useState } from 'react';
 
 import type { AgentQuestionFeed } from '../../lib/agentQuestions';
@@ -70,11 +70,11 @@ export function FreshnessBadge({ freshness, at, nowMs }: { freshness: FlywheelFr
 
 /**
  * The heading of this section and the page header (D17): every in-flight card, then the
- * Deploy and Done-today cards. The owner chip on each card says which ones the
- * loop drives.
+ * issues shipped today (PAN-7629), which are fewer than the Deploy and Done-today cards
+ * when one issue merged twice. The owner chip on each card says which ones the loop drives.
  */
 export function inFlightCountLabel(status: Pick<FlywheelDerivedStatus, 'inFlight' | 'shipped'>): string {
-  return `${status.inFlight.length} in flight · ${shippedCardCount(status)} shipped today`;
+  return `${status.inFlight.length} in flight · ${shippedIssueCount(status)} shipped today`;
 }
 
 interface FlywheelStatusPaneProps {
