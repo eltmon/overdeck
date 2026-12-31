@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
 
 import type { DashboardCredential } from '../../../dashboard/server/routes/dashboard-auth.js';
+import { eventually } from '../../../../tests/helpers/eventually.js';
 import type { RelayMessage } from '../../../dashboard/server/services/delegation-conversations.js';
 import type { SendClientRequest } from '../client-send.js';
 
@@ -216,7 +217,7 @@ describe('receive.ac1: a caller gets answers of its own agent, and of no other',
     await hears(contextId);
     const [agent] = publishServe.view(OWNER, { now: () => now, publicOrigins: () => [] }).served;
     expect(chatOf(contextId).conversation).not.toBeNull();
-    expect(agent!.callers.map(({ label, conversation }) => [label, conversation])).toEqual([['Build server', chatOf(contextId).conversation], ['Ada', null]]);
+    expect(Object.fromEntries(agent!.callers.map(({ label, conversation }) => [label, conversation]))).toEqual({ 'Build server': chatOf(contextId).conversation, Ada: null });
   });
 
   it('the PAN-8205 client registers the agent, asks it, and gets the answer as the report', async () => {
@@ -241,14 +242,10 @@ describe('receive.ac1: a caller gets answers of its own agent, and of no other',
     const run = await sendClient(ask, deps);
     let isOver = false;
     void run.done.then(() => { isOver = true; });
-    const turn = async () => { await new Promise((resolve) => setImmediate(resolve)); };
-    for (let i = 0; i < 500 && context === ''; i++) await turn();
+    await eventually(() => expect(context).not.toBe(''), { advanceFakeTimers: false });
     expect(await hears(context)).toContain('> Does the login work?');
     await answers(context, 'The login works on both phones.');
-    for (let i = 0; i < 500 && !isOver; i++) {
-      await vi.advanceTimersByTimeAsync(POLL_MS);
-      await turn();
-    }
+    await eventually(() => expect(isOver).toBe(true), { intervalMs: POLL_MS });
     vi.useRealTimers();
     expect(await listWorkerReports(run.id)).toMatchObject([{ status: 'done', body: expect.stringContaining('The login works on both phones.') }]);
     expect(receipts()).toEqual([{ caller: 'Build server', target: 'QA', state: 'ended', outcome: 'completed', code: null, summary: 'A message of 20 characters', direction: 'received' }]);

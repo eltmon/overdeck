@@ -199,7 +199,7 @@ function originOf(reach: ServedReach, raw: unknown, input: ServeInput, deps: Pic
   const open = deps.publicOrigins();
   if (url.protocol !== 'https:' || !open.includes(url.origin)) {
     throw new ServeError('public-off', open.length === 0
-      ? 'This Overdeck has no public address that is switched on. Turn on Settings → Anywhere → Public MCP for hosted bots first.'
+      ? 'This Overdeck has no public address that is switched on. Turn on Public MCP in Settings → Anywhere first.'
       : `Use a public address of this Overdeck: ${open.join(', ')}.`);
   }
   return url.origin;
