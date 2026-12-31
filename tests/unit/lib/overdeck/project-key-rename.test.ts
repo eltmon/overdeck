@@ -37,6 +37,7 @@ const LAZY_DDL = [
   'CREATE TABLE IF NOT EXISTS `browser_profile_bindings` (`scope_kind` text NOT NULL, `scope_ref` text NOT NULL, `profile_id` text NOT NULL, `updated_at` integer NOT NULL, PRIMARY KEY (`scope_kind`, `scope_ref`))',
   'CREATE TABLE IF NOT EXISTS `managed_bot_projects` (`bot_id` text NOT NULL, `project_key` text NOT NULL, `host_local` integer NOT NULL, PRIMARY KEY (`bot_id`, `project_key`))',
   'CREATE TABLE IF NOT EXISTS `managed_bot_chats` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS `managed_bot_memory` (`id` text PRIMARY KEY NOT NULL, `project_key` text, `host_local` integer NOT NULL)',
   SEEN_DDL,
 ];
 

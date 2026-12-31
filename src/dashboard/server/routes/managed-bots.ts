@@ -36,6 +36,15 @@
  * - `POST /api/managed-bots/:id/chats/preview-adoption` `{ conversation }` and `/adopt` `{ conversation, kind, token }`: go on with an
  *   existing conversation. The operator in person.
  *
+ * The instructions and notes of a bot (PAN-8189, `services/managed-bots/memory-storage.ts`), also for a teammate. The service
+ * decides what the caller reads and writes, and the session of a bot reaches none of them:
+ *
+ * - `GET /api/managed-bots/:id/memory` (`read:state`): the notes the caller may read.
+ * - `POST /api/managed-bots/:id/memory` (`tell`) `{ kind, project?, text, operationId }`: add one.
+ * - `GET /api/managed-bots/memory/:id` (`read:state`): its history, for who may change it.
+ * - `POST /api/managed-bots/memory/:id/change` (`tell`) `ManagedBotNoteChange`: edit, undo or delete; 409 when it was changed since.
+ * - `GET /api/managed-bots/:id/context?audience=me|others[&project=<key>]` (`read:state`): what the bot is told in such a chat.
+ *
  * The three doors for a linked computer whose bot works here are in `services/managed-bots/chats-host.ts`.
  *
  * Adopting, the four writes and the grant have no row in `route-scopes.ts`: an `admin` credential only, and the services
@@ -51,6 +60,7 @@ import { bindingManagedBotChats, defaultManagedBotChatsDeps, type ManagedBotChat
 import { hostManagedBotChats, type ManagedBotChatHost } from '../services/managed-bots/chats-host.js';
 import { type ManagedBotChatResume, resumeManagedBotChats } from '../services/managed-bots/chats-resume.js';
 import { directoryManagedBotIdentity, type ManagedBotAnswer, type ManagedBotDirectory } from '../services/managed-bots/identity-directory.js';
+import { type ManagedBotMemoryStorage, storageManagedBotMemory } from '../services/managed-bots/memory-storage.js';
 import { type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -140,6 +150,16 @@ export function makeManagedBotChatsRouteLayer(chats: ManagedBotChats, resume: Pi
   );
 }
 
+export function makeManagedBotMemoryRouteLayer(memory: ManagedBotMemoryStorage) {
+  return Layer.mergeAll(
+    HttpRouter.add('GET', '/api/managed-bots/:id/memory', read((credential, _query, id) => memory.list(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/:id/memory', write((credential, id, body) => memory.add(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/memory/:id', read((credential, _query, id) => memory.history(credential, id))),
+    HttpRouter.add('POST', '/api/managed-bots/memory/:id/change', write((credential, id, body) => memory.change(credential, id, body))),
+    HttpRouter.add('GET', '/api/managed-bots/:id/context', read((credential, query, id) => memory.preview(credential, id, query))),
+  );
+}
+
 export function makeManagedBotHostRouteLayer(host: ManagedBotChatHost) {
   return Layer.mergeAll(
     HttpRouter.add('POST', '/api/machines/work/bot-turns', write((credential, _id, body) => host.turn(credential, body))),
@@ -157,5 +177,6 @@ export const managedBotsRouteLayer = Layer.mergeAll(
   makeManagedBotsRouteLayer(directoryManagedBotIdentity()),
   makeManagedBotAuthorityRouteLayer(admission, effects),
   makeManagedBotChatsRouteLayer(bindingManagedBotChats(admission, defaultManagedBotChatsDeps(managedBotChatResume.wake)), managedBotChatResume),
+  makeManagedBotMemoryRouteLayer(storageManagedBotMemory(admission)),
   makeManagedBotHostRouteLayer(hostManagedBotChats(managedBotChatResume)),
 );

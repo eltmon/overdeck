@@ -16,6 +16,8 @@ export interface LaunchIsolation {
   builtInTools?: string[];
   /** Overdeck's copy of the project's `CLAUDE.md` files, appended to the system prompt (claude-code launches only). */
   projectInstructionsFile?: string;
+  /** PAN-8189: what the session of a managed bot is told, and where the launcher puts its system prompt. */
+  managedBotContext?: { file: string; bundle: string };
   /** Exported before the harness starts. */
   env: Record<string, string>;
   /** Unset before the harness starts (a long-lived terminal server may carry a stale value). */

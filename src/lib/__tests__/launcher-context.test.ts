@@ -44,6 +44,21 @@ describe('Claude launch context delivery', () => {
     expect(existsSync(join(root, 'unsafe'))).toBe(false);
   });
 
+  it('puts what a managed bot is told first, and its prompt where the next launch writes it over (PAN-8189)', () => {
+    const [file, bundle, project] = [join(root, 'context.md'), join(root, 'store', 'prompt.md'), join(root, 'project.md')];
+    writeFileSync(project, 'PROJECT_SENTINEL');
+    const launch = (text: string) => {
+      writeFileSync(file, text);
+      const { config, lines } = prepareClaudeContext({ workingDir: root, baseCommand: 'claude', isolation: { projectInstructionsFile: project, managedBotContext: { file, bundle } } });
+      expect(config.appendSystemPromptFile).toBe(bundle);
+      execFileSync('bash', ['-c', lines.at(-1)!]);
+      return readFileSync(bundle, 'utf8');
+    };
+    expect(launch('OLD_NOTE')).toMatch(/OLD_NOTE[\s\S]*PROJECT_SENTINEL/);
+    expect(launch('NEW_NOTE')).not.toContain('OLD_NOTE');
+    expect(existsSync(join(root, 'context', 'launch'))).toBe(false);
+  });
+
   it('combines every OMP layer and the role prompt into its single append argument', () => {
     const first = join(root, 'global.md');
     const second = join(root, 'briefing.md');

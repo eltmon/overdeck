@@ -366,12 +366,15 @@ describe('conversations get the overdeck MCP server (PAN-4932)', () => {
 
     await launch('conv-mbot-1', { bareContext: true });
 
-    const isolation = launcherConfigs[0]!['isolation'] as { settingsFile?: string; builtInTools?: string[] } | undefined;
+    const isolation = launcherConfigs[0]!['isolation'] as { settingsFile?: string; builtInTools?: string[]; managedBotContext?: { file: string; bundle: string } } | undefined;
     expect(isolation?.settingsFile).toBe(join(overdeckHome, 'isolation', 'conversation', 'mbot-1', 'claude-settings.json'));
     expect(isolation?.builtInTools).toEqual(['Read', 'Glob', 'Grep']);
     expect(launcherConfigs[0]!['mcpStrict']).toBe(true);
     expect(getManagedBotJob('mbj_1')?.mode).toBe('brokered');
-    // The operator's own context stays out.
+    // It is told who it is from the store of its bot (PAN-8189). The operator's own context stays out.
+    const store = join(overdeckHome, 'managed-bot-memory', botId, 'launch');
+    expect(isolation?.managedBotContext).toEqual({ file: join(store, 'mbj_1.md'), bundle: join(store, 'mbj_1-prompt.md') });
+    expect(readFileSync(join(store, 'mbj_1.md'), 'utf8')).toMatch(/^# You are Ops/);
     expect(launcherConfigs[0]!['appendSystemPromptFiles']).toEqual([]);
   });
 

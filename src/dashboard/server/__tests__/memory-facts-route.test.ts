@@ -73,6 +73,26 @@ describe('GET /api/memory/facts', () => {
     expect((await get(null)).body).toEqual({ stores: others });
   });
 
+  it('adds what a bot shares about the project, and no private note (PAN-8189)', async () => {
+    const { closeOverdeckDatabase } = await import('../../../lib/overdeck/infra.js');
+    const { insertManagedBot } = await import('../../../lib/overdeck/managed-bot-records.js');
+    const { insertManagedBotMemory } = await import('../../../lib/overdeck/managed-bot-memory-records.js');
+    closeOverdeckDatabase();
+    const botId = `mb_${'a'.repeat(32)}`;
+    insertManagedBot({
+      id: botId, ownerId: 'operator:here', hostId: 'here', hostLabel: 'Desk', hostIsLocal: true, handle: 'ops', name: 'Ops', purpose: '', avatar: 'bot',
+      runtime: { harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'high' }, projects: ['proj'], skills: [],
+    }, { id: 'create-ops', fingerprint: 'ops' }, 1);
+    const principal = { kind: 'operator', id: 'here', label: 'You' } as const;
+    const by = { principal, source: 'dashboard', mayWrite: () => true };
+    const note = { botId, hostId: 'here', hostIsLocal: true };
+    await insertManagedBotMemory({ ...note, kind: 'project', projectKey: 'proj', reader: null, text: 'Shared' }, by, { id: 'note-shared', fingerprint: '1' }, 1);
+    await insertManagedBotMemory({ ...note, kind: 'private', projectKey: null, reader: principal, text: 'Mine' }, by, { id: 'note-private', fingerprint: '2' }, 1);
+    expect((await get('proj')).body.botFacts).toEqual([{ id: expect.any(String), botId, botName: 'Ops', text: 'Shared' }]);
+    expect((await get(null)).body).not.toHaveProperty('botFacts');
+    closeOverdeckDatabase();
+  });
+
   it('answers 404 for an unknown project', async () => {
     expect(await get('nope')).toEqual({ status: 404, body: { error: 'unknown-project' } });
   });

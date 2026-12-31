@@ -607,6 +607,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/workers`
 - `/api/managed-bots`
 - `/api/managed-bots/:id/chats`
+- `/api/managed-bots/:id/context`
+- `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/authority`
 - `/api/managed-bots/chats`
@@ -623,6 +625,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/grants/:id/revoke`
 - `/api/managed-bots/jobs/:id`
 - `/api/managed-bots/jobs/:id/stop`
+- `/api/managed-bots/memory/:id`
+- `/api/managed-bots/memory/:id/change`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`

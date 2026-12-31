@@ -17,6 +17,7 @@ const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../../../..
 const { insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const { getManagedBotChat, getManagedBotChatMessage } = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
+const { writeManagedBotLaunchContext } = await import('../../../../../lib/overdeck/managed-bot-context.js');
 const { managedBotJobOfSession } = await import('../../../../../lib/overdeck/managed-bot-runner.js');
 const conversations = await import('../../../../../lib/overdeck/conversations.js');
 const { listStartMessages } = await import('../../../../../lib/overdeck/conversation-scheduled-messages.js');
@@ -25,6 +26,7 @@ const { admissionManagedBotAuthority } = await import('../authority-admission.js
 const { defaultManagedBotEffectsDeps, effectsManagedBotAuthority } = await import('../authority-effects.js');
 const { bindingManagedBotChats, defaultManagedBotChatsDeps } = await import('../chats-binding.js');
 const { defaultManagedBotResumeDeps, resumeManagedBotChats } = await import('../chats-resume.js');
+const { storageManagedBotMemory } = await import('../memory-storage.js');
 const { isManagedBotSession } = await import('../../../managed-bot-chat-fence.js');
 
 const HERE = '11111111-1111-4111-8111-111111111111';
@@ -245,6 +247,29 @@ describe('resume.ac1', () => {
     await turn(OWNER, home, 'Who are you?', 'Ops');
     expect(sessionOf(home)).toBe(session);
     expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} claude-opus-5-6`, `send ${session}`]);
+  });
+
+  it('tells a running session about new instructions between two turns, and only then (PAN-8189)', async () => {
+    const memory = storageManagedBotMemory(admission, { now: () => now, selfId: async () => HERE });
+    const home = await open(OWNER, { kind: 'home' });
+    await turn(OWNER, home, 'Hello', 'Hi');
+    const session = sessionOf(home);
+    await writeManagedBotLaunchContext({ kind: 'conversation', id: session }, now);
+    await turn(OWNER, home, 'Still there?', 'Yes');
+    expect(sent('stop')).toBe(0);
+
+    const running = await send(OWNER, home, 'Take your time');
+    await settle(1);
+    expect((await memory.add(OWNER, OPS, { kind: 'instructions', text: 'Answer in French', operationId: op() })).status).toBe(201);
+    await settle(1);
+    expect(sent('stop')).toBe(0);
+    says(home, 'Done');
+    await settle(1);
+    expect(statusOf(running)).toBe('answered');
+
+    await turn(OWNER, home, 'Who are you?', 'Ops');
+    expect(sessionOf(home)).toBe(session);
+    expect(log.slice(-3)).toEqual([`stop ${session}`, `resume ${session} ${SONNET.model}`, `send ${session}`]);
   });
 
   it('changes the model also when the message first had to wait for the account', async () => {
