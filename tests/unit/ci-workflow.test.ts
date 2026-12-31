@@ -251,7 +251,7 @@ describe('a job whose setup failed at the network says so (PAN-7556)', () => {
 describe('the Windows workflows start only for what they cover (PAN-8242)', () => {
   const TRIAL = 'windows-conversation.yml';
   const TERMINAL = 'windows-terminal.yml';
-  const WINDOWS = [TRIAL, TERMINAL];
+  const WINDOWS = [TRIAL, 'windows-smoke.yml', TERMINAL];
   interface Triggers { push?: { branches?: string[]; tags?: string[]; paths?: string[] }; pull_request?: { paths?: string[] } }
   const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Triggers; concurrency: { group: string; 'cancel-in-progress': string } };
   const starts = (path: string) => WINDOWS.filter((file) => read(file).on.pull_request!.paths!.some((glob) => matchesGlob(path, glob)));

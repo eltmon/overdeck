@@ -689,6 +689,7 @@ it, were not verified.
   on Windows was not tested.
 
 To check a fix, run the workflow again (Actions → windows-smoke → Run workflow). It also runs
-on any push that changes `scripts/windows-smoke/**`. The fixture builder, the two probes and
-the summarizer live in `scripts/windows-smoke/`; the step catalogue and results schema are in
+on a pull request that changes `scripts/windows-smoke/**`; see
+[BUILD.md](BUILD.md#when-the-windows-and-desktop-workflows-run). The fixture builder, the two
+probes and the summarizer live in `scripts/windows-smoke/`; the step catalogue and results schema are in
 `.pan/drafts/PAN-4331.md`.
