@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:51:35.237Z",
+  "updated": "2026-12-31T21:51:35.917Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "policy-batches.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T21:51:35.237Z"
+    },
+    "picker-refresh": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8267",
+      "claimedAt": "2026-12-31T21:51:35.916Z"
     }
   }
 }
