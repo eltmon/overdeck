@@ -146,6 +146,7 @@ const UNKNOWN_BOT = answer(404, 'unknown-bot', 'There is no such bot.');
 const NOT_IN_PROJECT = answer(409, 'link-not-in-project', 'This is not in the project of the item, so it was not linked.');
 const TOO_MANY = answer(409, 'too-many-links', `An item can have ${MANAGED_BOT_ITEM_MAX_LINKS} of these.`);
 const TOO_MANY_ITEMS = answer(409, 'too-many-items', `This bot has ${MANAGED_BOT_ITEM_MAX_OPEN} open items for you already. Finish or cancel some first.`);
+const ITEMS_OFF = answer(409, 'items-off', 'The operator switched off new items for this bot. Say in the chat what you will do instead.');
 const LINK_STAYS = answer(403, 'link-stays', 'Only the operator can take away the issue or the pull request of an item, because it is done only when that is.');
 const LOOKS_LIKE_A_CREDENTIAL = answer(400, 'looks-like-a-credential', 'This looks like it holds a password, a token or a key, so it was not saved.');
 
@@ -442,6 +443,7 @@ export function commitmentsManagedBotItems(
       const input = objectWith(body, ['title', 'project', 'urgent', 'dueAt', 'chat', 'thread', 'event', 'issue', 'pullRequest', 'operationId']);
       if (!input) return refusals.badRequest('an item has only these fields: title, project, urgent, dueAt, chat, thread, event, issue, pullRequest, operationId');
       if (bot.status !== 'active') return refusals.blocked('bot-unavailable');
+      if (bot.itemsOff) return ITEMS_OFF;
       const operation = managedBotItemOperation(input['operationId'], caller, ['create', body]);
       if (!operation) return BAD_ITEM_OPERATION;
       const { event = null } = input;

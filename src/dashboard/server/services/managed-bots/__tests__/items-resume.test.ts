@@ -22,7 +22,7 @@ vi.mock('../../../routes/dashboard-auth.js', async (importOriginal) => ({
 
 const { closeOverdeckDatabase } = await import('../../../../../lib/overdeck/infra.js');
 const { getAgentQuestion, insertAgentQuestion } = await import('../../../../../lib/overdeck/agent-question-records.js');
-const { insertManagedBot } = await import('../../../../../lib/overdeck/managed-bot-records.js');
+const { getManagedBot, insertManagedBot, setManagedBotState } = await import('../../../../../lib/overdeck/managed-bot-records.js');
 const authority = await import('../../../../../lib/overdeck/managed-bot-authority-records.js');
 const chats = await import('../../../../../lib/overdeck/managed-bot-chat-records.js');
 const { getManagedBotEffect } = await import('../../../../../lib/overdeck/managed-bot-effect-records.js');
@@ -383,4 +383,26 @@ it('cancels an item without touching its pull request, and tells the bot to stop
   expect((await move(ADA, id, 'cancel', { text: 'Not needed' })).json['item']).toMatchObject({ state: 'canceled', pullRequest: { state: 'open' } });
   expect(getAgentQuestion(question)!.status).toBe('resolved');
   expect(told().at(-1)!.text).toContain('Stop working on it');
+});
+
+it('stops only new items when the operator switches them off: steps, chats and items go on', async () => {
+  const { chat } = chats.openManagedBotChat({
+    id: 'mbc_one', botId: OPS, hostId: HERE, hostIsLocal: true, kind: 'side', threadKey: 'chat:one', owner: { kind: 'operator', id: HERE, label: 'Operator' },
+    installation: 'local', source: 'dashboard', title: 'Plan', projectKey: 'overdeck', runtime: { harness: 'claude-code', model: 'claude-sonnet-5-6', effort: 'high' },
+  }, now);
+  const { bot } = await session(OWNER, OPS, chat.id);
+  const id = await file(bot);
+  const effect = await proposeMerge(bot);
+  await move(bot, id, 'ask', { effect });
+  const switchTo = (action: 'items-off' | 'items-on') => setManagedBotState(OPS, getManagedBot(OPS)!.revision, action, { id: op(), fingerprint: action }, now);
+  expect(switchTo('items-off')).toMatchObject({ kind: 'saved', bot: { itemsOff: true, status: 'active' } });
+
+  expect(await call(bot, 'POST', '/me/items', { title: 'Another one', operationId: op() })).toMatchObject({ status: 409, json: { code: 'items-off' } });
+  expect(await itemOf(OWNER, id)).toMatchObject({ state: 'needs-you', decision: { kind: 'consent', id: effect } });
+  expect((await admission.overview(OWNER)).body).toMatchObject({ waiting: [{ chatId: chat.id, effect: { id: effect, status: 'waiting' } }] });
+  expect(chats.getManagedBotChat(chat.id)).toMatchObject({ closedAtMs: null });
+
+  expect(switchTo('items-on')).toMatchObject({ kind: 'saved' });
+  expect(getManagedBot(OPS)!.itemsOff).toBeUndefined();
+  expect((await call(bot, 'POST', '/me/items', { title: 'Another one', operationId: op() })).status).toBe(201);
 });
