@@ -450,6 +450,9 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   // PAN-6363: the bot side refuses every credential but a bot's OAuth token (403 not-a-bot).
   'POST /api/bot-tasks/:id/claim': 'handler',
   'POST /api/bot-tasks/:id/report': 'handler',
+  // PAN-8187: the service takes a request only from a caller with a grant, or from a session that runs a bot's job.
+  'POST /api/managed-bots/:id/requests': 'handler',
+  'POST /api/managed-bots/jobs/:id/stop': 'handler',
   // PAN-6944: attaching a member project; the handler refuses agent tokens as well.
   'POST /api/issues/:id/members': 'fenced',
   // PAN-7807: choosing the home of a ticket; the handler refuses agent tokens as well.

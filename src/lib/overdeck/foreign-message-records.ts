@@ -273,6 +273,16 @@ export function getForeignMessage(id: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE id = ?', id)[0] ?? null;
 }
 
+/** How far a message is, without its text: a job made from it may start only after the owner let it through (PAN-8187). */
+export function foreignMessageStatus(id: string): ToApproveStatus | null {
+  return database().prepare('SELECT status FROM foreign_messages WHERE id = ?').get<{ status: ToApproveStatus }>(id)?.status ?? null;
+}
+
+/** The words the owner let through, or null while they wait or when they were not let through (PAN-8187). */
+export function foreignMessageWords(id: string): string | null {
+  return database().prepare("SELECT COALESCE(edited_text, text) AS words FROM foreign_messages WHERE id = ? AND status IN ('sending', 'sent')").get<{ words: string }>(id)?.words ?? null;
+}
+
 export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE event_key = ?', eventKey)[0] ?? null;
 }

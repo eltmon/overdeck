@@ -31,7 +31,7 @@ export interface MemberRoute {
   action: TeamAction | 'principal';
 }
 
-/** Exactly the sixteen HTTP member routes: the six of PAN-630 D-6, the three shared-queue routes of PAN-6520 D-14 and the seven team-social routes of PAN-6521. */
+/** Exactly the nineteen HTTP member routes: the six of PAN-630 D-6, the three shared-queue routes of PAN-6520 D-14, the seven team-social routes of PAN-6521 and the three of PAN-8187, where a grant for one bot decides. */
 export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'GET', pattern: '/api/team/me', action: 'principal' },
   { method: 'GET', pattern: '/api/team/projects/:projectKey/work', action: 'read' },
@@ -49,6 +49,9 @@ export const MEMBER_ROUTES: readonly MemberRoute[] = [
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/notes', action: 'act' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/issues/:issueId/subscription', action: 'read' },
   { method: 'POST', pattern: '/api/team/projects/:projectKey/presence', action: 'read' },
+  { method: 'POST', pattern: '/api/managed-bots/:id/requests', action: 'principal' },
+  { method: 'GET', pattern: '/api/managed-bots/jobs/:id', action: 'principal' },
+  { method: 'POST', pattern: '/api/managed-bots/jobs/:id/stop', action: 'principal' },
 ];
 
 export const TEAM_ROUTE_NOT_SHARED_MESSAGE = "A teammate's access reaches only the shared-project routes";
