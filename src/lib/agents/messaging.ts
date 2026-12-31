@@ -50,7 +50,7 @@ import {
   resilientDeliveryMethod,
 } from './delivery.js';
 import { inferMessageOrigin, runWithMessageOrigin } from './message-origin.js';
-import { formatMailFileContent } from './monitor-transport.js';
+import { agentMailDir, formatMailFileContent } from './monitor-transport.js';
 import { getAgentRuntimeStateSync } from './runtime-state.js';
 import {
   claudeSystemPromptFiles,
@@ -123,7 +123,7 @@ function queueAgentMail(
   dedupKey?: string,
   source?: string,
 ): string {
-  const mailDir = join(getAgentDir(agentId), 'mail');
+  const mailDir = agentMailDir(agentId);
   mkdirSync(mailDir, { recursive: true });
   const now = new Date();
   const suffix = MAIL_FILENAME_SUFFIX[kind];
