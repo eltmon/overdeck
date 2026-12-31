@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8092",
+  "created": "2026-12-31T14:26:10.325Z",
+  "updated": "2026-12-31T14:26:10.325Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stopped-agent-from-store": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8092",
+      "claimedAt": "2026-12-31T14:26:10.325Z"
+    }
+  }
+}
