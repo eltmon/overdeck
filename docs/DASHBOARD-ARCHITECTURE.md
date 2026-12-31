@@ -565,6 +565,11 @@ The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and 
 - **The frame:** while the view is simple and Home is open, `frameHeld` in `App.tsx` leaves out the top bar, both
   columns, the palette and the shortcuts sheet, and `useAppShortcuts({ held })` registers no key. Every
   other address keeps the frame.
+- **The way back:** `BackToSimpleView` on the full Home while a choice is stored and there is no project, and the
+  entry in the Help menu while a choice is stored. The help answer has a history entry of its own
+  (`useHelpAnswer.ts`), so Back in the browser leads to the question.
+- **One account:** the line and the button name the account of the default model's program
+  (`simpleAccount.ts`), because only that one works from here until PAN-8316.
 - **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence
   asks Overdeck itself for help; in doubt it is a wish for the AI. `HelpAnswer.tsx` shows the steps of
   `helpSteps.ts`, and `troubleLine.ts` has the one line for what stops everything. The words there

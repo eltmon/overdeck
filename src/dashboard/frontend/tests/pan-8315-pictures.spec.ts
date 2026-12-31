@@ -69,6 +69,7 @@ for (const viewport of VIEWPORTS) {
     dashboard = await startIsolatedDashboard({ simpleView: true, env: { HOME: root, PATH: `${join(root, '.local/bin')}:${process.env.PATH}` } });
     let tools: Record<string, unknown> = { state: 'idle' };
     let signedIn = false;
+    let complete = true;
     const page = await (await browser.newContext({ viewport })).newPage();
     await page.route('**/api/prereqs/installs', async (route) => {
       const fetched = await fetchForRoute(route, async (response) => await response.json() as { targets: Record<string, { block: null; job: unknown }> });
@@ -79,10 +80,10 @@ for (const viewport of VIEWPORTS) {
       await route.fulfill({ json: { ...answer, starting: false } });
     });
     await page.route('**/api/prerequisites*', async (route) => {
-      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { found: boolean }[]; backend?: object; codingAgents: { agents: { prerequisiteId: string; signIn: string; signInCommands: string[]; ready: boolean }[] } });
+      const fetched = await fetchForRoute(route, async (response) => await response.json() as { checks: { required: boolean; found: boolean }[]; backend?: object; codingAgents: { agents: { prerequisiteId: string; signIn: string; signInCommands: string[]; ready: boolean }[] } });
       if (!fetched) return;
       const report = fetched.body;
-      for (const check of report.checks) check.found = true;
+      for (const check of report.checks) check.found = complete || !check.required;
       const claude = report.codingAgents.agents.find(({ prerequisiteId }) => prerequisiteId === 'claude')!;
       if (signedIn) Object.assign(claude, { signIn: 'ok', signInCommands: [], ready: true });
       await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
@@ -95,6 +96,8 @@ for (const viewport of VIEWPORTS) {
       await page.screenshot({ path: join(FOLDER, `${viewport.width}-${state}.png`), animations: 'disabled', caret: 'hide' });
     };
     const load = async () => {
+      // The help answer stays after a reload, so leave it first.
+      await page.evaluate(() => history.replaceState(null, ''));
       await page.goto(`${dashboard!.baseUrl}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.getByTestId('home-composer-input')).toBeVisible({ timeout: 60_000 });
     };
@@ -107,7 +110,7 @@ for (const viewport of VIEWPORTS) {
     };
 
     await load();
-    await expect(simple).toContainText('You need a Claude, ChatGPT or Google account.');
+    await expect(simple).toContainText('You need a Claude account.');
     await shoot('01-first-screen');
     await askForHelp('Done');
     await expect(simple.locator('li').nth(2)).toContainText('Next');
@@ -120,10 +123,20 @@ for (const viewport of VIEWPORTS) {
     await shoot('05-help-no-network');
     tools = { ...AT, state: 'failed', finishedAt: AT.startedAt, message: 'exit 1' };
     await askForHelp('Did not work');
-    await expect(simple).toContainText('One part of Overdeck did not arrive.');
+    await expect(simple).toContainText('One part of Overdeck did not arrive. It is not your fault.');
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(1);
     await shoot('06-help-failed');
 
+    tools = { ...AT, state: 'waiting', reason: 'low-data', retryAt: AT.startedAt, missing: MISSING };
+    await askForHelp('Waits, because this connection may cost money');
+    await shoot('11-help-connection-costs-money');
     tools = { state: 'idle' };
+    complete = false;
+    await askForHelp('Something is missing');
+    await expect(page.getByRole('button', { name: 'Show what is missing' })).toBeVisible();
+    await shoot('12-help-something-missing');
+
+    complete = true;
     signedIn = true;
     await askForHelp('Done');
     await expect(simple.locator('li').nth(2)).toContainText('Done');
@@ -135,6 +148,7 @@ for (const viewport of VIEWPORTS) {
     await page.getByRole('button', { name: 'Show everything' }).click();
     await expect(page.getByTestId('topbar')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole('heading', { name: 'How can I help you?' })).toBeVisible();
+    await expect(page.getByTestId('home-simple-view')).toBeVisible();
     // The outline of what loads is gone, and nothing moves any more.
     await expect(page.locator('main .animate-pulse, main [class*="skeleton"]')).toHaveCount(0, { timeout: 30_000 });
     await page.screenshot({ path: join(FOLDER, `${viewport.width}-09-everything.png`), animations: 'disabled', caret: 'hide' });
