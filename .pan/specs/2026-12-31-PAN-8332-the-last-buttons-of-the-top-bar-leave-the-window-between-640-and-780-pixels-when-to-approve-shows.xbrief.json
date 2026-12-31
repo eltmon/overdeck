@@ -4,17 +4,17 @@
     "created": "2026-12-31T18:09:05Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8332: The last buttons of the top bar leave the window between 640 and 780 pixels when \"To approve\" shows",
-    "updated": "2026-12-31T18:09:07.762Z"
+    "updated": "2026-12-31T18:09:43.557Z"
   },
   "plan": {
     "id": "pan-8332",
     "title": "The last buttons of the top bar leave the window between 640 and 780 pixels when \"To approve\" shows",
-    "status": "proposed",
+    "status": "running",
     "uid": "526e0f21-62da-42fe-88e8-bd0004de2ef7",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T18:09:05Z",
-    "updated": "2026-12-31T18:09:07.762Z",
+    "updated": "2026-12-31T18:09:43.557Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8332",
@@ -477,5 +477,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
