@@ -1,0 +1,186 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T06:35:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8278: Browser test of \"Try again\" in the issue drawer fails when the project list is read again on its own just before the press",
+    "updated": "2026-12-31T06:35:04.383Z"
+  },
+  "plan": {
+    "id": "pan-8278",
+    "title": "Browser test of \"Try again\" in the issue drawer fails when the project list is read again on its own just before the press",
+    "status": "running",
+    "uid": "e4534b82-158d-43eb-bfc4-251b6ee9ab56",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T06:35:00Z",
+    "updated": "2026-12-31T06:35:04.383Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8278",
+        "label": "PAN-8278",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "playwright",
+      "flaky-test"
+    ],
+    "narratives": {
+      "Problem": "The browser test gives the good project list before it presses Try again, so an automatic read in between removes the button, and an automatic read after the press can hide a dead button.",
+      "Proposal": "Hold the answer of the list before the press, require the words \"Trying again…\" that only the press can cause, and then release the answer; one more case has an automatic read in flight at the press.",
+      "NonGoals": "- No change to the dashboard: no file below src/dashboard/frontend/src/ changes, and the automatic reads keep their times.\n- No longer timeout, no new `timeout:` value, no `retries`, no `.skip` and no fixed delay.\n- No changed picture in docs/screenshots/pan-8168/.\n- No change to other specs that press Try again.\n- No changelog entry, because users notice nothing."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The test holds the answer of the list before the press.",
+        "rationale": "PRD D-1, D-3 and D-5."
+      },
+      {
+        "summary": "The words \"Trying again…\" before the release are the proof that the press sent a read.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "The case with an automatic read just before the press runs at 1440 px only.",
+        "rationale": "PRD D-4."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "automatic-read-harmless",
+          "expected": "A read that the dashboard sends on its own before the press does not make the test fail, and one case shows it.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An automatic read at any moment before the press does not make it fail; show it with a case where that read comes just before the press."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-list-before-press",
+            "criterion": "hold-list-before-press.ac2"
+          }
+        },
+        {
+          "id": "dead-button-fails",
+          "expected": "The test fails when Try again does nothing.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The test still proves that **Try again** itself reads the list: it fails when the button does nothing."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-list-before-press",
+            "criterion": "hold-list-before-press.ac3"
+          }
+        },
+        {
+          "id": "no-timeout-no-retry",
+          "expected": "The fix does not wait longer and does not repeat the test.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No longer general timeout and no retry of the whole test."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hold-list-before-press",
+            "criterion": "hold-list-before-press.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8278-browser-test-of-try-again-in-the-issue-drawer-fails-when-the-project-list-is-read-again-on-its-own-just-before-the-press.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "hold-list-before-press",
+        "title": "Hold the project list before the press of Try again, and add a case with an automatic read just before it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T06:35:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-8278",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8168-issue-opening.spec.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/gate-admitted.mjs build -- npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8168-issue-opening.spec.ts",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8168-issue-opening.spec.ts -g \"Try again\" --repeat-each=5",
+            "cd src/dashboard/frontend && taskset -c 0,1 npx playwright test tests/pan-8168-issue-opening.spec.ts -g \"Try again\" --repeat-each=5 --workers=2",
+            "git restore -- docs/screenshots/pan-8168 && git status --short",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The build ends without an error",
+            "7 tests of pan-8168-issue-opening.spec.ts pass",
+            "15 of 15 repeated tests pass",
+            "15 of 15 repeated tests pass on two processors",
+            "git status lists no file below docs/screenshots/",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8278.md: hold the answer of the list as soon as the notice shows, prove the press by \"Trying again…\" before the release, add the case with an automatic read in flight, and describe the pattern in docs/TESTING.md."
+        },
+        "items": [
+          {
+            "id": "hold-list-before-press.ac1",
+            "title": "Given a failing list at 1440 and at 390 px, when the notice shows its sentence, then the route handler returns no answer to a later read of /api/registered-projects until the press shows \"Trying again…\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-list-before-press.ac2",
+            "title": "Given the spec's own startIsolatedDashboard server and browser, never the live dashboard, and an automatic read that has arrived at the route handler and is held, when the new test at 1440 px looks at the notice, then the button still shows exactly \"Try again\", and its press leads to \"Trying again…\" and, after the release, to a drawer without the notice and with Full page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-list-before-press.ac3",
+            "title": "Given a click that is swallowed before it reaches the button, when the three tests that press Try again run, then each fails at the \"Trying again…\" check, which stands after the click and before the release; the body of the commit message shows the three failing lines, and the swallowing code is not in the commit.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-list-before-press.ac4",
+            "title": "The test preserves its limits: `test.setTimeout(120_000)` and playwright.config.ts do not change, and the diff adds no `timeout:` value, `retries`, `.skip`, `waitForTimeout` or `expect.poll`, and the wait for the automatic read resolves from the route handler itself.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hold-list-before-press.ac5",
+            "title": "The section \"Writing e2e specs (PAN-7016)\" of docs/TESTING.md shows a bullet that names lib/queryRecovery.ts, says that its queries ask again by themselves after a failure, and gives the order: hold the answer, press, check a sign that only the press gives, release.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "active"
+}
