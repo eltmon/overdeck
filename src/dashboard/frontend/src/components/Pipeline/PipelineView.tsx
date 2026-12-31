@@ -38,7 +38,7 @@ import { Money } from '../shared/Money';
 import VerbBadge from '../primitives/VerbBadge';
 import { IssueActionMenu } from '../IssueActionMenu';
 import { IssueStateLine } from '../issue-times/IssueStateLine';
-import { useStandingOf } from '../issue-times/useWordsOf';
+import { useStandingOf, useStandingsReading } from '../issue-times/useWordsOf';
 import type { IssueStanding } from '../CommandDeck/issueStanding';
 import { NoTickets } from '../tickets-being-read/TicketsBeingRead';
 import { DoneMore } from '../work/DoneMore';
@@ -123,9 +123,11 @@ type PipelineIssueRowProps = {
   activity?: IssueAgentActivity;
   workAgent?: WorkAgentRecord;
   standing: IssueStanding | null;
+  /** From the list's one `useStandingsReading`. */
+  reading: boolean;
 };
 
-function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, activity, workAgent, standing }: PipelineIssueRowProps) {
+function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focused = false, activity, workAgent, standing, reading }: PipelineIssueRowProps) {
   const [openSignal, setOpenSignal] = useState(0);
   const costSum = costEvents?.reduce((sum, event) => sum + event.cost, 0) ?? 0;
   const ledger = {
@@ -146,7 +148,7 @@ function PipelineIssueRow({ issue, phase, agent, costEvents, now, onOpen, focuse
       project={issue.project ? { name: issue.project.name } : undefined}
       labels={issue.labels.slice(0, 3)}
       verbBadge={verb && <VerbBadge variant={verb} />}
-      stateLine={<IssueStateLine issueId={issue.identifier} standing={standing} className="mr-[6px] leading-[1.35]" />}
+      stateLine={<IssueStateLine issueId={issue.identifier} standing={standing} className="mr-[6px] leading-[1.35]" reading={reading} />}
       agent={agent ? { name: agent.id, sub: agentSub(agent) } : undefined}
       ledger={ledger}
       assignee={issue.assignee ? { name: issue.assignee.name } : undefined}
@@ -174,6 +176,7 @@ export function PipelineView({ groups, groupBy = null, keyboardShortcutsDisabled
   const liveReviewerCount = liveReviewerIssueIds.size;
   const openIssue = useDashboardStore((state) => state.openIssue);
   const standingOf = useStandingOf();
+  const standingsReading = useStandingsReading();
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
   // PAN-1234: the row that j and k chose. It is the key of the row, because an issue with two labels has two rows.
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -361,6 +364,7 @@ export function PipelineView({ groups, groupBy = null, keyboardShortcutsDisabled
                     activity={agentActivity.get(issue.identifier.toUpperCase())}
                     workAgent={workAgents.get(issue.identifier.toUpperCase())}
                     standing={standingOf(issue.identifier)}
+                    reading={standingsReading}
                   />
                 </div>
               );
