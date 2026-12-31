@@ -1,0 +1,480 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T10:09:35.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8215: Hosted Session Vault: six review findings to repair before vault.overdeck.ai opens",
+    "updated": "2026-12-31T10:15:47.742Z"
+  },
+  "plan": {
+    "id": "pan-8215",
+    "title": "Hosted Session Vault: six review findings to repair before vault.overdeck.ai opens",
+    "status": "proposed",
+    "uid": "9da2afd1-f147-49c6-8a2e-8729109cfdc6",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T10:09:35.000Z",
+    "updated": "2026-12-31T10:15:47.742Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8215",
+        "label": "PAN-8215",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "vault",
+      "session-vault",
+      "cloudflare"
+    ],
+    "narratives": {
+      "Problem": "The review of the hosted Session Vault left six defects: its local mirror can be broken, empty or behind a confirmed write, its Worker accepts refs that it should refuse and vaults that can never rotate their key, and a repeated fork can be saved twice.",
+      "Proposal": "Enter confirmed values into the mirror before the pull, switch mirror folders through the state file and leave the mirror after a failed join, limit live refs so that one rotation always fits, and derive a fork's id from this computer's line count.",
+      "NonGoals": "- No deploy, no bucket, no address and no public text for vault.overdeck.ai; that is #8162.\n- No change of docs/legal; the privacy sentence on accounts with a larger limit is corrected in the comment of #8162.\n- No higher BATCH_MAX_OPS and no key rotation in several commits.\n- No change of what a request costs in budget units, and no larger budget for an account that never had a paid plan.\n- No protection against somebody who changes the header in every batch to get 256 bytes per rewritten ref (PRD D-7).\n- No change of the bound on staged bytes in stage().\n- No new text for a rotation that the request budget refuses.\n- No change of how a failed setup or join removes a Git clone.\n- No change of the version or the log that a fork takes from its parent when the line count of this computer is not among the settlements.\n- No migration of older mirrors or of vault tables: the service has never been open.\n- No feature flag, setting or environment variable for any of this."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A failed join leaves the mirror instead of removing it under the lock.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The state file names the folder with the refs, instead of two renames.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The number of live refs is limited, and BATCH_MAX_OPS stays at 100,000.",
+        "rationale": "PRD D-4: measured, the request budget refuses a rotation long before the op limit does."
+      },
+      {
+        "summary": "The request budget covers one rotation also after a downgrade, which can cost up to $1.83 a month for an account that paid before.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "The rule of the issue for bytes above the allowance is taken as it is, with its remaining bound accepted.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The id of a fork comes from this computer's line count, the example that the issue names.",
+        "rationale": "PRD WI-4"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "failed-join-keeps-mirror",
+          "expected": "A failed join leaves the vault of a second process on the same computer usable",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A failed join leaves the mirror of a second process on the same computer usable, header included."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mirror-switch",
+            "criterion": "mirror-switch.ac3"
+          }
+        },
+        {
+          "id": "no-empty-read",
+          "expected": "A reader never sees an empty or partial list while the mirror is replaced",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A reader never sees an empty or partial set of refs while the mirror is replaced."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "mirror-switch",
+            "criterion": "mirror-switch.ac1"
+          }
+        },
+        {
+          "id": "confirmed-write-readable",
+          "expected": "What was confirmed is readable at once, also when the pull after it fails, and a rotation needs no new join",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After a confirmed commit whose pull fails, the written refs are readable at once, and after a rotation `pan vault sync` works with the new key without a new join."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "confirmed-write",
+            "criterion": "confirmed-write.ac3"
+          }
+        },
+        {
+          "id": "allowance-holds",
+          "expected": "Only a real rotation can grow the refs above the allowance",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A batch that is not a rotation cannot grow the refs above the allowance, with checks only or with an unchanged header; a rotation above the allowance still works."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ref-limits",
+            "criterion": "ref-limits.ac1"
+          }
+        },
+        {
+          "id": "always-rotatable",
+          "expected": "Every vault that the Worker accepts can change its key",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every vault that the Worker accepts can be rotated, shown by a test at the limit."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "ref-limits",
+            "criterion": "ref-limits.ac3"
+          }
+        },
+        {
+          "id": "fork-found-again",
+          "expected": "A fork whose answer was lost is found again, so there is no second record",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A fork whose answer was lost is found again after the other computer saved."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stable-fork-id",
+            "criterion": "stable-fork-id.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "About 550 changed lines in one feature, the hosted Session Vault. Only two components change, src/lib/vault and services/vault; the other counted subsystems are their unit tests, integration tests, docs and the changelog entry. Issue 8215 already is the split from 4297, and 8162 waits for all six repairs together.",
+      "canonicalFilename": "2026-12-31-PAN-8215-hosted-session-vault-six-review-findings-to-repair-before-vault-overdeck-ai-opens.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "confirmed-write",
+        "title": "A confirmed write is readable in the mirror at once",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T10:09:35.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8215",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/store/hosted.ts",
+            "tests/integration/services/vault/mirror.test.ts",
+            "tests/integration/services/vault/two-machines.test.ts",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/vault/mirror.test.ts",
+            "npx vitest run tests/integration/services/vault/two-machines.test.ts"
+          ],
+          "expected_outputs": [
+            "mirror.test.ts passes with the case of a confirmed commit whose pull fails",
+            "two-machines.test.ts passes with the case of a rotation whose pull fails"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8215.md: enter the values of a confirmed commit into the mirror before the pull that can fail."
+        },
+        "items": [
+          {
+            "id": "confirmed-write.ac1",
+            "title": "Given another computer wrote a ref after this one's last pull, when this computer's commit is confirmed and the pull after it fails, then casRefs returns ok and readRef on the same store returns the committed value without a further request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirmed-write.ac2",
+            "title": "Given that failed pull, state.json preserves its old seq, and the next refresh with a working network shows both the other computer's ref and this computer's ref",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirmed-write.ac3",
+            "title": "Given a key rotation whose commit is confirmed and whose pull fails after another computer wrote, when pan vault sync runs next, then it exits 0 with the new key and lists the conversation, without a new join",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirmed-write.ac4",
+            "title": "Given a mirror whose state belongs to another account or is unusable when the commit is confirmed, commit() writes no value of the batch into the refs that are there; review checks this in the diff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "confirmed-write.ac5",
+            "title": "docs/SESSION-VAULT.md records in \"Writes\" or \"Lost answers\" that a confirmed commit is readable at once although the pull after it failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mirror-switch",
+        "title": "The mirror is replaced in one step and survives a failed join",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T10:09:35.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8215",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/store/hosted-mirror.ts",
+            "src/lib/vault/store/hosted.ts",
+            "src/lib/vault/backend.ts",
+            "src/lib/vault/join-core.ts",
+            "tests/unit/lib/vault/store/hosted-mirror.test.ts",
+            "tests/integration/services/vault/mirror.test.ts",
+            "tests/integration/services/vault/two-machines.test.ts",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/store/hosted-mirror.test.ts tests/unit/lib/vault/join-core.test.ts tests/unit/lib/vault/setup-core.test.ts",
+            "npx vitest run tests/integration/services/vault/mirror.test.ts tests/integration/services/vault/store-contract.test.ts",
+            "npx vitest run tests/integration/services/vault/two-machines.test.ts"
+          ],
+          "expected_outputs": [
+            "hosted-mirror.test.ts passes with a reader at each file operation of a replacement",
+            "mirror.test.ts and store-contract.test.ts pass against the real Worker bundle",
+            "two-machines.test.ts passes with a failed join beside a complete one"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8215.md: let the state file name the folder of the refs, treat refs without a header as unusable, and leave the mirror after a failed join."
+        },
+        "items": [
+          {
+            "id": "mirror-switch.ac1",
+            "title": "Given a mirror with refs, when it is replaced, then a second reader at each file operation of the replacement (before and after every rename and rm) receives either the complete old set or the complete new set from readRef and listRefs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-switch.ac2",
+            "title": "Given a listRefs call that has read its first ref file, when a replacement then runs to its end, then the call returns the complete new set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-switch.ac3",
+            "title": "Given a join that waits for its passphrase while a second join on the same computer completes, when the first join fails, then openVaultContext returns status open without a request and pan vault sync exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-switch.ac4",
+            "title": "Given a state.json with seq above 0 whose folder has no h/header, when the store opens, then it pulls all refs from zero and shows the header; a state with seq 0 and no header opens without a pull",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mirror-switch.ac5",
+            "title": "Given a replacement that stopped before its state was written, the old refs stay readable and the next replacement deletes the folder that was left; docs/SESSION-VAULT.md shows the new folder names in \"Files\" and records that a failed join leaves the mirror",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ref-limits",
+        "title": "The Worker limits refs so that a key rotation always fits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T10:09:35.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8215",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/vault/src/refs.ts",
+            "services/vault/src/request-budget.ts",
+            "services/vault/src/vault-host.ts",
+            "services/vault/src/meta.ts",
+            "services/vault/src/schema.ts",
+            "tests/unit/services/vault/refs.test.ts",
+            "tests/unit/services/vault/limits.test.ts",
+            "docs/VAULT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/vault/refs.test.ts tests/unit/services/vault/limits.test.ts tests/unit/services/vault/deletion.test.ts",
+            "npx vitest run tests/integration/services/vault/refs.test.ts",
+            "npm run typecheck:vault"
+          ],
+          "expected_outputs": [
+            "refs.test.ts passes with the rotation of a free vault with 16,666 refs and of a downgraded one with 50,000",
+            "integration refs.test.ts passes on workerd with the changed SQL",
+            "typecheck:vault completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "parallelSafeReason": "It changes only services/vault, its unit tests and docs/VAULT-SERVICE.md; no other item touches these files, and the wire format does not change."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8215.md: count live refs, give bytes above the allowance only to the markers of a real rotation, and size the ref limit and the request budget for one rotation."
+        },
+        "items": [
+          {
+            "id": "ref-limits.ac1",
+            "title": "Given a vault at its ref allowance, when a batch holds the unchanged header value, one new ref and 998 version checks, or a changed header with the same checks, then it returns ref_limit and writes nothing, in one part and in two parts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-limits.ac2",
+            "title": "Given 70 MiB of refs after a downgrade to a 64 MiB allowance, a rotation with markers of 120 bytes commits, and one with markers of 1000 bytes returns ref_limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-limits.ac3",
+            "title": "Given a vault at its limit of live refs (16,666 on the free plan; 50,000 made on a paid plan and then used by a caller with the free plan) and a full request budget, then one more ref returns ref_limit, the rotation commits, and a second rotation commits after the budget has refilled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-limits.ac4",
+            "title": "Given a vault without a paid plan at its limit of live refs, budgetCapacity returns 150,000 plus 3 per object, the same as before this change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ref-limits.ac5",
+            "title": "docs/VAULT-SERVICE.md shows the limits of 16,666 and 50,000 live refs in \"Limits\" and records which bytes a rotation may add and why a full budget covers one rotation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stable-fork-id",
+        "title": "A repeated fork keeps its id after the other computer saved",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T10:09:35.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8215",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/settle.ts",
+            "tests/unit/lib/vault/settle.test.ts",
+            "changelog.d/pan-8215.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/settle.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "settle.test.ts passes with the case of a fork retried after the other computer saved",
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8215.md: derive the id of a fork from the line count of this computer instead of the version of its parent."
+        },
+        "items": [
+          {
+            "id": "stable-fork-id.ac1",
+            "title": "Given a fork that landed without an answer and a parent whose settlements do not contain this computer's line count, when the other computer saves and this computer saves again, then the vault contains exactly one fork, with each line once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stable-fork-id.ac2",
+            "title": "Given the same retry, the local index records the id of the fork that landed first, and a save after one more line returns append with lines 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stable-fork-id.ac3",
+            "title": "changelog.d/pan-8215.md contains one entry under \"#### Fixed\" that says which duplicate the user could see and links issue 8215, and npm run lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "confirmed-write",
+        "to": "mirror-switch",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
