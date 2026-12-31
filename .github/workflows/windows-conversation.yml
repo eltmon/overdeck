@@ -10,8 +10,8 @@
 # packed-app  installs it on a computer without Git, Node.js and Herdr, once as the
 #           runner's user and once as a new standard user with a space and an `ö`
 #           in the name. The app gets the tools and then Claude Code, and runs a
-#           conversation with it: a message sent at once, sign-in, answer, command,
-#           question, stop, resume. Only the API is a stand-in (PAN-8132).
+#           conversation with it: a message with files sent at once, sign-in, answer,
+#           command, question, stop, resume. Only the API is a stand-in (PAN-8132).
 #
 # Path-triggered; not part of ci.yml and not a required check. The push trigger
 # lets a branch without a pull request run it.
@@ -27,6 +27,10 @@ on:
       - src/lib/managed-tools/**
       - src/lib/setup-installer.ts
       - src/lib/cliproxy.ts
+      - src/lib/projects/path-containment.ts
+      - src/lib/program-starts.ts
+      - packages/contracts/src/attachment-mentions.ts
+      - src/dashboard/server/services/conversation-attachments.ts
   pull_request:
     paths:
       - .github/workflows/windows-conversation.yml
@@ -49,6 +53,10 @@ on:
       - src/dashboard/server/services/setup-*.ts
       - src/dashboard/server/services/cliproxy-need.ts
       - src/dashboard/server/routes/codex-auth.ts
+      - src/lib/projects/path-containment.ts
+      - src/lib/program-starts.ts
+      - packages/contracts/src/attachment-mentions.ts
+      - src/dashboard/server/services/conversation-attachments.ts
       - apps/desktop/**
       - .bun-version
 

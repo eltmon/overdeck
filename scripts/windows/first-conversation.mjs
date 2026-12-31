@@ -4,6 +4,7 @@
  * PAN-8131: the app gets Git, Node.js and Herdr by itself, and changes nothing else.
  * PAN-8132: with the real Claude Code, from the first message of a new user to a resume. Only the
  * API behind it is a stand-in (`stand-in-api.mjs`).
+ * PAN-8238: files attached to a message reach that API as they are.
  *
  * Usage: node first-conversation.mjs <Overdeck.exe> <output folder>
  *
@@ -16,9 +17,11 @@
  * app's own output, the logs, the launcher and the text of every pane.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { copyFileSync, existsSync, globSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 const [app, out] = process.argv.slice(2).map((path) => resolve(path));
 if (!app || !out || !existsSync(app)) {
@@ -88,20 +91,50 @@ const registry = () => Object.fromEntries([
 const visibleWindows = () => (existsSync(windowsLog) ? readFileSync(windowsLog, 'utf8') : '')
   .split(/\r?\n/).slice(0, -1).map((line) => JSON.parse(line));
 
-async function request(method, path, body, ms = 120_000) {
+/** The answer to a request; `body` is sent as JSON, or as it is when it is a form. */
+async function ask(method, path, body, ms = 120_000) {
+  const form = body instanceof FormData;
   const response = await fetch(`${ORIGIN}${path}`, {
     method,
     headers: {
       // The window sends both. Without the second one the start counts as one by a script, and does not wait.
-      origin: ORIGIN, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json',
+      origin: ORIGIN, 'sec-fetch-site': 'same-origin', ...(form ? {} : { 'content-type': 'application/json' }),
       'x-overdeck-internal-token': readFileSync(join(home, 'internal-token'), 'utf8').trim(),
     },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    ...(body ? { body: form ? body : JSON.stringify(body) } : {}),
     signal: AbortSignal.timeout(ms),
   });
-  const answer = await response.text();
-  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status} ${answer.slice(0, 1_000)}`);
-  return answer;
+  if (!response.ok) throw new Error(`${method} ${path} answered ${response.status} ${(await response.text()).slice(0, 1_000)}`);
+  return response;
+}
+const request = async (...args) => (await ask(...args)).text();
+
+/** A real PNG of one color, 32 by 32 pixels. */
+function png(gray) {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const [length, sum] = [data.length, crc32(body)].map((number) => { const bytes = Buffer.alloc(4); bytes.writeUInt32BE(number); return bytes; });
+    return Buffer.concat([length, body, sum]);
+  };
+  const size = 32;
+  // Eight bits for each color, red, green and blue. Every row begins with the number of its filter, 0.
+  const header = Buffer.from([0, 0, 0, size, 0, 0, 0, size, 8, 2, 0, 0, 0]);
+  const row = Buffer.concat([Buffer.alloc(1), Buffer.alloc(size * 3, gray)]);
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))), chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** Send a file as paste, drop and the button do, and return the path that the page puts into the message. */
+async function upload(route, { file, type, bytes }) {
+  const form = new FormData();
+  form.set('file', new Blob([bytes], { type }), file);
+  form.set('filename', file);
+  form.set('mimeType', type);
+  const { path } = JSON.parse(await request('POST', route, form));
+  if (!path?.includes('/conversation-attachments/')) throw new Error(`the page cannot use the path ${path}`);
+  return path;
 }
 
 let name = '';
@@ -111,6 +144,13 @@ const messages = () => request('GET', conversation('messages'));
 const reply = (words, ms = 90_000) => until(`the answer "mock-reply:${words}"`, ms, async () => (await messages()).includes(`mock-reply:${words}`));
 const say = (message) => request('POST', conversation('message'), { message });
 const row = async () => JSON.parse(await request('GET', '/api/conversations')).find((conv) => conv.name === name);
+/** The page can show this picture of the conversation. */
+async function showsPicture(path, bytes) {
+  const response = await ask('GET', conversation(`attachments/${basename(path)}`));
+  const type = response.headers.get('content-type');
+  if (response.status !== 200 || type !== 'image/png') throw new Error(`the picture came with ${response.status} and ${type}`);
+  if (!bytes.equals(Buffer.from(await response.arrayBuffer()))) throw new Error('the picture has other bytes');
+}
 /** Wait until the row says that its message is kept until `blocker` is gone. */
 const waitsFor = (blocker, ms) => until(`the row that waits for ${blocker}`, ms, async () => {
   const conv = await row();
@@ -146,6 +186,10 @@ async function keepEvidence() {
   }
 }
 
+const NOTE = 'Die Wörter stehen nur in dieser Datei.';
+const picture = { file: 'Bild für Jörg.png', type: 'image/png', bytes: png(120) };
+const note = { file: 'Notiz für später.txt', type: 'text/plain', bytes: Buffer.from(`${NOTE}\n`) };
+
 const before = registry();
 const api = await startStandInApi();
 let windowWatch;
@@ -177,8 +221,14 @@ try {
     await until('the health route', 240_000, async () => (await fetch(`${ORIGIN}/api/health`, { signal: AbortSignal.timeout(5_000) })).ok);
   });
 
-  await step('a message sent at once, without a project, is kept until the tools are there', async () => {
-    const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message' }));
+  const draftId = randomUUID();
+  await step('a picture and a text file, each with a space and an umlaut in its name, are uploaded', async () => {
+    for (const file of [picture, note]) file.path = await upload(`/api/conversation-drafts/${draftId}/upload-image`, file);
+    return `${picture.path}, ${note.path}`;
+  });
+
+  await step('a message sent at once with both files, without a project, is kept until the tools are there', async () => {
+    const created = JSON.parse(await request('POST', '/api/conversations', { message: 'first message', draftId, attachments: [picture.path, note.path] }));
     name = created.name;
     if (!name) throw new Error(`no name in ${JSON.stringify(created).slice(0, 500)}`);
     return `${name} ${await waitsFor('tools', 20_000)}`;
@@ -265,6 +315,12 @@ try {
     if (sent !== 1) throw new Error(`the message was answered ${sent} times`);
   });
 
+  await step('the agent could read both files, and the page shows the picture', async () => {
+    if (!api.received.some(({ type, source }) => type === 'image' && source.data === picture.bytes.toString('base64'))) throw new Error('the picture did not reach the API');
+    if (!api.received.some(({ type, text: words }) => type === 'text' && words.includes(NOTE))) throw new Error('the words of the text file did not reach the API');
+    await showsPicture(picture.path, picture.bytes);
+  });
+
   await step('no tool opened a window', async () => {
     windowWatch.kill();
     const opened = visibleWindows().filter((window) => window.before === false);
@@ -330,6 +386,8 @@ try {
     if (pidsOf('claude.exe').length === 0) throw new Error('no claude.exe runs before the stop');
     await request('POST', conversation('stop'));
     await until('the end of claude.exe', 20_000, () => pidsOf('claude.exe').length === 0);
+    // A stop deletes the attachments that no message names.
+    await showsPicture(picture.path, picture.bytes);
   });
 
   await step('resume continues the same session', async () => {
