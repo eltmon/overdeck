@@ -23,6 +23,7 @@ import {
 import { clearedConversationRefusal, isSupersededConversation } from './conversation-clear-chain.js';
 import { guardCodexApproval, type CodexApprovalOptions } from './codex-approval-guard.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { conversationHarnessAlive } from './conversation-liveness.js';
 import { isEffortLevel } from '@overdeck/contracts';
 import { canonicalConversationEffort } from './conversation-effort.js';
 import { resolveEffort } from '../agents/resolve-effort.js';
@@ -557,7 +558,22 @@ export async function handleConversationAbort(name: string): Promise<ReturnType<
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
 
-  await Effect.runPromise(sendRawKeystroke(conv.tmuxSession, PI_CONVERSATION_ABORT_KEY, 'conversation-abort'));
+  // PAN-8345: ask first, because a key into a dead tmux pane reports success.
+  if (!(await conversationHarnessAlive(conv.tmuxSession))) {
+    return jsonResponse({
+      error: 'Stop reached nobody: no running agent was found in the terminal of this conversation.',
+      code: 'no-terminal',
+    }, { status: 409 });
+  }
+  try {
+    await (await resolveAgentPaneIo(conv.tmuxSession)).sendKey(PI_CONVERSATION_ABORT_KEY, 'conversation-abort');
+  } catch (error: unknown) {
+    console.error('[conversations] abort key failed:', error);
+    return jsonResponse({
+      error: 'Stop may not have reached the agent. Try again, or press Esc in the Terminal tab.',
+      code: 'key-not-sent',
+    }, { status: 503 });
+  }
   return jsonResponse({ ok: true, key: PI_CONVERSATION_ABORT_KEY });
 }
 
