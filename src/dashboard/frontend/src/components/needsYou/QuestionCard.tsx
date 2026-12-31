@@ -56,12 +56,21 @@ function takeReopen(subjectId: string): boolean {
   return true;
 }
 
-function OpenTerminal({ subject, onLeave }: { subject: PendingInputSubject; onLeave?: () => void }) {
+/** TerminalPanel loads on demand, so that a card does not bring xterm.js with it. */
+async function openTerminalWindow(sessionName: string, title: string): Promise<void> {
+  const { popoutTerminal } = await import('../TerminalPanel');
+  popoutTerminal(sessionName, title);
+}
+
+export function OpenTerminal({ subject, onLeave }: { subject: Pick<PendingInputSubject, 'agentId' | 'source' | 'issueId' | 'conversationTitle'>; onLeave?: () => void }) {
   const target: DecisionSubjectTarget = { id: subject.agentId, source: subject.source, issueId: subject.issueId, view: 'terminal' };
-  if (decisionSubjectPath(target) === null) return null;
-  return (
-    <RowButton onClick={() => { onLeave?.(); navigateToDecisionSubject(target); }}>Open the terminal</RowButton>
-  );
+  const open = () => {
+    onLeave?.();
+    // An agent without an issue has no terminal tab, so its terminal gets a window of its own (PAN-8220).
+    if (decisionSubjectPath(target) === null) void openTerminalWindow(subject.agentId, subject.conversationTitle ?? subject.agentId);
+    else navigateToDecisionSubject(target);
+  };
+  return <RowButton onClick={open}>Open the terminal</RowButton>;
 }
 
 function ConversationReply({ name }: { name: string }) {

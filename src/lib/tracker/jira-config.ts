@@ -10,8 +10,6 @@
 
 import type { CanonicalState } from '../../core/state-mapping.js';
 import { loadConfigNoMigration, loadConfigSync } from '../config-yaml.js';
-import { displayPath } from '../projects/path-containment.js';
-import { userAccess } from '../user-access.js';
 import { TrackerAuthError } from './interface.js';
 import { canonicalJiraSite, jiraBindingsSnapshot, type JiraBindings } from './jira-bindings.js';
 
@@ -45,19 +43,18 @@ export interface JiraOAuthCredentials {
 export type JiraCredentials = JiraTokenCredentials | JiraOAuthCredentials;
 
 /** The fix to show when a connected site no longer accepts its sign-in. */
-export const JIRA_RECONNECT_FIX = 'Reconnect Jira under Settings → Tracker Keys.';
+export const JIRA_RECONNECT_FIX = 'Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira.';
 
 /** The fix to show when Jira credentials are missing or rejected. */
 export function jiraCredentialFix(): string {
-  return `Jira Cloud: choose Connect Jira under Settings → Tracker Keys. If it is not offered there, set JIRA_API_TOKEN, JIRA_EMAIL and JIRA_BASE_URL in ${displayPath(userAccess().envFile)}, or fill the Jira rows. `
-    + 'Jira Data Center: set JIRA_API_TOKEN to a personal access token and JIRA_BASE_URL the same way.';
+  return 'Open Settings → Tracker Keys → Connect Jira, and sign in or save an API token there.';
 }
 
 /** What a disconnected site answers until it is reconnected or put back on its token (PAN-6924 D-13). */
 export function jiraDisconnectedError(site: string): TrackerAuthError {
   return new TrackerAuthError({
     tracker: 'jira',
-    message: `${site} is disconnected from Jira. ${JIRA_RECONNECT_FIX} To go back to an API token, choose Use an API token instead there.`,
+    message: `${site} is disconnected from Jira. ${JIRA_RECONNECT_FIX}`,
   });
 }
 

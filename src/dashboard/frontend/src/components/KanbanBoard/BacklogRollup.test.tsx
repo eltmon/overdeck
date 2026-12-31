@@ -22,7 +22,7 @@ function issue(overrides: Partial<Issue> = {}): Issue {
 }
 
 describe('backlogGroups', () => {
-  it('groups by project, sorted by size desc and priority inside', () => {
+  it('groups by project, sorted by size desc, and keeps the order of the column inside', () => {
     const groups = backlogGroups([
       issue({ identifier: 'PAN-1', priority: 4, project: { id: 'a', name: 'Alpha', color: '#fff' } }),
       issue({ identifier: 'PAN-2', priority: 1, project: { id: 'a', name: 'Alpha', color: '#fff' } }),
@@ -32,7 +32,7 @@ describe('backlogGroups', () => {
     ]);
     expect(groups.map((g) => g.project)).toEqual(['Beta', 'Alpha']);
     expect(groups[0].issues.map((i) => i.identifier)).toEqual(['PAN-3', 'PAN-4', 'PAN-5']);
-    expect(groups[1].issues.map((i) => i.identifier)).toEqual(['PAN-2', 'PAN-1']);
+    expect(groups[1].issues.map((i) => i.identifier)).toEqual(['PAN-1', 'PAN-2']);
   });
 });
 
@@ -45,7 +45,7 @@ describe('BacklogRollup', () => {
     render(<BacklogRollup issues={issues} renderCard={renderCard} onOpenIssue={() => {}} />);
 
     // top 3 collapsed rows, no cards yet
-    expect(screen.getAllByRole('button', { name: /PAN-/ })).toHaveLength(3);
+    expect(screen.getAllByRole('link', { name: /PAN-/ })).toHaveLength(3);
     expect(screen.queryByTestId('card-PAN-4')).toBeNull();
 
     fireEvent.click(screen.getByText('Show all 5 →'));
@@ -65,7 +65,9 @@ describe('BacklogRollup', () => {
         onOpenIssue={(id) => opened.push(id)}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /PAN-9/ }));
+    const link = screen.getByRole('link', { name: /PAN-9/ });
+    expect(link).toHaveAttribute('href', '/issues/PAN-9');
+    fireEvent.click(link);
     expect(opened).toEqual(['PAN-9']);
   });
 });

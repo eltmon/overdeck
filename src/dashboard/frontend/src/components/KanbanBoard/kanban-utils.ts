@@ -1,27 +1,11 @@
 import { Issue, Agent, DerivedIssueState, LinearProject, STATUS_LABELS } from '../../types';
-import type { DisplayCurrency } from '@overdeck/contracts';
-import { formatCost as formatMoneyCost } from '../../lib/displayCurrency';
 
-export const COLUMN_COLORS: Record<string, string> = {
-  backlog: 'border-border',
-  todo: 'border-border',
-  in_progress: 'border-activity',
-  in_review: 'border-warning',
+/** The top line of a column, by the id of its group. */
+export const COLUMN_COLORS: Partial<Record<string, string>> = {
+  building: 'border-activity',
+  review: 'border-warning',
   done: 'border-success',
 };
-
-export const COLUMN_TITLES: Record<string, string> = {
-  backlog: 'Backlog',
-  todo: 'Backlog',
-  in_progress: 'Work',
-  in_review: 'Review',
-  done: 'Done',
-};
-
-export function formatCost(cost: number, display?: DisplayCurrency): string {
-  if (cost <= 0) return '';
-  return formatMoneyCost(cost, undefined, display);
-}
 
 export function getCostColor(_cost: number): string {
   return 'bg-popover text-muted-foreground';
@@ -146,118 +130,6 @@ export function shouldShowAgentDoneBadge(options: {
     && canonical !== 'in_review'
     && options.resolution === 'done'
     && !options.hasPendingQuestion;
-}
-
-export function groupByStatus(issues: Issue[], showClosedOut: boolean = false): Record<string, Issue[]> {
-  const grouped: Record<string, Issue[]> = {
-    backlog: [],
-    todo: [],
-    in_progress: [],
-    in_review: [],
-    done: [],
-    canceled: [],
-  };
-
-  for (const issue of issues) {
-    // Skip closed-out issues unless explicitly included
-    if (!showClosedOut && issue.labels?.some(l => l.toLowerCase() === 'closed-out')) {
-      continue;
-    }
-    // Use targetCanonicalState if available (explicit column from drag-drop)
-    // Otherwise fall back to shadowStatus mapping, then tracker status
-    let status: string;
-    if (issue.targetCanonicalState) {
-      // Explicit canonical state from drag-drop - use directly
-      status = issue.targetCanonicalState;
-    } else if (issue.shadowStatus) {
-      // Legacy shadow status mapping
-      status = issue.shadowStatus === 'closed' ? 'done' :
-               issue.shadowStatus === 'in_progress' ? (STATUS_LABELS[issue.status] || 'in_progress') :
-               STATUS_LABELS[issue.status] || 'backlog';
-    } else if (issue.derivedStatus) {
-      // Derived status from child stories (Rally Features)
-      status = issue.derivedStatus === 'closed' ? 'done' :
-               issue.derivedStatus === 'in_progress' ? 'in_progress' :
-               STATUS_LABELS[issue.status] || 'backlog';
-    } else {
-      status = STATUS_LABELS[issue.status] || 'backlog';
-    }
-    // Skip canceled issues - they're shown in a separate filter view, not kanban
-    if (status === 'canceled') {
-      continue;
-    }
-
-    if (grouped[status]) {
-      grouped[status].push(issue);
-    } else {
-      grouped.backlog.push(issue);
-    }
-  }
-
-  return grouped;
-}
-
-export function groupByLabels(issues: Issue[]): Record<string, Issue[]> {
-  const grouped: Record<string, Issue[]> = {};
-  const uncategorized: Issue[] = [];
-
-  for (const issue of issues) {
-    const labels = issue.labels || [];
-
-    if (labels.length === 0) {
-      uncategorized.push(issue);
-    } else {
-      for (const label of labels) {
-        if (!grouped[label]) {
-          grouped[label] = [];
-        }
-        grouped[label].push(issue);
-      }
-    }
-  }
-
-  // Add uncategorized group if there are any
-  if (uncategorized.length > 0) {
-    grouped['Uncategorized'] = uncategorized;
-  }
-
-  // Sort groups by label name
-  const sorted: Record<string, Issue[]> = {};
-  Object.keys(grouped)
-    .sort((a, b) => a.localeCompare(b))
-    .forEach(key => {
-      sorted[key] = grouped[key];
-    });
-
-  return sorted;
-}
-
-export function groupByProject(issues: Issue[]): { name: string; color?: string; issues: Issue[] }[] {
-  const projectMap = new Map<string, { name: string; color?: string; issues: Issue[] }>();
-  const noProject: Issue[] = [];
-
-  for (const issue of issues) {
-    if (issue.project) {
-      const existing = projectMap.get(issue.project.id);
-      if (existing) {
-        existing.issues.push(issue);
-      } else {
-        projectMap.set(issue.project.id, {
-          name: issue.project.name,
-          color: issue.project.color,
-          issues: [issue],
-        });
-      }
-    } else {
-      noProject.push(issue);
-    }
-  }
-
-  const groups = Array.from(projectMap.values()).sort((a, b) => a.name.localeCompare(b.name));
-  if (noProject.length > 0) {
-    groups.push({ name: 'No Project', issues: noProject });
-  }
-  return groups;
 }
 
 export function groupByCanceledType(issues: Issue[]): { name: string; issues: Issue[] }[] {

@@ -25,11 +25,12 @@ import { chatFileDoors } from '../chat-file-delivery.js';
 import { ChatFiles } from '../chat-files.js';
 import { chatPlaceNotices } from '../chat-places.js';
 import { TIE_TEXT } from '../chat-tie-text.js';
+import { ChatStatusLines } from '../chat-status-line.js';
 import { ChatTies, ChatTieStore } from '../chat-ties.js';
 import type { WorkAgentAction } from '../delegation-agents.js';
 import { createGoogleChatHandler, POST_PATIENCE_MS, startGoogleChatDelegation, type GoogleChatHandler, type GoogleChatHandlerDeps } from '../factory-google-chat.js';
 import { intakeDoor, receiveIntegration, type IntakeDeps } from '../factory-intake.js';
-import { GoogleChatPostError, type GoogleChatApi, type GoogleChatCardPost, type GoogleChatPost, type GoogleChatTarget } from '../google-chat-api.js';
+import { GoogleChatPostError, type GoogleChatApi, type GoogleChatCardPost, type GoogleChatPost, type GoogleChatTarget, type GoogleChatTextPost } from '../google-chat-api.js';
 import { createGoogleChatAsks, GoogleChatAskStore, type GoogleChatAskRecord, type GoogleChatAskWatch } from '../google-chat-asks.js';
 import { GOOGLE_CHAT_STOP_TEXT as STOP_TEXT, GOOGLE_CHAT_TEXT } from '../google-chat-request.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, type GoogleChatThreadRecord } from '../google-chat-threads.js';
@@ -128,7 +129,7 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.from('p
 /** The lines that say work began (PAN-8000). */
 const BEGAN = /^Overdeck works on (it\. The answer comes here\.|[A-Z]+-\d+\. The result is posted here\.)$/;
 
-class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updateCard' | 'direct' | 'file'> {
+class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'updateText' | 'postCard' | 'updateCard' | 'direct' | 'file'> {
   readonly posts: Posted[] = [];
   /** The lines that say work began, apart from `posts`. */
   readonly begun: Posted[] = [];
@@ -145,6 +146,14 @@ class FakeGoogleChat implements Pick<GoogleChatApi, 'post' | 'postCard' | 'updat
     if (this.failure) throw this.failure;
     const list = 'markdown' in post && BEGAN.test(post.markdown) ? this.begun : this.posts;
     list.push({ to, post, patienceMs: options?.patienceMs });
+  }
+  /** The status lines that were changed, in order. */
+  readonly changes: string[] = [];
+  async updateText(_installationId: string, space: string, post: GoogleChatTextPost, options?: { readonly patienceMs?: number }): Promise<void> {
+    const at = this.posts.findIndex((posted) => posted.to.space === space && posted.post.key === post.key && posted.post.what === post.what);
+    expect(at).toBeGreaterThanOrEqual(0);
+    this.posts[at] = { to: this.posts[at]!.to, post, patienceMs: options?.patienceMs };
+    this.changes.push(post.markdown);
   }
   async postCard(installationId: string, to: GoogleChatTarget, post: GoogleChatCardPost, options?: { readonly patienceMs?: number }): Promise<string | null> {
     await this.post(installationId, to, post, options);
@@ -236,6 +245,7 @@ function open(overrides: Partial<GoogleChatHandlerDeps> = {}): GoogleChatHandler
   return createGoogleChatHandler({
     store,
     api: chat,
+    status: new ChatStatusLines({ path: () => join(dir, 'status-lines.json'), now: () => clock }),
     asks,
     config: async () => ({ delegation, spaceProjects }),
     listProjects: async () => projects,
@@ -1253,6 +1263,35 @@ describe("the owner's first mention in a space (PAN-7895)", () => {
     expect(chatPlaceNotices()).toEqual([TEAM]);
   });
 
+  it('a space where everybody is allowed is stored as done, without a line (PAN-8220)', async () => {
+    const everybodyAllowed = vi.fn(async () => true);
+    handler = open({ places: { offer: offerPlace, everybodyAllowed } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(created).toHaveLength(1);
+    expect(everybodyAllowed.mock.calls).toMatchObject([[{ provider: 'google-chat', installationId: ALICE, place: SPACE }]]);
+    expect(rows()).toMatchObject([{ place: SPACE, label: null, done_at: NOW }]);
+    expect(chatPlaceNotices()).toEqual([]);
+    expect(chat.said()).toEqual([]);
+  });
+
+  it('a space where somebody is left, or the check failed, is offered as before (PAN-8220)', async () => {
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: async () => false } });
+    await say({ text: 'krux: why is CI red?' });
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+    expect(chat.said()).toHaveLength(1);
+  });
+
+  it('the mention does not wait for the check (PAN-8220)', async () => {
+    let answer = (_all: boolean): void => undefined;
+    handler = open({ places: { offer: offerPlace, everybodyAllowed: () => new Promise((resolve) => { answer = resolve; }) } });
+    await say({ text: 'krux: why is CI red?' }, false);
+    await eventually(() => expect(created).toHaveLength(1));
+    expect(rows()).toEqual([]);
+    answer(false);
+    await handler.idle();
+    expect(chatPlaceNotices()).toEqual([TEAM]);
+  });
+
   it('a space where Overdeck already works is stored as done', async () => {
     const before = open();
     handler = before;
@@ -1435,13 +1474,30 @@ describe('through the intake', () => {
         target: { issueId: 'PAN-123', conversation: null, projectKey: 'overdeck', projects: [] },
       })]);
       expect([launches, messages, created]).toEqual([[], [], []]);
+      expect(chat.said()).toEqual([`all@t1: ${WAITS}`]);
       expect(await record()).toBeNull();
       expect((await approve({ text: 'fix PAN-123, only the build' })).status).toBe(200);
       expect(launches).toHaveLength(1);
       expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), approved by the owner of this Overdeck');
       expect(messages[0]!.text).toContain('only the build');
       expect(messages[0]!.text).toContain('the build broke');
-      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`]);
+      expect(chat.said()).toEqual([`all@t1: ${APPROVED}`]);
+      expect(chat.changes).toEqual([APPROVED]);
+    });
+
+    it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+      await fromBob({ text: 'fix PAN-123' });
+      expect((await approval.switchOn()).status).toBe(200);
+      await approval.pass(29);
+      expect([launches, messages, created]).toEqual([[], [], []]);
+      await approval.pass(31);
+      await handler.idle();
+      expect(launches).toHaveLength(1);
+      expect(messages).toHaveLength(1);
+      expect(messages[0]!.text).toContain('Google Chat user 77 ("Bob"), let through automatically by a rule of the owner, who may not have read it');
+      expect(messages[0]!.text).not.toContain('approved by the owner');
+      expect(chat.said()).toEqual(['all@t1: Your message went on automatically. Overdeck works on it now.']);
+      expect(chat.changes).toEqual(['Your message goes on in 30 seconds unless Alice stops it. No model has read it.', 'Your message went on automatically. Overdeck works on it now.']);
     });
 
     it('the person who connected Google Chat starts work at once', async () => {
@@ -1472,7 +1528,7 @@ describe('through the intake', () => {
       await approve({ answerFirst: true });
       expect(approval.gate.holdAnswer(['m-1'], 'turn:1', 'The build fails.')).toBe(true);
       await approval.gate.idle();
-      expect(chat.said()).toEqual([`all@t1: ${WAITS}`, `all@t1: ${APPROVED}`, 'all@t1: The answer waits for Alice.']);
+      expect(chat.said()).toEqual([`all@t1: ${APPROVED}`, 'all@t1: The answer waits for Alice.']);
       expect((await approve()).status).toBe(200);
       expect(chat.said().at(-1)).toBe('all@t1: The build fails.');
     });
@@ -1502,7 +1558,9 @@ describe('through the intake', () => {
       await fromBob({ text: 'fix PAN-1', direct: true, thread: null });
       expect(await directs()).toEqual([]);
       expect((await approval.entries())[0]).toMatchObject({ placeLabel: 'Direct message', target: { issueId: 'PAN-1' } });
+      expect(chat.said()).toEqual([`all@-: ${WAITS}`]);
       await approve();
+      expect(chat.said()).toEqual([`all@-: ${APPROVED}`]);
       expect(launches).toHaveLength(1);
       expect(await directs()).toMatchObject([{ issue: { issueId: 'PAN-1' } }]);
     });

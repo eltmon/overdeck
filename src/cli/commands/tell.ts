@@ -82,12 +82,13 @@ async function queueUntilLimitResets(agentId: string, message: string, options: 
     console.error(chalk.red(`--when-limit-resets works only for conversations; ${agentId} is not one.`));
     return exitCli(1);
   }
-  const [{ scheduleConversationMessage }, { getConversationByAgentId }] = await Promise.all([
+  const [{ scheduleConversationMessage }, { readConversationUsageLimit }, { getConversationByAgentId }] = await Promise.all([
     import('../../lib/overdeck/conversation-scheduled-messages.js'),
+    import('../../lib/overdeck/conversation-usage-limit.js'),
     import('../../lib/overdeck/conversations.js'),
   ]);
   const name = getConversationByAgentId(agentId)?.name ?? agentId.slice('conv-'.length);
-  const result = await scheduleConversationMessage(name, message);
+  const result = await scheduleConversationMessage(name, message, { readUsageLimit: readConversationUsageLimit });
   switch (result.status) {
     case 'scheduled': {
       const notBefore = Date.parse(result.message.notBefore);

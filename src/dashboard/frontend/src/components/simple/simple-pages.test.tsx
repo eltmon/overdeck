@@ -115,7 +115,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     try {
       seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });
       renderWithProviders(<SimpleHomePage />);
-      const title = screen.getByRole('button', { name: 'Set up PostHog product analytics' });
+      const title = screen.getByRole('link', { name: 'Set up PostHog product analytics' });
       const card = () => document.querySelector('[data-component="issue-peek"]');
       fireEvent.mouseEnter(title.parentElement!);
       act(() => { vi.advanceTimersByTime(400); });

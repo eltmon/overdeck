@@ -14,6 +14,7 @@
 import { AddProjectHeading } from './AddProjectHeading.js';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { settingsPlaceHref } from '@overdeck/contracts';
 import { FolderPicker } from '../../CommandDeck/FolderPicker.js';
 import { INTEGRATIONS_QUERY_KEY, loadIntegrations } from '../../Settings/anywhere/integrationsApi.js';
 import type { useProjectCreateIntent } from './useProjectCreateIntent.js';
@@ -42,7 +43,7 @@ export function ProjectWorkspaceGuide() {
 
 /**
  * This machine's connected Jira sites as suggestions for the site field, and the way to connect one
- * (PAN-6924). The field takes any URL either way, and a list that cannot be read adds nothing. The
+ * (PAN-6924), which is an API token while the sign-in is not offered (PAN-8217). The field takes any URL either way, and a list that cannot be read adds nothing. The
  * link opens a new tab so the half-filled form stays.
  */
 function JiraSiteSuggestions({ listId }: { listId: string }) {
@@ -56,10 +57,55 @@ function JiraSiteSuggestions({ listId }: { listId: string }) {
           <option key={entry.site} value={entry.site} />
         ))}
       </datalist>
-      <a className="mt-1 inline-block text-sm text-muted-foreground underline" href="/settings#tracker-keys" target="_blank" rel="noopener noreferrer">
-        {data.jiraSignIn === 'available' ? 'Connect Jira' : 'Jira settings'}
+      <a className="mt-1 inline-block text-sm text-muted-foreground underline" href={settingsPlaceHref('tracker-keys-connect-jira')} target="_blank" rel="noopener noreferrer">
+        {data.jiraSignIn === 'available' ? 'Connect Jira' : 'Add an API token'}
       </a>
     </>
+  );
+}
+
+/**
+ * The repository of the tickets (PAN-8091). The typed text goes to the form on blur and on Enter, not per key: a
+ * half-typed name is a read on GitHub that answers "not found". Enter never submits the form from here.
+ */
+function TicketsRepositoryField({ id, create }: { id: string; create: ReturnType<typeof useProjectCreateIntent> }) {
+  const { issuesRepo, setIssuesRepo, findingsFor, intent } = create;
+  const [draft, setDraft] = useState<string | null>(null);
+  const findings = findingsFor('issuesRepo');
+  const notice = intent?.notices?.find((entry) => entry.code === 'issues-repo-public');
+  const finish = () => {
+    if (draft === null) return;
+    setIssuesRepo(draft.trim());
+    setDraft(null);
+  };
+  return (
+    <div>
+      <label className={labelClass} htmlFor={id}>
+        Tickets repository
+      </label>
+      <input
+        id={id}
+        className={`${inputClass} font-mono`}
+        value={draft ?? issuesRepo}
+        placeholder="acme/web-private"
+        aria-invalid={findings.length > 0}
+        aria-describedby={findings.length ? `${id}-error` : undefined}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={finish}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          // Ctrl+Enter submits the form, but not before this value was checked.
+          if (draft !== null && draft.trim() !== issuesRepo) event.stopPropagation();
+          finish();
+        }}
+      />
+      <p className="mt-1 text-sm text-muted-foreground">
+        Only when the issues are in another GitHub repository than the code.
+      </p>
+      {notice && <p role="status" className="mt-1 text-sm text-warning-foreground">{notice.message}</p>}
+      <Findings findings={findings} id={`${id}-error`} />
+    </div>
   );
 }
 
@@ -81,7 +127,7 @@ const CTA_LABEL: Record<ProjectCreateMode, string> = {
 };
 
 /** Fields that live behind the Options disclosure. */
-const OPTION_FIELDS: ReadonlyArray<ProjectIntentField> = ['name', 'issuePrefix', 'parentDir', 'jiraSite'];
+const OPTION_FIELDS: ReadonlyArray<ProjectIntentField> = ['name', 'issuePrefix', 'parentDir', 'jiraSite', 'issuesRepo'];
 
 export const inputClass =
   'w-full rounded border border-border bg-surface px-3 py-2 text-sm text-foreground ' +
@@ -479,6 +525,7 @@ export function ProjectCreateForm({ create, titleId, banner, onChange, onCancel 
                 <Findings findings={findingsFor('jiraSite')} id={`${jiraSiteId}-error`} />
               </div>
             )}
+            {tracker !== 'jira' && <TicketsRepositoryField id={`${ids}-issues-repo`} create={create} />}
             {hasOverrides && (
               <button type="button" className={buttonClass} onClick={resetOverrides}>
                 Reset to detected values

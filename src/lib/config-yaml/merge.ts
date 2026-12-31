@@ -11,6 +11,7 @@ import { DESIGN_LANGUAGE_RULE, isDesignLanguage, isTerminalBackendName, KNOWN_HA
 import { DEFAULT_TIERED_EXECUTION_CONFIG, TieredExecutionConfigError, validateTieredExecutionConfig } from '../agents/tier-table.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import { KEY_ONLY_PROVIDERS } from '../configurable-providers.js';
+import { normalizeGateways, NO_GATEWAYS } from './gateways.js';
 import { normalizeOllamaConfig } from './ollama.js';
 import { normalizeGitHubReaderConfig } from '../github-state/config.js';
 import { normalizeNetworkConfig } from '../network/config.js';
@@ -419,6 +420,8 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       if (normalized.enabled) result.enabledProviders.add(provider);
       else explicitlyDisabled.add(provider);
     }
+
+    result.customGateways = normalizeGateways(config.models?.providers?.custom, result.customGateways ?? NO_GATEWAYS); // PAN-8204
 
     // Merge tmux configuration
     if (config.tmux?.config_mode) {

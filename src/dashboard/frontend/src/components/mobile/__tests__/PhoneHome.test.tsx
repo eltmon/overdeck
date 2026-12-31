@@ -111,7 +111,7 @@ describe('Home', () => {
   it.each([
     [/^Newest chat/, '/m?conversation=2', 'panel of Newest chat'],
     [/^Needs you/, '/m', 'the questions'],
-    [/^To approve/, '/m?tab=to-approve', 'Messages of other people. No model reads one before you approve it.'],
+    [/^To approve/, '/m?tab=to-approve', 'Messages of other people. No model reads one before you approve it or its countdown ends.'],
   ])('reaches %s in one tap', async (name, path, text) => {
     answers['/api/to-approve'] = APPROVE(0, true);
     open('/m?tab=home');

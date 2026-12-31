@@ -122,8 +122,8 @@ function IssueRows({ row, open, onToggle, onOpenTerminal, onAction }: {
     <>
       <tr className="list-row" data-row-id={`issue:${row.issueId}`}>
         <td className="px-3 py-2">
-          <IssueOpener issueId={row.issueId} className="block font-mono-ui text-xs text-foreground underline-offset-2" />
-          {row.title && <IssueOpener issueId={row.issueId} title={row.title} className="block max-w-[28ch] truncate text-xs text-muted-foreground">{row.title}</IssueOpener>}
+          <IssueOpener issueId={row.issueId} className="block w-fit font-mono-ui text-xs text-foreground underline-offset-2" />
+          {row.title && <IssueOpener issueId={row.issueId} title={row.title} className="block w-fit max-w-[28ch] truncate text-xs text-muted-foreground">{row.title}</IssueOpener>}
         </td>
         <td className="px-3 py-2">
           <span className="block text-foreground">{agentsCellText(row)}</span>

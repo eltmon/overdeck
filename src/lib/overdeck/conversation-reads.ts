@@ -182,14 +182,15 @@ export async function resolveSessionFile(conv: Conversation): Promise<string | n
  * This is the operator-facing "history was lost" signal — e.g. the 2026-07-05
  * incident where a boot-time cleanup deleted conv-* dirs holding ohmypi/codex
  * transcripts. Live sessions are excluded: a claude-code session writes its
- * JSONL only on the first message, so a missing file is normal while alive.
+ * JSONL only on the first message, so a missing file is normal while alive. A
+ * conversation that waits for its first start never had one (PAN-8169).
  */
 export function conversationTranscriptMissing(
   conv: Conversation,
   sessionAlive: boolean,
   sessionFile: string | null,
 ): boolean {
-  if (sessionAlive) return false;
+  if (sessionAlive || conv.awaitingStart) return false;
   const hadActivity =
     (conv.totalTokens ?? 0) > 0 || conv.titleSource === 'ai' || conv.titleSource === 'auto';
   if (!hadActivity) return false;

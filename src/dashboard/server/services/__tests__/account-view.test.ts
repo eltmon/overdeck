@@ -4,7 +4,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
-import type { Me, MeResult } from '../../../../lib/account/client.js';
+import type { DirectoryPlan } from '@overdeck/contracts';
+
+import type { Entitlement, Me, MeResult } from '../../../../lib/account/client.js';
 import type { AccountRecord } from '../../../../lib/account/store.js';
 import { AccountViewService, ME_CACHE_TTL_MS, type AccountViewDeps } from '../account-view.js';
 
@@ -22,13 +24,13 @@ const ACCOUNT: AccountRecord = {
 
 const ENVIRONMENT_ID = '11111111-2222-4333-8444-555555555555';
 
-function me(plan: 'free' | 'tester'): MeResult {
+function me(plan: Entitlement['plan'], over: Partial<Entitlement> = {}): MeResult {
   const value: Me = {
     userId: 'u1',
     githubId: 100,
     githubLogin: 'octocat',
     deviceId: 'device-1',
-    entitlement: { plan, storageBytesCap: 5368709120, maxDevices: 3 },
+    entitlement: { plan, storageBytesCap: 5368709120, maxDevices: 3, ...over },
     access: { status: 'active', expiresAt: null },
   };
   return { ok: true, me: value };
@@ -89,6 +91,8 @@ describe('AccountViewService (PAN-4960 WI-4)', () => {
       githubLogin: 'octocat',
       manageUrl: 'https://account.overdeck.ai/account',
       plan: 'tester',
+      relayIncluded: true,
+      lapsedAt: null,
       tokenRejected: false,
       relay,
       canSignIn: false,
@@ -132,6 +136,40 @@ describe('AccountViewService (PAN-4960 WI-4)', () => {
     const view = await h.service.view({ canSignIn: false, signIn: IDLE });
     expect(view).toMatchObject({ signedIn: true, plan: 'free', tokenRejected: false });
     await h.service.view({ canSignIn: false, signIn: IDLE });
+    expect(getMe).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [me('anywhere', { relay: true }), { plan: 'anywhere', relayIncluded: true, lapsedAt: null }],
+    [me('anywhere', { relay: false }), { plan: 'anywhere', relayIncluded: false, lapsedAt: null }],
+    [me('free', { relay: false, lapse: { lapsedAt: 5, graceEndsAt: 6, deletesAt: 7 } }), { plan: 'free', relayIncluded: false, lapsedAt: 5 }],
+  ])('answers the paid plan, the relay and the lapse of /v1/me (PAN-8156) %#', async (result, expected) => {
+    expect(await harness({ getMe: async () => result }).service.view({ canSignIn: false, signIn: IDLE })).toMatchObject(expected);
+  });
+
+  it.each([
+    ['anywhere_relay' as const, { plan: 'anywhere', relayIncluded: true }],
+    ['anywhere' as const, { plan: 'anywhere', relayIncluded: false }],
+    ['free' as const, { plan: 'free', relayIncluded: false }],
+  ])('offline, takes the plan %s from the directory (PAN-8156)', async (directoryPlan, expected) => {
+    const h = harness({ getMe: async () => ({ ok: false, kind: 'unreachable', detail: 'down' }), directoryPlan: () => directoryPlan });
+    expect(await h.service.view({ canSignIn: false, signIn: IDLE })).toMatchObject(expected);
+  });
+
+  it('reads /v1/me again when the directory reports another plan, and not when it goes offline (PAN-8156)', async () => {
+    let tier: DirectoryPlan | null = 'free';
+    const getMe = vi.fn<AccountViewDeps['getMe']>(async () => (tier === 'free' ? me('free', { relay: false }) : me('anywhere', { relay: true })));
+    const h = harness({ getMe, directoryPlan: () => tier });
+    const view = () => h.service.view({ canSignIn: false, signIn: IDLE });
+    await view();
+    await view();
+    expect(getMe).toHaveBeenCalledTimes(1);
+    tier = 'anywhere_relay';
+    expect(await view()).toMatchObject({ plan: 'anywhere', relayIncluded: true });
+    await view();
+    expect(getMe).toHaveBeenCalledTimes(2);
+    tier = null;
+    expect(await view()).toMatchObject({ plan: 'anywhere', relayIncluded: true });
     expect(getMe).toHaveBeenCalledTimes(2);
   });
 

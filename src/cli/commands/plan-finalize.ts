@@ -11,7 +11,7 @@ import { checkPrdGate, getIssueDraftPath, MIN_PRD_LINES, type PrdGateResult, PAN
 import { PENDING_PROMOTION_FILENAME } from '../../lib/pan-dir/types.js';
 import type { ExpectedBehavior, XBriefDocument } from '../../lib/xbrief/types.js';
 import { behaviorRows, formatExpectedBehaviors, mergeCriticBehaviors, type BehaviorRow } from '../../lib/xbrief/expected-behaviors.js';
-import { formatQualityIssues, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
+import { formatQualityIssues, lintNumberedItemIds, lintPlanMembers, lintPlanQuality, type PlanMembershipContext, type QualityIssue, type ScopeKindLookup } from '../../lib/xbrief/quality-lint.js';
 import { resolvePlanMembershipContext } from '../../lib/xbrief/plan-membership.js';
 import { resolveScopeKinds } from '../../lib/xbrief/files-scope-kinds.js';
 import { applyScenarioPins, canonicalJson, collectScenarioRefs } from '../../lib/xbrief/factory-cases.js';
@@ -28,6 +28,8 @@ import { isPlanFlagged, loadCritiqueGateInput } from '../../lib/planning/plan-cr
 import { resolvePlanCritic } from '../../lib/planning/plan-critic-model.js';
 import { dispatchPlanCritic } from '../../lib/planning/plan-critic-dispatch.js';
 import { inlineLimitExcess, inlinePlanPending, stagedOutsidePan } from '../../lib/planning/inline-plan.js';
+import { planNeedsNumberedItems } from '../../lib/projects/plan-place.js';
+import { isPlainFolderIssue } from '../../lib/projects/plain-folder.js';
 import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { reviewAcceptanceCriteria } from '../../lib/jev/acceptance-criteria.js';
 import { readAutoSpawnOnFinalizeFlagAsync } from '../../lib/planning/auto-spawn-consent.js';
@@ -68,16 +70,16 @@ export type PlanFinalizeQualityGateResult =
 
 export function evaluatePlanFinalizeQualityGate(
   doc: XBriefDocument,
-  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext; scopeKind?: ScopeKindLookup } = {},
+  options: Pick<PlanFinalizeOptions, 'qualityLint'> & { prdText?: string; hotspots?: string[]; issueId?: string; members?: PlanMembershipContext; scopeKind?: ScopeKindLookup; numberedItemIds?: boolean } = {},
 ): PlanFinalizeQualityGateResult {
   if (options.qualityLint === false) {
-    // PAN-6944: member keys are a trust check, so --no-quality-lint never skips them.
-    const memberIssues = lintPlanMembers(doc, options);
+    // PAN-6944, PAN-8090: member keys and numbered ids are trust checks, so --no-quality-lint never skips them.
+    const memberIssues = [...lintPlanMembers(doc, options), ...lintNumberedItemIds(doc, options)];
     return memberIssues.some(issue => issue.severity === 'error')
       ? { ok: false, skipped: false, issues: memberIssues }
       : { ok: true, skipped: true, issues: [] };
   }
-  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members, scopeKind: options.scopeKind });
+  const issues = lintPlanQuality(doc, { prdText: options.prdText, hotspots: options.hotspots, issueId: options.issueId, members: options.members, scopeKind: options.scopeKind, numberedItemIds: options.numberedItemIds });
   const errors = issues.filter(issue => issue.severity === 'error');
   return errors.length > 0
     ? { ok: false, skipped: false, issues }
@@ -448,7 +450,7 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
   const prdText = readPrdDraftText(workspacePath, issueId);
   const hotspots = getProjectSwarmHotspots(findProjectByPath(workspacePath));
   const scopeKind = await resolveScopeKinds(planDoc, { workspacePath, issueId, home: members.home });
-  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members, scopeKind });
+  const qualityGate = evaluatePlanFinalizeQualityGate(planDoc, { ...options, prdText, hotspots, issueId, members, scopeKind, numberedItemIds: planNeedsNumberedItems(issueId) });
   const readinessReport = formatReadinessReport(analyzeSwarmReadiness(planDoc, { hotspots }));
   if (qualityGate.skipped) {
     if (!options.json) {
@@ -690,6 +692,9 @@ export async function planFinalizeCommand(options: PlanFinalizeOptions = {}): Pr
       console.log(chalk.green(`✓ Plan committed. Continue with pan task next ${issueId}.`));
     } else if (inline) {
       console.log(chalk.red(`✗ The plan was not committed: ${promoteError ?? 'complete-planning failed'}. Fix the cause and run pan plan finalize again.`));
+    } else if (promoted && isPlainFolderIssue(issueId)) {
+      console.log(chalk.green(`✓ Plan saved in ${join(workspacePath, PAN_DIRNAME, 'specs')}. Nothing was committed: this project is a folder without Git.`));
+      console.log(chalk.dim('Building needs a Git repository.'));
     } else if (promoted) {
       console.log(chalk.green(`✓ Plan committed on the feature branch (feature/${issueId.toLowerCase()}); it reaches main when the PR merges. Issue is ready for implementation.`));
       if (promoteMessage) console.log(chalk.dim('  ' + promoteMessage));

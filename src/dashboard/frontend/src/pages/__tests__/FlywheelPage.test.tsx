@@ -224,7 +224,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('3 in flight · 0 shipped today');
   });
 
-  it('header count equals the number of in-flight cards', async () => {
+  it('the header counts the in-flight issues; their cards are in Work (PAN-8035)', async () => {
     const base = flywheelStatus();
     const merge = (sha: string) => ({
       sha: sha.repeat(40), at: '2026-09-23T09:00:00.000Z', subject: 'feat: x (#1)', prNumber: 1, prUrl: null, issueId: null, title: null, deployed: true,
@@ -235,7 +235,8 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     }));
     renderWithQuery(<FlywheelPage />);
     expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('7 in flight · 2 shipped today');
-    expect(document.querySelectorAll('[data-testid^="flywheel-card-PAN-"]')).toHaveLength(7);
+    expect(screen.getByTestId('flywheel-board-count')).toHaveTextContent('7 in flight · 2 shipped today');
+    expect(document.querySelectorAll('[data-testid^="flywheel-card-PAN-"], [data-testid^="flywheel-lane-"]')).toHaveLength(0);
   });
 
   it('shows how long the run has been up, and only while it runs (PAN-4199 ac2, ac3)', async () => {
@@ -283,6 +284,17 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     await waitFor(() => expect(card).toHaveAttribute('data-revealed', 'true'));
     expect(scrolled).toContain(card);
     expect(screen.getAllByTestId('flywheel-needs-you-item')[0]).not.toHaveAttribute('data-revealed');
+    scrollSpy.mockRestore();
+  });
+
+  it('a reveal without a needs-you card scrolls to the link to the steps in Work (PAN-8035)', async () => {
+    const scrolled: Element[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const link = await screen.findByTestId('flywheel-work-link');
+    requestRevealNeedsYou();
+    await waitFor(() => expect(scrolled).toContain(link));
     scrollSpy.mockRestore();
   });
 

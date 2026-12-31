@@ -14,6 +14,7 @@ import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
 import { hasOwnTicketsRepository, ticketsNameOf } from '../../../../lib/projects/issues-repo.js';
 import { projectStaysLocal } from '../../../../lib/projects/stays-local.js';
+import { isPlainFolderProject } from '../../../../lib/projects/plain-folder.js';
 import { issueTrackerOf, membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { jiraSiteOf } from '../../../../lib/tracker/jira-config.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
@@ -141,6 +142,7 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   linearProject: (p.config as { linear_project?: string }).linear_project || null,
   ...trackerConflictOf(p.key, p.config), // PAN-7293
   ...(projectStaysLocal(p.config) ? { staysLocal: true } : {}), // PAN-8021
+  ...(isPlainFolderProject(p.config) ? { plainFolder: true } : {}), // PAN-8091
 }));
 
 const getRegisteredProjectsRoute = HttpRouter.add(

@@ -14,7 +14,7 @@ import { isIssueInFlight } from '../../lib/pipeline-state';
 import { useDashboardStore } from '../../lib/store';
 import type { DerivedIssueState } from '../../types';
 import { AutoMergeToggle, useAutoMergePolicyMap } from '../AutoMergeToggle';
-import { IssueOpener } from '../issue-link/IssueOpener';
+import { IssueNameLink, IssueOpener } from '../issue-link/IssueOpener';
 
 const PHASE_LABEL: Partial<Record<DerivedIssueState['state'], string>> = {
   working: 'working',
@@ -30,13 +30,11 @@ function PolicyRow({ issue, title, onNavigateIssue }: {
 }) {
   return (
     <li className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
-      <button
-        type="button"
-        onClick={() => onNavigateIssue?.(issue.issueId)}
-        className="w-20 shrink-0 text-left font-mono text-xs text-primary hover:underline"
-      >
-        {issue.issueId}
-      </button>
+      <IssueNameLink
+        issueId={issue.issueId}
+        onOpen={onNavigateIssue && (() => onNavigateIssue(issue.issueId))}
+        className="w-20 shrink-0 font-mono text-xs text-primary"
+      />
       <span className="flex min-w-0 flex-1 flex-col leading-tight">
         <IssueOpener issueId={issue.issueId} title={title} className="truncate text-xs text-foreground">
           {title ?? PHASE_LABEL[issue.state] ?? issue.state}

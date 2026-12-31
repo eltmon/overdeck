@@ -39,7 +39,7 @@ export function signInPage(message: string | null = null, status = 200): Respons
   return html(
     layout(
       'Overdeck accounts',
-      `<h1>Overdeck accounts (invite-only)</h1>
+      `<h1>Overdeck accounts</h1>
 <p class="muted">Operator sign-in.</p>
 ${notice}
 <form method="post" action="/admin/login"><button type="submit">Sign in with GitHub</button></form>`,

@@ -1,0 +1,154 @@
+{
+  "version": "1",
+  "issueId": "PAN-8249",
+  "created": "2026-12-31T01:18:21.267Z",
+  "updated": "2026-12-31T02:41:23.296Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T02:41Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T02:41:23.296Z"
+    }
+  ],
+  "items": {
+    "waiting-says-nothing": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:18:21.267Z",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "waiting-says-nothing.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "waiting-says-nothing.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "waiting-says-nothing.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "waiting-says-nothing.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "waiting-says-nothing.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:21:41.614Z"
+    },
+    "status-line-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:21:44.021Z",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "status-line-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "status-line-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "status-line-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "status-line-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "status-line-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:23:27.614Z"
+    },
+    "operator-sees-queue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:23:29.182Z",
+      "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "operator-sees-queue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "operator-sees-queue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "operator-sees-queue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "operator-sees-queue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:24:38.864Z"
+    },
+    "gate-status-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:24:39.630Z",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "gate-status-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "gate-status-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "gate-status-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "gate-status-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "gate-status-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:27:54.812Z"
+    },
+    "runner-status-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8249",
+      "claimedAt": "2026-12-31T01:27:55.540Z",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    },
+    "runner-status-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    },
+    "runner-status-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    },
+    "runner-status-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    },
+    "runner-status-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    },
+    "runner-status-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T01:29:47.100Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T02:41:23Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8249\n\nPull request: https://github.com/eltmon/overdeck/pull/8255 (head `fd727ed6`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163710853947/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52881096930/job/163710853947  \n```\n-action id=__d243fbe8-f0eb-48cf-b9db-a652bca623f5.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/4e5c7027-a1ec-4ed9-8fe3-6737532ec6b3' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2653) (node)\nTerminate orphan process: pid (2667) (overdeck-spawn-helper)\nTerminate orphan process: pid (2787) (node)\nTerminate orphan process: pid (3372) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

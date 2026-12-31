@@ -7,9 +7,10 @@
  * `answered` blocks nothing.
  *
  * 1. `waiting`: the tie's conversation is resolved. One that is gone, or that the operator stopped on
- *    purpose, ends the message. Else it waits until the conversation is free, and its thread hears so once.
- *    A source that cannot be read counts as not free. Its files (PAN-7891) are loaded meanwhile, and no pass
- *    waits for them, because a pass serves every tie. After a day it is given up, and its thread hears that.
+ *    purpose, ends the message. Else it waits until the conversation is free, and its place hears nothing of
+ *    that (PAN-8249). A source that cannot be read counts as not free. Its files (PAN-7891) are loaded
+ *    meanwhile, and no pass waits for them, because a pass serves every tie. After a day it is given up, and
+ *    its thread hears that.
  * 2. `sending` is written before the delivery. A session that ended is resumed first, without the resume
  *    notice, so our message is the only one of its turn. The files are copied just before the delivery, and a
  *    copy whose message did not arrive is deleted. What certainly did not arrive waits again, at most
@@ -20,10 +21,13 @@
  *    off, or that ended with the notice of a usage limit, has no answer. The answer is
  *    written before it is posted, so what the operator says later cannot change it (`chat-tie-answer.ts`).
  *    A message that its idle conversation does not show after 5 minutes is lost, as in rule 3.
- *    After 30 seconds without an end, the thread of the owner's own message hears once that the conversation
+ *    After 30 seconds without an end, the thread of the owner's own message hears that the conversation
  *    still works on it (PAN-8000); the thread of an approved message hears it after 30 minutes. Before those
  *    30 minutes an end that one pass has seen holds the line back, because the answer comes with the next
  *    pass. After them it does not, because a usage limit leaves that mark.
+ *    "Waits for its operator" and "still working" are states of the question's one status line, which the
+ *    approval gate may have begun (`chat-status-line.ts`, PAN-8249). When the operator has answered, the line
+ *    says "still working" at once. Every other line is a post of its own.
  *    The answer to an approved message is offered to the approval gate first (PAN-7881). When the owner
  *    wants to see it before anybody else, the gate keeps it and posts it later.
  *    The end of a message that opened its thread (`asked`) is posted in the place itself, below a line that
@@ -34,7 +38,8 @@
  *    gate keeps it for the owner, and the message ends with a line that says so.
  *    An answer in a Google Chat space ends with how to answer (PAN-8019): until every other person who may write
  *    there has mentioned Overdeck once, or three answers said it. A line that is no answer never carries it.
- * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure.
+ * 5. A post that fails for now is tried 20 times. A provider that is not reached counts as no failure. A status
+ *    that was refused is written to `told`, and a message with a status there gets no other one.
  *
  * `resend` posts an answer once more because an admin asked for it (PAN-7990). It is no message on its way, so
  * nothing is stored, and nothing is tried again.
@@ -55,6 +60,7 @@ import { leftOutLine, type ChatName } from './chat-request.js';
 import type { TieAnswer } from './chat-tie-answer.js';
 import { defaultTieDoors, type TieConversation, type TieDoors } from './chat-tie-doors.js';
 import { lookCommand } from './chat-tie-look.js';
+import { chatStatusLines, type ChatStatusLines, type ChatStatusPost } from './chat-status-line.js';
 import { questionLine, tiedMessage, tieText, type TieLine } from './chat-tie-text.js';
 import { ChatTies, ChatTieStore, fileKeyOf, type ChatTie, type ChatTieProvider, type EndedTie, type TiedMessage } from './chat-ties.js';
 import type { ChatRelayPost } from './chat-thread-relay.js';
@@ -82,6 +88,8 @@ export interface ChatTieTarget {
 export interface ChatTiePort {
   readonly name: ChatName;
   post(to: ChatTieTarget, post: ChatRelayPost): Promise<void>;
+  /** How the status line of a question is posted and changed (PAN-8249). */
+  statusPost(to: ChatTieTarget & { readonly eventId: string }): ChatStatusPost;
   /** Loads one file of a message. Absent: the provider names no files. */
   loadFile?(at: Pick<ChatTieTarget, 'installationId' | 'place'>, ref: ChatFileRef): ReturnType<ChatFileLoader>;
   /** The answer without secrets and without anything that notifies people. */
@@ -102,6 +110,8 @@ export interface ChatTieRunnerDeps {
   readonly doors: TieDoors;
   readonly files: Pick<ChatFiles, 'load' | 'view' | 'read'>;
   readonly fileDoors: Pick<ChatFileDoors, 'toConversation'>;
+  /** The one status line of a question; the approval gate writes to the same one. */
+  readonly status: Pick<ChatStatusLines, 'show' | 'shown'>;
   now(): number;
   log(line: string): void;
   /** Keeps the answer to a message that the owner approved with "Show me the answer first". False: post it. */
@@ -255,38 +265,39 @@ export class ChatTieRunner {
   }
 
   private async workOn(queue: readonly Job[]): Promise<void> {
-    /** Why the messages behind this one wait. */
-    let held: 'busy' | 'needsOperator' | null = null;
+    /** The messages behind this one wait. */
+    let held = false;
     for (const job of queue) {
       if (this.stopped) return;
       try {
-        held = (await this.step(job, held)) ?? held;
+        held = (await this.step(job, held)) || held;
       } catch {
         this.log(job.message, 'step_failed');
-        if (job.message.state !== 'answered') held ??= 'busy';
+        if (job.message.state !== 'answered') held = true;
       }
     }
   }
 
-  /** Says why the next message of the conversation must wait; null when this one does not hold it up. */
-  private async step(job: Job, held: 'busy' | 'needsOperator' | null): Promise<'busy' | 'needsOperator' | null> {
+  /** True when the next message of the conversation must wait. */
+  private async step(job: Job, held: boolean): Promise<boolean> {
     switch (job.message.state) {
       case 'waiting':
         // Switched off, or its provider is not there: it waits without holding up the others.
-        return this.enabled.get(job.tie.provider) === true ? this.deliver(job, held) : null;
+        return this.enabled.get(job.tie.provider) === true && this.deliver(job, held);
       case 'sending':
-        return (await this.confirm(job)) ? 'busy' : null;
+        return this.confirm(job);
       case 'sent':
-        return (await this.follow(job)) ? 'busy' : null;
+        return this.follow(job);
       case 'answered':
         await this.finish(job);
-        return null;
+        return false;
     }
   }
 
   // ---- 1 and 2: the way in ----
 
-  private async deliver(job: Job, held: 'busy' | 'needsOperator' | null): Promise<'busy' | 'needsOperator' | null> {
+  /** True while the message holds up the next one. */
+  private async deliver(job: Job, held: boolean): Promise<boolean> {
     const { doors, now } = this.deps;
     const { message, tie } = job;
     await this.introduce(job);
@@ -295,35 +306,33 @@ export class ChatTieRunner {
     const { conversation } = resolved;
     if (doors.stoppedOnPurpose(conversation.name)) return this.close(job, 'stopped');
     const files = this.filesOf(job);
-    const reason = held ?? (await this.hindrance(conversation));
-    if (reason !== null) {
+    if (held || (await this.isHindered(conversation))) {
       // A turn that never ends in the transcript, or a limit without a known end, would hold it for ever.
       if (now() - message.at >= TIE_GIVE_UP_MS) return this.close(job, 'gaveUp');
-      await this.tell(job, reason);
-      return reason;
+      return true;
     }
-    if (files === null) return 'busy';
+    if (files === null) return true;
     const { left } = files;
     // Without words there is still the quoted message (PAN-8019).
     if (message.files > 0 && files.kept.length === 0 && message.text.trim() === '' && message.quoted === undefined) return this.close(job, 'files', { left });
 
     // `left` is written now: after a restart in the delivery nobody else knows it.
     const sending = await this.deps.ties.change(message, { state: 'sending', conversation: conversation.name, sentAt: now(), ...(chatFileRefs(message).length > 0 ? { left } : {}) });
-    if (sending === null) return null;
-    const back = async (outcome: string): Promise<'busy' | null> => {
+    if (sending === null) return false;
+    const back = async (outcome: string): Promise<boolean> => {
       const attempts = sending.attempts + 1;
       this.log(sending, outcome);
       if (attempts >= TIE_MAX_ATTEMPTS) return this.close({ tie, message: sending }, 'lost');
       await this.deps.ties.change(sending, { state: 'waiting', conversation: null, sentAt: null, attempts });
-      return 'busy';
+      return true;
     };
     if (!(await doors.alive(conversation))) {
       const { status } = await doors.resume(conversation.name).catch(() => ({ status: 0 }));
       if (status < 200 || status >= 300) return back('not_resumed');
-      // A resumed session can come up with a menu, which the next pass reports.
+      // A resumed session can come up with a menu, which holds the message up.
       if (await doors.menuOpen(conversation).catch(() => true)) {
         await this.deps.ties.change(sending, { state: 'waiting', conversation: null, sentAt: null });
-        return 'busy';
+        return true;
       }
     }
     const copies = await this.deps.fileDoors.toConversation(this.deps.files, fileKeyOf(tie, message), files, conversation.name);
@@ -334,14 +343,14 @@ export class ChatTieRunner {
       const passed = afterDoor(copies.set, answer?.body);
       await this.sent({ tie, message: sending }, passed.left);
       if (message.entryId !== undefined && chatFileRefs(message).length > 0 && !noteFiles(message.entryId, passed)) this.log(sending, 'files_not_noted');
-      return 'busy';
+      return true;
     }
     const isBack = status === 409 || (status >= 500 && knownNotTyped(answer?.body));
     if (isBack || (status >= 400 && status < 500)) await copies.undo();
     if (isBack) return back('not_delivered');
     if (status >= 400 && status < 500) return this.close({ tie, message: sending }, 'lost');
     this.log(sending, 'delivery_unknown');
-    return 'busy';
+    return true;
   }
 
   /** The files of the message; null while they are loaded. The runner is woken when they are there. */
@@ -357,18 +366,18 @@ export class ChatTieRunner {
     return null;
   }
 
-  /** Why the conversation cannot take a message now; null when it can. One whose session ended is resumed. */
-  private async hindrance(conversation: TieConversation): Promise<'busy' | 'needsOperator' | null> {
+  /** The conversation cannot take a message now. One whose session ended can, because it is resumed. */
+  private async isHindered(conversation: TieConversation): Promise<boolean> {
     const { doors } = this.deps;
     try {
-      if ((await doors.usageLimit(conversation)) === 'now') return 'busy';
-      if (!(await doors.alive(conversation))) return null;
-      if ((await doors.pendingAsks(conversation.name)) > 0 || (await doors.menuOpen(conversation))) return 'needsOperator';
+      if ((await doors.usageLimit(conversation)) === 'now') return true;
+      if (!(await doors.alive(conversation))) return false;
+      if ((await doors.pendingAsks(conversation.name)) > 0 || (await doors.menuOpen(conversation))) return true;
       const activity = await doors.activity(conversation.name);
-      if (activity.kind === 'missing') return 'busy';
-      return activity.kind === 'read' && (activity.isWorking || !activity.turnEnded) ? 'busy' : null;
+      if (activity.kind === 'missing') return true;
+      return activity.kind === 'read' && (activity.isWorking || !activity.turnEnded);
     } catch {
-      return 'busy';
+      return true;
     }
   }
 
@@ -430,8 +439,8 @@ export class ChatTieRunner {
       await this.close(job, 'gaveUp');
       return false;
     }
-    if (turn === 'pending') await this.tell(job, 'needsOperator');
-    else if (age >= TIE_STILL_WORKING_MS || (message.entryId === undefined && age >= TIE_FIRST_SIGN_MS && !this.quiet.has(message.id))) await this.tell(job, 'stillWorking');
+    if (turn === 'pending') await this.show(job, 'needsOperator');
+    else if (age >= TIE_STILL_WORKING_MS || (!this.quiet.has(message.id) && ((message.entryId === undefined && age >= TIE_FIRST_SIGN_MS) || (await this.saysOperator(job))))) await this.show(job, 'stillWorking');
     return true;
   }
 
@@ -526,11 +535,11 @@ export class ChatTieRunner {
   // ---- 5: posts ----
 
   /** The message ends with this line and holds up nothing any more. */
-  private async close({ tie, message }: Job, line: TieLine, more: { readonly left?: readonly LeftChatFile[] } = {}): Promise<null> {
+  private async close({ tie, message }: Job, line: TieLine, more: { readonly left?: readonly LeftChatFile[] } = {}): Promise<false> {
     this.log(message, line.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`));
     const closed = await this.deps.ties.change(message, { state: 'answered', text: '', closing: line, ...more });
     if (closed !== null) await this.finish({ tie, message: closed });
-    return null;
+    return false;
   }
 
   private async finish(job: Job): Promise<void> {
@@ -579,6 +588,28 @@ export class ChatTieRunner {
     return true;
   }
 
+  /** Shows a status of the question in its one line. The same one again does nothing. */
+  private async show(job: Job, status: 'needsOperator' | 'stillWorking'): Promise<void> {
+    const { tie, message } = job;
+    const port = this.ports.get(tie.provider);
+    const current = (await this.deps.ties.messages()).find((other) => other.message.id === message.id)?.message;
+    if (port === undefined || current === undefined || current.told.includes('needsOperator') || current.told.includes('stillWorking')) return;
+    if (!(await this.introduce(job))) return;
+    const { provider, installationId, place } = tie;
+    const { id: messageId, eventId, thread } = message;
+    const shown = await this.attempt(job, status, () =>
+      withNetworkLane('pulse', () =>
+        this.deps.status.show({ provider, installationId, eventId }, status, tieText(status, port.name.place), port.statusPost({ installationId, place, thread, messageId, eventId })),
+      ),
+    );
+    // Else every pass would try it again.
+    if (shown === 'refused') await this.deps.ties.change(current, { told: [...current.told, status] });
+  }
+
+  private async saysOperator({ tie: { provider, installationId }, message: { eventId } }: Job): Promise<boolean> {
+    return (await this.deps.status.shown({ provider, installationId, eventId })) === 'needsOperator';
+  }
+
   /** The first line of a tie stands before every other one. */
   private async introduce(job: Job): Promise<boolean> {
     const port = this.ports.get(job.tie.provider);
@@ -591,16 +622,20 @@ export class ChatTieRunner {
   }
 
   /** True when the post was made, `refused` when it never will be, false while it has to be tried again. */
-  private async post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean | 'refused'> {
-    const { message, tie } = job;
+  private post(job: Job, post: ChatRelayPost, thread = job.message.thread): Promise<boolean | 'refused'> {
+    return this.attempt(job, post.what, (port) => this.send(port, job, post, thread));
+  }
+
+  /** One try of what `post` and `show` send, with the checks before it and the count of its failures. */
+  private async attempt({ message, tie }: Job, what: string, send: (port: ChatTiePort) => Promise<void>): Promise<boolean | 'refused'> {
     const { provider } = tie;
     const port = this.ports.get(provider);
     if (port === undefined || this.enabled.get(provider) !== true || this.unreached.has(provider) || port.resting()) return false;
     // The tie may have ended since the pass began.
     if (this.stopped || !(await this.deps.ties.messages()).some((other) => other.message.id === message.id)) return false;
-    const key = `${message.id}|${post.what}`;
+    const key = `${message.id}|${what}`;
     try {
-      await this.send(port, job, post, thread);
+      await send(port);
     } catch (error) {
       if (port.notReached(error)) {
         this.unreached.add(provider);
@@ -648,6 +683,7 @@ export function startChatTies({ installs }: { readonly installs: Pick<Integratio
     doors,
     files: chatFiles,
     fileDoors: chatFileDoors(),
+    status: chatStatusLines,
     now: Date.now,
     log: (line) => console.info(line),
     holdAnswer: approvalGate.holdAnswer,

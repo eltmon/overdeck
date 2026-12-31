@@ -2,8 +2,8 @@
  * PAN-8026: the top of an issue and its message box, in a real browser. The drawer and the full page show the same
  * sentence and the same one button (or question) at 1440 and 390 px, on every tab the message box is inside the window,
  * and nothing is wider than its frame. A failed answer keeps what was typed, in the drawer and in the top bar, and no
- * popup covers the card. A question that was put aside is still in its issue, a narrow window scrolls to the message box
- * under a long question, and a press or an answer says that it was sent.
+ * popup covers the card. A question that was put aside is still in its issue, a narrow window keeps the message box in
+ * view under a long question, and a press or an answer says that it was sent.
  *
  * PAN-8089: the button comes only from the state of the issue. A request of the Flywheel stands below it, also when it
  * arrives late or not at all, and the labels of every animation frame show that no button appears and then goes away.
@@ -309,18 +309,13 @@ const LONG = {
 };
 
 for (const size of ['drawer', 'page'] as const) {
-  test(`with four explained choices at 390 px, the ${size} scrolls to the message box`, async ({ page }) => {
+  test(`with four explained choices at 390 px, the message box of the ${size} is in the window`, async ({ page }) => {
     const question = stateOf('question');
     await open(page, urlOf(size, 'overview'), [issueOf({ ...question, seed: { ...question.seed, agents: [{ ...asking, pendingAskUserQuestion: LONG }] } })], 390);
     await expect(card(band(page, size)).getByRole('button', { name: /Ask every time/ })).toBeAttached({ timeout: 30_000 });
+    // PAN-8083: it stays at the bottom of the window while the issue above it scrolls.
+    await messageBox(page, size);
     const box = frame(page, size).locator('[contenteditable="true"]');
-    await expect(box).not.toBeInViewport({ ratio: 1 });
-    // The wheel over the sentence, which no inner list scrolls: a person has to get there without the keyboard.
-    await band(page, size).getByTestId('status-narrative').hover();
-    await expect(async () => {
-      await page.mouse.wheel(0, 400);
-      await expect(box).toBeInViewport({ ratio: 1, timeout: 500 });
-    }).toPass({ timeout: 10_000 });
     await box.click();
     await page.keyboard.type('One moment');
     await expect(box).toHaveText('One moment');

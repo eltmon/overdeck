@@ -20,6 +20,7 @@ import { useDashboardStore } from './lib/store';
 import { useConnectionState } from './lib/connectionState';
 import { useUiMode } from './lib/simple/uiMode';
 import { MissingTrackerKeysBanner } from './App/AppHealthHosts';
+import { takeJiraSetup } from './lib/jiraSetup';
 
 const {
   mockDashboardState,
@@ -105,11 +106,9 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
 vi.mock('./components/frame/deck/useProjectScope', () => ({
   useProjectScope: () => ({ projectIssueIds: [], projectConvIdSet: new Set<number>() }),
 }));
-vi.mock('./components/search/SearchModal', () => ({
-  SearchModal: ({ onSelectIssue }: { onSelectIssue: (issueId: string) => void }) => <button onClick={() => onSelectIssue('PAN-123')}>Search result</button>,
-}));
 vi.mock('./components/CommandPalette', () => ({
-  CommandPalette: ({ isOpen, onOpenConversationHit }: { isOpen: boolean; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+  CommandPalette: ({ isOpen, onNavigate, onOpenConversationHit }: { isOpen: boolean; onNavigate: (tab: string, id: string) => void; onOpenConversationHit: (hit: ConversationPaletteOpenRequest) => void }) => (isOpen ? <div data-testid="command-palette">
+    <button onClick={() => onNavigate('issues', 'PAN-123')}>Search result</button>
     <button onClick={() => onOpenConversationHit({ sessionId: 'palette-A', conversationId: 'palette-A', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'A' })}>Open palette A</button>
     <button onClick={() => onOpenConversationHit({ sessionId: 'rollout-x', conversationId: 'rollout-x', projectId: '', projectKey: 'alpha', byteOffset: null, label: 'X', unregisteredSession: { harness: 'codex' } })}>Open palette session</button>
   </div> : null),
@@ -356,7 +355,8 @@ describe('conversation route helpers', () => {
 describe('Jira sites in the tracker banner (PAN-6924)', () => {
   const BAD = 'https://bad.atlassian.net';
   const GOOD = 'https://good.atlassian.net';
-  const jira = (state: string, site = BAD) => ({ site, state, message: `the ${state} message` });
+  const jira = (state: string, site: string | null = BAD, repair: string | null = null) => ({ site, address: site && `${site}/jira`, state, message: `the ${state} message`, repair });
+  const tab = { closed: false, opener: {}, location: { href: '' }, close: vi.fn() };
   let configured: unknown[] = [];
   let others: unknown[] = [];
   const onOpenSettings = vi.fn();
@@ -365,6 +365,8 @@ describe('Jira sites in the tracker banner (PAN-6924)', () => {
     others = [];
     sessionStorage.clear();
     onOpenSettings.mockClear();
+    takeJiraSetup();
+    vi.stubGlobal('open', vi.fn(() => tab));
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ primary: 'linear', configured }), { status: 200 })));
   });
 
@@ -375,41 +377,65 @@ describe('Jira sites in the tracker banner (PAN-6924)', () => {
     return client;
   }
 
-  it('names only the failing site, opens Tracker Keys, and closes when the site is connected again', async () => {
-    const client = renderBanner(jira('needs_reconnect'), jira('connected', GOOD));
-    const button = await screen.findByRole('button', { name: 'Reconnect Jira' });
-    expect(screen.getByText('bad.atlassian.net:')).toBeInTheDocument();
+  it('names only the failing site and closes when the site is connected again', async () => {
+    const client = renderBanner(jira('needs_reconnect', BAD, 'sign_in'), jira('connected', GOOD));
+    expect(await screen.findByText('bad.atlassian.net:')).toBeInTheDocument();
     expect(screen.queryByText(/good\.atlassian\.net/)).toBeNull();
     expect(screen.queryByText(/JIRA_API_TOKEN/)).toBeNull();
-    fireEvent.click(button);
-    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys');
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     configured = [{ type: 'jira', name: 'Jira', hasKey: true, envVar: 'JIRA_API_TOKEN', isPrimary: false, jiraSites: [jira('connected'), jira('connected', GOOD)] }];
     await act(() => client.refetchQueries({ queryKey: ['tracker-status'] }));
     await waitFor(() => expect(screen.queryByText('bad.atlassian.net:')).toBeNull());
   });
 
-  it('explains a missing permission and a transient failure without a button that cannot help', async () => {
-    renderBanner(jira('no_permission'), jira('unavailable', GOOD), jira('disconnected', 'https://off.atlassian.net'));
+  it.each([
+    ['missing', 'sign_in', 'Connect Jira'],
+    ['needs_reconnect', 'sign_in', 'Reconnect Jira'],
+    ['disconnected', 'sign_in', 'Reconnect Jira'],
+    ['missing', 'token', 'Add an API token'],
+    ['needs_reconnect', 'token', 'Add an API token'],
+    ['signed_out', 'account', 'Sign in'],
+  ])('leads from %s with repair %s to the Jira box by %s (PAN-8217)', async (state, repair, label) => {
+    // The tab must exist before the page changes: a browser opens it only inside the click.
+    onOpenSettings.mockImplementationOnce(() => expect(window.open).toHaveBeenCalledTimes(repair === 'sign_in' ? 1 : 0));
+    renderBanner(jira(state, BAD, repair));
+    fireEvent.click(await screen.findByRole('button', { name: label }));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(window.open).toHaveBeenCalledTimes(repair === 'sign_in' ? 1 : 0);
+    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys-connect-jira');
+    const request = takeJiraSetup();
+    expect(request).toMatchObject({ step: repair, site: `${BAD}/jira` });
+    expect(request?.tab === null).toBe(repair !== 'sign_in');
+    expect(takeJiraSetup()).toBeNull();
+  });
+
+  it('explains what no button can help with, in the words of the server where it knows more', async () => {
+    renderBanner(jira('no_permission'), jira('unavailable', GOOD), jira('missing', 'https://off.atlassian.net', 'token'));
     expect(await screen.findByText(/no permission here\. Ask a Jira administrator/)).toBeInTheDocument();
     expect(screen.getByText(/the unavailable message\./)).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Reconnect Jira' })).toHaveLength(1);
+    expect(screen.getByText(/the missing message\./)).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Add an API token', '✕']);
   });
 
-  it('sends a signed-out machine to the sign-in under Tracker Keys', async () => {
-    renderBanner(jira('signed_out'));
-    expect(await screen.findByText(/signed out of overdeck\.ai/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(sessionStorage.getItem('overdeck.settingsSection')).toBe('tracker-keys');
-    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  it('calls projects without a site Jira', async () => {
+    renderBanner(jira('missing', null, 'token'));
+    expect(await screen.findByText('Jira:')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add an API token' }));
+    expect(takeJiraSetup()).toEqual({ step: 'token', site: null, tab: null });
   });
 
-  it('still names a missing key of another tracker', async () => {
-    others = [{ type: 'linear', name: 'Linear', hasKey: false, envVar: 'LINEAR_API_KEY', isPrimary: true }];
+  it('gives each other tracker without a key its own button, and names no variable', async () => {
+    others = [['linear', 'Linear'], ['github', 'GitHub'], ['gitlab', 'GitLab'], ['rally', 'Rally']]
+      .map(([type, name]) => ({ type, name, hasKey: false, envVar: `${name}_VARIABLE`, isPrimary: type === 'linear' }));
     renderBanner(jira('token'));
-    expect(await screen.findByText('Missing API key:')).toBeInTheDocument();
-    expect(screen.getByText('LINEAR_API_KEY')).toBeInTheDocument();
+    for (const [index, type] of ['linear', 'github', 'gitlab', 'rally'].entries()) {
+      const button = (await screen.findAllByRole('button', { name: 'Add the key' }))[index]!;
+      expect(button.parentElement).toHaveTextContent(`${(others[index] as { name: string }).name} has no API key. Add the key`);
+      fireEvent.click(button);
+      expect(sessionStorage.getItem('overdeck.settingsSection')).toBe(`tracker-keys-${type}`);
+    }
+    expect(onOpenSettings).toHaveBeenCalledTimes(4);
+    expect(screen.queryByText(/_VARIABLE/)).toBeNull();
   });
 });
 
@@ -650,6 +676,34 @@ describe('App primary routing', () => {
       expect(push).not.toHaveBeenCalled();
       expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
       push.mockRestore();
+    });
+
+    it('shows only the line at the first render, and opens the drawer once when the list never answers (PAN-8168)', async () => {
+      holdProjects();
+      const line = () => screen.queryByText('Opening PAN-1234…');
+      // The drawer changes the last surface under it: from the list of Work to Home.
+      useUiMode.setState({ mode: 'simple' });
+      vi.useFakeTimers();
+      try {
+        window.history.replaceState(null, '', '/issues/PAN-1234');
+        renderApp();
+        expect(line()).toHaveAttribute('role', 'status');
+        expect(line()).toHaveFocus();
+        expect(screen.queryByTestId('pipeline-view')).toBeNull();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(4_900); });
+        expect(mockOpenIssueFromRoute).not.toHaveBeenCalled();
+        await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+        expect(mockOpenIssueFromRoute).toHaveBeenCalledExactlyOnceWith('PAN-1234', '/', '/issues/PAN-1234');
+        await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+        expect(mockOpenIssueFromRoute).toHaveBeenCalledOnce();
+        expect(line()).toBeNull();
+        expect(screen.getByTestId('my-work')).toBeInTheDocument();
+        expect(address()).toBe('/issues/PAN-1234');
+      } finally {
+        vi.useRealTimers();
+        act(() => { useUiMode.setState({ mode: 'advanced' }); });
+      }
     });
 
     // PAN-8033: the mode of Home says nothing about an issue.
@@ -1169,7 +1223,7 @@ describe('App global lens chord shortcuts', () => {
     renderApp();
     fireEvent.keyDown(document, { key: 'g' });
     fireEvent.keyDown(document, { key: 'b' });
-    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1');
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/work/board?project=a&q=x&issue=PAN-1&phase=review');
   });
 
   it('navigates to Board with g b', () => {

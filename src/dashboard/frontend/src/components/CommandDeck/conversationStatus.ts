@@ -12,7 +12,7 @@
  * Imports no React and no store: callers pass the store flags in.
  */
 
-import { permissionWaitLabel } from '@overdeck/contracts';
+import { permissionWaitLabel, type ConversationStartWait } from '@overdeck/contracts';
 
 import { getPhaseLabel, toolNameToPhase } from '../../lib/workingPhase';
 
@@ -48,6 +48,8 @@ export interface ConversationStatusInput {
   /** The reason a fork failed, for the activity word's tooltip (PAN-7110). */
   forkError?: string | null;
   spawnError?: string | null;
+  /** PAN-8169: what a conversation that has not started yet waits for. */
+  startWait?: ConversationStartWait | null;
   stalledSince?: string | null;
   isWorking?: boolean | null;
   currentTool?: string | null;
@@ -124,6 +126,13 @@ function status(kind: ConversationStatusKind, variant: ConversationStatusVariant
   return { kind, variant, label, pulse, activityWord: VARIANT_ACTIVITY_WORD[variant] ?? ACTIVITY_WORD[kind] ?? null, approvalWait: null, detail };
 }
 
+/** PAN-8169: a conversation that waits for its first start. Its line is the tooltip. */
+function startWaitStatus({ state, line }: ConversationStartWait): ConversationStatus {
+  if (state === 'needs-you') return status('needs-you', 'pending-input', line, true, line);
+  if (state === 'failed') return { ...status('error', 'spawn-failed', 'Did not start', false, line), activityWord: 'Did not start' };
+  return { ...status('live', 'forking', 'Getting ready', false, line), activityWord: 'Getting ready' };
+}
+
 /** Resolves a row's status, highest priority first (PRD §4.3). */
 export function resolveConversationStatus(input: ConversationStatusInput): ConversationStatus {
   // Any fork status but 'failed' is in flight ('summarizing', 'spawning',
@@ -132,6 +141,7 @@ export function resolveConversationStatus(input: ConversationStatusInput): Conve
   if (input.forkStatus && input.forkStatus !== 'failed') {
     return { ...status('live', 'forking', 'Forking', false, `Fork: ${input.forkStatus}`), activityWord: forkProgressWord(input.forkStatus) };
   }
+  if (input.startWait) return startWaitStatus(input.startWait);
   if (input.spawnError) return status('error', 'spawn-failed', 'Spawn failed', false, input.spawnError);
   if (input.forkStatus === 'failed') return status('error', 'fork-failed', 'Fork failed', false, input.forkError || 'Fork failed');
   // A Codex approval keeps the pending-input glyph: its dialog opens from there.

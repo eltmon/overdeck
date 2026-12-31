@@ -17,8 +17,9 @@ import { addWarningText } from '../orders/orderBookApi';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { recoveryFromBody, useResumeRecovery } from '../../lib/resumeRecovery';
+import { isEpicIssue } from '../../lib/epicIssue';
 import { requestIssueMerge, useMergePending } from '../../lib/issueMerge';
-import { requestIssueStart, useStartPending } from '../../lib/issueStart';
+import { askBeforeStart, requestIssueStart, useStartPending, whileAsking } from '../../lib/issueStart';
 import { getHelpUrl } from '../../lib/simple/helpUrl';
 import { openIssuePlanDialog } from '../../lib/planDialogStore';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
@@ -36,13 +37,6 @@ export type IssueActionDialogState = {
   /** PAN-6398: the existing book an epic's preview targets; absent for a new book. */
   orderBookTarget?: { bookId: string; bookName: string };
 } | null;
-
-const EPIC_TITLE_RE = /^\s*\[EPIC\]/i;
-
-/** PAN-6398 D-8: the menu's cheap epic check, the `detectIsEpic` rule (label `epic` or an `[EPIC]` title prefix). */
-export function isEpicIssue(title: string | undefined, labels: readonly string[] | undefined): boolean {
-  return EPIC_TITLE_RE.test(title ?? '') || (labels ?? []).some((label) => label.toLowerCase() === 'epic');
-}
 
 export type IssueActionSubmenuOption = {
   key: string;
@@ -140,7 +134,8 @@ function bodyForAction(action: IssueActionEntry, issueId: string, issue: Issue |
   }
 }
 
-function disabledReasonForAction(action: IssueActionEntry) {
+function disabledReasonForAction(action: IssueActionEntry, isEpic: boolean) {
+  if (isEpic && (action.key === 'plan' || action.key === 'startAgent')) return 'An epic is never started. Its child issues are built instead.';
   switch (action.key) {
     case 'plan':
       return 'Planning is available only before a plan exists and before the issue is done.';
@@ -288,8 +283,8 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
 
   const state: IssueActionState = useMemo(() => {
     const workspaceInfo = workspace ?? { exists: false, issueId, path: undefined };
-    // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace. An epic is not started, its children are.
-    const planned = (derived?.state === 'planned' || derived?.planWritten === true) && !isEpic;
+    // PAN-8011: `hasPlan` of the issue row knows only plans in a workspace.
+    const planned = derived?.state === 'planned' || derived?.planWritten === true;
     return {
       derived: derived ?? null,
       panes,
@@ -461,7 +456,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
   const isActionPending = useCallback((key: IssueActionKey) => (key === 'startAgent' || key === 'plan'
     ? startPending
     : key === 'merge' ? mergePending
-    : pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
+    : (key === 'rebuildAndStart' && startPending) || pendingKey === key && (postActionMutation.isPending || addToOrderBookMutation.isPending)), [addToOrderBookMutation.isPending, mergePending, pendingKey, postActionMutation.isPending, startPending]);
 
   const runAction = useCallback(async (action: IssueActionEntry) => {
     if (!action.enabledWhen(state)) return;
@@ -522,6 +517,9 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
     }
 
     if (!action.endpoint) return;
+    // PAN-8078: it starts the agent with its own request, so it asks what every other start asks.
+    if (action.key === 'rebuildAndStart'
+      && await whileAsking(queryClient, issueId, () => askBeforeStart({ queryClient, confirm }, issueId)) !== 'start') return;
     submitDialogAction(action);
   }, [confirm, issueId, openIssue, queryClient, state, submitDialogAction]);
 
@@ -535,7 +533,7 @@ export function useIssueActions(issueId: string): UseIssueActionsResult {
       action,
       enabled,
       blockedOffline,
-      disabledReason: blockedOffline ? OFFLINE_ACTION_REASON : enabled ? undefined : disabledReasonForAction(action),
+      disabledReason: blockedOffline ? OFFLINE_ACTION_REASON : enabled ? undefined : disabledReasonForAction(action, isEpic),
       isPending: isActionPending(action.key),
       invoke,
       submenu: action.key === 'addToOrderBook' && enabled

@@ -32,7 +32,7 @@ import { chromeHelperMarker } from './chrome-marker.js';
 import { type ChromeHelperDeps, chromeHelperRefusal, chromeHelperRules, oneChromeStartAtATime } from './chrome.js';
 import { writeWorkerFacts as writeFacts, type WorkerFacts } from './facts.js';
 import { agentsRoot, allocateWorkerId, workerDir, workerNumber } from './ids.js';
-import { resolveWorkerModel } from './model.js';
+import { checkWorkerGateway, resolveWorkerModel } from './model.js';
 
 export { readWorkerFacts, type WorkerFacts } from './facts.js';
 
@@ -91,6 +91,7 @@ export interface StartWorkerDeps {
   now?: () => Date;
   effortConfig?: EffortConfigSlice;
   resolveWorkerModel?: typeof resolveWorkerModel;
+  checkWorkerGateway?: typeof checkWorkerGateway;
   chrome?: Partial<ChromeHelperDeps>;
   /** Throws `BudgetPausedError` when the worker does not fit its budgets. */
   reserveBudget?: (worker: { id: string; issueId: string; model?: string }) => Promise<void>;
@@ -195,6 +196,7 @@ async function launchWorker(options: StartWorkerOptions, deps: StartWorkerDeps):
   } else if (harness) {
     model = await (deps.resolveWorkerModel ?? resolveWorkerModel)({ issueId, harness, model });
   }
+  if (!options.chrome) await (deps.checkWorkerGateway ?? checkWorkerGateway)({ issueId, harness, model });
 
   const workerEffort = resolveEffort({
     explicit: options.effort,

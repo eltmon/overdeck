@@ -99,4 +99,5 @@ export async function joinCommand(url: string, options: JoinOptions = {}, io: Cl
   }
   io.out(`Joined the Session Vault at ${url} as ${result.machine.label} (${result.machine.environmentId}).`);
   io.out(result.offline ? 'The backend was unreachable during the first sync; run pan vault sync later.' : `${result.records} saved conversation(s) listed.`);
+  if (result.refused) io.err(result.refused);
 }

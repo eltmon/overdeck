@@ -165,8 +165,12 @@ export interface IntegrationTokenPayload {
 /** The whole content of the Live Activity (OD-1): two counts and nothing else. */
 export interface LiveActivityCounts { readonly needsYou: number; readonly running: number }
 
-export const FREE_MACHINE_LIMIT_MESSAGE = "The free account includes 3 machines"
-export const NO_DIRECT_PATH_MESSAGE = "No direct path; install Tailscale or use the relay plan"
+/** Where the plans are: the Billing heading of the account page (PAN-8156 FR-8). Not for a text the phone app shows (D-10). */
+export const PLANS_PAGE = "account.overdeck.ai/account#plans"
+export const FREE_MACHINE_LIMIT_MESSAGE = `The free account includes 3 machines. Remove one, or see the plans: ${PLANS_PAGE}`
+export const NO_DIRECT_PATH_MESSAGE = `No direct path; install Tailscale or use the relay plan: ${PLANS_PAGE}`
+export const RELAY_PLAN_MESSAGE = `The relay needs the relay plan: ${PLANS_PAGE}`
+export const INBOX_PLAN_MESSAGE = `the inbox needs the Anywhere plan: ${PLANS_PAGE}`
 export const RELAY_CAP_MESSAGE = "Relay allowance used; install Tailscale or add 50 GB"
 export const CLIENT_LIMIT_MESSAGE = "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account"
 export const CONNECTOR_LIMIT_MESSAGE = "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account"

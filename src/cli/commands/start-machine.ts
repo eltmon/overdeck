@@ -7,6 +7,9 @@
  * Before a remote start it refuses unpushed commits in the issue's local
  * workspace (unless `--push-first` / `--ignore-unpushed`), then posts
  * `POST /api/fleet/issues/:id/start` with this process's sender.
+ *
+ * `--dry-run` (PAN-8202) picks the machine and checks the commits the same way,
+ * then says what would start there: it pushes nothing and posts no start.
  */
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -63,9 +66,16 @@ export async function startOnMachine(id: string, options: IssueOptions, deps: St
   }
   const workspace = await deps.workspaceOf(issueId);
   if (workspace) {
-    const check = await deps.pushCheck(workspace, { label: target.label, pushFirst: options.pushFirst, ignoreUnpushed: options.ignoreUnpushed });
+    const check = await deps.pushCheck(workspace, { label: target.label, pushFirst: options.pushFirst, ignoreUnpushed: options.ignoreUnpushed, ...(options.dryRun ? { dryRun: true } : {}) });
     if (!check.ok) return refuse(check.message);
     if (check.note) deps.stderr(check.note);
+  }
+  if (options.dryRun) {
+    deps.stdout(`Would start ${issueId} on ${target.label}. Dry run: nothing was changed.`);
+    deps.stdout(`  Agent ID:   agent-${issueId.toLowerCase()}`);
+    deps.stdout(`  Branch:     feature/${issueId.toLowerCase()} (${target.label} prepares its own workspace)`);
+    if (target.reason) deps.stdout(target.reason);
+    return true;
   }
   const body: Record<string, unknown> = { machine: target.machine };
   if (needs.length > 0) body.needs = needs;

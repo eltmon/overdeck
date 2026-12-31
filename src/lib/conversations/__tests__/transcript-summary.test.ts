@@ -215,6 +215,10 @@ describe('derivePromptTitle attachments (PAN-5000)', () => {
     expect(derivePromptTitle('look at /etc/hosts')).toContain('/etc/hosts');
   });
 
+  it('drops a quoted attachment line of Windows (PAN-8238)', () => {
+    expect(derivePromptTitle('@"C:/Users/Jörg Test/a.png"\nfix the login button')).toBe(derivePromptTitle('fix the login button'));
+  });
+
   it('drops a Windows-style attachment reference line', () => {
     const withAttachment = derivePromptTitle('@C:\\Users\\op\\a.png\nfix the login button');
     expect(withAttachment).toBe(derivePromptTitle('fix the login button'));

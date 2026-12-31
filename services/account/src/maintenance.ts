@@ -1,12 +1,13 @@
 /**
  * Hourly cron (`0 * * * *`): retry open deletion jobs and, when billing is configured, pending Creem cancels
- * (PAN-4294 D-11), forget deleted accounts in the rows that stay (PAN-7698), push revoked devices the directory has not
+ * (PAN-4294 D-11) and ask Creem about checkouts without an event (PAN-8156), forget deleted accounts in the rows that stay (PAN-7698), push revoked devices the directory has not
  * confirmed (PAN-7699), then purge expired short-lived rows (PRD PAN-4293 §7.10, FR-13). A rate-limit row lives for its
  * bucket's window and at least an hour, so the 24-hour sign-up windows survive the hourly run (PAN-5455 FR-8).
  * Retention boundaries are measured with deps.now(), so tests drive them with an injected clock.
  */
 import { runPendingCancels } from './billing/cancel.ts';
 import { parseBillingConfig } from './billing/catalog.ts';
+import { markPaidCheckouts } from './billing/health.ts';
 import { runDeletionJob } from './deletion.ts';
 import { forgetRevokedDevices } from './directory-forget.ts';
 import type { Deps, Env } from './env.ts';
@@ -93,7 +94,14 @@ export async function runMaintenance(env: Env, deps: Deps): Promise<MaintenanceR
   }
 
   const billing = parseBillingConfig(env);
-  if (billing !== null) await runPendingCancels(rc, billing);
+  if (billing !== null) {
+    await runPendingCancels(rc, billing);
+    try {
+      await markPaidCheckouts(rc, billing);
+    } catch (error) {
+      console.error('asking Creem about open checkouts failed', error);
+    }
+  }
 
   // Before the purge: a device row that is gone can no longer be pushed.
   let directoryForgotten = 0;

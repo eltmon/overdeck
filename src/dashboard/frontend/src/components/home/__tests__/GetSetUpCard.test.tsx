@@ -18,7 +18,7 @@ vi.mock('../../../lib/wsTransport', () => ({
 }));
 
 const { popoutTerminal } = vi.hoisted(() => ({ popoutTerminal: vi.fn() }));
-vi.mock('../../TerminalPanel', () => ({ popoutTerminal }));
+vi.mock('../../../lib/popoutTerminal', () => ({ popoutTerminal }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -314,6 +314,19 @@ describe('GetSetUpCard', () => {
       const row = within(await findRow('Install tmux (plain terminals)'));
       expect(await row.findByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
       expect(row.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it('offers Claude Code on Windows, and no tmux (PAN-8132)', async () => {
+      // The server leaves tmux out of its report on Windows.
+      const report = caseReport('B', { platform: 'win32' });
+      const { posted } = renderWithInstalls(
+        { ...report, checks: report.checks.filter(({ id }) => id !== 'tmux') },
+        installTargets({ codex: { block: 'unsupported-platform', job: { state: 'idle' } } }),
+      );
+      fireEvent.click(within(await findRow('Claude Code')).getByRole('button', { name: 'Install' }));
+      await waitFor(() => expect(posted('claude')).toBe(1));
+      expect(within(await findRow('Codex')).getByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
+      expect(screen.queryByText(/tmux/)).not.toBeInTheDocument();
     });
 
     it("Docker opens Docker's own page", async () => {

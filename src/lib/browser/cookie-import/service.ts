@@ -37,6 +37,7 @@ import {
 import { Context, Effect, Layer, Schema } from 'effect';
 
 import { BrowserProfileLimitError, BrowserProfileNameError, BrowserProfiles } from '../profiles.js';
+import { browserWarn } from '../engine-log.js';
 import { ServerBrowser } from '../server-browser.js';
 import { readChromiumCookies } from './chromium-cookies.js';
 import type { CookieReadResult } from './cookie-database.js';
@@ -167,7 +168,7 @@ export function defaultBrowserCookieImportDeps(
     hostname: osHostname,
     now: Date.now,
     newCheckId: randomUUID,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    warn: browserWarn,
     ...overrides,
   };
 }

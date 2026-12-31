@@ -17,6 +17,7 @@ describe('SetupChecklistBanner', () => {
   const originalClipboard = navigator.clipboard;
 
   beforeEach(() => {
+    installMock.mockClear();
     localStorage.clear();
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -72,11 +73,11 @@ describe('SetupChecklistBanner', () => {
     expect(toastSuccess).toHaveBeenCalledWith('Diagnostics copied');
   });
 
-  it('gives each missing tool one button and shows no command (PAN-8103)', async () => {
+  it.each(['linux', 'win32'])('gives each missing tool on %s one button and shows no command (PAN-8103, PAN-8132)', async (platform) => {
     const check = (id: string, name: string, required: boolean, command: string) =>
       ({ id, name, required, purpose: 'What it is for', found: false, version: null, install: { linux: command, mac: command, win: command } });
     const report = {
-      platform: 'linux', allRequiredFound: false,
+      platform, allRequiredFound: false,
       checks: [check('git', 'git', true, 'sudo apt install git'), check('herdr', 'Herdr', true, 'pan install'), check('gh', 'GitHub CLI', false, 'brew install gh'),
         check('docker', 'Docker', false, 'https://docs.docker.com')],
     };
@@ -87,6 +88,7 @@ describe('SetupChecklistBanner', () => {
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Show checklist' }));
+    expect(screen.getByText(/missing required tools/)).toBeInTheDocument();
     for (const button of screen.getAllByRole('button', { name: /^(?:Install|Set up)$/ })) fireEvent.click(button);
     expect(installMock.mock.calls).toEqual([['tools'], ['herdr'], ['gh']]);
     expect(screen.getByRole('link', { name: "Open Docker's page" })).toHaveAttribute('href', 'https://docs.docker.com/get-docker/');

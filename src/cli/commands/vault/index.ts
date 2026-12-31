@@ -12,10 +12,23 @@ import { lazyAction, type ActionKeys } from '../../lazy-action.js';
  * Commander calls an action with `(...positionals, options, command)`. Every
  * vault verb takes `(...positionals, options, io)`, so drop the trailing
  * Command; otherwise it lands in `io` and the verb throws on `io.out`.
+ *
+ * A refusal or an unreachable backend that the verb does not handle itself ends in one line, not in a stack.
  */
 function vaultAction<M, K extends ActionKeys<M>>(load: () => Promise<M>, exportName: K): (...args: unknown[]) => Promise<void> {
   const run = lazyAction(load, exportName);
-  return (...args: unknown[]) => run(...args.slice(0, -1));
+  return async (...args: unknown[]) => {
+    try {
+      await run(...args.slice(0, -1));
+    } catch (error) {
+      const { VaultOfflineError, VaultRefusedError } = await import('../../../lib/vault/store/types.js');
+      if (error instanceof VaultRefusedError) console.error(error.message);
+      else if (error instanceof VaultOfflineError) console.error(`The vault is unreachable: ${error.message}`);
+      else throw error;
+      const { exitCli } = await import('../../exit.js');
+      await exitCli(1);
+    }
+  };
 }
 
 export function registerVaultCommands(program: Command): void {

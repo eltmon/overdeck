@@ -1,0 +1,245 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:42:23.000Z",
+    "updated": "2026-12-31T00:46:53.332Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8202: pan start --dry-run creates the workspace worktree and branch"
+  },
+  "plan": {
+    "id": "pan-8202",
+    "title": "pan start --dry-run creates the workspace worktree and branch",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:42:23.000Z",
+    "updated": "2026-12-31T00:46:53.332Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8202",
+        "label": "PAN-8202",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "A local-only macOS project acquired a branch and worktree during pan start --dry-run. Return the predicted plan without any durable side effect, including for preplanned work.",
+      "Proposal": "Prerequisites: None. Follow .pan/drafts/pan-8202.md. Keep the existing workspace and command authorization checks. A preview or parser fix confers no additional permission.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "predict",
+          "expected": "For a planned and an unplanned issue, dry run prints the anticipated path, feature branch and agent ID. A missing workspaces directory remains absent.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "pan start --dry-run creates the workspace worktree and branch"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "predict",
+            "criterion": "predict.ac1"
+          }
+        },
+        {
+          "id": "variants",
+          "expected": "A dry run with fresh or force on an existing session leaves it alive and preserves its branch, holds and draft.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "pan start --dry-run creates the workspace worktree and branch"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "variants",
+            "criterion": "variants.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8202-pan-start-dry-run-creates-the-workspace-worktree-and-branch.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "predict",
+        "title": "Preview a start without creating a workspace",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start.ts",
+            "src/cli/commands/start-register.ts",
+            "src/cli/commands/__tests__/preview-predict.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/preview-predict.test.ts"
+          ],
+          "expected_outputs": [
+            "For a planned and an unplanned issue, dry run prints the anticipated path, feature branch and agent ID. A missing workspaces directory remains absent.",
+            "A second preview preserves refs, worktree list, agent state and files byte for byte. The next real start uses the current base."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Reproduce in a throwaway local-only git project with push_policy never. Separate path, base, agent and planning selection from mutation. Make all dry runs return after read-only validation, before fresh teardown, force, pause clearance, workspace preparation or dispatch. Use the shared resolver with a read-only lookup. Distinguish would create from would reuse and print the branch. Follow FR-1 in `src/cli/commands/start.ts`, `src/cli/commands/start.ts`, `src/cli/commands/start-register.ts`. Add the named behavior cases to `src/cli/commands/__tests__/preview-predict.test.ts`. See WI-1 of .pan/drafts/pan-8202.md."
+        },
+        "items": [
+          {
+            "id": "predict.ac1",
+            "title": "For a planned and an unplanned issue, dry run prints the anticipated path, feature branch and agent ID. A missing workspaces directory remains absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "predict.ac2",
+            "title": "A second preview preserves refs, worktree list, agent state and files byte for byte. The next real start uses the current base.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "variants",
+        "title": "Cover all early routing paths",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/start-remote.ts",
+            "src/cli/commands/start-machine.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/__tests__/preview-variants.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/preview-variants.test.ts"
+          ],
+          "expected_outputs": [
+            "A dry run with fresh or force on an existing session leaves it alive and preserves its branch, holds and draft.",
+            "The variants test shows that remote and linked-machine previews return an intended destination without provisioning. A non-preview start still prepares once."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Handle remote, automatic placement, explicit machine, existing workspace, inline, skip and resumed runs through the same pure projection. Forbid remote provisioning, draft materialization, holds, tracker updates and Docker or session starts. Validate conflicts with existing flags, returning an explanation without mutation. Follow FR-2 in `src/cli/commands/start-remote.ts`, `src/cli/commands/start-machine.ts`, `src/cli/commands/start.ts`. Add the named behavior cases to `src/cli/commands/__tests__/preview-variants.test.ts`. See WI-2 of .pan/drafts/pan-8202.md."
+        },
+        "items": [
+          {
+            "id": "variants.ac1",
+            "title": "A dry run with fresh or force on an existing session leaves it alive and preserves its branch, holds and draft.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "variants.ac2",
+            "title": "The variants test shows that remote and linked-machine previews return an intended destination without provisioning. A non-preview start still prepares once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "cli/agent-commands.mdx",
+            "docs/agent-fleets/preview.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "cli/agent-commands.mdx shows how to preview a start without creating a workspace with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/preview.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to preview a start without creating a workspace in cli/agent-commands.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/preview.md record state ownership, authorization checks and the test evidence for predict, variants. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "cli/agent-commands.mdx shows how to preview a start without creating a workspace with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/preview.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "predict",
+        "to": "variants",
+        "type": "blocks"
+      },
+      {
+        "from": "variants",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

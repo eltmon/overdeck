@@ -348,6 +348,16 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    depends on hinges on it, the PR facts carry an `error` instead of reading
    the marker as untrusted, so the merge gate and the ready set hold on an
    unknown verdict rather than read it as "not approved" (PAN-6710).
+
+   **A cancelled check of an optional workflow does not block** (PAN-8242).
+   "Checks green" leaves out a `CANCELLED` or `STALE` check whose workflow run
+   holds no CI test job, such as a cancelled Windows trial: GitHub keeps that
+   check on the head, and what Overdeck requires is the run with the test job.
+   `pan pr wait`, the scheduler's listing and the merge gate share this rule
+   (`withoutAbandonedRuns` in `src/lib/ci/checks-rule.ts`). These still block:
+   a cancelled job of the run that holds the test job, a check that failed or
+   still runs in any workflow, and a cancelled check when the head has no test
+   job or the row does not name its run.
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
@@ -394,8 +404,27 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the merge gate passed to be the same commit. A workspace ahead of the PR
      head (after `pan sync-main`, which never pushes, or a commit made after
      the review) refuses with 409 and the remedy below, ends the run `failed`,
-     pushes nothing and sends nothing to the work agent. A pushed branch that
+     and pushes nothing; the work agent is asked about it afterwards (see
+     [below](#when-github-refuses-a-merge-pan-7580)). A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
+   - Sets planning notes aside before that check (PAN-8279, `setNotesAside` in
+     [`workspace-notes.ts`](../src/dashboard/server/routes/workspaces/workspace-notes.ts)),
+     for a manual and an automatic merge. Planning notes are the files under
+     `.pan/` that need no review, such as a continue file or a draft:
+     everything there except `.pan/skills/`, `.pan/skill-overrides/`,
+     `.pan/context/`, symbolic links and submodules (`pathsNeedingReview`).
+     When every commit that the workspace has on top of the PR head changes
+     only such files, the door moves the workspace branch back to the PR head,
+     leaves the files on disk as uncommitted planning files, and merges the
+     head of the PR. It pushes none of those commits. Before it returns, and
+     before the post-merge clean-up, it commits the notes again: the same
+     commits, or one new commit when the door moved the branch. If that fails,
+     it logs why and keeps the commits at
+     `refs/overdeck/planning-notes/<issue>/<sha>`. Each commit is judged by
+     itself, so a code edit and its revert refuse as before, and so do a merge
+     of the target, a merge or rebase in progress, and a workspace behind the
+     PR. `.overdeck/memory/` files are not notes either: an unpushed fact
+     exists only in the workspace.
    - Merges a mergeable GitHub PR directly when its checks are complete, also
      when GitHub calls it `unstable` or `blocked` (PAN-7238). It is not brought
      up to date for that: its checks ran on an older `main`, and `main`'s own
@@ -488,7 +517,8 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      verification runs in the workspace. A workspace HEAD that is not the PR
      head (on the clean-direct path), or not the commit the rebase or
      `.planning/` strip left on the PR, refuses with 409 before anything is
-     verified. The workspace is then ahead of or behind the PR head (after
+     verified. The workspace is then ahead of the PR head by more than planning
+     notes, which the door sets aside (PAN-8279), or behind it (after
      `pan sync-main`, which never pushes, it is ahead): push the workspace,
      which needs a new review, or reset it to the PR head, then retry. For an
      automatic merge the target is the approved head, or the server's rebase
@@ -532,15 +562,22 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      review-free bookkeeping commits (PAN-5814) (`polyrepoMergeStart` per repo). The
      workspace HEAD must be the pushed branch, the reviewed head, or an
      accepted commit between them; or it may be ahead of the pushed branch by
-     accepted commits, such as the `pan sync-main` pre-sync commit of plan
-     state, which sync-main never pushes. The door then starts from the
-     workspace HEAD and pushes it as a plain fast-forward. A workspace and
+     accepted commits. When one of these is a clean merge of the target, such
+     as `pan sync-main`'s, which it never pushes, the door starts from the
+     workspace HEAD and pushes it as a plain fast-forward. When they are
+     planning notes only (PAN-8279), the door pushes none of them, because a
+     push starts the repo's pipeline again: it sets them aside as for a single
+     repository, merges the pushed head, and commits them again before the
+     clean-up. The automatic gate judges such a repo by its pushed head. The
+     clean-up of an issue that spans registered projects does not count these
+     commits as lost work (`member-teardown.ts`). A workspace and
      pushed branch that each hold commits the other lacks refuse. Any other
      local commit, or a code commit pushed after the approval, was never
      reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
      need a new review: push them and re-request review, or reset the repo
-     to its reviewed head), ends the run `failed`, sends the agent nothing
-     and pushes nothing.
+     to its reviewed head), ends the run `failed` and pushes nothing. When it
+     is the workspace that is not at the reviewed head, the agent is asked
+     about it afterwards (see [below](#when-github-refuses-a-merge-pan-7580)).
 
      The door then brings every repo that is behind its target up to date
      itself, and never asks the work agent to rebase
@@ -790,6 +827,16 @@ asks the operator with `pan ask`. A person is told when no agent can be reached,
 while agents may not be messaged (Deacon frozen), and when nothing moved for 45
 minutes. The person can press Merge on GitHub's page. The App permission
 `workflows` (write) prevents it.
+
+**A workspace with commits nobody reviewed (PAN-8279).** The door refuses a
+workspace that is ahead of the reviewed head by more than planning notes, or
+behind it. The issue's agent is asked once per head, with the reason in the
+door's own words. Ahead, it pushes its commits and requests a review, after it
+reverted what does not belong to the issue; where only the operator pushes, it
+runs `pan done`. Behind, it fast-forwards the workspace and asks the operator
+with `pan ask` to press Merge, because no agent does that. An automatic merge
+stays `failed` at that head and is not armed again. A person is told in the same
+cases as for a workflow file, and gets no phone message before that.
 
 **A reason that passes by itself.** The merge is tried again and nobody is told.
 After 45 minutes of the same reason a person hears of it, and the tries go on.
@@ -1470,11 +1517,13 @@ and logs each reap as a warning that completion missed it.
 Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
-supports ~31 bridge networks). NEVER remove this cleanup step.
+supports ~31 bridge networks). New stacks take a subnet outside that pool
+(PAN-8174, [The networks of workspace stacks](WORKSPACES-AND-PROJECTS.md#the-networks-of-workspace-stacks-pan-8174)),
+but older stacks and other tools still use it. NEVER remove this cleanup step.
 
 The daemon can refuse below that count: Docker skips pool subnets that overlap
 host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
-rebuild records the bridge count in
+rebuild records the count of bridges in the pool in
 `~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
 and `pan doctor` then use that count as the limit while the record is valid:
 younger than 7 days, taken under the same daemon.json pools, and not
@@ -1494,7 +1543,9 @@ its containers (PAN-3900). `docker compose down` alone leaks the network when
 shared infra (overdeck-traefik) is still attached or the compose files are
 gone, so `stopWorkspaceDocker` and `teardownWorkspaceDockerByName`
 ([`src/lib/workspace-manager/docker.ts`](../src/lib/workspace-manager/docker.ts))
-finish with `removeComposeProjectNetworks`: every network labeled with the
+finish with `removeComposeProjectNetworks`, the one function that removes a
+stack's networks; the release after a stop and the eviction call it too: every
+network labeled with the
 compose project (`_devnet`, `_default`, custom names) is freed (its own
 containers removed, foreign ones only disconnected) and removed. Paths that
 remove a worktree out of band tear the stack down by name first: swarm slot

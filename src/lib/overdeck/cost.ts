@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { Context, Effect, Layer, Schema } from 'effect';
 import { and, desc, eq, gte, like, sql } from 'drizzle-orm';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
+import { CostBasis, isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
 
 import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive } from './infra.js';
 import { createCostWritePacer, toCostEventRow, writeCostEventsPaced, type CostWritePacer } from './cost-batch.js';
@@ -74,6 +74,7 @@ const costEventsTable = sqliteTable('cost_events', {
   accountKey:  text('account_key'),
   cacheWrite1h:  integer('cache_write_1h'),
   contextTokens: integer('context_tokens'),
+  costBasis:     text('cost_basis'),
 });
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -105,6 +106,8 @@ export const CostEvent = Schema.Struct({
   accountKey:  Schema.optional(Schema.NullOr(Schema.String)),
   cacheWrite1h:    Schema.optional(Schema.NullOr(Schema.Number)),
   contextTokens:   Schema.optional(Schema.NullOr(Schema.Number)),
+  // PAN-8204: custom gateway calls only. With 'unknown', `cost` is 0 and means nothing.
+  costBasis:       Schema.optional(Schema.NullOr(CostBasis)),
   // Archive line only: cost_events has no column for these two (PAN-7459).
   correction:      Schema.optional(Schema.Literals(['cache-ttl', 'late-usage'])),
   cacheWriteKnown: Schema.optional(Schema.Number),
@@ -503,6 +506,7 @@ export const CostResolverLive = Layer.effect(
           accountKey:  r.accountKey ?? null,
           cacheWrite1h:  r.cacheWrite1h ?? null,
           contextTokens: r.contextTokens ?? null,
+          costBasis:     r.costBasis ?? null,
         })) as ReadonlyArray<CostEvent>;
       });
 
@@ -901,6 +905,7 @@ export const CostWriterLive = Layer.effect(
                   warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
                   effort:      effortFor(usage.sessionId) ?? null,
                   accountKey:  'unknown',
+                  costBasis:   usage.costBasis ?? null,
                 });
               }
               const r = yield* recordAll(sessionEvents, { dryRun: opts?.dryRun, pacer });

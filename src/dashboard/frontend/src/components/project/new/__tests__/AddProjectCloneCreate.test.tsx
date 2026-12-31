@@ -126,3 +126,94 @@ describe('Enter submits clone and create', () => {
     expect(creates()).toHaveLength(1);
   });
 });
+
+describe('tickets repository (PAN-8091)', () => {
+  const resolves = () => fetchMock.mock.calls
+    .filter(([url]) => url === '/api/projects/resolve')
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>);
+
+  /** The server's answer for each finished value. */
+  function answer(forValue: (issuesRepo: string) => Partial<ResolvedProjectIntent>): void {
+    fetchMock.mockImplementation((url: string, init: RequestInit) => {
+      if (url === '/api/projects') return Promise.resolve(json({ key: 'widget', name: 'widget', path: '/home/op/Projects/widget' }));
+      const { issuesRepo } = JSON.parse(String(init?.body ?? '{}')) as { issuesRepo?: string };
+      return Promise.resolve(json(intentFixture(issuesRepo ? forValue(issuesRepo) : {})));
+    });
+  }
+
+  async function openField() {
+    const user = userEvent.setup();
+    const { onCreated } = renderStep('clone');
+    await user.type(screen.getByLabelText('Repository URL'), 'acme/widget');
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+    const add = screen.getByRole('button', { name: 'Clone repository' });
+    await waitFor(() => expect(add).toBeEnabled());
+    return { user, onCreated, add, field: screen.getByLabelText('Tickets repository') };
+  }
+
+  it('asks the server only for a finished value, and Enter does not add the project', async () => {
+    answer((issuesRepo) => ({ issuesRepo }));
+    const { user, onCreated, add, field } = await openField();
+    const before = resolves().length;
+    await user.type(field, 'acme/ticke');
+    // Longer than the debounce, so a request per key would be here.
+    await new Promise((done) => setTimeout(done, 400));
+    expect(resolves()).toHaveLength(before);
+
+    await user.type(field, 'ts{Enter}');
+    await waitFor(() => expect(resolves().at(-1)).toMatchObject({ issuesRepo: 'acme/tickets' }));
+    expect(creates()).toHaveLength(0);
+
+    await waitFor(() => expect(add).toBeEnabled());
+    await user.click(add);
+    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(String((creates()[0]![1] as RequestInit).body))).toMatchObject({ issuesRepo: 'acme/tickets' });
+  });
+
+  it('checks a typed value before Ctrl+Enter can add the project', async () => {
+    answer((issuesRepo) => ({ issuesRepo }));
+    const { user, field } = await openField();
+    await user.type(field, 'acme/tickets');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(resolves().at(-1)).toMatchObject({ issuesRepo: 'acme/tickets' }));
+    expect(creates()).toHaveLength(0);
+  });
+
+  it('opens Options with the refusal under the field and keeps the add button disabled', async () => {
+    const message = 'GitHub shows no repository acme/typo to this computer. Check the name and your access. Nothing was saved.';
+    answer(() => ({ findings: [{ field: 'issuesRepo', code: 'issues-repo-unreachable', message }] }));
+    const { user, add, field } = await openField();
+    await user.type(field, 'acme/typo');
+    // Closing Options leaves the field, which finishes the value.
+    await user.click(screen.getByRole('button', { name: 'Options' }));
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute('aria-expanded', 'true');
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(field).toHaveValue('acme/typo');
+    expect(add).toBeDisabled();
+  });
+
+  it('shows the warning for a public one, and the project can still be added', async () => {
+    const message = 'acme/tickets is public. Everyone can read the tickets in it.';
+    answer((issuesRepo) => ({ issuesRepo, notices: [{ code: 'issues-repo-public', message }] }));
+    const { user, add, field } = await openField();
+    await user.type(field, 'acme/tickets{Enter}');
+    expect(await screen.findByText(message)).toBeVisible();
+    await waitFor(() => expect(add).toBeEnabled());
+  });
+
+  it('is cleared with the other overrides, and is absent for Jira', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'down' }, 503)));
+    answer((issuesRepo) => ({ issuesRepo }));
+    const { user, field } = await openField();
+    await user.type(field, 'acme/tickets{Enter}');
+    await user.click(await screen.findByRole('button', { name: 'Reset to detected values' }));
+    expect(field).toHaveValue('');
+    await user.type(field, 'acme/tickets{Enter}');
+    await user.selectOptions(screen.getByLabelText('Issue tracker'), 'jira');
+    expect(screen.queryByLabelText('Tickets repository')).toBeNull();
+    await waitFor(() => expect(resolves().at(-1)).toMatchObject({ tracker: 'jira' }));
+    expect(resolves().at(-1)).not.toHaveProperty('issuesRepo');
+    vi.unstubAllGlobals();
+  });
+});

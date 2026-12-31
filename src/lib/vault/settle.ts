@@ -26,12 +26,12 @@
  * settlement's `wip` in place (D-2) and only on a record this machine owns
  * (D-3). A capture never blocks the transcript: failures become skips.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { basename, extname } from 'node:path';
 import { ensureEnvironmentIdentity } from '../environment-identity.js';
 import { readVaultConfig, type VaultConfig } from './config.js';
-import { checkContinuity, splitSettleableLines, tailOf, type Tail } from './continuity.js';
+import { EMPTY_TAIL, checkContinuity, splitSettleableLines, tailOf, type Tail } from './continuity.js';
 import { readCwdState } from './cwd-state.js';
 import { isExcluded } from './exclude.js';
 import {
@@ -218,6 +218,25 @@ export function logThroughVersion(record: SessionRecord, version: number): strin
   return end < 0 ? [...record.log] : record.log.slice(0, end + 1);
 }
 
+/**
+ * This machine's position in `record` when it is ahead of `local`: a commit landed and its answer was lost.
+ * It counts for the same native session, or when the live file has those lines.
+ */
+function landedTail(record: SessionRecord, environmentId: string, nativeSessionId: string, local: Tail, lines: string[]): Tail | null {
+  let landed: Tail | null = null;
+  for (const segment of record.segments) {
+    if (segment.environmentId !== environmentId || segment.tail.lineCount <= (landed ?? local).lineCount) continue;
+    if (segment.nativeSessionId === nativeSessionId || checkContinuity(segment.tail, lines).verdict !== 'diverged') landed = segment.tail;
+  }
+  return landed;
+}
+
+/** The same id for each attempt at one fork, so that an attempt finds the record of one whose answer was lost. */
+function forkIdOf(...parts: Array<string | number>): string {
+  const hex = createHash('sha256').update(JSON.stringify(['fork', ...parts])).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 export async function settle(options: SettleOptions): Promise<SettleResult> {
   const now = options.now ?? (() => new Date());
   const config = options.config ?? (await readVaultConfig());
@@ -238,7 +257,16 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
     return { verdict: 'excluded', vaultId: owned?.vaultId ?? null };
   }
 
-  const tail: Tail = owned?.tail ?? { lineCount: 0, byteOffset: 0, lastHashes: [] };
+  // Without a record there is nothing to append to: the vault was emptied, perhaps by another computer.
+  const me = await ensureEnvironmentIdentity();
+  const name = refName('record', vaultId, keys.K_ref);
+  const current = owned ? await readRecord(store, name, keys) : { record: null, version: null };
+  let tail: Tail = owned && current.version !== null ? owned.tail : EMPTY_TAIL;
+  const ahead = current.record && landedTail(current.record, me.environmentId, nativeSessionId, tail, lines);
+  if (ahead) {
+    tail = ahead;
+    await index.setOwnedTail(nativePath, { vaultId, harness, tail });
+  }
   if (tail.byteOffset > bytes.length) {
     return { verdict: 'diverged', vaultId, reason: `live file is ${bytes.length} bytes but ${tail.byteOffset} were settled` };
   }
@@ -254,9 +282,6 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
   if (hits.length > 0) return { verdict: 'blocked', vaultId, hits };
 
   try {
-    const me = await ensureEnvironmentIdentity();
-    const name = refName('record', vaultId, keys.K_ref);
-    const current = owned ? await readRecord(store, name, keys) : { record: null, version: null };
     const at = now().toISOString();
 
     // P-6: the record moved to another machine while we were offline.
@@ -264,8 +289,12 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
     let forkedFrom: { vaultId: string; version: number } | undefined;
     if (current.record && current.record.owner.environmentId !== me.environmentId) {
       const parentVersion = versionAtLineCount(current.record, tail.lineCount);
-      const forkId = randomUUID();
+      const forkId = forkIdOf(vaultId, parentVersion, me.environmentId, nativePath);
       const forkName = refName('record', forkId, keys.K_ref);
+      if ((await readRecord(store, forkName, keys)).record) {
+        await index.setOwnedTail(nativePath, { vaultId: forkId, harness, tail });
+        return await settle(options);
+      }
       forkedFrom = { vaultId, version: parentVersion };
       target = {
         vaultId: forkId,
@@ -376,6 +405,8 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
     record.updatedAt = at;
     record.tombstone = false;
 
+    // Its id has to be known here before it can land, or the next save would make a second record.
+    if (!owned) await index.setOwnedTail(nativePath, { vaultId, harness, tail: EMPTY_TAIL });
     const result = await store.casRef(target.name, target.expectedVersion, await encryptRef(target.name, record, keys));
     if (result === 'conflict') {
       // Re-read: a push that was rejected after the remote had already taken
@@ -400,6 +431,10 @@ export async function settle(options: SettleOptions): Promise<SettleResult> {
           ...(forkedFrom ? { forkedFrom } : {}),
           ...(wip ? { wip } : {}),
         };
+      }
+      if (landed.record && landedTail(landed.record, me.environmentId, nativeSessionId, tail, lines)) {
+        // An earlier commit landed without an answer, and our view of the backend was older than it.
+        return await settle(options);
       }
       // Someone else changed the record between our read and write; report it
       // as divergence so the next run re-reads and forks if needed.
