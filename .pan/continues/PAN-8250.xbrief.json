@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T02:08:57.399Z",
+  "updated": "2026-12-31T02:08:58.306Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,9 @@
         "kind": "result",
         "text": "No answer. The operator was asked with pan ask od-a5a52ead on 2026-12-31T01:31:34Z; it was still open when all other items were closed, and was then withdrawn. No request was sent to Google. The trial is step 4 of the rollout in docs/CONNECT-SERVICE.md, and the pull request text names it so."
       }
+    },
+    "google-trial.ac1": {
+      "status": "cancelled"
     }
   }
 }
