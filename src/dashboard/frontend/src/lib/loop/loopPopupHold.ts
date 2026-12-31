@@ -10,6 +10,9 @@
  * answers itself, by agent id or conversation name, wherever it is. A popup
  * still opens for every other subject.
  *
+ * PAN-8037 — Home holds them for every row it will show, also for one without a place yet (PAN-8285), and all of
+ * them while it reads what needs the person.
+ *
  * UI state only: in memory, never persisted, never pipeline state.
  */
 import { useLayoutEffect } from 'react';
@@ -22,10 +25,13 @@ export const useLoopPopupHold = create<{
   held: Record<string, number>;
   /** Holds the popups of these subjects until the returned function is called. */
   hold(ids: readonly string[]): () => void;
+  /** Every popup is held, but one that the person asks for. */
+  all: boolean;
 }>((set) => ({
   board: false,
   setBoard: (board) => set({ board }),
   held: {},
+  all: false,
   hold: (ids) => {
     set((state) => ({ held: counted(state.held, ids, 1) }));
     let released = false;
@@ -47,8 +53,17 @@ function counted(held: Record<string, number>, ids: readonly string[], step: 1 |
   return next;
 }
 
-/** Only `QuestionCard` calls this. In a layout effect, so the popup never paints over the card. */
+/** For a page that shows the answers of these subjects itself. In a layout effect, so the popup never paints over it. */
 export function useHoldPopups(ids: readonly string[]): void {
   const key = ids.join('\n');
   useLayoutEffect(() => (key ? useLoopPopupHold.getState().hold(key.split('\n')) : undefined), [key]);
+}
+
+/** The same for every subject, while the page does not know yet whose answers it will show. */
+export function useHoldAllPopups(hold: boolean): void {
+  useLayoutEffect(() => {
+    if (!hold) return undefined;
+    useLoopPopupHold.setState({ all: true });
+    return () => useLoopPopupHold.setState({ all: false });
+  }, [hold]);
 }

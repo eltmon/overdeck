@@ -35,11 +35,11 @@ function renderDialogs(rows: unknown[] = []) {
 
 beforeEach(() => {
   useAgentPendingInputGate.setState({ held: null });
-  useAskUserQuestionUiStore.setState({ dismissedPlanSubjectIds: new Set(), dismissedSubjectIds: new Set() });
+  useAskUserQuestionUiStore.setState({ dismissedPlanSubjectIds: new Set(), dismissedSubjectIds: new Set(), reopenId: null });
   seed([]);
 });
 
-afterEach(() => useLoopPopupHold.setState({ held: {} }));
+afterEach(() => useLoopPopupHold.setState({ held: {}, all: false }));
 
 describe('usePendingInputDialogs with a question on a card (PAN-8026)', () => {
   it('opens no popup for the held subject, opens one for another, and opens again after the release', () => {
@@ -85,6 +85,24 @@ describe('usePendingInputDialogs with a question on a card (PAN-8026)', () => {
     // The card shows this agent's question, so its permission request still needs the popup.
     act(() => seed([asking('agent-p')], [request('req-1', 'agent-p')]));
     expect(result.current.currentAskUserQuestionSubject).toBeNull();
+    expect(result.current.currentChannelPermissionRequest?.requestId).toBe('req-1');
+  });
+
+  it('opens no window while all are held, but the plan that the person asks for (PAN-8037)', () => {
+    useLoopPopupHold.setState({ all: true });
+    seed([asking('agent-a')], [request('req-1', 'agent-unknown')]);
+    const result = renderDialogs([planRow]);
+    expect(result.current.currentAskUserQuestionSubject).toBeNull();
+    expect(result.current.currentChannelPermissionRequest).toBeNull();
+    expect(result.current.currentPlanApprovalSubject).toBeNull();
+
+    act(() => useAskUserQuestionUiStore.getState().requestReopen('conv-plan'));
+    expect(result.current.currentPlanApprovalSubject?.id).toBe('conv-plan');
+    act(() => result.current.handleDismissPlanApproval());
+    expect(useAskUserQuestionUiStore.getState().dismissedPlanSubjectIds.has('conv-plan')).toBe(false);
+
+    act(() => useLoopPopupHold.setState({ all: false }));
+    expect(result.current.currentAskUserQuestionSubject?.id).toBe('agent-a');
     expect(result.current.currentChannelPermissionRequest?.requestId).toBe('req-1');
   });
 

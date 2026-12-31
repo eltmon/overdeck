@@ -24,7 +24,7 @@ import { cn } from '../../lib/utils';
 import { RowButton } from '../home/sheet/RowButton';
 import { SignInRequest } from '../signIn/SignInRequest';
 import { SimpleTerminalExcerpt } from '../simple/SimpleTerminalExcerpt';
-import { DecisionAnswer, queueItemKind } from './DecisionAnswer';
+import { answeredSubjectIds, DecisionAnswer, queueItemKind } from './DecisionAnswer';
 import { FlywheelRequest } from './FlywheelRequest';
 import { IssueRowActions } from './NeedsYouRowActions';
 
@@ -186,7 +186,7 @@ function CardBody({ item, keyHints, onLeave }: { item: NeedsYouItem; keyHints: b
   const subjects = item.subjects ?? (item.subject ? [item.subject] : []);
   const several = severalWaiting(subjects);
   const items = subjects.map((subject) => ({ subject, own: itemOfSubject(item, subject, several !== null, onLeave) }));
-  useHoldPopups(items.filter(({ own }) => queueItemKind(own) !== 'open').map(({ subject }) => subject.agentId));
+  useHoldPopups(answeredSubjectIds(item));
 
   if (item.flywheel) return <FlywheelRequest row={item.flywheel} />;
   if (item.decision?.agentRequest?.kind === 'sign-in') return <SignInRequest group={item.decision.agentRequest} />;

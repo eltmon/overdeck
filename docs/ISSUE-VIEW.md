@@ -392,7 +392,7 @@ A registry action is rendered by `IssueActionMenu mode="next-step"` with `trigge
 
 **After an answer** the sentence is "Sending your answer…", then "Your answer was sent", until the state no longer asks (`useSentAnswer`). An answer that did not arrive brings the card back.
 
-**A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
+**A card and the popups.** A mounted `QuestionCard` holds the app-wide popups of exactly the subjects that it answers (`lib/loop/loopPopupHold.ts`) and takes their toast away, so nothing lies over it. A question of another issue still opens its popup. Home (`useHomePopupHold`, PAN-8037) holds them for every row it will show, also for one that waits for its place, and for 5 s for one that the page knows before the server's list has it; while it reads what needs the person, it holds all. A popup opens one render after its question is known, so that a card can claim it first. An answer that did not reach the agent stays on the card with the choice, the typed text and the reason. See "Board decisions" in [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md#board-decisions-pan-6511).
 
 ### The keys of Home and the drawer (PAN-8037)
 

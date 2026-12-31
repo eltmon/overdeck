@@ -29,7 +29,7 @@ import { PendingQuestionForm } from './PendingQuestionForm';
 export type AnswerItemKind = 'question' | 'plan' | 'permission' | 'open';
 
 /** D-6: how an item is answered on its card. */
-export function queueItemKind(item: NeedsYouItem): AnswerItemKind {
+export function queueItemKind(item: Pick<NeedsYouItem, 'subject'>): AnswerItemKind {
   const subject = item.subject;
   // PAN-6511 (CodeRabbit) — a subject parked on a terminal permission prompt
   // (`permissionView` set) must not also expose its question or plan
@@ -43,6 +43,12 @@ export function queueItemKind(item: NeedsYouItem): AnswerItemKind {
   if (subject?.pendingProposedPlan) return 'plan';
   if (allowOnceTarget(subject)) return 'permission';
   return 'open';
+}
+
+/** The agents and conversations whose question the card of this item answers itself, so their windows stay closed (PAN-8026). */
+export function answeredSubjectIds(item: NeedsYouItem): string[] {
+  const subjects = item.subjects ?? (item.subject ? [item.subject] : []);
+  return subjects.filter((subject) => queueItemKind({ subject }) !== 'open').map((subject) => subject.agentId);
 }
 
 /** PAN-8026: whether a person can answer the item on a card, or at least read there what waits in a terminal. */

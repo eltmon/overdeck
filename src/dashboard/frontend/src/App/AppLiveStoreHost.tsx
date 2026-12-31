@@ -6,7 +6,7 @@
  * activity changes. They live here, as a sibling of the routed tree, so those
  * changes re-render this host and not `App` with everything below it.
  */
-import { useEffect, useRef } from 'react';
+import { useDeferredValue, useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
@@ -71,6 +71,9 @@ export function AppLiveStoreHost() {
     handleRequestPlanChanges,
     handleDismissPlanApproval,
   } = usePendingInputDialogs();
+  // PAN-8037: a window opens one render after its question is known. In between, a card or Home that answers it in place
+  // holds the window (`loopPopupHold`), so it never takes the focus for a moment.
+  const opens = useDeferredValue(Boolean(currentChannelPermissionRequest || currentAskUserQuestionSubject || currentPlanApprovalSubject), false);
   useDesktopActivityNotifications();
   useMcpSignInNotifications(); // PAN-6236 FR-7 (b)
   useNotificationPauseSync(); // PAN-6264 D-11
@@ -81,7 +84,7 @@ export function AppLiveStoreHost() {
       <ChannelPermissionDialog
         request={currentChannelPermissionRequest}
         issueId={currentChannelPermissionIssueId}
-        isOpen={!!currentChannelPermissionRequest}
+        isOpen={opens && !!currentChannelPermissionRequest}
         isSubmitting={isChannelPermissionSubmitting}
         onAllow={handleAllowChannelPermission}
         onDeny={handleDenyChannelPermission}
@@ -91,7 +94,7 @@ export function AppLiveStoreHost() {
           agents and conversation sessions — same modal, same code path). */}
       <AskUserQuestionDialog
         subject={currentAskUserQuestionSubject}
-        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest}
+        isOpen={opens && !!currentAskUserQuestionSubject && !currentChannelPermissionRequest}
         isSubmitting={isAskUserQuestionSubmitting}
         onSubmit={handleSubmitAskUserQuestion}
         onDismiss={handleDismissAskUserQuestion}
@@ -101,7 +104,7 @@ export function AppLiveStoreHost() {
           modal > AUQ dialog > plan dialog (extends the existing exclusion). */}
       <PlanApprovalDialog
         subject={currentPlanApprovalSubject}
-        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject}
+        isOpen={opens && !!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject}
         isSubmitting={isPlanActionSubmitting}
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}

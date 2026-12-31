@@ -25,6 +25,7 @@ import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../lib/simple/strings';
 import { useConnectionState } from '../lib/connectionState';
+import { usePendingInputSubjects } from '../lib/useDecisions';
 import { gapsOf, needsYouCount, needsYouGapLine, useNeedsYouGaps, useNeedsYouReading } from '../lib/needsYouPush';
 import { fetchRegisteredProjects } from '../lib/registeredProjects';
 import { useProjectResolver } from '../lib/selectors/projectOf';
@@ -41,6 +42,7 @@ import { SetupStrip } from '../components/home/SetupStrip';
 import { HomeColumnsButton, HomeSheetHeader } from '../components/home/sheet/HomeSheetHeader';
 import { StatusLine } from '../components/home/sheet/StatusLine';
 import { useHomeKeys } from '../components/home/useHomeKeys';
+import { useHomePopupHold } from '../components/home/useHomePopupHold';
 import { homeGroups, useHomePlaces } from '../components/home/useHomePlaces';
 import { useHomeRowFacts } from '../components/home/useHomeRowFacts';
 import { ListChanges } from '../components/shared/ListChanges';
@@ -92,6 +94,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
   const registered = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 }).data ?? [];
   const chosen = chosenKey ? { key: chosenKey, name: registered.find((project) => project.key === chosenKey)?.name ?? chosenKey } : null;
 
+  const pending = usePendingInputSubjects();
   const pauses = selectActivePauses(agentsById, derivedByIssueId);
   const rows = homeRows(home, pauses, chosen ? { projectKey: chosen.key, projectOf } : undefined);
   const gaps = gapsOf(needsYouGaps, chosen?.key ?? null);
@@ -116,6 +119,12 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
     byIdentifier: home.byIdentifier,
     factsOf,
     onOpenIssue: navigateToIssue,
+  });
+  useHomePopupHold({
+    items: rows.needsItems,
+    known: pending.filter(({ issueId }) => !chosen || (issueId && projectOf(issueId) === chosen.key)),
+    reading: places.held && !needsKnown,
+    onAsked: places.release,
   });
   const fresh = nothing && !places.hasPlaces;
   const reading = projectsUnread && !places.hasPlaces;
