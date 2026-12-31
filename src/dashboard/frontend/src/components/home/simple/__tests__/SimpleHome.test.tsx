@@ -213,6 +213,22 @@ describe('the plain box', () => {
     expect(posts()[0]).toMatchObject({ model: 'claude-opus-5-6' });
   });
 
+  it.each<[string, () => void]>([
+    ['typed', () => { type('Can you help me set you up?'); press('Enter'); }],
+    ['pressed', () => { fireEvent.click(screen.getByRole('button', { name: 'I need help' })); }],
+  ])('answers a call for help that is %s, and comes back to an empty box', async (how, call) => {
+    answers['/api/prerequisites'] = report([{ harness: 'claude-code', prerequisiteId: 'claude', installed: true, signIn: 'ok' }], null);
+    show();
+    call();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Yes. I am already doing it.');
+    expect(screen.getByText(how === 'typed' ? 'Can you help me set you up?' : 'I need help')).toBeVisible();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Say what you want to make' }));
+    expect(box()).toBeVisible();
+    expect(editor.text).toBe('');
+    expect(posts()).toEqual([]);
+  });
+
   it('does not send what `onText` takes, and empties the box and its draft', async () => {
     const onText = vi.fn((text: string) => text === 'help');
     show(<HomeComposer plain={{ label: 'What would you like to make?', onText }} />);

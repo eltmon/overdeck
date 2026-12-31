@@ -206,6 +206,54 @@ test('a message from here is kept and does not end the simple view; a conversati
   expect(await stateOf(dashboard)).toEqual({ view: 'everything', choice: null, answered: false });
 });
 
+test('a call for help gets the four steps, without an AI, and the steps change by themselves', async ({ browser }) => {
+  const dashboard = await start();
+  for (const [name, viewport] of [['1440', DESKTOP], ['390', PHONE]] as const) {
+    const page = await open(browser, dashboard, viewport);
+    // What this machine has must not decide the test, so the parts are there and then a network is missing.
+    let waiting = true;
+    await page.route('**/api/prereqs/installs', async (route) => {
+      const answer = await (await route.fetch()).json() as { targets: Record<string, { block: null; job: unknown }> };
+      for (const part of ['tools', 'herdr', 'tmux']) answer.targets[part] = { block: null, job: { state: 'idle' } };
+      if (waiting) answer.targets.tools!.job = { state: 'waiting', trigger: 'boot', startedAt: '', reason: 'offline', retryAt: '', missing: null };
+      await route.fulfill({ json: { ...answer, starting: false } });
+    });
+    await page.route('**/api/prerequisites*', async (route) => {
+      const report = await (await route.fetch()).json() as { checks: { found: boolean }[]; backend?: object };
+      for (const check of report.checks) check.found = true;
+      await route.fulfill({ json: { ...report, backend: { ...report.backend, available: true } } });
+    });
+    let windows = 0;
+    await page.route('**/api/prereqs/terminals/claude', async (route) => { windows += 1; await route.fulfill({ status: 500, json: { error: 'sh: exit 1' } }); });
+    await expectOnlyTheFirstScreen(page);
+    await page.getByTestId('home-composer-input').click();
+    await page.keyboard.type('Can you help me set you up?');
+    await page.keyboard.press('Enter');
+
+    const answer = (parts: string, account: string, button: string) => [
+      'Can you help me set you up?', 'Yes. I am already doing it.', "You don't have to install anything. This is where we are:",
+      'Overdeck is on this computer', 'Done', 'Overdeck has its parts', parts, 'Sign in to your account', account,
+      'Say what you want to make', 'After that', button,
+    ];
+    await expect.poll(() => visibleText(page)).toEqual(answer('Waits for the network', 'After that', 'Say what you want to make'));
+    waiting = false;
+    await expect.poll(() => visibleText(page), { timeout: 15_000 }).toEqual(answer('Done', 'Next', 'Choose your account'));
+    expect(await controls(page)).toEqual(['button: Choose your account']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+    await shoot(page, `help-${name}`);
+
+    await page.getByRole('button', { name: 'Choose your account' }).click();
+    await expect.poll(() => visibleText(page)).toEqual([...answer('Done', 'Next', 'Choose your account'), 'That did not work. Try again.']);
+    expect(windows).toBe(1);
+    await expect(page).toHaveURL(`${dashboard.baseUrl}/`);
+    expect(await page.evaluate(() => localStorage.getItem('conv-draft:home-composer'))).toBeNull();
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.context().close();
+  }
+  expect(await (await fetch(`${dashboard.baseUrl}/api/conversations`)).json()).toEqual([]);
+  expect(await stateOf(dashboard)).toEqual({ view: 'simple', choice: null, answered: false });
+});
+
 test('a server that stops is said in plain words, and the sentence stays in the box', async ({ browser }) => {
   let dashboard = await start();
   const page = await open(browser, dashboard);
