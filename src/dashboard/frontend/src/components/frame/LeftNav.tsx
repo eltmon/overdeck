@@ -2,8 +2,8 @@
  * LeftNav — the top part of the left menu (PAN-5293 F-D11, PAN-7480 FR-1):
  * Project home, Files (PAN-5448: opens the selected deck's work dock on Files,
  * like Ctrl+Shift+E), Work (PAN-6510: Board, List, Loop and Analytics, with the
- * Needs-you count), Flywheel (with "running" while a run is going), Order
- * books, Usage (with the tightest plan limit), and More, which holds every other
+ * Needs-you count), Flywheel (with "running" while a run is going), Backlog
+ * (PAN-8038, with Order books as one of its parts), Usage (with the tightest plan limit), and More, which holds every other
  * view (MORE_GROUPS): a popup while the menu is narrow, unfolded in place when
  * it shows names. Home (`/`) is the top-bar brand. Experimental views appear
  * only when the setting is on.
@@ -12,7 +12,7 @@
 import { countNeedsYou } from '@overdeck/contracts';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, ChevronDown, FolderTree, Gauge, Home, LayoutGrid, MoreHorizontal } from 'lucide-react';
+import { Activity, ChevronDown, FolderTree, Gauge, Home, LayoutGrid, ListOrdered, MoreHorizontal } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
@@ -21,6 +21,7 @@ import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { isWorkTab, lastWorkTab } from '../../lib/work/workRoute';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
+import { openBacklogPart } from '../backlog/backlogMapAddress';
 import { useWorkDockStore } from '../dock/workDockStore';
 import { currentPlatform, formatSpec } from '../../lib/shortcuts/keys';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
@@ -105,6 +106,12 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
     onOpenProjectDeck();
   };
 
+  // PAN-8038: the entry opens the list. On the Backlog page itself the tab does not change, so the part does.
+  const openBacklog = () => {
+    if (activeTab === 'backlog') openBacklogPart('list', new URLSearchParams(window.location.search).get('project'));
+    else onTabChange('backlog');
+  };
+
   const needsText = needsYouCount(needsCount, needsGaps);
   // PAN-7795: until every source has answered, only the last number, in grey.
   const work = needsReading
@@ -155,7 +162,7 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         dot={flywheelRunning ? 'bg-activity' : null}
         trailing={flywheelRunning && <span data-testid="sidebar-flywheel-live">running</span>}
       />
-      <MenuButton testId="sidebar-orders" label="Order books" icon={BookOpen} open={open} active={activeTab === 'orders'} onClick={() => onTabChange('orders')} />
+      <MenuButton testId="sidebar-backlog" label="Backlog" icon={ListOrdered} open={open} active={activeTab === 'backlog' || activeTab === 'orders'} onClick={openBacklog} />
       <MenuButton
         testId="sidebar-usage"
         label="Usage"

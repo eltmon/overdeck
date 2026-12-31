@@ -286,7 +286,7 @@ describe('FeatureItem', () => {
 
     const chip = await screen.findByRole('link', { name: 'B11 in order book Active campaign' });
     const issueId = screen.getByText('PAN-821');
-    expect(chip).toHaveAttribute('href', '/orders?book=active-book');
+    expect(chip).toHaveAttribute('href', '/backlog/orders?book=active-book');
     expect(chip).toHaveTextContent('B11');
     expect(chip).not.toHaveTextContent('· book');
     expect(chip).not.toHaveTextContent('Active campaign');
