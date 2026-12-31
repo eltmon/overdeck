@@ -11,6 +11,7 @@ import { useDrawerData } from './useDrawerData';
 import { IssueView } from '../issue-view/IssueView';
 import { IssueTitleRow } from '../issue-view/IssueTitleRow';
 import { IssueStartProblem } from '../issue-view/IssueStartProblem';
+import { RowCloseButton } from './RowCloseButton';
 
 function taskBadge(tasks: ReturnType<typeof useDrawerData>['tasks']) {
   if (tasks.length === 0) return '0/0';
@@ -154,6 +155,7 @@ export function IssueDrawer() {
               <button
                 type="button"
                 aria-label="Close issue drawer"
+                data-drawer-close=""
                 className="inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[var(--radius)] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                 onClick={closeIssue}
               >
@@ -171,6 +173,7 @@ export function IssueDrawer() {
           focusAgentId={drawer.agentId}
           onSelectTab={(tab: IssueDetailTabId) => setDrawerTab(tab)}
           tasksBadge={taskBadge(tasks)}
+          rowEnd={<RowCloseButton onClose={closeIssue} />}
         />
         </IssueView>
       </aside>

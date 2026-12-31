@@ -555,6 +555,62 @@ for (const size of ['drawer', 'page'] as const) {
   });
 }
 
+/** PAN-8234: every button of the page with the name of the drawer's ✕, and the one in the row of tabs. */
+const closeButtons = (page: Page) => page.getByRole('button', { name: 'Close issue drawer' });
+const closeInRow = (page: Page) => row(page, 'drawer').getByRole('button', { name: 'Close issue drawer' });
+/** Where the body of the tab starts in the content of the drawer, which no scroll position changes. */
+const bodyStart = async (page: Page) => (await body(page, 'drawer').boundingBox())!.y + await scrollTop(page, 'drawer');
+
+test('the ✕ stays in reach, at 390 px', async ({ page }) => {
+  await open(page, 'drawer');
+  await loaded(page, 'drawer', 'Overview');
+  for (const tab of ['Overview', 'Conversation']) {
+    await toTop(page, 'drawer');
+    await pick(page, 'drawer', tab);
+    await loaded(page, 'drawer', tab);
+    await toTop(page, 'drawer');
+    await expect(closeButtons(page), `${tab}, at the top`).toHaveCount(1);
+    const [rowHeight, start] = [(await row(page, 'drawer').boundingBox())!.height, await bodyStart(page)];
+
+    await wheelToEnd(page, 'drawer');
+    await expect(closeInRow(page), tab).toBeVisible();
+    expect(await closeButtons(page).evaluateAll((buttons) => buttons.filter((button) => {
+      const [box, frame] = [button.getBoundingClientRect(), button.closest('[data-issue-scroller]')!.getBoundingClientRect()];
+      return box.bottom > frame.top && box.top < frame.bottom;
+    }).length), `${tab}: one in sight`).toBe(1);
+    const [tabs, box] = [(await row(page, 'drawer').boundingBox())!, (await closeInRow(page).boundingBox())!];
+    expect(box.width, tab).toBeGreaterThanOrEqual(44);
+    expect(box.height, tab).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(tabs.y + tabs.height - box.y - box.height), `${tab}: in the last line of the row`).toBeLessThanOrEqual(1.5);
+    expect(await closeInRow(page).evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+      return [[x, y], [left + 2, y], [right - 2, y], [x, top + 2], [x, bottom - 2]].every(([atX, atY]) => element.contains(document.elementFromPoint(atX!, atY!)));
+    }), `${tab}: nothing covers it`).toBe(true);
+    expect(tabs.height, `${tab}: the row keeps its height`).toBe(rowHeight);
+    expect(await bodyStart(page), `${tab}: the tab keeps its distance to the row`).toBeCloseTo(start, 0);
+  }
+
+  await toTop(page, 'drawer');
+  await expect(closeButtons(page), 'back at the top').toHaveCount(1);
+  await wheelToEnd(page, 'drawer');
+  await closeInRow(page).click();
+  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, 'drawer');
+  await wheelToEnd(page, 'drawer');
+  await expect(closeInRow(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, 'drawer', { width: 1440 });
+  await loaded(page, 'drawer', 'Overview');
+  await innerBoxesToEnd(page, 'drawer');
+  await expect(closeButtons(page), 'at 1440 px').toHaveCount(1);
+});
+
 for (const theme of ['light', 'dark'] as const) {
   test(`pictures at 390 px, ${theme}: top, middle and end`, async ({ page }) => {
     for (const size of ['drawer', 'page'] as const) {

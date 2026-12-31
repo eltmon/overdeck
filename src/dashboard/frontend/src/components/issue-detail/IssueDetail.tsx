@@ -90,6 +90,8 @@ export interface IssueDetailProps {
   showTabs?: boolean | undefined;
   /** Shell-specific block at the end of the Details tab. The Stage tab passes its launch composition. */
   detailsFooter?: ReactNode;
+  /** Shell-specific controls at the end of the row of tabs, in a narrow window. */
+  rowEnd?: ReactNode;
   className?: string;
 }
 
@@ -129,7 +131,10 @@ function TasksCount({ issueId }: { issueId: string }) {
 /** Tab count chip: a squared mono chip, never a pill. */
 const TAB_COUNT_CHIP_CLASS = 'ml-[6px] rounded-[4px] border border-border px-[4px] font-mono-ui text-[10.5px] leading-[15px] text-muted-foreground';
 
-function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, hiddenTabIds }: {
+/** The ✕ of 44px at the end of the row, less the 5px by which the row's padding exceeds its distance to the edge. */
+const ROW_CLOSE_WIDTH = 39;
+
+function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, hiddenTabIds, endWidth }: {
   issueId: string;
   tab: string;
   onSelectTab: (tab: IssueDetailTabId) => void;
@@ -138,10 +143,12 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
   skillsBadge?: number | null | undefined;
   /** Tab ids this density does not show. */
   hiddenTabIds?: ReadonlySet<string> | undefined;
+  /** In a narrow window, the width that the last line of the row keeps free for the buttons at its end. */
+  endWidth: number;
 }) {
   return (
     <nav data-component="drawer-tabs" data-testid="drawer-tabs" className="border-b border-border bg-background px-[12px]" role="tablist" aria-label="Issue sections">
-      <div className="flex min-w-0 flex-wrap items-center">
+      <div className={cn('flex min-w-0 flex-wrap items-center', endWidth > 0 && 'max-sm:items-end')}>
         {ISSUE_DETAIL_TABS.filter((entry) => !hiddenTabIds?.has(entry.id)).map((entry) => {
           const active = resolveIssueTab(tab)?.entry === entry.id;
           return (
@@ -172,12 +179,14 @@ function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, h
             </button>
           );
         })}
+        {/* PAN-8234: always as wide as what stands at the end of the row, so that no tab moves when a button appears. */}
+        {endWidth > 0 && <span aria-hidden className="ml-auto h-[44px] shrink-0 sm:hidden" style={{ width: endWidth }} />}
       </div>
     </nav>
   );
 }
 
-export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, className }: IssueDetailProps) {
+export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTab, focusAgentId, tasksBadge, conversationHeight = 420, showTabs = true, detailsFooter, rowEnd, className }: IssueDetailProps) {
   // PAN-6824: a supervised handoff works in a conversation, not an agent. PAN-7324: the rows of the agents
   // that the snapshot has are left out here, so a finished agent it dropped still shows.
   const { conversations: everyConversation, state: conversationsState } = useIssueConversations(issueId);
@@ -365,7 +374,10 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
               hiddenTabIds={hiddenTabIds}
+              endWidth={rowEnd ? ROW_CLOSE_WIDTH : 0}
             />
+            {/* Beside the `tablist`, not in it: that may hold only tabs. The sticky wrapper is its containing block. */}
+            {rowEnd ? <div data-row-end className="absolute bottom-[1px] right-[7px] flex h-[44px] items-center sm:hidden">{rowEnd}</div> : null}
           </div>
         </div>
       )}
