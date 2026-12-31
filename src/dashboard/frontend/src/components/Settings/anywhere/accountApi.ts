@@ -23,8 +23,8 @@ export interface AccountView {
   plan: AccountPlan | null;
   /** Whether the plan includes the relay; null while the plan is unknown. */
   relayIncluded: boolean | null;
-  /** When the paid plan ended (ms); null without a lapse. */
-  lapsedAt: number | null;
+  /** When the paid plan ended (ms); null without a lapse. Absent only in the answer of a server older than PAN-8156. */
+  lapsedAt?: number | null;
   tokenRejected: boolean;
   relay: { month: string; bytesUsed: number; capBytes: number; stopped: boolean } | null;
   /** The viewer is a root session from a trusted local request. */
