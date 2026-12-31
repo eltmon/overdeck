@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-8234",
+  "created": "2026-12-31T01:53:43.142Z",
+  "updated": "2026-12-31T01:53:43.142Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "row-close": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8234",
+      "claimedAt": "2026-12-31T01:53:43.142Z"
+    }
+  }
+}
