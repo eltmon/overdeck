@@ -208,7 +208,7 @@ test('the phone shell installs, answers a question in two taps and pairs', async
     await transcript;
     await expect(page.getByText(TRANSCRIPT_TEXT).first()).toBeVisible();
     expect(await page.evaluate(() => [window.innerWidth, window.scrollX, window.scrollY])).toEqual([390, 0, 0]);
-    // Every header control stays on screen (the wrapper lets the desktop header wrap).
+    // Every header control stays on screen (PAN-8340: the phone has a header of its own).
     const offscreen = await page.evaluate(() => Array.from(document.querySelectorAll('[data-component="mobile-app"] button'))
       .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > window.innerWidth + 1; })
       .map((el) => el.getAttribute('aria-label') ?? el.textContent?.trim() ?? el.tagName));

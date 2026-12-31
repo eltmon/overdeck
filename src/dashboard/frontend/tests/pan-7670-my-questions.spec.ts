@@ -239,12 +239,20 @@ test.describe('on the phone', () => {
     const all = messages();
     await routeConversation(page, all, [], undefined, { questions: rowsOf(all) });
     await page.goto(`${dashboard.baseUrl}/m?conversation=${CONVERSATION_ID}`, { waitUntil: 'domcontentloaded' });
-    await expect(button(page)).toBeInViewport({ timeout: 30_000 });
-    await expect(button(page)).toHaveText('My questions3 new, 2 wait for you');
+    // The phone has the button in the sheet behind "⋯" (PAN-8340).
+    const more = page.getByRole('button', { name: /^More conversation actions/ });
+    const openList = async () => {
+      await more.click();
+      const row = page.getByRole('dialog', { name: 'This conversation' }).getByRole('button', { name: /^My questions/ });
+      await expect(row).toContainText('2 wait for you');
+      await row.click();
+    };
+    await expect(more).toBeInViewport({ timeout: 30_000 });
+    await expect(more).toHaveAccessibleName('More conversation actions, 3 new answers');
     await expect(awayLine(page)).toBeInViewport();
     if (SCREENSHOT_DIR) await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'phone-line.png') });
 
-    await button(page).click();
+    await openList();
     await expect(list(page)).toBeInViewport();
     const [outer, inner] = await Promise.all([timeline(page).boundingBox(), list(page).boundingBox()]);
     expect(inner!.x - outer!.x).toBeCloseTo(6, 0);
@@ -256,9 +264,9 @@ test.describe('on the phone', () => {
     expect((await done.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await page.keyboard.press('Escape');
     await expect(list(page)).toHaveCount(0);
-    await expect(button(page)).toBeFocused();
+    await expect(more).toBeFocused();
 
-    await button(page).click();
+    await openList();
     await list(page).getByRole('button', { name: /Old one as a spare/ }).click();
     await headingIsAtTheTop(page, 'Old one as a spare');
   });
