@@ -8,13 +8,14 @@ import { WhenItMerges } from './WhenItMerges';
 
 const UNKNOWN = /Overdeck does not know yet which one applies\./;
 
-function show(derived: object | null, rule?: boolean) {
+/** `held: false`: Overdeck holds no tracker row of the issue, so the server's read leaves it out, also after a write. */
+function show(derived: object | null, rule?: boolean, held = true) {
   let current = rule;
   const written: unknown[] = [];
   const server = installStrictFetchMock(({ method, url, init }) => {
     if (url.endsWith('/api/dashboard/session')) return Response.json({ csrfToken: 'test' });
     if (method === 'GET' && url === '/api/merge-train/auto-merge') {
-      return Response.json({ issues: current === undefined ? [] : [{ issueId: 'PAN-1', autoMerge: current }] });
+      return Response.json({ issues: !held || current === undefined ? [] : [{ issueId: 'PAN-1', autoMerge: current }] });
     }
     if (method === 'POST' && url === '/api/merge-train/policy/PAN-1') {
       const body = JSON.parse(String(init?.body)) as { policy: 'auto' | 'hold' };
@@ -27,12 +28,13 @@ function show(derived: object | null, rule?: boolean) {
   useDashboardStore.setState({
     derivedIssueStateByIssueId: derived ? { 'PAN-1': { issueId: 'PAN-1', attention: [], ...derived } } : {},
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
-  render(
+  const open = () => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <WhenItMerges issueId="PAN-1" headingClass="" />
     </QueryClientProvider>,
   );
-  return { server, written };
+  open();
+  return { server, written, reload: () => { cleanup(); open(); } };
 }
 const pressed = () => ['Auto', 'Hold'].filter((name) => screen.getByRole('button', { name: new RegExp(name) }).getAttribute('aria-pressed') === 'true');
 
@@ -54,14 +56,27 @@ describe('WhenItMerges', () => {
     await server.assertNoUnexpectedRequests();
   });
 
-  it('says that no rule is known before there is a pull request, and still writes one', async () => {
-    const { written } = show({ state: 'working' });
-    expect(screen.getByText(UNKNOWN)).toBeInTheDocument();
-    expect(pressed()).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: /Auto/ }));
-    await waitFor(() => expect(written).toEqual([{ policy: 'auto' }]));
+  it('keeps the rule of an issue without a pull request, also after a reload', async () => {
+    const { written, reload } = show({ state: 'working' }, true);
     await waitFor(() => expect(pressed()).toEqual(['Auto']));
+    fireEvent.click(screen.getByRole('button', { name: /Hold/ }));
+    await waitFor(() => expect(written).toEqual([{ policy: 'hold' }]));
+    reload();
+    await waitFor(() => expect(pressed()).toEqual(['Hold']));
     expect(screen.queryByText(UNKNOWN)).toBeNull();
+  });
+
+  it('says that no rule is known, and a second press on Hold does not remove the Hold', async () => {
+    const { written } = show({ state: 'working' }, undefined, false);
+    const hold = () => screen.getByRole('button', { name: /Hold/ });
+    for (const presses of [1, 2]) {
+      await waitFor(() => expect(hold()).toBeEnabled());
+      await waitFor(() => expect(pressed()).toEqual([]));
+      expect(screen.getByText(UNKNOWN)).toBeInTheDocument();
+      fireEvent.click(hold());
+      await waitFor(() => expect(written).toHaveLength(presses));
+    }
+    expect(written).toEqual([{ policy: 'hold' }, { policy: 'hold' }]);
   });
 
   it.each([

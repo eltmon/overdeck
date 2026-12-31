@@ -188,9 +188,9 @@ Merge (`/work/merge`, Tab id `awaiting-merge`) is the third view of Work. It sho
 
 `MergeRow` is the shared frame of the three rows; `buttons.ts` has their buttons. The project of Work narrows all parts. The search narrows all but the merge train, which says so. `/awaiting-merge` leads here (`LEGACY_WORK_PATHS`).
 
-**Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. Each asks to type its name first, like **Reset to Todo** and **Cancel issue**. In the menus of an issue with an open pull request, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
+**Force.** `lib/issueForce.ts` holds both questions, **Force approve** and **Force merge**, for the row and for the menus. Each asks to type its name first, like **Reset to Todo** and **Cancel issue**. In the menus of an issue with an open pull request that is not ready to merge, `ForceItems` puts them at the end of **Danger**. They are no entries of the action registry.
 
-**When it merges.** The Overview of an issue in flight has the same Auto and Hold (`issue-detail/WhenItMerges.tsx`), above **Workspace**.
+**When it merges.** The Overview of an issue in flight has the same Auto and Hold (`issue-detail/WhenItMerges.tsx`), above **Workspace**. An open issue has it before there is a pull request too: `GET /api/merge-train/auto-merge` reports every open issue the dashboard shows, except one that stays on this computer. When Overdeck holds no tracker row of the issue, the rule is unknown and no button is pressed; a press on a button that is not pressed always writes its rule, never `default`.
 
 Tests: `components/work/merge/*.test.tsx` and the browser check `tests/pan-8036-work-merge.spec.ts`.
 
@@ -680,7 +680,7 @@ items of `PlanAheadItems` (PAN-8032). `recover` folded into `lifecycle` and
 **Primaries render once.** An enabled phase primary appears under **Next step**
 and is left out of its own group and out of Danger. **Danger** stays a collapsed
 disclosure and is absent entirely when nothing in it is enabled. While a pull
-request of the issue is open, it ends with **Force approve…** and **Force merge…**
+request of the issue is open and not ready to merge, it ends with **Force approve…** and **Force merge…**
 (`ForceItems`, PAN-8036). Session
 utilities (Open State Dir, View JSONL) sit behind a collapsed **Debug**
 disclosure rather than an always-open "This session" section.
@@ -869,7 +869,7 @@ Every other surface takes its actions from `useIssueActions`. There, the derived
 
 ### Merge
 
-`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?`, sends `POST /api/issues/:id/merge` only after **Merge to main**, and names each pull request when the issue has more than one, and says in one toast per issue that the merge has started, or `<ID> was not merged` with the server's reason.
+`lib/issueMerge.ts` holds the one merge question (PAN-8025). `useMergeIssue(issueId)` serves both Home lists, Work, Merge, the Loop, the left column, the Board, the drawer and the Actions menu. It asks `Merge <ID> to main?` and sends `POST /api/issues/:id/merge` only after **Merge to main**. When the issue has more than one pull request, the question names each. One toast per issue then says that the merge has started, or `<ID> was not merged` with the server's reason.
 
 A question that merges, approves, rebuilds a batch or ships a version opens with the focus on **Cancel** (`focusCancel` of `useConfirm`), and `DialogProvider` ignores the repeat of a held Enter in every question (PAN-8036).
 

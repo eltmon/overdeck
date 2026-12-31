@@ -835,7 +835,7 @@ merge.
 | `POST /api/merge-train/generations/:name/void` | Void a ready or superseded batch so it can never merge; operator only (PAN-5966) |
 | `POST /api/merge-train/policy/:issueId` | Set the issue policy (`auto`, `hold`, `default`) through tracker labels; operator only, 501 off GitHub (PAN-5321) |
 | `GET/POST /api/merge-train/config` | Policies: `merge_train_enabled`, `batch_size`, `batch_wait_minutes`, and the Flywheel switches |
-| `GET /api/merge-train/auto-merge`, `/auto-merge/pending`, `/auto-merge/problems` | Per-issue policy map, cooldown queue, stuck rows |
+| `GET /api/merge-train/auto-merge`, `/auto-merge/pending`, `/auto-merge/problems` | Policy map of every open issue (PAN-8036: also without a pull request), cooldown queue, stuck rows |
 | `POST /api/merge-train/auto-merge/schedule`, `DELETE /api/merge-train/auto-merge/:issueId` | Schedule and cancel an auto-merge |
 | `GET /api/merge-train/merge-blockers`, `GET /api/merge-train/merge-backend` | Blocked approved PRs; which merge backend is available |
 | `GET/POST /api/projects/:projectKey/merge-train` | Read and set the project override; the POST drops the board cache |

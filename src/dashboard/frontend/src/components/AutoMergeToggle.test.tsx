@@ -66,7 +66,7 @@ describe('AutoMergeToggle read-only tooltip', () => {
   const cases = [
     { label: 'auto', issues: [{ issueId: 'PAN-3932', autoMerge: true }], lead: 'Auto-merge' },
     { label: 'hold', issues: [{ issueId: 'PAN-3932', autoMerge: false }], lead: 'Hold for UAT' },
-    { label: 'not routed', issues: [], lead: 'Not routed yet' },
+    { label: 'not known', issues: [], lead: 'Overdeck does not know yet' },
   ] as const;
 
   for (const variant of ['segmented', 'badge'] as const) {
@@ -202,5 +202,10 @@ describe('nextPolicyWrite', () => {
     expect(nextPolicyWrite({ clicked: 'hold', label: 'auto', pressed: false })).toBe('hold');
     expect(nextPolicyWrite({ clicked: 'hold', label: undefined, pressed: true })).toBe('default');
     expect(nextPolicyWrite({ clicked: 'hold', label: undefined, pressed: false })).toBe('hold');
+  });
+
+  it('never clears a value that is not shown as pressed', () => {
+    expect(nextPolicyWrite({ clicked: 'hold', label: 'hold', pressed: false })).toBe('hold');
+    expect(nextPolicyWrite({ clicked: 'auto', label: 'auto', pressed: false })).toBe('auto');
   });
 });
