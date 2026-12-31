@@ -13,6 +13,8 @@ import { usePlaceInSight } from '../issue-detail/usePlaceInSight';
  * while the ✕ is not needed it is not on the page: there are never two with the same name.
  */
 export function RowCloseButton({ onClose, gapSlot }: { onClose: () => void; gapSlot: HTMLElement | null }) {
+  // In a narrow window the place is 44 px high and the tabs beside it 34 px, at its lower edge. The padding takes the ✕ and
+  // the word Question down to the line of their names.
   // State, not a ref: the observers start once the element is on the page.
   const [place, setPlace] = useState<HTMLSpanElement | null>(null);
   const needed = useOutOfSight(place, '[data-drawer-close]');
@@ -29,7 +31,7 @@ export function RowCloseButton({ onClose, gapSlot }: { onClose: () => void; gapS
   );
   return (
     <span ref={setPlace} className="hidden h-[34px] w-[44px] max-sm:h-[44px] whole-scroll:block">
-      {needed && inRow && button('h-full w-full')}
+      {needed && inRow && button('h-full w-full max-sm:pt-[10px]')}
       {needed && !inRow && gapSlot && createPortal(button('absolute right-[7px] top-0 h-[44px] w-[44px] bg-background'), gapSlot)}
     </span>
   );

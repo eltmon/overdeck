@@ -14,11 +14,12 @@ import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { flywheelRequest, flywheelStatusAsking, usageHome } from './fixtures/issue-places.js';
 import {
-  body, card, closeButtons, closeInRow, coveredItems, endOfConversation, innerBoxesToEnd, issue, LAST_MESSAGE, loaded, LONG_QUESTION, openIssue, type OpenOptions, pick,
+  body, card, closeButtons, closeInRow, coveredItems, endOfConversation, innerBoxesToEnd, issue, LAST_MESSAGE, loaded, LONG_QUESTION, openIssue, type OpenOptions, pick, picture,
   questionButton, REPO_ROOT, row, scrollTop, shell, type Size, slot, toTop, typesInDock, uncovered, wheelToEnd,
 } from './fixtures/issue-scroll.js';
 
 const BOXES = path.join(REPO_ROOT, '.pan/uat/pan-8265/boxes-main.json');
+const PICTURES = path.join(REPO_ROOT, 'docs/screenshots/pan-8265');
 const SIZES = ['drawer', 'page'] as const;
 const WIDTHS = [700, 900, 1100, 1440] as const;
 /** Higher than the window at every width, so that the row of tabs is out of sight below while the header is above. */
@@ -231,6 +232,63 @@ for (const width of [390, 1100]) {
     await toGap();
     await inGap.click();
     await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+  });
+}
+
+for (const width of [390, 1100]) {
+  test(`Question and the ✕ stand on the line of the tabs, drawer, at ${width} px`, async ({ page }) => {
+    await open(page, 'drawer', { width, height: width === 390 ? 844 : 900 });
+    // The last tab, because the line under the chosen one is then in the last line of the row.
+    await pick(page, 'drawer', 'Skills');
+    await loaded(page, 'drawer', 'Skills');
+    await wheelToEnd(page, 'drawer');
+    await expect(questionButton(page, 'drawer')).toBeVisible();
+    await expect(closeInRow(page)).toBeVisible();
+    const found = await row(page, 'drawer').evaluate((element) => {
+      const middle = ({ top, bottom }: DOMRect) => (top + bottom) / 2;
+      const word = (part: Element) => {
+        const text = [...part.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        return middle(range.getBoundingClientRect());
+      };
+      const buttons = [...element.querySelectorAll('[data-row-end] button')];
+      const names = [...element.querySelectorAll('[role="tab"]')];
+      const lowest = Math.max(...names.map((tab) => tab.getBoundingClientRect().bottom));
+      return {
+        names: names.filter((tab) => tab.getBoundingClientRect().bottom > lowest - 1).map(word),
+        question: word(buttons.find((button) => button.textContent!.includes('Question'))!),
+        close: middle(buttons.find((button) => button.getAttribute('aria-label') === 'Close issue drawer')!.querySelector('svg')!.getBoundingClientRect()),
+        heights: buttons.map((button) => button.getBoundingClientRect().height),
+        below: element.getBoundingClientRect().bottom - element.querySelector('[data-testid="drawer-tab-active-underline"]')!.getBoundingClientRect().bottom,
+      };
+    });
+    expect(found.names.length).toBeGreaterThan(0);
+    for (const name of found.names) {
+      expect(Math.abs(found.question - name), `Question at ${found.question}, a name at ${name}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(found.close - name), `the ✕ at ${found.close}, a name at ${name}`).toBeLessThanOrEqual(1);
+    }
+    // Between the two is only the line below the row.
+    expect(found.below).toBeLessThanOrEqual(1.5);
+    expect(found.heights).toHaveLength(2);
+    if (width === 390) for (const height of found.heights) expect(height).toBeGreaterThanOrEqual(44);
+  });
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`pictures, ${theme}: a short question at 1440 px, and a long one at 1100 px`, async ({ page }) => {
+    const save = (name: string) => picture(page, `${name}-${theme}`, PICTURES, 'PAN_8265_WRITE');
+    for (const size of SIZES) {
+      await open(page, size, { width: 1440, theme, questions: SHORT_QUESTION, tab: 'session' });
+      await loaded(page, size, 'Conversation');
+      await save(`${size}-short-1440`);
+      await open(page, size, { width: 1100, theme, tab: 'session' });
+      await loaded(page, size, 'Conversation');
+      await save(`${size}-long-top-1100`);
+      await endOfConversation(page, size);
+      await expect(questionButton(page, size)).toBeVisible();
+      await save(`${size}-long-end-1100`);
+    }
   });
 }
 
