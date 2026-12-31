@@ -197,6 +197,51 @@ describe('a question whose asker has ended (PAN-8361)', () => {
   });
 });
 
+describe('a question from Codex\'s own tool (PAN-8359)', () => {
+  const codex = (overrides: Partial<AgentQuestion> = {}) => question({
+    source: 'codex', context: '', choices: [{ label: 'Merge now', effect: '' }, { label: 'Wait', effect: '' }], recommended: 0, ...overrides,
+  });
+
+  it('shows choices without a second line, and no empty paragraph', () => {
+    wrap(<AgentQuestionCard question={codex()} startOpen />);
+    const choices = screen.getAllByTestId('agent-question-choice');
+    expect(choices.map((c) => c.textContent)).toEqual(['Merge nowRecommended', 'Wait']);
+    expect(choices[1].children).toHaveLength(1);
+    expect(document.querySelectorAll('[data-key-block] p')).toHaveLength(0);
+  });
+
+  it('shows the text field and Dismiss, and no empty group, when there are no choices', () => {
+    wrap(<AgentQuestionCard question={codex({ choices: [], recommended: null })} startOpen />);
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Type your answer');
+    expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  });
+
+  it('says that an answer starts a stopped conversation again, and sends one', async () => {
+    wrap(<AgentQuestionCard question={codex({ answerResumes: true })} />);
+    expect(screen.getByTestId('agent-question-card')).toHaveTextContent('Conversation stopped');
+    await openCard();
+    expect(screen.getByText('This conversation is stopped. Your answer starts it again.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Wait' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000001/answer', body: { answer: 'Wait' } }]));
+  });
+
+  it('says none of this about a question from pan ask', () => {
+    wrap(<AgentQuestionCard question={question()} startOpen />);
+    expect(screen.queryByText(/is stopped/)).toBeNull();
+    expect(screen.getByTestId('agent-question-card')).not.toHaveTextContent('Conversation stopped');
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
+
+  it('dismisses only the one that was clicked', async () => {
+    wrap(<><AgentQuestionCard question={codex()} startOpen /><AgentQuestionCard question={codex({ id: 'q-00000002', title: 'Which color?' })} startOpen /></>);
+    const [, second] = screen.getAllByTestId('agent-question-card');
+    await userEvent.click(within(second).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(posts).toEqual([{ url: '/api/questions/q-00000002/dismiss', body: {} }]));
+    expect(screen.getAllByTestId('agent-question-card')).toHaveLength(2);
+  });
+});
+
 describe('the mark of an answered question (PAN-8037)', () => {
   const block = () => document.querySelector('[data-key-block]')!;
 
@@ -284,5 +329,7 @@ describe('Accept all recommendations', () => {
     expect(acceptableQuestions([question(), question({ id: 'q-2', recommended: null })])).toEqual([]);
     expect(acceptableQuestions([question(), question({ id: 'q-2', askerEnded: true })])).toEqual([]);
     expect(acceptableQuestions([question(), second])).toHaveLength(2);
+    const codex = question({ id: 'q-3', source: 'codex', choices: [], recommended: null });
+    expect(acceptableQuestions([question(), second, codex]).map((q) => q.id)).toEqual(['q-00000001', 'q-00000002']);
   });
 });

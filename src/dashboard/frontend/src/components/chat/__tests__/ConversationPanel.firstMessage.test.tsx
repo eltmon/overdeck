@@ -147,6 +147,7 @@ function respond(method: string, url: string): Response | Promise<Response> | un
     })) });
   }
   if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
+  if (method === 'GET' && url === '/api/questions') return Response.json({ questions: [], endedIds: [] });
   if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
   // PAN-7880: the bar above the composer reads the connected chat spaces.
   if (method === 'GET' && url === '/api/anywhere/chat-ties') return Response.json({ ties: [] });

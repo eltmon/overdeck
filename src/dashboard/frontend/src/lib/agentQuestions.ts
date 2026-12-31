@@ -46,7 +46,7 @@ export async function postAgentQuestion(id: string, action: 'answer' | 'dismiss'
       method: 'POST',
       headers: await dashboardMutationJsonHeaders(),
       body: JSON.stringify(body),
-      // To wake an agent that has ended takes longer than to message one that runs (PAN-8361).
+      // An answer may first start a stopped conversation again (PAN-8359) or wake an agent that has ended (PAN-8361).
       ...(action === 'answer' ? { timeoutMs: 120_000 } : {}),
     });
     if (res.ok) return null;
@@ -83,9 +83,10 @@ export function orderedChoices(question: Pick<AgentQuestion, 'choices' | 'recomm
 /**
  * The questions "Accept … recommendations" would answer, or none: it needs
  * more than one, and a recommendation for each. Careful questions and those of
- * an asker that has ended are never part of it.
+ * an asker that has ended are never part of it. Neither is one from Codex's own
+ * tool, which cannot say that it is about deleting, publishing or money (PAN-8359).
  */
 export function acceptableQuestions(questions: readonly AgentQuestion[]): AgentQuestion[] {
-  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded);
+  const candidates = questions.filter((q) => q.status === 'open' && !q.careful && !q.askerEnded && q.source !== 'codex');
   return candidates.length > 1 && candidates.every((q) => q.recommended !== null) ? candidates : [];
 }
