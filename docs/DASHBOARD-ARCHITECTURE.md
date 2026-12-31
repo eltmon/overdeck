@@ -2883,7 +2883,9 @@ dismisses it.
 - A due `pending` head whose conversation is still limited with a known future reset is re-armed
   to that reset without counting an attempt.
 - Otherwise the row is claimed atomically (`pending → sending`). An ended conversation, or one
-  whose harness process is gone, is resumed first through `handleConversationResume`; a failed
+  whose harness process is gone, is resumed first through `handleConversationResume`.
+  `conversationStarts` (`src/lib/overdeck/keyed-turns.ts`) lets one resume or restart of a terminal
+  session run at a time, so a second one waits and then finds the process alive (PAN-8376). A failed
   resume puts the row back to `pending` for the next tick and counts an attempt. A blocking
   choice menu in the pane defers the row; the pane is read through `resolveAgentPaneIo`, so the
   check works on Herdr and tmux. A throw inside the claimed section never leaves the row in
@@ -4218,6 +4220,8 @@ review or merge code reads it. The rules are in
 - An answer first claims the row (`open` → `sending`), so of two tabs only the
   first counts. It is then delivered as a normal message. A failed delivery
   opens the question again with the reason.
+- Answers to one asker go in one after the other, as they arrived (PAN-8376).
+  A waiting answer is already `sending`.
 - A delivered answer is `sent` until the asker's transcript shows it, and then
   the card goes. When the conversation moved to a new session, that transcript
   is read too. The operator can dismiss a `sent` card. A harness without a transcript receipt closes at delivery.
@@ -4251,9 +4255,10 @@ A question can also come from Codex's own tool `request_user_input_async`
   adds nothing. The same question asked again replaces the open one.
 - It has no context, and its choices have no effect line. `AcceptRecommendations`
   leaves it out, because Codex cannot mark a question as careful.
-- When the conversation is stopped or its process is gone, the feed says
-  `answerResumes` instead of `askerEnded`. An answer then resumes the
-  conversation first and is delivered as the normal message. A failed resume
+- When the conversation has ended, the feed says `answerResumes` instead of
+  `askerEnded`; the list reads the stored status only. An answer resumes such a
+  conversation first, and also one whose status is active but whose process is
+  gone, and is then delivered as the normal message. A failed resume
   opens the question again with the reason; the answer never becomes a comment.
   For an ended pipeline agent, the Flywheel and a managed bot's conversation the
   rules of PAN-8361 above apply instead.

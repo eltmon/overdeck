@@ -159,7 +159,10 @@ export interface AgentQuestion {
   lastError: string | null;
   /** PAN-8359: Codex asked with its own tool and goes on working. Absent for a question from `pan ask`. */
   source?: 'codex';
-  /** The conversation has stopped, and an answer starts it again. Absent when an answer does not. */
+  /**
+   * The conversation has ended (its stored status), and an answer starts it again. Absent when an answer does not.
+   * An answer also starts one whose status is active but whose process is gone; this field does not show that.
+   */
   answerResumes?: boolean;
   /** PAN-8361: only when the asker has ended. Without it (an older server), nobody can take an answer. */
   answerRoute?: AgentQuestionRoute;

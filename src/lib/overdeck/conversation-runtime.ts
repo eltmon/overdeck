@@ -38,6 +38,7 @@ import { detectionPolicyFor, keepTmuxSessionOpen, launchAgentPane, resolveLaunch
 import { cpuClassForConversation } from '../terminal-backends/cpu-class.js';
 import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../terminal-backends/types.js';
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
+import { conversationStarts } from './keyed-turns.js';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
 import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
@@ -1107,6 +1108,15 @@ export async function handleConversationResume(
   body: Record<string, unknown>,
   // PAN-4242: deliverKickoff (deliverForkSeed) sends a held, never-delivered kickoff in place of the resume notice.
   deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null>; resumeCause?: ResumeCause; deliverKickoff?: KickoffDeliverer },
+): Promise<ReturnType<typeof jsonResponse>> {
+  // PAN-8376: the harness runs seconds after a resume starts it, so a second resume waits and then finds it alive.
+  // A cleared row shares its successor's terminal session, and so its turn.
+  return conversationStarts.run(getConversationByName(name)?.tmuxSession ?? name, () => resumeConversation(name, body, deps));
+}
+async function resumeConversation(
+  name: string,
+  body: Record<string, unknown>,
+  deps: Parameters<typeof handleConversationResume>[2],
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     let conv = getConversationByName(name);

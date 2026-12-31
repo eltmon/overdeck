@@ -10,9 +10,10 @@ import type { DashboardCredential } from '../../routes/dashboard-auth.js';
 import type { EndedAnswer } from '../agent-question-route.js';
 // Loaded here, not in a test: the server modules behind it can take longer than one test's limit.
 import { answerLanded, type AskerFacts, makeAgentQuestionService, type QuestionDelivery, resumeStoppedConversation } from '../agent-questions.js';
-import { claimAgentQuestion, insertCodexQuestion } from '../../../../lib/overdeck/agent-question-records.js';
+import { claimAgentQuestion, getAgentQuestion, insertCodexQuestion } from '../../../../lib/overdeck/agent-question-records.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 vi.mock('../../../../lib/overdeck/conversations.js', async (original) => ({
   ...(await original<typeof import('../../../../lib/overdeck/conversations.js')>()),
@@ -46,6 +47,8 @@ let routed: EndedAnswer[];
 let routing: () => Promise<string | null>;
 let now: number;
 let lookups: number;
+/** What the asker lookup waits for, or null. */
+let lookupWait: () => Promise<void> | null;
 /** What starting a stopped conversation again answers: null, or why it did not start. */
 let resume: (name: string) => Promise<string | null>;
 /** Resumes and deliveries, in their order. */
@@ -68,6 +71,7 @@ beforeEach(() => {
   routing = async () => null;
   now = T0;
   lookups = 0;
+  lookupWait = () => null;
 });
 
 afterEach(() => {
@@ -83,7 +87,7 @@ async function service() {
     now: () => now,
     newId: () => `q-0000000${++n}`,
     isAgent: (id) => id === 'agent-pan-1',
-    asker: async () => { lookups += 1; return facts; },
+    asker: async () => { lookups += 1; const found = facts; await lookupWait(); return found; },
     resume: async (name) => { steps.push(`resume ${name}`); return resume(name); },
     deliver: async (_asker, message) => { steps.push('deliver'); sent.push(message); return delivery(); },
     landed: async () => { if (landed instanceof Error) throw landed; return landed; },
@@ -347,20 +351,68 @@ describe('a question from Codex\'s own tool (PAN-8359)', () => {
     expect(routed).toEqual([]);
   });
 
-  it.each([
-    ['no process, although the status says active', false, ['start', 'deliver']],
-    ['a live process', true, ['deliver']],
-  ])('checks the process itself: with %s', async (_name, alive, expected) => {
+  const second = () => codex({ id: 'q-0c0de002', title: 'And the size?', options: ['Small', 'Wait'], createdAtMs: T0 + 1 });
+
+  it('two answers at the same time start the conversation once and arrive in their order', async () => {
+    const s = await service();
+    codex();
+    second();
+    ended();
+    // The door as it is: it reads "not running", takes its time, and only then has a process.
+    let running = false;
+    let starts = 0;
+    let open!: () => void;
+    const starting = new Promise<void>((done) => { open = done; });
+    resume = async () => {
+      if (!running) { await starting; running = true; starts += 1; }
+      return null;
+    };
+
+    const first = s.answer(ROOT, ID, { answer: 'Blue' });
+    const next = s.answer(ROOT, 'q-0c0de002', { answer: 'Wait' });
+    await eventually(async () => expect((await questions(s)).map((q) => q['status'])).toEqual(['sending', 'sending']));
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([200, 200]);
+    expect(starts).toBe(1);
+    expect(sent.map((message) => /A: (\w+)/.exec(message)?.[1])).toEqual(['Blue', 'Wait']);
+  });
+
+  it('sends the next answer also when the first one does not start the conversation', async () => {
+    const s = await service();
+    codex();
+    second();
+    ended();
+    let open!: () => void;
+    const starting = new Promise<void>((done) => { open = done; });
+    let calls = 0;
+    resume = async () => {
+      calls += 1;
+      if (calls > 1) return null;
+      await starting;
+      return 'it has no free slot';
+    };
+
+    const first = s.answer(ROOT, ID, { answer: 'Blue' });
+    const next = s.answer(ROOT, 'q-0c0de002', { answer: 'Wait' });
+    await eventually(async () => expect((await questions(s)).map((q) => q['status'])).toEqual(['sending', 'sending']));
+    expect(steps).toEqual(['resume flywheel']);
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([502, 200]);
+    expect(steps).toEqual(['resume flywheel', 'resume flywheel', 'deliver']);
+  });
+
+  it('asks the door for a conversation whose status says active, and the door looks at the process', async () => {
     const s = await service();
     codex();
     const order: string[] = [];
     resume = (name) => resumeStoppedConversation(name, {
-      harnessAlive: async (session) => { expect(session).toBe('conv-flywheel'); return alive; },
-      resume: async () => { order.push('start'); return { status: 200, body: {} }; },
+      resume: async (asked) => { order.push(`start ${asked}`); return { status: 200, body: {} }; },
     });
     delivery = async () => { order.push('deliver'); return { ok: true, receipt: null }; };
     expect((await s.answer(ROOT, ID, { answer: 'Red' })).status).toBe(200);
-    expect(order).toEqual(expected);
+    expect(order).toEqual(['start flywheel', 'deliver']);
   });
 
   it.each([
@@ -368,7 +420,7 @@ describe('a question from Codex\'s own tool (PAN-8359)', () => {
     ['the status without a reason', async () => ({ status: 500, body: {} }), 'HTTP 500'],
     ['the error', async () => { throw new Error('no terminal'); }, 'no terminal'],
   ])('tells %s when the start fails', async (_name, start, reason) => {
-    expect(await resumeStoppedConversation('flywheel', { harnessAlive: async () => false, resume: start })).toBe(reason);
+    expect(await resumeStoppedConversation('flywheel', { resume: start })).toBe(reason);
   });
 });
 
@@ -410,6 +462,25 @@ describe('a question whose asker has ended (PAN-8361)', () => {
     expect(await listed(s)).toMatchObject([{ status: 'open', answer: null, lastError: reason }]);
     routing = async () => null;
     expect((await s.answer(ROOT, 'q-00000001', { answer: 'Wait', commentOn: 'PAN-1' })).status).toBe(200);
+  });
+
+  it('takes the answers in the order in which they arrived, also when the first lookup ends last', async () => {
+    let open!: () => void;
+    const slow = new Promise<void>((done) => { open = done; });
+    const s = await asked();
+    await s.ask(FLYWHEEL, { ...QUESTION, title: 'And the second one?' });
+    facts = null;
+    const later = lookups;
+    lookupWait = () => (lookups === later + 1 ? slow : null);
+
+    const first = s.answer(ROOT, 'q-00000001', { answer: 'Merge now', commentOn: 'PAN-1' });
+    const next = s.answer(ROOT, 'q-00000002', { answer: 'Wait', commentOn: 'PAN-1' });
+    await eventually(() => expect(getAgentQuestion('q-00000002')?.status).toBe('sending'));
+    expect(routed).toEqual([]);
+    open();
+
+    expect((await Promise.all([first, next])).map((result) => result.status)).toEqual([200, 200]);
+    expect(routed.map((answer) => answer.answer)).toEqual(['Merge now', 'Wait']);
   });
 
   it('claims nothing when there is no place at all', async () => {
