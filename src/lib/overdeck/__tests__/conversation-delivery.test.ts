@@ -102,7 +102,7 @@ vi.mock('node:http', () => ({
 import { setConversationEffort } from '../conversations.js';
 import { detectAwaitingInputForAgent } from '../../agent-input-detection.js';
 import { sendRawKeystroke } from '../../tmux.js';
-import { codexApprovalCaller, codexConversationPendingInput, deliverPlanActionToSession, handleConversationCodexApproval, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
+import { codexApprovalCaller, codexConversationPendingInput, deliverPlanActionToSession, handleConversationCodexApproval, handleConversationPlanAction, handleConversationThinkingLevel, isCodexHooksReviewToolUseId } from '../conversation-delivery.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../push/operator-answers.js';
 
 function noted(key: string): boolean {
@@ -515,6 +515,17 @@ describe('plan actions (PAN-7970, PAN-8345)', () => {
 
     await expect(answer('reject-feedback', 'no')).resolves.toBe(UNSENT);
     log.mockRestore();
+  });
+
+  it('has the conversation route answer 400 with the sentence, never ok', async () => {
+    paneIoMocks.read.mockResolvedValue('');
+    const response = await handleConversationPlanAction('conv-test', { action: 'approve-manual' });
+    const body = (response.body as { body: Uint8Array }).body;
+
+    expect(response.status).toBe(400);
+    expect(JSON.parse(new TextDecoder().decode(body))).toEqual({
+      error: "No plan question is on the agent's screen. It may be answered already; look in the Terminal tab.",
+    });
   });
 
   it.each([

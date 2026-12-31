@@ -33,6 +33,7 @@ describe('planMenuMove', () => {
       '     3. Tell Claude what to change',
     ]);
     expect(planMenuMove(bypass, 'approve-auto')).toEqual({ kind: 'move', keys: [] });
+    expect(planMenuMove(bypass, 'approve-manual')).toEqual({ kind: 'move', keys: ['Down'] });
   });
 
   it('answers not-offered with the rows it saw', () => {
@@ -58,10 +59,11 @@ describe('planMenuMove', () => {
   it('takes the first row that matches', () => {
     const twoYes = screen([
       '     1. Yes, and use auto mode',
-      '     2. Yes, and clear the context',
-      '   ❯ 3. Yes, manually approve edits',
+      '   ❯ 2. Yes, and clear the context',
+      '     3. Yes, manually approve edits',
     ]);
-    expect(planMenuMove(twoYes, 'approve-auto')).toEqual({ kind: 'move', keys: ['Up', 'Up'] });
+    expect(planMenuMove(twoYes, 'approve-auto')).toEqual({ kind: 'move', keys: ['Up'] });
+    expect(planMenuMove(twoYes, 'approve-manual')).toEqual({ kind: 'move', keys: ['Down'] });
   });
 
   it.each([
