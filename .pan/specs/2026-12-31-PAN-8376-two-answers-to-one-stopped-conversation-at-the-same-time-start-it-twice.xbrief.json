@@ -4,17 +4,17 @@
     "created": "2026-12-31T22:34:55.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8376: Two answers to one stopped conversation at the same time start it twice",
-    "updated": "2026-12-31T22:35:13.991Z"
+    "updated": "2026-12-31T22:35:54.984Z"
   },
   "plan": {
     "id": "pan-8376",
     "title": "Two answers to one stopped conversation at the same time start it twice",
-    "status": "proposed",
+    "status": "running",
     "uid": "18e21918-59c9-4f74-8f4f-50c0739d249c",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T22:34:55.000Z",
-    "updated": "2026-12-31T22:35:13.991Z",
+    "updated": "2026-12-31T22:35:54.984Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8376",
@@ -217,5 +217,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
