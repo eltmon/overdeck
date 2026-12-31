@@ -164,19 +164,20 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
     if (backfillResult.updated > 0) {
       console.log(`[cost-reconciler] ${reason} UNKNOWN backfill: ${backfillResult.updated} updated`);
     }
-    if (runCollectors) {
+    // `ohmypi` (PAN-8267): the sessions of Pi-family conversations and workers, which no hook records.
+    for (const source of runCollectors ? ['codex', 'ohmypi'] as const : []) {
       try {
-        type CodexBatch = {
+        type Batch = {
           events: CostEvent[];
           verdicts: SkipVerdictEntry[];
         };
         let imported = 0;
-        const codexResult = await runDashboardDbJob<{
+        const swept = await runDashboardDbJob<{
           stats: { scanned: number; cacheSkipped: number };
         }>('costReconcileSweep', {
-          source: 'codex', maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS, ...scope,
+          source, maxEvents: RECONCILE_BATCH_EVENTS, maxVerdicts: RECONCILE_BATCH_VERDICTS, ...scope,
         }, async (progress) => {
-          const batch = progress as CodexBatch;
+          const batch = progress as Batch;
           if (batch.events.length > 0) {
             const recorded = await recordOverdeckCostEvents(
               batch.events.map((event) => ({ ...event, ts: new Date(event.ts) })),
@@ -187,12 +188,12 @@ async function runCostReconcileOnce(reason: 'startup' | 'interval'): Promise<voi
           recordFileReconcileStates(batch.verdicts);
         });
         console.log(
-          `[cost-reconciler] ${reason} ${fullSweep ? 'full' : `scoped(${recentAgentIds.length})`} codex sweep: ` +
-          `${codexResult.stats.scanned} scanned, ${codexResult.stats.cacheSkipped} cache-skipped, ${imported} imported`,
+          `[cost-reconciler] ${reason} ${fullSweep ? 'full' : `scoped(${recentAgentIds.length})`} ${source} sweep: ` +
+          `${swept.stats.scanned} scanned, ${swept.stats.cacheSkipped} cache-skipped, ${imported} imported`,
         );
       } catch (err) {
         sweepFailed = true;
-        console.warn('[cost-reconciler] codex sweep failed:', err instanceof Error ? err.message : err);
+        console.warn(`[cost-reconciler] ${source} sweep failed:`, err instanceof Error ? err.message : err);
       }
     }
     if (fullSweep && !sweepFailed) lastFullSweepAtMs = nowMs;

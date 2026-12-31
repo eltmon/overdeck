@@ -323,6 +323,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/agent-directory/log/:id/cancel`
 - `/api/agent-directory/log/export.jsonl`
 - `/api/agent-directory/log/summary`
+- `/api/agent-directory/match`
 - `/api/agent-directory/targets`
 - `/api/agent-isolation/settings`
 - `/api/agent-requests`
@@ -504,6 +505,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/conversations/:name/release/complete`
 - `/api/conversations/:name/release/transfer/:transferId`
 - `/api/conversations/:name/release/undo`
+- `/api/conversations/:name/restart`
 - `/api/conversations/:name/resume`
 - `/api/conversations/:name/rewind`
 - `/api/conversations/:name/rewind/options`
@@ -720,6 +722,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/self/lanes/wait`
 - `/api/self/machine-link-requests`
 - `/api/self/machine-link-requests/:id/wait`
+- `/api/self/mcp-tools`
 - `/api/self/memory/facts`
 - `/api/self/memory/search`
 - `/api/self/pull-request-watches`
@@ -1067,6 +1070,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `list_scheduled`
 - `list_skill_packs`
 - `list_workers`
+- `match_capability`
 - `memory_add`
 - `memory_search`
 - `prepare_chat_message`

@@ -1,0 +1,336 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T20:05:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4544: Dashboard: /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of events.jsonl",
+    "updated": "2026-12-31T20:11:02.573Z"
+  },
+  "plan": {
+    "id": "pan-4544",
+    "title": "Dashboard: /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of events.jsonl",
+    "status": "running",
+    "uid": "40ca5613-cd5f-4489-b8ff-71426c87f168",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-31T20:05:00Z",
+    "updated": "2026-12-31T20:11:02.573Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4544",
+        "label": "PAN-4544",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "costs",
+      "dashboard"
+    ],
+    "narratives": {
+      "Problem": "Every 5 s poll of /api/costs/stream reads the whole cost log synchronously, 1.29 GB today, and stops every other dashboard request meanwhile.",
+      "Proposal": "Answer the stream and the issue costs from cost_events in overdeck.db, and remove the two manual requests that also scan the log.",
+      "NonGoals": "- No new reader of events.jsonl, synchronous or asynchronous, and no test of one.\n- No change to useCostStream, its 5 s interval or its limits, and none to any other frontend file.\n- No change to readEventsSince, GET /api/costs/request-digest or the fleet usage read: they are asynchronous already.\n- No change to the usage ledger, GET /api/costs/summary or the cost recorders.\n- src/lib/costs/aggregator.ts, migration.ts, retention.ts, deduplicateEvents and src/lib/costs/index.ts are not deleted, although no request uses them any more; the issue keeps the synchronous readers for retention.ts, and removing the rest is separate work.\n- An existing by-issue.json is not deleted from the computer of the user.\n- An event recorded late with a time before the client's cursor still does not reach an open page, as today (PAN-7211).\n- No change to src/lib/overdeck/cost-archive-keys.ts: the recorder's key index reads the log from a stored offset, not from the start on each request."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The stream route reads cost_events instead of an asynchronous read of the log, which the issue proposes.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The acceptance test of a multi-chunk log reader that yields is replaced by a test that the route ignores a multi-chunk log and by a measured slow test of the 50 ms limit.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "limit is bounded to 1 to 1000, with 50 for a value that is not usable.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "POST /api/costs/rebuild and POST /api/costs/deduplicate are removed instead of made asynchronous.",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Command Deck and workspace panel read the database, so totals of older issues can go down.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "The work stays one issue although the lint counts 8 subsystems.",
+        "rationale": "See plan.metadata.sizeJustification."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "stream-does-not-block",
+          "expected": "/api/costs/stream never blocks the event loop for more than about 50 ms on a 400 MB log",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`/api/costs/stream` never blocks the event loop for more than ~50 ms on a 400 MB log (measure with `monitorEventLoopDelay`)."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "stream-reads-database",
+            "criterion": "stream-reads-database.ac1"
+          }
+        },
+        {
+          "id": "other-requests-do-not-scan",
+          "expected": "No other dashboard request scans the cost log synchronously",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Then audit the other request-reachable callers of `scanEventLinesSync` / `readEvents` / `forEachCostEvent` in the dashboard server."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-manual-scan-requests",
+            "criterion": "remove-manual-scan-requests.ac2"
+          }
+        }
+      ],
+      "sizeJustification": "About 450 changed lines in 9 source files; the other files are their tests, two docs pages, the no-loss map and the changelog, which the lint counts as subsystems of their own. The issue asks for one result, that no dashboard request scans the cost log, and remove-manual-scan-requests.ac2 can prove it only when all three items are in.",
+      "canonicalFilename": "2026-12-31-PAN-4544-dashboard-api-costs-stream-blocks-the-event-loop-1-6-s-per-poll-with-a-sync-scan-of-events-jsonl.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "stream-reads-database",
+        "title": "Answer /api/costs/stream from cost_events instead of the cost log",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4544",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost.ts",
+            "src/dashboard/server/routes/costs.ts",
+            "src/lib/costs/events.ts",
+            "src/lib/costs/index.ts",
+            "src/lib/costs/__tests__/events.test.ts",
+            "src/dashboard/server/routes/__tests__/costs-stream.test.ts",
+            "src/lib/overdeck/__tests__/cost-stream-delay.slow.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/costs-stream.test.ts src/lib/costs/__tests__/events.test.ts src/lib/overdeck/__tests__/cost-account-key.test.ts tests/unit/lib/overdeck/cost.test.ts tests/unit/lib/overdeck/cost-reconcile-fixtures.integration.test.ts",
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/overdeck/__tests__/cost-stream-delay.slow.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "costs-stream.test.ts and the four existing test files pass",
+            "cost-stream-delay.slow.test.ts passes and prints the measured maximum delay",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-4544.md: read the page through CostResolver.recent and delete tailEvents."
+        },
+        "items": [
+          {
+            "id": "stream-reads-database.ac1",
+            "title": "Given 800,000 rows in cost_events and one open database layer, when the stream handler runs once without since and 20 times with it, then monitorEventLoopDelay reports a maximum below 50 ms (slow test; the PR text shows the measured value), and a test of the default suite shows that the query plan of both orders uses cost_ts_idx without a sort",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-reads-database.ac2",
+            "title": "Given a multi-chunk events.jsonl whose events are not in cost_events, when GET /api/costs/stream is asked, then it returns only the rows of cost_events and none of the log",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-reads-database.ac3",
+            "title": "Given more new rows than limit, stored out of time order, when a client asks again with since set to the largest ts it got, then each page returns rows at or after since, oldest first, and the client gets every row; without since the newest rows return, also oldest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-reads-database.ac4",
+            "title": "GET /api/costs/stream applies a limit of 50 for 0, -1 and abc and of 1000 for 5000, and rejects a since that is not a time with status 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stream-reads-database.ac5",
+            "title": "The answer keeps the shape { events, byIssue, count } with ts as ISO text, returns no memory-extraction row, and returns rows without an issue under UNKNOWN; docs/DASHBOARD-ARCHITECTURE.md names cost_events as the source of the cost stream, with both orders and the limit bounds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "issue-cost-from-rollup",
+        "title": "Read an issue's cost from the database in the Command Deck and the workspace panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T20:05:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4544",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/cost-sync.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/server/routes/workspaces.ts",
+            "tests/lib/overdeck/cost-sync.test.ts",
+            "tests/lib/overdeck/cost-sync-rollup-fallback.test.ts",
+            "tests/unit/dashboard/server/routes/command-deck.test.ts",
+            "src/dashboard/server/routes/__tests__/workspace-detail-refused-git.test.ts",
+            "docs/fly-provider.md",
+            "changelog.d/pan-4544.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/overdeck/cost-sync.test.ts tests/lib/overdeck/cost-sync-rollup-fallback.test.ts tests/unit/dashboard/server/routes/command-deck.test.ts src/dashboard/server/routes/__tests__/workspace-detail-refused-git.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The four test files pass",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-4544.md: add getIssueCostFromRollup and use it instead of syncCache and getCostsForIssue."
+        },
+        "items": [
+          {
+            "id": "issue-cost-from-rollup.ac1",
+            "title": "Given a by-issue.json with other numbers, when the Command Deck activity of an issue is asked, then totalCost and costByStage return the sums of cost_events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-from-rollup.ac2",
+            "title": "Given a by-issue.json with other numbers, when GET /api/workspaces/:issueId is asked, then costs returns total, tokens, models, providers and stages of cost_events, with the same fields as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-from-rollup.ac3",
+            "title": "getIssueCostFromRollup returns the same aggregate as getCostsByIssue has for that issue, for any case of the ID, returns null for an issue without events, and falls back to getCostForIssueAggregate when the rollup is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issue-cost-from-rollup.ac4",
+            "title": "changelog.d/pan-4544.md shows two Fixed bullets: the dashboard no longer stops while the Pipeline page is open, and the total of an older issue can be lower because replies are not counted twice; docs/fly-provider.md names cost_events in overdeck.db as the source of issue costs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-manual-scan-requests",
+        "title": "Remove POST /api/costs/rebuild and POST /api/costs/deduplicate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T20:05:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-4544",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/costs.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "docs/THE-CUT.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts"
+          ],
+          "expected_outputs": [
+            "The three route-list test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-4544.md: delete both routes and record where their jobs went."
+        },
+        "items": [
+          {
+            "id": "remove-manual-scan-requests.ac1",
+            "title": "The cost routes no longer accept POST /api/costs/rebuild or POST /api/costs/deduplicate: the route layer has neither path, and the no-loss matrix returns disposition DELETE with a door that starts with 'removed (PAN-4544):' for both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-manual-scan-requests.ac2",
+            "title": "git grep -nE \"costs/(index|aggregator|migration|retention)\" -- src/dashboard/server returns no import, so no dashboard request reaches a synchronous reader of src/lib/costs/events.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-manual-scan-requests.ac3",
+            "title": "docs/THE-CUT.md shows a row for both requests that names POST /api/costs/reconcile and the unique index on request_id as what replaces them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "stream-reads-database",
+        "to": "remove-manual-scan-requests",
+        "type": "blocks"
+      },
+      {
+        "from": "issue-cost-from-rollup",
+        "to": "remove-manual-scan-requests",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -83,6 +83,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       '/api/browser/agent/status', '/api/browser/agent/tabs', '/api/browser/agent/notes/t1', // its own browser
       '/api/self/workers', '/api/self/jobs/j1/wait', '/api/self/secret-requests/s1/wait', // its own namespace
       '/api/agent-directory/targets',       // PAN-8207: who can be given work, without the bots
+      '/api/agent-directory/match',         // PAN-8208: which of them would get the work
       '/api/skills/packs/available',        // the skill-pack catalog (list_skill_packs)
       // PAN-6698: PR and CI state, and the waits on it.
       '/api/github/pull-requests/by-issue/PAN-1', '/api/github/pull-requests/eltmon/overdeck/42', '/api/github/pull-requests/eltmon/overdeck/42/wait',
@@ -123,7 +124,7 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     // The routes an isolated agent may read, written here by hand (not derived from the fence), so a
     // drift in either direction fails the test. Self routes and the agent's own browser are allowed
     // by prefix and are not target-sensitive; the exact paths return non-conversation metadata.
-    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/agent-directory/targets', '/api/skills/packs/available'];
+    const EXPECT_EXACT = ['/api/conversations', '/api/plan-usage', '/api/plan-usage/tightest', '/api/fleet/machines', '/api/browser/dev-servers', '/api/browser/status', '/api/questions', '/api/agent-directory/targets', '/api/agent-directory/match', '/api/skills/packs/available'];
     const EXPECT_ALLOWED = (path: string): boolean =>
       EXPECT_EXACT.includes(path) || path.startsWith('/api/self/') || path.startsWith('/api/browser/agent/')
       // The four order-book reads, spelled out — not a blanket /api/orders/ prefix (PAN-6231).
@@ -368,6 +369,7 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/conversations/:name/switch-model': 'target',
   'POST /api/conversations/:name/compact': 'target',
   'POST /api/conversations/:name/compact-and-send': 'target',
+  'POST /api/conversations/:name/restart': 'target',
   'POST /api/conversations/:name/thinking-level': 'target',
   'POST /api/conversations/:name/resume': 'target',
   'POST /api/lanes/:name/stop': 'target',

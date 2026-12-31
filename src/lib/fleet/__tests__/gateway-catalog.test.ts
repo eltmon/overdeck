@@ -34,8 +34,8 @@ import { normalizeModelOverride } from '../../model-validation.js';
 import { getProviderForModel, PROVIDERS } from '../../providers.js';
 import { loadSettingsApi, saveSettingsApi, validateSettingsApi, type ApiSettingsConfig } from '../../settings-api.js';
 import type { ApiGateways } from '../../settings-api-gateways.js';
-import { getAvailableModelsWithOpenCodeApi } from '../../settings-model-catalog.js';
-import { catalogGateway, DISCOVERY_TIMEOUT_MS, forgetGatewayCatalogs, gatewayPickerRows } from '../gateway-catalog.js';
+import { getAvailableModelsWithOpenCodeApi, getReadyModelsApi } from '../../settings-model-catalog.js';
+import { catalogGateway, DISCOVERY_TIMEOUT_MS, forgetGatewayCatalogs, gatewayPickerRows, readyGatewayRows } from '../gateway-catalog.js';
 import { readGatewayKey, writeGatewayKey } from '../gateway-keys.js';
 
 const configFile = join(home, 'config.yaml');
@@ -127,6 +127,72 @@ describe('the model pickers', () => {
     const rows = await gatewayPickerRows(both, { ...withKey, fetchImpl: async () => { throw new Error(`refused ${testKey}`); } });
     expect(rows.map((row) => row.id)).toEqual(['custom:up/a']);
     expect(JSON.stringify(vi.mocked(console.warn).mock.calls)).not.toContain(testKey);
+  });
+});
+
+describe('the lists that do not wait (PAN-8267)', () => {
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const slowAndListed = normalizeGateways({
+    slow: { baseUrl: 'https://slow.example.com/v1' },
+    listed: { baseUrl: 'https://listed.example.com/v1', models: ['a'] },
+  }, NO_GATEWAYS);
+
+  it('come at once with a gateway that never answers, and without its models', async () => {
+    const asked = vi.fn();
+    const origin = await serve(asked); // Takes the request and never answers it.
+    await saveGateways({ slow: { baseUrl: `${origin}/v1`, key: testKey }, listed: { baseUrl: 'https://listed.example.com/v1', models: [{ id: 'a' }] } });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // So that the limit of 5 seconds cannot end the discovery.
+
+    const { models, gatewaysPending } = await getReadyModelsApi();
+
+    expect(gatewaysPending).toBe(true);
+    expect(models.custom.map((row) => row.id)).toEqual(['custom:listed/a']);
+    expect(models.openai.length).toBeGreaterThan(0);
+  });
+
+  it('are complete once the gateway has answered, as the list that waits', async () => {
+    const origin = await serve((_req, res) => { res.end(modelList('m')); });
+    await saveGateways({ acme: { baseUrl: `${origin}/v1`, key: testKey } });
+    const waited = await getAvailableModelsWithOpenCodeApi();
+    expect(waited.custom.map((row) => row.id)).toEqual(['custom:acme/m']);
+    expect(await getReadyModelsApi()).toEqual({ models: waited, gatewaysPending: false });
+  });
+
+  it('show the last known models while an older answer is read again, until that fails', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let answer: () => Promise<Response> = async () => new Response(modelList('m'));
+    const fetchImpl = vi.fn(() => answer());
+    const read = () => {
+      const { rows, pending } = readyGatewayRows(slowAndListed, { ...withKey, fetchImpl });
+      return { ids: rows.map((row) => row.id), pending };
+    };
+    expect(read()).toEqual({ ids: ['custom:listed/a'], pending: true });
+    await settle();
+    expect(read()).toEqual({ ids: ['custom:listed/a', 'custom:slow/m'], pending: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    let fail!: (error: Error) => void;
+    answer = () => new Promise((_resolve, reject) => { fail = reject; });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(read()).toEqual({ ids: ['custom:listed/a', 'custom:slow/m'], pending: true });
+    expect(read()).toEqual({ ids: ['custom:listed/a', 'custom:slow/m'], pending: true });
+    await settle();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+
+    fail(new Error('refused'));
+    await settle();
+    expect(read()).toEqual({ ids: ['custom:listed/a'], pending: false });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('do not show the models of a gateway from before a save', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = async () => new Response(modelList('m'));
+    readyGatewayRows(slowAndListed, { ...withKey, fetchImpl });
+    await settle();
+    forgetGatewayCatalogs();
+    expect(readyGatewayRows(slowAndListed, { ...withKey, fetchImpl })).toMatchObject({ rows: [{ id: 'custom:listed/a' }], pending: true });
   });
 });
 

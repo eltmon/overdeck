@@ -7,8 +7,8 @@ import { GROK_BUILD_MODELS, type ModelId } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { MODEL_CAPABILITIES, MODEL_DEPRECATIONS } from './model-capabilities.js';
 import { loadConfigNoMigration } from './config-yaml.js';
-import { NO_GATEWAYS } from './config-yaml/gateways.js';
-import { gatewayPickerRows } from './fleet/gateway-catalog.js';
+import { NO_GATEWAYS, type NormalizedGateways } from './config-yaml/gateways.js';
+import { gatewayPickerRows, readyGatewayRows, startGatewayDiscoveries, type GatewayPickerRow } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
@@ -205,31 +205,48 @@ async function antigravityRows(result: AvailableModelsApi): Promise<{ google: Av
   return { google: pick(result.google), anthropic: served ? pick(result.anthropic) : [] };
 }
 
-/** The models of the custom gateways (PAN-8204). They carry no harness: the policy says which ones run them. */
-async function availableGatewayModels(): Promise<AvailableModel[]> {
+/** The custom gateways (PAN-8204). Their models carry no harness: the policy says which ones run them. */
+async function customGateways(): Promise<NormalizedGateways> {
   try {
-    const { config } = await loadConfigNoMigration();
-    const rows = await gatewayPickerRows(config.customGateways ?? NO_GATEWAYS);
-    return rows.map((row) => ({ ...row, id: row.id as ModelId }));
+    return (await loadConfigNoMigration()).config.customGateways ?? NO_GATEWAYS;
   } catch (error) {
     console.warn('[settings] custom gateway models failed:', error instanceof Error ? error.message : String(error));
-    return [];
+    return NO_GATEWAYS;
   }
 }
 
-export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
-  const [models, grokModels, gatewayModels] = await Promise.all([
+function withGatewayRows(models: AvailableModelsApi, rows: readonly GatewayPickerRow[]): AvailableModelsApi {
+  return { ...models, custom: rows.map((row) => ({ ...row, id: row.id as ModelId })) };
+}
+
+/** Every list but the one of the custom gateways. */
+async function modelsWithoutGateways(): Promise<AvailableModelsApi> {
+  const [models, grokModels] = await Promise.all([
     discoverOpenCodeModels().catch((error) => {
       console.warn('[settings] OpenCode model discovery failed:', error instanceof Error ? error.message : String(error));
       return [];
     }),
     availableGrokModels(),
-    availableGatewayModels(),
   ]);
   const result = getAvailableModelsApi(models, grokModels);
   const antigravity = await antigravityRows(result);
-  result.custom = gatewayModels;
   result.google = antigravity.google;
   result.anthropic.push(...antigravity.anthropic);
   return result;
+}
+
+/** All models, after every gateway has answered or its time is over. */
+export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
+  const [models, rows] = await Promise.all([modelsWithoutGateways(), customGateways().then((gateways) => gatewayPickerRows(gateways))]);
+  return withGatewayRows(models, rows);
+}
+
+/** The models that are known without waiting for a gateway (PAN-8267). */
+export async function getReadyModelsApi(): Promise<{ models: AvailableModelsApi; gatewaysPending: boolean }> {
+  const gateways = await customGateways();
+  startGatewayDiscoveries(gateways);
+  const models = await modelsWithoutGateways();
+  // Read last, and rows and `pending` together, so that no discovery ends unseen between two steps.
+  const { rows, pending } = readyGatewayRows(gateways);
+  return { models: withGatewayRows(models, rows), gatewaysPending: pending };
 }

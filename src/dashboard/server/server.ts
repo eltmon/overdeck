@@ -74,6 +74,7 @@ import { parkedRouteLayer } from './routes/parked.js'
 import { velocityRouteLayer } from './routes/velocity.js'
 import { agentsRouteLayer } from './routes/agents.js'
 import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
+import { agentServingRouteLayer } from './routes/agent-serving.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
 import { selfJobsRouteLayer } from './routes/self-jobs.js'
@@ -87,6 +88,7 @@ import { managedBotsRouteLayer } from './routes/managed-bots.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { selfChatFilesRouteLayer } from './routes/self-chat-files.js'
 import { selfChatMessagesRouteLayer } from './routes/self-chat-messages.js'
+import { selfMcpToolsRouteLayer } from './routes/self-mcp-tools.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
 import { agentRequestsRouteLayer } from './routes/agent-requests.js'
@@ -221,6 +223,7 @@ import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
 import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
 import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
+import { conversationRestartRouteLayer } from './routes/conversation-restart.js'; // PAN-8349
 import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
 import { sendNowRouteLayer } from './routes/send-now.js';
 import { conversationSchedulesRouteLayer } from './routes/conversation-schedules.js';
@@ -546,6 +549,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   velocityRouteLayer,
   agentsRouteLayer,
   agentDirectoryRouteLayer,
+  agentServingRouteLayer, // PAN-8206
   workersRegisterRouteLayer,
   workersRouteLayer,
   selfJobsRouteLayer,
@@ -559,6 +563,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfPullRequestsRouteLayer,
   selfChatFilesRouteLayer,
   selfChatMessagesRouteLayer,
+  selfMcpToolsRouteLayer,
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
   agentRequestsRouteLayer,
@@ -630,6 +635,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationScheduledMessagesRouteLayer,
   conversationDraftsRouteLayer,
   conversationCompactSendRouteLayer,
+  conversationRestartRouteLayer,
   conversationMessageCancelRouteLayer,
   sendNowRouteLayer,
   conversationSchedulesRouteLayer,

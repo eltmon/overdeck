@@ -323,8 +323,10 @@ dual-booting the same machine were not verified.
   Windows 2.56.1, also without Claude credentials.
 - **Files in the code snapshot:** in WSL2, line endings, the executable bit and symlinks arrive
   as saved. On native Windows your own Git settings count: with `core.autocrlf=true`, the default,
-  a text file with LF line endings can arrive with CRLF. Symlinks arrive as saved; the executable
-  bit does not, because Windows has none.
+  a text file of the snapshot arrives with CRLF, like the other text files of that checkout, and
+  Git turns it back into LF when you commit it. If a script or a test needs LF on every computer,
+  commit a `.gitattributes` with a line such as `*.sh text eol=lf`; the snapshot follows it.
+  Symlinks arrive as saved; the executable bit does not, because Windows has none.
 - **The dashboard on native Windows:** `npx @overdeck/core` starts, but every page returns 404
   ([#4420](https://github.com/eltmon/overdeck/issues/4420)). Starting a conversation fails
   because the Herdr terminal backend is not available; the error says to run `pan install` or

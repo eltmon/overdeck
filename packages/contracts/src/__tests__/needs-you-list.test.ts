@@ -105,6 +105,11 @@ describe('buildNeedsYouList: the Activity rows that need a person', () => {
     expect(keys(list({ decisions: [one], feedRows: [issueRow('PAN-1')] })).sort()).toEqual([`decision:${one.id}`, 'issue:PAN-1']);
   });
 
+  it.each([['Both are green.', 'Both are green.'], ['', 'Answer the question']])('shows the context of a question (%j), or what to do without one', (context, ask) => {
+    const question = decision('q-1', { kinds: ['agentQuestion'], agentQuestion: { id: 'q-1', askerKind: 'conversation', issueId: null, title: 'Restart?', context } as AgentQuestion });
+    expect(list({ decisions: [question] })[0]!.ask).toBe(ask);
+  });
+
   it('keeps an issue row beside a Flywheel request about the issue, but not a bare placeholder', () => {
     const flywheelRows = flywheelNeedsYouRows({ needsYou: 'PAN-1 needs a scope decision', needsYouItems: undefined });
     expect(keys(list({ flywheelRows, derived: { 'PAN-1': { attention: 'needs-you' } } }))).toEqual(['flywheel:pan-1 needs a scope decision']);

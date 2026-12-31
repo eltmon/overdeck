@@ -56,6 +56,7 @@ const CASES: Record<string, Case[]> = {
   read_conversation: [{ args: { conversation: CALLER_NAME } }],
   get_plan_usage: [{ args: {} }],
   list_agents: [{ args: {} }, { args: { capabilities: ['mobile-qa'], host: 'desk', available: true } }],
+  match_capability: [{ args: { task: 'review', capabilities: ['mobile-qa'] } }],
   list_bots: [{ args: {} }],
   send_message: [{ args: { conversation: CALLER_NAME, message: 'hi' } }],
   start_conversation: [{ args: { message: 'hi' } }],

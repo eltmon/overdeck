@@ -606,6 +606,18 @@ still waited, was dropped. Only the owner can send it, in "To approve".
 The files follow the rules of `chat-answer-files`. The MCP tool is
 `prepare_chat_message`. See `src/dashboard/server/services/chat-prepared-messages.ts`.
 
+`POST /api/self/mcp-tools` (`read:state`, PAN-8349) is what the tool server of a
+running session (`pan mcp serve`) calls to notice that an update changed the
+Overdeck tools. It takes `{ session, startedAt, digest, outdated }`: a random id
+and the start time of that process, the digest of the list its harness last read,
+and, when the harness did not read a newer list, `{ digest, added, changed }` of
+that list. It answers **200** `{ digest, tools? }`, the digest of the list that
+`POST /mcp` shows to the same token, with the list itself only when the caller
+does not know it yet. A bad body is **400** `bad-body`; unknown fields are ignored,
+because tool servers of older builds call it. The reports of conversations stay in
+the memory of the dashboard for 3 minutes. See `src/lib/mcp/tool-list.ts` and
+`src/lib/overdeck/mcp-tool-reports.ts`.
+
 Machine-link requests (PAN-4942, W-LINK1) work the same way.
 `POST /api/self/machine-link-requests` (`tell`) takes `{ hint }`: the trimmed
 hint is 1–200 characters with no control characters, else **400** `bad-hint`
@@ -652,6 +664,12 @@ An agent asks the operator a question and carries on
   it in `from`. Every other credential is **403** `not-an-agent-token`.
 - `GET /api/questions` needs `read:conversations`. An agent token, isolated or
   not, gets only its own questions.
+- `GET /api/needs-you`, and with it the MCP tool `list_pending_input`, lists
+  every open question for every caller of that route, also when the asker has
+  ended (PAN-8361). An agent token gets the title, the asker (`askedBy`,
+  `askerEnded`), the issue, the project and the time. It never gets the
+  background, the choices, the link or the answer: the dashboard has those. `GET
+  /api/needs-you/feeds` leaves the questions out for such a token.
 - `POST /api/questions/:id/answer` and `/dismiss` need `approve`, and the
   handler accepts only a person's own credential: the root session, a paired
   device or a paired phone. Everything else is **403** `operator-only`. An

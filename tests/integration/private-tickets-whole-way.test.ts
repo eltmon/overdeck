@@ -103,6 +103,7 @@ vi.mock('../../src/lib/cloister/verification-check-run.js', async (original) => 
 });
 vi.mock('../../src/lib/env-loader.js', async (original) => ({ ...(await original<object>()), readOverdeckEnvText: () => 'GITHUB_TOKEN=t\n' }));
 
+vi.mock('../../src/cli/commands/done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../src/cli/exit.js', () => ({ exitCli: async (code: number) => { mocks.exitCodes.push(code); } }));
 vi.mock('../../src/lib/agents.js', async (original) => ({
   ...(await original<object>()),

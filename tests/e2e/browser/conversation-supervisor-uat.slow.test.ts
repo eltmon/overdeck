@@ -40,6 +40,8 @@ let originalPath: string | undefined;
 let sessionCookie: { name: string; value: string };
 let appServers: Map<string, HttpServer>;
 let actualTmux: typeof TmuxModule | undefined;
+/** While true, the stand-in shows its prompt only after the gate file exists. */
+let holdPrompt = false;
 
 function pageHtml(): string {
   return `<!doctype html>
@@ -195,11 +197,14 @@ async function createSupervisorBackedTmuxSession(agentId: string): Promise<void>
   rmSync(fifoPath, { force: true });
   await execFileAsync('mkfifo', [fifoPath]);
   // Overdeck knows Claude Code by the name of its process, and that it started by its prompt.
+  // So the first line is `#!/bin/bash`, which keeps the name `claude`. With `env` the process is
+  // named `bash`, which Overdeck counts as the launcher shell and never as a harness.
   const program = join(fifoDir, agentId, 'claude');
   mkdirSync(dirname(program), { recursive: true });
   writeFileSync(program, [
-    '#!/usr/bin/env bash',
+    '#!/bin/bash',
     `for i in $(seq 1 160); do printf 'scrollback-line-%03d\\n' "$i"; done`,
+    ...(holdPrompt ? [`until [ -e ${shellQuote(promptGatePath())} ]; do sleep 0.05; done`] : []),
     `printf 'Claude ready\\n❯\\n'`,
     `while IFS= read -r line < ${shellQuote(fifoPath)}; do printf '%s\\n' "$line"; done`,
   ].join('\n'), { mode: 0o755 });
@@ -210,6 +215,16 @@ async function createSupervisorBackedTmuxSession(agentId: string): Promise<void>
   }));
   tmuxSessions.add(agentId);
   await startFakeSupervisor(agentId, fifoPath);
+}
+
+function promptGatePath(): string {
+  return join(tmpHome, 'prompt-gate');
+}
+
+async function panePid(session: string): Promise<string> {
+  if (!actualTmux) throw new Error('tmux module not initialized');
+  const output = await runTmux(['display-message', '-p', '-t', actualTmux.exactPaneTarget(session), '#{pane_pid}']);
+  return output.trim();
 }
 
 async function createPlainTmuxSession(agentId: string): Promise<void> {
@@ -352,6 +367,9 @@ async function cleanupConversationThroughApi(conversation: { name: string }): Pr
 async function expectSupervisorBackedSession(session: string): Promise<void> {
   await eventually(() => expect(sessions.has(session)).toBe(true));
   await eventually(async () => expect(await tmuxSessionExists(session)).toBe(true));
+  // A stand-in that Overdeck does not count as a harness fails here, in every run.
+  const { conversationHarnessAlive } = await import('../../../src/lib/overdeck/conversation-liveness.js');
+  await eventually(async () => expect(await conversationHarnessAlive(session)).toBe(true));
 }
 
 async function startRealConversationRoutes(): Promise<void> {
@@ -418,6 +436,7 @@ beforeEach(async () => {
   tmuxSessions = new Set();
   appServers = new Map();
   actualTmux = undefined;
+  holdPrompt = false;
   originalOverdeckHome = process.env.OVERDECK_HOME;
   originalHome = process.env.HOME;
   originalTrustedOrigins = process.env.OVERDECK_TRUSTED_ORIGINS;
@@ -545,6 +564,10 @@ describe('conversation supervisor Playwright UAT', () => {
     });
     await eventually(async () => expect(await tmuxSessionExists(conversation.tmuxSession)).toBe(true));
 
+    // A Stop during the start keeps the start open, and Resume then repeats it without `--resume`.
+    const { getConversationByName } = await import('../../../src/lib/overdeck/conversations.js');
+    await eventually(() => expect(getConversationByName(conversation.name)?.awaitingStart).toBeNull());
+
     const threadId = '019eaaec-4dfa-7ab1-90ba-9104d16534d1';
     writeCodexRollout(conversation.tmuxSession, threadId);
 
@@ -563,6 +586,27 @@ describe('conversation supervisor Playwright UAT', () => {
     expect(launcher).toContain(`/dist/codex-app-server-host.js' --effort 'high' --model 'gpt-5.5' --resume '${threadId}'`);
     expect(launcher).not.toContain('pty-supervisor.js');
     expect(launcher).not.toContain('codex exec resume');
+
+    await cleanupConversationThroughApi(conversation);
+  }, 45_000);
+
+  it('delivers a message that is sent while Claude Code still starts, in the same session', async () => {
+    holdPrompt = true;
+    const response = await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+    if (!response?.ok()) throw new Error('page.goto returned ' + response?.status() + ' for ' + baseUrl);
+    await page.locator('#create').click();
+    await eventually(async () => expect(await page.evaluate(() => (window as any).current)).not.toBeNull());
+    const conversation = await page.evaluate(() => (window as any).current as { name: string; tmuxSession: string });
+    await expectSupervisorBackedSession(conversation.tmuxSession);
+    const pidBeforeSend = await panePid(conversation.tmuxSession);
+
+    // The start is still open: the message is kept and delivered when the prompt shows.
+    await page.locator('#send').click();
+    await eventually(async () => expect(await page.locator('#transcript').textContent()).toBe('sent'));
+    writeFileSync(promptGatePath(), '');
+
+    await eventually(async () => expect(await captureTmuxTranscript(conversation.tmuxSession)).toContain('scroll-mode delivery ping'));
+    expect(await panePid(conversation.tmuxSession)).toBe(pidBeforeSend);
 
     await cleanupConversationThroughApi(conversation);
   }, 45_000);

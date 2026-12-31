@@ -303,6 +303,57 @@ Phone QA (bot on laptop)
 A tag has small letters, digits and `.`, `+`, `#` or `-`, and at most one colon: `lang:c++`. Overdeck writes `Mobile QA` as `mobile-qa`. An agent has at most 32.
 Renaming an agent keeps its tags. So does removing an external agent and adding it again, so look at its tags when it now does something else. An external agent also describes itself, and the page says so, because nobody checked it. Its own claims never become tags.
 
+### Give work to whoever has the capabilities
+
+Say a task needs somebody who can test on a phone and take screenshots. You name what the work needs, and Overdeck chooses who gets it. One agent must have
+all the capabilities. Nobody gets the work when one is missing.
+
+**Before you start:** give the tags to an agent, as above. It must say **Can take work**, and be a worker on this computer or a
+[registered external agent](/configuration/a2a-delegation). A managed bot takes work in its chats, so it is never chosen here.
+
+```bash
+pan worker run --issue PAN-42 --capability mobile-qa,screenshots --prompt "Open the app and check the sign-in page."
+```
+
+```text
+worker agent-pan-42-worker-3: sent to qa.example.com/phone, waiting. phone got it: It has mobile-qa, screenshots, and no other agent that has this can take the work.
+```
+
+An agent does the same with `capabilities` on `delegate_task`. Its tool `match_capability` shows who would get the work now and starts nothing. Overdeck matches again just
+before the start, so an agent that lost its grant in the meantime gets nothing.
+
+If several agents have all the capabilities, the one whose id comes first in the alphabet gets the work. To choose yourself, add `--target <id>` with an id from `pan agents list`. It
+must have the capabilities too.
+
+**See why.** The conversation that asked shows one line, such as "Given to phone, matched on mobile-qa, screenshots." **Why** opens the decision under [Delegations](#delegations): the rule, and
+why each other agent was passed over. It stays as it was, also when you change the tags later. If the work was given to a named agent without any capability, the line says that it was chosen by its description.
+
+**If it is refused,** nothing was started or sent:
+
+```text
+worker lacks mobile-qa. Choose another agent. Or the operator allows this one job in the dashboard, on the Agents page under Delegations, and you send exactly the same request again within an hour.
+```
+
+| The message says | What to do |
+| --- | --- |
+| **No agent that you can see has …** | Check the spelling with `pan agents list`, or tag an agent that can do it. |
+| **No single agent has all of …** | Split the work, or ask for fewer capabilities. |
+| **No agent with … can take this work now** | Read the reason behind it, for example a computer that is off. Then see [Why an agent cannot take work](#why-an-agent-cannot-take-work). |
+| **… lacks …** (you named the agent) | Leave out `--target`, or allow the one job. |
+| **This changed before the start** | Ask again. The agent lost its tag, its grant or its connection while the request ran. |
+
+**Allow one job.** You can let a named agent do one job without the tag. Open the refused delegation in your own sign-in, write the reason under **Reason** and choose **Allow this job**. Then send exactly the same request
+again within an hour. It starts once. Another task, model or agent is another job and is refused again. No agent and no command can allow it, whatever a task says.
+You cannot allow work for an agent that is not granted or cannot be reached.
+
+**Stop it.** Stop the work with **Stop the worker** in the row, or `pan kill <worker-id>`. An exception that nobody uses ends by itself after the hour.
+
+### Let outside agents ask a bot
+
+**Served to outside callers**, on the same page, shows which of your bots answer agents outside this Overdeck, who may ask them and when each caller last did. Nothing is there until you publish a bot.
+A tag gives no access here either: it only stands on the card of the bot. The conversation of a published bot says so in its details, and outside callers cannot read that conversation.
+See [Let an outside agent ask your bot](/configuration/serving-agents).
+
 ### Why an agent cannot take work
 
 The row says why. You see an agent that you cannot use, so that you know whom to ask:

@@ -1,37 +1,37 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-31T20:13:40.000Z · model: claude-opus-5-6 · open: 900_
+_Last sequenced: 2026-12-31T21:20:58.000Z · model: claude-opus-5-6 · open: 901_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | zones | why |
 |------|-------|------|------------|-----------|------|------------|-------|-----|
 | 1 | PAN-8358 | M | critical | ok |  |  | agent-liveness (0.60), conversation-runtime (0.90) | A message to a running conversation can restart its session, because one look says it is dead while it is alive. |
 | 2 | PAN-8357 | S | high | ok |  |  | agent-liveness (0.40), terminal-delivery (0.70) | Agents with an old, large Claude session cannot be resumed: Claude Code changed the words of its resume menu. |
-| 3 | PAN-8345 | M | high | ok |  |  | conversation-runtime (0.80), terminal-delivery (0.80) | Stop and some answers send their key only to tmux, so a Pi conversation in Herdr, the default, never gets it. |
-| 4 | PAN-8348 | M | high | ok |  |  | approval-gate (0.90), connect-integrations (0.60), mcp-surface (0.50) | A conversation can prepare a message for its connected chat space, for example with a promised file. The owner sends it. |
-| 5 | PAN-8315 | L | high | ok |  |  | composer-chat (0.40), project-home (0.90) | First hour 1/6: the first screen asks only what you would like to make, and answers a call for help without an AI. |
-| 6 | PAN-8349 | M | medium | ok |  |  | conversation-runtime (0.30), mcp-surface (0.90) | After an update, running conversations keep the old list of Overdeck tools, and nobody is told. |
-| 7 | PAN-8340 | M | medium | ok |  |  | composer-chat (0.40), mobile-app (0.90) | Phone: the top of a conversation takes 40 % of the screen and the right edge is cut off. One bar of at most 56 px. |
-| 8 | PAN-8321 | M | high | ok |  |  | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button gets Google's program (Antigravity) and signs in, on Windows, macOS and Linux. |
-| 9 | PAN-8355 | S | medium | ok |  |  | e2e-specs (0.70), issue-view (0.30) | Issue list rows keep the height of the substitute font, so a browser test turns red by chance on any pull request. |
-| 10 | PAN-7941 | XL | medium | ok | ✓ |  |  | Epic: redesign the phone app and close the gaps to T3 Code, in 20 children. Planning only until the design review. |
-| 11 | PAN-8343 | S | medium | ok |  |  | e2e-specs (0.90) | The merge page's browser test empties its list at every look and can lose a request, so main turned red once. |
-| 12 | PAN-8111 | M | high | ok |  |  | terminal-delivery (0.90) | A keyed tmux retry can press Enter on text the operator typed; two callers race over a temporary marker. |
-| 13 | PAN-8203 | XL | high | ok | ✓ |  |  | Epic: agent fleets. One coordinator sends work to specialist agents of others, without pairing machines. |
-| 14 | PAN-8185 | XL | high | ok | ✓ |  |  | Epic: managed bots, 15 children from identity to phone, and the end-to-end acceptance suite that runs last. |
-| 15 | PAN-8207 | M | medium | ok |  |  | delegation (0.70), mcp-surface (0.30) | Agents Directory: curated capability tags for local roles and remote agents, with import from a registry. |
+| 3 | PAN-8361 | M | high | ok |  |  | agent-liveness (0.30), needs-you (0.90) | An open question leaves Needs you when the agent that asked it has ended, so the operator never sees it. |
+| 4 | PAN-8359 | M | high | ok |  |  | codex-runtime (0.90), needs-you (0.50) | Codex asks with request_user_input_async, which Overdeck does not know, so the question never reaches Needs you. |
+| 5 | PAN-8345 | M | high | ok |  |  | conversation-runtime (0.80), terminal-delivery (0.80) | Stop and some answers send their key only to tmux, so a Pi conversation in Herdr, the default, never gets it. |
+| 6 | PAN-8348 | M | high | ok |  |  | approval-gate (0.90), connect-integrations (0.60), mcp-surface (0.50) | A conversation can prepare a message for its connected chat space, for example with a promised file. The owner sends it. |
+| 7 | PAN-8315 | L | high | ok |  |  | composer-chat (0.40), project-home (0.90) | First hour 1/6: the first screen asks only what you would like to make, and answers a call for help without an AI. |
+| 8 | PAN-8349 | M | medium | ok |  |  | conversation-runtime (0.30), mcp-surface (0.90) | After an update, running conversations keep the old list of Overdeck tools, and nobody is told. |
+| 9 | PAN-8340 | M | medium | ok |  |  | composer-chat (0.40), mobile-app (0.90) | Phone: the top of a conversation takes 40 % of the screen and the right edge is cut off. One bar of at most 56 px. |
+| 10 | PAN-8321 | M | high | ok |  |  | ci-workflows (0.30), setup-onboarding (0.90) | First hour: one button gets Google's program (Antigravity) and signs in, on Windows, macOS and Linux. |
+| 11 | PAN-8355 | S | medium | ok |  |  | e2e-specs (0.70), issue-view (0.30) | Issue list rows keep the height of the substitute font, so a browser test turns red by chance on any pull request. |
+| 12 | PAN-7941 | XL | medium | ok | ✓ |  |  | Epic: redesign the phone app and close the gaps to T3 Code, in 20 children. Planning only until the design review. |
+| 13 | PAN-8111 | M | high | ok |  |  | terminal-delivery (0.90) | A keyed tmux retry can press Enter on text the operator typed; two callers race over a temporary marker. |
+| 14 | PAN-8203 | XL | high | ok | ✓ |  |  | Epic: agent fleets. One coordinator sends work to specialist agents of others, without pairing machines. |
+| 15 | PAN-8185 | XL | high | ok | ✓ |  |  | Epic: managed bots, 15 children from identity to phone, and the end-to-end acceptance suite that runs last. |
 | 16 | PAN-8190 | L | medium | ok |  |  | bots (0.60), needs-you (0.30) | Managed bots: commitments, questions, deadlines and replies are tracked and survive a restart. After PAN-8188. |
-| 17 | PAN-8208 | M | medium | ok |  | PAN-8207 | delegation (0.80) | Delegate by capability, refuse a target that lacks it, and record why it was chosen. After PAN-8207. |
+| 17 | PAN-8208 | M | medium | ok |  |  | delegation (0.80) | Delegate by capability, refuse a target that lacks it, and record why it was chosen. After PAN-8207. |
 | 18 | PAN-8206 | L | medium | ok |  |  | anywhere-account (0.30), delegation (0.50) | Serve chosen Overdeck agents over A2A, read-only, with a credential per caller that can be revoked. |
 | 19 | PAN-8191 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: take issues and pull requests, and supervise workers under the usual review rules. After PAN-8190. |
 | 20 | PAN-8192 | L | medium | ok |  | PAN-8190 | bots (0.60) | Managed bots: reminders, recurring jobs and work from filtered events and webhooks. After PAN-8190. |
-| 21 | PAN-8209 | M | medium | ok |  | PAN-8207, PAN-8208 | delegation (0.70) | One fleet policy file: a routing map and house rules added to every delegation. After PAN-8207 and PAN-8208. |
+| 21 | PAN-8209 | M | medium | ok |  | PAN-8208 | delegation (0.70) | One fleet policy file: a routing map and house rules added to every delegation. After PAN-8207 and PAN-8208. |
 | 22 | PAN-8254 | XS | high | ok |  |  | anywhere-account (0.30) | Privacy policy: one sentence about automatic approval. Goes out with the release of PAN-8246; needs the operator's yes. |
 | 23 | PAN-8193 | L | medium | ok |  | PAN-8191, PAN-8192 | bots (0.60), costs (0.40), memory (0.40) | Managed bots: read-only suggestions, memory upkeep with undo, and spending limits. After PAN-8189, 8191 and 8192. |
 | 24 | PAN-8352 | XS | high | ok |  |  | anywhere-account (0.30) | Privacy policy: words for prepared chat messages, with the release of PAN-8348. Needs the operator's yes. |
 | 25 | PAN-8194 | L | medium | ok |  | PAN-8191, PAN-8192 | bots (0.60), connect-integrations (0.70) | Managed bots: Slack, Google Chat, GitHub and Linear threads reach a named bot. After PAN-8191 and PAN-8192. |
 | 26 | PAN-7156 | L | critical | ok |  |  | agent-liveness (0.50), host-memory (0.80), verification-gates (0.70) | The operator had to reboot: agent work has no CPU, disk or memory limits. Add a low-priority slice, PSI holds and a pause-all action. |
-| 27 | PAN-8213 | M | medium | ok |  | PAN-8207, PAN-8208 | agent-isolation (0.40), delegation (0.50) | One owner agent per vendor holds the write credential; the others ask it. After PAN-8207 and PAN-8208. |
+| 27 | PAN-8213 | M | medium | ok |  | PAN-8208 | agent-isolation (0.40), delegation (0.50) | One owner agent per vendor holds the write credential; the others ask it. After PAN-8207 and PAN-8208. |
 | 28 | PAN-7436 | XL | high | ok | ✓ |  |  | Epic: at most 20 automatic GitHub looks in the first 5 minutes, few connections. No open part is left: verify, then close. |
 | 29 | PAN-8212 | M | medium | ok |  |  | delegation (0.70) | A limit of parallel delegations per shared agent, with a visible queue and a timeout. After PAN-8205. |
 | 30 | PAN-5527 | M | high | needs-refinement |  |  | conversation-runtime (0.50), xbrief-planning (0.50) | Overlaps merged PAN-5526 (consent field, unread marker); unique part is resuming a promotion interrupted by a dashboard death. |
@@ -62,95 +62,95 @@ _Last sequenced: 2026-12-31T20:13:40.000Z · model: claude-opus-5-6 · open: 900
 | 55 | PAN-6094 | M | high | ok |  |  | costs (0.50) | Unpriced models record no cost event at all (~524k requests lost); record tokens with cost null + priced:false and re-price later |
 | 56 | PAN-5969 | S | high | ok |  |  | agent-hooks (0.50), costs (0.50) | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 57 | PAN-5971 | S | high | needs-refinement |  |  | agent-hooks (0.50) | Mostly done by PAN-7178 (#7196): an index line is added on a session change or once a minute, not per call. Verify and close. |
-| 58 | PAN-6128 | M | high | ok |  |  | conversation-runtime (0.80) | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
-| 59 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
-| 60 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
-| 61 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
-| 62 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
-| 63 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
-| 64 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
-| 65 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 66 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
-| 67 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
-| 68 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
-| 69 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
-| 70 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
-| 71 | PAN-8109 | S | high | ok |  |  | conversation-runtime (0.30), flywheel (0.40) | The Flywheel still compacts at 1 M tokens from an old launch value; about 30 to 50 dollars a day. Doctor should name such sessions. |
-| 72 | PAN-8108 | M | high | ok |  |  | terminal-delivery (0.30) | Agents print whole files: output above 8,000 characters costs about 207 dollars a day. Measure first, then limit by role. |
-| 73 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
-| 74 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
-| 75 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
-| 76 | PAN-8305 | XS | high | ok |  |  | bots (0.40), conversation-runtime (0.40) | 1 Major CodeRabbit finding on merged PAN-8188 PR #8296: the conversation list may disclose information. Check it first. |
-| 77 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
-| 78 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
-| 79 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
-| 80 | PAN-7395 | M | high | ok |  |  | ci-workflows (0.80) | All 8 test shards exceed the 480 s budget: root 616 to 778 s, e2e 654 to 910 s. Every PR waits for them. |
-| 81 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
-| 82 | PAN-8119 | S | high | ok |  |  | memory (0.80) | Memory recovery sends transcript text to a provider although observations are switched off. |
-| 83 | PAN-8116 | S | high | ok |  |  | memory (0.60) | Full prompts are stored in daily logs for ever, also when retrieval is off; 1.1 GB so far. |
-| 84 | PAN-8223 | M | medium | ok |  |  | anywhere-account (0.70) | Take the paid Anywhere plans live, step by step. PAN-8156 is merged. Most steps need the operator's own yes. |
-| 85 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
-| 86 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
-| 87 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
-| 88 | PAN-7539 | S | medium | ok |  |  | github-api (0.30) | 3 CodeRabbit findings on merged PAN-7515 PR #7528; 1 Major: on a first visit the page's reads wait for a session mint without a limit. |
-| 89 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
-| 90 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
-| 91 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
-| 92 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
-| 93 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
-| 94 | PAN-8107 | M | medium | ok |  |  |  | A time stamp at the end of the system prompt may make each agent start miss the cache; up to 30 dollars a day. Measure first. |
-| 95 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
-| 96 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
-| 97 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
-| 98 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
-| 99 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
-| 100 | PAN-8329 | L | medium | ok |  |  | approval-gate (0.50), connect-integrations (0.95) | Google Chat refuses file uploads from our app. Choose the operator's own sign-in or a download link, then build it. |
-| 101 | PAN-8344 | M | medium | ok |  | PAN-8345 | conversation-runtime (0.80), mcp-surface (0.40), terminal-delivery (0.60) | Stop only the running turn of a Claude Code or Codex conversation, as with Pi. After PAN-8345. |
-| 102 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
-| 103 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
-| 104 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
-| 105 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
-| 106 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
-| 107 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
-| 108 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
-| 109 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
-| 110 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 111 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
-| 112 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
-| 113 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
-| 114 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
-| 115 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
-| 116 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
-| 117 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
-| 118 | PAN-8106 | XS | medium | ok |  |  | backlog-sequencer (0.90) | Decided by the owner: one automatic sequencer pass a day instead of every 4 hours; saves about 7 dollars a day. |
-| 119 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
-| 120 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
-| 121 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
-| 122 | PAN-8115 | S | high | ok |  |  | memory (0.80) | The daily cost cap for memory extraction is not read on normal calls; a fixed 5 dollars counts instead. |
-| 123 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
-| 124 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
-| 125 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
-| 126 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
-| 127 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
-| 128 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
-| 129 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
-| 130 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
-| 131 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
-| 132 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
-| 133 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
-| 134 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
-| 135 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
-| 136 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
-| 137 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
-| 138 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
-| 139 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
-| 140 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
-| 141 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 142 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
-| 143 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
-| 144 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
-| 145 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
-| 146 | PAN-8024 | XL | high | ok | ✓ |  |  | Epic: one issue view in two sizes and three lists (Work, Backlog, Home). No open part is left: verify, then close. |
+| 58 | PAN-6084 | S | high | ok |  |  | agent-isolation (0.50), setup-onboarding (0.50) | GET /api/prerequisites probes bwrap/socat (sha256, up to 5x10s pkg-manager probes) per request even when isolation is unused. |
+| 59 | PAN-7169 | L | high | ok |  |  | cliproxy (0.50), local-models (0.50), plan-usage (0.60) | 82 fetches in 67 files can still hang forever on a body read; move them to withRequestLimit. PAN-7164's helper is on main: unblocked. |
+| 60 | PAN-7372 | M | high | ok |  |  |  | Each start looks up session ids of 4,279 stopped agents before the server listens: 1.7 s or more; target 200 ms. |
+| 61 | PAN-7102 | M | high | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.60) | Deacon can't read tracker labels, so every autonomous start is refused; decide: feed it labels or delete the path. |
+| 62 | PAN-6556 | M | high | ok |  |  | codex-runtime (0.50), lanes (0.50) | Closed gauntlet runs leave ~100 Codex app-servers alive (~11 GiB RAM), starving other projects' test gates. Needs safe close-and-release. |
+| 63 | PAN-5970 | M | high | ok |  |  | conversation-list (0.50) | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
+| 64 | PAN-6088 | M | high | ok |  |  | post-merge-closeout (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 65 | PAN-6210 | S | high | ok |  |  | agent-isolation (0.50) | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
+| 66 | PAN-6504 | XS | high | ok |  |  | reload-deploy (0.50) | Negative 'harness not installed' result is cached for the process life; spawns fail after install until dashboard restart. |
+| 67 | PAN-6016 | S | high | ok |  |  | conversation-runtime (0.50), lanes (0.50) | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
+| 68 | PAN-6332 | S | high | ok |  |  | anywhere-account (0.50) | Agent-driven browser tabs can open account.overdeck.ai and GitHub OAuth authorize pages; add navigation-policy deny rules. |
+| 69 | PAN-6334 | S | high | ok |  |  | anywhere-account (0.50) | resolveSignIn runs before the #6314 confirm step, so an abandoned sign-in still creates users rows; resolve only after confirm. |
+| 70 | PAN-8109 | S | high | ok |  |  | conversation-runtime (0.30), flywheel (0.40) | The Flywheel still compacts at 1 M tokens from an old launch value; about 30 to 50 dollars a day. Doctor should name such sessions. |
+| 71 | PAN-8108 | M | high | ok |  |  | terminal-delivery (0.30) | Agents print whole files: output above 8,000 characters costs about 207 dollars a day. Measure first, then limit by role. |
+| 72 | PAN-6494 | S | high | ok |  |  | lanes (0.50) | 8 CodeRabbit findings (2 Major) on merged PAN-6481 lanes memo fix: read failures cached as valid, stale builds eat the next deadline. |
+| 73 | PAN-6539 | S | high | ok |  |  |  | 8 CodeRabbit findings (5 Major) on merged PAN-6514 merge gate: check not bound to merging artifact, bad values disable enforcement. |
+| 74 | PAN-6499 | S | high | ok |  |  | agent-hooks (0.50), conversation-runtime (0.50), costs (0.50) | 5 CodeRabbit findings on merged PAN-6461 PR #6498: hook records first-write cost keys against an unverified archive replacement. |
+| 75 | PAN-8305 | XS | high | ok |  |  | bots (0.40), conversation-runtime (0.40) | 1 Major CodeRabbit finding on merged PAN-8188 PR #8296: the conversation list may disclose information. Check it first. |
+| 76 | PAN-6502 | S | high | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6483 PR #6501: git-dir-fs fast-path fingerprint misses upstream/remote refs and inherited config. |
+| 77 | PAN-4675 | S | critical | ok |  |  | github-api (0.50), merge-door (0.50), post-merge-closeout (0.50) | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
+| 78 | PAN-4705 | S | high | ok |  |  | verification-gates (0.50) | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
+| 79 | PAN-7395 | M | high | ok |  |  | ci-workflows (0.80) | All 8 test shards exceed the 480 s budget: root 616 to 778 s, e2e 654 to 910 s. Every PR waits for them. |
+| 80 | PAN-6093 | S | high | needs-refinement |  |  | agent-isolation (0.50), costs (0.50) | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
+| 81 | PAN-8119 | S | high | ok |  |  | memory (0.80) | Memory recovery sends transcript text to a provider although observations are switched off. |
+| 82 | PAN-8116 | S | high | ok |  |  | memory (0.60) | Full prompts are stored in daily logs for ever, also when retrieval is off; 1.1 GB so far. |
+| 83 | PAN-8223 | M | medium | ok |  |  | anywhere-account (0.70) | Take the paid Anywhere plans live, step by step. PAN-8156 is merged. Most steps need the operator's own yes. |
+| 84 | PAN-6117 | XS | high | ok |  |  | verification-gates (0.50) | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 85 | PAN-6301 | S | high | ok |  |  | agent-isolation (0.50) | Invert the isolated-token /ws/rpc method restriction to default-deny, matching the HTTP fence, so new RPCs start closed. |
+| 86 | PAN-6302 | XS | high | ok |  |  | agent-isolation (0.50), order-books (0.50) | Pin ORDER_GET_PATH in the isolated-agent fence to the exact order-book read routes so a new /api/orders/<word> GET is not opened. |
+| 87 | PAN-7539 | S | medium | ok |  |  | github-api (0.30) | 3 CodeRabbit findings on merged PAN-7515 PR #7528; 1 Major: on a first visit the page's reads wait for a session mint without a limit. |
+| 88 | PAN-6586 | M | high | ok |  |  |  | Convert 17 sleep-then-assert waits in 12 test files to eventually()/fake timers; each is a CI flake. Needs PAN-6580 helper. |
+| 89 | PAN-6561 | XS | high | ok |  |  | agent-liveness (0.50), verification-gates (0.50) | Flaky admission test misses its 4 s real-time drive budget under load; reddens unrelated PRs' CI shards. Small budget/fake-time fix. |
+| 90 | PAN-6587 | M | high | ok |  |  |  | Move 13 elapsed-time assertions (11 files) out of the 5 s unit run or onto fake time; flake source. Needs PAN-6580 ratchet. |
+| 91 | PAN-4555 | XS | medium | ok |  |  | costs (0.50) | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
+| 92 | PAN-4572 | M | medium | ok |  |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
+| 93 | PAN-8107 | M | medium | ok |  |  |  | A time stamp at the end of the system prompt may make each agent start miss the cache; up to 30 dollars a day. Measure first. |
+| 94 | PAN-5180 | M | medium | ok |  |  |  | Tab-open REST burst (~45 requests) delays every client 1.0-1.4 s; uncached prerequisite and status probes. |
+| 95 | PAN-7356 | M | medium | ok |  |  | conversation-runtime (0.40) | First switch to a conversation took over 300 ms in 2 of 13 tries (max 325). Record when the first frame arrives, then fix that part. |
+| 96 | PAN-7187 | S | medium | ok |  |  | costs (0.40) | overdeck.db has no planner statistics, so SQLite read a 2.3M-row table for one query (up to 3.6 s); add a measured PRAGMA optimize. |
+| 97 | PAN-6340 | S | medium | ok |  |  | review-pipeline (0.50) | Superseded review runs leave a review.md with a Verdict line the journal never recorded; mark superseded runs and stamp verdicts. |
+| 98 | PAN-6623 | S | medium | ok |  |  | e2e-specs (0.50), left-column (0.70) | PAN-6621 excluded the left-column divider spec from CI; fix its geometry/pointer flakes over 40 runs and remove the exclusion marker. |
+| 99 | PAN-8367 | M | medium | ok |  |  | acp-harness (0.90), needs-you (0.40) | OpenCode: its question tool always fails in Overdeck, so the operator never sees the question. |
+| 100 | PAN-8368 | M | medium | ok |  |  | acp-harness (0.90), needs-you (0.40) | Antigravity: a question arrives as plain chat text, so Needs you and the phone show nothing. |
+| 101 | PAN-8329 | L | medium | ok |  |  | approval-gate (0.50), connect-integrations (0.95) | Google Chat refuses file uploads from our app. Choose the operator's own sign-in or a download link, then build it. |
+| 102 | PAN-8344 | M | medium | ok |  | PAN-8345 | conversation-runtime (0.80), mcp-surface (0.40), terminal-delivery (0.60) | Stop only the running turn of a Claude Code or Codex conversation, as with Pi. After PAN-8345. |
+| 103 | PAN-5962 | S | medium | ok |  |  | session-vault (0.50) | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
+| 104 | PAN-4708 | M | high | needs-refinement |  |  |  | docs.json nav is a hot file: concurrent docs PRs conflict, each costing a merge-main and re-review. Pick a fix option first. |
+| 105 | PAN-6124 | M | high | ok |  |  | browser-host (0.50) | Low-severity browser-stream follow-ups after PAN-6038: prompt focus, unbounded input, viewer caps. Item 6 must land before P6 agent access. |
+| 106 | PAN-6303 | S | high | ok |  |  | order-books (0.50) | Order-book read tools pass ?project=, so an agent can read any project's order books; scope to the caller or document it. |
+| 107 | PAN-6333 | XS | medium | ok |  |  | anywhere-account (0.50) | Pin that the sign-in confirm endpoint rejects a request with no Origin header; behavior is correct today, only the test is missing. |
+| 108 | PAN-3566 | XS | critical | ok |  |  | agent-liveness (0.50), reload-deploy (0.50), review-pipeline (0.50) | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
+| 109 | PAN-3050 | S | high | ok |  |  | post-merge-closeout (0.50) | Reaper's full-stack tier never fires for any project: it JSON-parses Docker's label string, so compose project is always undefined. |
+| 110 | PAN-5537 | M | high | ok |  |  | review-pipeline (0.50) | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
+| 111 | PAN-6064 | S | high | ok |  |  | browser-host (0.50) | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
+| 112 | PAN-6120 | M | high | ok |  |  | acp-harness (0.50), agent-liveness (0.50), plan-usage (0.50) | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
+| 113 | PAN-6119 | S | high | ok |  |  | codex-runtime (0.50), plan-usage (0.50), reload-deploy (0.50) | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 114 | PAN-3524 | M | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50), verification-gates (0.50) | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
+| 115 | PAN-3946 | S | critical | ok |  |  | review-pipeline (0.50) | Review request treats an APPROVED review on an older commit as "already passed"; newer commits ride an old approval |
+| 116 | PAN-5632 | S | high | ok |  |  | verification-gates (0.50) | Verification calls a target-branch merge with extra edits synced, so a pass is adopted for unverified edits; compare merge-tree. |
+| 117 | PAN-2954 | XS | critical | ok |  |  | agent-liveness (0.50), gitlab-forge (0.50), post-merge-closeout (0.50) | postMergeLifecycle refuses GitLab projects |
+| 118 | PAN-6571 | S | high | ok |  |  | backlog-sequencer (0.50) | Backlog sequencer takes process.cwd() as project root, so a dashboard run from a workspace commits sequence.md to its feature branch. |
+| 119 | PAN-8106 | XS | medium | ok |  |  | backlog-sequencer (0.90) | Decided by the owner: one automatic sequencer pass a day instead of every 4 hours; saves about 7 dollars a day. |
+| 120 | PAN-6023 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install: first Claude Code agent stalls on the first-run trust screen while the dashboard reports ready; prompt never lands. |
+| 121 | PAN-6091 | M | medium | ok |  |  | codex-runtime (0.50), costs (0.50) | events.jsonl has 180,777 byte-identical duplicate rows (~$12.4k phantom); archive append is not idempotent across processes |
+| 122 | PAN-7211 | S | medium | ok |  |  | agent-hooks (0.80), costs (0.90) | A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main. |
+| 123 | PAN-8115 | S | high | ok |  |  | memory (0.80) | The daily cost cap for memory extraction is not read on normal calls; a fixed 5 dollars counts instead. |
+| 124 | PAN-6025 | S | high | ok |  |  | setup-onboarding (0.50) | Fresh install shows a red Linear 'API key not found' error because the built-in default sets trackers.primary to linear. |
+| 125 | PAN-4240 | S | critical | ok |  |  | agent-liveness (0.50), post-merge-closeout (0.50), spanning-members (0.50) | Reaper rm -rf's workspaces of closed issues: unmerged polyrepo branches, and (Nov 4) untracked evidence after a merged MR. |
+| 126 | PAN-3565 | M | critical | ok |  |  | agent-liveness (0.50), review-pipeline (0.50), terminal-delivery (0.50) | Failed review spawn wedges 'starting', and an all-lanes infra failure is synthesized as a real CHANGES REQUESTED verdict. |
+| 127 | PAN-3554 | M | critical | needs-refinement |  |  | ci-workflows (0.50) | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
+| 128 | PAN-6132 | L | high | ok |  |  | agent-isolation (0.50) | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
+| 129 | PAN-4241 | XS | high | ok |  |  | spanning-members (0.50) | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
+| 130 | PAN-7360 | M | medium | needs-refinement |  |  | ci-workflows (0.90) | Skip 3 frontend shards when nothing they import changed. First measure PAN-7336 over 2 working days and 40 CI runs, then decide. |
+| 131 | PAN-7650 | S | medium | ok |  |  | ci-workflows (0.50) | CI: one outage of api.nuget.org turned main red. Pause between tries, name the network, check if the package is needed. |
+| 132 | PAN-5167 | S | critical | ok |  |  | github-api (0.50), post-merge-closeout (0.50) | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
+| 133 | PAN-6083 | M | high | ok |  |  | post-merge-closeout (0.50), spanning-members (0.50) | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
+| 134 | PAN-3085 | XS | critical | needs-refinement |  |  | agent-liveness (0.50), review-pipeline (0.50) | Review feedback is written to .overdeck/feedback but agents and the deacon merge gate are pointed at a nonexistent .pan/feedback. |
+| 135 | PAN-3653 | M | critical | ok |  |  | ci-workflows (0.50), swarm-strike (0.50) | A strike blocked on red main has no owner that wakes it when main goes green; the session stays alive so recover refuses it. |
+| 136 | PAN-6082 | M | high | ok |  |  | gitlab-forge (0.50), post-merge-closeout (0.50) | DoD gate never reads a GitLab MR's merge commit, so close-out skips rows 6 (on main) and 8 (deployed) for every GitLab issue. |
+| 137 | PAN-3805 | S | critical | needs-refinement |  |  | codex-runtime (0.50) | Codex idle poke spawns codex exec instead of the app-server door; failed sends still tick the counter and pause healthy agents |
+| 138 | PAN-5139 | M | critical | ok |  |  | reload-deploy (0.50) | pan reload refuses both generations when the pan shim points at the non-live generation; deploys stall. |
+| 139 | PAN-3560 | M | critical | ok |  |  | review-pipeline (0.50), terminal-delivery (0.50) | PTY supervisor overloads under concurrent review convoys; fleet-wide 502 'input echo confirmation failed' kills resumes and feedback. |
+| 140 | PAN-4439 | S | high | ok |  |  | anywhere-account (0.50), ci-workflows (0.50), github-api (0.50) | CI relay has no backstop for webhooks missed during pan reload; red test jobs never reach the agent, PRs stall |
+| 141 | PAN-3500 | S | critical | ok |  |  | review-pipeline (0.50) | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
+| 142 | PAN-3313 | S | critical | ok |  |  | cliproxy (0.50) | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 143 | PAN-4391 | S | high | ok |  |  | spanning-members (0.50) | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
+| 144 | PAN-2706 | M | high | needs-refinement |  |  |  | Ghost test sessions absorb every test dispatch |
+| 145 | PAN-5228 | S | high | ok |  |  | pipeline-state (0.50), review-pipeline (0.50) | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
+| 146 | PAN-5661 | S | high | ok |  |  | flywheel (0.50), needs-you (0.60) | Issue panel now says when a question is waiting (PAN-7201, #7224). Verify, then fix 'Planning what to build' on idle unplanned issues. |
 | 147 | PAN-8158 | XL | high | ok | ✓ |  |  | Epic: the first hour. Install, sign in to one AI account, create something, without a terminal, on every system. |
 | 148 | PAN-8326 | L | high | ok |  | PAN-8315 | project-home (0.85), setup-onboarding (0.70) | First hour: a way back to the simple view, a trial of the first day, an offer after 60 days away. After PAN-8315. |
 | 149 | PAN-8316 | L | high | ok |  | PAN-8315, PAN-8326 | composer-chat (0.40), conversation-runtime (0.50), project-home (0.85) | First hour 2/6: after the wish, choose Claude, ChatGPT or Google; the message goes to that account. After PAN-8326. |
@@ -586,325 +586,326 @@ _Last sequenced: 2026-12-31T20:13:40.000Z · model: claude-opus-5-6 · open: 900
 | 579 | PAN-8295 | XS | medium | ok |  |  | issue-view (0.60) | 1 Minor CodeRabbit finding on merged PAN-8036 PR #8289: the merge rule disappears after a write without a pull request. |
 | 580 | PAN-8341 | XS | medium | ok |  |  | issue-view (0.90) | 1 Minor CodeRabbit finding on merged PAN-8092 PR #8328: Recover agent can show for a live agent. |
 | 581 | PAN-8294 | XS | medium | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-8290 PR #8293: an older shared page status can replace the current one. |
-| 582 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
-| 583 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
-| 584 | PAN-8138 | S | medium | ok |  |  |  | Memory docs promise capture for every session; only some harnesses and roles have it. |
-| 585 | PAN-8140 | XS | medium | ok |  |  |  | The Knowledge page says agents see all active facts at launch; a part is left out for lack of room. |
-| 586 | PAN-8123 | XS | low | ok |  |  | memory (0.60) | Memory hints from workspaces without an issue show the text "null" as issue. |
-| 587 | PAN-8141 | XS | low | ok |  |  |  | The setting for the memory sidebar refresh interval does nothing. Connect it or remove it. |
-| 588 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
-| 589 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
-| 590 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
-| 591 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
-| 592 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
-| 593 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
-| 594 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
-| 595 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
-| 596 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
-| 597 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
-| 598 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
-| 599 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
-| 600 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
-| 601 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
-| 602 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
-| 603 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
-| 604 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
-| 605 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
-| 606 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
-| 607 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
-| 608 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
-| 609 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
-| 610 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
-| 611 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
-| 612 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
-| 613 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
-| 614 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
-| 615 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
-| 616 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
-| 617 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
-| 618 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
-| 619 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
-| 620 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
-| 621 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
-| 622 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
-| 623 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
-| 624 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
-| 625 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
-| 626 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
-| 627 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
-| 628 | PAN-7925 | L | medium | needs-refinement |  |  |  | Ready-made recurring checks that end in findings. Held for a design: the operator wants a clickable proposal first. |
-| 629 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
-| 630 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
-| 631 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
-| 632 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
-| 633 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
-| 634 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
-| 635 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
-| 636 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
-| 637 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
-| 638 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
-| 639 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
-| 640 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
-| 641 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
-| 642 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
-| 643 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
-| 644 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
-| 645 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
-| 646 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
-| 647 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
-| 648 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
-| 649 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
-| 650 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
-| 651 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
-| 652 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
-| 653 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
-| 654 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
-| 655 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 656 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
-| 657 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
-| 658 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
-| 659 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
-| 660 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
-| 661 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
-| 662 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
-| 663 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
-| 664 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
-| 665 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
-| 666 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
-| 667 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
-| 668 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
-| 669 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
-| 670 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
-| 671 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
-| 672 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
-| 673 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
-| 674 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
-| 675 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
-| 676 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
-| 677 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
-| 678 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
-| 679 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
-| 680 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
-| 681 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
-| 682 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
-| 683 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
-| 684 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
-| 685 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
-| 686 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
-| 687 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
-| 688 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
-| 689 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
-| 690 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
-| 691 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
-| 692 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
-| 693 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
-| 694 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
-| 695 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
-| 696 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
-| 697 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
-| 698 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
-| 699 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
-| 700 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
-| 701 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
-| 702 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
-| 703 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
-| 704 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
-| 705 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
-| 706 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
-| 707 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
-| 708 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
-| 709 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
-| 710 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
-| 711 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
-| 712 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
-| 713 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
-| 714 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
-| 715 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
-| 716 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
-| 717 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
-| 718 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
-| 719 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
-| 720 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
-| 721 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
-| 722 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
-| 723 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
-| 724 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
-| 725 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
-| 726 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
-| 727 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
-| 728 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
-| 729 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
-| 730 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
-| 731 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
-| 732 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
-| 733 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
-| 734 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
-| 735 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
-| 736 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
-| 737 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
-| 738 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
-| 739 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
-| 740 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
-| 741 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
-| 742 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
-| 743 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
-| 744 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
-| 745 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
-| 746 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
-| 747 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
-| 748 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
-| 749 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
-| 750 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
-| 751 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
-| 752 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
-| 753 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
-| 754 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
-| 755 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
-| 756 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
-| 757 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
-| 758 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
-| 759 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
-| 760 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
-| 761 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
-| 762 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
-| 763 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
-| 764 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
-| 765 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
-| 766 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
-| 767 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
-| 768 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
-| 769 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
-| 770 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
-| 771 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
-| 772 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
-| 773 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
-| 774 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
-| 775 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
-| 776 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
-| 777 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
-| 778 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
-| 779 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
-| 780 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
-| 781 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
-| 782 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
-| 783 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
-| 784 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
-| 785 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
-| 786 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
-| 787 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
-| 788 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
-| 789 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
-| 790 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
-| 791 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
-| 792 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
-| 793 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
-| 794 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
-| 795 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
-| 796 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
-| 797 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
-| 798 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
-| 799 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
-| 800 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
-| 801 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
-| 802 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
-| 803 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
-| 804 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
-| 805 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
-| 806 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
-| 807 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
-| 808 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
-| 809 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
-| 810 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
-| 811 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
-| 812 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
-| 813 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
-| 814 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
-| 815 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
-| 816 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
-| 817 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
-| 818 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
-| 819 | PAN-7985 | XS | low | ok |  |  |  | 1 Minor CodeRabbit doc finding on merged PAN-7813 PR #7979: say that runs moved to the same instant merge. |
-| 820 | PAN-8012 | XS | low | ok |  |  | mobile-app (0.70) | 1 Minor CodeRabbit finding on merged PAN-7975 PR #8009: keyboard navigation in the phone app's theme picker. |
-| 821 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
-| 822 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
-| 823 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
-| 824 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
-| 825 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
-| 826 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
-| 827 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
-| 828 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
-| 829 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
-| 830 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
-| 831 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
-| 832 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
-| 833 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
-| 834 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
-| 835 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
-| 836 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
-| 837 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
-| 838 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
-| 839 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
-| 840 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
-| 841 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
-| 842 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
-| 843 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
-| 844 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
-| 845 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
-| 846 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
-| 847 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
-| 848 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
-| 849 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
-| 850 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
-| 851 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
-| 852 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
-| 853 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
-| 854 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
-| 855 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
-| 856 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
-| 857 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
-| 858 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
-| 859 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
-| 860 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
-| 861 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
-| 862 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
-| 863 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
-| 864 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
-| 865 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
-| 866 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
-| 867 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
-| 868 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
-| 869 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
-| 870 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
-| 871 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
-| 872 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
-| 873 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
-| 874 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
-| 875 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
-| 876 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 877 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
-| 878 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 879 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
-| 880 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
-| 881 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
-| 882 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
-| 883 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
-| 884 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
-| 885 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
-| 886 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
-| 887 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
-| 888 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
-| 889 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
-| 890 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
-| 891 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
-| 892 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
-| 893 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 894 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
-| 895 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
-| 896 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
-| 897 | PAN-5456 | M | low | needs-refinement |  |  | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided. PAN-4297 is closed. |
-| 898 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
-| 899 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
-| 900 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
+| 582 | PAN-8366 | XS | medium | ok |  |  | costs (0.80) | 1 Minor CodeRabbit finding on merged PAN-4544 PR #8363: the cost cursor can stop at rows with the same time. |
+| 583 | PAN-7550 | XS | low | ok |  |  | github-api (0.30) | 2 Minor CodeRabbit findings on merged PAN-7548 PR #7549: stale project of a folder that returns, and a gap in one test. |
+| 584 | PAN-7486 | XS | medium | ok |  |  | memory (0.50) | 3 CodeRabbit findings on merged PAN-7461 PR #7472; the Major one: a failed rewrite of the memory hook script stops pan sync. |
+| 585 | PAN-8138 | S | medium | ok |  |  |  | Memory docs promise capture for every session; only some harnesses and roles have it. |
+| 586 | PAN-8140 | XS | medium | ok |  |  |  | The Knowledge page says agents see all active facts at launch; a part is left out for lack of room. |
+| 587 | PAN-8123 | XS | low | ok |  |  | memory (0.60) | Memory hints from workspaces without an issue show the text "null" as issue. |
+| 588 | PAN-8141 | XS | low | ok |  |  |  | The setting for the memory sidebar refresh interval does nothing. Connect it or remove it. |
+| 589 | PAN-7468 | XS | medium | ok |  |  | post-merge-closeout (0.60) | 2 Minor CodeRabbit findings on merged PAN-7452 PR #7456: old close-out outlooks survive a Deacon exit; a failed read asks for a person. |
+| 590 | PAN-7237 | S | medium | ok |  |  |  | 3 minor findings on the PAN-7177 pull request: container stats and Needs-you can show old state for a few seconds. |
+| 591 | PAN-7147 | XS | medium | ok |  |  | conversation-list (0.60) | 1 Minor CodeRabbit finding on merged PAN-7110 PR #7127: phone thread list treats an empty summary as archived-only children. |
+| 592 | PAN-6323 | S | medium | ok |  |  |  | 7 Minor CodeRabbit findings on merged PAN-6315 PR #6322: trace coverage may read a different PRD, AC-failure text omits trailers. |
+| 593 | PAN-5565 | XS | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
+| 594 | PAN-5903 | M | medium | ok |  |  | resources-page (0.50) | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
+| 595 | PAN-5560 | S | medium | ok |  |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
+| 596 | PAN-2976 | L | medium | ok |  |  | acp-harness (0.50) | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
+| 597 | PAN-1444 | S | medium | ok |  |  | setup-onboarding (0.50) | Follow-up to PAN-1416: dashboard port lockfile + pan doctor multi-instance check |
+| 598 | PAN-5981 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50), resources-page (0.50) | Resources page prices every Fly Machine 'not measured': priceFlyMachine is still a stub after PAN-5841 added the price table. |
+| 599 | PAN-2469 | S | medium | ok |  |  | connect-integrations (0.50), review-pipeline (0.50), swarm-strike (0.50) | Assembly landed (mergeReadySlots + finalization); remaining: alarm when all slots merged but no review requested. Swarm dormant. |
+| 600 | PAN-5905 | S | medium | ok |  |  | remote-fly (0.50), resources-page (0.50) | Resources paid band: Stop and Destroy a Fly Machine through the existing Fly door; merge-run refusal applies. |
+| 601 | PAN-1433 | S | medium | ok |  |  |  | Conversation agents can leave host main repo in abandoned git rebase state for hours |
+| 602 | PAN-5906 | L | medium | ok |  | PAN-5903, PAN-5905 | resources-page (0.50) | Resources: per-issue Release everything, merge-guarded stack actions, bulk select; also deletes duplicate Stacks and dead row list. |
+| 603 | PAN-1416 | S | medium | ok |  |  |  | Workspace-spawned dashboards must never claim the canonical dashboard port |
+| 604 | PAN-5904 | M | medium | ok |  |  | resources-page (0.50) | Resources System section plus operator-confirmed Kill / Kill tree for unowned host processes, pid bound to start time. |
+| 605 | PAN-5946 | M | medium | ok |  |  |  | CodeRabbit follow-up on merged PAN-5847 (PR #5944): 18 minor findings, incl. compaction dropping appends and stale refresh races. |
+| 606 | PAN-5582 | S | medium | ok |  |  | anywhere-account (0.50) | 11 CodeRabbit doc findings on merged PAN-5500 PR #5581; 1 Major: push-notifications must enable token sign-in before manual Serve. |
+| 607 | PAN-4151 | L | medium | needs-refinement |  |  | conversation-runtime (0.50), gitlab-forge (0.50) | Deferred remainder of PAN-3822/#4067: GitLab MR sync, PR page + search, handoff link copy, diffstat, link-dialog a11y, sync throttle |
+| 608 | PAN-1330 | S | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | CLI cannot address planning-*/specialist-* sessions |
+| 609 | PAN-1173 | S | medium | ok |  |  |  | pan show <bare-number> derives wrong agent ID for PAN-prefixed issues |
+| 610 | PAN-3354 | XS | medium | ok |  |  | conversation-runtime (0.50) | The archive write door accepts kind=main, hiding a project's singleton workspace with no unarchive affordance in the UI. |
+| 611 | PAN-3178 | XL | medium | ok |  |  |  | Make worktrees and diffs first class: +/- badge, dedicated Changes surface, conversation worktrees. PRD and mockup exist. |
+| 612 | PAN-5571 | XS | medium | ok |  |  | conversation-runtime (0.50), left-column (0.70), project-home (0.50) | Archived (N) expander never renders: list fetch omits includeArchived, so archived workspaces vanish with no UI way back. |
+| 613 | PAN-7167 | S | medium | ok |  |  | left-column (0.80), project-home (0.50) | Unknown-status tickets count as Active and can read '0 of N merged'; add an Unknown tab. PAN-7130's state is on main: unblocked. |
+| 614 | PAN-3017 | S | medium | ok |  |  | reload-deploy (0.50) | The issue-page UAT panel renders only inline actions, so restart/rebuild/stop are unreachable outside the rail's context menu. |
+| 615 | PAN-3873 | M | medium | ok |  |  | github-api (0.50) | GitHub event delivery: support gh webhook forward alongside smee with guided setup, settings exposure, and docs |
+| 616 | PAN-5346 | S | medium | ok |  |  | reload-deploy (0.50) | Auth docs misstate #overdeck_token delivery, the Origin rule and 401 troubleshooting; PAN-5344 fix has landed. |
+| 617 | PAN-1150 | S | medium | ok |  |  | model-catalog (0.50) | Settings: "Anthropic is not configured" warning persists in Model Routing after claude /login (Provider tab disagrees) |
+| 618 | PAN-1149 | S | medium | ok |  |  | model-catalog (0.50) | v0.9.3 upgraders: stale workhorses.mid: claude-sonnet-4-7 in config.yaml keeps breaking Model Routing saves |
+| 619 | PAN-1129 | S | medium | ok |  |  | review-pipeline (0.50) | Review-request route pushes wrong branch name: 'feature/977' instead of 'feature/pan-977' |
+| 620 | PAN-1128 | S | medium | ok |  |  | mcp-surface (0.50) | Channels: spurious 'no MCP server configured with that name' banner at conversation startup |
+| 621 | PAN-1113 | S | medium | ok |  |  | conversation-list (0.50), review-pipeline (0.50) | Conversations sidebar lets you message review-specialist sessions, which derails them silently |
+| 622 | PAN-1068 | S | medium | ok |  |  |  | PAN-1048 deferred findings: security, correctness, and model validation gaps |
+| 623 | PAN-3938 | M | medium | needs-refinement |  |  | acp-harness (0.50), cliproxy (0.50) | Run Muse Spark under Claude Code via cliproxy — only the paid Zen model is routable; free tier is OpenCode-client gated; needs credit… |
+| 624 | PAN-932 | S | medium | ok |  |  | spanning-members (0.50) | pan done: polyrepo uncommitted changes check + existing MR handling |
+| 625 | PAN-927 | M | medium | ok |  |  | workspace-docker (0.50) | Rewrite containerize route: dead code, orphan processes, no pending-op tracking |
+| 626 | PAN-5497 | S | medium | ok |  |  | skills (0.50) | Follow-up: accept pack groups in pan skills add, add_skills and the Add skills dialog; PAN-5464 and PAN-5465 merged. |
+| 627 | PAN-7373 | M | medium | ok |  |  | skills (0.80) | Add ECC (329 skills) as a known pack: small default set, rest on by module. Needs a fork and a read of its skills before pinning. |
+| 628 | PAN-7847 | S | medium | needs-refinement |  |  | skills (0.80) | Carry out the operator's four choices on Tailwind, Radix and TanStack skills. The answers are still open under Needs you. |
+| 629 | PAN-7925 | L | medium | needs-refinement |  |  |  | Ready-made recurring checks that end in findings. Held for a design: the operator wants a clickable proposal first. |
+| 630 | PAN-5894 | M | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Show Fly compute cost on the Costs page and per-issue cost views; mockup first; PAN-5841 (compute cost API) closed. |
+| 631 | PAN-5895 | S | medium | ok |  |  | costs (0.50), remote-fly (0.50) | Find Fly machines Overdeck never started and report them as unattributed compute cost; PAN-5841 closed. |
+| 632 | PAN-3732 | S | medium | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50) | Codex handoff serializes a large rollout twice (~286MB peak RSS on 50MB); serialize once or stream. |
+| 633 | PAN-3700 | M | medium | ok |  |  | acp-harness (0.50) | pan acp serve would let Zed and other ACP clients drive Overdeck conversations through canonical doors. PRD written. |
+| 634 | PAN-5907 | M | medium | ok |  | PAN-5897, PAN-5903, PAN-5904, PAN-5905, PAN-5906 | resources-page (0.50) | Resources Needs-attention section; each entry opens its action's confirmation. Last of the action children. |
+| 635 | PAN-3132 | M | medium | ok |  |  | deft-sageox (0.50), xbrief-planning (0.50) | xBRIEF v0.9 agentic dispatch fields are half-adopted as a behavior accident; make difficulty/filesScope/verifyCommands a contract. |
+| 636 | PAN-3290 | XS | medium | ok |  |  | xbrief-planning (0.50) | xBRIEF items can carry empty metadata.traces, so docs items sit unanchored in the requirement traceability graph. |
+| 637 | PAN-3909 | M | medium | needs-refinement |  |  | agent-liveness (0.50) | One agents read door (operator-directed); the cut deleted the agents table and made liveness.ts canonical — re-scope what remains |
+| 638 | PAN-2659 | S | medium | ok |  |  | xbrief-planning (0.50) | acquireRecordLock survives for the planning auto-start consent lock; an ownerless lock after a crash is never reclaimed. |
+| 639 | PAN-3831 | S | medium | ok |  |  | model-catalog (0.50) | Model picker: gray out models whose provider has no API key or subscription login (per-provider readiness resolver) |
+| 640 | PAN-538 | S | medium | ok |  |  | reload-deploy (0.50) | pan reload freshness guard must also verify the frontend bundle |
+| 641 | PAN-1164 | M | medium | ok |  |  |  | Conversation diff summaries update live over WebSocket (drop 5s polling) |
+| 642 | PAN-3563 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | pan unstick is gone; verify whether a spawned-but-never-briefed role agent can still read as running forever under liveness.ts |
+| 643 | PAN-1041 | M | medium | ok |  |  |  | Audit and consolidate REMOTE/LOCAL gates in work-agent prompt template |
+| 644 | PAN-924 | L | medium | needs-refinement |  |  |  | Spike: evaluate GitNexus for Panopticon integration |
+| 645 | PAN-4568 | XS | medium | ok |  |  | codex-runtime (0.50) | Codex sub-agent turn start shows thread: not sub: label; adoption lands one frame late. PAN-4563 replay test has landed. |
+| 646 | PAN-3530 | S | medium | ok |  |  |  | Four God View components poll on 30s timers instead of the documented /ws/rpc event contract. |
+| 647 | PAN-3131 | L | medium | ok |  |  | xbrief-planning (0.50) | Support xBRIEF planRef sharding so a 1.1MB/227-item plan stops making every finalize failure whole-plan-fatal. |
+| 648 | PAN-3057 | S | medium | needs-refinement |  |  | agent-liveness (0.50) | Compaction tracking is gone; remaining bug = GPT-5.6 context window declared twice (372K vs 150K); verify separately |
+| 649 | PAN-3892 | M | medium | needs-refinement |  |  | review-pipeline (0.50) | Substrate review follow-ups deferred from PAN-3845 (minor findings, config clear-sentinel); split into workable items |
+| 650 | PAN-863 | M | medium | ok |  |  | post-merge-closeout (0.50) | One-shot sweep of stale feature branches and worktrees predating the reaper |
+| 651 | PAN-817 | M | medium | ok |  |  | xbrief-planning (0.50) | Improve planning dialog layout and content fit |
+| 652 | PAN-646 | XS | medium | needs-refinement |  |  | xbrief-planning (0.50) | Cancel no longer clears beads or a record; a Recover workflow now means reopening the tracker issue and re-planning |
+| 653 | PAN-532 | M | medium | ok |  |  | model-catalog (0.50) | Per-project and per-issue model overrides for pipeline roles |
+| 654 | PAN-2626 | M | medium | ok |  |  | composer-chat (0.50), model-catalog (0.50), workspace-docker (0.50) | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
+| 655 | PAN-5231 | S | medium | ok |  |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
+| 656 | PAN-5575 | S | medium | ok |  |  | tts-voice (0.50) | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
+| 657 | PAN-5574 | S | medium | ok |  |  | tts-voice (0.50) | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
+| 658 | PAN-2625 | XS | medium | ok |  |  | setup-onboarding (0.50) | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
+| 659 | PAN-5577 | S | medium | ok |  |  | tts-voice (0.50) | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
+| 660 | PAN-2582 | M | medium | ok |  |  | lanes (0.50), swarm-strike (0.50), xbrief-planning (0.50) | show slot assignments on the vBRIEF DAG + unify swarm/tiered terminology (Lead/Crew or Trunk/Lanes) |
+| 661 | PAN-2566 | L | medium | ok | ✓ |  |  | Triage list of genuine Traycer capability gaps; a container for child issues, not directly workable. |
+| 662 | PAN-2565 | M | medium | ok |  |  |  | Multi-agent conversations: N agent sessions in one task surface with agent-to-agent messaging |
+| 663 | PAN-3735 | S | medium | ok |  |  | agent-isolation (0.50) | Sandboxed pan CLI reports 'dashboard down, run pan up' when the real cause is no network; sends agents down the wrong path. |
+| 664 | PAN-3054 | M | medium | ok |  |  | costs (0.50) | Benchmark matrix, redesigned 2026-09-29 as E6 of the model-routing PRD; its medians feed PAN-4364 and PAN-4367 |
+| 665 | PAN-2977 | M | medium | ok |  | PAN-2976 | acp-harness (0.50), setup-onboarding (0.50) | Settings surface that detects installed ACP CLIs, renders the capability checklist, and guides login without a manual terminal. |
+| 666 | PAN-2557 | M | medium | ok |  |  | memory (0.50), project-home (0.50), reload-deploy (0.50) | project-level 'Restart All' context action |
+| 667 | PAN-3772 | XS | medium | ok |  |  | composer-chat (0.50) | Conv view renders Claude Code's synthetic 'no visible output' nudge as an operator message; should read as plumbing. |
+| 668 | PAN-3853 | S | medium | needs-refinement |  |  | review-pipeline (0.50) | Review synthesizer self-declared an operator override; that override door was deleted by the cut — verify on the PR-review path |
+| 669 | PAN-3830 | S | medium | ok |  |  | acp-harness (0.50) | OpenCode provider: curate picker models via Settings favorites (OpenRouter pattern) instead of listing every discovered model |
+| 670 | PAN-4924 | S | medium | ok |  |  | model-catalog (0.50) | linked-machines.mdx promises switch model for running conversations; dashboard disables it. Fix docs or add the control. |
+| 671 | PAN-4367 | M | medium | ok |  |  | model-catalog (0.50) | Replace inherited capability scores for Sonnet 5.5, GPT-6 Sol/Luna with measured ones; eval harness has closed |
+| 672 | PAN-2443 | M | medium | ok |  |  | costs (0.50) | OpenTelemetry GenAI semconv |
+| 673 | PAN-2442 | M | medium | ok |  |  | acp-harness (0.50), conversation-runtime (0.50), terminal-delivery (0.50) | Agent Client Protocol (ACP) as Overdeck's structured control plane |
+| 674 | PAN-2409 | M | medium | ok |  |  |  | enforce the workspace boundary |
+| 675 | PAN-5145 | S | medium | ok |  |  | cliproxy (0.50), model-catalog (0.50) | CLIProxy oauth-model-alias hides gpt-6-sol, gpt-5.6-terra and gpt-5.6-luna by their own ids on claude-code. |
+| 676 | PAN-5201 | XL | medium | ok |  |  | tts-voice (0.50) | Speaker-aware STT: diarizing engines (Speechmatics, AssemblyAI, Muse, Voxtral, NeMo) and one VoiceSettings contract. |
+| 677 | PAN-2392 | M | medium | needs-refinement |  |  | costs (0.50) | Standing Crew survives; panel becomes a cost view from cost_events + tier-metrics; verdict/escalation columns need a new source. |
+| 678 | PAN-2335 | XS | medium | ok |  |  | backlog-sequencer (0.50), review-pipeline (0.50) | chore: review the full open backlog for junk/stale/nonsensical issues |
+| 679 | PAN-3767 | S | medium | ok |  |  | model-catalog (0.50) | Model switch could hang at 'Saving…'; onError toast landed, remaining work is reproducing the hang on a healthy server. |
+| 680 | PAN-3615 | S | medium | needs-refinement |  |  | tts-voice (0.50) | TTS silent 9+ days from four stacked failures; three already fixed, only follow-ups remain — rescope to what is left. |
+| 681 | PAN-3558 | S | medium | ok |  |  | conversation-runtime (0.50) | Subagent rail shows no model or provider, so mixed-model orchestration needs a transcript open per row to see what it is running. |
+| 682 | PAN-3058 | M | medium | ok |  |  |  | Ship named crew presets that populate the whole tiered_execution block so operators don't hand-build the crew table. |
+| 683 | PAN-2288 | L | medium | ok |  |  | reload-deploy (0.50), terminal-delivery (0.50) | tmux managed-server: lossless auto-migration of dirty-founded servers + boot-time ensure call |
+| 684 | PAN-4366 | M | medium | ok |  |  | model-catalog (0.50) | Plan the Haiku 4.5 successor and give workhorse:cheap a consumer or drop it; gated on E4 summary-faithfulness |
+| 685 | PAN-5314 | S | medium | ok |  |  | cliproxy (0.50) | CodeRabbit follow-up on PR #5313 (CLIProxy pool): body-read timeout, cache-miss coalescing, reset timestamps. |
+| 686 | PAN-5267 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5266: escalation limit and caching transient GraphQL errors as missing issues. |
+| 687 | PAN-2004 | M | medium | ok |  |  | xbrief-planning (0.50) | Resumable Planning node: double-click a planned issue's Planning to resume the planning agent |
+| 688 | PAN-5896 | S | low | ok |  |  | costs (0.50), remote-fly (0.50) | Record Fly Sprite runtime as compute cost events; the Sprites provider (PAN-5838) has merged. |
+| 689 | PAN-5910 | L | medium | ok |  |  | remote-fly (0.50) | Run work agents on Fly Sprites (pan start --remote --machine sprites); split from PAN-5838, which has merged. |
+| 690 | PAN-5912 | M | medium | ok |  |  | remote-fly (0.50) | Dashboard and doctor surfaces for Sprites: add-Sprite dialog, machine picker option, paid band, doctor token row. |
+| 691 | PAN-1967 | M | medium | needs-refinement |  |  | flywheel (0.50) | Flywheel must re-validate (re-plan) pre-cutover plans before implementing them |
+| 692 | PAN-1965 | M | medium | ok |  |  | pipeline-state (0.50) | Project pipeline view: true-state buckets + lens reconciliation (pipeline as exception queue) |
+| 693 | PAN-1937 | M | medium | ok |  |  | costs (0.50) | feat: data export |
+| 694 | PAN-1926 | M | medium | ok |  |  | swarm-strike (0.50) | --big flag to lift strike's precision-only scope guard (operator-authorized larger strikes) |
+| 695 | PAN-1916 | M | medium | ok |  |  |  | configurable web search providers (Exa, Tavily, Brave, Perplexity) |
+| 696 | PAN-1854 | M | medium | ok |  |  | conversation-runtime (0.50) | Define handoff strategy for large conversations: external vs source authoring + tail-biased read |
+| 697 | PAN-1853 | M | medium | ok |  |  | conversation-runtime (0.50) | Surface a transcript-size warning on growing conversations (2 MB warn / 10 MB strong-nudge tiers) |
+| 698 | PAN-1852 | XS | medium | ok |  |  | model-catalog (0.50) | Capability-tiered work-agent model selection: difficulty→capability-floor routing from benchmark-anchored eval data |
+| 699 | PAN-1844 | M | medium | ok |  |  | project-home (0.50) | Deep-linkable Command Deck: reflect selected issue/agent in the browser URL + make activity notifications link to the specific view |
+| 700 | PAN-5202 | XL | medium | ok |  | PAN-5201 | tts-voice (0.50) | Flux: experimental live meeting page capturing open items, ticket proposals and diagrams. Depends on PAN-5201. |
+| 701 | PAN-5141 | M | medium | ok |  |  | anywhere-account (0.50), reload-deploy (0.50), review-pipeline (0.50) | Reviewer pairing code: multi-day, reusable, restart-safe code so app store review can pair unattended. |
+| 702 | PAN-1839 | M | medium | ok |  |  |  | Settings → Providers: show each provider's default harness in the collapsed row (no expand needed) |
+| 703 | PAN-1776 | M | medium | ok |  |  | terminal-delivery (0.50) | Hot-updatable message delivery: version-stamped supervisors + server-side delivery logic |
+| 704 | PAN-4409 | M | medium | ok |  |  | okf-knowledge (0.50) | okf v0.2.0 is vendored (PAN-6596 merged). Left: injector filters and trust tiers, --ingest/--lint/--review, conditional ensureMnemos. |
+| 705 | PAN-4410 | M | medium | needs-refinement |  | PAN-4409 | okf-knowledge (0.50) | Migrate overdeck-knowledge to OKF v0.2; set code_repo before the first migrate or sync stays a no-op. Open: who pushes direct commits. |
+| 706 | PAN-2978 | S | medium | ok |  | PAN-2976, PAN-2977 | acp-harness (0.50), setup-onboarding (0.50) | Opt-in per-agent install recipes for ACP CLIs from the setup UI; deliberately separated for its supply-chain trust decision. |
+| 707 | PAN-4878 | XS | low | ok |  |  |  | Delete dead ox curl installer in prereqs registry; PAN-4852 builds ox from the pinned fork commit, so ~/.local/bin/ox is never used. |
+| 708 | PAN-1754 | M | medium | ok |  |  | model-catalog (0.50) | surface + edit the host claude CLI default model (~/.claude/settings.json) from the Settings page |
+| 709 | PAN-1750 | M | medium | ok |  |  | codex-runtime (0.50), flywheel (0.50) | UAT assembly/conflict agent |
+| 710 | PAN-1748 | M | medium | ok |  |  | reload-deploy (0.50) | reuse uat-assembly conflict resolutions across generations (rerere or resolution replay) |
+| 711 | PAN-1685 | XS | medium | ok |  |  | model-catalog (0.50) | Show model capability icons in conversation dialogs + complete per-model vision (supportsImages) audit |
+| 712 | PAN-1657 | M | medium | ok |  |  | review-pipeline (0.50) | feat: one-off double-check reviews with a user-specified agent/harness + settings-managed default reviewer |
+| 713 | PAN-1656 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills page: make it a full management surface (browse, review, edit, scope, sync status) |
+| 714 | PAN-6420 | S | low | ok |  |  | browser-host (0.50), stage-dock (0.50) | Design Mode Send to throws in a pane window (no DeckNavigationProvider); fix reuses PAN-6404's created-conversation message. |
+| 715 | PAN-1655 | M | medium | ok |  |  | review-pipeline (0.50), skills (0.50) | Skills: scope by audience AND by agent role (conversation/work/review/ship/plan/test), sync accordingly |
+| 716 | PAN-6424 | M | low | ok |  |  | desktop-app (0.50), reload-deploy (0.50), stage-dock (0.50) | Dirty pane window can't follow a dashboard restart to a new origin; carry drafts across or show a clear moved state. |
+| 717 | PAN-1654 | XS | medium | ok |  |  | skills (0.50) | run lint:skills from source via tsx, skip CLI dist build (salvaged from PAN-1615 workspace) |
+| 718 | PAN-1653 | XS | medium | ok |  |  |  | batch local embedding in buildDocsIndex (salvaged from PAN-1617 workspace) |
+| 719 | PAN-5309 | S | low | ok |  |  | flywheel (0.50) | CodeRabbit minor findings on the PAN-5283 Flywheel page redesign; verify each against main before fixing. |
+| 720 | PAN-5308 | S | low | ok |  |  | cliproxy (0.50) | CodeRabbit findings on the PAN-5282 CLIProxy v8 upgrade: config-write ordering, Windows upgrade staging. |
+| 721 | PAN-7075 | S | low | needs-refinement |  |  | host-memory (0.30) | Warn on very large or old conversations; the threshold is undecided and needs a few real records from memory-pressure.jsonl. |
+| 722 | PAN-1545 | XS | medium | ok |  |  | conversation-list (0.50) | New Terminal button |
+| 723 | PAN-1542 | XS | medium | ok |  |  |  | Spawn-refusal modal: render the three-button workflow on dirty-workspace 409 |
+| 724 | PAN-5578 | XS | low | ok |  |  | skills (0.50), tts-voice (0.50) | pan-tts SKILL.md and EXTERNAL-EVENT-STREAM.md cite a private sidecar, port 3000, 2048-dim embeddings, stale catalog. |
+| 725 | PAN-1485 | S | medium | needs-refinement |  |  | conversation-runtime (0.50) | Remaining scope after #4655 auto-settle: day-10 archive + favorite clearing; close-or-keep is an operator call. |
+| 726 | PAN-1443 | M | low | stale |  |  | xbrief-planning (0.50) | Specs live directly under .pan/specs now; only check that no stale legacy files remain under docs/prds/ |
+| 727 | PAN-1442 | M | medium | ok |  |  | tts-voice (0.50) | Follow-up to PAN-829: voice-sampler.html cleanup in pan-tts repo |
+| 728 | PAN-1223 | M | medium | ok |  |  | desktop-app (0.50) | Auto-update for users in the field (npm + desktop binaries) |
+| 729 | PAN-1165 | M | medium | ok |  |  | review-pipeline (0.50) | Lightweight review path for small/trivial PRs |
+| 730 | PAN-1151 | XS | medium | ok |  |  |  | Anthropic Enterprise auth: distinguish from consumer subscription for Pi+Anthropic harness gating |
+| 731 | PAN-4360 | S | medium | ok |  |  | setup-onboarding (0.50) | Add pan claude upgrade and offer the Claude Code upgrade in pan install / pan sync; PAN-4359 has closed |
+| 732 | PAN-5911 | M | medium | needs-refinement |  |  | remote-fly (0.50) | Park idle Sprite links so Sprites pause instead of being destroyed; several design decisions still open in the body. |
+| 733 | PAN-1037 | M | medium | ok |  |  | terminal-delivery (0.50), xbrief-planning (0.50) | Retire 'planning-' tmux prefix |
+| 734 | PAN-3157 | XS | medium | ok |  |  | composer-chat (0.50), flywheel (0.50) | Rescoped: Awareness rail should show conv-flywheel as the Flywheel with its last tick (derive-status.ts) and link to /flywheel. |
+| 735 | PAN-5067 | M | medium | ok |  |  | skills (0.50) | Skill overrides: bad-YAML issue file is overwritten on write (data loss), license detection gaps, Pi ignores --pack silently. |
+| 736 | PAN-4908 | S | low | ok |  |  |  | Other remote-not-enabled messages name no file and the dead verb 'pan remote setup'; reuse PAN-4905's remoteEnabledHint(). |
+| 737 | PAN-5130 | S | medium | ok |  |  |  | pan project add gains --issue-prefix for any tracker; --linear-team becomes a deprecated alias. Follow-up to closed PAN-51. |
+| 738 | PAN-947 | M | medium | ok |  |  | conversation-list (0.50) | feat: project management actions in unified sidebar |
+| 739 | PAN-903 | M | medium | ok |  |  |  | Detect ~/.claude.json corruption on startup and surface it in the dashboard |
+| 740 | PAN-901 | XS | medium | ok |  |  |  | Settings: add Maintenance panel with Claude Code Organizer + Config Editor quick-launch |
+| 741 | PAN-4308 | S | medium | ok |  |  | conversation-runtime (0.50), remote-fly (0.50), session-vault (0.50) | Settle reaped Fly remote transcripts into the Session Vault; PAN-4295 auto-reap landed, still blocked by PAN-2609 (engine). |
+| 742 | PAN-675 | M | medium | needs-refinement |  |  | agent-liveness (0.50), github-api (0.50), reload-deploy (0.50) | Deacon: detect API rate-limit events, surface on dashboard, auto-restart when window resets |
+| 743 | PAN-654 | L | medium | ok |  |  | setup-onboarding (0.50) | Project Setup Wizard |
+| 744 | PAN-649 | M | medium | ok |  |  |  | Render Excalidraw drawings inline in Claude Code conversations |
+| 745 | PAN-637 | XS | medium | ok |  |  | xbrief-planning (0.50) | Direct issue kickoff (skip planning) from dashboard UI |
+| 746 | PAN-613 | M | medium | needs-refinement |  |  |  | Investigate thinking effort levels for agents |
+| 747 | PAN-452 | M | medium | ok |  |  |  | Conversation input bar |
+| 748 | PAN-450 | M | medium | ok |  |  |  | Adopt remaining Effect patterns |
+| 749 | PAN-5154 | L | low | needs-refinement |  |  | github-api (0.50) | GitHub account, token and host per owner (work accounts, GHES). Not scheduled; needs a PRD first. |
+| 750 | PAN-1066 | M | medium | ok |  |  |  | Complete PAN-1048 R5: retire dispatchParallelReview body and specialists.ts module |
+| 751 | PAN-2936 | M | low | ok |  |  |  | Handle loop.max_steps_exceeded: detect and nudge agents to continue instead of stranding them |
+| 752 | PAN-4373 | M | medium | ok |  |  | memory (0.50) | Optional Jev relevance filter for prompt-time memory injection candidates; both prerequisites have closed |
+| 753 | PAN-2868 | M | low | ok |  |  | desktop-app (0.50) | Desktop window opens at fixed 1400×900 |
+| 754 | PAN-2767 | M | low | ok |  |  | codex-runtime (0.50) | Expose Codex app-server conversation controls in the dashboard |
+| 755 | PAN-7316 | S | low | needs-refinement |  |  |  | A list of flaky tests with counts, not a task: repair a listed test when it fails again. The recurring ones have their own issues. |
+| 756 | PAN-2679 | M | low | ok |  |  | codex-runtime (0.50), conversation-runtime (0.50), skills (0.50) | conv-lookup skill: resolve transcripts for codex and pi harness conversations |
+| 757 | PAN-2662 | M | low | ok |  |  | project-home (0.50) | Add project context-menu actions scoped to issues currently in the pipeline |
+| 758 | PAN-2645 | M | low | ok |  |  | composer-chat (0.50) | Add opt-in Observation-first conversation view |
+| 759 | PAN-2635 | XS | low | ok |  |  |  | pay down the 152-error src/dashboard/server typecheck debt |
+| 760 | PAN-5066 | M | medium | ok |  |  | codex-runtime (0.50), skills (0.50) | Project skills in .pan/skills skip the CLI workspace fallback, never refresh, lose to bundled skills, and never reach Codex/Pi. |
+| 761 | PAN-4350 | M | medium | needs-refinement |  |  | swarm-strike (0.50) | Re-dispatch budget for foreman items; issue itself flags an unresolved conflict with the no-stored-state rule |
+| 762 | PAN-4003 | L | medium | ok |  |  |  | Parked: delete the ohmypi/omp harness, keep Pi; obsoletes 10 open ohmypi issues and shrinks PAN-3958's CH-7 scope |
+| 763 | PAN-4368 | S | medium | ok |  |  | model-catalog (0.50) | Operator-run checklist: verify Sonnet 5.5 across switch-model, fork and compaction (model-locked thinking blocks) |
+| 764 | PAN-2622 | M | low | ok |  |  |  | cloister.toml materializes ALL defaults into the user file |
+| 765 | PAN-2600 | XS | low | ok |  |  | codex-runtime (0.50) | Retire the Codex TUI path after app-server burn-in (no-loss audit gate) |
+| 766 | PAN-2533 | XS | low | ok |  |  | workspace-docker (0.50) | UAT workspace magic-link login 502: Traefik picks unreachable panopticon IP for multi-homed fe/api |
+| 767 | PAN-2514 | M | low | ok |  |  |  | Claude Code Traffic Inspector |
+| 768 | PAN-2449 | M | low | ok |  |  | github-api (0.50), xbrief-planning (0.50) | start-planning: GITHUB_REPOS env shadows projects.yaml github_repo; unknown IDs fall through to Linear and plan the wrong issue |
+| 769 | PAN-5608 | S | low | ok |  |  | order-books (0.50) | Orders routes resolve .pan from raw project.path, CLI via issue_routing; latent split for routed projects. Never fired yet. |
+| 770 | PAN-3940 | XL | low | ok | ✓ |  |  | Parked epic: event-driven plugin/hook system on pipeline-notifier + hygiene-scheduler; do not pick up until the journal has soaked |
+| 771 | PAN-2406 | S | low | ok |  |  | post-merge-closeout (0.50) | Remaining scope: findAllWorkspacePaths must also enumerate -strike-wt and named-suffix worktrees; gaps 1 and 3 are moot. |
+| 772 | PAN-4823 | XL | medium | ok | ✓ |  |  | Epic: Capacitor phone client for Anywhere without Tailscale; 15 children filed (#4828-4843); OD-1 settled; PAN-4774 done. |
+| 773 | PAN-2353 | M | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Overdeck Anywhere P1b: Hermes external-agent bridge (scoped API + Fly 6PN) |
+| 774 | PAN-5518 | S | medium | needs-refinement |  |  |  | roles.<role>.harness validates but no pipeline spawn reads it; CLI help says it is a default. Needs honor-or-retire decision first. |
+| 775 | PAN-3133 | S | low | ok |  |  | xbrief-planning (0.50) | Evaluation spike for TRON encoding of prompt-bound xBRIEF payloads; savings are modest today since agents get a bounded slice. |
+| 776 | PAN-5082 | XL | medium | ok |  |  | mcp-surface (0.50) | Move every MCP surface to SDK v2 for the 2026-07-28 spec while keeping 2025-11-25 clients; time it on PAN-5083 data. |
+| 777 | PAN-2282 | M | low | ok |  |  | composer-chat (0.50), conversation-runtime (0.50) | Conversation view shows no history for ohmypi-harness conversations |
+| 778 | PAN-2091 | XS | low | ok |  |  |  | delete dead IssueCockpitBody cockpit subtree (8 files, superseded by IssueMissionControl) |
+| 779 | PAN-2085 | M | low | ok |  |  | agent-isolation (0.50) | Auto-isolate conversations in a lightweight git worktree (Conductor-style workspaces) |
+| 780 | PAN-2083 | M | low | ok |  | PAN-1592 | composer-chat (0.50), workspace-docker (0.50) | Composer: a failed first send leaves the text in BOTH the composer box and the retry outbox |
+| 781 | PAN-2074 | XS | low | ok |  |  |  | research: evaluate ponytail (DietrichGebert/ponytail) for prompt compression and consider building in-house |
+| 782 | PAN-6976 | XL | medium | needs-refinement | ✓ |  |  | Epic wishlist: zero-setup open models (hardware fit, managed runtimes, every harness and machine); contains PAN-1643/4248/4275/6563. |
+| 783 | PAN-5487 | XS | low | ok |  |  | xbrief-planning (0.50) | pan scope --help says it moves xBRIEF files; the code rewrites status fields in place. Reword 5 descriptions. |
+| 784 | PAN-2006 | M | low | ok |  |  | pipeline-state (0.50) | Pipeline semantics lock-down: Definition of Ready, pickup gates (parked/vetoed/blocks-main), unblock override, and Run definition |
+| 785 | PAN-5550 | XS | low | ok |  |  | reload-deploy (0.50) | pan reload --force is a no-op and help plus core-commands.mdx still claim a deploy-window bypass; remove or define it. |
+| 786 | PAN-2005 | M | low | ok |  |  | backlog-sequencer (0.50), flywheel (0.50), xbrief-planning (0.50) | Backlog Sequencer: Pickup Forecast |
+| 787 | PAN-2002 | XS | low | ok |  |  | desktop-app (0.50) | [HUMAN-ONLY] Sign & notarize the macOS desktop build (Apple Developer ID) |
+| 788 | PAN-1958 | M | low | ok |  |  |  | Source-tagged programmatic delivery into pi conversation agents (extension sendUserMessage + input.source) |
+| 789 | PAN-1907 | M | low | ok |  |  |  | Generalize ToS gate: block ALL non-Claude-Code harnesses from Anthropic-subscription models; gray out + non-selectable + validate every… |
+| 790 | PAN-1782 | M | low | ok |  |  | conversation-runtime (0.50) | Handoff forks stall at "Injecting…" then die on double 300s summary timeout |
+| 791 | PAN-1646 | M | low | ok |  |  |  | Rabbit-hole drift detection and lift-to-new-conversation |
+| 792 | PAN-1643 | M | low | ok |  |  | codex-runtime (0.50), local-models (0.50), model-catalog (0.50) | Extend local Ollama support to Codex + Claude Code harnesses and dashboard model picker |
+| 793 | PAN-1592 | M | low | ok |  |  | composer-chat (0.50), terminal-delivery (0.50), workspace-docker (0.50) | Composer: make ephemeral composer state reload-durable (pasted images + unsent/failed message text) |
+| 794 | PAN-1581 | M | low | ok |  |  | conversation-runtime (0.50), flywheel (0.50), review-pipeline (0.50) | Duplicate skills in picker: code-review collides with official plugin; beads/pan-flywheel/pan-handoff doubled across project+user sync |
+| 795 | PAN-1533 | M | low | ok |  |  |  | Fork-into-worktree from conversation branch chip |
+| 796 | PAN-1483 | XS | low | ok |  |  | skills (0.50) | Distinguish general-use skills from Panopticon-only dev skills in pan sync |
+| 797 | PAN-1482 | M | low | ok |  |  |  | Token spend report should aggregate data from repo, not just local machine |
+| 798 | PAN-1481 | M | low | ok |  |  | costs (0.50) | Add cost-event telemetry for Caveman token savings |
+| 799 | PAN-1356 | M | low | ok |  |  | memory (0.50) | Extend the memory Observation pipeline to ad-hoc conversations |
+| 800 | PAN-1242 | M | low | ok |  |  |  | Create a new issue directly from a kanban column |
+| 801 | PAN-1222 | M | low | ok |  |  |  | Project-templated DB lifecycle: auxiliary databases + seed refresh from prod |
+| 802 | PAN-1208 | M | low | ok |  |  | spanning-members (0.50) | Polyrepo: support non-feature 'main' workspaces alongside feature-* |
+| 803 | PAN-4298 | XL | low | needs-refinement |  |  | anywhere-account (0.50), remote-fly (0.50) | Anywhere paid tier: run agents on hosted Fly capacity; tenant isolation, credentials, metering open; PAN-1676 unbuilt |
+| 804 | PAN-1152 | XS | low | ok |  |  | workspace-docker (0.50) | Remove PANOPTICON_DEV env-var persistence |
+| 805 | PAN-1123 | XS | low | ok |  |  |  | Channels delivery: surface failures, add fallback toggle, route conversations through channels |
+| 806 | PAN-1121 | M | low | ok |  |  |  | Context bloat: agents receive oversized prompts that exceed tool limits and force immediate compaction |
+| 807 | PAN-4248 | L | medium | ok |  |  | local-models (0.50) | List, pull and delete local Ollama models (size, store, in-use) in CLI, dashboard and doctor; PAN-1641 sidecar has merged. |
+| 808 | PAN-1117 | M | low | ok |  |  | memory (0.50) | Memory: pinned docs (long-form doc chunking + retrieval) |
+| 809 | PAN-1116 | M | low | ok |  |  | memory (0.50) | Memory: cross-project search mode |
+| 810 | PAN-1065 | M | low | ok |  |  |  | Validate issueId at every shell-string interpolation site (defense in depth) |
+| 811 | PAN-6563 | M | low | ok |  |  | local-models (0.50) | Basalt (Blackwell local inference) as a provider beside Ollama; live check needs Blackwell hardware the host lacks. |
+| 812 | PAN-3971 | L | low | ok |  |  | backlog-sequencer (0.50) | Overdeck-native artifact pages (pan artifact publish + state door + dashboard listing); body says backlog only, Claude artifacts work today |
+| 813 | PAN-3823 | XS | low | needs-refinement |  |  |  | Image-only report titled "pan sync issue"; needs the command, output text, and expected behavior |
+| 814 | PAN-1049 | M | low | needs-refinement |  |  | desktop-app (0.50) | Spike: evaluate Tauri v2 desktop shell |
+| 815 | PAN-984 | XS | low | needs-refinement |  |  | mcp-surface (0.50) | Evaluate context-mode MCP server as session continuity + search layer |
+| 816 | PAN-5431 | XS | low | ok |  |  |  | CodeRabbit minor follow-up on PR #5429 (PAN-5424): RELEASING.md direct vs transitive deps wording; native path in a test assertion. |
+| 817 | PAN-5629 | XS | low | ok |  |  | order-books (0.50) | 3 Minor CodeRabbit findings on merged PAN-5599 PR #5627: order-book docs wording and a post-backfill detail snapshot. |
+| 818 | PAN-6188 | XS | low | ok |  |  | reload-deploy (0.50) | 1 Minor CodeRabbit doc finding on merged PAN-6182 PR #6186: asset-recovery note says blob: failures never reload; fix wording. |
+| 819 | PAN-7136 | XS | low | ok |  |  |  | 2 Minor CodeRabbit findings on merged PAN-6953 PR #7113, both in the conversation-tree mockup source, not product code. |
+| 820 | PAN-7985 | XS | low | ok |  |  |  | 1 Minor CodeRabbit doc finding on merged PAN-7813 PR #7979: say that runs moved to the same instant merge. |
+| 821 | PAN-8012 | XS | low | ok |  |  | mobile-app (0.70) | 1 Minor CodeRabbit finding on merged PAN-7975 PR #8009: keyboard navigation in the phone app's theme picker. |
+| 822 | PAN-6408 | XS | low | ok |  |  |  | 1 Minor CodeRabbit finding on merged PAN-6385 PR #6406: ConversationHeader query key needs one failure contract; fix or close. |
+| 823 | PAN-962 | M | low | needs-refinement |  |  | xbrief-planning (0.50) | Post-PAN-946: vBRIEF lifecycle follow-up plan |
+| 824 | PAN-5365 | S | low | needs-refinement |  |  | mcp-surface (0.50) | MCP memory_add gains a source param now that PAN-5360 shipped; the supersedes-on-agent-surface decision is still open. |
+| 825 | PAN-908 | M | low | ok |  |  |  | PAN-908: Make work-agent spawn limits configurable and overridable |
+| 826 | PAN-898 | M | low | ok |  |  |  | Dashboard polling and WebSocket efficiency: remaining audit findings |
+| 827 | PAN-853 | L | low | needs-refinement |  |  |  | Evaluate terminal-bench@2.0 custom agent harnesses for Panopticon integration |
+| 828 | PAN-4347 | S | low | ok |  |  |  | pan done appends continue.json decisions to the PR body so significant decisions outlive the workspace |
+| 829 | PAN-797 | M | low | needs-refinement |  |  | costs (0.50) | Cost display: cache write tokens not shown separately; investigate Claude Code discrepancy |
+| 830 | PAN-6568 | S | low | ok |  |  | okf-knowledge (0.50) | okf viewer "Referenced from" list from references/inbound.yaml; blocked until eltmon/okf#14 defines the file format. |
+| 831 | PAN-4275 | S | low | ok |  |  | local-models (0.50) | Prove a local Ollama model can finish a real work-agent task; gemma4:12b made zero tool calls. PAN-1641 has merged. |
+| 832 | PAN-2836 | M | low | needs-refinement |  |  | okf-knowledge (0.50) | Placement presets now belong on eltmon/okf#4 after the OKF v0.2 redesign; migrate verb collides; re-scope or move upstream |
+| 833 | PAN-790 | L | low | ok |  |  |  | PAN-789: Eliminate remaining TanStack Query polling |
+| 834 | PAN-786 | M | low | ok |  |  | xbrief-planning (0.50) | Post planning Q\&A answers as issue comment |
+| 835 | PAN-773 | XS | low | ok |  |  |  | Design prompt-style overlays with model hierarchy and scoped toggles |
+| 836 | PAN-772 | M | low | stale |  |  | terminal-delivery (0.50) | Auto-resume ladder paths it names are gone; terminal-stack consistency now means the Herdr/tmux contract in TERMINAL-BACKENDS.md |
+| 837 | PAN-769 | M | low | stale |  | PAN-750 | review-pipeline (0.50) | Phase-transition history no longer accumulates in a record; a churn metric would be rebuilt from PR review cycles or the pipeline journal |
+| 838 | PAN-765 | M | low | ok |  |  | costs (0.50) | Preserve trailing zeros in cost displays |
+| 839 | PAN-4425 | M | low | ok |  |  | deft-sageox (0.50) | Deft fork work in eltmon/directive (env off switch, external-orchestrator mode); outside the overdeck pipeline |
+| 840 | PAN-750 | L | low | ok |  |  |  | Complete Metrics Page Redesign |
+| 841 | PAN-735 | M | low | ok |  |  | review-pipeline (0.50) | Settings page: review and configure overridden subagent model files |
+| 842 | PAN-730 | M | low | ok |  |  |  | Add provider account telemetry for credits, balances, and usage |
+| 843 | PAN-701 | XS | low | ok |  |  | model-catalog (0.50) | Quick-Create conversation via keystroke using Conversations-page default model |
+| 844 | PAN-663 | XS | low | ok |  |  | workspace-docker (0.50) | Workspace frontend containers not auto-started for panopticon-cli self-hosted workspaces |
+| 845 | PAN-622 | M | low | ok |  |  |  | YAML workflow DAGs: custom per-project pipeline definitions |
+| 846 | PAN-623 | M | low | ok |  |  | connect-integrations (0.50), github-api (0.50) | Multi-channel workflow triggers: Slack, Discord, Telegram, GitHub webhooks |
+| 847 | PAN-591 | XS | low | ok |  |  |  | Integrate Karpathy LLM guidelines into all Panopticon CLAUDE.md templates |
+| 848 | PAN-568 | M | low | ok |  |  | terminal-delivery (0.50) | Kanban: Show workspace and tmux session counts in stats |
+| 849 | PAN-461 | M | low | ok |  |  | post-merge-closeout (0.50) | Deep-wipe multi-step progress dialog |
+| 850 | PAN-2346 | XS | low | ok |  |  |  | docs: refresh AGENT_TYPES_INDEX.md to the post-Cut taxonomy in ROLES.md (xBRIEF items, foreman, conv-flywheel, worker role). |
+| 851 | PAN-2345 | XS | low | ok |  |  |  | docs: rewrite pan-done.md against done.ts + done-preflight.ts; fix continue path; point MERGE link at MERGE-WORKFLOW.md. |
+| 852 | PAN-2344 | XS | low | needs-refinement |  |  |  | docs: rewrite KANBAN-MODEL.md for the current pipeline; relabeled needs-rescope, so scope must be restated before work. |
+| 853 | PAN-2343 | XS | low | ok |  |  |  | docs: rewrite MISSION-CONTROL.md: state label from deriveStateLabel, membership, liveness.ts; review_status table is gone. |
+| 854 | PAN-2071 | XS | low | ok |  |  | agent-hooks (0.50) | docs: add user-facing page for the Hooks system |
+| 855 | PAN-2068 | XS | low | ok |  |  |  | docs: add user-facing page for Caveman (agent output compression) |
+| 856 | PAN-2067 | XS | low | ok |  |  |  | docs: add user-facing page for RTK (Bash output compression) |
+| 857 | PAN-1684 | XS | low | ok |  |  |  | build full marketing kit + plan (SEO, video list, channels) from MARKETING.md seed |
+| 858 | PAN-1683 | XS | low | ok |  |  | swarm-strike (0.50) | docs: canonical agent session-prefix registry + reconcile role taxonomy (ROLES.md/AGENT_TYPES_INDEX/CLAUDE.md) |
+| 859 | PAN-1474 | M | low | ok |  |  |  | Add ACKNOWLEDGEMENTS doc |
+| 860 | PAN-1469 | M | low | ok |  |  | review-pipeline (0.50) | End-to-end review and consolidation of all project documentation |
+| 861 | PAN-674 | XS | low | ok |  |  |  | docs: add glossary of Panopticon domain terms |
+| 862 | PAN-106 | M | high | stale |  |  | costs (0.50) | Cost prediction/estimation for in-progress work |
+| 863 | PAN-262 | M | high | stale |  |  | post-merge-closeout (0.50) | Refactor post-merge lifecycle into composable, idempotent operations |
+| 864 | PAN-176 | M | high | stale |  |  | agent-hooks (0.50) | PAN-176: Hook-enforced delegation guardrails for specialist agents |
+| 865 | PAN-304 | S | medium | stale |  |  |  | closeLinearDirect returns stepOk even when state update never happens |
+| 866 | PAN-244 | S | medium | needs-refinement |  |  | post-merge-closeout (0.50) | Reopened: deep-wipe now removes worktree and branches; only a rare fallback path skips the prune. Narrow scope to that path. |
+| 867 | PAN-4332 | M | low | ok |  |  | conversation-runtime (0.50) | Interop: continue t3code sessions in Overdeck and back via native transcripts; PAN-2609 Phase A has closed |
+| 868 | PAN-113 | S | medium | stale |  |  |  | Dashboard 'Start Agent' returns success before verifying agent actually started |
+| 869 | PAN-49 | XS | medium | stale |  |  |  | Fix CloisterService tests that require real runtime |
+| 870 | PAN-294 | M | medium | stale |  |  |  | Surface module initialization errors as system-level, not per-issue |
+| 871 | PAN-277 | M | medium | stale |  |  |  | Session reasoning capture & collaborative PRD refinement |
+| 872 | PAN-255 | M | medium | stale |  |  | mcp-surface (0.50) | Agents lack awareness of MCP tools |
+| 873 | PAN-252 | XS | medium | stale |  |  |  | Disable Sync with Main button when workspace is up to date |
+| 874 | PAN-243 | M | medium | stale |  |  |  | Audit dashboard actions: ensure all are available via CLI |
+| 875 | PAN-54 | L | medium | stale |  |  |  | e2e command for full workflow integration test |
+| 876 | PAN-37 | M | medium | stale |  |  | merge-door (0.50) | Support external PR selection for merge-agent |
+| 877 | PAN-2775 | S | low | needs-refinement |  |  | agent-liveness (0.50), flywheel (0.50), reload-deploy (0.50) | Stale: targets boot-correlated reaping (boot reconciliation) deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 878 | PAN-5033 | XS | medium | ok |  |  | agent-hooks (0.50), bots (0.50) | OpenClaw Connect a bot snippet omits hooks.allowConversationAccess, so the needs-you summary stays off with no message. |
+| 879 | PAN-3505 | XS | low | needs-refinement |  |  | flywheel (0.50) | Stale: targets the flywheel state write door deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 880 | PAN-5065 | L | medium | ok |  |  | agent-isolation (0.50) | Opt-in mode where a project's agents and gates stop seeing ~/.overdeck.env keys the project did not list. |
+| 881 | PAN-3321 | XS | low | stale |  |  |  | Stale: targets pan unstick deleted by the PAN-3917 cut (ca15def); re-triage or close |
+| 882 | PAN-299 | M | low | stale |  |  |  | Granular session state persistence across context compaction |
+| 883 | PAN-298 | M | low | stale |  |  |  | Auto-detect package manager and runtime in workspace setup |
+| 884 | PAN-297 | M | low | stale |  |  | agent-hooks (0.50) | Workspace templates: pre/post tool hooks for auto-format, typecheck, lint |
+| 885 | PAN-271 | M | low | stale |  |  |  | Auto-assign Linear project from project config when creating issues |
+| 886 | PAN-228 | M | low | stale |  |  |  | Shift-left post-edit diagnostics |
+| 887 | PAN-227 | M | low | stale |  |  |  | Phase gate validation |
+| 888 | PAN-198 | M | low | stale |  |  |  | Structured audit trail for agent actions |
+| 889 | PAN-190 | M | low | stale |  |  | review-pipeline (0.50) | PAN-190: Specialized reviewer prompts (industry best-practice checklists) |
+| 890 | PAN-55 | M | low | stale |  |  | costs (0.50) | Track specialist costs with time period filtering |
+| 891 | PAN-44 | M | low | stale |  |  | xbrief-planning (0.50) | Planning should fetch ALL issue context: comments, attachments, linked issues, discussions |
+| 892 | PAN-5449 | M | low | ok |  |  | deft-sageox (0.50) | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
+| 893 | PAN-5434 | M | low | ok |  |  | agent-hooks (0.50), codex-runtime (0.50), workspace-docker (0.50) | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
+| 894 | PAN-5453 | M | low | ok |  |  | anywhere-account (0.50) | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
+| 895 | PAN-5029 | M | medium | needs-refinement |  |  | bots (0.50), mcp-surface (0.50) | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
+| 896 | PAN-4851 | S | low | needs-refinement |  |  | deft-sageox (0.50), review-pipeline (0.50) | Open question: opt-in Overdeck reviewer for Deft-pipeline issues; operator says low priority, do not plan or start without them |
+| 897 | PAN-5207 | L | low | needs-refinement |  | PAN-5202 | bots (0.50), tts-voice (0.50) | Parked by the operator: Flux meeting bots for Zoom, Teams, Meet, Slack as a paid integration. Do not start. |
+| 898 | PAN-5456 | M | low | needs-refinement |  |  | anywhere-account (0.50), session-vault (0.50) | +100 GB hosted vault add-on; billing model (Creem per-unit vs variants) undecided. PAN-4297 is closed. |
+| 899 | PAN-5444 | XS | low | ok |  |  | agent-hooks (0.50), agent-isolation (0.50), workspace-docker (0.50) | Two Minor CodeRabbit findings left on merged PR #5443: semgrep repo rules resolve from event cwd; hook tests not isolated from Docker. |
+| 900 | PAN-5405 | S | medium | ok |  |  |  | CodeRabbit follow-up on PR #5403: changes-query refetch after turns, Send menu keyboard/scheduling guard, tab-menu focus. |
+| 901 | PAN-2423 | XS | low | stale |  |  | workspace-docker (0.50) | Likely fixed: rebuild now uses the PAN-3049 resolver (docker.ts:181) and reap has no hardcoded prefix; confirm and close. |
 
 ## Rationale detail
 
@@ -916,57 +917,57 @@ New issue, pinned because it is in the pipeline. If the fault is in the product,
 
 New issue, pinned because it is in the pipeline. It is substrate work: every long-running agent on the new Claude Code version meets this menu, and the resume fails each time.
 
-### PAN-8345 (rank 3)
+### PAN-8361 (rank 3)
+
+New issue, pinned because it is in the pipeline. A question that a release depended on was lost this way. The answer must also reach someone after the asking agent has ended.
+
+### PAN-8359 (rank 4)
+
+New issue, pinned because it is in the pipeline. The Codex conversation believes that it asked, but there is no card and nobody is told. It happened twice on one day.
+
+### PAN-8345 (rank 5)
 
 New issue, pinned because it is in the pipeline. It is merged and is being verified on main. PAN-8344 builds the stop for Claude Code and Codex on the same door.
 
-### PAN-8348 (rank 4)
+### PAN-8348 (rank 6)
 
 New issue, pinned because it is in the pipeline. It is merged and is being verified on main. No release may contain it before the words of PAN-8352 are approved and published.
 
-### PAN-8315 (rank 5)
+### PAN-8315 (rank 7)
 
 New issue, pinned because it is in the pipeline. It is the first of the steps that the operator chose from the mockup, and all later steps change the same pages after it.
 
-### PAN-8349 (rank 6)
+### PAN-8349 (rank 8)
 
 New issue, pinned because it is in the pipeline. A person believes that a new feature is broken, until a stop and resume repairs it.
 
-### PAN-8340 (rank 7)
+### PAN-8340 (rank 9)
 
 New issue, pinned because it is in the pipeline. The operator reported it. It is part of the phone epic PAN-7941 and does not wait for PAN-7950. The operator sees the pictures before the merge.
 
-### PAN-8321 (rank 8)
+### PAN-8321 (rank 10)
 
 New issue, pinned because it is in the pipeline. Nothing installs Google's program today. It runs beside the six steps, and PAN-8322 changes the same installer file after it.
 
-### PAN-8355 (rank 9)
+### PAN-8355 (rank 11)
 
 New issue, pinned because it is in the pipeline. People hardly see the fault, but 3 of 12 repeats of the test failed, which stops unrelated pull requests.
 
-### PAN-7941 (rank 10)
+### PAN-7941 (rank 12)
 
 New epic, pinned behind the issues already pinned because its planning runs. Its value is that of its children: a phone app that is useful for a whole work session, with a dependable connection first.
 
-### PAN-8343 (rank 11)
-
-New issue, pinned because it is in the pipeline. It is merged and is being verified on main. Only the test is wrong, not the product.
-
-### PAN-8111 (rank 12)
+### PAN-8111 (rank 13)
 
 New issue, pinned with the other pipeline work. It is a reproduced fault in message delivery that submits unrelated operator text, though how often it happens live is unknown.
 
-### PAN-8203 (rank 13)
+### PAN-8203 (rank 14)
 
 New epic, pinned because it is in the pipeline. Ten children; PAN-8204 goes first, then the A2A client and the capability tags. It reuses the identity and approval rules of PAN-8185.
 
-### PAN-8185 (rank 14)
+### PAN-8185 (rank 15)
 
 New epic, pinned because it is in the pipeline. The body tracks the whole campaign, so it is kept as a container although it has no epic label. Its own acceptance suite runs after PAN-8200.
-
-### PAN-8207 (rank 15)
-
-New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Routing by capability, the fleet policy and the single writer all need these tags.
 
 ### PAN-8190 (rank 16)
 
@@ -1136,97 +1137,97 @@ New substrate issue split out of PAN-5812: thousands of buffered heartbeats mean
 
 Rank held, but little is left to build. The heartbeat hook on main skips the line when the session, model and path are unchanged and the last line is under 60 seconds old, which also keeps the activity signal for restart recovery. A long session still gains up to one line a minute, so decide whether that meets the acceptance text.
 
-### PAN-6128 (rank 58)
-
-New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
-
-### PAN-6084 (rank 59)
+### PAN-6084 (rank 58)
 
 Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites probe it optimizes now exists on main and the issue is unblocked.
 
-### PAN-7169 (rank 60)
+### PAN-7169 (rank 59)
 
 Rank held. PAN-7164 has merged, so the withRequestLimit helper, the lint and the baseline file this issue empties are on main and nothing holds it back. It removes the remaining places where the same hang can happen again. The change is mechanical and can be split, starting with the code the server runs in the background.
 
-### PAN-7372 (rank 61)
+### PAN-7372 (rank 60)
 
 Rank held among the follow-ups of PAN-7176. It is the largest known job before the first answer and grows with every agent ever started. PAN-7379 merged as #7400 and its plan (D6) leaves the session ids to this issue, because they come from other files and must be kept over a restart, so it can be planned now. Measure the lookup again on that build first.
 
-### PAN-7102 (rank 62)
+### PAN-7102 (rank 61)
 
 Rank kept now that PAN-6965 has merged: its order-book release fix and gate checks are on main, but they have no effect through this path, because the gates run only in the Deacon process, where the shared issue service never starts, so every release source is refused with labels-unavailable. It still needs a decision between supplying labels (with five safety gaps to settle) and deleting the path.
 
-### PAN-6556 (rank 63)
+### PAN-6556 (rank 62)
 
 New issue ranked with the other lane-lifecycle fixes (PAN-6258, PAN-6016) because leaked app-servers held about 11 GiB of RAM and squeezed quality-gate admission for every project; the body has clear acceptance checks and asks for supervised review.
 
-### PAN-5970 (rank 64)
+### PAN-5970 (rank 63)
 
 New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
 
-### PAN-6088 (rank 65)
+### PAN-6088 (rank 64)
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6210 (rank 66)
+### PAN-6210 (rank 65)
 
 New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
 
-### PAN-6504 (rank 67)
+### PAN-6504 (rank 66)
 
 New issue: a verified one-function fix in src/lib/harness-resolve.ts (cache only positive results) that unblocks non-Claude harness spawns after install without a restart; ranked with other small high-value spawn and substrate fixes.
 
-### PAN-6016 (rank 68)
+### PAN-6016 (rank 67)
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6332 (rank 69)
+### PAN-6332 (rank 68)
 
 New defence-in-depth follow-up from #6314: an agent-controlled tab acting in the sign-in or OAuth flow could act for the operator, so it ranks beside the other isolation fence fixes from PAN-6231.
 
-### PAN-6334 (rank 70)
+### PAN-6334 (rank 69)
 
 New follow-up from #6314: unconfirmed sign-ins leave lasting account state (and open-signup admission), a correctness and abuse gap that sits with the other PAN-6231 audit fixes at rank 20.
 
-### PAN-8109 (rank 71)
+### PAN-8109 (rank 70)
 
 New issue, placed high because the saving is large for a small change. The relaunch of the Flywheel is a manual step at a quiet moment, right after a compaction.
 
-### PAN-8108 (rank 72)
+### PAN-8108 (rank 71)
 
 New issue, the largest avoidable cost that the token audit still finds. The size of the real saving is open: if half of the cut results need a second command, nothing is saved.
 
-### PAN-6494 (rank 73)
+### PAN-6494 (rank 72)
 
 New follow-up on a critical substrate performance fix. Two Major findings could bring back stale or failed lanes reads, so it ranks with the other high CodeRabbit follow-ups on merged substrate work.
 
-### PAN-6539 (rank 74)
+### PAN-6539 (rank 73)
 
 New follow-up to PAN-6514, whose PR #6537 merged with eight unsettled CodeRabbit findings; five are Major correctness gaps in the opt-in acceptance-evidence merge gate (the check is not bound to the artifact that merges, an unreadable newer receipt can restore an older pass, invalid-value formatting can disable enforcement, the policy is not resolved at the reviewed commit). The gate is opt-in so blast radius is limited, but a merge gate that can be silently bypassed undermines the verified-delivery campaign, so it ranks with other Major merge-path follow-ups such as PAN-6494.
 
-### PAN-6499 (rank 75)
+### PAN-6499 (rank 74)
 
 New auto-filed follow-up to the PAN-6461 cost-archive fix, which merged before its CodeRabbit review settled. One Major finding (first-write keys recorded against an unverified replacement) can still drop or double-count cost events, so it sits beside its parent; the four Minor findings keep it small.
 
-### PAN-8305 (rank 76)
+### PAN-8305 (rank 75)
 
 New issue, placed with the follow-ups that hold Major findings. PAN-8188 promises each person a private Home, so a possible disclosure in the conversation list should be checked before more bot work builds on it.
 
-### PAN-6502 (rank 77)
+### PAN-6502 (rank 76)
 
 New CodeRabbit follow-up on the merged PAN-6483 git-storm fix. Most findings concern the new git-dir-fs fast path, where a fingerprint that misses upstream or remote refs can serve stale branch data, so it sits with the other substrate follow-ups such as PAN-6494.
 
-### PAN-4675 (rank 78)
+### PAN-4675 (rank 77)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 79)
+### PAN-4705 (rank 78)
 
 New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
 
-### PAN-7395 (rank 80)
+### PAN-7395 (rank 79)
 
 Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest e2e shard went from 720 to 910, so look for slow browser specs first. More shards cost runner minutes.
+
+### PAN-6093 (rank 80)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1235,10 +1236,10 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
 {
   "version": 2,
   "project": "overdeck",
-  "generatedAt": "2026-12-31T20:13:40.000Z",
+  "generatedAt": "2026-12-31T21:20:58.000Z",
   "model": "claude-opus-5-6",
   "pass": "incremental",
-  "openCount": 900,
+  "openCount": 901,
   "zones": [
     {
       "id": "acp-harness",
@@ -1902,8 +1903,58 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "planning": "auto"
     },
     {
-      "issue": "PAN-8345",
+      "issue": "PAN-8361",
       "rank": 3,
+      "size": "M",
+      "importance": "high",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "agent-liveness",
+          "source": "ai-inferred",
+          "confidence": 0.3
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        }
+      ],
+      "why": "An open question leaves Needs you when the agent that asked it has ended, so the operator never sees it.",
+      "rationale": "New issue, pinned because it is in the pipeline. A question that a release depended on was lost this way. The answer must also reach someone after the asking agent has ended.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8359",
+      "rank": 4,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "codex-runtime",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.5
+        }
+      ],
+      "why": "Codex asks with request_user_input_async, which Overdeck does not know, so the question never reaches Needs you.",
+      "rationale": "New issue, pinned because it is in the pipeline. The Codex conversation believes that it asked, but there is no card and nobody is told. It happened twice on one day.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8345",
+      "rank": 5,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -1928,7 +1979,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8348",
-      "rank": 4,
+      "rank": 6,
       "size": "M",
       "importance": "high",
       "score": 66,
@@ -1958,7 +2009,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8315",
-      "rank": 5,
+      "rank": 7,
       "size": "L",
       "importance": "high",
       "score": 70,
@@ -1983,7 +2034,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8349",
-      "rank": 6,
+      "rank": 8,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -2008,7 +2059,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8340",
-      "rank": 7,
+      "rank": 9,
       "size": "M",
       "importance": "medium",
       "score": 60,
@@ -2033,7 +2084,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8321",
-      "rank": 8,
+      "rank": 10,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -2058,7 +2109,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8355",
-      "rank": 9,
+      "rank": 11,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -2083,7 +2134,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7941",
-      "rank": 10,
+      "rank": 12,
       "size": "XL",
       "importance": "medium",
       "score": 56,
@@ -2097,28 +2148,8 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "isEpic": true
     },
     {
-      "issue": "PAN-8343",
-      "rank": 11,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "e2e-specs",
-          "source": "ai-inferred",
-          "confidence": 0.9
-        }
-      ],
-      "why": "The merge page's browser test empties its list at every look and can lose a request, so main turned red once.",
-      "rationale": "New issue, pinned because it is in the pipeline. It is merged and is being verified on main. Only the test is wrong, not the product.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-8111",
-      "rank": 12,
+      "rank": 13,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -2138,7 +2169,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8203",
-      "rank": 13,
+      "rank": 14,
       "size": "XL",
       "importance": "high",
       "score": 66,
@@ -2153,7 +2184,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8185",
-      "rank": 14,
+      "rank": 15,
       "size": "XL",
       "importance": "high",
       "score": 66,
@@ -2165,31 +2196,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
-    },
-    {
-      "issue": "PAN-8207",
-      "rank": 15,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "delegation",
-          "source": "ai-inferred",
-          "confidence": 0.7
-        },
-        {
-          "zone": "mcp-surface",
-          "source": "ai-inferred",
-          "confidence": 0.3
-        }
-      ],
-      "why": "Agents Directory: curated capability tags for local roles and remote agents, with import from a registry.",
-      "rationale": "New issue, pinned because it is in the pipeline. The plan is ready and implementation is scheduled through the order book. Routing by capability, the fleet policy and the single writer all need these tags.",
-      "gate": "auto",
-      "planning": "auto"
     },
     {
       "issue": "PAN-8190",
@@ -2223,9 +2229,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "importance": "medium",
       "score": 58,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-8207"
-      ],
+      "dependsOn": [],
       "zones": [
         {
           "zone": "delegation",
@@ -2315,7 +2319,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "score": 52,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8207",
         "PAN-8208"
       ],
       "zones": [
@@ -2469,7 +2472,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-8207",
         "PAN-8208"
       ],
       "zones": [
@@ -3179,28 +3181,8 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6128",
-      "rank": 58,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [
-        {
-          "zone": "conversation-runtime",
-          "source": "ai-inferred",
-          "confidence": 0.8
-        }
-      ],
-      "why": "History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets.",
-      "rationale": "New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show \"Couldn't load history\" under load, and the fix is self-contained with clear acceptance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6084",
-      "rank": 59,
+      "rank": 58,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3225,7 +3207,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7169",
-      "rank": 60,
+      "rank": 59,
       "size": "L",
       "importance": "high",
       "score": 72,
@@ -3255,7 +3237,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7372",
-      "rank": 61,
+      "rank": 60,
       "size": "M",
       "importance": "high",
       "score": 69,
@@ -3269,7 +3251,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7102",
-      "rank": 62,
+      "rank": 61,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -3294,7 +3276,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6556",
-      "rank": 63,
+      "rank": 62,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -3319,7 +3301,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5970",
-      "rank": 64,
+      "rank": 63,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -3339,7 +3321,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6088",
-      "rank": 65,
+      "rank": 64,
       "size": "M",
       "importance": "high",
       "score": 68,
@@ -3369,7 +3351,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6210",
-      "rank": 66,
+      "rank": 65,
       "size": "S",
       "importance": "high",
       "score": 68,
@@ -3389,7 +3371,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6504",
-      "rank": 67,
+      "rank": 66,
       "size": "XS",
       "importance": "high",
       "score": 68,
@@ -3409,7 +3391,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6016",
-      "rank": 68,
+      "rank": 67,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -3434,7 +3416,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6332",
-      "rank": 69,
+      "rank": 68,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3454,7 +3436,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6334",
-      "rank": 70,
+      "rank": 69,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3474,7 +3456,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8109",
-      "rank": 71,
+      "rank": 70,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3499,7 +3481,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8108",
-      "rank": 72,
+      "rank": 71,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -3519,7 +3501,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6494",
-      "rank": 73,
+      "rank": 72,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3539,7 +3521,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6539",
-      "rank": 74,
+      "rank": 73,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3553,7 +3535,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6499",
-      "rank": 75,
+      "rank": 74,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3583,7 +3565,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8305",
-      "rank": 76,
+      "rank": 75,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3608,7 +3590,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6502",
-      "rank": 77,
+      "rank": 76,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -3622,7 +3604,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4675",
-      "rank": 78,
+      "rank": 77,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -3652,7 +3634,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4705",
-      "rank": 79,
+      "rank": 78,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -3672,7 +3654,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7395",
-      "rank": 80,
+      "rank": 79,
       "size": "M",
       "importance": "high",
       "score": 70,
@@ -3692,7 +3674,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6093",
-      "rank": 81,
+      "rank": 80,
       "size": "S",
       "importance": "high",
       "score": 64,
@@ -3717,7 +3699,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8119",
-      "rank": 82,
+      "rank": 81,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -3737,7 +3719,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8116",
-      "rank": 83,
+      "rank": 82,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -3757,7 +3739,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8223",
-      "rank": 84,
+      "rank": 83,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -3777,7 +3759,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6117",
-      "rank": 85,
+      "rank": 84,
       "size": "XS",
       "importance": "high",
       "score": 64,
@@ -3797,7 +3779,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6301",
-      "rank": 86,
+      "rank": 85,
       "size": "S",
       "importance": "high",
       "score": 62,
@@ -3817,7 +3799,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6302",
-      "rank": 87,
+      "rank": 86,
       "size": "XS",
       "importance": "high",
       "score": 60,
@@ -3842,7 +3824,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7539",
-      "rank": 88,
+      "rank": 87,
       "size": "S",
       "importance": "medium",
       "score": 55,
@@ -3862,7 +3844,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6586",
-      "rank": 89,
+      "rank": 88,
       "size": "M",
       "importance": "high",
       "score": 64,
@@ -3876,7 +3858,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6561",
-      "rank": 90,
+      "rank": 89,
       "size": "XS",
       "importance": "high",
       "score": 62,
@@ -3901,7 +3883,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6587",
-      "rank": 91,
+      "rank": 90,
       "size": "M",
       "importance": "high",
       "score": 62,
@@ -3915,7 +3897,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4555",
-      "rank": 92,
+      "rank": 91,
       "size": "XS",
       "importance": "medium",
       "score": 70,
@@ -3935,7 +3917,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4572",
-      "rank": 93,
+      "rank": 92,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3949,7 +3931,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8107",
-      "rank": 94,
+      "rank": 93,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -3963,7 +3945,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5180",
-      "rank": 95,
+      "rank": 94,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -3977,7 +3959,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7356",
-      "rank": 96,
+      "rank": 95,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -3997,7 +3979,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7187",
-      "rank": 97,
+      "rank": 96,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4017,7 +3999,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6340",
-      "rank": 98,
+      "rank": 97,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4037,7 +4019,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6623",
-      "rank": 99,
+      "rank": 98,
       "size": "S",
       "importance": "medium",
       "score": 60,
@@ -4061,8 +4043,58 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "planning": "auto"
     },
     {
-      "issue": "PAN-8329",
+      "issue": "PAN-8367",
+      "rank": 99,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "acp-harness",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "OpenCode: its question tool always fails in Overdeck, so the operator never sees the question.",
+      "rationale": "New issue from the harness check of PAN-8359, placed with the near conversation faults. The ACP host handles only permission requests, and the turn goes on without an answer.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8368",
       "rank": 100,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "acp-harness",
+          "source": "ai-inferred",
+          "confidence": 0.9
+        },
+        {
+          "zone": "needs-you",
+          "source": "ai-inferred",
+          "confidence": 0.4
+        }
+      ],
+      "why": "Antigravity: a question arrives as plain chat text, so Needs you and the phone show nothing.",
+      "rationale": "New issue from the harness check of PAN-8359, placed after PAN-8367 because the person can still read the question in the chat. It is not proved yet that the tool was called.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-8329",
+      "rank": 101,
       "size": "L",
       "importance": "medium",
       "score": 58,
@@ -4087,7 +4119,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8344",
-      "rank": 101,
+      "rank": 102,
       "size": "M",
       "importance": "medium",
       "score": 58,
@@ -4119,7 +4151,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5962",
-      "rank": 102,
+      "rank": 103,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4139,7 +4171,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4708",
-      "rank": 103,
+      "rank": 104,
       "size": "M",
       "importance": "high",
       "score": 74,
@@ -4153,7 +4185,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6124",
-      "rank": 104,
+      "rank": 105,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4173,7 +4205,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6303",
-      "rank": 105,
+      "rank": 106,
       "size": "S",
       "importance": "high",
       "score": 52,
@@ -4193,7 +4225,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6333",
-      "rank": 106,
+      "rank": 107,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -4213,7 +4245,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3566",
-      "rank": 107,
+      "rank": 108,
       "size": "XS",
       "importance": "critical",
       "score": 92,
@@ -4243,7 +4275,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3050",
-      "rank": 108,
+      "rank": 109,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -4263,7 +4295,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5537",
-      "rank": 109,
+      "rank": 110,
       "size": "M",
       "importance": "high",
       "score": 78,
@@ -4283,7 +4315,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6064",
-      "rank": 110,
+      "rank": 111,
       "size": "S",
       "importance": "high",
       "score": 60,
@@ -4303,7 +4335,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6120",
-      "rank": 111,
+      "rank": 112,
       "size": "M",
       "importance": "high",
       "score": 60,
@@ -4333,7 +4365,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6119",
-      "rank": 112,
+      "rank": 113,
       "size": "S",
       "importance": "high",
       "score": 58,
@@ -4363,7 +4395,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3524",
-      "rank": 113,
+      "rank": 114,
       "size": "M",
       "importance": "critical",
       "score": 90,
@@ -4393,7 +4425,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3946",
-      "rank": 114,
+      "rank": 115,
       "size": "S",
       "importance": "critical",
       "score": 84,
@@ -4413,7 +4445,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5632",
-      "rank": 115,
+      "rank": 116,
       "size": "S",
       "importance": "high",
       "score": 78,
@@ -4433,7 +4465,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2954",
-      "rank": 116,
+      "rank": 117,
       "size": "XS",
       "importance": "critical",
       "score": 90,
@@ -4463,7 +4495,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6571",
-      "rank": 117,
+      "rank": 118,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -4483,7 +4515,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8106",
-      "rank": 118,
+      "rank": 119,
       "size": "XS",
       "importance": "medium",
       "score": 62,
@@ -4503,7 +4535,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6023",
-      "rank": 119,
+      "rank": 120,
       "size": "S",
       "importance": "high",
       "score": 76,
@@ -4523,7 +4555,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6091",
-      "rank": 120,
+      "rank": 121,
       "size": "M",
       "importance": "medium",
       "score": 62,
@@ -4548,7 +4580,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7211",
-      "rank": 121,
+      "rank": 122,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4567,13 +4599,13 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
         }
       ],
       "why": "A turn's last message is recorded late or never: the Stop hook records no cost. The time stamp part is fixed on main.",
-      "rationale": "Moved down from 63 because PAN-7828 (#7832) already gives each row the time of its transcript line, so spend no longer lands on the wrong day. The Stop hook and the stream cursor, which can skip rows with an older time, are still open; PAN-4544 covers the same route.",
+      "rationale": "Moved down from 63 because PAN-7828 (#7832) already gives each row the time of its transcript line, so spend no longer lands on the wrong day. The Stop hook and the stream cursor, which can skip rows with an older time, are still open; PAN-4544 is merged and changed the same route, and PAN-8366 is about the same cursor.",
       "gate": "auto",
       "planning": "auto"
     },
     {
       "issue": "PAN-8115",
-      "rank": 122,
+      "rank": 123,
       "size": "S",
       "importance": "high",
       "score": 66,
@@ -4593,7 +4625,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6025",
-      "rank": 123,
+      "rank": 124,
       "size": "S",
       "importance": "high",
       "score": 70,
@@ -4613,7 +4645,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4240",
-      "rank": 124,
+      "rank": 125,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4643,7 +4675,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3565",
-      "rank": 125,
+      "rank": 126,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4673,7 +4705,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3554",
-      "rank": 126,
+      "rank": 127,
       "size": "M",
       "importance": "critical",
       "score": 88,
@@ -4693,7 +4725,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6132",
-      "rank": 127,
+      "rank": 128,
       "size": "L",
       "importance": "high",
       "score": 62,
@@ -4713,7 +4745,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4241",
-      "rank": 128,
+      "rank": 129,
       "size": "XS",
       "importance": "high",
       "score": 80,
@@ -4733,7 +4765,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7360",
-      "rank": 129,
+      "rank": 130,
       "size": "M",
       "importance": "medium",
       "score": 56,
@@ -4753,7 +4785,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7650",
-      "rank": 130,
+      "rank": 131,
       "size": "S",
       "importance": "medium",
       "score": 58,
@@ -4773,7 +4805,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5167",
-      "rank": 131,
+      "rank": 132,
       "size": "S",
       "importance": "critical",
       "score": 88,
@@ -4798,7 +4830,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6083",
-      "rank": 132,
+      "rank": 133,
       "size": "M",
       "importance": "high",
       "score": 76,
@@ -4823,7 +4855,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3085",
-      "rank": 133,
+      "rank": 134,
       "size": "XS",
       "importance": "critical",
       "score": 88,
@@ -4848,7 +4880,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3653",
-      "rank": 134,
+      "rank": 135,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4873,7 +4905,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6082",
-      "rank": 135,
+      "rank": 136,
       "size": "M",
       "importance": "high",
       "score": 72,
@@ -4898,7 +4930,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3805",
-      "rank": 136,
+      "rank": 137,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -4918,7 +4950,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5139",
-      "rank": 137,
+      "rank": 138,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4938,7 +4970,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3560",
-      "rank": 138,
+      "rank": 139,
       "size": "M",
       "importance": "critical",
       "score": 86,
@@ -4963,7 +4995,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4439",
-      "rank": 139,
+      "rank": 140,
       "size": "S",
       "importance": "high",
       "score": 84,
@@ -4993,7 +5025,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3500",
-      "rank": 140,
+      "rank": 141,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -5013,7 +5045,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3313",
-      "rank": 141,
+      "rank": 142,
       "size": "S",
       "importance": "critical",
       "score": 86,
@@ -5033,7 +5065,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4391",
-      "rank": 142,
+      "rank": 143,
       "size": "S",
       "importance": "high",
       "score": 80,
@@ -5053,7 +5085,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2706",
-      "rank": 143,
+      "rank": 144,
       "size": "M",
       "importance": "high",
       "score": 84,
@@ -5067,7 +5099,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5228",
-      "rank": 144,
+      "rank": 145,
       "size": "S",
       "importance": "high",
       "score": 82,
@@ -5092,7 +5124,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5661",
-      "rank": 145,
+      "rank": 146,
       "size": "S",
       "importance": "high",
       "score": 72,
@@ -5114,21 +5146,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "rationale": "Rank held. PAN-7201 has closed, and on main StatusNarrative.tsx takes an 'asked' flag that cites this issue, so the panel no longer says 'Nothing needs you yet' when a question waits. Check that Flywheel items set it. The other half is still open: an idle issue without a plan still reads 'Planning what to build'.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-8024",
-      "rank": 146,
-      "size": "XL",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "zones": [],
-      "why": "Epic: one issue view in two sizes and three lists (Work, Backlog, Home). No open part is left: verify, then close.",
-      "rationale": "Rank held. All listed tickets are done, and PAN-8092, the last open one, is closed.",
-      "gate": "auto",
-      "planning": "auto",
-      "isEpic": true
     },
     {
       "issue": "PAN-8158",
@@ -14080,8 +14097,28 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "planning": "auto"
     },
     {
-      "issue": "PAN-7550",
+      "issue": "PAN-8366",
       "rank": 582,
+      "size": "XS",
+      "importance": "medium",
+      "score": 45,
+      "condition": "ok",
+      "dependsOn": [],
+      "zones": [
+        {
+          "zone": "costs",
+          "source": "ai-inferred",
+          "confidence": 0.8
+        }
+      ],
+      "why": "1 Minor CodeRabbit finding on merged PAN-4544 PR #8363: the cost cursor can stop at rows with the same time.",
+      "rationale": "New issue, placed with the other follow-ups that have only Minor findings. PAN-7211 is about the same cursor.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-7550",
+      "rank": 583,
       "size": "XS",
       "importance": "low",
       "score": 44,
@@ -14101,7 +14138,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7486",
-      "rank": 583,
+      "rank": 584,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -14121,7 +14158,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8138",
-      "rank": 584,
+      "rank": 585,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -14134,7 +14171,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8140",
-      "rank": 585,
+      "rank": 586,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -14147,7 +14184,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8123",
-      "rank": 586,
+      "rank": 587,
       "size": "XS",
       "importance": "low",
       "score": 42,
@@ -14166,7 +14203,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8141",
-      "rank": 587,
+      "rank": 588,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -14179,7 +14216,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7468",
-      "rank": 588,
+      "rank": 589,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -14198,7 +14235,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7237",
-      "rank": 589,
+      "rank": 590,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14212,7 +14249,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7147",
-      "rank": 590,
+      "rank": 591,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -14232,7 +14269,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6323",
-      "rank": 591,
+      "rank": 592,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14246,7 +14283,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5565",
-      "rank": 592,
+      "rank": 593,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -14259,7 +14296,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5903",
-      "rank": 593,
+      "rank": 594,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -14279,7 +14316,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5560",
-      "rank": 594,
+      "rank": 595,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14293,7 +14330,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2976",
-      "rank": 595,
+      "rank": 596,
       "size": "L",
       "importance": "medium",
       "score": 54,
@@ -14312,7 +14349,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1444",
-      "rank": 596,
+      "rank": 597,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14331,7 +14368,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5981",
-      "rank": 597,
+      "rank": 598,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14361,7 +14398,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2469",
-      "rank": 598,
+      "rank": 599,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14391,7 +14428,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5905",
-      "rank": 599,
+      "rank": 600,
       "size": "S",
       "importance": "medium",
       "score": 47,
@@ -14416,7 +14453,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1433",
-      "rank": 600,
+      "rank": 601,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14429,7 +14466,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5906",
-      "rank": 601,
+      "rank": 602,
       "size": "L",
       "importance": "medium",
       "score": 50,
@@ -14452,7 +14489,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1416",
-      "rank": 602,
+      "rank": 603,
       "size": "S",
       "importance": "medium",
       "score": 53,
@@ -14465,7 +14502,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5904",
-      "rank": 603,
+      "rank": 604,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -14485,7 +14522,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5946",
-      "rank": 604,
+      "rank": 605,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -14499,7 +14536,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5582",
-      "rank": 605,
+      "rank": 606,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -14519,7 +14556,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4151",
-      "rank": 606,
+      "rank": 607,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -14544,7 +14581,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1330",
-      "rank": 607,
+      "rank": 608,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14568,7 +14605,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1173",
-      "rank": 608,
+      "rank": 609,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14581,7 +14618,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3354",
-      "rank": 609,
+      "rank": 610,
       "size": "XS",
       "importance": "medium",
       "score": 52,
@@ -14600,7 +14637,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3178",
-      "rank": 610,
+      "rank": 611,
       "size": "XL",
       "importance": "medium",
       "score": 52,
@@ -14614,7 +14651,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5571",
-      "rank": 611,
+      "rank": 612,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -14644,7 +14681,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7167",
-      "rank": 612,
+      "rank": 613,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -14669,7 +14706,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3017",
-      "rank": 613,
+      "rank": 614,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14688,7 +14725,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3873",
-      "rank": 614,
+      "rank": 615,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -14708,7 +14745,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5346",
-      "rank": 615,
+      "rank": 616,
       "size": "S",
       "importance": "medium",
       "score": 52,
@@ -14728,7 +14765,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1150",
-      "rank": 616,
+      "rank": 617,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14747,7 +14784,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1149",
-      "rank": 617,
+      "rank": 618,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14766,7 +14803,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1129",
-      "rank": 618,
+      "rank": 619,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14785,7 +14822,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1128",
-      "rank": 619,
+      "rank": 620,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14804,7 +14841,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1113",
-      "rank": 620,
+      "rank": 621,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14828,7 +14865,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1068",
-      "rank": 621,
+      "rank": 622,
       "size": "S",
       "importance": "medium",
       "score": 51,
@@ -14841,7 +14878,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3938",
-      "rank": 622,
+      "rank": 623,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -14866,7 +14903,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-932",
-      "rank": 623,
+      "rank": 624,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -14885,7 +14922,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-927",
-      "rank": 624,
+      "rank": 625,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -14904,7 +14941,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5497",
-      "rank": 625,
+      "rank": 626,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14924,7 +14961,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7373",
-      "rank": 626,
+      "rank": 627,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -14944,7 +14981,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7847",
-      "rank": 627,
+      "rank": 628,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -14964,7 +15001,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7925",
-      "rank": 628,
+      "rank": 629,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -14978,7 +15015,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5894",
-      "rank": 629,
+      "rank": 630,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15003,7 +15040,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5895",
-      "rank": 630,
+      "rank": 631,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -15028,7 +15065,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3732",
-      "rank": 631,
+      "rank": 632,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15052,7 +15089,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3700",
-      "rank": 632,
+      "rank": 633,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15071,7 +15108,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5907",
-      "rank": 633,
+      "rank": 634,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -15097,7 +15134,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3132",
-      "rank": 634,
+      "rank": 635,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15121,7 +15158,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3290",
-      "rank": 635,
+      "rank": 636,
       "size": "XS",
       "importance": "medium",
       "score": 50,
@@ -15140,7 +15177,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3909",
-      "rank": 636,
+      "rank": 637,
       "size": "M",
       "importance": "medium",
       "score": 50,
@@ -15160,7 +15197,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2659",
-      "rank": 637,
+      "rank": 638,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -15180,7 +15217,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3831",
-      "rank": 638,
+      "rank": 639,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15200,7 +15237,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-538",
-      "rank": 639,
+      "rank": 640,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -15219,7 +15256,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1164",
-      "rank": 640,
+      "rank": 641,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15232,7 +15269,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3563",
-      "rank": 641,
+      "rank": 642,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -15252,7 +15289,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1041",
-      "rank": 642,
+      "rank": 643,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15265,7 +15302,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-924",
-      "rank": 643,
+      "rank": 644,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -15278,7 +15315,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4568",
-      "rank": 644,
+      "rank": 645,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -15298,7 +15335,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3530",
-      "rank": 645,
+      "rank": 646,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -15311,7 +15348,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3131",
-      "rank": 646,
+      "rank": 647,
       "size": "L",
       "importance": "medium",
       "score": 48,
@@ -15330,7 +15367,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3057",
-      "rank": 647,
+      "rank": 648,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -15350,7 +15387,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3892",
-      "rank": 648,
+      "rank": 649,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15370,7 +15407,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-863",
-      "rank": 649,
+      "rank": 650,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15389,7 +15426,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-817",
-      "rank": 650,
+      "rank": 651,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15408,7 +15445,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-646",
-      "rank": 651,
+      "rank": 652,
       "size": "XS",
       "importance": "medium",
       "score": 47,
@@ -15428,7 +15465,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-532",
-      "rank": 652,
+      "rank": 653,
       "size": "M",
       "importance": "medium",
       "score": 47,
@@ -15447,7 +15484,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2626",
-      "rank": 653,
+      "rank": 654,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15476,7 +15513,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5231",
-      "rank": 654,
+      "rank": 655,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -15489,7 +15526,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5575",
-      "rank": 655,
+      "rank": 656,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15509,7 +15546,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5574",
-      "rank": 656,
+      "rank": 657,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15529,7 +15566,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2625",
-      "rank": 657,
+      "rank": 658,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -15548,7 +15585,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5577",
-      "rank": 658,
+      "rank": 659,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15568,7 +15605,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2582",
-      "rank": 659,
+      "rank": 660,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15597,7 +15634,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2566",
-      "rank": 660,
+      "rank": 661,
       "size": "L",
       "importance": "medium",
       "score": 46,
@@ -15612,7 +15649,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2565",
-      "rank": 661,
+      "rank": 662,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15626,7 +15663,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3735",
-      "rank": 662,
+      "rank": 663,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -15645,7 +15682,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3054",
-      "rank": 663,
+      "rank": 664,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15664,7 +15701,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2977",
-      "rank": 664,
+      "rank": 665,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -15690,7 +15727,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2557",
-      "rank": 665,
+      "rank": 666,
       "size": "M",
       "importance": "medium",
       "score": 45,
@@ -15719,7 +15756,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3772",
-      "rank": 666,
+      "rank": 667,
       "size": "XS",
       "importance": "medium",
       "score": 45,
@@ -15738,7 +15775,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3853",
-      "rank": 667,
+      "rank": 668,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15758,7 +15795,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3830",
-      "rank": 668,
+      "rank": 669,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15778,7 +15815,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4924",
-      "rank": 669,
+      "rank": 670,
       "size": "S",
       "importance": "medium",
       "score": 45,
@@ -15798,7 +15835,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4367",
-      "rank": 670,
+      "rank": 671,
       "size": "M",
       "importance": "medium",
       "score": 48,
@@ -15817,7 +15854,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2443",
-      "rank": 671,
+      "rank": 672,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15836,7 +15873,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2442",
-      "rank": 672,
+      "rank": 673,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15865,7 +15902,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2409",
-      "rank": 673,
+      "rank": 674,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15878,7 +15915,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5145",
-      "rank": 674,
+      "rank": 675,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15902,7 +15939,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5201",
-      "rank": 675,
+      "rank": 676,
       "size": "XL",
       "importance": "medium",
       "score": 44,
@@ -15921,7 +15958,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2392",
-      "rank": 676,
+      "rank": 677,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -15941,7 +15978,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2335",
-      "rank": 677,
+      "rank": 678,
       "size": "XS",
       "importance": "medium",
       "score": 44,
@@ -15965,7 +16002,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3767",
-      "rank": 678,
+      "rank": 679,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -15984,7 +16021,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3615",
-      "rank": 679,
+      "rank": 680,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -16003,7 +16040,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3558",
-      "rank": 680,
+      "rank": 681,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -16022,7 +16059,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3058",
-      "rank": 681,
+      "rank": 682,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -16035,7 +16072,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2288",
-      "rank": 682,
+      "rank": 683,
       "size": "L",
       "importance": "medium",
       "score": 43,
@@ -16059,7 +16096,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4366",
-      "rank": 683,
+      "rank": 684,
       "size": "M",
       "importance": "medium",
       "score": 46,
@@ -16078,7 +16115,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5314",
-      "rank": 684,
+      "rank": 685,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -16097,7 +16134,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5267",
-      "rank": 685,
+      "rank": 686,
       "size": "S",
       "importance": "medium",
       "score": 42,
@@ -16110,7 +16147,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2004",
-      "rank": 686,
+      "rank": 687,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -16129,7 +16166,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5896",
-      "rank": 687,
+      "rank": 688,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16154,7 +16191,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5910",
-      "rank": 688,
+      "rank": 689,
       "size": "L",
       "importance": "medium",
       "score": 40,
@@ -16174,7 +16211,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5912",
-      "rank": 689,
+      "rank": 690,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16194,7 +16231,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1967",
-      "rank": 690,
+      "rank": 691,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16214,7 +16251,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1965",
-      "rank": 691,
+      "rank": 692,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16233,7 +16270,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1937",
-      "rank": 692,
+      "rank": 693,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16252,7 +16289,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1926",
-      "rank": 693,
+      "rank": 694,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16271,7 +16308,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1916",
-      "rank": 694,
+      "rank": 695,
       "size": "M",
       "importance": "medium",
       "score": 41,
@@ -16284,7 +16321,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1854",
-      "rank": 695,
+      "rank": 696,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16303,7 +16340,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1853",
-      "rank": 696,
+      "rank": 697,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16323,7 +16360,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1852",
-      "rank": 697,
+      "rank": 698,
       "size": "XS",
       "importance": "medium",
       "score": 40,
@@ -16342,7 +16379,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1844",
-      "rank": 698,
+      "rank": 699,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16361,7 +16398,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5202",
-      "rank": 699,
+      "rank": 700,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -16382,7 +16419,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5141",
-      "rank": 700,
+      "rank": 701,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16411,7 +16448,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1839",
-      "rank": 701,
+      "rank": 702,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16424,7 +16461,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1776",
-      "rank": 702,
+      "rank": 703,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -16443,7 +16480,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4409",
-      "rank": 703,
+      "rank": 704,
       "size": "M",
       "importance": "medium",
       "score": 44,
@@ -16463,7 +16500,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4410",
-      "rank": 704,
+      "rank": 705,
       "size": "M",
       "importance": "medium",
       "score": 42,
@@ -16485,7 +16522,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2978",
-      "rank": 705,
+      "rank": 706,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -16512,7 +16549,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4878",
-      "rank": 706,
+      "rank": 707,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -16526,7 +16563,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1754",
-      "rank": 707,
+      "rank": 708,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16545,7 +16582,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1750",
-      "rank": 708,
+      "rank": 709,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16569,7 +16606,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1748",
-      "rank": 709,
+      "rank": 710,
       "size": "M",
       "importance": "medium",
       "score": 39,
@@ -16588,7 +16625,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1685",
-      "rank": 710,
+      "rank": 711,
       "size": "XS",
       "importance": "medium",
       "score": 39,
@@ -16607,7 +16644,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1657",
-      "rank": 711,
+      "rank": 712,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16626,7 +16663,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1656",
-      "rank": 712,
+      "rank": 713,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16650,7 +16687,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6420",
-      "rank": 713,
+      "rank": 714,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -16675,7 +16712,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1655",
-      "rank": 714,
+      "rank": 715,
       "size": "M",
       "importance": "medium",
       "score": 38,
@@ -16699,7 +16736,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6424",
-      "rank": 715,
+      "rank": 716,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -16729,7 +16766,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1654",
-      "rank": 716,
+      "rank": 717,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -16748,7 +16785,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1653",
-      "rank": 717,
+      "rank": 718,
       "size": "XS",
       "importance": "medium",
       "score": 38,
@@ -16761,7 +16798,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5309",
-      "rank": 718,
+      "rank": 719,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16780,7 +16817,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5308",
-      "rank": 719,
+      "rank": 720,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16799,7 +16836,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7075",
-      "rank": 720,
+      "rank": 721,
       "size": "S",
       "importance": "low",
       "score": 36,
@@ -16819,7 +16856,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1545",
-      "rank": 721,
+      "rank": 722,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -16838,7 +16875,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1542",
-      "rank": 722,
+      "rank": 723,
       "size": "XS",
       "importance": "medium",
       "score": 37,
@@ -16851,7 +16888,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5578",
-      "rank": 723,
+      "rank": 724,
       "size": "XS",
       "importance": "low",
       "score": 38,
@@ -16876,7 +16913,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1485",
-      "rank": 724,
+      "rank": 725,
       "size": "S",
       "importance": "medium",
       "score": 32,
@@ -16896,7 +16933,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1443",
-      "rank": 725,
+      "rank": 726,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -16916,7 +16953,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1442",
-      "rank": 726,
+      "rank": 727,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16935,7 +16972,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1223",
-      "rank": 727,
+      "rank": 728,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16954,7 +16991,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1165",
-      "rank": 728,
+      "rank": 729,
       "size": "M",
       "importance": "medium",
       "score": 36,
@@ -16973,7 +17010,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1151",
-      "rank": 729,
+      "rank": 730,
       "size": "XS",
       "importance": "medium",
       "score": 35,
@@ -16986,7 +17023,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4360",
-      "rank": 730,
+      "rank": 731,
       "size": "S",
       "importance": "medium",
       "score": 44,
@@ -17005,7 +17042,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5911",
-      "rank": 731,
+      "rank": 732,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -17025,7 +17062,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1037",
-      "rank": 732,
+      "rank": 733,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -17049,7 +17086,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3157",
-      "rank": 733,
+      "rank": 734,
       "size": "XS",
       "importance": "medium",
       "score": 42,
@@ -17074,7 +17111,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5067",
-      "rank": 734,
+      "rank": 735,
       "size": "M",
       "importance": "medium",
       "score": 54,
@@ -17093,7 +17130,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4908",
-      "rank": 735,
+      "rank": 736,
       "size": "S",
       "importance": "low",
       "score": 34,
@@ -17107,7 +17144,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5130",
-      "rank": 736,
+      "rank": 737,
       "size": "S",
       "importance": "medium",
       "score": 36,
@@ -17121,7 +17158,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-947",
-      "rank": 737,
+      "rank": 738,
       "size": "M",
       "importance": "medium",
       "score": 35,
@@ -17140,7 +17177,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-903",
-      "rank": 738,
+      "rank": 739,
       "size": "M",
       "importance": "medium",
       "score": 34,
@@ -17153,7 +17190,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-901",
-      "rank": 739,
+      "rank": 740,
       "size": "XS",
       "importance": "medium",
       "score": 34,
@@ -17166,7 +17203,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4308",
-      "rank": 740,
+      "rank": 741,
       "size": "S",
       "importance": "medium",
       "score": 38,
@@ -17196,7 +17233,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-675",
-      "rank": 741,
+      "rank": 742,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17226,7 +17263,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-654",
-      "rank": 742,
+      "rank": 743,
       "size": "L",
       "importance": "medium",
       "score": 33,
@@ -17245,7 +17282,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-649",
-      "rank": 743,
+      "rank": 744,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17258,7 +17295,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-637",
-      "rank": 744,
+      "rank": 745,
       "size": "XS",
       "importance": "medium",
       "score": 33,
@@ -17277,7 +17314,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-613",
-      "rank": 745,
+      "rank": 746,
       "size": "M",
       "importance": "medium",
       "score": 33,
@@ -17290,7 +17327,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-452",
-      "rank": 746,
+      "rank": 747,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17303,7 +17340,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-450",
-      "rank": 747,
+      "rank": 748,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -17316,7 +17353,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5154",
-      "rank": 748,
+      "rank": 749,
       "size": "L",
       "importance": "low",
       "score": 30,
@@ -17335,7 +17372,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1066",
-      "rank": 749,
+      "rank": 750,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -17348,7 +17385,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2936",
-      "rank": 750,
+      "rank": 751,
       "size": "M",
       "importance": "low",
       "score": 29,
@@ -17361,7 +17398,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4373",
-      "rank": 751,
+      "rank": 752,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17380,7 +17417,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2868",
-      "rank": 752,
+      "rank": 753,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17399,7 +17436,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2767",
-      "rank": 753,
+      "rank": 754,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17418,7 +17455,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7316",
-      "rank": 754,
+      "rank": 755,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -17432,7 +17469,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2679",
-      "rank": 755,
+      "rank": 756,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17461,7 +17498,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2662",
-      "rank": 756,
+      "rank": 757,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17480,7 +17517,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2645",
-      "rank": 757,
+      "rank": 758,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -17499,7 +17536,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2635",
-      "rank": 758,
+      "rank": 759,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -17512,7 +17549,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5066",
-      "rank": 759,
+      "rank": 760,
       "size": "M",
       "importance": "medium",
       "score": 52,
@@ -17536,7 +17573,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4350",
-      "rank": 760,
+      "rank": 761,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -17555,7 +17592,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4003",
-      "rank": 761,
+      "rank": 762,
       "size": "L",
       "importance": "medium",
       "score": 30,
@@ -17569,7 +17606,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4368",
-      "rank": 762,
+      "rank": 763,
       "size": "S",
       "importance": "medium",
       "score": 40,
@@ -17588,7 +17625,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2622",
-      "rank": 763,
+      "rank": 764,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -17601,7 +17638,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2600",
-      "rank": 764,
+      "rank": 765,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -17620,7 +17657,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2533",
-      "rank": 765,
+      "rank": 766,
       "size": "XS",
       "importance": "low",
       "score": 27,
@@ -17639,7 +17676,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2514",
-      "rank": 766,
+      "rank": 767,
       "size": "M",
       "importance": "low",
       "score": 27,
@@ -17652,7 +17689,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2449",
-      "rank": 767,
+      "rank": 768,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -17676,7 +17713,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5608",
-      "rank": 768,
+      "rank": 769,
       "size": "S",
       "importance": "low",
       "score": 35,
@@ -17696,7 +17733,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3940",
-      "rank": 769,
+      "rank": 770,
       "size": "XL",
       "importance": "low",
       "score": 30,
@@ -17711,7 +17748,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2406",
-      "rank": 770,
+      "rank": 771,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -17731,7 +17768,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4823",
-      "rank": 771,
+      "rank": 772,
       "size": "XL",
       "importance": "medium",
       "score": 32,
@@ -17746,7 +17783,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2353",
-      "rank": 772,
+      "rank": 773,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -17771,7 +17808,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5518",
-      "rank": 773,
+      "rank": 774,
       "size": "S",
       "importance": "medium",
       "score": 50,
@@ -17785,7 +17822,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3133",
-      "rank": 774,
+      "rank": 775,
       "size": "S",
       "importance": "low",
       "score": 26,
@@ -17804,7 +17841,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5082",
-      "rank": 775,
+      "rank": 776,
       "size": "XL",
       "importance": "medium",
       "score": 50,
@@ -17823,7 +17860,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2282",
-      "rank": 776,
+      "rank": 777,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17847,7 +17884,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2091",
-      "rank": 777,
+      "rank": 778,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -17860,7 +17897,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2085",
-      "rank": 778,
+      "rank": 779,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17879,7 +17916,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2083",
-      "rank": 779,
+      "rank": 780,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17906,7 +17943,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2074",
-      "rank": 780,
+      "rank": 781,
       "size": "XS",
       "importance": "low",
       "score": 25,
@@ -17919,7 +17956,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6976",
-      "rank": 781,
+      "rank": 782,
       "size": "XL",
       "importance": "medium",
       "score": 40,
@@ -17934,7 +17971,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5487",
-      "rank": 782,
+      "rank": 783,
       "size": "XS",
       "importance": "low",
       "score": 28,
@@ -17954,7 +17991,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2006",
-      "rank": 783,
+      "rank": 784,
       "size": "M",
       "importance": "low",
       "score": 25,
@@ -17973,7 +18010,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5550",
-      "rank": 784,
+      "rank": 785,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -17993,7 +18030,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2005",
-      "rank": 785,
+      "rank": 786,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18022,7 +18059,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2002",
-      "rank": 786,
+      "rank": 787,
       "size": "XS",
       "importance": "low",
       "score": 24,
@@ -18041,7 +18078,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1958",
-      "rank": 787,
+      "rank": 788,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18054,7 +18091,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1907",
-      "rank": 788,
+      "rank": 789,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18067,7 +18104,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1782",
-      "rank": 789,
+      "rank": 790,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18086,7 +18123,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1646",
-      "rank": 790,
+      "rank": 791,
       "size": "M",
       "importance": "low",
       "score": 23,
@@ -18099,7 +18136,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1643",
-      "rank": 791,
+      "rank": 792,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18128,7 +18165,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1592",
-      "rank": 792,
+      "rank": 793,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18157,7 +18194,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1581",
-      "rank": 793,
+      "rank": 794,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18186,7 +18223,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1533",
-      "rank": 794,
+      "rank": 795,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18199,7 +18236,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1483",
-      "rank": 795,
+      "rank": 796,
       "size": "XS",
       "importance": "low",
       "score": 22,
@@ -18218,7 +18255,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1482",
-      "rank": 796,
+      "rank": 797,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18231,7 +18268,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1481",
-      "rank": 797,
+      "rank": 798,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18250,7 +18287,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1356",
-      "rank": 798,
+      "rank": 799,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18269,7 +18306,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1242",
-      "rank": 799,
+      "rank": 800,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18282,7 +18319,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1222",
-      "rank": 800,
+      "rank": 801,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18295,7 +18332,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1208",
-      "rank": 801,
+      "rank": 802,
       "size": "M",
       "importance": "low",
       "score": 21,
@@ -18314,7 +18351,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4298",
-      "rank": 802,
+      "rank": 803,
       "size": "XL",
       "importance": "low",
       "score": 20,
@@ -18339,7 +18376,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1152",
-      "rank": 803,
+      "rank": 804,
       "size": "XS",
       "importance": "low",
       "score": 21,
@@ -18358,7 +18395,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1123",
-      "rank": 804,
+      "rank": 805,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -18371,7 +18408,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1121",
-      "rank": 805,
+      "rank": 806,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18384,7 +18421,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4248",
-      "rank": 806,
+      "rank": 807,
       "size": "L",
       "importance": "medium",
       "score": 24,
@@ -18404,7 +18441,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1117",
-      "rank": 807,
+      "rank": 808,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18423,7 +18460,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1116",
-      "rank": 808,
+      "rank": 809,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18442,7 +18479,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1065",
-      "rank": 809,
+      "rank": 810,
       "size": "M",
       "importance": "low",
       "score": 20,
@@ -18455,7 +18492,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6563",
-      "rank": 810,
+      "rank": 811,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -18475,7 +18512,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3971",
-      "rank": 811,
+      "rank": 812,
       "size": "L",
       "importance": "low",
       "score": 20,
@@ -18494,7 +18531,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3823",
-      "rank": 812,
+      "rank": 813,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -18508,7 +18545,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1049",
-      "rank": 813,
+      "rank": 814,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18527,7 +18564,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-984",
-      "rank": 814,
+      "rank": 815,
       "size": "XS",
       "importance": "low",
       "score": 19,
@@ -18546,7 +18583,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5431",
-      "rank": 815,
+      "rank": 816,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -18560,7 +18597,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5629",
-      "rank": 816,
+      "rank": 817,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -18580,7 +18617,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6188",
-      "rank": 817,
+      "rank": 818,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -18600,7 +18637,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7136",
-      "rank": 818,
+      "rank": 819,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18614,7 +18651,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-7985",
-      "rank": 819,
+      "rank": 820,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18628,7 +18665,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-8012",
-      "rank": 820,
+      "rank": 821,
       "size": "XS",
       "importance": "low",
       "score": 30,
@@ -18648,7 +18685,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6408",
-      "rank": 821,
+      "rank": 822,
       "size": "XS",
       "importance": "low",
       "score": 34,
@@ -18662,7 +18699,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-962",
-      "rank": 822,
+      "rank": 823,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18682,7 +18719,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5365",
-      "rank": 823,
+      "rank": 824,
       "size": "S",
       "importance": "low",
       "score": 40,
@@ -18702,7 +18739,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-908",
-      "rank": 824,
+      "rank": 825,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18715,7 +18752,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-898",
-      "rank": 825,
+      "rank": 826,
       "size": "M",
       "importance": "low",
       "score": 19,
@@ -18728,7 +18765,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-853",
-      "rank": 826,
+      "rank": 827,
       "size": "L",
       "importance": "low",
       "score": 19,
@@ -18741,7 +18778,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4347",
-      "rank": 827,
+      "rank": 828,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -18754,7 +18791,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-797",
-      "rank": 828,
+      "rank": 829,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -18773,7 +18810,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-6568",
-      "rank": 829,
+      "rank": 830,
       "size": "S",
       "importance": "low",
       "score": 30,
@@ -18793,7 +18830,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4275",
-      "rank": 830,
+      "rank": 831,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -18813,7 +18850,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2836",
-      "rank": 831,
+      "rank": 832,
       "size": "M",
       "importance": "low",
       "score": 24,
@@ -18833,7 +18870,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-790",
-      "rank": 832,
+      "rank": 833,
       "size": "L",
       "importance": "low",
       "score": 18,
@@ -18846,7 +18883,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-786",
-      "rank": 833,
+      "rank": 834,
       "size": "M",
       "importance": "low",
       "score": 18,
@@ -18865,7 +18902,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-773",
-      "rank": 834,
+      "rank": 835,
       "size": "XS",
       "importance": "low",
       "score": 17,
@@ -18878,7 +18915,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-772",
-      "rank": 835,
+      "rank": 836,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18898,7 +18935,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-769",
-      "rank": 836,
+      "rank": 837,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18920,7 +18957,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-765",
-      "rank": 837,
+      "rank": 838,
       "size": "M",
       "importance": "low",
       "score": 17,
@@ -18939,7 +18976,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4425",
-      "rank": 838,
+      "rank": 839,
       "size": "M",
       "importance": "low",
       "score": 26,
@@ -18958,7 +18995,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-750",
-      "rank": 839,
+      "rank": 840,
       "size": "L",
       "importance": "low",
       "score": 16,
@@ -18972,7 +19009,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-735",
-      "rank": 840,
+      "rank": 841,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -18991,7 +19028,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-730",
-      "rank": 841,
+      "rank": 842,
       "size": "M",
       "importance": "low",
       "score": 16,
@@ -19004,7 +19041,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-701",
-      "rank": 842,
+      "rank": 843,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -19023,7 +19060,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-663",
-      "rank": 843,
+      "rank": 844,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -19042,7 +19079,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-622",
-      "rank": 844,
+      "rank": 845,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -19055,7 +19092,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-623",
-      "rank": 845,
+      "rank": 846,
       "size": "M",
       "importance": "low",
       "score": 15,
@@ -19079,7 +19116,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-591",
-      "rank": 846,
+      "rank": 847,
       "size": "XS",
       "importance": "low",
       "score": 14,
@@ -19092,7 +19129,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-568",
-      "rank": 847,
+      "rank": 848,
       "size": "M",
       "importance": "low",
       "score": 14,
@@ -19111,7 +19148,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-461",
-      "rank": 848,
+      "rank": 849,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19130,7 +19167,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2346",
-      "rank": 849,
+      "rank": 850,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19144,7 +19181,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2345",
-      "rank": 850,
+      "rank": 851,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19158,7 +19195,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2344",
-      "rank": 851,
+      "rank": 852,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19172,7 +19209,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2343",
-      "rank": 852,
+      "rank": 853,
       "size": "XS",
       "importance": "low",
       "score": 10,
@@ -19186,7 +19223,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2071",
-      "rank": 853,
+      "rank": 854,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19205,7 +19242,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2068",
-      "rank": 854,
+      "rank": 855,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19218,7 +19255,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2067",
-      "rank": 855,
+      "rank": 856,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19231,7 +19268,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1684",
-      "rank": 856,
+      "rank": 857,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19244,7 +19281,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1683",
-      "rank": 857,
+      "rank": 858,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19263,7 +19300,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1474",
-      "rank": 858,
+      "rank": 859,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -19276,7 +19313,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-1469",
-      "rank": 859,
+      "rank": 860,
       "size": "M",
       "importance": "low",
       "score": 9,
@@ -19295,7 +19332,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-674",
-      "rank": 860,
+      "rank": 861,
       "size": "XS",
       "importance": "low",
       "score": 9,
@@ -19308,7 +19345,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-106",
-      "rank": 861,
+      "rank": 862,
       "size": "M",
       "importance": "high",
       "score": 77,
@@ -19328,7 +19365,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-262",
-      "rank": 862,
+      "rank": 863,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -19347,7 +19384,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-176",
-      "rank": 863,
+      "rank": 864,
       "size": "M",
       "importance": "high",
       "score": 65,
@@ -19366,7 +19403,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-304",
-      "rank": 864,
+      "rank": 865,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -19379,7 +19416,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-244",
-      "rank": 865,
+      "rank": 866,
       "size": "S",
       "importance": "medium",
       "score": 49,
@@ -19399,7 +19436,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4332",
-      "rank": 866,
+      "rank": 867,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -19418,7 +19455,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-113",
-      "rank": 867,
+      "rank": 868,
       "size": "S",
       "importance": "medium",
       "score": 48,
@@ -19431,7 +19468,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-49",
-      "rank": 868,
+      "rank": 869,
       "size": "XS",
       "importance": "medium",
       "score": 48,
@@ -19444,7 +19481,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-294",
-      "rank": 869,
+      "rank": 870,
       "size": "M",
       "importance": "medium",
       "score": 32,
@@ -19457,7 +19494,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-277",
-      "rank": 870,
+      "rank": 871,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19470,7 +19507,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-255",
-      "rank": 871,
+      "rank": 872,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19489,7 +19526,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-252",
-      "rank": 872,
+      "rank": 873,
       "size": "XS",
       "importance": "medium",
       "score": 31,
@@ -19502,7 +19539,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-243",
-      "rank": 873,
+      "rank": 874,
       "size": "M",
       "importance": "medium",
       "score": 31,
@@ -19515,7 +19552,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-54",
-      "rank": 874,
+      "rank": 875,
       "size": "L",
       "importance": "medium",
       "score": 31,
@@ -19528,7 +19565,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-37",
-      "rank": 875,
+      "rank": 876,
       "size": "M",
       "importance": "medium",
       "score": 30,
@@ -19548,7 +19585,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2775",
-      "rank": 876,
+      "rank": 877,
       "size": "S",
       "importance": "low",
       "score": 20,
@@ -19578,7 +19615,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5033",
-      "rank": 877,
+      "rank": 878,
       "size": "XS",
       "importance": "medium",
       "score": 46,
@@ -19602,7 +19639,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3505",
-      "rank": 878,
+      "rank": 879,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -19622,7 +19659,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5065",
-      "rank": 879,
+      "rank": 880,
       "size": "L",
       "importance": "medium",
       "score": 44,
@@ -19641,7 +19678,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-3321",
-      "rank": 880,
+      "rank": 881,
       "size": "XS",
       "importance": "low",
       "score": 20,
@@ -19655,7 +19692,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-299",
-      "rank": 881,
+      "rank": 882,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19668,7 +19705,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-298",
-      "rank": 882,
+      "rank": 883,
       "size": "M",
       "importance": "low",
       "score": 13,
@@ -19681,7 +19718,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-297",
-      "rank": 883,
+      "rank": 884,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19700,7 +19737,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-271",
-      "rank": 884,
+      "rank": 885,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19713,7 +19750,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-228",
-      "rank": 885,
+      "rank": 886,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19726,7 +19763,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-227",
-      "rank": 886,
+      "rank": 887,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19739,7 +19776,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-198",
-      "rank": 887,
+      "rank": 888,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19753,7 +19790,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-190",
-      "rank": 888,
+      "rank": 889,
       "size": "M",
       "importance": "low",
       "score": 12,
@@ -19772,7 +19809,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-55",
-      "rank": 889,
+      "rank": 890,
       "size": "M",
       "importance": "low",
       "score": 11,
@@ -19791,7 +19828,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-44",
-      "rank": 890,
+      "rank": 891,
       "size": "M",
       "importance": "low",
       "score": 10,
@@ -19810,7 +19847,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5449",
-      "rank": 891,
+      "rank": 892,
       "size": "M",
       "importance": "low",
       "score": 36,
@@ -19830,7 +19867,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5434",
-      "rank": 892,
+      "rank": 893,
       "size": "M",
       "importance": "low",
       "score": 32,
@@ -19860,7 +19897,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5453",
-      "rank": 893,
+      "rank": 894,
       "size": "M",
       "importance": "low",
       "score": 28,
@@ -19880,7 +19917,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5029",
-      "rank": 894,
+      "rank": 895,
       "size": "M",
       "importance": "medium",
       "score": 40,
@@ -19904,7 +19941,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-4851",
-      "rank": 895,
+      "rank": 896,
       "size": "S",
       "importance": "low",
       "score": 15,
@@ -19929,7 +19966,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5207",
-      "rank": 896,
+      "rank": 897,
       "size": "L",
       "importance": "low",
       "score": 15,
@@ -19955,7 +19992,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5456",
-      "rank": 897,
+      "rank": 898,
       "size": "M",
       "importance": "low",
       "score": 22,
@@ -19980,7 +20017,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5444",
-      "rank": 898,
+      "rank": 899,
       "size": "XS",
       "importance": "low",
       "score": 36,
@@ -20010,7 +20047,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-5405",
-      "rank": 899,
+      "rank": 900,
       "size": "S",
       "importance": "medium",
       "score": 46,
@@ -20024,7 +20061,7 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "issue": "PAN-2423",
-      "rank": 900,
+      "rank": 901,
       "size": "XS",
       "importance": "low",
       "score": 15,
@@ -21103,13 +21140,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
     },
     {
       "from": "PAN-8203",
-      "to": "PAN-8207",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8203",
       "to": "PAN-8208",
       "type": "contains",
       "source": "github-ref",
@@ -21142,34 +21172,6 @@ Rank held. The slowest root shard went from 913 to 778 seconds, but the slowest 
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8206",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8208",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8209",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-8207",
-      "to": "PAN-8213",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.9
     },
     {
       "from": "PAN-8208",

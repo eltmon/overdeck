@@ -103,8 +103,10 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/projects/:projectKey/feedback/proposals/:proposalId/approve', scope: 'approve' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
-  // PAN-8207: the service shows each caller only the targets they may see. Editing and the history need admin, so they have no row.
+  // PAN-8207: the service shows each caller only the targets they may see. Editing and the history need admin, so they have no row. Neither has /api/agent-directory/serving (PAN-8206).
   { method: 'GET', path: '/api/agent-directory/targets', scope: 'read:state' },
+  // PAN-8208: the same targets, and which one gets the work. Allowing an exception (/api/agent-directory/log/:id/allow) needs admin, so it has no row.
+  { method: 'GET', path: '/api/agent-directory/match', scope: 'read:state' },
   // PAN-8211: the delegation log names people, tasks and costs. The route then decides whose delegations a credential reaches.
   { method: 'GET', path: '/api/agent-directory/log', scope: 'read:costs' },
   { method: 'GET', path: '/api/agent-directory/log/summary', scope: 'read:costs' },
@@ -442,6 +444,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-8250, PAN-8348: the handlers take only a conversation's own token.
   { method: 'POST', path: '/api/self/chat-answer-files', scope: 'tell' },
   { method: 'POST', path: '/api/self/chat-messages', scope: 'tell' },
+  // PAN-8349: the handler takes only an agent token.
+  { method: 'POST', path: '/api/self/mcp-tools', scope: 'read:state' },
   // PAN-4650 WI-9: the owner's half of Pull here (a linked machine's operator only, checked by the routes).
   { method: 'POST', path: '/api/conversations/:name/release', scope: 'operate' },
   { method: 'GET', path: '/api/conversations/:name/release/transfer/:transferId', scope: 'operate' },
@@ -499,6 +503,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
   { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/conversations/:name/restart', scope: 'operate' }, // PAN-8349
   // PAN-6517: budget holds. Explicit admin rows; the handlers also refuse every non-root credential.
   { method: 'GET', path: '/api/budgets/holds', scope: 'admin' },
   { method: 'POST', path: '/api/budgets/holds/:id/resume', scope: 'admin' },

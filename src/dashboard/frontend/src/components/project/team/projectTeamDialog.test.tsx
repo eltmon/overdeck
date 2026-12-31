@@ -117,6 +117,18 @@ describe('Team dialog entry points (PAN-2608 FR-3)', () => {
     expect(window.location.pathname).toBe(before);
   });
 
+  it('stays open after a step in the history on the same page, and closes when the page changes', async () => {
+    const before = window.location.href;
+    render(withClient(null));
+    act(() => useProjectTeamDialog.getState().show({ projectKey: 'overdeck', issueId: null }));
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.getByRole('dialog', { name: 'Team · overdeck' })).toBeInTheDocument();
+    window.history.pushState(null, '', '/settings');
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    window.history.pushState(null, '', before);
+  });
+
   it('the menu item is absent for a conversation with no project and on the phone', async () => {
     renderMenu({ projectKey: null });
     await screen.findByRole('menuitem', { name: 'Copy link' });

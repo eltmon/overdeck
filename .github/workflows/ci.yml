@@ -878,6 +878,7 @@ jobs:
               - 'src/lib/backlog/types.ts'
               - 'src/lib/model-deprecations.ts'
               - 'src/lib/model-ids.ts'
+              - 'src/lib/fleet/gateway-model-id.ts'
               - 'src/lib/model-retirements.ts'
               - 'src/lib/orders/**'
               - 'packages/**'

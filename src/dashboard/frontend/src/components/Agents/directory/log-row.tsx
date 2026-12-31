@@ -1,5 +1,5 @@
 /** One delegation in the log (PAN-8211): what was asked, how it ended, and on request the rest. */
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
@@ -13,7 +13,9 @@ import { AppLink } from '../../analytics/AppLink';
 import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { Money } from '../../shared/Money';
 import { formatTokenCount } from '../../usage/format';
-import { cancelDelegation, DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogText } from './log-data';
+import { SERVED_HREF } from './serve-grants';
+import { cancelDelegation, DELEGATION_LOG_KEY, OUTCOME_TEXT, stateOf, stopDelegatedWorker, useLogDetail } from './log-data';
+import { AllowOne, chosenBy, ruleOf } from './match-explain';
 
 /** History reaches back this far. */
 const HISTORY_MS = 168 * 3_600_000;
@@ -27,11 +29,6 @@ function duration(ms: number | null): string {
   return seconds < 3600 ? `${Math.floor(seconds / 60)} min ${seconds % 60} s` : `${Math.floor(seconds / 3600)} h ${Math.floor((seconds % 3600) / 60)} min`;
 }
 
-function chosenBy({ kind, override }: DelegationLogRecord['selection']): string {
-  if (kind === 'override') return `Named in the request${override ? `: ${override.replace(/\b(a2a|machine|harness|model)=/g, '')}` : ''}`;
-  return kind === 'matched' ? 'Matched to the capabilities and the load' : 'The configured default';
-}
-
 /** How the tries before the last one ended. */
 function earlier({ attempts, decisions }: DelegationLogRecord): string {
   return decisions.filter(({ kind }) => kind === 'refused' || kind === 'failed').slice(0, attempts - 1)
@@ -41,17 +38,24 @@ function earlier({ attempts, decisions }: DelegationLogRecord): string {
 function Details({ record, onStop, stopping }: { record: DelegationLogRecord; onStop: () => void; stopping: boolean }) {
   const { usage, selection, workerId, state } = record;
   const now = useNow();
-  const text = useLogText(record.id, record.hasText);
-  const passedOver = selection.candidates.filter(({ reason }) => reason !== null);
+  const detail = useLogDetail(record.id);
+  const { match } = selection;
+  const passedOver = selection.candidates.filter(({ reason }) => reason !== null).map(({ label, reason }) => `${label}: ${reason}`);
+  if (match?.candidatesLeftOut) passedOver.push(`${match.candidatesLeftOut} more`);
   // A worker that asked something waits for the answer. An external agent does not.
-  const stoppable = workerId !== null && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
+  /** A message of an outside caller to a published bot (PAN-8206). No worker is behind it. */
+  const isOutside = record.direction === 'received' && record.route === 'a2a';
+  const stoppable = workerId !== null && !isOutside && (state === 'running' || (record.outcome === 'needs-input' && record.route !== 'a2a'));
   const inHistory = state === 'running' || now.getTime() - Date.parse(record.endedAt ?? record.startedAt ?? '') < HISTORY_MS;
   const facts: Array<[string, React.ReactNode] | null> = [
     record.issueId === null ? null : ['Issue', <IssueAnchor issueId={record.issueId} className={LINK} />],
-    ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${record.direction === 'received' ? ', from a linked machine' : ''}`],
+    ['Asked by', `${record.caller.label}${record.caller.id === record.caller.label ? '' : ` (${record.caller.id})`}${isOutside ? ', an outside caller' : record.direction === 'received' ? ', from a linked machine' : ''}`],
     ['Chosen by', chosenBy(selection)],
-    ['Rule', `${selection.rule}, version ${selection.ruleVersion}`],
-    passedOver.length === 0 ? null : ['Passed over', passedOver.map(({ label, reason }) => `${label}: ${reason}`).join('; ')],
+    match?.rule && match.reason ? ['Why', match.reason] : null,
+    match?.exception ? ['Exception', `${match.exception.by} allowed it: ${match.exception.reason}`] : null,
+    ['Rule', ruleOf(selection)],
+    detail.data?.reviewRoute ? ['Asked during', detail.data.reviewRoute] : null,
+    passedOver.length === 0 ? null : ['Passed over', passedOver.join('; ')],
     ['Capabilities', record.capabilities.join(', ') || 'None asked for'],
     record.reason === null ? null : ['Reason', record.reason],
     record.attempts === 1 ? null : ['Attempts', `${record.attempts}. Before: ${earlier(record)}`],
@@ -59,10 +63,11 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
     ['Tokens', usage.tokens === null ? 'Unavailable' : `${formatTokenCount(usage.tokens.input + usage.tokens.cacheRead + usage.tokens.cacheWrite)} in, ${formatTokenCount(usage.tokens.output)} out`],
     ['Cost', usage.costUsd === null ? 'Unavailable' : <><Money usd={usage.costUsd} className="text-signal-cost" /> {usage.basis}</>],
     usage.callerModelUsd === null ? null : ['Estimate', <><Money usd={usage.callerModelUsd} className="text-signal-cost" /> for the same tokens on {record.callerModel}</>],
-    ['Evidence', workerId === null ? 'No worker started'
+    ['Evidence', isOutside ? <AppLink href={SERVED_HREF} className={LINK}>Who may ask this bot</AppLink>
+      : workerId === null ? 'No worker started'
       : inHistory ? <AppLink href={`/agents?view=history&window=168&entry=${encodeURIComponent(workerId)}`} className={LINK}>Open the worker</AppLink>
         : `${workerId} is too old for History`],
-    record.hasText ? ['Task', text.isError ? 'The task could not be loaded' : text.data?.text ?? (text.isPending ? 'Loading…' : 'No longer kept')] : null,
+    record.hasText ? ['Task', detail.isError ? 'The task could not be loaded' : detail.data?.text ?? (detail.isPending ? 'Loading…' : 'No longer kept')] : null,
   ];
   return (
     <div className="pb-3">
@@ -72,6 +77,7 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
           <dd key={fact[0]} className="whitespace-pre-wrap [overflow-wrap:anywhere]">{fact[1]}</dd>,
         ])}
       </dl>
+      {record.outcome === 'refused' && detail.data?.exception && <AllowOne id={record.id} exception={detail.data.exception} mayAllow={detail.data.mayAllow} />}
       {stoppable && (
         <button type="button" disabled={stopping} onClick={onStop} className={cn(BUTTON, 'mt-3')}>Stop the worker</button>
       )}
@@ -79,8 +85,8 @@ function Details({ record, onStop, stopping }: { record: DelegationLogRecord; on
   );
 }
 
-export function LogRow({ record }: { record: DelegationLogRecord }) {
-  const [open, setOpen] = useState(false);
+export function LogRow({ record, opened = false }: { record: DelegationLogRecord; opened?: boolean }) {
+  const [open, setOpen] = useState(opened);
   // On a narrow page the state and Cancel of a waiting row stand under the task. The row keeps that height when it no
   // longer waits, so that the rows below it stay where they are.
   const [waited, setWaited] = useState(record.state === 'queued');
@@ -124,7 +130,7 @@ export function LogRow({ record }: { record: DelegationLogRecord }) {
     })) stop.mutate();
   };
   const { text, tone } = stateOf(record);
-  const detailsId = `delegation-${record.id}`;
+  const detailsId = useId();
   return (
     <li data-component="delegation-row" data-state={record.state} className="border-t border-border">
       <div className={cn('flex py-2 @2xl:flex-row @2xl:items-center @2xl:gap-3', waited ? 'flex-col' : 'items-center gap-3')}>

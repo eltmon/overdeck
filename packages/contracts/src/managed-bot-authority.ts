@@ -22,8 +22,11 @@ export type ManagedBotJobRight = (typeof MANAGED_BOT_JOB_RIGHTS)[number]
 export const MANAGED_BOT_GRANTEE_KINDS = ["member", "chat", "bot", "machine"] as const
 export type ManagedBotGranteeKind = (typeof MANAGED_BOT_GRANTEE_KINDS)[number]
 
-/** `agent` and `token` are known callers that nobody can grant anything. */
-export type ManagedBotPrincipalKind = "operator" | "agent" | "token" | ManagedBotGranteeKind
+/**
+ * `agent` and `token` are known callers that nobody can grant anything. `a2a` is an outside caller of a
+ * published bot (PAN-8206): its grant is made with its credential, and never on its own.
+ */
+export type ManagedBotPrincipalKind = "operator" | "agent" | "token" | "a2a" | ManagedBotGranteeKind
 
 export interface ManagedBotPrincipal {
   readonly kind: ManagedBotPrincipalKind

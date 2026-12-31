@@ -4,7 +4,8 @@
  * and notifications. No I/O.
  *
  * Keys (D-4): `auq:<toolUseId>`, `plan:<toolUseId>`, `perm:<signature>`
- * (`perm:pending` when there is no signature), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
+ * (`perm:pending` when there is no signature), `auq:<question id>` for a question from Codex's own tool
+ * (PAN-8359), `msg:<id>` for "To approve" (PAN-7881). The closed trigger list is D-5;
  * everything else returns no item. Titles and bodies follow D-8: the Web Push
  * title may name the conversation, the public (ntfy) title never does, and the
  * default body never carries question text. URLs follow D-7 and are always
@@ -187,6 +188,24 @@ export function pendingItemsFromConversationRow(row: ConversationRowLike): { sub
     });
   }
   return { subject, items };
+}
+
+/** PAN-8359: a question Codex asked with its own tool. It is a subject of its own, so no scan of its conversation can clear it. */
+export function pendingItemFromAgentQuestion(
+  question: { id: string; issueId: string | null; title: string; createdAtMs: number },
+  label: string,
+): PendingItem {
+  return {
+    subject: `question:${question.id}`,
+    key: `auq:${question.id}`,
+    kind: 'question',
+    category: 'question',
+    askedAt: new Date(question.createdAtMs).toISOString(),
+    issueId: nonEmpty(question.issueId),
+    label: truncate(label, LABEL_MAX),
+    url: subjectUrl(question.id),
+    preview: nonEmpty(question.title),
+  };
 }
 
 const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {

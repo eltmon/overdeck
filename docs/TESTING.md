@@ -305,6 +305,11 @@ the error code, record it in the listener and settle only after `child.stdin` em
 because the child's own `'close'` event does not wait for stdin. See `runShim` in
 `src/lib/semgrep/__tests__/edit-hook.test.ts`.
 
+A script that stands in for a harness (a file named `claude`, say) starts with `#!/bin/bash`, never with
+`#!/usr/bin/env bash`. Overdeck knows a harness by the name of its process. With `#!/bin/bash` the process
+keeps the name of the script; with `env` it is named `bash`, which Overdeck counts as the launcher shell, so
+the stand-in reads as dead and a message can restart its session (PAN-8358).
+
 ### Hook fixtures (PAN-8130)
 
 `tests/fixtures/hooks/<Event>-<case>.json` holds one recorded input for a hook: the payload, the environment, the files
