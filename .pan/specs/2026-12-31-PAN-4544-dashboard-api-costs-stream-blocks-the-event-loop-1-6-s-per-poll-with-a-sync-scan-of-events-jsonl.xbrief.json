@@ -4,17 +4,17 @@
     "created": "2026-12-31T20:05:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-4544: Dashboard: /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of events.jsonl",
-    "updated": "2026-12-31T20:10:37.349Z"
+    "updated": "2026-12-31T20:11:02.573Z"
   },
   "plan": {
     "id": "pan-4544",
     "title": "Dashboard: /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of events.jsonl",
-    "status": "proposed",
+    "status": "running",
     "uid": "40ca5613-cd5f-4489-b8ff-71426c87f168",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T20:05:00Z",
-    "updated": "2026-12-31T20:10:37.349Z",
+    "updated": "2026-12-31T20:11:02.573Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4544",
@@ -332,5 +332,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
