@@ -597,6 +597,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects`
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
+- `/api/managed-bots`
+- `/api/managed-bots/find`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`
@@ -706,10 +708,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
+- `/api/to-approve/:id/answer-first`
 - `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/automatic`
 - `/api/to-approve/:id/decline`
 - `/api/to-approve/:id/files/:n`
+- `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
+- `/api/to-approve/people`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -799,6 +805,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `linear-mcp-auth`
 - `linked-conversations`
 - `machines`
+- `managed-bots`
 - `mcp`
 - `mcp-oauth`
 - `memory`
@@ -1000,6 +1007,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine_wait`
 - `link_pull_request`
 - `list_bot_tasks`
+- `list_bots`
 - `list_conversations`
 - `list_machines`
 - `list_order_book_candidates`

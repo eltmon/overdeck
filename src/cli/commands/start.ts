@@ -4,7 +4,7 @@ import { withHerdrCliHint } from '../herdr-hint.js';
 import chalk from 'chalk';
 import ora, { type Ora } from 'ora';
 import { existsSync, readFileSync } from 'fs';
-import { join, dirname, resolve } from 'path';
+import { join, dirname } from 'path';
 import { homedir } from 'os';
 import { createInterface } from 'readline/promises';
 import { promisify } from 'util';
@@ -28,7 +28,6 @@ import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../../lib/pro
 import { hideStartGateSyncOutput, resolveStartGateGit } from '../../lib/workspaces/start-gate-git.js';
 import { isKeyedRoot, layoutOfRoot } from '../../lib/workspace-root-layout.js';
 import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '../../lib/projects.js';
-import { hasPRDDraft, getPRDDraftPath } from '../../lib/prd-draft.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../lib/tracker-utils.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { createJiraTrackerForIssue, createRallyTrackerForIssue } from '../../lib/tracker/factory.js';
@@ -74,7 +73,8 @@ import { MODEL_CAPABILITIES } from '../../lib/model-capabilities.js';
 import type { ModelId } from '../../lib/settings.js';
 import { resolvePlanningMode, type PlanningMode } from './planning-mode.js';
 import type { IssueOptions } from './start-options.js';
-import { prepareFreshWorkAgentSession } from './start-fresh-session.js';
+import { freshSessionRefusal, prepareFreshWorkAgentSession } from './start-fresh-session.js';
+import { isCleanCheckoutRoot, previewStart, printStartChecks } from './start-preview.js';
 import { isWorkspaceSetupIncomplete } from '../../lib/workspace-manager/setup-marker.js';
 
 /**
@@ -546,13 +546,7 @@ export async function repairMainBranchWorkspace(workspace: string, normalizedId:
   try {
     const env = { ...(await hostGitEnv(workspace) ?? process.env) };
     applyGitRepoExecGuard(env);
-    const [{ stdout: topLevel }, { stdout: status }] = await Promise.all([
-      execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: workspace, encoding: 'utf-8', env }),
-      execFileAsync('git', ['status', '--porcelain', '--ignore-submodules=dirty'], { cwd: workspace, encoding: 'utf-8', env }),
-    ]);
-
-    if (resolve(topLevel.trim()) !== resolve(workspace)) return null;
-    if (status.trim().length > 0) return null;
+    if (!(await isCleanCheckoutRoot(workspace))) return null;
 
     const { stdout: matchingBranches } = await execFileAsync('git', ['branch', '--list', featureBranch], {
       cwd: workspace,
@@ -733,7 +727,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     return exitCli(1);
   }
   // PAN-6944: the order book that holds the issue must release it; --off-book and --force do not override.
-  const bookRefusal = await bookStartRefusal(id, {}, { prepareIssueStore: ensureOrderIssueStore });
+  const bookRefusal = await bookStartRefusal(id, { readOnly: options.dryRun }, { prepareIssueStore: ensureOrderIssueStore });
   if (bookRefusal) {
     process.stderr.write(chalk.red(`${bookRefusal}\n`));
     return exitCli(1);
@@ -777,6 +771,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     // any workspace creation or remote provisioning.
     const projectRoot = findProjectRoot(id);
     const existingPlan = await findIssuePlan({ issueId: id, projectRoot, localWorkspace: isRemote ? findLocalWorkspace(id) : workspacePath });
+    let planningReason: string | undefined;
     // PAN-7326: the small path. An automatic start takes it for an XS issue; --plan inline asks for it.
     if (!existingPlan && (resolvedPlanningMode === 'inline' || (resolvedPlanningMode === 'auto' && !planningModeExplicit))) {
       const decision = decideInlinePlanning(await gatherInlineFacts({
@@ -787,26 +782,52 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
         return exitCli(1);
       }
       resolvedPlanningMode = options.planningMode = decision.use ? 'inline' : 'auto';
-      if (decision.use && options.dryRun) {
-        spinner.info(`Would start ${id} on the small path (${decision.reason}): one session plans and builds`);
-        return;
+      planningReason = decision.reason;
+      if (!options.dryRun) {
+        spinner.info(decision.use
+          ? `Small path for ${id}: one session plans and builds (${decision.reason}).`
+          : `A planner plans ${id} first: ${decision.reason}.`);
+        spinner.start(`Preparing workspace for ${id}...`);
       }
-      spinner.info(decision.use
-        ? `Small path for ${id}: one session plans and builds (${decision.reason}).`
-        : `A planner plans ${id} first: ${decision.reason}.`);
-      spinner.start(`Preparing workspace for ${id}...`);
     }
     // PAN-6395: warn, never refuse, when a dependency or a busy zone holds the issue back.
-    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) || resolvedPlanningMode === 'skip' || resolvedPlanningMode === 'inline' });
+    const constraintWarning = await startConstraintWarning(id, { planned: Boolean(existingPlan) || resolvedPlanningMode === 'skip' || resolvedPlanningMode === 'inline', dryRun: options.dryRun });
     if (constraintWarning) { spinner.warn(constraintWarning); spinner.start(`Preparing workspace for ${id}...`); }
+
+    // PAN-8202: a dry run ends here, before the first step that changes something.
+    const plannerFirst = !existingPlan && (resolvedPlanningMode === 'auto' || resolvedPlanningMode === 'interactive');
+    if (options.dryRun) {
+      const problems: string[] = [];
+      if (!plannerFirst && options.fresh) {
+        const refusal = await freshSessionRefusal(id, { force: options.force });
+        if (refusal) problems.push(refusal);
+      } else if (!plannerFirst && !swarmActive && (workspacePath || isRemote)) {
+        await assertCanStartFresh(id, { allowPausedForce: shouldClearPauseBeforeSpawn, allowTroubledForce: shouldClearTroubledBeforeSpawn })
+          .catch((error: Error) => { problems.push(error.message); });
+      }
+      const changes = plannerFirst ? [] : [
+        ...(shouldClearPauseBeforeSpawn ? [`--force would clear the pause of ${agentId}`] : []),
+        ...(shouldClearTroubledBeforeSpawn ? [`--force would clear the troubled state of ${agentId}`] : []),
+        ...(options.fresh && existingAgentState ? [`--fresh would ${lifecycleState.hasLivePane ? 'stop the live session and ' : ''}drop the saved session of ${agentId}; the workspace, branch and commits stay`] : []),
+      ];
+      if (effectiveRemote && !plannerFirst) {
+        if (problems.length > 0) {
+          spinner.info('Dry run: nothing was changed.');
+          printStartChecks([], problems);
+          return exitCli(1);
+        }
+        await (await import('./start-remote.js')).startRemoteWorkAgent(id, options, spinner, { projectRoot });
+        printStartChecks(changes);
+        return;
+      }
+      await previewStart({
+        issueId: id, projectRoot, workspace: isRemote ? findLocalWorkspace(id) : workspacePath, plan: existingPlan, planningMode: resolvedPlanningMode, planningReason, model: workModel, remoteAfterPlanning: effectiveRemote, changes, problems,
+      }, spinner);
+      return;
+    }
 
     if (!existingPlan) {
       if (resolvedPlanningMode === 'auto' || resolvedPlanningMode === 'interactive') {
-        if (options.dryRun) {
-          spinner.info(`Would start ${resolvedPlanningMode} planning session for ${id} (work agent auto-starts on finalize)`);
-          return;
-        }
-
         spinner.text = `Starting ${resolvedPlanningMode} planning session for ${id}...`;
         if (options.model) {
           // --model is the persisted WORK model; planning keeps its configured
@@ -1015,28 +1036,6 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     });
 
     prep.update(`Found workspace: ${workspace}`);
-
-    if (options.dryRun) {
-      spinner.info('Dry run mode');
-      console.log('');
-      console.log(chalk.bold('Would create:'));
-      console.log(`  Agent ID:   agent-${normalizedId}`);
-      console.log(`  Workspace:  ${workspace}`);
-      console.log(`  Model:      ${options.model}`);
-
-      // Show what context would be included
-      const planningContext = await readPlanningContext(workspace);
-      const taskCount = readWorkspacePlanSync(workspace)?.plan.items.length ?? 0;
-      const hasPreWorkspacePRD = await hasPRDDraft(id);
-      console.log('');
-      console.log(chalk.bold('Context:'));
-      console.log(`  Planning:   ${planningContext ? 'Found (.pan/continue.json)' : 'None'}`);
-      console.log(`  Tasks:      ${taskCount} checklist items`);
-      if (hasPreWorkspacePRD) {
-        console.log(`  Pre-workspace PRD: ${chalk.green('✓')} ${getPRDDraftPath(id)}`);
-      }
-      return;
-    }
 
     // Validate continue file belongs to this issue (prevent cross-contamination from git merges)
     prep.update('Validating workspace state...');

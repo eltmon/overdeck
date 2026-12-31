@@ -120,7 +120,7 @@ describe('LoopPrsColumn', () => {
 
   it('opens the issue when the title is clicked', () => {
     const { onOpen } = renderColumn({ groups: groups({ review: [prRow('PAN-3', 'review')] }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Title of PAN-3' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Title of PAN-3' }));
     expect(onOpen).toHaveBeenCalledWith('PAN-3');
   });
 

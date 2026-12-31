@@ -752,6 +752,7 @@ export function jiraDoor(deps: JiraDelegationDeps): GateDoor<JiraWaiting> {
 
   return {
     name: 'jira',
+    account: ({ site }) => site,
     async tell(waiting, text) {
       await tellInStatus({ ...waiting, deps, store: storeNow() }, text);
       deps.refresh(waiting.key);

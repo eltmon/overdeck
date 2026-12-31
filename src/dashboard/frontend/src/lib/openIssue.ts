@@ -26,6 +26,12 @@ export function registerDrawerHost(): () => void {
   };
 }
 
+/** The address of an issue: a page load of it opens the full page. `issueOfAddress` reads it back. */
+export function issueAddress(issueId: string, { tab, agentId }: Pick<IssueTarget, 'tab' | 'agentId'> = {}): string {
+  const params = new URLSearchParams({ ...(tab ? { tab } : {}), ...(agentId ? { agent: agentId } : {}) }).toString();
+  return `/issues/${encodeURIComponent(issueId)}${params ? `?${params}` : ''}`;
+}
+
 /** The issue, tab and agent that `/issues/<ID>?tab=&agent=` names; null for any other path. */
 export function issueOfAddress(path: string): { issueId: string; tab?: string; agentId?: string } | null {
   const url = new URL(path, window.location.origin);
@@ -51,8 +57,7 @@ export function openIssueFromClick(issueId: string, { tab, agentId, trackerUrl }
     useDashboardStore.getState().openIssue(issueId, tab, trackerUrl, agentId);
     return;
   }
-  const params = new URLSearchParams({ ...(tab ? { tab } : {}), ...(agentId ? { agent: agentId } : {}) }).toString();
-  const path = `/issues/${encodeURIComponent(issueId)}${params ? `?${params}` : ''}`;
+  const path = issueAddress(issueId, { tab, agentId });
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

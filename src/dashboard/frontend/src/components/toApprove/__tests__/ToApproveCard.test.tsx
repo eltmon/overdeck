@@ -37,7 +37,7 @@ describe('a card of To approve', () => {
     machine(feedOf(entry({ target: { ...target, projectKey: null, issueId: 'OPS-7', issueTitle: 'Login fails', issueUrl: 'https://tracker.test/OPS-7' } })));
     renderWithClient(<IssueDrawerAvailableContext.Provider value><List /></IssueDrawerAvailableContext.Provider>);
     const card = await screen.findByTestId('to-approve-card');
-    fireEvent.click(within(card).getByRole('button', { name: 'OPS-7 Login fails' }));
+    fireEvent.click(within(card).getByRole('link', { name: 'OPS-7 Login fails' }));
     expect(useDashboardStore.getState().drawer).toMatchObject({ issueId: 'OPS-7', trackerUrl: 'https://tracker.test/OPS-7' });
     expect(within(card).getByRole('link', { name: 'Open OPS-7 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/OPS-7');
     act(() => useDashboardStore.getState().closeIssue());

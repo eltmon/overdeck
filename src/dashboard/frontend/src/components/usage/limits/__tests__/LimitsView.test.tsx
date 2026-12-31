@@ -100,7 +100,7 @@ describe('LimitsView', () => {
     const usedBy = await vi.waitFor(() => within(screen.getByTestId('limit-card-session')).getByTestId('limit-used-by'));
     const call = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/usage/window-issues'))![0] as string;
     expect(call).toContain('accountKeys=claude%3Anative%2Cclaude%3Apool');
-    fireEvent.click(within(usedBy).getByRole('button', { name: 'PAN-1' }));
+    fireEvent.click(within(usedBy).getByRole('link', { name: 'PAN-1' }));
     expect(window.location.pathname).toBe('/issues/PAN-1');
     expect(within(usedBy).getByText('Conversations')).toBeTruthy();
   });

@@ -89,6 +89,13 @@ describe('WorkhorsePanel', () => {
     expect(screen.getAllByRole('alert')[0]).toHaveTextContent('Anthropic is not configured');
   });
 
+  it('keeps a stored model selected that no list offers now (PAN-8204)', async () => {
+    installFetchMock({ workhorses: { cheap: 'custom:acme/vendor/nested/model' } });
+    renderPanel();
+    expect(await screen.findByLabelText('Cheap')).toHaveValue('custom:acme/vendor/nested/model');
+    expect(screen.getAllByRole('option', { name: 'custom:acme/vendor/nested/model' })).toHaveLength(1);
+  });
+
   it('round-trips workhorse edits through PUT /api/settings', async () => {
     const user = userEvent.setup();
     renderPanel();

@@ -52,6 +52,8 @@ export interface PushCheckOptions {
   label: string;
   pushFirst?: boolean;
   ignoreUnpushed?: boolean;
+  /** Push nothing: with `pushFirst`, the note says what a start would push (PAN-8202). */
+  dryRun?: boolean;
 }
 
 export type PushCheckResult = { ok: true; note: string | null } | { ok: false; message: string };
@@ -86,6 +88,9 @@ export async function checkUnpushedCommits(cwd: string, options: PushCheckOption
   }
   if (count === 0) return { ok: true, note: null };
   branch ??= (await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd, 10_000).catch(() => ({ stdout: 'HEAD' }))).stdout.trim() || 'HEAD';
+  if (options.pushFirst && options.dryRun) {
+    return { ok: true, note: `Would first push ${count} commit${count === 1 ? '' : 's'} on ${branch}.` };
+  }
   if (options.pushFirst) {
     try {
       await git(['push'], cwd, 120_000);

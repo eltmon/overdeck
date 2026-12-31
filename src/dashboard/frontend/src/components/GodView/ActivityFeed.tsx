@@ -5,6 +5,7 @@ import { Info, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import { selectGodViewActivityFeed, type GodViewActivityEvent } from '../../hooks/useGodViewSocket';
 import { useDashboardStore } from '../../lib/store';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import { FeedTooltip, type FeedTooltipAnchor } from './confluence/FeedTooltip';
 
 /** News only (PAN-6732): an unfiltered read is mostly diagnostic rows, which recentActivity leaves out too. */
@@ -113,6 +114,9 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
               {events.map((event: GodViewActivityEvent) => {
                 const color = EVENT_COLORS[event.level] || EVENT_COLORS.info;
                 const icon = EVENT_ICONS[event.level] || EVENT_ICONS.info;
+                const link = event.issueId
+                  ? { issueId: event.issueId, onOpen: onIssueSelect && (() => onIssueSelect(event.issueId!)) }
+                  : null;
                 return (
                   <m.div
                     key={event.id}
@@ -159,23 +163,22 @@ export function ActivityFeed({ issueId, onIssueHover, onIssueSelect }: ActivityF
                         </span>
                       </div>
                       <div className="flex items-center gap-1 min-w-0">
-                        {event.issueId && (
-                          <span
+                        {link && (
+                          <IssueAnchor
+                            {...link}
                             className="text-[9px] px-1 py-0.5 rounded shrink-0 gv-mono"
                             style={{
                               color: 'var(--gv-text-secondary)',
                               background: 'rgba(255,255,255,0.04)',
                             }}
-                          >
-                            {event.issueId}
-                          </span>
+                          />
                         )}
                         <span
                           className="text-[10px] truncate leading-tight"
                           style={{ color: 'var(--gv-text-secondary)' }}
                           title={event.message}
                         >
-                          {event.message}
+                          {link ? <IssueAnchor {...link} className="block w-fit max-w-full truncate">{event.message}</IssueAnchor> : event.message}
                         </span>
                       </div>
                     </div>

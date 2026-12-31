@@ -147,6 +147,16 @@ describe('Confluence feed and orb linking', () => {
 
     fireEvent.click(container.querySelector('[data-issue=""]')!);
     expect(onIssueSelect).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-issue=""] a')).toBeNull();
+
+    // PAN-8072: the number and the message are links, and a click on one selects once.
+    const links = container.querySelectorAll('[data-issue="PAN-3447"] a');
+    expect(links).toHaveLength(2);
+    links.forEach((link) => {
+      expect(link).toHaveAttribute('href', '/issues/PAN-3447');
+      fireEvent.click(link);
+    });
+    expect(onIssueSelect).toHaveBeenCalledTimes(3);
   });
 
   it('flashes the matching orb white and opens the issue in the drawer', () => {

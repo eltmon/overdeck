@@ -103,7 +103,8 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
   let starting = true;
 
   const isSupported = (target: SetupInstallTarget): boolean => {
-    if (deps.platform === 'win32') return target === 'tools' || target === 'herdr' || target === 'gh';
+    // The npm packages of the other agents bring no .exe that Overdeck could start (PAN-8132).
+    if (deps.platform === 'win32') return target === 'tools' || target === 'herdr' || target === 'gh' || target === 'claude';
     return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
   const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');

@@ -49,6 +49,7 @@ export const SETTINGS_PLACES = [
   { id: "provider-dashscope", label: "Alibaba DashScope", parent: "providers" },
   { id: "provider-xai", label: "xAI API (Grok)", parent: "providers" },
   { id: "provider-openrouter", label: "OpenRouter", parent: "providers" },
+  { id: "custom-gateways", label: "Custom gateways", parent: "providers" },
 
   { id: "permissions", label: "Permissions" },
   { id: "security", label: "Security" },
@@ -72,6 +73,7 @@ export const SETTINGS_PLACES = [
   { id: "anywhere-machines", label: "Machines", parent: "anywhere" },
   { id: "anywhere-link-machine", label: "Link a machine", parent: "anywhere-machines" },
   { id: "anywhere-integrations", label: "Integrations", parent: "anywhere" },
+  { id: "anywhere-automatic-approval", label: "Automatic approval", parent: "anywhere" },
   { id: "anywhere-bots", label: "Bots", parent: "anywhere" },
   { id: "anywhere-connect-bot", label: "Connect a bot", parent: "anywhere-bots" },
 

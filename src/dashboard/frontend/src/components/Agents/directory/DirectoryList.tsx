@@ -18,6 +18,7 @@ import { LANE_GLYPH } from '../live/live-model';
 import { DirectoryStateBadge } from './DirectoryStateBadge';
 import { displayStateOf, hoursSince, known } from './directory-state';
 import type { DirectoryRow } from './directory-tree';
+import { UsageGateway } from './gateway-usage';
 import type { DirectoryWindowHours } from './useAgentDirectory';
 
 export function directoryRowDomId(entryId: string): string {
@@ -139,6 +140,9 @@ export const DirectoryList = forwardRef<HTMLDivElement, DirectoryListProps>(func
                 {runtime && <span className="min-w-0 truncate font-mono-ui" title={runtimeFull}>· {runtime}</span>}
                 {entry.startedAt && <span className="ml-auto shrink-0 font-mono-ui tabular-nums" title={`started ${entry.startedAt}`}>{age(entry.startedAt, now)}</span>}
               </div>
+              {entry.gatewayUsage && (
+                <div role="gridcell" className="mt-0.5 text-[11px] text-muted-foreground"><UsageGateway usage={entry.gatewayUsage} /></div>
+              )}
               {flattenedFrom && (
                 <div className="mt-0.5 truncate text-[11px] text-muted-foreground" title={`continued from ${flattenedFrom}`}>↳ continued from {flattenedFrom}</div>
               )}

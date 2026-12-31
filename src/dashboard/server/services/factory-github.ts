@@ -824,6 +824,8 @@ export function githubDoor(deps: GitHubDelegationDeps = defaultDeps()): GateDoor
 
   return {
     name: 'github',
+    // The number of a GitHub user is the same everywhere.
+    account: () => 'github',
     async tell(waiting, text) {
       await tellInStatus({ ...waiting, deps, store: storeNow() }, mapGitHubIssue(waiting.repository, waiting.number, deps.projects), text);
       deps.refresh(waiting.key);

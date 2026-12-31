@@ -57,6 +57,13 @@ export function issueOfTrackerUrl(href: string, projects: readonly RegisteredPro
   return resolveTrackerIssueId(ref, projects, (issueId) => homeOfIssue(issueId, projects, homes));
 }
 
+/** `issueOfTrackerUrl` over the lists that the main layout holds. It sends no request: until they are read it is null. */
+export function useIssueOfTrackerUrl(href: string): string | null {
+  const { data: projects } = useQuery<RegisteredProject[]>({ queryKey: ['registered-projects'], enabled: false });
+  const { data: homes } = useQuery<IssueHomes>({ queryKey: ISSUE_HOMES_QUERY_KEY, enabled: false });
+  return issueOfTrackerUrl(href, projects, homes);
+}
+
 /** Whether a list of `projectKey` leaves the ticket out: its home is another project. One without a home stays listed. */
 export function isHomedElsewhere(issueId: string, projectKey: string, homes: IssueHomes | undefined): boolean {
   const prefix = prefixOf(issueId);

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { requestSettingsSection } from '../../../lib/settingsSection';
 import { SettingsSection } from '../primitives/SettingsSection';
 import { AccessTokensPanel } from '../anywhere/AccessTokensPanel';
+import { AutomaticApprovalPanel } from '../anywhere/AutomaticApprovalPanel';
 import { BotsPanel } from '../anywhere/BotsPanel';
 import { AccountCard } from '../anywhere/AccountCard';
 import { AnywhereStatusCard } from '../anywhere/AnywhereStatusCard';
@@ -104,6 +105,7 @@ export function AnywhereSection({ pairDialogOpen, onPairDialogChange }: Anywhere
         {status?.tailscale?.nextStep === 'ready' && <TailscalePeersPanel />}
         <TriggersPanel />
         <IntegrationsPanel />
+        <AutomaticApprovalPanel />
         <AccessTokensPanel />
         <BotsPanel />
         <PublicMcpPanel />

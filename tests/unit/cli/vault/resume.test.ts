@@ -119,8 +119,34 @@ describe('pan vault resume', () => {
     expect(command).toMatch(/dirty, untracked|untracked/);
     const spawn = vi.fn(async () => 0);
     const launched = captureIo();
-    expect(await runCli(() => resumeCommand(vaultId, { onDrift: 'continue', code: false }, launched, { projectsRoot, spawn }))).toBe(0);
-    expect(spawn).toHaveBeenCalledWith('claude', ['--resume', expect.stringMatching(/^[0-9a-f-]{36}$/)], repo);
+    expect(await runCli(() => resumeCommand(vaultId, { onDrift: 'continue', code: false }, launched, { projectsRoot, spawn, resolveProgram: async (name) => `/opt/${name}` }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith('/opt/claude', ['--resume', expect.stringMatching(/^[0-9a-f-]{36}$/)], repo);
+  });
+
+  it('starts the resolved claude.exe on Windows, and prints a line for cmd.exe (PAN-8132)', async () => {
+    const { home } = await joinB();
+    const projectsRoot = join(home, '.claude', 'projects');
+    const program = 'C:\\Users\\me\\my tools\\claude.exe';
+    const deps = { projectsRoot, platform: 'win32' as const, resolveProgram: async () => program };
+    const io = captureIo();
+    expect(await runCli(() => resumeCommand(vaultId, { launch: false }, io, deps))).toBe(0);
+    const line = io.stdout.at(-1)!;
+    expect(line.startsWith(`cd /d "${repo}" && "${program}" --resume `)).toBe(true);
+    expect(line).toMatch(/ --resume [0-9a-f-]{36}$/);
+
+    const spawn = vi.fn(async () => 0);
+    expect(await runCli(() => resumeCommand(vaultId, {}, captureIo(), { ...deps, spawn }))).toBe(0);
+    expect(spawn).toHaveBeenCalledWith(program, ['--resume', expect.stringMatching(/^[0-9a-f-]{36}$/)], repo);
+  });
+
+  it('names a program that is not installed in one line and exits 1 (PAN-8132)', async () => {
+    const { home } = await joinB();
+    const io = captureIo();
+    const spawn = vi.fn(async () => 0);
+    const deps = { projectsRoot: join(home, '.claude', 'projects'), spawn, resolveProgram: async () => null };
+    expect(await runCli(() => resumeCommand(vaultId, {}, io, deps))).toBe(1);
+    expect(io.stderr).toEqual(['claude was not found. Install it from the Overdeck Home page.']);
+    expect(spawn).not.toHaveBeenCalled();
   });
 
   it('ac4: <id>@2 creates a fork record and leaves the original unchanged', async () => {

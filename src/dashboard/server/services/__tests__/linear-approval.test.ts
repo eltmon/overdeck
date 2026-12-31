@@ -156,6 +156,23 @@ describe('the answers and questions of a Linear request of somebody else (PAN-78
     expect((await sessions.get('sess-1'))?.pendingTurn).toBeUndefined();
   });
 
+  it('goes on after the countdown, and says so to the writer and to the agent (PAN-8246)', async () => {
+    delegated = true;
+    runningAgent = 'agent-eng-42';
+    expect(await writes(MIA, 'start', 'please fix')).toBe('waits');
+    expect((await approval.switchOn()).status).toBe(200);
+    await approval.pass(29);
+    expect(messages).toEqual([]);
+    await approval.pass(31);
+    await handler.idle();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('("Mia"), let through automatically by a rule of the owner, who may not have read it, mentioned Overdeck on ENG-42');
+    expect(messages[0]).not.toContain('approved by the owner');
+    const said = posts.flatMap((post) => ('body' in post ? [post.body] : []));
+    expect(said).toContain('Your message goes on in 30 seconds unless Ed stops it. No model has read it.');
+    expect(said).toContain('Your message went on automatically. Overdeck works on it now.');
+  });
+
   it('posts the answer when the owner did not ask to see it first', async () => {
     await writes(MIA, 'start', 'what blocks this?');
     await approve();

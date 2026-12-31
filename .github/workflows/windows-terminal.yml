@@ -1,6 +1,6 @@
 # PAN-531: does Overdeck reach Herdr on Windows, and does an agent start there?
 #
-# terminal  starts a real Herdr server on windows-latest and asks it seven
+# terminal  starts a real Herdr server on windows-latest and asks it nine
 #           questions through Overdeck's own Herdr modules, with a stand-in for
 #           Claude Code (scripts/windows/). A question whose first way and
 #           fallback both fail makes the job red. The answers stand in the job
@@ -24,7 +24,7 @@ on:
       - scripts/windows/stand-in-claude.ts
       # 1, 2, 5 and "restart" (`ensureHerdr`, `probeHerdrServer`).
       - src/lib/herdr-setup/**
-      # 2 (`findGitBash`) and the PATH lines of the launcher.
+      # 2 (`findGitBash`), 8, 9 and the PATH lines of the launcher.
       - src/lib/windows/**
       # 1, 3, 4, 6, 7 and the submitted message.
       - src/lib/terminal-backends/**
@@ -32,6 +32,8 @@ on:
       - src/lib/launcher-generator.ts
       - src/lib/launcher-context.ts
       - src/lib/launcher-job-control.ts
+      # 8 and 9: the arguments and the settings of the launch.
+      - src/lib/skill-overrides/launcher-lines.ts
       # 3: Git Bash expands their lines.
       - src/lib/launcher-git-guard.ts
       - src/lib/launcher-git-guard-destructive.ts

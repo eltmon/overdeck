@@ -15,7 +15,7 @@ import { useMergeIssue } from '../../lib/issueMerge';
 import { AcceptanceSummary, useLoopAcceptance } from '../factory-results';
 import type { RowTone } from '../home/sheet/HomeRow';
 import { RowButton } from '../home/sheet/RowButton';
-import { IssueButton } from '../issue-link/IssueOpener';
+import { IssueNameLink } from '../issue-link/IssueOpener';
 import { LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
 
 export const MERGED_LIMIT = 5;
@@ -94,7 +94,7 @@ export function LoopPrsColumn({ groups, focused, selectedKey, onSelect, onOpen }
         kind={(
           <>
             <span className="font-mono-ui text-[11px] text-body-foreground">{prLabel(row)}</span>
-            <IssueButton issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
+            <IssueNameLink issueId={id} className="font-mono-ui text-[11px] text-body-foreground" />
             {row.projectKey ? <span>{row.projectKey}</span> : null}
           </>
         )}
