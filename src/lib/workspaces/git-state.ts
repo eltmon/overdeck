@@ -36,6 +36,9 @@ const REMOTE_COMMIT_LIMIT = 10;
 const GIT_TIMEOUT_MS = 15_000;
 const FETCH_TIMEOUT_MS = 30_000;
 
+/** What `git fetch` says (with `LC_ALL=C`) when a branch it was asked for is not on the remote. */
+const MISSING_REMOTE_BRANCH = /couldn't find remote ref/i;
+
 interface GitResult {
   ok: boolean;
   stdout: string;
@@ -66,7 +69,8 @@ async function git({ path: cwd, env, refused }: Checkout, args: string[], timeou
   try {
     const run = () => execFileAsync('git', args, {
       cwd,
-      env,
+      // A fetch's message is read below, so it must not be translated.
+      env: network ? { ...(env ?? process.env), LC_ALL: 'C' } : env,
       encoding: 'utf-8',
       timeout,
       maxBuffer: MAX_GIT_OUTPUT_BYTES,
@@ -153,19 +157,41 @@ async function countBehindTarget(checkout: Checkout, ref: string): Promise<numbe
   return result.ok && /^\d+$/.test(result.stdout) ? Number.parseInt(result.stdout, 10) : null;
 }
 
+/** Does `git fetch origin` bring every branch of origin into its tracking ref? A narrowed checkout does not. */
+async function fetchesEveryOriginBranch(checkout: Checkout): Promise<boolean> {
+  const specs = await git(checkout, ['config', '--get-all', 'remote.origin.fetch']);
+  return specs.ok && specs.stdout.split('\n').some((spec) => spec.replace(/^\+/, '') === 'refs/heads/*:refs/remotes/origin/*');
+}
+
 /**
- * The fetches that refresh the upstream and, for an issue, its target branch.
- * The target joins the fetch of the upstream when both are on `origin`. It is
- * named by its full ref, so its name can never be read as an option.
+ * Refreshes the tracking refs of the upstream and, for an issue, of its target branch; true only when every part
+ * succeeded. The target joins the fetch of the upstream when both are on `origin`. It is always named with its
+ * tracking ref, so a checkout that fetches only some branches updates it too, and its name can never be read as
+ * an option.
  */
-function fetchCommands(upstream: UpstreamInfo | null, target: IssueTarget | null): string[][] {
-  // Without an upstream this takes every branch of origin, the target too.
-  if (!upstream) return [['fetch', 'origin']];
-  const own = ['fetch', upstream.remote, upstream.remoteBranch];
-  if (!target?.ref.startsWith('origin/')) return [own];
-  const targetRef = `refs/heads/${target.branch}`;
-  if (upstream.remote !== 'origin') return [own, ['fetch', 'origin', targetRef]];
-  return [upstream.remoteBranch === target.branch ? own : [...own, targetRef]];
+async function fetchRemoteRefs(checkout: Checkout, upstream: UpstreamInfo | null, target: IssueTarget | null): Promise<boolean> {
+  const fetch = (args: string[]) => git(checkout, ['fetch', ...args], FETCH_TIMEOUT_MS, true);
+  // Each runs, also after another failed: each brings refs of its own.
+  const fetchEach = async (commands: string[][]) => {
+    let ok = true;
+    for (const args of commands) ok = (await fetch(args)).ok && ok;
+    return ok;
+  };
+  const targetSpec = target?.ref.startsWith('origin/') ? `+refs/heads/${target.branch}:refs/remotes/origin/${target.branch}` : null;
+  const targetOnly = targetSpec ? [['origin', targetSpec]] : [];
+
+  // Without an upstream this takes every branch of origin, the target too, unless the checkout is narrowed.
+  if (!upstream) {
+    const needsTarget = targetSpec !== null && !(await fetchesEveryOriginBranch(checkout));
+    return fetchEach([['origin'], ...(needsTarget ? targetOnly : [])]);
+  }
+  const own = [upstream.remote, upstream.remoteBranch];
+  if (!targetSpec || upstream.remote !== 'origin') return fetchEach([own, ...targetOnly]);
+  if (upstream.remoteBranch === target?.branch) return fetchEach(targetOnly);
+  const joined = await fetch([...own, targetSpec]);
+  // One request is the normal case. git brings nothing when one of the named branches is not on the remote.
+  if (!joined.ok && MISSING_REMOTE_BRANCH.test(joined.stderr)) return fetchEach([own, ...targetOnly]);
+  return joined.ok;
 }
 
 async function listRemoteCommits(checkout: Checkout, ref: string): Promise<RemoteCommit[]> {
@@ -260,12 +286,9 @@ export async function getWorkspaceGitState(
     const headRef = await git(checkout, ['rev-parse', '--abbrev-ref', 'HEAD']);
     const fetchBranch = !headRef.ok || headRef.stdout === 'HEAD' || headRef.stdout === '' ? null : headRef.stdout;
     const fetchUpstream = fetchBranch ? await resolveUpstream(checkout, fetchBranch) : null;
-    for (const args of fetchCommands(fetchUpstream, target)) {
-      const fetched = await git(checkout, args, FETCH_TIMEOUT_MS, true);
-      // The counts below still come back, but from refs nobody just refreshed —
-      // the card has to say so rather than imply they are current.
-      if (!fetched.ok) fetchFailed = true;
-    }
+    // The counts below still come back after a failure, but from refs nobody just
+    // refreshed — the card has to say so rather than imply they are current.
+    fetchFailed = !(await fetchRemoteRefs(checkout, fetchUpstream, target));
     if (!fetchFailed) fetchedAt = Date.now();
   }
 
