@@ -36,6 +36,7 @@ import { mergeApiTelemetrySettings, telemetrySettingsFromConfig, validateApiTele
 import { jevToggleProblems } from './jev/settings-validation.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
+import { applyGatewayEntries, gatewayChanges, gatewaySettingsFromConfig, isGatewayModelRef, saveWithGatewayKeys, validateGatewaySettings, type ApiGateways, type GatewayChanges } from './settings-api-gateways.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from './antigravity-models.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
@@ -90,6 +91,7 @@ export interface ApiSettingsConfig {
       meta?: boolean;
     };
     provider_harnesses?: ProviderHarnessesConfig;
+    custom_gateways?: ApiGateways; // PAN-8204
     provider_default_harnesses?: BuiltInProviderHarnessesConfig;
     gemini_thinking_level?: number;
     default_conversation_model?: ModelId;
@@ -450,7 +452,7 @@ function validateModelRef(
   }
 
   const resolved = resolveModelId(ref);
-  if (!/^opencode(?:-go)?\/[^\s/]+$/.test(resolved) && !hasModelCapability(resolved)) {
+  if (!/^opencode(?:-go)?\/[^\s/]+$/.test(resolved) && !isGatewayModelRef(ref) && !hasModelCapability(resolved)) {
     errors.push(`Invalid model reference "${ref}" at ${fieldPath}`);
   }
 }
@@ -646,6 +648,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
         meta: config.enabledProviders.has('meta'),
       },
       provider_harnesses: config.providerHarnesses,
+      custom_gateways: gatewaySettingsFromConfig(config.customGateways),
       provider_default_harnesses: builtInProviderHarnesses(),
       gemini_thinking_level: config.geminiThinkingLevel,
       default_conversation_model: config.defaultConversationModel,
@@ -723,7 +726,7 @@ export function loadSettingsApi(): ApiSettingsConfig {
   };
 }
 
-async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promise<void> {
+async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig, gateways: GatewayChanges): Promise<void> {
   const configPath = getGlobalConfigPath();
   let existingContent = '{}\n';
   try {
@@ -752,6 +755,7 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promis
   } else {
     doc.setIn(['models', 'providers'], config.models?.providers ?? {});
   }
+  applyGatewayEntries(doc, gateways);
   // models.overrides is retired (#4131); an explicit Settings save drops it.
   doc.deleteIn(['models', 'overrides']);
   // agents.tldr is retired (PAN-4429); an explicit Settings save drops it.
@@ -896,6 +900,7 @@ async function saveSettingsApiPromiseUnlocked(
   { honorThemeFromSettings = false }: { honorThemeFromSettings?: boolean } = {},
 ): Promise<void> {
   const { config: currentConfig } = loadConfigSync();
+  const gateways = gatewayChanges(settings.models.custom_gateways, currentConfig.customGateways); // PAN-8204
   settings = withoutEnvironmentOnlySecrets(restoreMaskedSecrets(settings, fileHeldSecrets(currentConfig), rawSecretReferences()), currentConfig); // PAN-5695/5738/5746: masks → values config.yaml holds, $VAR references kept, env-only keys never written
   // Convert API format to YAML format
   const yamlConfig: YamlConfig = {
@@ -1037,7 +1042,7 @@ async function saveSettingsApiPromiseUnlocked(
     }),
   };
 
-  await writeYamlConfigPreservingComments(yamlConfig);
+  await saveWithGatewayKeys(gateways, () => writeYamlConfigPreservingComments(yamlConfig, gateways));
 
   // Clear the cache because rapid writes or coarse filesystem mtime resolution can miss invalidation.
   clearConfigCache();
@@ -1218,6 +1223,8 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
     }
   }
 
+  validateGatewaySettings(settings.models?.custom_gateways, errors);
+
   validateWorkhorsesAndRoles(settings, errors, warnings);
 
   const currentJevConfig = loadConfigSync()?.config;
@@ -1396,14 +1403,14 @@ export function getOptimalDefaultsApi(): ApiSettingsConfig {
 }
 
 /**
- * MiniMax-optimized defaults: use MiniMax M2.7 for all work, Anthropic disabled
+ * MiniMax-optimized defaults: M4 for the expensive slot, M3.1 Flash for the others, Anthropic disabled
  */
 export function getMiniMaxDefaultsApi(): ApiSettingsConfig {
   return {
     workhorses: {
-      expensive: 'minimax-m2.7-highspeed',
-      mid: 'minimax-m2.7-highspeed',
-      cheap: 'minimax-m2.7-highspeed',
+      expensive: 'MiniMax-M4',
+      mid: 'MiniMax-M3.1-Flash',
+      cheap: 'MiniMax-M3.1-Flash',
     },
     roles: seededRoles({ roles: undefined }),
     models: {
@@ -1464,11 +1471,27 @@ export async function saveDesignLanguage(theme: DesignLanguage): Promise<void> {
   });
 }
 
+/** Save or remove (null) one custom gateway as one serialized settings turn (PAN-8204). */
+export async function saveCustomGateway(name: string, gateway: ApiGateways[string]): Promise<void> {
+  await runSettingsWriteSerialized(async () => {
+    const current = loadSettingsApi();
+    await saveSettingsApiPromiseUnlocked({ ...current, models: { ...current.models, custom_gateways: { [name]: gateway } } });
+  });
+}
+
 /** Turn on `dashboard.require_token_mint` (PAN-1254 D-2) as one serialized settings turn. */
 export async function saveRequireTokenMint(): Promise<void> {
   await runSettingsWriteSerialized(async () => {
     const current = loadSettingsApi();
     await saveSettingsApiPromiseUnlocked({ ...current, dashboard: { ...current.dashboard, require_token_mint: true } });
+  });
+}
+
+/** Save the Jira token, e-mail and site address that were checked (PAN-8217) as one serialized settings turn; what is absent stays as it is. */
+export async function saveJiraToken(keys: Pick<NonNullable<ApiSettingsConfig['tracker_keys']>, 'jira' | 'jira_email' | 'jira_base_url'>): Promise<void> {
+  await runSettingsWriteSerialized(async () => {
+    const current = loadSettingsApi();
+    await saveSettingsApiPromiseUnlocked({ ...current, tracker_keys: { ...current.tracker_keys, ...keys } });
   });
 }
 

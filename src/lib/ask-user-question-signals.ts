@@ -4,7 +4,7 @@ export interface Question { question: string; context?: string; header: string; 
 export interface PendingQuestion { toolId: string; timestamp: string; questions: Question[] }
 
 /**
- * PAN-1520 — the hook (`sync-sources/hooks/ask-user-question-hook`) returns a
+ * PAN-1520 — the hook (`sync-sources/hooks/events/pre-tool-use.ts`) returns a
  * deny verdict with this reason string. When we see a tool_result whose content
  * matches this, treat it as a "still pending" — the operator has NOT actually
  * answered; the upstream tool was denied to force a plain-text restate.

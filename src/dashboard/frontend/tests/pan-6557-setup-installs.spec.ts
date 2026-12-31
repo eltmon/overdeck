@@ -1,4 +1,4 @@
-/** Home setup on macOS with Homebrew. The isolated dashboard serves the built frontend. */
+/** Home setup on macOS (PAN-6557, PAN-8103). The isolated dashboard serves the built frontend. */
 import { expect, test } from '@playwright/test';
 import type { SetupInstallTargets } from '../src/components/home/useSetupInstalls';
 import { startIsolatedDashboard } from './fixtures/isolated-dashboard.js';
@@ -6,8 +6,6 @@ import { isGet, nextResponse } from './fixtures/next-response.js';
 
 test.use({ serviceWorkers: 'block' });
 test.setTimeout(120_000);
-
-const dockerCommand = 'Install Docker Desktop — https://docker.com/products/docker-desktop';
 
 function prerequisites(targets: SetupInstallTargets) {
   const herdr = targets.herdr.job.state === 'succeeded';
@@ -17,19 +15,18 @@ function prerequisites(targets: SetupInstallTargets) {
     allRequiredFound: herdr,
     backend: { name: 'herdr', available: herdr, reason: herdr ? null : 'Missing Herdr' },
     checks: [
-      { id: 'herdr', name: 'Herdr', required: true, found: herdr, install: { mac: 'pan install' } },
-      { id: 'tmux', name: 'tmux', required: false, found: tmux, install: { mac: 'brew install tmux' } },
-      { id: 'docker', name: 'Docker', required: false, found: false, install: { mac: dockerCommand } },
+      { id: 'herdr', name: 'Herdr', required: true, found: herdr },
+      { id: 'tmux', name: 'tmux', required: false, found: tmux },
+      { id: 'docker', name: 'Docker', required: false, found: false },
     ],
   };
 }
 
-test('Set up installs Herdr and tmux in place and explains the Docker Desktop step', async ({ page, context }) => {
+test('Set up installs Herdr and tmux in place, and Docker has a button to its page', async ({ page, context }) => {
+  const idle = { block: null, job: { state: 'idle' } } as const;
   const targets: SetupInstallTargets = {
-    herdr: { block: null, job: { state: 'idle' } },
-    tmux: { block: null, job: { state: 'idle' } },
-    gh: { block: null, job: { state: 'idle' } },
-    socat: { block: 'unsupported-platform', job: { state: 'idle' } },
+    tools: { ...idle }, herdr: { ...idle }, tmux: { ...idle }, gh: { ...idle }, socat: { ...idle, block: 'unsupported-platform' },
+    claude: { ...idle }, codex: { ...idle }, pi: { ...idle }, opencode: { ...idle },
   };
   const posts: string[] = [];
 
@@ -50,7 +47,7 @@ test('Set up installs Herdr and tmux in place and explains the Docker Desktop st
     }
     posts.push(path);
     targets[target].job = {
-      state: 'running', trigger: 'button', startedAt: new Date().toISOString(), detail: `Downloading ${target}`,
+      state: 'running', trigger: 'button', startedAt: new Date().toISOString(), detail: `Downloading ${target}`, missing: null,
     };
     return route.fulfill({ status: 202, json: targets[target] });
   });
@@ -65,13 +62,13 @@ test('Set up installs Herdr and tmux in place and explains the Docker Desktop st
     const document = await page.evaluateHandle(() => window.document);
     const card = page.locator('[data-component="get-set-up-card"]');
     await expect(card).toBeVisible({ timeout: 20_000 });
-    for (const [target, id, ready] of [
-      ['herdr', 'agents', 'Agents can start'],
-      ['tmux', 'terminals', 'Plain terminals are ready'],
+    for (const [target, id, ready, button] of [
+      ['herdr', 'agents', 'Agents can start', 'Set up'],
+      ['tmux', 'terminals', 'Plain terminals are ready', 'Install'],
     ] as const) {
       const row = card.locator(`[data-setup-row="${id}"]`);
       await expect(row.locator('code')).toHaveCount(0);
-      await row.getByRole('button', { name: 'Set up' }).click();
+      await row.getByRole('button', { name: button }).click();
       await expect(row.getByLabel('installing')).toBeVisible();
       await expect(row).toContainText('Installing…');
       await expect(row).toContainText(`Downloading ${target}`);
@@ -92,9 +89,8 @@ test('Set up installs Herdr and tmux in place and explains the Docker Desktop st
     }
 
     const docker = card.locator('[data-setup-row="docker"]');
-    await docker.getByRole('button', { name: 'Set up' }).click();
-    await expect(docker.locator('code')).toHaveText(dockerCommand);
-    await expect(docker).toContainText('Docker Desktop has its own installer, and you accept its terms when you open it.');
+    await expect(docker.getByRole('link', { name: "Open Docker's page" })).toHaveAttribute('href', 'https://docs.docker.com/get-docker/');
+    await expect(card.locator('code')).toHaveCount(0);
     expect(await document.evaluate((original) => original === window.document)).toBe(true);
     expect(posts).toEqual(['/api/prereqs/installs/herdr', '/api/prereqs/installs/tmux']);
     if (process.env.PAN_6557_SCREENSHOT) await card.screenshot({ path: process.env.PAN_6557_SCREENSHOT });

@@ -5,10 +5,10 @@
  * and the bytes are read from that same handle. The page receives bytes, never a path, so no path
  * is resolved again after the check.
  */
-import { constants } from 'node:fs';
-import { open, readlink, realpath as fsRealpath, stat, type FileHandle } from 'node:fs/promises';
+import { open, realpath as fsRealpath } from 'node:fs/promises';
 import path from 'node:path';
 
+import { handleLocation, OPEN_FLAGS, readBytes } from '../read-inside.js';
 import type { BrowserCaller } from './agent-caller.js';
 import { insideUploadRoots } from './agent-caller.js';
 import { BrowserAgentError } from './agent-refs.js';
@@ -16,9 +16,6 @@ import type { BrowserUploadFile } from './file-chooser.js';
 
 /** One upload's size limit, all files together: Playwright refuses 50 MiB or more of file bytes in one call. */
 export const AGENT_UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
-
-// O_NONBLOCK makes opening a FIFO return at once; a FIFO is then refused as not a regular file.
-const OPEN_FLAGS = constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOCTTY;
 
 export interface ReadUploadFilesOptions {
   readonly realpath?: ((path: string) => Promise<string>) | undefined;
@@ -33,40 +30,6 @@ const denied = (requested: string) =>
     'browser_upload_path_denied',
     `You can upload only files inside your workspace or ~/.overdeck/tmp; ${requested} is outside them.`,
   );
-
-/** Where the file behind an open handle is; null when that cannot be established. */
-async function handleLocation(
-  handle: FileHandle,
-  requested: string,
-  realpath: (path: string) => Promise<string>,
-  procFd: boolean,
-): Promise<string | null> {
-  if (procFd) {
-    // The kernel's own name for the open file, so no path is resolved again.
-    const location = await readlink(`/proc/self/fd/${handle.fd}`).catch(() => null);
-    return location !== null && path.isAbsolute(location) ? location : null;
-  }
-  // Without /proc: resolve the path again and accept it only when it names the file already open.
-  try {
-    const location = await realpath(requested);
-    const [opened, named] = await Promise.all([handle.stat({ bigint: true }), stat(location, { bigint: true })]);
-    return opened.dev === named.dev && opened.ino === named.ino ? location : null;
-  } catch {
-    return null;
-  }
-}
-
-/** At most `size` bytes from the start of the handle's file. */
-async function readBytes(handle: FileHandle, size: number): Promise<Buffer> {
-  const buffer = Buffer.allocUnsafe(size);
-  let filled = 0;
-  while (filled < size) {
-    const { bytesRead } = await handle.read(buffer, filled, size - filled, filled);
-    if (bytesRead === 0) break;
-    filled += bytesRead;
-  }
-  return buffer.subarray(0, filled);
-}
 
 /**
  * Reads the files of one upload. Refuses a path that is missing (`bad_request`), outside the

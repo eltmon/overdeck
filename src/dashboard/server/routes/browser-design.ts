@@ -20,8 +20,8 @@ import { readFile } from 'node:fs/promises';
 
 import { BROWSER_DESIGN_LIMITS, BrowserNoteCreate, BrowserNotesPrepareRequest } from '@overdeck/contracts';
 import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import * as Multipart from 'effect/unstable/http/Multipart';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import * as Multipart from 'effect/http/Multipart';
 
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';
 import { DesignSelectionGoneError } from '../../../lib/browser/design/element-capture.js';

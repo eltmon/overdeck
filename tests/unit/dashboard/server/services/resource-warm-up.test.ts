@@ -65,6 +65,18 @@ describe('startResourceWarmUp', () => {
     expect(names()).toEqual(['b+c']);
   });
 
+  it('gathers once more when the tickets repository is confirmed later than the code repository (PAN-8020)', async () => {
+    const split = { ...project('b'), issues_repo: 'Acme/tickets' };
+    const { stop } = start({ listProjects: () => [{ key: 'b', config: split }] });
+    pulse();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(names()).toEqual(['b']);
+    confirm('acme/tickets');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(names()).toEqual(['b', 'b']);
+    stop();
+  });
+
   it('goes on after 10 s without one', async () => {
     start();
     await vi.advanceTimersByTimeAsync(FIRST_PULSE_WAIT_MS + PROJECT_RESOURCE_REFRESH_DEBOUNCE_MS);

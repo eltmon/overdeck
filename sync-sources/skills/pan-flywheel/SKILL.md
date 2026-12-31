@@ -102,7 +102,10 @@ section is how they reach the loop. They bind every tick.
   twice on one issue without a confirmed cause is a failed tick.
 - **Author/assignee gate (security-critical).** Act on an issue only if
   `author.login ∈ {eltmon, overdeck-agent[bot]}` or `eltmon ∈ assignees`
-  (`gh issue view <num> --json author,assignees`). For Linear projects, only
+  (`gh issue view <num> --repo <tickets repo> --json author,assignees`).
+  `<tickets repo>` is the project's `issues_repo` in `~/.overdeck/projects.yaml`,
+  or its `github_repo` when it has none: in another repository the same number
+  is an unrelated issue. For Linear projects, only
   issues assigned to the operator. Never weaken this default-deny.
 - **Saturation cap.** Never run more work agents than `roles.flywheel.maxAgents`.
 - **Merges stay explicit, deploys go through `pan reload`.** Never admin-merge
@@ -180,8 +183,8 @@ This mirrors `isAutoPickable()` in `src/lib/backlog/pickup.ts`. The gates:
 - **epic** — a container, never directly workable.
 
 Two more rules hold a pickable issue back, and `pan backlog next` applies
-both: **waiting for a dependency** (an enforced hard dependency has not
-landed) and **waiting: same area** (another in-flight issue holds one of its
+both: **waiting for a dependency** (an enforced hard dependency is neither
+closed, nor merged with a green main) and **waiting: same area** (another in-flight issue holds one of its
 conflict zones). Never work around either; only the operator's manual
 `pan start` overrides them.
 
@@ -231,8 +234,9 @@ tick report. The command already applies the active order book's lanes and
 prereqs, the pickup gate, hard dependencies, conflict zones and the agent cap.
 Use its result as it is; never judge a dependency, a prerequisite or a tag
 yourself. `pan orders show` marks a book item waiting while an ordinary
-prerequisite has not landed or a release prerequisite's tag is not verified,
-for example `Waiting for library tag v2.4.0`. Keep a book running while it
+prerequisite is neither closed, nor merged with a green main, or a release
+prerequisite's tag is not verified, for example
+`Waiting for library tag v2.4.0`. Keep a book running while it
 holds waiting items. Never start an agent only because a tag appeared: the
 next tick picks the item once the server reports it eligible. Leave a paused
 or drained book alone. The command and `.orderBook.startable` leave out every
@@ -459,7 +463,7 @@ clear default, anything destructive, anything outside the issue's stated
 acceptance criteria. Park those with both records, then move to the next
 pickable item:
 
-1. The label: `gh issue edit <number> --add-label parked`. When the tracker
+1. The label: `gh issue edit <number> --repo <tickets repo> --add-label parked`. When the tracker
    takes no labels from you, the line alone parks the issue.
 2. The reason, as one line in `.pan/parked.md` of the issue's own project:
 

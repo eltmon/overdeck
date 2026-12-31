@@ -2,7 +2,7 @@
  * PAN-7057: the path a permission answer came through, from the request's
  * credential, in the words the activity record shows.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import { type DashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';
 import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';

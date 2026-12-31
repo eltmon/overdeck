@@ -53,6 +53,8 @@ export interface LocalDefaultBranch {
   committedAt?: string;
   /** The repository as GitHub calls it now: another name than the one that was asked about after a rename (PAN-7743). */
   nameOnGitHub?: string;
+  /** PAN-8099: whether the `gh` user can push to the repository. Absent means not known, which counts as their own. */
+  canPush?: boolean;
 }
 
 export interface RefreshOptions {

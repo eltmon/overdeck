@@ -17,7 +17,7 @@ import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
 import { reserveDiskFloor } from '../../../../lib/disk-floor.js';
@@ -41,6 +41,7 @@ import {
   SEED_STACK_DISK_COST_BYTES,
 } from '../../../../lib/workspace/disk-cost.js';
 import type { DatabaseConfig } from '../../../../lib/workspace-config.js';
+import { composeProjectName } from '../../../../lib/compose-project-name.js';
 import { dockerCommand, dockerIsRunning } from '../../docker-command.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';
@@ -337,11 +338,7 @@ const postWorkspaceContainerActionRoute = HttpRouter.add(
       );
     }
 
-    const { stdout: projectNameOut } = yield* Effect.promise(() => execAsync(
-      `docker compose -f "${composeFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
-      { encoding: 'utf-8' }
-    ));
-    const projectName = projectNameOut.trim();
+    const projectName = yield* Effect.promise(() => composeProjectName(composeFile));
 
     // Pre-start migration repair for API containers
     if (
@@ -521,11 +518,7 @@ const postWorkspaceRefreshDbRoute = HttpRouter.add(
       );
     }
 
-    const { stdout: projectNameOut } = yield* Effect.promise(() => execAsync(
-      `docker compose -f "${composeFile}" config --format json 2>/dev/null | jq -r '.name // empty'`,
-      { encoding: 'utf-8' }
-    ));
-    const projectName = projectNameOut.trim();
+    const projectName = yield* Effect.promise(() => composeProjectName(composeFile));
 
     if (!projectName) {
       return jsonResponse(

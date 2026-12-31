@@ -5,7 +5,7 @@
  * conversation exists and land in `conversation-attachments/draft-<draftId>/`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { isValidDraftId } from '../../../lib/overdeck/conversation-drafts.js';
 import { handleDraftImageDelete, handleDraftImageUploadFile } from '../../../lib/overdeck/conversation-message.js';

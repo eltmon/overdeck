@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { Effect } from 'effect';
 import { leadingSkillToken } from '@overdeck/contracts';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getAgentState, messageAgent } from '../../../../lib/agents.js';
 import type { MessageDeliveryOutcome } from '../../../../lib/agents/messaging.js';

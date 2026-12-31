@@ -10,10 +10,7 @@
  *      with plain-words sections, and nothing internal leaks (zero banned
  *      words in chrome);
  *   2. handing off a task starts a seeded DISCUSSION (description + model +
- *      "don't file until I say so" prompt) — not a dead-end tracker form;
- *   3. any issue page shows the steps track, AT MOST one primary action,
- *      no destructive controls, and zero banned words outside the live
- *      transcript (agent output is content, not chrome).
+ *      "don't file until I say so" prompt) — not a dead-end tracker form.
  *
  * Run with the dashboard up: `npx playwright test tests/usability-core-loop.spec.ts`.
  * Not part of the unit suite — it needs the live app.
@@ -22,19 +19,6 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 import { BANNED_WORDS } from '../src/lib/simple/strings';
 
 const BASE = process.env.OVERDECK_DASHBOARD_URL ?? 'http://localhost:3011';
-
-/** The complete set of simple-mode primary-action labels (one per state). */
-const PRIMARY_ACTION_LABELS = [
-  'Merge to main',
-  'Start work',
-  'Plan and start…',
-  'Get it unstuck',
-  'Tell the agent to fix them',
-  'See what changed',
-  'Answer',
-];
-
-const DESTRUCTIVE_RE = /stop|wipe|reset|destroy|kill|delete/i;
 
 async function gotoSimple(page: Page, path: string) {
   await page.addInitScript(() => {
@@ -74,7 +58,7 @@ async function bannedWordsIn(scope: Locator): Promise<string[]> {
 
 test('simple home renders the three questions in plain words, zero jargon', async ({ page }) => {
   await gotoSimple(page, '/');
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(3000); // snapshot + bootstrap settle
 
@@ -102,7 +86,7 @@ test('handing off a task starts a seeded discussion, not a tracker form', async 
   });
 
   await gotoSimple(page, '/');
-  const home = page.locator('[data-component="simple-home-page"]');
+  const home = page.locator('[data-component="home-page"]');
   await expect(home).toBeVisible({ timeout: 15_000 });
   await page.waitForTimeout(2000);
 
@@ -120,50 +104,4 @@ test('handing off a task starts a seeded discussion, not a tracker form', async 
   expect(posted!.message).toContain('Only when I explicitly say it is ready');
   expect(typeof posted!.model).toBe('string');
   expect((posted!.model ?? '').length).toBeGreaterThan(0);
-});
-
-test('an issue page has the steps, at most one primary action, no destructive controls', async ({ page }) => {
-  await gotoSimple(page, '/');
-  const home = page.locator('[data-component="simple-home-page"]');
-  await expect(home).toBeVisible({ timeout: 15_000 });
-  await page.waitForTimeout(3000);
-
-  // Open the first issue the home surfaces (any state proves the invariants);
-  // fall back to a known historical issue when home is empty.
-  const identifier = await home.evaluate((root) => {
-    const spans = Array.from(root.querySelectorAll('span.font-mono'));
-    for (const span of spans) {
-      const text = (span.textContent ?? '').trim();
-      if (/^[A-Z]+-\d+$/.test(text)) return text;
-    }
-    return null;
-  });
-  const target = identifier ?? 'PAN-2377';
-
-  await gotoSimple(page, `/issues/${encodeURIComponent(target)}`);
-  const issuePage = page.locator('[data-component="simple-issue-page"]');
-  await expect(issuePage).toBeVisible({ timeout: 15_000 });
-  await page.waitForTimeout(3000);
-
-  // The four-word progress track.
-  for (const step of ['Started', 'Writing code', 'Checking', 'Ready']) {
-    await expect(issuePage.getByText(step, { exact: true }).first()).toBeVisible();
-  }
-
-  // The conversation section is always present.
-  await expect(issuePage.getByText("What it's saying and doing", { exact: true })).toBeVisible();
-
-  // At most ONE primary action across the page (unit snapshots prove
-  // exactly-one per state; e2e guards the rule against live data).
-  let primaryCount = 0;
-  for (const label of PRIMARY_ACTION_LABELS) {
-    primaryCount += await issuePage.getByRole('button', { name: label, exact: true }).count();
-  }
-  expect(primaryCount, 'simple issue page must never offer more than one primary action').toBeLessThanOrEqual(1);
-
-  // Destructive controls are unreachable in simple mode.
-  const names = await issuePage.getByRole('button').allTextContents();
-  expect(names.filter((n) => DESTRUCTIVE_RE.test(n))).toEqual([]);
-
-  expect(await bannedWordsIn(issuePage)).toEqual([]);
 });

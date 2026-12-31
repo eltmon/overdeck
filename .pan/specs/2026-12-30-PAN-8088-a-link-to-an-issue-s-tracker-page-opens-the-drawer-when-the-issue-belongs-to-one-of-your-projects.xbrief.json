@@ -1,0 +1,549 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T13:33:02.795Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8088: A link to an issue's tracker page opens the drawer when the issue belongs to one of your projects",
+    "updated": "2026-12-30T13:33:37.624Z"
+  },
+  "plan": {
+    "id": "pan-8088",
+    "title": "A link to an issue's tracker page opens the drawer when the issue belongs to one of your projects",
+    "status": "running",
+    "uid": "2cb49cd4-d587-4a7b-9a6f-df3ef8e3126e",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T13:33:02.795Z",
+    "updated": "2026-12-30T13:33:37.624Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8088",
+        "label": "PAN-8088",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "issue-drawer",
+      "links"
+    ],
+    "narratives": {
+      "Problem": "A link to the tracker page of an own issue opens the tracker in the Needs you cards and in most texts, although every other click on an issue opens the drawer.",
+      "Proposal": "One link component decides with one pure function over the cached project list whether an address is an own issue, and opens the drawer for it.",
+      "NonGoals": "- Do not change links and buttons that name the tracker: TrackerButton, the arrow beside a comment, and \"Open <host>\" on Home, project home, Activity, the issue band and question cards (PRD D-10).\n- Do not turn addresses in the message text of To approve into links; that text stays plain (PRD D-11).\n- No drawer over an open dialog; a link inside a dialog opens its address (PRD D-7).\n- No drawer in the phone pages, pop-outs and pane windows.\n- No support for GitLab and Rally addresses, or for a Jira board address with ?selectedIssue=.\n- No check of the Linear workspace: a Linear address counts by its team key, as today.\n- No change to links in notebook and Office files, HTML artifacts and the release notes.\n- No new endpoint, no new query or polling, no global click listener, no setting and no flag."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A comment address opens the tracker everywhere, also in a conversation, where it opened the drawer until now.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The server sends the Jira site of a project, instead of a match by project key alone.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The project row also says where the issues are read (issueTracker), so that projects with tracker: linear and issues on GitHub work.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "Links inside dialogs keep opening the tracker.",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Buttons and links that name the tracker stay links to the tracker.",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "To approve needs no code; its test runs with this change.",
+        "rationale": "PRD D-11"
+      },
+      {
+        "summary": "\"Reports\" means the reports in WorkStory and SessionPanel and the report of a bot task.",
+        "rationale": "These are the reports that the dashboard renders with links; PRD WI-2 and WI-3."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "needs-you-title",
+          "expected": "A click on the title of a Needs you card whose address is an own issue opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in the \"Needs you\" cards (title and text)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac1"
+          }
+        },
+        {
+          "id": "needs-you-text",
+          "expected": "A click on the number in the text of a Needs you card opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in the \"Needs you\" cards (title and text)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac1"
+          }
+        },
+        {
+          "id": "conversation-link",
+          "expected": "A Markdown link to an own issue in a conversation opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in conversations"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac2"
+          }
+        },
+        {
+          "id": "to-approve",
+          "expected": "The issue of a To approve entry opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in To approve"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac4"
+          }
+        },
+        {
+          "id": "comments-and-descriptions",
+          "expected": "A link to an own issue in a comment or a description opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "in comments and descriptions"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tracker-issue-link",
+            "criterion": "tracker-issue-link.ac1"
+          }
+        },
+        {
+          "id": "reports",
+          "expected": "A link to an own issue in a report opens the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and in reports"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac4"
+          }
+        },
+        {
+          "id": "page-behind-stays",
+          "expected": "The page under the drawer stays as it was.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "each opens the drawer over the page"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "needs-you-links",
+            "criterion": "needs-you-links.ac1"
+          }
+        },
+        {
+          "id": "tracker-one-step",
+          "expected": "Command, Ctrl or middle click opens the address, and the drawer has its tracker button.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Command, Ctrl or middle click on the link opens the address itself"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tracker-issue-link",
+            "criterion": "tracker-issue-link.ac2"
+          }
+        },
+        {
+          "id": "other-links-as-today",
+          "expected": "A link to a foreign repository, a comment or a pull request opens its address.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A link to an issue of a repository that is no project here, to a comment (`#issuecomment-…`) or to a pull request behaves as today."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tracker-issue-link",
+            "criterion": "tracker-issue-link.ac3"
+          }
+        },
+        {
+          "id": "three-trackers",
+          "expected": "GitHub, Linear and Jira addresses of own issues count.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Tests for GitHub, Linear and Jira addresses"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "own-issue-address",
+            "criterion": "own-issue-address.ac1"
+          }
+        },
+        {
+          "id": "no-request",
+          "expected": "The decision sends no request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "it needs no request"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tracker-issue-link",
+            "criterion": "tracker-issue-link.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "registered project row",
+          "owner": "tracker-issue-link",
+          "check": "With the rows that registeredProjectRows sends for a GitHub and a Jira project in the query cache, a click on an issue address of each opens the drawer, and one on another Jira site does not."
+        },
+        {
+          "interface": "TrackerIssueLink",
+          "owner": "needs-you-links",
+          "check": "In a browser, a plain click on the title of a Needs you card opens the drawer and the card does not jump; a card with a pull request address opens the address and does not jump either."
+        }
+      ],
+      "sizeJustification": "About 550 changed lines in all. Of the 29 files, 11 are tests or browser fixtures and 4 are docs; most of the source files get a swap of one element. The parts are one behavior: the resolver has no user without the link, and a split of the places would ship a link that opens the drawer in one text and the tracker in the next.",
+      "canonicalFilename": "2026-12-30-PAN-8088-a-link-to-an-issue-s-tracker-page-opens-the-drawer-when-the-issue-belongs-to-one-of-your-projects.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "own-issue-address",
+        "title": "Tell from an address whether it is an issue of an own project",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:02.795Z",
+        "metadata": {
+          "issueLabel": "pan-8088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "interfaces": [
+            {
+              "name": "registered project row",
+              "expects": "each row of GET /api/registered-projects has issueTracker (where Overdeck reads the issues, or null), and a Jira project also has jiraSite (origin plus path without a last slash, or null)"
+            }
+          ],
+          "owns": [
+            "resolve a tracker address to the ID of an own issue"
+          ],
+          "files_scope": [
+            "packages/contracts/src/tracker-issue-ref.ts",
+            "packages/contracts/src/__tests__/tracker-issue-ref.test.ts",
+            "src/lib/tracker/jira-config.ts",
+            "tests/unit/lib/tracker/jira-config.test.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/server/routes/__tests__/registered-project-rows.test.ts",
+            "src/dashboard/frontend/src/lib/registeredProjects.ts",
+            "src/dashboard/frontend/src/lib/issueHomes.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueHomes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/tracker-issue-ref.test.ts tests/unit/lib/tracker/jira-config.test.ts src/dashboard/server/routes/__tests__/registered-project-rows.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/issueHomes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three root test files and issueHomes.test.ts pass",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8088.md: extend the parser and the resolver, send issueTracker and jiraSite, and add issueOfTrackerUrl."
+        },
+        "items": [
+          {
+            "id": "own-issue-address.ac1",
+            "title": "Given own projects on GitHub, Linear and Jira, when issueOfTrackerUrl gets the address of an issue of each, then it returns PAN-8020, MIN-663 and ABC-12, also for a Linear key with digits and for a Jira site with a path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-issue-address.ac2",
+            "title": "Given a foreign GitHub repository, another Jira site with the same project key, a pull request, or a comment address (#issuecomment-1 on GitHub, #comment-1 on Linear, ?focusedCommentId=1 on Jira), when it is resolved, then the result is null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-issue-address.ac3",
+            "title": "Given two projects with one prefix and different GitHub repositories, when the ticket has the other project as its home, or no home, or the homes are not read, then the address of the issue resolves to null; with the matched project as its home it resolves to the ID.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-issue-address.ac4",
+            "title": "Given a project with tracker: linear and a github_repo without status_owner: tracker, when its row is read, then issueTracker is \"github\", and its GitHub issue address resolves while a Linear address with its prefix does not.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "own-issue-address.ac5",
+            "title": "Given a Jira project, registeredProjectRows returns jiraSite from the project, else from Settings, else from the connected default site, without a user name or a last slash; an unreadable bindings file gives null and the list of projects is still returned.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tracker-issue-link",
+        "title": "One link component, used by every Markdown text of ChatMarkdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:02.795Z",
+        "metadata": {
+          "issueLabel": "pan-8088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "interfaces": [
+            {
+              "name": "registered project row",
+              "expects": "each row of GET /api/registered-projects has issueTracker (where Overdeck reads the issues, or null), and a Jira project also has jiraSite (origin plus path without a last slash, or null)"
+            },
+            {
+              "name": "TrackerIssueLink",
+              "expects": "props of an anchor with a required href; the onClick of the caller runs only when the address is no issue of an own project or the window has no drawer"
+            }
+          ],
+          "owns": [
+            "open the drawer from a link to the tracker"
+          ],
+          "excludes": [
+            "resolve a tracker address to the ID of an own issue",
+            "use the link in the Needs you cards, the Plan tab, bot reports and WebFetch rows"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-link/TrackerIssueLink.tsx",
+            "src/dashboard/frontend/src/components/issue-link/__tests__/TrackerIssueLink.test.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptPullRequestLink.tsx",
+            "src/dashboard/frontend/src/components/chat/TranscriptIssueLink.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx",
+            "src/dashboard/frontend/src/components/shared/Modal.tsx",
+            "src/dashboard/frontend/src/components/shared/Modal.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/document/PlanFrame.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/issue-link/__tests__/TrackerIssueLink.test.tsx src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx src/components/chat/TranscriptPullRequestLink.test.tsx src/components/mobile/__tests__/mobileLinkActions.test.tsx src/components/shared/Modal.test.tsx",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the five test files pass",
+            "lint:circular reports no new cycle"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8088.md: add TrackerIssueLink, render it from TranscriptLink, and switch it off inside dialogs."
+        },
+        "items": [
+          {
+            "id": "tracker-issue-link.ac1",
+            "title": "Given a window with the drawer, when a person clicks a Markdown link to an own issue in a ChatMarkdown text inside or outside a conversation, then the drawer opens on that issue with the address as its tracker address, no window opens and no request is sent by the click.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-issue-link.ac2",
+            "title": "Given the same link, when the click has Ctrl, Command, Shift or Alt, or is a middle click, then the browser default stays (href and target=\"_blank\") and the drawer does not open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-issue-link.ac3",
+            "title": "Given a link to a foreign repository, a pull request, a comment or a foreign Jira, when it is clicked, then the drawer stays closed and the click does what it does for that kind of link before this change; a comment address in a conversation is handled like any other web link there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-issue-link.ac4",
+            "title": "Given a link to an own issue inside a Modal, inside the full-screen plan or in a window without the drawer, when it is clicked, then its address opens in a new tab and the drawer stays closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tracker-issue-link.ac5",
+            "title": "Given a row with its own click handler around the link, when a person clicks a link to an own issue, then only the drawer opens and the handler of the row is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-links",
+        "title": "The Needs you cards, the other plain links, the browser test and the docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:02.795Z",
+        "metadata": {
+          "issueLabel": "pan-8088",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "interfaces": [
+            {
+              "name": "TrackerIssueLink",
+              "expects": "props of an anchor with a required href; the onClick of the caller runs only when the address is no issue of an own project or the window has no drawer"
+            }
+          ],
+          "owns": [
+            "use the link in the Needs you cards, the Plan tab, bot reports and WebFetch rows"
+          ],
+          "excludes": [
+            "open the drawer from a link to the tracker"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/flywheel/FlywheelNeedsYouCards.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planRichText.tsx",
+            "src/dashboard/frontend/src/components/xbrief/planRichText.test.tsx",
+            "src/dashboard/frontend/src/components/bots/BotTaskList.tsx",
+            "src/dashboard/frontend/src/components/chat/messagesTimeline/workLogRows.tsx",
+            "src/dashboard/frontend/tests/fixtures/issue-places.ts",
+            "src/dashboard/frontend/tests/pan-8027-issue-drawer.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "CLAUDE.md",
+            "changelog.d/pan-8088.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx src/components/xbrief/planRichText.test.tsx src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8027-issue-drawer.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three unit test files pass",
+            "every test of pan-8027-issue-drawer.spec.ts passes, the new places included",
+            "lint:docs completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8088.md: swap the four plain links for TrackerIssueLink, extend the browser walk, and correct the docs."
+        },
+        "items": [
+          {
+            "id": "needs-you-links.ac1",
+            "title": "Given a Needs you card on the Flywheel page whose address and text link name PAN-130, when a person clicks the title, and then the number in the text, in a browser, then each opens the drawer of PAN-130 over the Flywheel page, the card does not jump to its message, and Escape and Back return to the page as it was.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-links.ac2",
+            "title": "Given a conversation with the Markdown link [PAN-112](address of the issue), when a person clicks it in a browser, then the drawer of PAN-112 opens over the conversation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-links.ac3",
+            "title": "Given the same card, when a person clicks the title with Ctrl in a browser, then a new tab opens the tracker address and the page shows no drawer; a card whose address is a pull request opens that address on a plain click.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-links.ac4",
+            "title": "Given a link to an own issue in the Plan tab, in the report of a bot task and in a WebFetch row of a conversation, when it is clicked, then the drawer opens; the issue of a To approve entry still opens the drawer beside its tracker button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-links.ac5",
+            "title": "docs/ISSUE-VIEW.md lists TrackerIssueLink in the table of ways to open an issue and says that comment addresses, links in dialogs and buttons that name the tracker open the tracker; docs/DASHBOARD-ARCHITECTURE.md no longer says that links outside a conversation are unchanged; changelog.d/pan-8088.md has an entry under Fixed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "own-issue-address",
+        "to": "tracker-issue-link",
+        "type": "blocks"
+      },
+      {
+        "from": "tracker-issue-link",
+        "to": "needs-you-links",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

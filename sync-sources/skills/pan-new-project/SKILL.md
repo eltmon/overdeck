@@ -43,7 +43,7 @@ Users can register projects three ways:
 1. **CLI:** `pan project clone <url>` or `pan project add <path>` (both take
    `--dry-run`); `pan project finish-setup <key>` repairs one that stopped
    partway
-2. **Dashboard:** Navigate to `/projects/new` (via sidebar `+`, workspace-page chips, or HomePage button)
+2. **Dashboard:** Navigate to `/projects/new` (via the project switcher's **Add a project** or the workspace-page chips)
 3. **Workspace page:** Click "clone repo", "add existing", or "new project" chips
 
 ---
@@ -143,7 +143,7 @@ Add `--dry-run` to either to print the resolved intent as JSON and write
 nothing — useful for confirming the destination and detected identity first:
 
 ```bash
-pan project clone acme/widget --dry-run | jq '{key, path, repoSlug, defaultBranch}'
+pan project clone acme/widget --dry-run
 ```
 
 Credentials are never echoed: the dry-run document redacts any userinfo in the

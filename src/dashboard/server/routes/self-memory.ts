@@ -9,7 +9,7 @@
  * `bad-request`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { MAX_CITATION_LENGTH, MAX_CITATIONS } from '../../../lib/memory/facts/citations.js';

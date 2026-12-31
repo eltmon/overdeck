@@ -1,6 +1,6 @@
 /** PAN-7680: who may check a project now, and what the routes answer. The credential and the services are fakes. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DashboardCredential } from '../dashboard-auth.js';

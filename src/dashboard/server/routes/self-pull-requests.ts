@@ -11,7 +11,7 @@
  * `agentId`/`agentKind` (D-1); nothing here ever touches another owner's row.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { linkPullRequestToConversation } from '../../../lib/overdeck/conversation-pull-request-commands.js';
 import { emitConversationPullRequestsChanged, setPullRequestLinkSnapshot } from '../../../lib/overdeck/conversation-pull-requests.js';

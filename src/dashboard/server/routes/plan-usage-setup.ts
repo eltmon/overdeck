@@ -28,7 +28,7 @@ import {
   type PlanUsageSetupSource,
 } from '@overdeck/contracts';
 import { Effect, Layer, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { CLIPROXY_PORT } from '../../../lib/cliproxy.js';
 import { resolveUsageAccess } from '../../../lib/plan-usage/access.js';

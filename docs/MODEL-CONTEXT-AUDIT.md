@@ -38,7 +38,7 @@ Other retained entries show their existing configured budget. This audit does no
 
 The installed Astra catalog distinguishes a 272,000 default window from an 872,000 maximum configuration override. The public API advertises 1,050,000. These are different surfaces. Codex's 95% effective-window allowance explains a displayed 258,400 usable window when configured for 272,000; it does not explain the provider's 872,000 maximum.
 
-A standalone CLI user can explicitly request `codex -m gpt-6-astra -c model_context_window=872000`. Overdeck keeps 272,000 as the default. No 872K Overdeck picker choice is added by this change.
+A standalone CLI user can explicitly request `codex -m gpt-6.3-astra -c model_context_window=872000`. Overdeck keeps 272,000 as the default. No 872K Overdeck picker choice is added by this change.
 
 API long-input pricing and subscription allowance consumption are distinct. Do not apply the API's greater-than-272K price multiplier as a verified subscription-credit multiplier. Historical GPT 5.2–5.5 records and token prices remain; new choices are removed and old configuration references resolve to the corresponding 5.6 tier.
 
@@ -207,16 +207,25 @@ All of them read pictures. Capability scores without a predecessor in the same f
 
 **Not changed (unverified):** `mistral-small-latest` is `mistral-small-4-0-26-03` on Mistral's page. `grok-build-0.1`, `codestral-latest`, `mistral-large-latest` and `mistral-small-latest` have no price row, because a first row would reprice their stored usage. The K3.1 Pro and K3 prices did not render on Kimi's page and stay as they are.
 
-### Proposed default changes
+### Defaults changed on 2026-12-30
 
-These defaults did not change. Each row is a choice for the operator. Prices are input / output in USD per 1M tokens, read 2026-12-29.
+The operator decided the five proposals of this refresh on 2026-12-30: "yes and we definitely want 6.3 instead of 6.2" (PAN-8148). Prices are input / output in USD per 1M tokens, read 2026-12-29.
 
-| Provider | Slot | Today | Proposal | Difference |
+| Provider | Slot | Before | Changed on 2026-12-30 to | Difference |
 | --- | --- | --- | --- | --- |
 | Z.ai | big and middle tier | `glm-5.3`, 1.40 / 4.40 | `glm-5.4`, 1.40 / 4.40 | Same price, newer model. |
 | MiniMax | big tier | `MiniMax-M3`, 0.30 / 1.20 | `MiniMax-M4`, 0.80 / 3.10 | About 2.6 times the price. MiniMax lists M3 under "Legacy Models". |
 | MiniMax | middle and small tier | `minimax-m2.7` and `minimax-m2.7-highspeed`, 0.30 / 1.20 | `MiniMax-M3.1-Flash`, 0.15 / 0.60 | Half the price. MiniMax's pricing and model pages no longer name M2.7. |
-| Alibaba | big tier | `qwen3.8-max`, 2.00 / 6.00 | `qwen4-max`, 1.50 / 4.50 | 25 % less. The page names no cached price for `qwen4-max`, so sessions that reuse much context can cost more than this row shows. |
-| OpenAI preset | `workhorses.expensive` | `gpt-6-astra`, 10.00 / 50.00 | `gpt-6.2-astra`, 8.00 / 40.00 | 20 % less, newer model. |
+| Alibaba | big tier | `qwen3.8-max`, 2.00 / 6.00 | `qwen4-max`, 1.50 / 4.50 | 25 % less at the list price. See the cached price below. |
+| OpenAI preset | `workhorses.expensive` | `gpt-6-astra`, 10.00 / 50.00 | `gpt-6.3-astra`, 8.00 / 40.00 | 20 % less, newer model. |
 
-The today prices of M2.7 are Overdeck's table values, because MiniMax no longer publishes them.
+The before prices of M2.7 are Overdeck's table values, because MiniMax no longer publishes them.
+
+- Only the defaults changed. A model that somebody chose, GPT-6 Astra and GPT-6.2 Astra included, stays.
+- The MiniMax-only settings defaults follow the same decision: `MiniMax-M4` in the expensive slot and `MiniMax-M3.1-Flash` in the mid and cheap slots.
+- The OpenAI preset is version 3. Under ChatGPT sign-in, `gpt-6.3-astra` needs Codex CLI 0.177.1; `gpt-6-astra` needed no floor. With an older Codex the preset applies when automatic updates can bring Codex up to date at launch, and is otherwise blocked with the required version and the update command.
+- CLIProxy 8.0.71 does not serve `gpt-6.3-astra`, so it does not run on the `claude-code` harness. A role with that harness set explicitly needs another model.
+
+**`qwen4-max` cached input, read again 2026-12-30.** Alibaba's pages still print no number. The [model page](https://www.alibabacloud.com/help/en/model-studio/qwen4-max) lists explicit and implicit cache as supported, and the [pricing page](https://www.alibabacloud.com/help/en/model-studio/model-pricing) says "Context cache enjoys discounts". The [explicit cache page for Qwen4](https://www.alibabacloud.com/help/en/model-studio/explicit-cache-qwen4) gives a cache write as about 125 % (5 minutes) or 200 % (1 hour) of the input price and sends the read price to the pricing page. The [context cache page](https://www.alibabacloud.com/help/en/model-studio/context-cache) says `qwen4-max` does not follow the general ratios and refers to the Bailian console, which needs a sign-in. Nous Portal's model list shows an original cached rate of 0.075 for `qwen/qwen4-max`; that is a reseller's figure, so `cost.ts` does not use it and still prices cached input as input. A DashScope session that reuses much context can therefore show a higher cost than the bill.
+
+**Nous Portal, read 2026-12-30.** The [model list](https://inference-api.nousresearch.com/v1/models) answered without a sign-in, with 436 models. It lists `qwen/qwen3.6-plus`, Overdeck's Nous default, at 0.325 input / 0.0325 cached / 1.95 output up to 256K prompt tokens and 1.30 / 0.13 / 3.90 above. It also lists newer Qwen models, among them `qwen/qwen4-max`. No Nous default and no price row changed: the decision does not name Nous, and a first price row would reprice stored usage.

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'fs';
 import { join, basename } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import { homedir } from 'os';
+import { sendDesktopNotification } from './desktop-notification.js';
 import { ProjectConfig, TestConfig, TemplatePlaceholders, replacePlaceholders, toFeatureIdent } from './workspace-config.js';
 
 const execAsync = promisify(exec);
@@ -236,15 +236,7 @@ async function sendNotification(result: TestRunResult): Promise<void> {
     ? 'All test suites passed'
     : `${result.totalFailures} suite(s) failed. Check report: ${result.reportFile}`;
 
-  // Try to use notify-complete if available
-  const notifyScript = join(homedir(), '.overdeck', 'bin', 'notify-complete');
-  if (existsSync(notifyScript)) {
-    try {
-      await execAsync(`"${notifyScript}" "${result.target}" "${message}"`);
-    } catch {
-      // Notification failed, ignore
-    }
-  }
+  await sendDesktopNotification(title, message);
 }
 
 export interface RunTestsOptions {

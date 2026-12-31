@@ -39,6 +39,10 @@ that supplies a valid level, plus which layer won:
 | 7 | Project | `projects.yaml` project entry's `effort` |
 | 8 (lowest) | Default | `high` |
 
+Rows 5 and 6 read `config.yaml` and, over it, the project's `.pan.yaml`. For
+reviewers that is the file in the registered project folder; see [Review model
+and effort for one project](/configuration/model-routing#review-model-and-effort-for-one-project).
+
 Tiers come from tiered execution; see [Model routing](/configuration/model-routing#tiered-execution) for how an item gets its tier.
 
 An invalid **explicit** value throws `InvalidEffortError`. An invalid item,

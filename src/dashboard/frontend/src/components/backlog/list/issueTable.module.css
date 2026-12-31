@@ -177,6 +177,15 @@
   color: var(--foreground);
 }
 
+/* The link is cut with the title, so its box never ends outside the page (PAN-8072). */
+.title > a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .status {
   display: flex;
   align-items: center;

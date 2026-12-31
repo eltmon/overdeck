@@ -1,0 +1,545 @@
+[
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "first-delivery-then-replay",
+  "title": "A first delivery submits once, and another caller with the key is told so",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":7,"actor":"B","op":"start","outcome":"ok"},
+    {"seq":8,"actor":"B","op":"token","outcome":"ok"},
+    {"seq":9,"actor":"B","op":"connect","outcome":"ok"},
+    {"seq":10,"actor":"B","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":6,"type":"result","attempt":"A1","told":"delivered","path":"supervisor"},
+    {"seq":9,"type":"reply","attempt":"B1","reply":"deduplicated"},
+    {"seq":10,"type":"result","attempt":"B1","told":"deduplicated","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "two-callers-coalesced",
+  "title": "A second caller waits for the injection in flight and types nothing",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"B","op":"start","outcome":"ok"},
+    {"seq":5,"actor":"B","op":"token","outcome":"ok"},
+    {"seq":6,"actor":"B","op":"connect","outcome":"ok"},
+    {"seq":7,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":8,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":9,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":10,"actor":"B","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":7,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":8,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":8,"type":"reply","attempt":"B1","reply":"deduplicated"},
+    {"seq":9,"type":"result","attempt":"A1","told":"delivered","path":"supervisor"},
+    {"seq":10,"type":"result","attempt":"B1","told":"deduplicated","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "waiter-after-failed-owner",
+  "title": "The waiter injects after the owner failed, and the owner falls back to tmux",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"B","op":"start","outcome":"ok"},
+    {"seq":5,"actor":"B","op":"token","outcome":"ok"},
+    {"seq":6,"actor":"B","op":"connect","outcome":"ok"},
+    {"seq":7,"actor":"S","op":"echo","outcome":"missing"},
+    {"seq":8,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":9,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":11,"actor":"A","op":"fallback","outcome":"ok"},
+    {"seq":12,"actor":"B","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":7,"type":"reply","attempt":"A1","reply":"failed"},
+    {"seq":8,"type":"supervisor-submit","attempt":"B1","incarnation":1,"copies":["B1"],"menu":false},
+    {"seq":9,"type":"reply","attempt":"B1","reply":"injected"},
+    {"seq":10,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":11,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":11,"type":"result","attempt":"A1","told":"delivered","path":"tmux"},
+    {"seq":12,"type":"result","attempt":"B1","told":"delivered","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["B1","A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": ["duplicate-across-callers"]
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "refused-connection",
+  "title": "A refused connection crosses to tmux and delivers once",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"refused"},
+    {"seq":4,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":3,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":4,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":4,"type":"result","attempt":"A1","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "injected",
+   "rules": []
+  },
+  "note": "The supervisor lives and has no record of the key: the tmux tier keeps its own."
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "missing-socket",
+  "title": "An absent socket path crosses to tmux and delivers once",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"env","op":"socket-missing"},
+    {"seq":2,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":4,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":3,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":4,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":4,"type":"result","attempt":"A1","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":false,"menu":false,"incarnation":1},
+   "probe": "injected",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "strict-supervisor-refusal",
+  "title": "The strict supervisor method reports a refused connection and never uses tmux",
+  "origin": "baseline",
+  "call": {"method":"supervisor","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"refused"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":3,"type":"result","attempt":"A1","told":"supervisor-failed","path":null}
+   ],
+   "post": {"composer":[],"accepted":{},"socket":true,"menu":false,"incarnation":1},
+   "probe": "injected",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "missing-echo-with-purge",
+  "title": "Text without an echo is erased twice, and tmux delivers it once",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"missing"},
+    {"seq":5,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"reply","attempt":"A1","reply":"failed"},
+    {"seq":5,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":6,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":6,"type":"result","attempt":"A1","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "injected",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "submit-confirmation-502",
+  "title": "An old screen turns an accepted Enter into a 502, and tmux delivers a second copy",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"stale"},
+    {"seq":6,"actor":"S","op":"presence","outcome":"stale"},
+    {"seq":7,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":[],"menu":false},
+    {"seq":6,"type":"reply","attempt":"A1","reply":"failed"},
+    {"seq":7,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":8,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":8,"type":"result","attempt":"A1","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1","A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "injected",
+   "rules": ["duplicate-in-attempt"]
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "timeout-before-arrival",
+  "title": "A request that never arrived ends at the deadline, and the retry delivers",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"undelivered"},
+    {"seq":4,"actor":"A","op":"timeout","outcome":"ok"},
+    {"seq":5,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":7,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":8,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":9,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":8,"type":"supervisor-submit","attempt":"A2","incarnation":1,"copies":["A2"],"menu":false},
+    {"seq":9,"type":"reply","attempt":"A2","reply":"injected"},
+    {"seq":10,"type":"result","attempt":"A2","told":"delivered","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A2"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "reset-then-dedup",
+  "title": "A reply is lost after the pane accepted the text, and the retry is deduplicated",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"reply","outcome":"lost"},
+    {"seq":7,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":9,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":6,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":9,"type":"reply","attempt":"A2","reply":"deduplicated"},
+    {"seq":10,"type":"result","attempt":"A2","told":"deduplicated","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "reset-then-missing-socket",
+  "title": "A reply is lost, the socket path is gone, and the retry delivers again through tmux",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"reply","outcome":"lost"},
+    {"seq":7,"actor":"env","op":"socket-missing"},
+    {"seq":8,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":9,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":6,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":9,"type":"fallback-attempt","attempt":"A2"},
+    {"seq":10,"type":"fallback-submit","attempt":"A2","incarnation":1,"copies":["A2"],"menu":false},
+    {"seq":10,"type":"result","attempt":"A2","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1","A2"]},"socket":false,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": ["duplicate-on-retry"]
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "reset-then-unreadable-token",
+  "title": "A reply is lost, one token read fails, and the retry delivers again through tmux",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"reply","outcome":"lost"},
+    {"seq":7,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"token","outcome":"fail"},
+    {"seq":9,"actor":"A","op":"fallback","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":6,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":8,"type":"fallback-attempt","attempt":"A2"},
+    {"seq":9,"type":"fallback-submit","attempt":"A2","incarnation":1,"copies":["A2"],"menu":false},
+    {"seq":9,"type":"result","attempt":"A2","told":"delivered","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1","A2"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": ["duplicate-on-retry"]
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "late-success",
+  "title": "The caller gives up, the supervisor finishes late, and the retry is deduplicated",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"A","op":"timeout","outcome":"ok"},
+    {"seq":6,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":7,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":9,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":6,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":9,"type":"reply","attempt":"A2","reply":"deduplicated"},
+    {"seq":10,"type":"result","attempt":"A2","told":"deduplicated","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "menu-takes-first-enter",
+  "title": "A menu takes the first Enter, and the second Enter submits the text",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"env","op":"menu-open"},
+    {"seq":5,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":6,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":7,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":5,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":[],"menu":true},
+    {"seq":6,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":7,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":8,"type":"result","attempt":"A1","told":"delivered","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": "The first Enter picks the highlighted row of the menu. No rule covers that; the first exercise reports it for tmux."
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "dashboard-restart",
+  "title": "The dashboard restarts during the injection, and its next attempt is deduplicated",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"env","op":"dashboard-restart"},
+    {"seq":6,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":7,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":9,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":10,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":6,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":9,"type":"reply","attempt":"A2","reply":"deduplicated"},
+    {"seq":10,"type":"result","attempt":"A2","told":"deduplicated","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "new-supervisor",
+  "title": "The supervisor and its pane are replaced, and the new pane gets the text once",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"env","op":"new-supervisor"},
+    {"seq":6,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":7,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":8,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":9,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":10,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":11,"actor":"A","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"result","attempt":"A1","told":"ambiguous","path":null},
+    {"seq":9,"type":"supervisor-submit","attempt":"A2","incarnation":2,"copies":["A2"],"menu":false},
+    {"seq":10,"type":"reply","attempt":"A2","reply":"injected"},
+    {"seq":11,"type":"result","attempt":"A2","told":"delivered","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"],"2":["A2"]},"socket":true,"menu":false,"incarnation":2},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "fallback-then-socket-back",
+  "title": "One caller delivers through tmux, the socket path returns, and another caller delivers again",
+  "origin": "baseline",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":null},
+  "actions": [
+    {"seq":1,"actor":"env","op":"socket-missing"},
+    {"seq":2,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":4,"actor":"A","op":"fallback","outcome":"ok"},
+    {"seq":5,"actor":"env","op":"socket-back"},
+    {"seq":6,"actor":"B","op":"start","outcome":"ok"},
+    {"seq":7,"actor":"B","op":"token","outcome":"ok"},
+    {"seq":8,"actor":"B","op":"connect","outcome":"ok"},
+    {"seq":9,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":10,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":11,"actor":"B","op":"reply","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":3,"type":"fallback-attempt","attempt":"A1"},
+    {"seq":4,"type":"fallback-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":4,"type":"result","attempt":"A1","told":"delivered","path":"tmux"},
+    {"seq":9,"type":"supervisor-submit","attempt":"B1","incarnation":1,"copies":["B1"],"menu":false},
+    {"seq":10,"type":"reply","attempt":"B1","reply":"injected"},
+    {"seq":11,"type":"result","attempt":"B1","told":"delivered","path":"supervisor"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1","B1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": ["duplicate-across-callers"]
+  },
+  "note": ""
+ },
+ {
+  "schema": "overdeck.blood-supervisor.trace/1",
+  "id": "reused-message-id",
+  "title": "The prompt guard drops a second call with the same message ID",
+  "origin": "baseline",
+  "label": "api-contract",
+  "call": {"method":"auto","dedupKey":"synthetic-key","messageId":"synthetic-message"},
+  "actions": [
+    {"seq":1,"actor":"A","op":"start","outcome":"ok"},
+    {"seq":2,"actor":"A","op":"token","outcome":"ok"},
+    {"seq":3,"actor":"A","op":"connect","outcome":"ok"},
+    {"seq":4,"actor":"S","op":"echo","outcome":"ok"},
+    {"seq":5,"actor":"S","op":"presence","outcome":"ok"},
+    {"seq":6,"actor":"A","op":"reply","outcome":"ok"},
+    {"seq":7,"actor":"A","op":"start","outcome":"ok"}
+   ],
+  "expect": {
+   "events": [
+    {"seq":4,"type":"supervisor-submit","attempt":"A1","incarnation":1,"copies":["A1"],"menu":false},
+    {"seq":5,"type":"reply","attempt":"A1","reply":"injected"},
+    {"seq":6,"type":"result","attempt":"A1","told":"delivered","path":"supervisor"},
+    {"seq":7,"type":"result","attempt":"A2","told":"dropped","path":"tmux"}
+   ],
+   "post": {"composer":[],"accepted":{"1":["A1"]},"socket":true,"menu":false,"incarnation":1},
+   "probe": "deduplicated",
+   "rules": []
+  },
+  "note": "src/lib/agents/delivery.ts:413 answers before the key is looked at. No keyed caller passes a message ID today (delivery.ts:379)."
+ }
+]

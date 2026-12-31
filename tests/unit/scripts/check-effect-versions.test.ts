@@ -32,4 +32,13 @@ describe('check-effect-versions', () => {
       expect(stderr).toContain(`${name} must not be in the root "${field}": it is built into dist`);
     }
   });
+
+  it('takes redis, the peer of @effect/platform-node, only as a development dependency (PAN-4551)', () => {
+    expect(check({ devDependencies: { effect: 'catalog:', redis: '6.4.0' } }).status).toBe(0);
+    for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
+      const { status, stderr } = check({ devDependencies: { effect: 'catalog:' }, [field]: { redis: '6.4.0' } });
+      expect(status).toBe(1);
+      expect(stderr).toContain(`redis must not be in the root "${field}"`);
+    }
+  });
 });

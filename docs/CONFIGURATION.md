@@ -215,8 +215,8 @@ Neither mode is a sandbox. The guardrails that stop specific mistakes (the agent
 
 ### Prereq for `auto` mode
 
-`pan sync` registers Overdeck's auto-approve hook in `~/.claude/settings.json` (it needs
-`jq`). `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
+`pan sync` registers Overdeck's hook program in `~/.claude/settings.json`; its `PreToolUse`
+entry approves the calls. `pan doctor` reports a `Claude Permission Mode` row that is `error` when resolved
 mode is `auto` and the hook is not registered. Every local Claude Code launch site runs a
 launch guard (`ensureAutoApproveHookReady`, `src/lib/agents/hook-readiness.ts`) that
 registers the hook on demand or refuses the launch — rather than spawning an agent that
@@ -289,7 +289,7 @@ opt an existing installation into `auto`.
 For sessions Overdeck launches, Auto and Bypass both run without stopping for routine approval, so the choice rarely changes what an agent may do. Choose Bypass when:
 
 - An agent runs on a backend with no Overdeck hooks. Remote Fly agents require it; a remote launch under `auto` is refused.
-- The auto-approve hook cannot be registered (it needs `jq`), so every local launch under `auto` is refused.
+- Overdeck's hook cannot be registered, so every local launch under `auto` is refused.
 - An Overdeck-launched session has no recognized agent id and would otherwise stop at Claude Code's prompts.
 
 ---
@@ -321,9 +321,13 @@ Command Deck status review runs on `models.status_review_model` (see
 
 ## Review Mode and Reviewer Models
 
-Review is configured under `roles.review` in `~/.overdeck/config.yaml`.
-`roles.review.mode` chooses how an issue is reviewed (`resolveReviewMode` in
-`src/lib/cloister/review-agent.ts`):
+Review is configured under `roles.review` in `~/.overdeck/config.yaml`, and for
+one project in the `.pan.yaml` of its registered folder, which wins. The server
+reads that file by the issue's project, never from its own working directory
+(`issueReviewConfig` in `src/lib/cloister/review-settings.ts`); see
+[Review model and effort for one project](../configuration/model-routing.mdx#review-model-and-effort-for-one-project).
+`roles.review.mode` chooses how an issue is reviewed (`resolveReviewMode` in the
+same file):
 
 | Mode | Behavior |
 |---|---|
@@ -331,8 +335,8 @@ Review is configured under `roles.review` in `~/.overdeck/config.yaml`.
 | `full` | Four parallel reviewer lanes (`correctness`, `security`, `performance`, `requirements`) plus a review parent that writes the synthesis. |
 | `none` | No AI review. The verification quality floor still applies. |
 
-Each lane's model is `roles.review.sub.<lane>.model` (`resolveModel` in
-`src/lib/config-yaml/roles.ts`). The built-in defaults give every lane its own
+Each lane's model is `roles.review.sub.<lane>.model` (`reviewerSettings` in
+`src/lib/cloister/review-settings.ts`, which also gives its effort). The built-in defaults give every lane its own
 model (`security` on `workhorse:expensive`, the other three on
 `workhorse:mid`), so setting `roles.review.model` alone does not change the
 lanes. A lane uses `roles.review.model` only when its model is set to `parent`. The review parent, which writes the synthesis

@@ -1,0 +1,421 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T13:33:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8087: Remove the temporary files of a ticket's agents one day after the ticket was closed",
+    "updated": "2026-12-30T13:34:27.150Z"
+  },
+  "plan": {
+    "id": "pan-8087",
+    "title": "Remove the temporary files of a ticket's agents one day after the ticket was closed",
+    "status": "running",
+    "uid": "9ae55b20-37fb-474e-a211-22cdc557741c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T13:33:52Z",
+    "updated": "2026-12-30T13:34:27.150Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8087",
+        "label": "PAN-8087",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "cloister",
+      "disk",
+      "hygiene"
+    ],
+    "narratives": {
+      "Problem": "The scratch folders of a finished ticket's agents wait 3 or 14 idle days, so several tickets a day fill a disk before the first folder is due.",
+      "Proposal": "The hourly sweep also removes the folders of an issue's agents one day after the tracker says the issue was closed, unless something still uses them.",
+      "NonGoals": "- No new rule for folders of conversations, open issues, reopened issues, external registrations or unknown sessions; the 3 and 14 day rules do not change.\n- No setting, flag or command for the rule.\n- No look at the work in a scratch folder (git worktrees, uncommitted files) before it goes, as today.\n- No detection of processes of other users, such as root in a container, and none of mapped libraries.\n- No change to how `pan doctor` measures the scratch root; only its advice changes.\n- No removal of other files in the scratch root (`browser-captures`, `background-ai`, loose files, `claude-host-<uid>`).\n- No unlimited or background tracker reads: the held issue states are read with heldOnly, and a pass asks at most 50 questions."
+    },
+    "autoDecisions": [
+      {
+        "summary": "\"Closed\" is the close time of the tracker; the label closed-out is not required.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A session with an owner that is no agent of the same issue follows today's rules.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "At most 50 tracker questions per hourly pass, remembered in the process.",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "The page about disk use is \"Scratch directory\" in configuration/harnesses.mdx, with a link from \"Disk alert\" in configuration/memory-governor.mdx.",
+        "rationale": "It is the only page that states the 3 and 14 day rules; no page of its own about disk use exists."
+      },
+      {
+        "summary": "No setting turns the rule off.",
+        "rationale": "PRD D-8"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "closed-day-goes",
+          "expected": "The scratch folders of all agents of an issue are gone one day after the issue was closed, whatever their size.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "go **one day after the issue was closed out**, large or small"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac1"
+          }
+        },
+        {
+          "id": "other-rules-stay",
+          "expected": "Folders of conversations, open issues and unknown owners go when they go today.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The rules for all other folders stay: conversations, open issues, unknown owners."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac3"
+          }
+        },
+        {
+          "id": "in-use-stays",
+          "expected": "A folder that a process works in or has a file open in stays.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Never while a process has its working directory or an open file in the folder"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac3"
+          }
+        },
+        {
+          "id": "reopened-stays",
+          "expected": "The one-day rule does not touch an issue that was reopened.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never for an issue that was reopened"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac2"
+          }
+        },
+        {
+          "id": "root-only",
+          "expected": "Nothing outside the scratch root goes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "never outside the scratch root (`isContained`)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac3"
+          }
+        },
+        {
+          "id": "transcripts-stay",
+          "expected": "No transcript is touched.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The transcripts are not in these folders and are never touched."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac3"
+          }
+        },
+        {
+          "id": "freed-size",
+          "expected": "The sweep reports the size that the disk gets back.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Count a file with more than one link as not freed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "freed-size",
+            "criterion": "freed-size.ac1"
+          }
+        },
+        {
+          "id": "rule-is-written",
+          "expected": "The docs, the page about disk use and the changelog say the rule.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`docs/` and the page about disk use say the rule; a changelog entry does too."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "closed-issue-rule",
+            "criterion": "closed-issue-rule.ac5"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "pathsInUseUnder result",
+          "owner": "closed-issue-rule",
+          "check": "A folder of a closed issue stays when a returned path is the folder itself or lies below it, goes when the only returned path is in a folder whose name starts the same, and the one-day rule is off when the answer is null."
+        }
+      ],
+      "sizeJustification": "One rule of about 520 lines. The seven subsystems come from the texts that state the old rule and become wrong with it (two user pages, one developer page, the codebase map, the pan doctor advice, the changelog); splitting them off would ship wrong docs.",
+      "canonicalFilename": "2026-12-30-PAN-8087-remove-the-temporary-files-of-a-ticket-s-agents-one-day-after-the-ticket-was-closed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "paths-in-use",
+        "title": "List the paths that processes use below a folder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/process-cwd.ts",
+            "src/lib/__tests__/process-cwd.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/process-cwd.test.ts src/lib/workspaces/__tests__/folder-use.test.ts"
+          ],
+          "expected_outputs": [
+            "process-cwd.test.ts passes with its three named tests",
+            "folder-use.test.ts still passes"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "list the paths that processes use below a folder"
+          ],
+          "interfaces": [
+            {
+              "name": "pathsInUseUnder result",
+              "expects": "absolute canonical paths at or below realpath(dir) that a process has as working directory, program file or open file; null when the processes cannot be listed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8087.md: add pathsInUseUnder to src/lib/process-cwd.ts, for Linux and macOS."
+        },
+        "items": [
+          {
+            "id": "paths-in-use.ac1",
+            "title": "Given a real process whose working directory is below the folder and another that only has a file open there, pathsInUseUnder returns a path below the folder for each of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paths-in-use.ac2",
+            "title": "Given a process in a sibling folder whose name starts the same, or a process that has another hard link of a file in the folder open, pathsInUseUnder returns no path for it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "paths-in-use.ac3",
+            "title": "On macOS it reads `lsof -nP -Fn` without `+D`, uses the output of an lsof run that exits 1, and returns null when lsof cannot run or the folder is missing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "freed-size",
+        "title": "The sweep reports what the disk gets back",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/agent-tmp-sweep.ts",
+            "src/lib/cloister/__tests__/agent-tmp-sweep.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/agent-tmp-sweep.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-tmp-sweep.test.ts passes, including the new test about files with one link"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "report the freed size of a pass"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8087.md: count freed bytes apart from the bytes that decide about 500 MB, and add them to the line of the pass."
+        },
+        "items": [
+          {
+            "id": "freed-size.ac1",
+            "title": "Given a removed folder that holds one file with a single link and one file with a second hard link elsewhere, the line of the pass reports the size of the first file and the folders only as freed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "freed-size.ac2",
+            "title": "Given a folder that is over 500 MB only because of files with several links, the sweep still removes it after 3 idle days, as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closed-issue-rule",
+        "title": "The folders of an issue's agents go one day after the close",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T13:33:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8087",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/closed-issue-scratch.ts",
+            "src/lib/cloister/agent-tmp-sweep.ts",
+            "src/lib/agent-tmpdir.ts",
+            "src/lib/cloister/__tests__/closed-issue-scratch.test.ts",
+            "src/lib/cloister/__tests__/agent-tmp-sweep.test.ts",
+            "src/cli/commands/doctor-agent-tmp.ts",
+            "src/cli/commands/__tests__/doctor-agent-tmp.test.ts",
+            "configuration/harnesses.mdx",
+            "configuration/memory-governor.mdx",
+            "docs/MERGE-WORKFLOW.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-8087.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/closed-issue-scratch.test.ts src/lib/cloister/__tests__/agent-tmp-sweep.test.ts src/cli/commands/__tests__/doctor-agent-tmp.test.ts",
+            "npm run lint:circular",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the three test files pass with the tests that WI-3 names",
+            "lint:circular reports no new cycle",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "remove the scratch folders of an issue one day after its close"
+          ],
+          "excludes": [
+            "list the paths that processes use below a folder",
+            "report the freed size of a pass"
+          ],
+          "interfaces": [
+            {
+              "name": "pathsInUseUnder result",
+              "expects": "absolute canonical paths at or below realpath(dir) that a process has as working directory, program file or open file; null when the processes cannot be listed"
+            }
+          ],
+          "readinessReason": "No other item runs beside it: both blockers finish first, and freed-size is the only item that shares files with it."
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8087.md: add closed-issue-scratch.ts, make a one-day-old close one more way to be due in the loop of the sweep, and correct every text that the PRD names."
+        },
+        "items": [
+          {
+            "id": "closed-issue-rule.ac1",
+            "title": "Given a made-up clock and folders of planning, work, review, test and worker agents of one issue in both layouts, small ones and ones over the large limit, the sweep preserves all of them 23 hours after the close and removes all of them 25 hours after it, also when an earlier pass has read them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-rule.ac2",
+            "title": "Given an issue that the tracker reports as open, or that was reopened and closed again less than a day ago, the one-day rule preserves its folders, even when the dashboard still holds the issue as closed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-rule.ac3",
+            "title": "The one-day rule preserves a folder that a process uses at the first or the second look, that a conversation owns or shares, whose agent runs again, or that lies outside the scratch root; no transcript file is removed, and every folder it does not apply to follows the 3 and 14 day rules as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-rule.ac4",
+            "title": "The sweep asks the tracker once about a young close and again only when its day is over, sends at most 50 questions per pass, and stops asking after the first missing answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closed-issue-rule.ac5",
+            "title": "`pan doctor` prints, for a scratch root over 10 GiB, that the folders of a ticket's agents are removed one day after the ticket was closed; the Scratch directory section of configuration/harnesses.mdx shows the same rule, what keeps a folder and how the freed size is counted, and docs/MERGE-WORKFLOW.md and changelog.d/pan-8087.md show the rule too.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "paths-in-use",
+        "to": "closed-issue-rule",
+        "type": "blocks"
+      },
+      {
+        "from": "freed-size",
+        "to": "closed-issue-rule",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

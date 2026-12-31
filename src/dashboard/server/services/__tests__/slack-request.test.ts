@@ -96,6 +96,11 @@ describe('the issue a message names', () => {
     expect(read('fix <https://linear.app/acme/issue/ENG-7/a-title>', { subject: { tracker: 'linear', ref: 'ENG-7', url: null } })).toEqual(issue('ENG-7'));
   });
 
+  it('a Linear link whose key has a digit names no issue, so the request starts in the channel project (PAN-8088)', () => {
+    const subject: DelegationSubject = { tracker: 'linear', ref: 'T2OOSDP-4', url: null };
+    expect(read('fix <https://linear.app/acme/issue/T2OOSDP-4>', { subject, channel: 'C1' })).toEqual(FROM_PLACE);
+  });
+
   it('refuses a link to an issue that no project owns', () => {
     expect(read('fix <https://github.com/a/b/issues/1>', { subject: { tracker: 'github', ref: 'a/b#1', url: null }, channel: 'C1' })).toEqual({ kind: 'unknown_link' });
     expect(read('fix <https://linear.app/a/issue/XYZ-1>', { subject: { tracker: 'linear', ref: 'XYZ-1', url: null } })).toEqual({ kind: 'unknown_link' });

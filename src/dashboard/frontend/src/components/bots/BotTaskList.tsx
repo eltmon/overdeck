@@ -8,6 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNow } from '../../hooks/useNow';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { expiresInText } from '../Settings/anywhere/anywhereApi';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { STATUS_BADGE, safeLinkHref } from './botTaskModel';
 import { botTasksQueryKey, loadBotTasks, type BotTaskRow } from './botTasksApi';
 
@@ -25,6 +26,28 @@ function metaLine(task: BotTaskRow, now: Date): string {
   return line;
 }
 
+/** Addresses a bot gave. Only an http(s) one is a link; everything else is text. Also the evidence of an item (`items-board.tsx`). */
+export function OutsideLinks({ label, links }: { label: string; links: readonly string[] }) {
+  return (
+    <ul aria-label={label} className="space-y-0.5 text-xs">
+      {links.map((link, index) => {
+        const href = safeLinkHref(link);
+        return (
+          <li key={`${index}-${link}`} className="break-all">
+            {href ? (
+              <TrackerIssueLink href={href} rel="noreferrer noopener" className="text-primary underline">
+                {link}
+              </TrackerIssueLink>
+            ) : (
+              <span className="text-muted-foreground">{link}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function TaskReport({ task }: { task: BotTaskRow }) {
   const report = task.report;
   if (!report) return null;
@@ -36,22 +59,7 @@ function TaskReport({ task }: { task: BotTaskRow }) {
         </p>
       )}
       {report.links.length > 0 && (
-        <ul aria-label="Links" className="space-y-0.5 text-xs">
-          {report.links.map((link, index) => {
-            const href = safeLinkHref(link);
-            return (
-              <li key={`${index}-${link}`} className="break-all">
-                {href ? (
-                  <a href={href} target="_blank" rel="noreferrer noopener" className="text-primary underline">
-                    {link}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">{link}</span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <OutsideLinks label="Links" links={report.links} />
       )}
       {task.status === 'failed' && report.reason && (
         <p data-testid="bot-task-reason" className="text-xs text-destructive">

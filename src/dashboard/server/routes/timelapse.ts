@@ -23,7 +23,7 @@
  * loopback peers through without a credential (the PAN-6515 pattern).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { TimelapseBuildResponse } from '@overdeck/contracts';
 import { renderStandalonePage } from '@overdeck/timelapse/node';
 

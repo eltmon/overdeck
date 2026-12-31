@@ -37,7 +37,7 @@ const EXCEPTIONS: readonly Exception[] = [
   { match: 'grok/', place: PAGE, reason: 'listed only when the grok tool is installed and signed in' },
   { match: 'grok/', place: PRICE, reason: 'priced under the bare xAI id' },
   { match: 'muse-wonder-full-1.0', place: PRICE, reason: 'only on Meta plans, no price per token' },
-  { match: 'qwen/qwen3.6-plus', place: PRICE, reason: 'Nous Portal publishes no price' },
+  { match: 'qwen/qwen3.6-plus', place: PRICE, reason: 'no price row yet: a first row would reprice stored usage' },
   { match: 'mistral-large-latest', place: PRICE, reason: 'a first price row would set its stored usage to $0 (D-4)' },
   { match: 'mistral-small-latest', place: PRICE, reason: 'a first price row would set its stored usage to $0 (D-4)' },
   { match: 'gemini-3-flash-preview', place: PAGE, reason: 'runs on no harness, so the page never offers it' },
@@ -214,7 +214,7 @@ describe('the places that know models (PAN-8044)', () => {
     ['model-capability-class.ts', (p) => { p.classes = without(p.classes, 'glm-5.4'); }],
     ['cost.ts', (p) => { p.prices = p.prices.filter((row) => row.model !== 'glm-5.4'); }],
     ['modelCatalog.ts', (p) => { p.page['zai'] = without(p.page['zai']!, 'glm-5.4'); }],
-    ['providers.ts models', (p) => { p.models['zai'] = without(p.models['zai']!, 'glm-5.4'); }],
+    ['providers.ts models', (p) => { p.models['zai'] = without(p.models['zai']!, 'glm-5.4'); p.tiers['zai'] = without(p.tiers['zai']!, 'glm-5.4'); }],
   ])('names a model that is missing in %s', (place, remove) => {
     const places = realPlaces();
     remove(places);

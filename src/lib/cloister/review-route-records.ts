@@ -30,6 +30,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { targetRefOf } from '../projects/stays-local.js';
 import { readPipelineJournal } from './pipeline-journal.js';
 import { getDiffBase } from './review-context.js';
+import { reviewProjectDir } from './review-settings.js';
 import {
   REVIEW_ROUTE_POLICY_VERSION,
   reviewRouteRoles,
@@ -87,7 +88,7 @@ export async function recordReviewRouteDecision(input: {
   try {
     const issueId = input.issueId.toUpperCase();
     const [configured, commitRef, planItems] = await Promise.all([
-      configuredReviewMode(),
+      configuredReviewMode(reviewProjectDir(input.issueId)),
       snapshotWorkspaceHeads(input.issueId, input.workspace).then((heads) => heads?.trim() || null, () => null),
       reviewedPlanItems(input.issueId, input.workspace),
     ]);
@@ -261,4 +262,10 @@ export function listReviewRoutes(issueId: string): ReviewRouteView[] {
       cost: reviewRouteCost(row.issue_id, chosenRoles, row.decided_at, next?.decided_at ?? Number.MAX_SAFE_INTEGER),
     };
   });
+}
+
+/** The newest routing decision of an issue, as other records name it; null when there is none. */
+export function reviewRouteRef(issueId: string): string | null {
+  const row = getOverdeckDatabase().prepare('SELECT MAX(id) AS id FROM review_route_decisions WHERE issue_id = ?').get<{ id: number | null }>(issueId.toUpperCase());
+  return row?.id == null ? null : `review-route:${row.id}`;
 }

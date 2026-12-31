@@ -118,6 +118,28 @@ describe('the box of a live session', () => {
     expect(field()).toHaveTextContent('Half a thou');
   });
 
+  it('keeps a typed text with its own issue (PAN-8033)', async () => {
+    const second: SessionAgent = { ...AGENT, id: 'agent-pan-2', issueId: 'PAN-2' };
+    const at = resolveIssueTab('overview')!;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function Host() {
+      const [agent, setAgent] = useState(AGENT);
+      return (
+        <>
+          {[AGENT, second].map((each) => <button key={each.id} onClick={() => setAgent(each)}>{`open ${each.issueId}`}</button>)}
+          <IssueMessageDock issueId={agent.issueId!} entry={at.entry} view={at.view} session={shownSession([agent], [], agent.id)} listsLoaded projectKey="overdeck" onOpenConversation={vi.fn()} />
+        </>
+      );
+    }
+    render(<QueryClientProvider client={client}><DialogProvider><Host /></DialogProvider></QueryClientProvider>);
+    write('Use the blue one');
+    await waitFor(() => expect(loadDraft('agent-pan-1')).toBe('Use the blue one'));
+    fireEvent.click(screen.getByText('open PAN-2'));
+    await waitFor(() => expect(field()).not.toHaveTextContent('Use the blue one'));
+    fireEvent.click(screen.getByText('open PAN-1'));
+    await waitFor(() => expect(field()).toHaveTextContent('Use the blue one'));
+  });
+
   it('shows why a send failed, with Resend and Discard', async () => {
     sendStatus = 503;
     renderDock({ agents: [AGENT] });
@@ -143,6 +165,12 @@ describe('the box of a live session', () => {
   it('waits with a conversation that still starts instead of calling it ended', () => {
     renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, createdAt: new Date().toISOString() }] });
     expect(screen.getByText('To Fix the login')).toBeInTheDocument();
+  });
+
+  it('writes to a conversation that waits for its start, however old it is (PAN-8169)', () => {
+    renderDock({ conversations: [{ ...CONVERSATION, sessionAlive: false, spawnError: 'boom', startWait: { state: 'working', line: 'Installing Claude Code', action: null } }] });
+    expect(screen.getByText('Installing Claude Code')).toBeInTheDocument();
+    expect(screen.queryByText(/has ended/)).not.toBeInTheDocument();
   });
 });
 

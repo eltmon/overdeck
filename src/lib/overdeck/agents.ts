@@ -113,7 +113,7 @@ export type HealthEvent = typeof HealthEvent.Type;
 
 // ── Errors — tagged, in the E channel ─────────────────────────────────────────
 
-export class AgentNotFound extends Schema.TaggedErrorClass<AgentNotFound>()(
+export class AgentNotFound extends Schema.TaggedError<AgentNotFound>()(
   'AgentNotFound', { id: AgentId },
 ) {}
 

@@ -14,7 +14,7 @@
  *   a person's own.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { agentQuestions, type AgentQuestionService, type QuestionResult } from '../services/agent-questions.js';

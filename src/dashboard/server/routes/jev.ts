@@ -9,7 +9,7 @@
  *   GET /api/jev/usage    — 24h calls/lastCallAt/lastError per Jev feature
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { JevSettingsValidationError, readJevSettings, saveJevSettings } from '../../../lib/jev/settings.js';
 import { readJevUsageSummary } from '../../../lib/jev/usage-log.js';

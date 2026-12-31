@@ -1,6 +1,6 @@
 /** PAN-6732 WI-5 — the feed, the issue timeline and the filters of GET /api/activity. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityFeedResponse, FeedRow, IssueActivityResponse } from '@overdeck/contracts';
 

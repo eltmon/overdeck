@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';

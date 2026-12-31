@@ -13,23 +13,29 @@
  * title matches, before grouping.
  */
 
+import type { RuntimeName } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { listProjectsSync } from '../../../lib/projects.js';
 import { runMemoryFtsStatement } from '../../../lib/memory/fts-db.js';
 import { buildMatchQuery } from '../../../lib/memory/search.js';
-import { resolveConversationsByClaudeSessionIds } from '../../../lib/overdeck/conversation-batch-lookup.js';
+import type { ConversationBatchLookupRow } from '../../../lib/overdeck/conversation-batch-lookup.js';
+import { resolveConversationsForTranscripts } from '../../../lib/overdeck/conversation-transcript-lookup.js';
+import { isManagedBotConversationName } from '../../../lib/overdeck/conversations.js';
 import { searchConversationTitles, type TitleSearchMatch } from '../../../lib/overdeck/conversation-title-search.js';
 import type { ConversationStartedBy } from '../../../lib/overdeck/conversation-started-by.js';
 import type { ConversationSearchHit } from '../../../lib/conversation-search/ranker.js';
 import { groupConversationHits, type ConversationIdentity, type ConversationSearchSort, type GroupedConversationHit } from '../../../lib/conversation-search/group-hits.js';
+import { missingHarnesses } from '../../../lib/conversation-search/harness-coverage.js';
 import { searchConversationChunks } from '../services/conversation-search-service.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
+import { harnessOfTranscriptPath } from '../../../lib/conversation-search/transcript-paths.js';
 import type { ConversationSemanticStatus } from '../../../lib/conversation-search/ranker.js';
 import { toConversationIndexState, type ConversationIndexState } from '../../../lib/conversation-search/index-state.js';
-import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
+import { isManagedBotSession, mayOpenManagedBotSessions } from '../managed-bot-chat-fence.js';
+import { rejectUnauthorizedDashboardRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
 
 // ─── Pan command catalog ──────────────────────────────────────────────────────
@@ -238,6 +244,10 @@ export interface PaletteConversationHit {
   startedBy: ConversationStartedBy;
   /** PAN-5849 D8: the starting conversation's title (else name), for `agent` rows with a known starter; else null. */
   startedFrom: string | null;
+  /** PAN-2649: the conversation's harness, else the one the transcript's path tells; null when unknown. */
+  harness: RuntimeName | null;
+  /** PAN-2649: the conversation's model; null when unknown. */
+  model: string | null;
 }
 
 /** PAN-5849 D4: Mine = operator + unknown; Agents = agent + pipeline; All = everything. */
@@ -254,32 +264,25 @@ interface StartOrigin {
   startedFrom: string | null;
 }
 
+/** What a row says about its conversation beside its identity. */
+type ConversationFacts = StartOrigin & Pick<ConversationBatchLookupRow, 'cwd' | 'harness' | 'model'>;
+
 /** D9: a subagent chunk or a session with no conversation row. */
 const AGENT_ORIGIN: StartOrigin = { startedBy: 'agent', startedFrom: null };
 
-interface RouteableConversation extends StartOrigin {
-  name: string;
-  projectKey: string | null;
-  title: string | null;
-  archived: boolean;
+/** A session with no conversation row: its id stands for the name. */
+function unregisteredSession(sessionId: string): ConversationBatchLookupRow {
+  return { name: sessionId, projectKey: null, title: null, archived: false, cwd: '', harness: null, model: null, ...AGENT_ORIGIN };
 }
 
-/**
- * `searchConversations()` pre-fills `cache` for every root session id via one
- * batched query (`resolveConversationsByClaudeSessionIds()`) before calling
- * this, so every lookup here is a cache hit — no per-root DB query (PAN-4358
- * review: that used to cost 250-500ms of synchronous work over a 300-chunk pool).
- */
-function routeableConversation(sessionId: string, cache: Map<string, RouteableConversation>): RouteableConversation {
-  return cache.get(sessionId) ?? { name: sessionId, projectKey: null, title: null, archived: false, ...AGENT_ORIGIN };
-}
-
-function toIdentity(conversation: RouteableConversation): ConversationIdentity {
+function toIdentity(conversation: ConversationBatchLookupRow, registered: boolean): ConversationIdentity {
   return {
     conversationId: conversation.name,
     projectKey: conversation.projectKey,
     title: conversation.title,
     archived: conversation.archived,
+    startedBy: conversation.startedBy,
+    registered,
   };
 }
 
@@ -295,10 +298,14 @@ interface ProjectDirMatch {
  * that dir name, so encoding each registered project's real path the same way lets
  * us match a hit back to its dashboard project.
  */
+function encodeProjectPath(path: string): string {
+  return path.replace(/[/.]/g, '-');
+}
+
 function registeredProjectDirs(): ProjectDirMatch[] {
   try {
     return listProjectsSync().map((p) => ({
-      enc: p.config.path.replace(/[/.]/g, '-'),
+      enc: encodeProjectPath(p.config.path),
       key: p.config.name ?? p.key,
       yamlKey: p.key,
     }));
@@ -330,18 +337,19 @@ function toPaletteConversationHit(
   row: GroupedConversationHit,
   rank: number,
   projectDirs: ProjectDirMatch[],
-  origins: Map<string, StartOrigin>,
+  conversations: Map<string, ConversationFacts>,
 ): PaletteConversationHit {
   const { identity, tier, hitCount, bestHit, titleMatch } = row;
+  const facts = conversations.get(identity.conversationId);
 
   if (bestHit) {
-    const origin = bestHit.parentSessionId ? AGENT_ORIGIN : (origins.get(identity.conversationId) ?? AGENT_ORIGIN);
+    const origin = bestHit.parentSessionId ? AGENT_ORIGIN : (facts ?? AGENT_ORIGIN);
     // A subagent transcript opens through its parent conversation (PAN-3982).
     const parentSessionId = bestHit.parentSessionId ?? null;
     const explicitProject = identity.projectKey
       ? projectDirs.find((dir) => dir.yamlKey === identity.projectKey || dir.key === identity.projectKey)
       : undefined;
-    const project = explicitProject ?? resolveConversationProjectDir(bestHit.projectId, projectDirs);
+    const project = explicitProject ?? resolveConversationProjectDir(bestHit.projectId || encodeProjectPath(facts?.cwd ?? ''), projectDirs);
     return {
       sessionId: bestHit.sessionId,
       conversationId: identity.conversationId,
@@ -364,15 +372,18 @@ function toPaletteConversationHit(
       rank,
       startedBy: origin.startedBy,
       startedFrom: origin.startedFrom,
+      // Only a search that ran out of time gives hits without a path; just Claude indexes subagents.
+      harness: facts?.harness ?? (bestHit.filePath ? harnessOfTranscriptPath(bestHit.filePath) : parentSessionId ? 'claude-code' : null),
+      model: facts?.model ?? null,
     };
   }
-  const origin = origins.get(identity.conversationId) ?? { startedBy: 'unknown', startedFrom: null };
+  const origin: StartOrigin = facts ?? { startedBy: 'unknown', startedFrom: null };
 
   // Title-only row: no chunk hit in the candidate pool, open with no message target (D13).
   const explicitProject = titleMatch?.projectKey
     ? projectDirs.find((dir) => dir.yamlKey === titleMatch.projectKey || dir.key === titleMatch.projectKey)
     : undefined;
-  const project = explicitProject ?? resolveConversationProjectDir((titleMatch?.cwd ?? '').replace(/[/.]/g, '-'), projectDirs);
+  const project = explicitProject ?? resolveConversationProjectDir(encodeProjectPath(titleMatch?.cwd ?? ''), projectDirs);
   return {
     sessionId: titleMatch?.sessionId ?? identity.conversationId,
     conversationId: identity.conversationId,
@@ -395,10 +406,13 @@ function toPaletteConversationHit(
     rank,
     startedBy: origin.startedBy,
     startedFrom: origin.startedFrom,
+    harness: facts?.harness ?? null,
+    model: facts?.model ?? null,
   };
 }
 
 const CONVERSATION_CHUNK_POOL = 300;
+const TITLE_MATCH_LIMIT = 50;
 
 /**
  * D6: drop the chunks and title matches the origin filter rejects, before
@@ -408,17 +422,26 @@ const CONVERSATION_CHUNK_POOL = 300;
 function filterByOrigin(
   hits: ConversationSearchHit[],
   titleMatches: TitleSearchMatch[],
-  routeableConversations: Map<string, RouteableConversation>,
+  routeable: (root: string) => ConversationBatchLookupRow,
   origin: PaletteConversationOrigin,
 ): { hits: ConversationSearchHit[]; titleMatches: TitleSearchMatch[] } {
   if (origin === 'all') return { hits, titleMatches };
   return {
     hits: hits.filter((hit) => matchesConversationOrigin(
-      hit.parentSessionId ? 'agent' : (routeableConversations.get(hit.sessionId)?.startedBy ?? 'agent'),
+      hit.parentSessionId ? 'agent' : routeable(hit.sessionId).startedBy,
       origin,
     )),
     titleMatches: titleMatches.filter((match) => matchesConversationOrigin(match.startedBy, origin)),
   };
+}
+
+interface ConversationSearchAnswer {
+  rows: PaletteConversationHit[];
+  semantic: ConversationSemanticStatus;
+  /** Matching conversations after the origin filter, before the cut to `limit` (PAN-2649 D-10). */
+  total: number;
+  /** The real number may be higher than `total`. */
+  totalCapped: boolean;
 }
 
 async function searchConversations(
@@ -428,44 +451,44 @@ async function searchConversations(
   signal?: AbortSignal,
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
-): Promise<{ rows: PaletteConversationHit[]; semantic: ConversationSemanticStatus }> {
-  const [{ hits, semantic }, titleMatches] = await Promise.all([
-    searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal, sort }),
-    Promise.resolve().then(() => searchConversationTitles(rawQuery)).catch((error: unknown): TitleSearchMatch[] => {
+  isHidden: (conversation: string) => boolean = isManagedBotConversationName,
+): Promise<ConversationSearchAnswer> {
+  const [{ hits, semantic, capped }, foundTitles] = await Promise.all([
+    searchConversationChunks({ rawQuery, matchQuery, limit: CONVERSATION_CHUNK_POOL, candidateLimit: CONVERSATION_CHUNK_POOL, signal }),
+    Promise.resolve().then(() => searchConversationTitles(rawQuery, TITLE_MATCH_LIMIT)).catch((error: unknown) => {
       console.error('[palette] conversation title search failed:', error);
-      return [];
+      return null;
     }),
   ]);
   signal?.throwIfAborted();
-  // Batch-resolve every distinct root session id in one query instead of one
-  // query per root — the palette's 300-chunk pool made the per-root lookup a
-  // 250-500ms synchronous event-loop stall (mostly misses: agent/specialist/
-  // unregistered sessions have no conversation row, and a miss scans every
-  // conversation row) (PAN-4358 review).
-  const roots = new Set(hits.map((hit) => hit.parentSessionId ?? hit.sessionId));
-  const batchResolved = resolveConversationsByClaudeSessionIds([...roots]);
-  const routeableConversations = new Map<string, RouteableConversation>();
-  for (const root of roots) {
-    const resolved = batchResolved.get(root);
-    routeableConversations.set(root, resolved
-      ? { name: resolved.name, projectKey: resolved.projectKey, title: resolved.title, archived: resolved.archived, startedBy: resolved.startedBy, startedFrom: resolved.startedFrom }
-      : { name: root, projectKey: null, title: null, archived: false, ...AGENT_ORIGIN });
-  }
-  // Who started each conversation, by conversation name (PAN-5849).
-  const origins = new Map<string, StartOrigin>();
-  for (const value of routeableConversations.values()) origins.set(value.name, { startedBy: value.startedBy, startedFrom: value.startedFrom });
-  for (const match of titleMatches) origins.set(match.conversationId, { startedBy: match.startedBy, startedFrom: match.startedFrom });
-  const kept = filterByOrigin(hits, titleMatches, routeableConversations, origin);
+  const titleMatches = foundTitles ?? [];
+  // One batched lookup for the whole pool; one per hit blocked the event loop for 250-500 ms (PAN-4358 review).
+  const resolved = await resolveConversationsForTranscripts(hits);
+  signal?.throwIfAborted();
+  const routeable = (root: string): ConversationBatchLookupRow => resolved.get(root) ?? unregisteredSession(root);
+  const facts = new Map<string, ConversationFacts>();
+  for (const row of resolved.values()) facts.set(row.name, row);
+  for (const match of titleMatches) facts.set(match.conversationId, match);
+  // PAN-8188: what was said in a chat with a managed bot is found there, not here.
+  const kept = filterByOrigin(
+    hits.filter((hit) => !isHidden(routeable(hit.parentSessionId ?? hit.sessionId).name)),
+    titleMatches.filter((match) => !isHidden(match.conversationId)), routeable, origin,
+  );
   const projectDirs = registeredProjectDirs();
-  const grouped = groupConversationHits({
+  const { rows, total } = groupConversationHits({
     hits: kept.hits,
     titleMatches: kept.titleMatches,
     query: rawQuery,
-    resolve: (root) => toIdentity(routeableConversation(root, routeableConversations)),
+    resolve: (root) => toIdentity(routeable(root), resolved.has(root)),
     limit,
     sort,
   });
-  return { rows: grouped.map((row, index) => toPaletteConversationHit(row, index + 1, projectDirs, origins)), semantic };
+  return {
+    rows: rows.map((row, index) => toPaletteConversationHit(row, index + 1, projectDirs, facts)),
+    semantic,
+    total,
+    totalCapped: capped || foundTitles === null || foundTitles.length >= TITLE_MATCH_LIMIT,
+  };
 }
 
 /** PAN-3771: why a search found no conversation; null when the status cannot be read. */
@@ -486,6 +509,9 @@ function emptyPaletteSearch() {
     summaries: [],
     conversations: [],
     conversationSemantic: { state: 'off' } as ConversationSemanticStatus,
+    conversationsTotal: 0,
+    conversationsHasMore: false,
+    conversationsTotalCapped: false,
   };
 }
 
@@ -559,6 +585,7 @@ export async function runPaletteSearch(
   signal?: AbortSignal,
   sort: ConversationSearchSort = 'relevance',
   origin: PaletteConversationOrigin = 'all',
+  isHidden?: (conversation: string) => boolean,
 ) {
   if (rawQuery.length === 0) return emptyPaletteSearch();
 
@@ -575,9 +602,9 @@ export async function runPaletteSearch(
 
   // Memory FTS and conversation search run concurrently (PAN-5447 D10).
   const perProject = Math.max(5, Math.ceil((limit * 2) / Math.max(1, projects.length)));
-  const [nested, { rows: conversations, semantic: conversationSemantic }] = await Promise.all([
+  const [nested, { rows: conversations, semantic: conversationSemantic, total: conversationsTotal, totalCapped: conversationsTotalCapped }] = await Promise.all([
     Promise.all(projects.map((projectId) => searchProjectMemory(projectId, matchQuery, perProject))),
-    searchConversations(rawQuery, matchQuery, limit, signal, sort, origin),
+    searchConversations(rawQuery, matchQuery, limit, signal, sort, origin, isHidden),
   ]);
   signal?.throwIfAborted();
 
@@ -590,6 +617,7 @@ export async function runPaletteSearch(
     else if (hit.kind === 'summary') summaries.push(hit);
     else memory.push(hit);
   }
+  const conversationCoverage = missingHarnesses();
   const conversationIndex = conversations.length === 0 ? await readConversationIndexState() : null;
   signal?.throwIfAborted();
   return {
@@ -598,7 +626,11 @@ export async function runPaletteSearch(
     summaries: summaries.slice(0, limit),
     conversations,
     conversationSemantic,
+    conversationsTotal,
+    conversationsHasMore: conversationsTotal > conversations.length,
+    conversationsTotalCapped,
     ...(conversationIndex ? { conversationIndex } : {}),
+    ...(conversationCoverage ? { conversationCoverage } : {}),
   };
 }
 
@@ -620,11 +652,14 @@ const getPaletteSearchRoute = HttpRouter.add(
     const originParam = url.searchParams.get('origin');
     const origin: PaletteConversationOrigin = originParam === 'mine' || originParam === 'agents' ? originParam : 'all';
 
+    const credential = resolveRequestCredential(request);
+    const isHidden = credential && mayOpenManagedBotSessions(credential) ? isManagedBotConversationName : isManagedBotSession;
+
     // The signal aborts when NodeHttpServer interrupts this request fiber on
     // client disconnect (PAN-5447), so superseded searches stop early.
     return yield* Effect.promise(async (signal) => {
       try {
-        const data = await runPaletteSearch(rawQuery, limit, signal, sort, origin);
+        const data = await runPaletteSearch(rawQuery, limit, signal, sort, origin, isHidden);
         return jsonResponse(data);
       } catch (err) {
         if (signal.aborted) return jsonResponse({ error: 'palette search aborted' }, { status: 499 });

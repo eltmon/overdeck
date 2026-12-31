@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import type { ConversationChanges } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const projectsMocks = vi.hoisted(() => ({ findProjectByPath: vi.fn() }));

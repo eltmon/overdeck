@@ -41,6 +41,9 @@ function projectConfigRules(roots: readonly string[]): string[] {
 /** The characters of a name in `~/.claude/projects`; rules match without regard to case. */
 const PROJECT_DIR_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz_.-';
 
+/** `path` in a rule, where `*`, `?`, `[` and `]` would stand for something else than themselves. */
+const literal = (path: string): string => path.replace(/[[\]*?\\]/g, '\\$&');
+
 /** A gitignore class of every `PROJECT_DIR_CHARS` character not in `excluded` (`-` stays last, as a literal). */
 function classWithout(excluded: ReadonlySet<string>): string {
   const ranges = ['0123456789', 'abcdefghijklmnopqrstuvwxyz'].flatMap((run) =>
@@ -65,8 +68,73 @@ export function transcriptReadRules(root: string, own: readonly string[]): strin
   return [...prefixes].flatMap((prefix) => {
     const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
     return [
-      `Read(/${root}/${prefix}${classWithout(next)}*)`,
-      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${root}/${prefix})`]),
+      `Read(/${literal(root)}/${literal(prefix)}${classWithout(next)}*)`,
+      ...(prefix === '' || names.includes(prefix) ? [] : [`Read(/${literal(root)}/${literal(prefix)})`]),
+    ];
+  });
+}
+
+/** The characters of file names that `PROJECT_DIR_CHARS` leaves out, as ranges. `/` is in none, and the letters of ASCII are not here either. */
+const OTHER_NAME_RANGES = [['\u0080', '\uffff'], [' ', '.'], [':', '@'], ['[', '`'], ['{', '~']] as const;
+
+/** Every form of `chars` that matches the same without regard to case. */
+function inAnyCase(chars: ReadonlySet<string>): Set<string> {
+  const all = new Set(chars);
+  const upper = new Set([...chars].filter((char) => char > '\u007f').map((char) => char.toUpperCase()));
+  for (let code = 0x80; upper.size > 0 && code <= 0xffff; code++) {
+    const char = String.fromCharCode(code);
+    if (upper.has(char.toUpperCase())) all.add(char);
+  }
+  return all;
+}
+
+/**
+ * A gitignore class of the `OTHER_NAME_RANGES` without `excluded`. The pattern language cannot name `*`, `?`, `]` and
+ * `\` in a class, so they are only ever inside a range: one of them right beside an excluded character is left out.
+ */
+function otherClassWithout(excluded: ReadonlySet<string>): string {
+  const skipped = inAnyCase(excluded);
+  const isNameable = (code: number) => !'*?]\\'.includes(String.fromCharCode(code));
+  let ranges = '';
+  for (const [first, last] of OTHER_NAME_RANGES) {
+    const [from, to] = [first.charCodeAt(0), last.charCodeAt(0)];
+    const holes = [...skipped].map((char) => char.charCodeAt(0)).filter((code) => code >= from && code <= to).sort((a, b) => a - b);
+    let start = from;
+    for (const hole of [...holes, to + 1]) {
+      let end = hole - 1;
+      while (start <= end && !isNameable(start)) start++;
+      while (start <= end && !isNameable(end)) end--;
+      if (start <= end) ranges += start === end ? String.fromCharCode(start) : `${String.fromCharCode(start)}-${String.fromCharCode(end)}`;
+      start = hole + 1;
+    }
+  }
+  return `[${ranges}]`;
+}
+
+/**
+ * PAN-8188: `Read` rules for everything outside `roots`: at each directory on the way to one, everything that is not
+ * on the way. Like `transcriptReadRules`, they hold for files that are created later. The other characters have rules of
+ * their own, so that a version of Claude Code that cannot read those still obeys the rest.
+ */
+export function readOnlyWithinRules(roots: readonly string[]): string[] {
+  const ways = new Map<string, Set<string>>();
+  for (const root of roots) {
+    if (roots.some((other) => root.startsWith(`${other}/`))) continue;
+    const parts = root.split('/').filter(Boolean);
+    parts.forEach((name, depth) => {
+      const parent = ['', ...parts.slice(0, depth)].join('/');
+      ways.set(parent, (ways.get(parent) ?? new Set()).add(name.toLowerCase()));
+    });
+  }
+  return [...ways].flatMap(([parent, found]) => {
+    const names = [...found];
+    const prefixes = new Set(names.flatMap((name) => Array.from({ length: name.length + 1 }, (_, end) => name.slice(0, end))));
+    return [
+      ...transcriptReadRules(parent, names.map((name) => `${parent}/${name}`)),
+      ...[...prefixes].map((prefix) => {
+        const next = new Set(names.filter((name) => name.length > prefix.length && name.startsWith(prefix)).map((name) => name[prefix.length]!));
+        return `Read(/${literal(parent)}/${literal(prefix)}${otherClassWithout(next)}*)`;
+      }),
     ];
   });
 }
@@ -75,6 +143,8 @@ export function renderIsolationClaudeSettings(
   policy: IsolationPolicy,
   guardHookPath: string,
   policyFile: string,
+  /** The Node that runs the guard; the agent must not be able to write it. */
+  guardNode: string,
   /** What Overdeck itself keeps in project settings, which an isolated launch does not load. */
   overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
 ): Record<string, unknown> {
@@ -84,7 +154,7 @@ export function renderIsolationClaudeSettings(
       failIfUnavailable: true,
       allowUnsandboxedCommands: false,
       autoAllowBashIfSandboxed: true,
-      network: { allowAllUnixSockets: policy.allowAllUnixSockets, allowedDomains: ['*'] },
+      network: { allowAllUnixSockets: policy.allowAllUnixSockets, allowedDomains: policy.allowedDomains },
       filesystem: {
         denyRead: policy.denyRead,
         allowRead: policy.allowRead,
@@ -94,8 +164,10 @@ export function renderIsolationClaudeSettings(
     },
     permissions: {
       deny: [
+        ...policy.deniedTools,
         ...permissionRules('Read', policy.denyRead.filter((path) => path !== policy.claudeProjects.root)),
         ...transcriptReadRules(policy.claudeProjects.root, policy.claudeProjects.own),
+        ...(policy.readOnlyWithin ? readOnlyWithinRules(policy.readOnlyWithin) : []),
         ...permissionRules('Edit', policy.denyWrite),
         ...projectConfigRules(policy.allowWrite),
         ...overdeck.deny,
@@ -107,7 +179,13 @@ export function renderIsolationClaudeSettings(
         ...(overdeck.hooks.PreToolUse ?? []),
         {
           matcher: 'Edit|Write|MultiEdit|NotebookEdit',
-          hooks: [{ type: 'command', command: `${ISOLATION_POLICY_ENV}=${shellQuote(policyFile)} ${shellQuote(guardHookPath)}` }],
+          // The guard fails closed (PAN-8130): only exit code 2 blocks an edit in every version of Claude
+          // Code, and `onFailure` says the same since 2.1.295.
+          hooks: [{
+            type: 'command',
+            command: `${ISOLATION_POLICY_ENV}=${shellQuote(policyFile)} ${shellQuote(guardNode)} ${shellQuote(guardHookPath)} || exit 2`,
+            onFailure: 'block',
+          }],
         },
       ],
     },
@@ -169,6 +247,7 @@ function renderSandboxGitConfig(): string {
 export async function writeIsolationFiles(
   owner: { kind: AgentIsolationOwnerKind; id: string },
   policy: IsolationPolicy,
+  guardNode: string,
   bashEnv: Record<string, string> = {},
   overdeck: OverdeckClaudeSettings = NO_OVERDECK_SETTINGS,
   /** Set in sandboxed Bash only where the variable is not set already (`overdeckEnvSettings`). */
@@ -182,7 +261,7 @@ export async function writeIsolationFiles(
   const policyFile = join(dir, 'policy.json');
   const settingsFile = join(dir, 'claude-settings.json');
   await writeAtomic(policyFile, serializePolicy(policy));
-  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, overdeck);
+  const settings = renderIsolationClaudeSettings(policy, isolationGuardHookPath(), policyFile, guardNode, overdeck);
   await writeAtomic(settingsFile, `${JSON.stringify(settings, null, 2)}\n`);
   const bashEnvFile = join(dir, 'bash-env.sh');
   await writeAtomic(bashEnvFile, renderBashEnvFile(bashEnv, bashEnvDefaults));

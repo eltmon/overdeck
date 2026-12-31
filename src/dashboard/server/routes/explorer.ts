@@ -22,7 +22,7 @@ import { lstat, open, stat, type FileHandle } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 
 import { Effect, Layer, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { explorerError } from '../services/explorer/errors.js';

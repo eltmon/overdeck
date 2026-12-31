@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential, type DashboardCredential } from './dashboard-auth.js';
@@ -24,7 +24,7 @@ import {
   unarchiveWorkspace,
   updateWorkspaceLayout,
 } from '../../../lib/workspaces/writer.js';
-import { createSession, sessionExists } from '../../../lib/tmux.js';
+import { dashboardTerminalExists, openDashboardTerminal } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { getProjectSync, listProjectsAsync } from '../../../lib/projects.js';
 import {
   performWorkspaceCreate,
@@ -818,14 +818,13 @@ const postWorkspaceRegistryRunRoute = HttpRouter.add(
 
     // One live run session per workspace: a second Run re-focuses the first
     // rather than stacking duplicate servers on the same port.
-    // Not an agent check (PAN-5652): the Run command lives in its own tmux session.
+    // Not an agent check (PAN-5652): the Run command lives in its own terminal.
     const sessionName = runSessionName(id);
-    if (yield* sessionExists(sessionName)) {
+    if (yield* Effect.promise(() => dashboardTerminalExists(sessionName))) {
       return jsonResponse({ sessionName, command, alreadyRunning: true }, { status: 409 });
     }
-    yield* createSession(sessionName, workspace.path, command, {
-      env: { PATH: process.env.PATH || '' },
-    });
+    const env = { PATH: process.env.PATH || '' };
+    yield* Effect.promise(() => openDashboardTerminal({ name: sessionName, cwd: workspace.path, command, env }));
     return jsonResponse({ sessionName, command });
   })),
 );

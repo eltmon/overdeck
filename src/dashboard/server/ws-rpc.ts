@@ -8,11 +8,11 @@ import { readPrimeAgentSessionFile } from '../../lib/runtimes/storage/prime-agen
  * are implemented via TerminalService (dual-runtime PTY, B20).
  */
 
-import { Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
+import { Context, Effect, Layer, Queue, Schedule, Scope, Stream } from 'effect';
 import { existsSync, watch as fsWatch } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { RpcSerialization, RpcServer } from 'effect/unstable/rpc';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
+import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { isAgentSessionName, PanRpcGroup, PanRpcError, WS_METHODS } from '@overdeck/contracts';
 import { PanOpen } from './services/open.js';
 import { uiCommandStream } from './services/ui-commands.js';
@@ -35,7 +35,7 @@ import {
 import { getOverdeckHome } from '../../lib/paths.js';
 import type { TranscriptCandidate } from '../../lib/session-history.js';
 import { readTmuxSessions } from '../../lib/tmux-sessions.js';
-import type { AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
+import type { TerminalOutput, AgentStatus, ConversationEvent, ConversationResume, DomainEvent, EmbedProgressEvent, ScanCompleteEvent, ScanProgressEvent, ScanStartedEvent, SessionNodePresence, SessionTreeDelta, SystemHeartbeatEvent } from '@overdeck/contracts';
 import type { StoredEvent } from './event-store.js';
 import { parseRelativeTime } from '../../lib/conversations/search.js';
 import type { SearchResult } from '../../lib/conversations/search.js';
@@ -43,6 +43,7 @@ import { getConversationsConfig } from '../../lib/config-yaml.js';
 import { streamWithMessageKinds } from '../../lib/overdeck/message-kinds.js';
 import type { ConversationFilter, DiscoveredSession } from '../../lib/overdeck/discovered-sessions.js';
 import type { SessionsFeedRow } from '../../lib/overdeck/sessions-feed.js';
+import { isManagedBotSession } from './managed-bot-chat-fence.js';
 import { authorizeRpcUpgrade, restrictedRpcGroup, selectRpcHandler, withRpcRevocation } from './ws-rpc-auth.js';
 import { jsonResponse } from './http-helpers.js';
 import { runDashboardDbJob } from './services/dashboard-db-task.js';
@@ -965,6 +966,45 @@ const PanRpcLayer = PanRpcGroup.toLayer(
   }),
 );
 
+/** The answer for a session that does not exist, as far as this caller may know. */
+const noSuchSession = () => new PanRpcError({ message: 'Session not found', code: 'SESSION_NOT_FOUND' });
+
+/** Every method that takes the name of a session, for a caller who is not the operator: they reach no conversation behind a chat with a managed bot (PAN-8188). */
+const withoutBotSessionsLayer = Layer.mergeAll(
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeConversationMessages, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeConversationMessages);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
+      const isBehindChat = () => isManagedBotSession(input.conversationName);
+      // An ordinary conversation can be taken into a chat while somebody follows it. What it says from then on is not theirs.
+      return isBehindChat() ? conversationDiscoveringStream() : Stream.takeWhile(subscribe(input, options) as ReturnType<typeof conversationDiscoveringStream>, () => !isBehindChat());
+    };
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeTerminal, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeTerminal);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) => {
+      const isBehindChat = () => isManagedBotSession(input.sessionName);
+      return isBehindChat() ? Stream.fail(noSuchSession()) : Stream.takeWhile(subscribe(input, options) as Stream.Stream<TerminalOutput, PanRpcError>, () => !isBehindChat());
+    };
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.subscribeAgentOutput, Effect.gen(function* () {
+    const subscribe = yield* PanRpcGroup.accessHandler(WS_METHODS.subscribeAgentOutput);
+    return (input: Parameters<typeof subscribe>[0], options: Parameters<typeof subscribe>[1]) =>
+      isManagedBotSession(input.agentId) ? Stream.fail(noSuchSession()) : subscribe(input, options);
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalOpen, Effect.gen(function* () {
+    const open = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalOpen);
+    return (input: Parameters<typeof open>[0], options: Parameters<typeof open>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : open(input, options));
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalWrite, Effect.gen(function* () {
+    const write = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalWrite);
+    return (input: Parameters<typeof write>[0], options: Parameters<typeof write>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : write(input, options));
+  })),
+  PanRpcGroup.toLayerHandler(WS_METHODS.terminalResize, Effect.gen(function* () {
+    const resize = yield* PanRpcGroup.accessHandler(WS_METHODS.terminalResize);
+    return (input: Parameters<typeof resize>[0], options: Parameters<typeof resize>[1]) => (isManagedBotSession(input.sessionName) ? Effect.fail(noSuchSession()) : resize(input, options));
+  })),
+);
+
 // ─── WebSocket route layer ────────────────────────────────────────────────────
 
 /**
@@ -979,8 +1019,9 @@ export const websocketRpcRouteLayer = Layer.unwrap(
     // shared by the full group and every scoped group (PAN-4645 D-4645-14).
     const rpcContext = yield* Layer.build(Layer.mergeAll(PanRpcLayer, RpcSerialization.layerJson));
     const rpcWebSocketHttp = yield* RpcServer.toHttpEffectWebsocket(PanRpcGroup).pipe(Effect.provide(rpcContext));
-    const buildRestricted = (omit: ReadonlyArray<string>) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
-      .pipe(Effect.provide(rpcContext), Effect.provideService(Scope.Scope, scope));
+    const withoutBotSessions = Context.merge(rpcContext, yield* Layer.build(withoutBotSessionsLayer).pipe(Effect.provide(rpcContext)));
+    const buildRestricted = (omit: ReadonlyArray<string>, opensBotSessions: boolean) => RpcServer.toHttpEffectWebsocket(restrictedRpcGroup(omit))
+      .pipe(Effect.provide(opensBotSessions ? rpcContext : withoutBotSessions), Effect.provideService(Scope.Scope, scope));
 
     return HttpRouter.add('GET', '/ws/rpc', Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;

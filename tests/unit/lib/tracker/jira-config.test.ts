@@ -1,17 +1,18 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockLoadConfigNoMigration } = vi.hoisted(() => ({ mockLoadConfigNoMigration: vi.fn() }));
+const { mockLoadConfigNoMigration, mockLoadConfigSync } = vi.hoisted(() => ({ mockLoadConfigNoMigration: vi.fn(), mockLoadConfigSync: vi.fn() }));
 
 vi.mock('../../../../src/lib/config-yaml.js', () => ({
   loadConfigNoMigration: mockLoadConfigNoMigration,
+  loadConfigSync: mockLoadConfigSync,
 }));
 
 import { TrackerAuthError } from '../../../../src/lib/tracker/interface.js';
-import { type JiraBindings, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
-import { isCloudJiraSite, jiraCredentialFix, resolveJiraCredentials, selectJiraCredentials } from '../../../../src/lib/tracker/jira-config.js';
+import { type JiraBindings, jiraBindingsPath, markDisconnected, selectBinding } from '../../../../src/lib/tracker/jira-bindings.js';
+import { isCloudJiraSite, jiraCredentialFix, jiraSiteOf, resolveJiraCredentials, selectJiraCredentials } from '../../../../src/lib/tracker/jira-config.js';
 
 // Built at runtime so push protection never sees a token-shaped literal (NFR-3).
 const fakeToken = ['fake', 'jira', 'token'].join('-');
@@ -97,7 +98,7 @@ describe('selectJiraCredentials (PAN-6924)', () => {
   it('a disconnected site throws even with a token configured, and never uses another site', () => {
     const disconnected = bindings({ sites: { [A]: { state: 'disconnected' }, [B]: { state: 'selected', ...grant('2'), deviceId: 'd' } } });
     expect(() => select({ site: A, bindings: disconnected })).toThrow(TrackerAuthError);
-    expect(() => select({ site: A, bindings: disconnected })).toThrow(/a\.atlassian\.net is disconnected/);
+    expect(() => select({ site: A, bindings: disconnected })).toThrow('https://a.atlassian.net is disconnected from Jira. Reconnect Jira, or save an API token, under Settings → Tracker Keys → Connect Jira.');
     expect(select({ site: B, bindings: disconnected })).toMatchObject({ kind: 'oauth', workspaceId: '2'.repeat(64) });
   });
 
@@ -131,8 +132,39 @@ describe('isCloudJiraSite', () => {
 });
 
 describe('jiraCredentialFix', () => {
-  it('names Connect Jira for Cloud, the token for Data Center and the Settings rows', () => {
-    expect(jiraCredentialFix()).toMatch(/Jira Cloud: choose Connect Jira under Settings → Tracker Keys/);
-    expect(jiraCredentialFix()).toMatch(/Jira Data Center: set JIRA_API_TOKEN to a personal access token/);
+  it('names the place in Settings and no environment variable (PAN-8217)', () => {
+    expect(jiraCredentialFix()).toBe('Open Settings → Tracker Keys → Connect Jira, and sign in or save an API token there.');
+  });
+});
+
+describe('jiraSiteOf', () => {
+  beforeEach(() => mockLoadConfigSync.mockReturnValue({ config: { trackerKeys: {} } }));
+
+  function withSettingsSite(jiraBaseUrl: string): void {
+    mockLoadConfigSync.mockReturnValue({ config: { trackerKeys: { jiraBaseUrl } } });
+  }
+
+  it('own-issue-address.ac5: takes the project site, else the Settings site, else the connected default site', async () => {
+    await selectBinding('https://connected.atlassian.net', { cloudId: 'cloud-1', workspaceId: '1'.repeat(64), deviceId: 'd' }, null);
+    expect(jiraSiteOf({})).toBe('https://connected.atlassian.net');
+    withSettingsSite('https://settings.atlassian.net/');
+    expect(jiraSiteOf({})).toBe('https://settings.atlassian.net');
+    expect(jiraSiteOf({ jira: { site: 'https://own.atlassian.net' } })).toBe('https://own.atlassian.net');
+  });
+
+  it('own-issue-address.ac5: keeps the path, and drops a user name and the last slash', () => {
+    expect(jiraSiteOf({ jira: { site: 'https://someone:secret@Host.example/jira/' } })).toBe('https://host.example/jira');
+  });
+
+  it('gives null without a site, for another scheme and for a site that does not parse', () => {
+    expect(jiraSiteOf({})).toBeNull();
+    expect(jiraSiteOf({ jira: { site: 'ftp://host.example' } })).toBeNull();
+    expect(jiraSiteOf({ jira: { site: 'acme.atlassian.net' } })).toBeNull();
+  });
+
+  it('own-issue-address.ac5: gives null when the bindings file cannot be read', async () => {
+    await mkdir(dirname(jiraBindingsPath()), { recursive: true });
+    await writeFile(jiraBindingsPath(), 'not json');
+    expect(jiraSiteOf({})).toBeNull();
   });
 });

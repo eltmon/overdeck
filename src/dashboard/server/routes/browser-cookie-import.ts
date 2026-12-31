@@ -17,7 +17,7 @@
  */
 import { BrowserCookieImportCheckInput, BrowserCookieImportTarget } from '@overdeck/contracts';
 import { Effect, Layer, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerResponse } from 'effect/http';
 
 import { BrowserCookieImport, type BrowserCookieImportError } from '../../../lib/browser/cookie-import/service.js';
 import { jsonResponse } from '../http-helpers.js';

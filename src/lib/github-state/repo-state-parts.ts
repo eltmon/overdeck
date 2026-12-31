@@ -91,7 +91,8 @@ export function settleFacts(state: RepoState, answer: PulseAnswer, ciBranch: str
     const { sha, rollup, name, committedAt } = answer.defaultBranch;
     changed ||= sha !== state.defaultBranch?.value.sha || rollup !== state.defaultBranch.value.checks;
     const workflows = answer.workflows === undefined || (ciBranch !== null && ciBranch !== name) ? {} : { workflows: answer.workflows };
-    state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(answer.nameOnGitHub ? { nameOnGitHub: answer.nameOnGitHub } : {}), ...(committedAt ? { name, committedAt } : {}) }, confirmedAt, restored: false };
+    const canPush = answer.canPush === undefined ? {} : { canPush: answer.canPush };
+    state.defaultBranch = { value: { sha, checks: rollup, ...workflows, ...(answer.nameOnGitHub ? { nameOnGitHub: answer.nameOnGitHub } : {}), ...canPush, ...(committedAt ? { name, committedAt } : {}) }, confirmedAt, restored: false };
   }
   return changed;
 }

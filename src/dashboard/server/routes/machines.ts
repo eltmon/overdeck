@@ -20,7 +20,7 @@
  * (FR-4).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import type { InboundMachineView, MachinesResponse } from '@overdeck/contracts';
 
 import {

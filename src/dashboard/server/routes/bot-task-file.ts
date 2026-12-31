@@ -25,7 +25,7 @@
 import { open } from 'node:fs/promises';
 
 import { Cause, Effect, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { contentTypeFor } from '../../../lib/bot-tasks/files.js';
 import { jsonResponse } from '../http-helpers.js';

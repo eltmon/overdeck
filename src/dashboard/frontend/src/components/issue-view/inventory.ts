@@ -66,7 +66,7 @@ export const ISSUE_VIEW_INVENTORY: readonly IssueViewInventoryEntry[] = [
   { section: 'Pipeline Band', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx' },
   { section: 'AgentsLane', view: 'cockpit', home: 'src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx' },
   { section: 'SessionPanel', view: 'cockpit', home: 'src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx' },
-  { section: 'StackDrawer', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-view/StackDrawer.tsx' },
+  { section: 'StackDrawer', view: 'cockpit', home: 'src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx' },
   { section: 'Detail Tabs', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx' },
   { section: 'CrewStage', view: 'cockpit', home: 'src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx' },
   { section: 'UatEnvironmentPanel', view: 'cockpit', home: 'src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx' },

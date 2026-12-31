@@ -135,9 +135,10 @@ writable paths.
 - **Hidden files.** `internal-token`, `access-tokens.json`, `account.json`, `machine-key.json`,
   `machine-links.json`, `ssh-machines.json`, Overdeck's databases (`overdeck.db`, `panopticon.db`, `cache.db`
   and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
-  `secrets/`, `vault/`, `certs/`, `browser-profiles/`, `agent-tokens/` and `chat-files/` directories under
+  `secrets/`, `vault/`, `certs/`, `browser-profiles/`, `agent-tokens/`, `chat-files/`, `managed-bot-files/` and `managed-bot-memory/` directories under
   `~/.overdeck`. The agent sees only its own token directory. `chat-files/` holds the pictures and files of chat
-  messages, some of which wait in [To approve](/configuration/to-approve). Also under `~/.overdeck`, when they exist at launch: `mcp-relay/`
+  messages, some of which wait in [To approve](/configuration/to-approve). `managed-bot-files/` holds the files
+  in chats with [managed bots](/configuration/bots#chat-with-it), and `managed-bot-memory/` their [notes](/configuration/memory#memory-of-a-managed-bot). Also under `~/.overdeck`, when they exist at launch: `mcp-relay/`
   (the relay certificate key and the ACME account keys), `push/vapid.json` (the web-push private key),
   `browser/profiles/` (the Overdeck browser's profiles), `browser/passwords/` (its saved passwords), `bridge-tokens/`, `shared-sessions.json`,
   `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/` and
@@ -345,6 +346,9 @@ writable by other users. A directory writable by your own primary group is allow
 shares one primary group (such as `users`, gid 100) that lets the other members of that group write it too, so keep
 `~/.overdeck`, and the directories above the binaries, at mode 755 or stricter there. So an Overdeck home inside a
 workspace or under `/tmp` refuses every isolated Claude Code launch.
+
+The write guard needs Node.js on every system. Overdeck takes the first Node.js that the agent cannot change; one from
+Homebrew is fine. If there is none, the launch is refused, and `pan doctor` reports **Write guard of isolated agents**.
 
 Without usable binaries an isolated Claude Code launch is **refused** before any pane starts, with a message
 like this one:

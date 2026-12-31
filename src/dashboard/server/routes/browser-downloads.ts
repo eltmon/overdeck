@@ -13,7 +13,7 @@
 import { open } from 'node:fs/promises';
 
 import { Effect, Layer, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { cancelTabDownload, findTabDownload, type TabDownload } from '../../../lib/browser/tab-downloads.js';
 import { jsonResponse } from '../http-helpers.js';

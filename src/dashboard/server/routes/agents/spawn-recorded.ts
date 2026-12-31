@@ -3,7 +3,7 @@
  * reload. The start is not cut off when the browser that asked for it leaves.
  */
 import { Cause, Effect } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import { EventStoreService } from '../../services/domain-services.js';
 import { appendIssueStart, startErrorText } from '../../services/issue-start.js';

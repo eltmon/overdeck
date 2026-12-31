@@ -25,7 +25,7 @@
  * lets loopback peers through without a credential (the PAN-6515 pattern).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import { PROJECT_ISSUE_DESCRIPTION_MAX_CHARS, PROJECT_ISSUE_TITLE_MAX_CHARS } from '@overdeck/contracts';
 
 import { jsonResponse } from '../http-helpers.js';

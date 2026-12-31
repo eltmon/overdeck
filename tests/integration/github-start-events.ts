@@ -101,7 +101,8 @@ export function sendMessages(world: StartWorld): { sent: SentMessage[]; stop: ()
     at(MINUTE, () => messages.merge()),
     at(1.5 * MINUTE, () => messages.tests(`sha-${TESTED_PR}`, world.github.pr(FIRST, TESTED_PR).branch!, ['build', 'test'], TESTED_PR)),
     at(2.5 * MINUTE, messages.approve),
-    at(3 * MINUTE, () => messages.push()),
+    // Just after the merge train board of that second: who goes first in one millisecond is up to the faked clock.
+    at(3 * MINUTE + 1, () => messages.push()),
   ];
   return { sent: messages.sent, stop: () => {
     for (const timer of timers) clearTimeout(timer);

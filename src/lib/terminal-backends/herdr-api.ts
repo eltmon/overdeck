@@ -1,7 +1,7 @@
 /**
  * Herdr socket API client (PAN-3917 FR-4, W8).
  *
- * Herdr's private API is NDJSON over a unix socket, one request per
+ * Herdr's private API is NDJSON over a unix socket (a named pipe on Windows), one request per
  * connection: the client connects, writes a single `{id, method, params}`
  * line, reads a single `{id, result}` or `{id, error}` line, and the server
  * closes the connection. Verified live against herdr v0.9.1 (protocol 22) on
@@ -31,8 +31,10 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { Data } from 'effect';
 
-import { herdrSocketPath } from './select.js';
+import { herdrEndpoint, herdrSocketPath } from './select.js';
 import { toWellFormedText } from '../well-formed-text.js';
+
+import { HERDR_DOWN_NEXT_STEP } from './next-steps.js';
 
 /** Protocol generation and schema version this adapter was written against. */
 const HERDR_FIXTURE_DIR = join(
@@ -113,10 +115,6 @@ export function herdrFailureMessage(cause: HerdrApiError): string {
   if (cause.code !== 'socket_error' || (code !== 'ECONNREFUSED' && code !== 'ENOENT')) return `${cause.code}: ${cause.message}`;
   return `Herdr, the terminal backend, is not running or not accepting connections (${cause.message}). ${HERDR_DOWN_NEXT_STEP}`;
 }
-
-/** What the operator does when the Herdr session server is down. */
-export const HERDR_DOWN_NEXT_STEP =
-  'Run `pan sync` to start it; `pan doctor` shows its state.';
 
 /** The duplex the client talks to. `net.Socket` in production, a fake in tests. */
 export interface HerdrSocket {
@@ -204,7 +202,7 @@ export class HerdrApiClient {
 
   constructor(options: HerdrApiOptions = {}) {
     this.socketPath = options.socketPath ?? herdrSocketPath();
-    this.connect = options.connect ?? ((path) => createConnection(path) as unknown as HerdrSocket);
+    this.connect = options.connect ?? ((path) => createConnection(herdrEndpoint(path)) as unknown as HerdrSocket);
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     this.maxFrameBytes = options.maxFrameBytes ?? DEFAULT_MAX_FRAME_BYTES;
   }

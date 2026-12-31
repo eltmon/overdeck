@@ -26,7 +26,7 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 | `sync-sources/skills/` | Bundled wrapper skills for `pan` verbs, one `<name>/SKILL.md` each (lint-enforced vs `--help` by `scripts/lint-skills.sh`). Exception: `okf/` is canonical in `eltmon/okf` (since 2026-09-29; the old subtree mirror was deleted in `abaeeab9647`) and is vendored here from a release tag — never edit it in place (PAN-4408). `wiki/` is also named without the `pan-` prefix, because users type `/wiki`. |
 | `roles/` | Prompt sources for pipeline roles (plan/work/review/test + review sub-roles). |
 | `sync-sources/rules/` | Bundled context rules distributed by `pan sync`. |
-| `services/account/` | The overdeck.ai account service: a Cloudflare Worker (D1) for GitHub sign-in, device tokens, the invite-only allowlist and its admin screen (open sign-up behind `SIGNUP_MODE`, `src/signup.ts`, and the `blocked_accounts` block list, PAN-5455), and Creem billing (`src/billing/`: subscriptions, the entitlement they give, the signed `POST /webhooks/creem` route and the account-page subscribe actions), and the identity-only sign-in for the `mcp.overdeck.ai` gateway (`src/mcp-gateway.ts`, `src/mcp-gateway-identity.ts`, PAN-6242: no device token), and the identity-only owner check for connect.overdeck.ai install links (`src/connect-install.ts`, PAN-6957). Also organizations (teams, PAN-2608): durable membership, owner/editor/viewer access, invitations and membership history in the `orgs`/`org_*` tables, with the logic in `src/factory-teams.ts` (`resolveMembership`) and the `/v1/orgs*` handlers in `src/teams-api.ts`. Own Bun workspace and `typecheck:account` lane; Web APIs only; unit tests on a `node:sqlite` D1 shim, one Miniflare integration test. An agent deploys it, only after the operator's yes for that rollout. See `docs/ACCOUNT-SERVICE.md`. |
+| `services/account/` | The overdeck.ai account service: a Cloudflare Worker (D1) for GitHub sign-in, device tokens, accounts with their plans and the admin screen (sign-up is open through `SIGNUP_MODE`, `src/signup.ts`, PAN-8155, and the `blocked_accounts` block list, PAN-5455), and Creem billing (`src/billing/`: subscriptions, the entitlement they give, the signed `POST /webhooks/creem` route and the account-page subscribe actions), and the identity-only sign-in for the `mcp.overdeck.ai` gateway (`src/mcp-gateway.ts`, `src/mcp-gateway-identity.ts`, PAN-6242: no device token), and the identity-only owner check for connect.overdeck.ai install links (`src/connect-install.ts`, PAN-6957). Also organizations (teams, PAN-2608): durable membership, owner/editor/viewer access, invitations and membership history in the `orgs`/`org_*` tables, with the logic in `src/factory-teams.ts` (`resolveMembership`) and the `/v1/orgs*` handlers in `src/teams-api.ts`. Own Bun workspace and `typecheck:account` lane; Web APIs only; unit tests on a `node:sqlite` D1 shim, one Miniflare integration test. An agent deploys it, only after the operator's yes for that rollout. See `docs/ACCOUNT-SERVICE.md`. |
 | `services/connect/` | The overdeck.ai directory (PAN-2356): a Cloudflare Worker with one `AccountDirectory` SQLite Durable Object per account (machine presence and the free 3-machine limit, phone clients (5 per account) and connector clients (10 per account, `platform: node`), neither counted as machines, bearer-subprotocol auth), WebRTC signalling, two-screen approval requests, relay TURN credentials and monthly metering, the sealed webhook inbox, the phone notification-preferences relay (`prefs-state.ts`, `held_prefs`, PAN-5022), and the integration installs in `src/integrations/`: Linear and Slack install, token custody and sealed event forward (PAN-6140, PAN-6141), people's Jira sign-ins with Worker-side token renewal (PAN-6924), people's Google Chat connections, routes and events (PAN-7672: `google-chat-{install,api,routes}.ts`, bearer check `google-id-token.ts`) and the posts the Worker makes for a machine (PAN-7717: decoder `google-chat-call.ts`, Chat API `google-chat-rest.ts`, app token `push/service-account.ts`), and the install-link owner check through account.overdeck.ai (PAN-6957)), checking device tokens through `AccountRpc`. Own `typecheck:connect` lane; tests under `tests/{unit,integration}/services/connect/`; `scripts/anywhere/directory-smoke.mjs` runs it end to end. See `docs/CONNECT-SERVICE.md`. |
 | `services/share/` | Shared Sessions rendezvous: a Cloudflare Worker with one `ShareRoom` Durable Object per room (hibernating sockets, WebRTC signalling, Cloudflare Realtime TURN credentials), checking device tokens through the `ACCOUNT` service binding (`AccountRpc`). It also hosts the browser join page (PAN-4481): a GitHub sign-in it runs as the OAuth client into a sealed `__Host-ods_session` cookie, the cookie-and-Origin-authenticated `/v1/rooms/:code/web-join` socket, and the plain-DOM viewer in `services/share/web/`, bundled by esbuild into `public/viewer/` and served through the `ASSETS` binding. Own `typecheck:share` lane (also checks `web/tsconfig.json`); tests under `tests/{unit,integration}/services/share/`. See `docs/SHARED-SESSIONS.md`. |
 | `services/mcp-relay/` | The MCP relay (PAN-5491): a Node 22 TypeScript service (run by type stripping, no build) on Fly.io that forwards TLS by SNI for `<label>.mcp.overdeck.ai` to the machine's tunnel without decrypting it, and terminates TLS for `mcp-relay.overdeck.ai` (own ACME TLS-ALPN-01 certificate) and, when `MCP_GATEWAY_HOSTNAME` is set, for the gateway host `mcp.overdeck.ai`, where it runs the shared-address gateway in `src/gateway/` (PAN-6243: OAuth and OpenID server, machine picker, `/mcp` forwarded over the machine's tunnel). `startRelay` in `src/relay.ts`; wire contract in `packages/contracts/src/mcp-relay.ts`, including PAN-6240's optional `hello.shared` (the machine opts in to the shared address `mcp.overdeck.ai`), `ready.gateway` and `open.via: "gateway"`. Own `typecheck:mcp-relay` lane; tests under `tests/unit/services/mcp-relay/`. Deploy is operator-only. See `docs/MCP-RELAY.md`. |
@@ -66,7 +66,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   and Google Chat relays share. The rules that Slack and Google Chat share are in `services/chat-{delegation,request,
   thread-relay,threads}.ts` (PAN-7718), which know no provider. `chat-files.ts` there (PAN-7891) loads, checks and keeps the
   files of a message as one set for the approval gate, the ties and the threads, and `chat-file-delivery.ts` copies a set to
-  a conversation or an agent; the contract `packages/contracts/src/chat-files.ts` holds the refs, limits and reasons. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
+  a conversation or an agent; the contract `packages/contracts/src/chat-files.ts` holds the refs, limits and reasons.
+  `chat-answer-files.ts` (PAN-8250) does the other direction: the files that a tied conversation names for its answer, which
+  `approval-gate.ts` holds and `approval-answer-files.ts` sends before the text. `chat-prepared-messages.ts` (PAN-8348)
+  takes a message that a tied conversation prepares by itself; `approval-kept-answers.ts` keeps it, and the held answers,
+  until the owner sends it. See `docs/CONNECT-SERVICE.md`, "Slack on the machine" and "Slack questions and permissions".
   Google Chat (PAN-7672) enters through the connect Worker too (`google-chat-*.ts` there, contract reader
   `packages/contracts/src/google-chat.ts`), and a machine posts through it with `integration-chat` (PAN-7717:
   `google-chat-call.ts`, `google-chat-rest.ts`). On the machine (PAN-7718), `services/factory-google-chat.ts` with
@@ -177,8 +181,9 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
 - `vault/` (PAN-2609) — Session Vault: encrypted off-machine transcript storage. Standalone
   (Node built-ins + sibling modules only; `tests/unit/lib/vault/import-graph.test.ts`).
   `store/types.ts` is the `VaultStore` contract (immutable objects + CAS refs; reserved
-  slot `keywrap/v1` for the PAN-4328 passphrase-wrapped key), with `store/dir.ts` and
-  `store/git.ts` backends and a shared contract suite under `tests/unit/lib/vault/store/`.
+  slot `keywrap/v1` for the PAN-4328 passphrase-wrapped key), with `store/dir.ts`,
+  `store/git.ts` and `store/hosted.ts` (`overdeck://vault`, PAN-4297: reads a local mirror of all refs,
+  `hosted-mirror.ts`) backends and a shared contract suite under `tests/unit/lib/vault/store/`.
   `identity.ts` owns the key and the 24-word phrase. CLI verbs: `src/cli/commands/vault/`.
 - `memory/facts/` (PAN-3957) — curated memory facts: `store.ts` (one `<id>.md` per fact; project store
   `<planHome>/.overdeck/memory/`, operator store `~/.overdeck/context/memory/`, machine store
@@ -200,7 +205,8 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   supervisor wrapping, env exports).
 - `agent-tmpdir.ts` — the `CLAUDE_CODE_TMPDIR` launcher line (PAN-4998), so
   Claude Code's session scratchpad lives under `~/.overdeck/tmp` instead of
-  `/tmp`; `cloister/agent-tmp-sweep.ts` removes idle session dirs hourly.
+  `/tmp`; `cloister/agent-tmp-sweep.ts` runs hourly and removes the
+  session dirs of an issue's agents one day after its close, and other idle ones.
 - `pan-cli-shim.ts` — the `pan`/`overdeck` exec shim in `<OVERDECK_HOME>/cli-bin`
   that every non-remote launcher writes and puts first on PATH (PAN-2630).
 - `tmux.ts` — tmux primitives on the `overdeck` socket. Async (Effect) variants
@@ -222,11 +228,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   `cost_session_rollup` table read by `getConversationLedgerCosts`, PAN-6436),
   `overdeck/cost-agent-rollup.ts` (trigger-maintained `cost_agent_rollup` table read by
   `getAgentCostStats`, PAN-6484).
-  Live triggers: claude via the PostToolUse `heartbeat-hook` →
+  Live triggers: claude via the PostToolUse hook (`sync-sources/hooks/lib/cost.ts`) →
   `record-cost-event.js` (built from `sync-sources/hooks/record-cost-event.ts` into `dist/hooks/`,
   deployed to `~/.overdeck/bin/`; byte-offset tail of the session's
   main transcript plus `<session>/subagents/**` via
-  `costs/claude-subagent-tail.ts`, and `subagent-stop-hook` on SubagentStop), ohmypi via
+  `costs/claude-subagent-tail.ts`, and the SubagentStop hook), ohmypi via
   `cloister/pi-cost-reconciler.ts` (scoped to the running agents of each source plus the agents that stopped since the previous tick; the first tick in a process sweeps everything), plus
   `POST /api/costs/reconcile` (`dashboard/server/routes/costs.ts`).
 

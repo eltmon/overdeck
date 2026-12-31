@@ -8,12 +8,13 @@ import { pushedSuites } from './github-wait/commit-ring.js';
 import { lastProjectCi, readProjectCi, readShownProjectCi } from './github-wait/project-ci-view.js';
 import { watchedCiHead } from './red-main-watch.js';
 import { keptCi } from './kept-answers-start.js';
-import { onProjectOpened } from './open-projects.js';
+import { listOpenProjects, onProjectOpened } from './open-projects.js';
+import { isProjectOfOthers } from './project-repositories.js';
 import { bestFirst } from './room-for-rest.js';
 import { appendDomainEventAsync } from '../../../lib/activity-logger.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { asOwnWork, withDeliberateLane } from '../../../lib/network/network-call.js';
-import { listProjectPersonal } from '../../../lib/overdeck/project-personal.js';
+import { listProjectPersonal, onProjectsStarred } from '../../../lib/overdeck/project-personal.js';
 import { listProjectsSync, type ProjectConfig } from '../../../lib/projects.js';
 
 let resolveProjectionReady!: () => void;
@@ -66,6 +67,23 @@ function redByLastUse<T extends { key: string }>(projects: readonly T[]): T[] {
 }
 
 /**
+ * PAN-8099: of a project of others the CI of main is read only while a person wants to see it: it has a star, or a page
+ * shows it. When the stars cannot be read, each counts as starred.
+ */
+function withoutUnwantedOfOthers<T extends { key: string }>(projects: readonly T[]): T[] {
+  const unwanted = new Set(projects.filter(({ key }) => isProjectOfOthers(key)).map(({ key }) => key));
+  if (unwanted.size === 0) return [...projects];
+  try {
+    for (const { key, starredAtMs } of listProjectPersonal()) if (starredAtMs !== null) unwanted.delete(key);
+  } catch (error) {
+    console.warn('[overdeck] The stars of the projects could not be read:', error instanceof Error ? error.message : String(error));
+    return [...projects];
+  }
+  for (const { key } of listOpenProjects(Date.now())) unwanted.delete(key);
+  return projects.filter(({ key }) => !unwanted.has(key));
+}
+
+/**
  * PAN-7660: the read model has no CI after a start. Until GitHub was asked it shows what was known before, marked as such.
  * Not for a project that has another repository or default branch since.
  */
@@ -114,7 +132,7 @@ export async function startProjectCiRefillAfterProjectionReady(
   const refill = (deps.start ?? startProjectCiRefill)(intervalMs, {
     initialDelayMs: PROJECT_CI_REFILL_INITIAL_DELAY_MS, knownCi: readProjectCi, ciHead: watchedCiHead, suitesFromEvents: pushedSuites, kept: keptCi(),
     // The plan is read at each call: this may start before it.
-    projects: () => bestFirst(redByLastUse(listProjectsSync()), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
+    projects: () => bestFirst(redByLastUse(withoutUnwantedOfOthers(listProjectsSync())), ({ key, config }) => (isUnconfirmedRed(key) ? 'open' : rankOf(config) ?? 'rest')),
     mayAsk: (projectKey) => isUnconfirmedRed(projectKey) || (!waitsForNextPass(projectKey) && (detailsPlan()?.mayAskCi(projectKey) ?? true)),
     // A person looks at a page without a confirmed state, or sees a red that nobody confirmed. Once it is confirmed it is a look like any other.
     waitsFor: (projectKey) => {
@@ -132,6 +150,13 @@ export async function startProjectCiRefillAfterProjectionReady(
     if (!used && config && detailsPlan()?.lastGoodMs(config.path) === null) afterGather.add(projectKey);
     else (used ? withDeliberateLane : asOwnWork)(() => refill.fillSoon(projectKey));
   });
+  // PAN-8099: a star on a project of others asks for what nothing read until now.
+  const stopStarred = onProjectsStarred((keys) => {
+    for (const key of keys.filter(isProjectOfOthers)) {
+      opened.add(key);
+      asOwnWork(() => refill.fillSoon(key));
+    }
+  });
   // The limit for looks can make the first gather come after the first pass, which passes over a project that is not gathered
   // yet. One whose CI is known waits for the next pass (PAN-7499).
   setFirstScanListener((path) => {
@@ -144,6 +169,7 @@ export async function startProjectCiRefillAfterProjectionReady(
     stop: () => {
       setFirstScanListener(null);
       stopOpened();
+      stopStarred();
       refill.stop();
     },
   };

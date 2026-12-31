@@ -29,6 +29,8 @@ export interface Env {
   /** Absent ⇒ no limit (Miniflare and unit tests); the production wrangler config always binds both. */
   INBOX_LIMIT?: RateLimit;
   CONNECT_LIMIT?: RateLimit;
+  /** PAN-8155: directory messages per device (1,500 per 60 s, frame-limit.ts); absent ⇒ no limit. */
+  FRAME_LIMIT?: RateLimit;
   /** PAN-6140: limits Linear webhooks per organizationId (120 per 60 s); absent ⇒ no limit. */
   INTEGRATION_LIMIT?: RateLimit;
   PUBLIC_BASE_URL?: string;

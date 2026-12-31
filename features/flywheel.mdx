@@ -1,7 +1,7 @@
 ---
 title: "Flywheel: an autonomous loop that works your backlog"
 sidebarTitle: "Flywheel (early)"
-description: "Run the Flywheel loop that picks, starts and lands issues for you, read its lane board and Needs-you items, and rank your backlog with the sequencer."
+description: "Run the Flywheel loop that picks, starts and lands issues for you, read its steps and Needs-you items, and rank your backlog with the sequencer."
 ---
 
 The Flywheel is a loop that runs in one conversation. Each tick it picks the next issue, starts it with `pan start`, watches the pull request to landing, and parks what it cannot decide for you. Its status is never stored: everything on this page and in `pan flywheel status` is derived fresh from the conversation, the tracker and the pull request.
@@ -56,7 +56,7 @@ The conversation view hides this line in the Flywheel's messages; the tick and i
 | `pan flywheel status` | Show the derived flywheel status: run, last tick, policies, in-flight issues, order book | `--json` |
 | `pan flywheel stats` | Substrate-bug discovery rate and P0 count, computed from the tracker and forge | `--json`, `--window <days>` (default 30) |
 
-`pan flywheel status` reads the order book from the running dashboard, so its landed count matches the order book page. Its order book line names the book's phase and the items the page labels **Starts next** (`orderBook.startable` in `--json`), less any item waiting for a hard dependency or a busy area. The loop starts each of those items every tick, or writes why it does not. If an item stays there for more than 30 minutes with no workspace, agent or handoff, the Deacon reminds the loop. If a later tick still misses it, a **Needs you** row names the item. When the dashboard does not answer, the CLI leaves the list out instead of guessing it.
+`pan flywheel status` reads the order book from the running dashboard, so its landed count matches the order book page. Its order book line names the book's phase and the items the page labels **Starts next** (`orderBook.startable` in `--json`), less any item waiting for a hard dependency or a busy area. An issue that comes before another one releases it when it is closed, or merged with a green main. The loop starts each of those items every tick, or writes why it does not. If an item stays there for more than 30 minutes with no workspace, agent or handoff, the Deacon reminds the loop. If a later tick still misses it, a **Needs you** row names the item. When the dashboard does not answer, the CLI leaves the list out instead of guessing it.
 
 `start` refuses to run while a flywheel is already running, and refuses a paused one too unless you pass `--fresh`, which replaces the paused conversation (its old transcript stays on disk). `stop` pauses the loop either way, even when no report arrives within `--timeout`.
 
@@ -83,7 +83,7 @@ An issue is pickable when all of these hold:
 - It is released: the `released` label is set, or Auto-pickup is on, or it is a member of the active order book.
 - It is not parked, not vetoed, not under an `objection`, not already in pipeline, and not an epic.
 
-The loop applies this rule itself before it runs `pan start`, which does not check it on its own. Overdeck's automatic work dispatch, which can start work agents outside the loop, checks the same release conditions in code, and also refuses an issue that is waiting for a hard dependency or for a busy area (see [Backlog sequencing](/features/backlog-sequencing)). The Forecast view on `/backlog` shows the same rule.
+The loop applies this rule itself before it runs `pan start`, which does not check it on its own. Overdeck's automatic work dispatch, which can start work agents outside the loop, checks the same release conditions in code, and also refuses an issue that is waiting for a busy area or for a hard dependency, which is met when it is [closed, or merged with a green main](/features/backlog-sequencing#when-a-dependency-is-met). The Forecast view on `/backlog` shows the same rule.
 
 Order matters too: a bound or running order book's items come first (see [Order books](/configuration/order-books)); otherwise the loop takes the order from `pan backlog next`, which starts blockers before the issues they hold back and lists why every other issue waits. A **Promote** gate jumps an issue ahead of its rank; a **Vetoed** issue is never picked up. Before picking anything new, the loop drains every issue already in flight, making the first move each one needs.
 
@@ -105,7 +105,7 @@ Batch size and wait for the merge train live in **Settings → Merge Train**; se
 
 ### Header
 
-The header shows a run chip: `running · tick N`, `paused`, `idle`, or `unreachable` when the status read itself fails. A failed read never shows `idle`: before any status has loaded the chip shows `unreachable`; after that the chip keeps the last status and the Status tab notes that it is showing the last status. Next to it sits the age of the last tick, the conversation's running duration, an in-flight count (`N in flight · M shipped today`), and the three switches. While GitHub calls are paused, the header also says `GitHub asked for a pause, which ends at HH:MM` (or `on <family> calls` when only one kind of call is paused), which means that GitHub refused a call and Overdeck is waiting until that time; the banner at the top of the app says why.
+The header shows a run chip: `running · tick N`, `paused`, `idle`, or `unreachable` when the status read itself fails. A failed read never shows `idle`: before any status has loaded the chip shows `unreachable`; after that the chip keeps the last status and the Status tab notes that it is showing the last status. Next to it sits the age of the last tick, the conversation's running duration, an in-flight count (`N in flight · M shipped today`), and the three switches. M is the number of issues whose pull request was merged since local midnight, whoever merged it; an issue with two pull requests counts once. While GitHub calls are paused, the header also says `GitHub asked for a pause, which ends at HH:MM` (or `on <family> calls` when only one kind of call is paused), which means that GitHub refused a call and Overdeck is waiting until that time; the banner at the top of the app says why.
 
 While the loop ticks normally, the age is quiet text, such as `last tick 40s ago`, and the run chip is the only badge. A loop without a tick for more than 20 minutes shows a red `stalled — last tick <age>` badge in front of the run chip. The Status tab shows the same text on its last-tick line. Hover, focus or tap it to read what `Last tick`, `Live` (at most 1 minute old) and `Stalled` mean.
 
@@ -113,11 +113,13 @@ While the loop ticks normally, the age is quiet text, such as `last tick 40s ago
 
 The left rail stacks, top to bottom: the **Merge train** card (every project's train in one card, with project filter chips; see [Merge batches](/features/merge-batches)), the running order book card when one is bound, and the Flywheel card itself, which has four tabs: **Status**, **State**, **Report** and **Stats**. The State tab renders `.pan/flywheel/state.md`, the Report tab renders `.pan/flywheel/report.md`, and the Stats tab shows the same substrate-bug stats as `pan flywheel stats`. The rail is resizable and stacks above the conversation on narrow screens.
 
-### The lane board
+### The steps of the Flywheel
 
-The Status tab opens with a headline strip and a health strip, then the last tick, any Needs-you cards, the lane board, and **Shipped today** (merges, deploys and release tags since local midnight).
+The Status tab opens with a headline strip and a health strip, then the last tick, any Needs-you cards, the number of issues in flight, and **Shipped today** (merges, deploys and release tags since local midnight).
 
-The lane board has seven lanes, in this order: Plan, Build, Checks, Review, Merge, Deploy, Done today. Each lane header shows its name and a count. A card in a lane shows the issue id, how long it has sat in that stage, cost, owner, title, an agent line, one plain sentence on why it is not moving, and its last activity. Clicking a card opens the issue; a Deploy or Done today card links to its pull request. For the colors, see [What the colors mean](/configuration/appearance#what-the-colors-mean).
+**Show the steps in Work** opens [Work](/features/dashboard-views#filters-of-board-and-list) with the filter **Flywheel**, at `/work/board?show=flywheel`. It shows seven steps, in this order: Plan, Build, Checks, Review, Merge, Deploy, Done today. On the Board they are columns, in the List sections, with the same cards. Work's project select and **Find work** apply to them. The Flywheel works on one project; when you choose another one, the page says so.
+
+Each step shows its name and a count. A card shows the issue id, how long it has been in that step, cost, owner, title, an agent line, one plain sentence on why it is not moving, and its last activity. Clicking a card opens the issue; a Deploy or Done today card links to its pull request. For the colors, see [What the colors mean](/configuration/appearance#what-the-colors-mean).
 
 ### The right column
 
@@ -139,7 +141,7 @@ The top bar's `Needs you · N` button counts the one shared Needs-you list, whic
 
 These are two different things, and the page keeps them apart.
 
-**The loop parks** an issue it cannot decide for itself, such as ambiguous scope or a destructive step outside the acceptance criteria, by setting the `parked` label and writing a line with the reason into `.pan/parked.md`, then moves on to the next pick. Either record parks an issue, everywhere in Overdeck: the Flywheel skips it, it is never reported as ready to start, and its page shows **Parked**. In the file, a line parks the issue it starts with (`- PAN-123: why`), not the ones that the reason names. You can park an issue yourself with the **Park** switch in the issue's Pickup panel (the Pickup chip in the issue header, or the Pickup section of the Overview tab), which sets the `parked` label; such an issue shows state `parked` in `pan show`. To unpark an issue, use **Unpark** in the dashboard. It removes the label and the issue's line, and commits the file when the project [commits such files](/configuration/projects). When it cannot do that, for example because the file has changes that are not committed, the issue stays parked and the page says why. By hand, remove both the label and the line.
+**The loop parks** an issue it cannot decide for itself, such as ambiguous scope or a destructive step outside the acceptance criteria, by setting the `parked` label and writing a line with the reason into `.pan/parked.md`, then moves on to the next pick. Either record parks an issue, everywhere in Overdeck: the Flywheel skips it, it is never reported as ready to start, and its page shows **Parked**. In the file, a line parks the issue it starts with (`- PAN-123: why`), not the ones that the reason names. You can park an issue yourself with **Park** under **Plan ahead** in the issue's **Actions** menu; such an issue shows state `parked` in `pan show`. To unpark an issue, use **Unpark** in the dashboard. It removes the label and the issue's line, and commits the file when the project [commits such files](/configuration/projects). When it cannot do that, for example because the file has changes that are not committed, the issue stays parked and the page says why. By hand, remove both the label and the line.
 
 **`pan parked`** lists a different set: issues stalled in one of three orbits, oldest first, each with why and how to release it:
 
@@ -151,23 +153,25 @@ These are two different things, and the page keeps them apart.
 
 ## The backlog sequencer
 
-The Backlog page, at `/backlog` (open it from **More → Operations → Backlog**), lists every open issue of one project in the order the Flywheel picks them up, and says for each one why it is not running.
+The Backlog page, at `/backlog` (open it from **Backlog** in the menu), lists every open issue of one project in the order the Flywheel picks them up, and says for each one why it is not running. Its head has three parts: **What starts next** (this list), **Forecast** (`/backlog?view=forecast`) and **Order books** ([`/backlog/orders`](/configuration/order-books)).
 
 **One look.** Four facts at the top say what is in progress, which issue starts next, how many issues wait, and how many planned issues need your release. Click a fact to see its rows.
 
 **The list** is the table of the [project home](/features/mission-control) at full size. First come the issues in flight: Building, In review, Ready to merge and Stalled. Then comes the backlog, in sections:
 
 - **Starts next:** nothing holds these back but a free agent slot. They keep their number in line while every slot is in use.
-- **Waiting for another issue** and **Waiting for a code area:** each row names the issue that must land first, or that holds the area, and the state of that issue. A row turns amber when its blocker is parked, because only you can change that.
+- **Waiting for another issue** and **Waiting for a code area:** each row names the issue that must land first, or that holds the area, and the state of that issue, such as **merged, main is being checked**. The wait for another issue ends when that one is closed, or merged with a green main. A row turns amber when its blocker is parked, because only you can change that.
 - **Queued**, **Not released**, **Needs a plan** and **Held**, as on the project home.
 
 Each row says the state of the issue first, in the words of every other list, and then why it does not start.
+
+**While the page loads,** rows stay where they were at your last visit, so a click opens the issue under your pointer. When the page knows more than it shows, a button such as **3 changes · Show** appears at the bottom, and a press on it applies the new order. Without a press, that happens when everything is loaded and your mouse has left the list.
 
 The number in the `#` column is the issue's place in pickup order, waiting issues included. An issue that a more valuable one waits for moves up. The **Sort** menu picks the order: Pickup order, Longest in this state, Open the longest, Newest first, Oldest issue first, Title, Size or Score. A column header also sorts, and a second click reverses it. The dashboard remembers the sort for each project. The menu beside the filter box narrows the list to issues that need a clearer description, could be closed, or are not ranked yet. Right-click a row for its pickup items and every issue action.
 
 **Click a row** to open the issue over the list; the list stays as it is behind it. Its Overview has **Why it waits**: it says in sentences what holds the issue back and what can start when it lands, opens [the map](/features/backlog-sequencing#read-the-map) around it, and lets you [correct the sequencer](/features/backlog-sequencing#correct-the-sequencer). It also adds the issue to an order book of this project, in the parallel lane or the one-at-a-time lane.
 
-**Plan ahead**, in the **Actions** menu of an open issue, decides when it starts: **Release, start in its turn**, **Take back the release**, **Ready to be picked up**, **Park** and **Its turn** (**In order**, **First** or **Never**). **Blocks main** lets its pull request merge on its own, without waiting for a batch. At the top of the issue, a parked issue offers **Unpark**, and an issue that the sequencer marked as out of date offers **Close issue…**.
+**Plan ahead**, in the **Actions** menu of an open issue, decides when it starts: **Release, start in its turn**, **Take back the release**, **Ready to be picked up**, **Park** and **Its turn** (**In order**, **First** or **Never**). **Blocks main** lets its pull request merge on its own, without waiting for a batch. Overdeck sets labels on GitHub issues only. For an issue in another tracker, **Park** writes the issue's line into the project's `.pan/parked.md` and says so, and **Release** and the other switches that are labels say that they cannot change anything there. At the top of the issue, a parked issue offers **Unpark**, and an issue that the sequencer marked as out of date offers **Close issue…**.
 
 **Forecast** shows what would run when, for a modeled number of agents. **Waves** groups the work into rounds and **Lanes** spreads it over the agents. An issue that starts later because of another one says so, for example `After PAN-H, same area: Map drawing`.
 

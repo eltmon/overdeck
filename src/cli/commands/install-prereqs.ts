@@ -18,16 +18,25 @@ export interface PrereqResult {
   fix?: string;
 }
 
+/** The tmux line. None on Windows, where Overdeck does not use tmux (PAN-8131). */
+export function tmuxPrereq(hasTmux: boolean, platform: NodeJS.Platform = process.platform): PrereqResult[] {
+  if (platform === 'win32') return [];
+  return [{
+    name: 'tmux',
+    passed: hasTmux,
+    message: hasTmux ? 'installed' : 'not found',
+    fix: 'apt install tmux / brew install tmux',
+  }];
+}
+
 /**
  * Prerequisites whose failure warns instead of failing the gate. `mkcert`,
  * `ttyd` and `Herdr` are auto-installed later in `pan install` and already
  * print "will auto-install" in `printPrereqStatus` — no extra warning line.
- * `jq` is also auto-installed later (PAN-6656), but its line never says
- * "will auto-install"; the jq step itself reports what happened. tmux is
- * forgiven only under the Herdr backend, where agents don't need it.
+ * tmux is forgiven only under the Herdr backend, where agents don't need it.
  */
 export function forgivenPrereqNames(backend: TerminalBackendName): string[] {
-  return ['mkcert', 'ttyd', 'jq', 'Herdr', 'Docker', 'ast-grep', 'Coding agent', ...(backend === 'herdr' ? ['tmux'] : [])];
+  return ['mkcert', 'ttyd', 'Herdr', 'Docker', 'ast-grep', 'Coding agent', ...(backend === 'herdr' ? ['tmux'] : [])];
 }
 
 export function evaluatePrereqGate(

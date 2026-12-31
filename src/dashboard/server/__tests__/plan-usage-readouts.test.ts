@@ -2,7 +2,7 @@
  * PAN-6058 WI-14: every machine's plan usage, read on demand.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 import type { MachineLink } from '../../../lib/anywhere/link-store.js';

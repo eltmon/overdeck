@@ -4,7 +4,7 @@
  * with the same fields as the persisted-row response it replaces.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import metricsRouteLayer, { detailedActivityResponse } from '../metrics.js';

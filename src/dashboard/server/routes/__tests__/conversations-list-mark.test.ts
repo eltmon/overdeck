@@ -1,6 +1,6 @@
 /** PAN-7177: only a page's plain read of the list gets the changed rows alone; everybody else gets the list as before. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, isolated: false }));

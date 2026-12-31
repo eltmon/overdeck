@@ -9,8 +9,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   for an explicit pick or a non-claude-code provider default (PAN-1871); only an
   Anthropic-native model collapses to `claude-code`. Never bypass, never reorder around it.
 - **Harness resolution is unified in `resolveHarness()`** (PAN-1787, landed
-  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit → roles[role].harness
-  → providerHarnesses[provider] → built-in provider default → claude-code. Any value
+  3da6c9bc1) — `src/lib/harness-resolve.ts`. Precedence: explicit
+  → providerHarnesses[provider] → built-in provider default → claude-code; the role is ignored. Any value
   passed as `explicit` wins the whole chain, so spawn entry points must pass
   `undefined` (not a coalesced `'claude-code'`) when the user made no choice.
   PAN-1826 found `src/cli/commands/start.ts:709` doing `options.harness ?? 'claude-code'`
@@ -80,8 +80,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   writes to two systems. Promote must ask git (`findLandedMerge`) whether a
   nominally pending repo is already contained in its target before classifying
   it, or a crash between the two wedges the batch as stale-base forever.
-- **Stale `node_modules/.experimental-vitest-cache`** (vitest `fsModuleCache:
-  true`) serves PRE-FIX transforms: a fix appears not to work, and an inert
+- **Stale `node_modules/.vitest-cache`** (vitest `fsModuleCache:
+  true`, root config only) serves PRE-FIX transforms: a fix appears not to work, and an inert
   comment "fixes" it. If a change seems to have no effect, purge that directory
   before debugging the code. It also masks unrelated failures.
 - **Polyrepo assembly is feature-atomic** — a feature applies to all its repos
@@ -125,8 +125,6 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (`src/lib/concurrency.ts`), wrapping only leaf fs calls so a recursive walk cannot deadlock.
 - **tmux sync primitives are legacy debt** — `capturePaneSync`/`killSessionSync` etc. exist but new
   callers must use async variants; raw `send-keys "text" C-m` drops Enter.
-- **RTK output compression** — when `agents.rtk.enabled`, Bash output agents see
-  may be compressed/garbled; trust exit codes over visual output.
 - **Dead UI code** — `components/Settings/Provider/` (ProviderCard, ProviderPanel,
   ThinkingLevelSlider) is entirely unimported (references the Material Symbols
   font removed in a37f8c890). Slated for deletion in PAN-1787.
@@ -307,7 +305,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   must search in OR mode. Expansion calls share `recordHealth` with extraction, so
   `extractions_attempted` also counts expansion calls.
 - **Per-turn memory for Claude comes from the global hook** (found planning
-  PAN-5359) — `sync-sources/hooks/user-prompt-submit-hook`, registered in the
+  PAN-5359) — `sync-sources/hooks/events/user-prompt-submit.ts`, registered in the
   user-global `~/.claude/settings.json`, posts every Claude prompt to
   `/api/memory/inject` in any cwd. It is the only caller: the workspace
   `overdeck-memory-hook.js` (`caveman/workspace.ts`) posts only `/api/memory/turn`,
@@ -543,7 +541,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `parseDocument` + `setIn` edit instead (PAN-4400 model presets).
 
 - **`Effect.forkChild` inside a request handler never runs** (PAN-4432) — in Effect
-  4 (`4.0.0-beta.73`) a `forkChild` child is scheduled, not started, and is
+  4 (still in `4.2.2`) a `forkChild` child is scheduled, not started, and is
   interrupted when its parent fiber exits. A route handler that forks work and then
   returns its response kills that work before it starts, silently: no exit, no log.
   `routes/webhooks.ts` did this from the Effect 4 upgrade until PAN-4432, so no
@@ -607,8 +605,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (PAN-6437). Month rotation was
   considered and rejected in PAN-6090: dedup must span every month, and
   byte-offset readers would all change.
-- **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
-  `pan_append_session_index` on every PostToolUse, so a long-lived conversation's index
+- **`sessions.json` grows one line per tool call** — the PostToolUse hook calls
+  `appendSessionIndex` on every tool call, so a long-lived conversation's index
   reaches 5–9 MB (32k lines, one session id). Readers must not re-parse it whole per call
   (PAN-5812 adds incremental readers); restart recovery reads the index's mtime as an
   activity signal, so any writer-side dedup must keep that signal.
@@ -732,6 +730,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   green commit on its second parent; and the
   Command Deck chip uses `resolveCiHead` (`ci/project-ci-github.ts`, newest push
   run of `ci.yml`).
+- **`git log --first-parent origin/main` does not list what landed on `main`** — a pushed
+  `Merge remote-tracking branch 'origin/main' into <branch>` (the Flywheel's notes, a
+  `git pull --no-rebase`) puts the real main line on the second parent, so every pull request
+  before it disappears: 157 of 605 commits were left for the week to 2026-12-31. The readers
+  `mergeCommitsSince` and `changesBetween` (`cloister/factory-release-git.ts`) and `red-main.ts`
+  still read only that line. Dropping the flag is no repair either: it
+  lists the inner commits of every pull request that lands as a merge commit.
 - **`fetch-depth: 0` in CI fetches every branch, including `overdeck-state`** (PAN-4917) —
   `actions/checkout` with `fetch-depth: 0` pulls all ~716 heads and ~588 tags. The archived
   `overdeck-state` branch alone holds ~195k commits and ~391k trees not on `main` (main has
@@ -761,7 +766,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   first and use env only when no file exists; `ensureInternalToken()` seeds a
   missing file from env. PAN-4628 converts the seven readers
   (`src/lib/internal-token.ts`, `routes/agents/shared.ts`, the caveman hook
-  script, four shell hooks). Never inject the token into a
+  script, the hooks). Never inject the token into a
   pane's env, and never add a reader that checks env first.
   Test consequence (PAN-4881): every test file in a Vitest pool slot shares
   `OVERDECK_HOME=<run root>/worker-<VITEST_POOL_ID>`, and mocking the
@@ -775,12 +780,16 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   full-stack reap never runs (reported on #3050). Read labels with
   `{{.Label "com.docker.compose.project"}}` / `{{.Label "com.docker.compose.service"}}`. Also: the
   UI tier matches agents by substring (`pan-12` matches `pan-1234`); use `hasIssueToken`.
-- **Docker's bridge pool caps live workspace stacks** (PAN-4663) — the host fits
-  ~31 bridge networks (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
-  past that, every stack create/rebuild fails "all predefined address pools have been
-  fully subnetted". The daemon can refuse below that count (at 30 on the dev host,
+- **Docker's bridge pool caps networks without a subnet of their own** (PAN-4663) — the
+  host fits ~31 of them (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
+  past that Docker refuses "all predefined address pools have been fully subnetted".
+  Every door that runs `docker compose up` for a new stack must call
+  `prepareStackNetworks` (`workspace/stack-subnets.ts`, PAN-8174) first; it gives the
+  stack a /26 outside the pool. Without that call the stack takes a pool slot. The daemon can refuse below that count (at 30 on the dev host,
   PAN-6748): it skips pool subnets that overlap host routes, so trust its refusal over
-  the count. Idle-stopped stacks keep their network (traefik stays attached). A compose service with neither `networks:` nor `network_mode:`
+  the count. A stop gives a pool network back (`workspace/stack-network-release.ts`),
+  which removes the containers, and the restore door creates the stack again; a stack
+  on its own subnet keeps both. A compose service with neither `networks:` nor `network_mode:`
   makes Compose add an extra `<project>_default` network, so `init-perms` in
   `infra/.devcontainer-template/` sets `network_mode: none`. The renderer reads the
   template from the primary checkout (`devcontainer-renderer.ts`), so a branch's
@@ -956,6 +965,18 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   App Store Connect API keys. `connect.overdeck.ai/healthz` `apns:true`/`fcm:true` only means the
   secrets parse; a delivered push is the proof. Steps and store facts: `apps/mobile/RELEASE.md`.
 
+- **Which harness takes a changed MCP tool list in a running session** (PAN-8349 planning probes, 2026-12-31) — a stdio
+  server added a tool, sent `notifications/tools/list_changed`, and the added tool was then called in the same session.
+  Works: Claude Code 2.1.358, Antigravity 1.6.7, OpenCode 2.7.0 (the tool is found with `search` inside its `execute`
+  tool), Kimi Code 2.12.0 over ACP for models with the `dynamically_loaded_tools` capability. Does not: Codex 0.180.0
+  (its `mcp_tool_list_changed` feature is "under development" and off; with `--enable` it works;
+  `config/mcpServer/reload` does not help a running thread) and Grok Build 1.0.122 (`use_tool` answers "Tool not
+  found"). A re-read is no proof of use: Kimi re-reads for every model, but tells a model without that capability
+  (`kimi-for-coding-highspeed`) not to call the added tool. A stopped and resumed Codex thread reads the new list.
+- **A running `pan mcp serve` is old code after an update** (PAN-8349 planning) — it froze its tools at start, and
+  sessions keep processes of both `.pan-reload-generation-a` and `-b`. A new list and a new tool's `run` can come only
+  from the dashboard. `POST /mcp` answers 406 unless `Accept` names both `application/json` and `text/event-stream`;
+  `createFetchDashboardApi` sends only the first.
 - **Launch-context tools block keys on the MCP gate** (PAN-4935 planning) — the managed launch context ends with
   an "Overdeck tools" (MCP) or "Overdeck commands" (`pan`) block chosen by `overdeckMcpEnabledFor`, the same gate
   `prepareClaudeOverdeckMcp`/`prepareCodexOverdeckMcp` check, computed in `claudeSystemPromptFiles`,
@@ -1024,18 +1045,15 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Codex 0.159.0 HTTP MCP config** — `[mcp_servers.<n>]` with `url = "…"` plus `bearer_token_env_var = "…"` or an
   `http_headers = { … }` inline table parses as `streamable_http`. `initCodexHome` provisions `type: stdio` entries and,
   since PAN-5061, `type: http` entries with a `url` (rendered as `url` + `http_headers`); any other entry is skipped.
-- **`pan_run_with_timeout` and `pan_llm_rate_check` have no callers** — both live in
-  `sync-sources/hooks/pan-hook-lib.sh`; their only user, `work-agent-stop-hook`, was deleted in
-  `7b953449633` (PAN-3917). Only `tests/scripts/pan-hook-lib-guards*.test.ts` exercise them. Before
-  PAN-5117, the pure-bash fallback watchdog could orphan a `/bin/sleep` that held the caller's stdout
-  open for up to 5 s when the parent signalled it between a fork and `sleep_pid=$!`.
 - **`resolveGitHubIssue` means "this issue lives on GitHub"; PR lookups use `resolveGitHubPullRequestRepo`**
   (`src/lib/tracker-utils.ts`). `parseGitHubRepos` adds every project with `github_repo` except
   the exceptions below, and `resolveTrackerType` checks GitHub before `project.tracker` for every other
   tracker, so `tracker: linear` + `github_repo` with GitHub issues (PAN-2449) still resolves to GitHub.
   The exceptions (`ticketTrackerOutsideGitHub`) are `tracker: jira` (PAN-5152) and Linear or Rally with
   `status_owner: tracker` (PAN-7293): their issues live in that tracker, their PRs in `github_repo`, so a
-  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. Jira writes go
+  PR-repo lookup must call `resolveGitHubPullRequestRepo`, never `resolveGitHubIssue`. With `issues_repo`
+  (PAN-8020) both answer GitHub, but two different repositories where the same number is two issues, so the
+  wrong one closes somebody else's issue; `LifecycleContext.github` is the ticket. Jira writes go
   through the non-failing seam `src/lib/tracker/jira-lifecycle.ts`; other unknown trackers on write paths
   (`issue-lifecycle.ts`, `close-issue.ts` `closeViaDirect`, `workflows.ts` reset steps,
   `planning-sessions.ts`) still fall through to Linear.
@@ -1073,15 +1091,15 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop app's embedded dashboard is not the `pan up` dashboard** (verified 2026-11-18) —
   `apps/desktop/src/server.ts` serves on `127.0.0.1:7825` (`BASE_PORT + restartAttempt % 10`, so up
   to 7834 after crash restarts), never 3011, so `pan open` and other 3011 clients do not reach it.
-  When `pan up` finds an installed app (`src/cli/index.ts`, search `Check for installed Electron app`)
+  When `pan up` finds an installed app (`src/cli/desktop-app-path.ts`, `findInstalledDesktopApp`)
   it launches the app, starts sidecars and returns without starting its own server; `--no-open` skips
-  the app. Its Linux candidates include `~/.local/bin/overdeck`, where `scripts/install.sh` puts the
-  CLI itself (#5557). Several desktop controls do nothing (#5556): tray colours and badge
+  the app. On Linux a candidate counts only when it is an ELF file, so the `overdeck` CLI that
+  `scripts/install.sh` puts in `~/.local/bin` is skipped. Several desktop controls do nothing (#5556): tray colours and badge
   (`/api/health` has no `agentCount`), the six notification switches (no caller of
   `overdeckBridge.notify`; real notifications are the frontend's web `Notification` calls), the
   Open Workspace submenu, and Launch at login on Linux (`setLoginItemSettings` is darwin/win32 only).
 - **Claude Code Auto permission mode filters nothing** (verified 2026-11-18) —
-  `sync-sources/hooks/auto-approve-hook` returns `allow` for every tool but `AskUserQuestion` when
+  `sync-sources/hooks/events/pre-tool-use.ts` returns `allow` for every tool but `AskUserQuestion` when
   `OVERDECK_AGENT_ID` starts with `agent-`, `planning-`, `flywheel-`, `strike-`, `inspect-`,
   `sequencer-` or `conv-`; sessions without an agent id keep normal prompts. Since #5566 the
   Settings Auto description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` say so
@@ -1281,7 +1299,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The supervisor moves before the dashboard** (PAN-7119) — `pan restart` from a copy calls
   `moveSupervisorToCopy` after the approval gate and the lock and before the old dashboard stops. Restarting
   the dashboard first lets an old supervisor treat the new one as foreign and stop it.
-- **An RPC tag the server does not know ends every stream on that socket** (PAN-7208) — Effect's
+- **An RPC tag the server does not know ends every stream on that socket, when the server runs Effect
+  4.0.0-beta.73** (PAN-7208; Overdeck up to 0.102; a server on 4.2.2 fails only that request, PAN-4551) — its
   `RpcServer` answers with a Defect and `RpcClient` clears all entries, so `WsTransport.subscribe` retries
   forever. The phone app bundles its screens and can be newer than its server: gate a new method there on
   a capability in `GET /api/environment`, and give it a scope no narrower than its callers hold.
@@ -1315,5 +1334,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `effect` there throws, so a `catch` around `await import('../config-yaml/load.js')` silently returns defaults
   (the gate queue counted 2 slots instead of the configured number). Gate code reads `config.yaml` through
   `src/lib/cloister/quality-gate-settings.ts`, which loads no config module graph.
+- **Keys into a pane** (PAN-8345 planning probe, Herdr 0.9.1): Herdr's `pane.send_keys` refuses `C-m` (`invalid_key`);
+  press `Enter`. `tmux send-keys` into a dead pane exits 0. An agent at Claude Code's plan menu is `blocked` in Herdr,
+  so `deliverAgentMessage` is refused there; feedback goes into the menu's last row by paste. The number of rows in
+  that menu differs between versions and modes, so pick a row by its label.
 
 <!-- last-verified: 2026-11-04 -->

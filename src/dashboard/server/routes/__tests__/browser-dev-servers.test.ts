@@ -1,6 +1,6 @@
 import { BrowserDevServerList, type BrowserStopDevServerError, type BrowserTabOwner } from '@overdeck/contracts';
 import { Effect, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';

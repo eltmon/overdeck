@@ -2,7 +2,7 @@
  * PAN-8025: Start and Merge ask and answer the same way in every place, in a real browser.
  *
  * Each place starts a planned issue (accepted, refused, warned about) and plans one without a plan, at two widths. Each
- * answer is looked at in light and dark. Merge asks first on Home, on the simple issue page and on Awaiting merge.
+ * answer is looked at in light and dark. Merge asks first on Home, at the address of an issue and in Work, Merge.
  *
  * On an isolated dashboard with a seeded store; no request that starts or merges something reaches the server.
  * `npm run build` first. Pictures go to docs/screenshots/pan-8025/.
@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { contrast } from './fixtures/contrast.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
-import { seedSimplePage, simplePage, type SeededIssue } from './fixtures/simple-issue.js';
+import { seedSimplePage, type SeededIssue } from './fixtures/simple-issue.js';
 
 test.setTimeout(120_000);
 
@@ -58,6 +58,7 @@ async function open(page: Page, url: string, mode: 'simple' | 'advanced', width:
   }, mode);
   await page.route('**/api/metrics/summary', (route) => route.fulfill({ json: METRICS }));
   await page.route('**/api/prerequisites*', (route) => route.fulfill({ json: PREREQUISITES }));
+  await page.route('**/api/registered-projects', (route) => route.fulfill({ json: [{ key: 'overdeck', name: 'overdeck', path: '/home/dev/overdeck', githubRepo: 'acme/overdeck', issuePrefixes: ['PAN'] }] }));
   await page.route('**/api/agents', handle);
   await page.route('**/api/issues/*/start-planning', handle);
   await page.route('**/api/issues/*/merge', handle);
@@ -95,6 +96,16 @@ async function look(page: Page, box: Locator, name: string, width: number): Prom
 const toast = (page: Page, text: string) => page.locator('[data-sonner-toast]').filter({ hasText: text });
 const question = (page: Page, name: string) => page.getByRole('alertdialog', { name });
 
+/** PAN-8036: neither a held Enter nor two quick ones answer the question. `down` of a key that is down is its repeat. */
+async function holdEnter(page: Page, button: Locator, asked: Locator): Promise<void> {
+  await button.focus();
+  for (let i = 0; i < 12; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(40); }
+  await page.keyboard.up('Enter');
+  await expect(asked.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(asked).toHaveCount(0);
+}
+
 interface Place {
   name: string;
   mode: 'simple' | 'advanced';
@@ -106,15 +117,7 @@ interface Place {
   plan?: (page: Page) => Promise<void>;
 }
 
-const home = (page: Page) => page.locator('[data-component="simple-home-page"]');
-async function pressLoop(page: Page, issue: string, name: RegExp): Promise<void> {
-  const issues = page.getByRole('tab', { name: 'Issues' });
-  if (await issues.isVisible()) await issues.click();
-  const row = page.locator(`[data-testid="loop-issue-row"][data-issue="${issue}"]`);
-  await row.hover();
-  await row.getByRole('button', { name }).click();
-}
-
+const home = (page: Page) => page.locator('[data-component="home-page"]');
 const PLACES: Place[] = [
   {
     name: 'home', mode: 'simple', url: () => '/',
@@ -134,14 +137,11 @@ const PLACES: Place[] = [
     name: 'board', mode: 'advanced', url: () => '/work/board',
     start: (page) => page.getByTestId('issue-card-PAN-1').getByRole('button', { name: /Start/ }).click(),
     plan: async (page) => {
+      // The menu of a card stands inside its column, which clips it under a low card.
+      await page.getByTestId('issue-card-PAN-2').evaluate((card) => card.scrollIntoView({ block: 'start' }));
       await page.getByTestId('issue-card-PAN-2').click({ button: 'right' });
       await page.getByRole('menuitem', { name: /Plan and start…/ }).click();
     },
-  },
-  {
-    name: 'loop', mode: 'advanced', url: () => '/work/loop',
-    start: (page) => pressLoop(page, 'PAN-1', /^Start/),
-    plan: (page) => pressLoop(page, 'PAN-2', /^Plan and start…/),
   },
 ];
 
@@ -214,10 +214,18 @@ for (const width of WIDTHS) {
     });
   }
 
+  test(`home with the agents and the cost at ${width} px: a held Enter does not merge`, async ({ page }) => {
+    const { sent } = await open(page, '/', 'simple', width);
+    await home(page).getByRole('button', { name: 'Show agents and cost' }).click();
+    await expect(home(page).getByRole('button', { name: 'Hide agents and cost' })).toBeVisible();
+    await holdEnter(page, home(page).getByRole('button', { name: 'Merge to main', exact: true }), question(page, 'Merge PAN-3 to main?'));
+    expect(sent).toEqual([]);
+  });
+
   for (const [name, url, mode, button] of [
     ['home', '/', 'simple', (page: Page) => home(page).getByRole('button', { name: 'Merge to main', exact: true })],
-    ['simple-page', '/issues/PAN-3', 'simple', (page: Page) => simplePage(page).getByRole('button', { name: 'Merge to main', exact: true })],
-    ['awaiting-merge', '/awaiting-merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
+    ['address', '/issues/PAN-3', 'simple', (page: Page) => page.locator('main').getByTestId('issue-top-band').getByRole('button', { name: 'Merge to main', exact: true })],
+    ['work-merge', '/work/merge', 'advanced', (page: Page) => page.getByTestId('merge-btn-PAN-3')],
   ] as const) {
     test(`${name} at ${width} px: a merge asks first and says what happened`, async ({ page }) => {
       const { sent, answer } = await open(page, url, mode, width);
@@ -226,6 +234,9 @@ for (const width of WIDTHS) {
       await look(page, asked, `${name}-merge`, width);
       await asked.getByRole('button', { name: 'Cancel' }).click();
       await expect(asked).toHaveCount(0);
+      expect(sent).toEqual([]);
+
+      await holdEnter(page, button(page), asked);
       expect(sent).toEqual([]);
 
       answer.now = (route) => route.fulfill({ status: 409, json: { error: 'The review is not approved' } });

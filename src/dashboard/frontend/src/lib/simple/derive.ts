@@ -1,18 +1,18 @@
 /**
- * PAN-2908 · C-SIMPLE — per-issue derivation for simple mode.
+ * PAN-2908 · C-SIMPLE — per-issue derivation in plain words.
  *
  * Pure functions joining Issue × AgentSnapshot[] × DerivedIssueState into
  * the five user-facing states. Pages compose these; tests cover them without
- * rendering anything. Advanced-mode derivations (drawer/cockpit) stay
- * untouched — this is the simple-mode projection only.
+ * rendering anything.
  */
 import type { AgentSnapshot } from '@overdeck/contracts';
 import type { BackendPane, DerivedIssueState, Issue } from '../../types';
+import { isEpicIssue } from '../epicIssue';
 import { agentBuildsWords, agentStoppedReason, type IssueStateWords } from '../issueStateWords';
 import { derivePipelineState, hasLivePane, type PipelineState } from '../issuePipelineState';
 import { isAgentProblemStatus } from '../pipeline-state';
 import { phaseRailState, type PhaseRailState } from './phases';
-import { recordedStartFailure, startProblem, type StartProblem } from './startProblem';
+import { recordedStartFailure, startProblem } from './startProblem';
 import { userFacingDisplay, type NeedsYouReason, type StartHold, type UserFacingDisplay } from './userFacingState';
 
 export interface SimpleIssueDerivation {
@@ -22,9 +22,7 @@ export interface SimpleIssueDerivation {
   display: UserFacingDisplay;
   /** The agent the UI talks to (running work > plan > review > test > ship, else newest). */
   primaryAgent: AgentSnapshot | undefined;
-  /** First agent with an outstanding question/plan approval. Once a work agent exists, a planner idle at a bare turn end is not one (PAN-4670). */
-  pendingInputAgent: AgentSnapshot | undefined;
-  /** An agent is in a problem status — "Get it unstuck" recovers the agent. */
+  /** An agent is in a problem status — "Recover agent" recovers the agent. */
   agentStuck: boolean;
   /** The derived issue state raised an attention signal (stuck / api-error). */
   reviewStuck: boolean;
@@ -32,15 +30,11 @@ export interface SimpleIssueDerivation {
   stuckReason: string | null;
   agents: AgentSnapshot[];
   taskProgress: { completed: number; total: number } | null;
-  costSoFar: number | null;
   prUrl: string | null;
   /** Plain-English expectation: elapsed + rough time-to-go from task progress. */
   expectation: string | null;
   /** Newest agent activity — for the Finished section. */
   activityAt: string | null;
-  /** Nobody started it, or its plan is ready: a start is the next move unless something holds it back. */
-  startable: boolean;
-  hold: StartHold | null;
   /** A plan is written: a start starts the work instead of asking how to plan. */
   planned: boolean;
 }
@@ -102,7 +96,7 @@ export function hasPendingInput(agent: AgentSnapshot): boolean {
  * True when the agent's only pending signal is `agentTurnEnded` — it stopped
  * talking, it did not ask anything. An idle plan agent always trips this once
  * planning finishes (agent-enrichment.ts adds the kind for interactive roles),
- * so simple mode must not read it as an open question. Unknown/absent kinds
+ * so Home must not read it as an open question. Unknown/absent kinds
  * stay conservative and report false.
  *
  * PAN-4371 — a confident Jev turn-end reading of `asks_operator` overrides
@@ -186,20 +180,12 @@ export function isPlanned(issue: Issue | undefined, derived: DerivedIssueState |
   return issue?.hasPlan === true || derived?.state === 'planned' || derived?.planWritten === true || derived?.attention === 'work-not-started';
 }
 
-/** What the open page knows beyond the read model: `useStartIssue` and `useStartHold`. */
-export interface PageStart {
-  pending: boolean;
-  problem: StartProblem | null;
-  hold?: StartHold | null;
-}
-
-/** PAN-7978: a veto outranks an epic, that outranks blockers, and those outrank a parked issue, which can be started. */
-function startHold(issue: Issue, derived: DerivedIssueState | undefined, fromPage: StartHold | null | undefined): StartHold | null {
+/** PAN-7978: a veto outranks an epic, and that outranks a parked issue, which can be started. */
+function startHold(issue: Issue, derived: DerivedIssueState | undefined): StartHold | undefined {
   const labels = issue.labels ?? [];
-  if (labels.includes('vetoed') || fromPage === 'vetoed') return 'vetoed';
-  if (labels.includes('epic')) return 'epic';
-  if (fromPage) return fromPage;
-  return derived?.state === 'parked' || labels.includes('parked') ? 'parked' : null;
+  if (labels.includes('vetoed')) return 'vetoed';
+  if (isEpicIssue(issue.title, labels)) return 'epic';
+  return derived?.state === 'parked' || labels.includes('parked') ? 'parked' : undefined;
 }
 
 /** States that a planner at work outranks: nothing was built yet. */
@@ -212,7 +198,6 @@ export function deriveSimpleIssue(
   agents: AgentSnapshot[],
   derived?: DerivedIssueState | undefined,
   panes: readonly BackendPane[] = [],
-  page?: PageStart,
 ): SimpleIssueDerivation {
   const primaryAgent = pickPrimaryAgent(agents);
   const agentStuck = agents.some((a) => isAgentProblemStatus(a.status));
@@ -240,20 +225,17 @@ export function deriveSimpleIssue(
   );
 
   const planReadyToStart = isPlanReadyToStart(issue, pendingInputAgent, workBegan);
-  const startable = !workAgentExists && (planReadyToStart || pipelineState === 'generic' || pipelineState === 'planning_done_awaiting_work');
 
   // A start shows until its agent is there. A failure says nothing about an issue that is being planned.
   const recorded = recordedStartFailure(derived);
-  const pending = page ? page.pending : derived?.start?.phase === 'preparing';
-  const problem = page ? page.problem : recorded && startProblem(recorded.raw);
+  const pending = derived?.start?.phase === 'preparing';
+  const problem = recorded && startProblem(recorded.raw);
   const planned = isPlanned(issue, derived);
   const step = derived?.start?.step ?? (planned ? 'work' : 'plan');
   const start = workAgentExists ? undefined
     : pending ? { phase: 'preparing' as const, step }
       : problem && (planReadyToStart || pipelineState !== 'planning_active') ? { phase: 'failed' as const, step, problem } : undefined;
-  const hold = startHold(issue, derived, page?.hold);
 
-  const costs = agents.map((a) => a.costSoFar).filter((c): c is number => typeof c === 'number');
   const lastAgentActivity = agents
     .map((a) => a.lastActivity)
     .filter((t): t is string => !!t)
@@ -273,22 +255,18 @@ export function deriveSimpleIssue(
       stuck,
       noAgent: agents.length === 0,
       start,
-      hold: hold ?? undefined,
+      hold: startHold(issue, derived),
       planned,
     }),
     primaryAgent,
-    pendingInputAgent,
     agentStuck,
     reviewStuck,
     stuckReason: stuck ? agentStoppedReason(stuck === 'api-error' ? 'api-error' : 'stuck') : null,
     agents,
     taskProgress: issue.taskCounts ?? null,
-    costSoFar: costs.length > 0 ? costs.reduce((a, b) => a + b, 0) : null,
     expectation: deriveExpectation(primaryAgent, issue.taskCounts ?? null),
     prUrl: derived?.pr?.url ?? null,
     activityAt: lastAgentActivity ?? null,
-    startable,
-    hold,
     planned,
   };
 }

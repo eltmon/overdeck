@@ -12,6 +12,7 @@ import { fetchWithTimeout } from './apiFetch';
 import { formatRelativeTime } from './formatRelativeTime';
 import { hadRecentInput } from './openProjects';
 import { projectCiTitle } from './projectCiTitle';
+import { useProjectStars } from './projectPersonal';
 import { useDashboardStore } from './store';
 import { isTabVisible } from './tabVisible';
 
@@ -21,6 +22,8 @@ export interface NewsPart {
   text: string;
   href: string | null;
   title?: string;
+  /** PAN-8099: said without the colour of a failure, because nobody here can repair it. */
+  isNeutral?: boolean;
 }
 
 export const PROJECT_NEWS_QUERY_KEY = ['project-news'] as const;
@@ -54,28 +57,29 @@ const READING = {
 const NO_NEWS: ReadonlyMap<string, ProjectNews> = new Map();
 const indexed = ({ asOf, projects }: ProjectNewsBody) => ({ nowMs: asOf, byKey: new Map(projects.map((news) => [news.key, news])) });
 
-/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. */
-export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number } {
-  const { data } = useQuery({
+/** All projects, for a list, in one request. `nowMs` is the server's time of the answer. `answered`: also after an error. */
+export function useProjectNews(enabled: boolean): { byKey: ReadonlyMap<string, ProjectNews>; nowMs: number; answered: boolean } {
+  const { data, isFetched } = useQuery({
     ...READING,
     queryKey: PROJECT_NEWS_QUERY_KEY,
     queryFn: ({ signal }) => readNews(NEWS_URL, signal),
     select: indexed,
     enabled,
   });
-  return data ?? { byKey: NO_NEWS, nowMs: 0 };
+  return { ...(data ?? { byKey: NO_NEWS, nowMs: 0 }), answered: isFetched };
 }
 
-/** One project, for its page, with its pull requests. */
-export function useOneProjectNews(key: string): { news: ProjectNews | undefined; nowMs: number } {
-  const { data } = useQuery({
+/** One project, for its page, with its pull requests. Without a key it asks nothing. `answered`: also after an error. */
+export function useOneProjectNews(key: string | undefined): { news: ProjectNews | undefined; nowMs: number; answered: boolean } {
+  const { data, isFetched } = useQuery({
     ...READING,
     queryKey: [...PROJECT_NEWS_QUERY_KEY, key],
-    queryFn: ({ signal }) => readNews(`${NEWS_URL}?project=${encodeURIComponent(key)}`, signal),
+    queryFn: ({ signal }) => readNews(`${NEWS_URL}?project=${encodeURIComponent(key ?? '')}`, signal),
+    enabled: key !== undefined,
     // Each answer is a new object, also when it says the same: a look at it keeps the visit going.
     structuralSharing: false,
   });
-  return { news: data?.projects[0], nowMs: data?.asOf ?? 0 };
+  return { news: data?.projects[0], nowMs: data?.asOf ?? 0, answered: isFetched };
 }
 
 function failingMain(news: ProjectNews, record: ProjectCiSnapshot | undefined, redRows: readonly FeedRow[]): NewsPart | null {
@@ -83,7 +87,9 @@ function failingMain(news: ProjectNews, record: ProjectCiSnapshot | undefined, r
   if (news.quietMain) return null;
   const ci = record && Object.keys(record.suites).length > 0 ? deriveProjectCi(record) : null;
   const text = record?.lastKnown ? `${record.branch} was failing before the restart` : `${record?.branch ?? 'main'} is failing`;
-  for (const repository of record ? [record.repo] : news.repositories) {
+  // The patrol leaves a project of others alone (PAN-8099), so an entry of it is from before.
+  const repositories = news.ofOthers ? [] : record ? [record.repo] : news.repositories;
+  for (const repository of repositories) {
     const row = redMainRow(redRows, repository);
     if (row && redMainWord([row], repository)) return { kind: 'main', text, href: row.link ?? `https://github.com/${repository}/actions`, title: row.message };
   }
@@ -95,6 +101,27 @@ export function useFailingMains(): (news: ProjectNews) => NewsPart | null {
   const records = useDashboardStore((state) => state.ciByProjectKey);
   const redRows = useDashboardStore(useShallow((state) => Object.values(state.activityFeedByKey).filter((row) => row.key.startsWith('entry:red-main:'))));
   return (news) => failingMain(news, records[news.key], redRows);
+}
+
+/**
+ * PAN-8099: whether to say less about a project: the user cannot push to it, and it has no star. The stars are asked
+ * for only when `anyOfOthers`; until they are here, none has one.
+ */
+export function useQuietNews(anyOfOthers: boolean): (news: ProjectNews | undefined) => boolean {
+  const stars = useProjectStars(anyOfOthers);
+  return (news) => news?.ofOthers === true && !stars.has(news.key);
+}
+
+/** Whose repositories they are, for the page of a project that the lists say little about. */
+function ownerPart({ repositories }: ProjectNews): NewsPart {
+  const owners = [...new Set(repositories.map((repository) => repository.split('/')[0]!))];
+  const only = repositories.length === 1 ? repositories[0]! : null;
+  return {
+    kind: 'gap',
+    text: `${only ? 'Repository' : 'Repositories'} of ${owners.join(', ')}`,
+    href: only && `https://github.com/${only}`,
+    title: 'You cannot push here, so the lists show only pull requests to review. Star the project to see all its news there.',
+  };
 }
 
 const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
@@ -133,8 +160,9 @@ function mergesPart({ repositories, since, merges, unread }: ProjectNews, nowMs:
 /**
  * The parts of a project's news, in the order in which they are shown. A list starts with the most urgent, because its
  * end is cut off, and leaves out what is quiet; the project page starts with the merges and says that too.
+ * `isQuiet` (`useQuietNews`): a list says only who asks for a review, and the page says first whose the project is.
  */
-export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: number, place: 'list' | 'page'): NewsPart[] {
+export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: number, place: 'list' | 'page', isQuiet = false): NewsPart[] {
   const { repositories, since, reviews, unread } = news;
   const onPage = place === 'page';
   const merges = mergesPart(news, nowMs, onPage);
@@ -144,6 +172,7 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
     href: reviews.href,
     title: 'GitHub waits for a review. Overdeck does not know from whom.',
   };
+  if (isQuiet && !onPage) return waiting ? [waiting] : [];
   const gaps: NewsPart[] = [];
   // A list says nothing about the gaps of a project that the person never looked at.
   if (onPage || since) {
@@ -154,7 +183,9 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
       gaps.push({ kind: 'gap', text: 'Merges and pull requests are not known', href: null, title: names });
     }
   }
-  const parts = onPage ? [merges, main, waiting] : [waiting, main, merges];
+  const parts = !onPage ? [waiting, main, merges]
+    : isQuiet ? [ownerPart(news), merges, main && { ...main, isNeutral: true }, waiting]
+    : [merges, main, waiting];
   return [...parts, ...gaps].filter((part): part is NewsPart => part !== null);
 }
 
@@ -162,9 +193,10 @@ export function newsParts(news: ProjectNews, main: NewsPart | null, nowMs: numbe
 export function useListNews(enabled: boolean): (key: string) => NewsPart[] {
   const { byKey, nowMs } = useProjectNews(enabled);
   const failingMain = useFailingMains();
+  const isQuiet = useQuietNews([...byKey.values()].some((news) => news.ofOthers));
   return (key) => {
     const news = byKey.get(key);
-    return news ? newsParts(news, failingMain(news), nowMs, 'list') : [];
+    return news ? newsParts(news, failingMain(news), nowMs, 'list', isQuiet(news)) : [];
   };
 }
 

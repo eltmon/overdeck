@@ -21,7 +21,7 @@ describe('checkAgentTmp', () => {
       name: `Agent scratch (${ROOT})`,
       status: 'warn',
       message: `12.0 GiB in ${ROOT} (over 10 GiB)`,
-      fix: `The Deacon removes folders of ended sessions after 14 idle days, or after 3 when they are over 500 MB; delete others under ${ROOT}/claude-<uid>/ by hand if the disk is full`,
+      fix: `The Deacon removes the folders of a ticket's agents one day after the ticket was closed, and those of other ended sessions after 14 idle days, or after 3 when they are over 500 MB; delete others under ${ROOT}/claude-<uid>/ by hand if the disk is full`,
     }]);
   });
 

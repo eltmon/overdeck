@@ -24,6 +24,10 @@
  *   names the red commit and the merges since the last green one, from what the
  *   dashboard knows anyway. No GitHub read, no write, no hold, no message.
  *
+ * The patrol also only shows a project of others, where the user cannot push
+ * (PAN-8099): nobody here can repair it. The hold stays, so a merge that the
+ * GitHub App makes there still waits for a red `main`.
+ *
  * For `act` the state is read from GitHub; "said once" is the id of the activity
  * entry, "run again once" the newest attempt number of the run, "counted once" the
  * run id in the issue, and the daily limit the creation dates of the issues.
@@ -56,6 +60,7 @@ import { runGh } from '../../../lib/github-quota/run-gh.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { issueIdFromBranch } from '../../../lib/overdeck/derived-issue-state.js';
 import { getProjectSync, listProjectsSync, resolveProjectFromIssueSync, type ProjectConfig } from '../../../lib/projects.js';
+import { ticketsNameOf } from '../../../lib/projects/issues-repo.js';
 import { projectStaysLocal } from '../../../lib/projects/stays-local.js';
 import { inferProjectForge } from '../../../lib/project-repos.js';
 import { isProjectOurs } from '../../../lib/projects/responsible.js';
@@ -66,7 +71,8 @@ import { resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { MAIN_RUNS_STANDING_MS, mainRunsChanged, resetMainRunsForTests } from '../../../lib/ci/main-runs.js';
 import { isNoAnswer } from '../../../lib/github-quota/no-answer.js';
 import { withNetworkLane } from '../../../lib/network/network-call.js';
-import { readProjectCi } from './github-wait/project-ci-view.js';
+import { readProjectCi, readShownProjectCi } from './github-wait/project-ci-view.js';
+import { isProjectOfOthers } from './project-repositories.js';
 import { forgetWatchedCi, heldRedCi, noteRecoveredWritten, recoveredWritten, resetRedMainWatchForTests, watchCi, watchPrText, watchRepairs, type CiAnswer } from './red-main-watch.js';
 import { RALLY_ID } from '../../../lib/issue-id-pattern.js';
 
@@ -90,7 +96,8 @@ const TELL_WAIT_MS = 20_000;
 
 const execFileAsync = promisify(execFile);
 
-interface WatchedProject { key: string; path: string; repo: string; branch: string; role: 'act' | 'show'; filesIssues: boolean }
+/** `repo` has the branch and its runs; `ticketsRepo` gets the issues of flaky tests (PAN-8020). */
+interface WatchedProject { key: string; path: string; repo: string; ticketsRepo: string | null; branch: string; role: 'act' | 'show'; filesIssues: boolean; isOfOthers?: boolean }
 
 /** What Overdeck may do about a red default branch of this project. */
 export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.ProcessEnv = process.env): 'act' | 'show' | null {
@@ -107,9 +114,10 @@ export function redMainRole(key: string, config: ProjectConfig, env: NodeJS.Proc
 function watched(key: string, config: ProjectConfig | null | undefined): WatchedProject | null {
   const role = config ? redMainRole(key, config) : null;
   if (!config?.github_repo || !role) return null;
+  const ticketsRepo = ticketsNameOf(config);
   return {
-    key, role, path: config.path, repo: config.github_repo, branch: config.workspace?.default_branch ?? 'main',
-    filesIssues: role === 'act' && (config.tracker === undefined || config.tracker === 'github') && resolveTrackerType(`${projectIssuePrefixes(key, config)[0]}-1`) === 'github',
+    key, role, path: config.path, repo: config.github_repo, ticketsRepo, branch: config.workspace?.default_branch ?? 'main',
+    filesIssues: role === 'act' && ticketsRepo !== null && (config.tracker === undefined || config.tracker === 'github') && resolveTrackerType(`${projectIssuePrefixes(key, config)[0]}-1`) === 'github',
   };
 }
 
@@ -289,6 +297,8 @@ export interface RedMainTickDeps {
   /** The subjects of the commits in a range of the local repository, newest first, for `show`. */
   localLog?: (path: string, range: readonly string[]) => Promise<string[]>;
   now?: () => number;
+  /** PAN-8099: the user cannot push to the project; `isProjectOfOthers` by default. */
+  ofOthers?: (projectKey: string) => boolean;
 }
 
 async function readLog(path: string): Promise<string> {
@@ -357,28 +367,28 @@ const defaultGh: Gh = async (args) => (await runGh(args, { caller: 'ci-repair', 
 /** The issues this process opened, by repository. */
 const created = new Map<string, Array<{ title: string; at: number }>>();
 
-/** One issue per test. Its title is its key. */
-export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, test: FailedTest, gh: Gh = defaultGh, now = Date.now()): Promise<'written' | 'limit'> {
+/** One issue per test, in `ticketsRepo`. Its title is its key. */
+export async function recordFlakyTest(repo: string, run: Pick<MainRun, 'id'>, test: FailedTest, ticketsRepo: string, gh: Gh = defaultGh, now = Date.now()): Promise<'written' | 'limit'> {
   const title = `Flaky on main: ${testLabel(test)}`.slice(0, 240);
-  const listed = (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state,createdAt'])) as Array<{ number: number; title: string; body: string; state: string; createdAt: string }>);
+  const listed = (JSON.parse(await gh(['issue', 'list', '--repo', ticketsRepo, '--state', 'all', '--search', '"Flaky on main" in:title', '--limit', '200', '--json', 'number,title,body,state,createdAt'])) as Array<{ number: number; title: string; body: string; state: string; createdAt: string }>);
   const known = listed.find((issue) => issue.title === title);
   if (!known) {
     // The search answers late, so issues of this process count too.
-    const mine = (created.get(repo) ?? []).filter((issue) => now - issue.at < DAY_MS);
+    const mine = (created.get(ticketsRepo) ?? []).filter((issue) => now - issue.at < DAY_MS);
     const today = new Set([...mine, ...listed.filter((issue) => now - Date.parse(issue.createdAt) < DAY_MS)].map((issue) => issue.title));
     if (today.size >= MAX_NEW_ISSUES_PER_DAY) return 'limit';
     // People name such an issue in their own words, so it is found by the test file, and only pointed at.
     const file = test.file?.split('/').pop()?.replace(/\.(?:test|spec)\.[cm]?[jt]sx?$/, '');
-    const related = file ? (JSON.parse(await gh(['issue', 'list', '--repo', repo, '--state', 'all', '--search', `"${file}" in:title,body`, '--limit', '5', '--json', 'number'])) as Array<{ number: number }>).map((issue) => issue.number) : [];
-    await gh(['issue', 'create', '--repo', repo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)], related)]);
-    created.set(repo, [...mine, { title, at: now }]);
+    const related = file ? (JSON.parse(await gh(['issue', 'list', '--repo', ticketsRepo, '--state', 'all', '--search', `"${file}" in:title,body`, '--limit', '5', '--json', 'number'])) as Array<{ number: number }>).map((issue) => issue.number) : [];
+    await gh(['issue', 'create', '--repo', ticketsRepo, '--title', title, '--body', flakyIssueBody(test, repo, [String(run.id)], related)]);
+    created.set(ticketsRepo, [...mine, { title, at: now }]);
     return 'written';
   }
   const runs = /<!-- overdeck-flaky-main runs=([\d,]*) -->/.exec(known.body)?.[1]?.split(',').filter(Boolean) ?? [];
   if (runs.includes(String(run.id))) return 'written';
   // Opened first: the run in the text says that nothing is left to do.
-  if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', repo]);
-  await gh(['issue', 'edit', String(known.number), '--repo', repo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)], [...known.body.matchAll(/#(\d+)(?=[^\n]*Look there first)/g)].map((match) => Number(match[1])))]);
+  if (known.state.toUpperCase() === 'CLOSED') await gh(['issue', 'reopen', String(known.number), '--repo', ticketsRepo]);
+  await gh(['issue', 'edit', String(known.number), '--repo', ticketsRepo, '--body', flakyIssueBody(test, repo, [...runs, String(run.id)], [...known.body.matchAll(/#(\d+)(?=[^\n]*Look there first)/g)].map((match) => Number(match[1])))]);
   return 'written';
 }
 
@@ -436,6 +446,8 @@ const knownRepairs = new Map<string, { runId: number; repairs: MainRepair[] }>()
 const authorsReached = new Map<string, number | null>();
 /** What this process wrote into the feed, or could not take out of it, by project. */
 const uncleared = new Map<string, Set<string>>();
+/** Projects of others whose entries from before this process are cleared. */
+const clearedOfOthers = new Set<string>();
 /** Projects whose `main` is red while nobody works there. */
 const quietRed = new Map<string, QuietRedMain>();
 let ticking = false;
@@ -465,6 +477,7 @@ export function _resetRedMainForTests(): void {
   authorsReached.clear();
   uncleared.clear();
   quietRed.clear();
+  clearedOfOthers.clear();
 }
 
 /** The last commit this process saw green, by project, for `show`. */
@@ -570,6 +583,23 @@ async function clearRedEntries(project: WatchedProject, ids: readonly string[], 
   return all;
 }
 
+/**
+ * PAN-8099: an entry that was written before the patrol left repositories of others alone would stand for ever, because
+ * only the acting patrol clears it. The runs are those that the last known CI names; without a record the next look
+ * tries again.
+ */
+async function clearEntriesOfOthers(project: WatchedProject, deps: RedMainTickDeps): Promise<void> {
+  if (clearedOfOthers.has(project.key)) return;
+  const record = (deps.knownCi ?? readShownProjectCi)(project.key);
+  if (!record) return;
+  clearedOfOthers.add(project.key);
+  const ids = Object.values(record.suites)
+    .filter((suite) => ['failure', 'timed_out'].includes(suite.conclusion?.toLowerCase() ?? ''))
+    .flatMap((suite) => /\/actions\/runs\/(\d+)/.exec(suite.htmlUrl ?? '')?.[1] ?? [])
+    .flatMap((runId) => RED_MAIN_ENTRY_NAMES.map((entry) => redMainEntryId(project.repo, Number(runId), entry)));
+  await clearRedEntries(project, ids, '', `${project.key}: you cannot push to ${project.repo}, so Overdeck only shows ${project.branch}.`, deps);
+}
+
 /** The one re-run of a red run. Answers why there is no second verdict and will be none, or null. */
 async function checkAgain(project: WatchedProject, red: RedMain, deps: RedMainTickDeps): Promise<string | null> {
   const why = noSecondVerdict(project, red);
@@ -606,6 +636,11 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     // Until a moment ago Overdeck merged here by itself: nobody follows what it said about the red branch any more.
     if (uncleared.get(project.key)?.size) await clearRedEntries(project, [], '', `${project.key}: Overdeck only shows ${project.branch} now.`, deps);
     standing.delete(project.key);
+    if (project.isOfOthers) {
+      // Nobody reads its repairs here, so a merge does not wait for that answer.
+      setRedMainRepairs(project.key, []);
+      await clearEntriesOfOthers(project, deps);
+    }
     return showProject(project, deps);
   }
   const failedTests = deps.failedTests ?? ((repo, runId, attempt) => readFailedTests(repo, runId, attempt, projectCiGhApi, readLog));
@@ -730,10 +765,10 @@ async function watchProject(project: WatchedProject, deps: RedMainTickDeps): Pro
     if (tests.length <= MAX_FLAKY_TESTS_PER_RUN) {
       const unwritten: FailedTest[] = [];
       for (const test of tests) {
-        if (!project.filesIssues || await (deps.recordFlaky ?? recordFlakyTest)(project.repo, run, test) === 'limit') unwritten.push(test);
+        if (!project.filesIssues || !project.ticketsRepo || await (deps.recordFlaky ?? recordFlakyTest)(project.repo, run, test, project.ticketsRepo) === 'limit') unwritten.push(test);
       }
       if (unwritten.length > 0) {
-        const why = project.filesIssues ? `, because ${project.repo} got ${MAX_NEW_ISSUES_PER_DAY} such issues today` : '';
+        const why = project.filesIssues ? `, because ${project.ticketsRepo} got ${MAX_NEW_ISSUES_PER_DAY} such issues today` : '';
         said = await announce(`red-main-flaky:${project.repo}:${run.id}`, `${project.key}: failed on ${project.branch} and passed when it ran again: ${unwritten.map(testLabel).join('; ')}. No issue was opened${why}. ${run.html_url}`, { needsYou: false, link: run.html_url });
       }
     } else said = await announce(`red-main-recovered:${project.repo}:${run.id}`, `${project.key}: ${tests.length} tests failed on ${project.branch} and passed when they ran again. That many point to the run, not to the tests: ${run.html_url}`, { needsYou: false, link: run.html_url });
@@ -750,7 +785,9 @@ export async function runRedMainTick(deps: RedMainTickDeps = {}): Promise<void> 
   ticking = true;
   try {
     const projects = (deps.projects ?? (() => listProjectsSync().flatMap(({ key, config }) => watched(key, config) ?? [])))();
-    for (const project of projects) {
+    const ofOthers = deps.ofOthers ?? isProjectOfOthers;
+    for (const found of projects) {
+      const project: WatchedProject = ofOthers(found.key) ? { ...found, role: 'show', filesIssues: false, isOfOthers: true } : found;
       await watchProject(project, deps).catch((err: unknown) =>
         console.warn(`[red-main] ${project.key}: ${err instanceof Error ? err.message : String(err)}`));
     }

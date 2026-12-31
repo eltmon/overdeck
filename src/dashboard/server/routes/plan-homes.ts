@@ -7,7 +7,7 @@
  *   those. 404 `unknown-project`; else 200 with a `PlanHomeRepairResult`, also when the repair was refused.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';

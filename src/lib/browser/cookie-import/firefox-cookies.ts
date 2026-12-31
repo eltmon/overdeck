@@ -27,7 +27,7 @@ import {
 export const FirefoxCookieReadReason = Schema.Literals(['needsFullDiskAccess', 'browserRunning', 'readFailed']);
 export type FirefoxCookieReadReason = typeof FirefoxCookieReadReason.Type;
 
-export class FirefoxCookieReadError extends Schema.TaggedErrorClass<FirefoxCookieReadError>()('FirefoxCookieReadError', {
+export class FirefoxCookieReadError extends Schema.TaggedError<FirefoxCookieReadError>()('FirefoxCookieReadError', {
   reason: FirefoxCookieReadReason,
   cookieDatabasePath: Schema.String,
 }) {

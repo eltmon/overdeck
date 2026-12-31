@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const originalHome = process.env.OVERDECK_HOME;

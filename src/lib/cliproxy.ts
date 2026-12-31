@@ -33,6 +33,10 @@
  * `ensureCliproxyClientKey()` returns it once `config.yaml` accepts it; it
  * never starts or restarts the proxy. The retired shared key that every
  * install used before is never accepted.
+ *
+ * On Windows CLIProxy is loaded only when a model needs it (PAN-8131): while it is not installed
+ * (`cliproxyWaitsForModel`), a start does nothing, and `ensureCliproxyForModel` gets it in the launch of
+ * a model that uses the ChatGPT sign-in. An installed one is supervised as on Linux and macOS.
  */
 
 import {
@@ -42,13 +46,16 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'fs/promises';
+import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
 import { spawn, execSync, exec, type ChildProcess } from 'child_process';
 import { promisify } from 'util';
+import { randomBytes } from 'crypto';
 import net from 'net';
 import { Data } from 'effect';
+import { fetchPinned } from './managed-tools/download.js';
+import { MANAGED_TOOLS, managedToolAsset, type ManagedToolAsset } from './managed-tools/pins.js';
 import { OVERDECK_HOME, BIN_DIR } from './paths.js';
 import { planCliproxyStart } from './cliproxy-config.js';
 import {
@@ -103,7 +110,7 @@ export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 // PAN-5522: probed 2026-11-18 on 8.0.71 under ChatGPT sign-in; GET /v1/models
 // lists gpt-6.2-astra and gpt-6.2-sol and POST /v1/messages returned a
 // completion for each.
-const CLIPROXY_RELEASE_VERSION = 'v8.0.71';
+const CLIPROXY_RELEASE_VERSION = `v${MANAGED_TOOLS.cliproxy.version}`;
 
 function getCliproxyDir(): string {
   return join(OVERDECK_HOME, 'cliproxy');
@@ -123,6 +130,15 @@ export function getCliproxyConfigPath(): string {
 
 export function getCliproxyAuthDir(): string {
   return join(getCliproxyDir(), 'auth');
+}
+
+/** Whether an account of any provider is signed in through CLIProxy (PAN-8159). */
+export async function hasCliproxyAccounts(): Promise<boolean> {
+  try {
+    return (await readdir(getCliproxyAuthDir())).some((name) => name.endsWith('.json'));
+  } catch {
+    return false;
+  }
 }
 
 function getCliproxyManagementKeyPath(): string {
@@ -366,26 +382,6 @@ async function ensureConfigFileAsync(): Promise<void> {
   });
 }
 
-export function detectPlatformAsset(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch,
-): { archive: string; } | null {
-  const version = CLIPROXY_RELEASE_VERSION.replace(/^v/, '');
-  let os: string | null = null;
-  let cpu: string | null = null;
-
-  if (platform === 'linux') os = 'linux';
-  else if (platform === 'darwin') os = 'darwin';
-  else if (platform === 'win32') os = 'windows';
-
-  if (arch === 'x64') cpu = 'amd64';
-  else if (arch === 'arm64') cpu = 'aarch64';
-
-  if (!os || !cpu) return null;
-  const ext = os === 'windows' ? 'zip' : 'tar.gz';
-  return { archive: `CLIProxyAPI_${version}_${os}_${cpu}.${ext}` };
-}
-
 export function isExecutableMode(
   mode: number,
   platform: NodeJS.Platform = process.platform,
@@ -432,7 +428,7 @@ export function execFailureStdout(err: unknown): string {
 export async function isCliproxyUpToDate(): Promise<boolean> {
   if (!isCliproxyInstalled()) return false;
   try {
-    const { stdout } = await execAsync(`"${getCliproxyBinary()}" --version`, { timeout: 5_000 });
+    const { stdout } = await execAsync(`"${getCliproxyBinary()}" --version`, { timeout: 5_000, windowsHide: true });
     return parseCliproxyVersion(stdout) === expectedCliproxyVersion();
   } catch (err) {
     return parseCliproxyVersion(execFailureStdout(err)) === expectedCliproxyVersion();
@@ -441,43 +437,59 @@ export async function isCliproxyUpToDate(): Promise<boolean> {
 
 /**
  * Download + extract the cliproxy binary into ~/.overdeck/bin/cliproxy from
- * GitHub releases (curl + tar, already hard deps of pan install). Skips the
- * download when the installed binary already matches the pinned version unless
- * `force`. Rejects with a clear message on an unsupported platform, and on a
- * network or extraction failure. Uses execAsync so it never blocks the event loop.
+ * GitHub releases. The archive is checked against `managed-tools/pins.ts` first, so
+ * a bad download leaves the installed binary alone (PAN-8103). Skips the download when the
+ * installed binary already matches the pinned version unless `force`. Rejects with a clear message on
+ * an unsupported platform, and on a network or extraction failure.
  */
-export async function installCliproxy(force = false): Promise<void> {
+export async function installCliproxy(
+  force = false,
+  deps: { asset?: ManagedToolAsset; fetchImpl?: typeof fetch } = {},
+): Promise<void> {
   ensureDirs();
   if (!force && await isCliproxyUpToDate()) return;
 
-  const asset = detectPlatformAsset();
-  if (!asset) {
+  const pinned = deps.asset ?? managedToolAsset(MANAGED_TOOLS.cliproxy);
+  if (!pinned) {
     throw new Error(
       `CLIProxyAPI does not publish a prebuilt binary for ${process.platform}/${process.arch}. `
-      + `GPT subscription routing requires linux, darwin, or windows on amd64/arm64.`,
+      + `GPT subscription routing requires Linux or macOS on x64 or arm64, or Windows on x64.`,
     );
   }
 
-  const url = `https://github.com/router-for-me/CLIProxyAPI/releases/download/${CLIPROXY_RELEASE_VERSION}/${asset.archive}`;
-  const tmpDir = join(getCliproxyDir(), 'tmp');
-  if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
-  const archivePath = join(tmpDir, asset.archive);
-
-  await execAsync(`curl -fsSL -o "${archivePath}" "${url}"`, { timeout: 60_000 });
-  await execAsync(`tar -xf "${archivePath}" -C "${tmpDir}"`, { timeout: 10_000 });
-
-  const extracted = join(tmpDir, extractedBinaryName());
-  if (!existsSync(extracted)) {
-    throw new Error(`cliproxy archive did not contain expected ${extractedBinaryName()} binary`);
-  }
-
-  const target = getCliproxyBinary();
-  await rm(target, { force: true });
-  await copyFile(extracted, target);
-  await chmod(target, 0o755);
+  const tmpDir = join(getCliproxyDir(), `tmp-${randomBytes(6).toString('hex')}`);
   try {
+    await fetchPinned(pinned, { file: `${tmpDir}.download`, dir: tmpDir }, deps.fetchImpl);
+
+    const extracted = join(tmpDir, extractedBinaryName());
+    if (!existsSync(extracted)) {
+      throw new Error(`cliproxy archive did not contain expected ${extractedBinaryName()} binary`);
+    }
+    await chmod(extracted, 0o755);
+    await (process.platform === 'win32' ? replaceRunningProgram : rename)(extracted, getCliproxyBinary());
+  } finally {
     await rm(tmpDir, { recursive: true, force: true });
-  } catch { /* non-fatal */ }
+  }
+}
+
+const OLD_WINDOWS_BINARY = /^cliproxy-old-[0-9a-f]+\.exe$/;
+
+/** Windows overwrites no program that runs, but renames it. The next install deletes what was moved aside. */
+async function replaceRunningProgram(next: string, binary: string): Promise<void> {
+  const old = (await readdir(BIN_DIR)).filter((name) => OLD_WINDOWS_BINARY.test(name));
+  await Promise.all(old.map((name) => rm(join(BIN_DIR, name), { force: true }).catch(() => undefined)));
+  if (!existsSync(binary)) return rename(next, binary);
+  const aside = join(BIN_DIR, `cliproxy-old-${randomBytes(6).toString('hex')}.exe`);
+  await rename(binary, aside);
+  await rename(next, binary).catch(async (error: unknown) => {
+    await rename(aside, binary);
+    throw error;
+  });
+}
+
+/** Windows, and no model has needed CLIProxy yet: nothing starts it, and nothing calls it broken. */
+export function cliproxyWaitsForModel(): boolean {
+  return process.platform === 'win32' && !isCliproxyInstalled();
 }
 
 export function readPidFile(): number | null {
@@ -505,6 +517,7 @@ function isProcessAlive(pid: number): boolean {
  * that it routes model calls through the local cliproxy sidecar.
  */
 export async function getCliproxyClientEnv(): Promise<Record<string, string>> {
+  await ensureCliproxyForModel();
   return {
     ANTHROPIC_BASE_URL: CLIPROXY_BASE_URL,
     ANTHROPIC_AUTH_TOKEN: await ensureCliproxyClientKey(),
@@ -528,7 +541,7 @@ async function writeConfigForClientKey(deps: CliproxyClientKeyDeps): Promise<voi
   if (!(await deps.binaryCurrent())) {
     throw new CliproxyError({
       operation: 'ensureCliproxyClientKey',
-      message: 'CLIProxy is not installed at the pinned version; run pan restart --cliproxy',
+      message: 'CLIProxy, which connects this model to your ChatGPT sign-in, is not ready yet. Overdeck gets it by itself. Try again in a few minutes.',
     });
   }
   try {
@@ -656,7 +669,7 @@ export async function stopCliproxy(): Promise<void> {
   // Use fuser instead of lsof | xargs kill — busybox lsof on Alpine ignores -t/-i
   // and lists ALL processes, which xargs then tries to kill (including PID 1).
   try {
-    await execAsync(`fuser -k -TERM ${CLIPROXY_PORT}/tcp 2>/dev/null || true`);
+    await execAsync(`fuser -k -TERM ${CLIPROXY_PORT}/tcp 2>/dev/null || true`, { windowsHide: true });
   } catch { /* ignore */ }
   try {
     if (existsSync(getCliproxyPidPath())) {
@@ -673,9 +686,11 @@ export async function stopCliproxy(): Promise<void> {
  * write the v8 config and spawn — so a v7 proxy never hot-reloads a v8 config,
  * and a failed download leaves the old proxy running with its config untouched.
  * A stopped proxy is installed or upgraded (PAN-1584) before the config write
- * and spawn. Safe for the event loop.
+ * and spawn. On Windows a missing CLIProxy is left missing unless `download` (PAN-8131).
+ * Safe for the event loop.
  */
-export async function startCliproxy(): Promise<void> {
+export async function startCliproxy({ download = false }: { download?: boolean } = {}): Promise<void> {
+  if (!download && cliproxyWaitsForModel()) return;
   await ensureDirsAsync();
   // Best-effort bridge; if the user hasn't logged into Codex yet, cliproxy
   // will still start but subscription auth won't be available until they do.
@@ -712,6 +727,7 @@ export async function startCliproxy(): Promise<void> {
       detached: true,
       stdio: ['ignore', logFd, logFd],
       cwd: getCliproxyDir(),
+      windowsHide: true,
     });
     const pid = await waitForCliproxySpawn(child);
     writeFileSync(getCliproxyPidPath(), String(pid));
@@ -721,8 +737,55 @@ export async function startCliproxy(): Promise<void> {
 }
 
 /** Restart cliproxy asynchronously: stop, wait 500ms, start. Safe for the event loop. */
-export async function restartCliproxy(): Promise<void> {
+export async function restartCliproxy(options: { download?: boolean } = {}): Promise<void> {
   await stopCliproxy();
   await new Promise((r) => setTimeout(r, 500));
-  await startCliproxy();
+  await startCliproxy(options);
+}
+
+const MODEL_START_LIMIT_MS = 15_000;
+
+export interface CliproxyForModelDeps {
+  running: () => Promise<boolean>;
+  start: () => Promise<void>;
+  answers: () => Promise<boolean>;
+}
+
+async function loadCliproxyForModel(deps: CliproxyForModelDeps): Promise<void> {
+  try {
+    await deps.start();
+    const deadline = Date.now() + MODEL_START_LIMIT_MS;
+    while (!(await deps.answers())) {
+      if (Date.now() >= deadline) throw new Error(`it did not answer within ${MODEL_START_LIMIT_MS / 1000} seconds`);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  } catch (cause) {
+    throw new CliproxyError({
+      operation: 'ensureCliproxyForModel',
+      message: 'CLIProxy, which connects this model to your ChatGPT sign-in, could not be loaded: '
+        + (cause instanceof Error ? cause.message : String(cause)),
+      cause,
+    });
+  }
+}
+
+let pendingModelStart: Promise<void> | null = null;
+
+/**
+ * Windows: a model that uses the ChatGPT sign-in is about to start, so download and start CLIProxy when it
+ * does not run (PAN-8131). Launches at the same time share one start. Does nothing on Linux and macOS.
+ */
+export async function ensureCliproxyForModel(
+  deps: CliproxyForModelDeps = {
+    running: isCliproxyRunning,
+    start: () => startCliproxy({ download: true }),
+    answers: checkCliproxyPortTask,
+  },
+): Promise<void> {
+  if (process.platform !== 'win32') return;
+  if (pendingModelStart === null && await deps.running()) return;
+  pendingModelStart ??= loadCliproxyForModel(deps).finally(() => {
+    pendingModelStart = null;
+  });
+  await pendingModelStart;
 }

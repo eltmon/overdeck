@@ -3,7 +3,7 @@
  * and the route is scoped `read:state` for paired phones.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 import type { DiskAlertSnapshot } from '@overdeck/contracts';
 

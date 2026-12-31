@@ -9,7 +9,7 @@
  * full `TicketWorkResult`.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isIsolatedAgentCredential } from '../../../lib/agent-isolation/config.js';
 import { withGitHubCaller } from '../../../lib/github-quota/caller-context.js';

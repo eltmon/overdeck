@@ -1,9 +1,9 @@
 import { useBuildDrift } from '../../lib/buildDrift';
 import { changelogUrl, useOverdeckVersion } from '../../lib/overdeckVersion';
 
-const CONTROL = 'chrome-control shrink-0 whitespace-nowrap rounded-md px-1 py-1 font-mono-ui text-[11px] transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring max-[1359px]:hidden '
-  // Beside the network notice it needs a wide window, or the crumb pays for it.
-  + 'group-has-[[data-testid=network-status-chip]]/topbar:max-[1759px]:hidden';
+// PAN-8327: from 900 px up. A canary's long version is cut there, and in a wider window beside the network notice.
+const CONTROL = 'chrome-control shrink-0 truncate rounded-md px-1 py-1 font-mono-ui text-[11px] transition-colors hover:bg-accent focus:outline-none focus:ring-2 focus:ring-ring max-[899px]:hidden max-[1359px]:max-w-[72px] '
+  + 'group-has-[[data-testid=network-status-chip]]/topbar:max-[1759px]:max-w-[72px]';
 
 /**
  * PAN-7787: the version beside the brand, which opens its changelog entry. Once a

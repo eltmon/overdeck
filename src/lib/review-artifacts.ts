@@ -1,13 +1,11 @@
 import { exec } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { findPlanSync } from './xbrief/io.js';
 import { externalReviewPlanPath } from './xbrief/external-review-plan.js';
 import { promisify } from 'node:util';
 import { getForgeAdapter } from './forge.js';
 import { workspaceRootGitEnv } from './git/trusted-git-env.js';
-import { issueReferenceLine } from './issue-pr-reference.js';
 import {
   ensureMergeSetForIssue,
   memberWorkspaceRoot,
@@ -20,7 +18,7 @@ import {
 import { emitActivityEntry } from './activity-logger.js';
 import { linkCreatedPullRequestToIssueConversations } from './overdeck/conversation-pull-requests.js';
 import { issuePushPolicy } from './projects/push-policy.js';
-import { formatReviewArtifactTitle, readPlanIssueTitle } from './review-artifact-title.js';
+import { buildPullRequestText, type PullRequestText } from './pull-request-text.js';
 
 const execAsync = promisify(exec);
 
@@ -33,41 +31,6 @@ export interface ReviewArtifactCreationResult {
     url?: string;
     id?: string;
   }>;
-}
-
-/** Build the markdown body of an issue's review artifact (PR description). */
-async function buildRichReviewArtifactBody(issueId: string, workspacePath: string): Promise<string> {
-  const lines: string[] = [];
-
-  // Non-closing reference on purpose: a closing keyword ("Closes #N") hands
-  // close authority to GitHub, which fires the moment the PR's head becomes
-  // reachable from main and races the pipeline's verifying_on_main → close-out
-  // lifecycle (the first UAT batch promote closed 2 of 3 member issues
-  // mid-handoff, 2026-06-11). Overdeck's close-out owns issue closing.
-  lines.push(issueReferenceLine(issueId));
-  lines.push('');
-
-  try {
-    const planPath = externalReviewPlanPath(issueId, workspacePath) ?? findPlanSync(workspacePath);
-    if (planPath && existsSync(planPath)) {
-      const raw = await readFile(planPath, 'utf-8');
-      const doc = JSON.parse(raw);
-      const items: Array<{ status: string; title: string }> = doc?.plan?.items ?? [];
-      if (items.length > 0) {
-        lines.push('## Acceptance Criteria');
-        lines.push('');
-        for (const item of items) {
-          const checked = item.status === 'completed' ? 'x' : ' ';
-          lines.push(`- [${checked}] ${item.title}`);
-        }
-        lines.push('');
-      }
-    }
-  } catch {
-    // Optional body enrichment only.
-  }
-
-  return lines.join('\n').trim() || `Automated review artifact for ${issueId}`;
 }
 
 function getRepoWorkspacePath(workspacePath: string, mergeSet: MergeSet, repo: MergeSetRepoState): string {
@@ -113,8 +76,7 @@ export async function createReviewArtifactsForIssue(
     return { mergeSet: null, artifacts: [] };
   }
 
-  const body = await buildRichReviewArtifactBody(issueId, workspacePath);
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath, externalReviewPlanPath(issueId, workspacePath)));
+  const planPath = externalReviewPlanPath(issueId, workspacePath) ?? findPlanSync(workspacePath);
   const artifacts: ReviewArtifactCreationResult['artifacts'] = [];
   const refusals: unknown[] = [];
 
@@ -122,6 +84,8 @@ export async function createReviewArtifactsForIssue(
   const members = mergeSet.layout === 'members';
   // PAN-7128: only the operator opens an operator-push issue's pull request; Overdeck only finds it.
   const operatorPush = issuePushPolicy(issueId) === 'operator';
+  // Every member's pull request has the same text, from the home, which comes first.
+  let memberText: PullRequestText | undefined;
   for (const repo of mergeSet.repos) {
     let repoWorkspacePath = getRepoWorkspacePath(workspacePath, mergeSet, repo);
     // PAN-6850: git and the forge CLI run through the registered git dir. A checkout that has none
@@ -154,12 +118,13 @@ export async function createReviewArtifactsForIssue(
       continue;
     }
 
+    const text = memberText ?? await buildPullRequestText(issueId, { workspacePath, dir: repoWorkspacePath, targetBranch: repo.targetBranch, env, planPath });
+    if (members) memberText = text;
     const adapter = getForgeAdapter(repo.forge);
     const artifact = operatorPush
       ? await adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd: repoWorkspacePath, env })
       : await adapter.createReviewArtifact({
-        title,
-        body,
+        ...text,
         sourceBranch: repo.sourceBranch,
         targetBranch: repo.targetBranch,
         cwd: repoWorkspacePath,

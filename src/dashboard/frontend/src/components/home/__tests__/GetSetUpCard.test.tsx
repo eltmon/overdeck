@@ -1,21 +1,23 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport, type GetSetUpReport } from '../GetSetUpCard';
-import { useUiMode } from '../../../lib/simple/uiMode';
+import { createSetupInstaller, SETUP_INSTALL_TARGETS } from '../../../../../../lib/setup-installer.js';
+import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport } from '../GetSetUpCard';
+import type { GetSetUpReport } from '../setUpReport';
 import {
   CODING_AGENT_CASE_INSTALLED,
   CODING_AGENT_CASES,
-  CODING_AGENT_INSTALL,
   codingAgentChecks,
 } from './codingAgentFixtures';
-import { SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import type { SetupInstallStatus, SetupInstallTarget, SetupInstallTargets } from '../useSetupInstalls';
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'x-overdeck-csrf-token': 'csrf' }),
 }));
+
+const { popoutTerminal } = vi.hoisted(() => ({ popoutTerminal: vi.fn() }));
+vi.mock('../../../lib/popoutTerminal', () => ({ popoutTerminal }));
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -69,7 +71,7 @@ const IDLE: SetupInstallStatus = { block: null, job: { state: 'idle' } };
 const STARTED = '2026-12-15T10:00:00.000Z';
 
 function installTargets(overrides: Partial<SetupInstallTargets> = {}): SetupInstallTargets {
-  return { herdr: IDLE, tmux: IDLE, gh: IDLE, socat: IDLE, ...overrides };
+  return { ...(Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, IDLE])) as unknown as SetupInstallTargets), ...overrides };
 }
 
 /** A report where the named catalog tools are missing. */
@@ -91,7 +93,7 @@ function renderWithInstalls(report: unknown, targets: SetupInstallTargets) {
   });
   vi.stubGlobal('fetch', fetchMock);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(['setup-installs'], { targets, ranThisVisit: false });
+  queryClient.setQueryData(['setup-installs'], { starting: false, targets, ranThisVisit: false });
   render(
     <QueryClientProvider client={queryClient}>
       <GetSetUpCard />
@@ -102,38 +104,31 @@ function renderWithInstalls(report: unknown, targets: SetupInstallTargets) {
   return { fetchMock, posted };
 }
 
+/** The rows' own words must stay free of commands and of the `pan` CLI. */
+function expectNoCommand(): void {
+  const card = document.querySelector('[data-component="get-set-up-card"]')!;
+  expect(card.querySelector('code')).toBeNull();
+  expect(card.textContent).not.toMatch(/\b(?:pan|brew|sudo|curl|npm)\b/);
+}
+
 async function findRow(label: string | RegExp): Promise<HTMLElement> {
   return (await screen.findByText(label)).closest<HTMLElement>('[data-setup-row]')!;
 }
 
 describe('GetSetUpCard', () => {
-  const originalClipboard = navigator.clipboard;
-
   beforeEach(() => {
     localStorage.clear();
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText: vi.fn().mockResolvedValue(undefined) },
-    });
+    popoutTerminal.mockClear();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
-    useUiMode.setState({ mode: 'advanced' });
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: originalClipboard,
-    });
   });
 
-  it('renders the "Connect GitHub" to-do in Simple mode and shows gh auth login on Set up', async () => {
-    useUiMode.setState({ mode: 'simple' });
+  it('renders the "Connect GitHub" to-do with a Sign in button', async () => {
     renderCard(baseReport({ auth: { claude: { ok: true, detail: 'Signed in' }, gh: { installed: true, ok: false } } }));
-
-    expect(await screen.findByText('Connect GitHub')).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
-    expect(screen.getByText('gh auth login')).toBeInTheDocument();
+    expect(within(await findRow('Connect GitHub')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 
   it('calls fetch with refresh=1 when Re-check is clicked', async () => {
@@ -155,65 +150,62 @@ describe('GetSetUpCard', () => {
   describe('coding agent rows (PAN-6202)', () => {
     const asReport = (report: unknown) => report as GetSetUpReport;
 
-    it('case C (Advanced): Claude installed but signed out fails setup with the Claude sign-in row', async () => {
+    it('case C: Claude installed but signed out fails setup with the Claude sign-in row', async () => {
       const report = caseReport('C');
       renderCard(report);
-      expect(await screen.findByText('Log in to Claude Code')).toBeInTheDocument();
-      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
-      expect(screen.getByText('claude')).toBeInTheDocument();
-      expect(screen.getByText('/login')).toBeInTheDocument();
+      expect(within(await findRow('Sign in to Claude')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(true);
-    });
-
-    it('case C (Simple): the sign-in row says "Sign in to Claude"', async () => {
-      useUiMode.setState({ mode: 'simple' });
-      renderCard(caseReport('C'));
-      expect(await screen.findByText('Sign in to Claude')).toBeInTheDocument();
     });
 
     it('case A: Codex ready with a Claude default is not failing and names the missing default agent', async () => {
       const report = caseReport('A');
       renderCard(report);
-      expect(await screen.findByText('Your default model needs Claude Code. Ready now: Codex')).toBeInTheDocument();
-      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
-      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
-      expect(screen.getByText(CODING_AGENT_INSTALL.claude)).toBeInTheDocument();
+      const row = within(await findRow('Your default model needs Claude. Ready now: Codex'));
+      expect(row.getByRole('button', { name: 'Install' })).toBeInTheDocument();
+      expect(screen.queryByText(/Sign in to/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
-    it('case B: no coding agent is a note with install commands, never a failure', async () => {
+    it('case B: no coding agent is a note with one Install button for each of four, never a failure', async () => {
       const report = caseReport('B');
-      renderCard(report);
-      const label = await screen.findByText(/^Agents need a coding agent/);
-      const row = label.parentElement!;
-      expect(row.querySelector('[aria-label="note"]')).not.toBeNull();
-      expect(row.querySelector('[aria-label="to do"]')).toBeNull();
-      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
-      for (const command of Object.values(CODING_AGENT_INSTALL)) {
-        expect(screen.getByText(command)).toBeInTheDocument();
+      const { posted } = renderWithInstalls(report, installTargets());
+      const note = await findRow(/^Agents need a coding agent/);
+      expect(note.querySelector('[aria-label="note"]')).not.toBeNull();
+      expect(within(note).queryByRole('button')).not.toBeInTheDocument();
+      for (const [label, target] of [['Claude', 'claude'], ['Codex', 'codex'], ['Pi', 'pi'], ['OpenCode', 'opencode']] as const) {
+        expect(posted(target)).toBe(0);
+        fireEvent.click(within(await findRow(label)).getByRole('button', { name: 'Install' }));
+        await waitFor(() => expect(posted(target)).toBe(1));
       }
+      expectNoCommand();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
+
+    it('a default model without an API key opens Settings', async () => {
+      const report = caseReport('C');
+      const agents = report.codingAgents.agents.map((agent) =>
+        (agent.prerequisiteId === 'claude' ? { ...agent, signInCommands: [], signInHint: 'Add your Z.AI API key in Settings → Providers' } : agent));
+      renderCard({ ...report, codingAgents: { ...report.codingAgents, agents } });
+      const row = within(await findRow('Add your Z.AI API key in Settings → Providers'));
+      expect(row.getByRole('button', { name: 'Open settings' })).toBeInTheDocument();
     });
 
     it('case D: Codex installed but signed out shows the Codex sign-in row', async () => {
       const report = caseReport('D');
       renderCard(report);
-      expect(await screen.findByText('Log in to Codex')).toBeInTheDocument();
-      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
-      expect(screen.getByText('codex login')).toBeInTheDocument();
+      expect(within(await findRow('Sign in to Codex')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(true);
     });
 
     it('case E: a signed-out Claude default is a to-do but not failing while Codex is ready', async () => {
       const report = caseReport('E');
       renderCard(report);
-      expect(await screen.findByText('Log in to Claude Code')).toBeInTheDocument();
+      expect(await screen.findByText('Sign in to Claude')).toBeInTheDocument();
       expect(screen.getByText('Coding agent ready: Codex')).toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
 
     it('case F: Claude signed in shows both rows done', async () => {
-      useUiMode.setState({ mode: 'simple' });
       renderCard(caseReport('F'));
       expect(await screen.findByText('Claude is signed in')).toBeInTheDocument();
       expect(screen.getByText('Coding agent ready: Claude')).toBeInTheDocument();
@@ -223,46 +215,42 @@ describe('GetSetUpCard', () => {
       const report = baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } });
       renderCard(report);
       await screen.findByText('Get set up');
-      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Sign in to/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Coding agent/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(asReport(report))).toBe(false);
     });
   });
 
   describe('installs (PAN-6557)', () => {
-    const S = SIMPLE_STRINGS.setup;
-
     it('Set up on macOS installs Herdr and tmux on the server and shows no command', async () => {
       const { posted } = renderWithInstalls(missingReport(['herdr', 'tmux'], { platform: 'darwin' }), installTargets());
-      for (const [label, target] of [['Herdr is not ready', 'herdr'], ['Install tmux (plain terminals)', 'tmux']] as const) {
+      for (const [label, target, button] of [['Finish setup so agents can start', 'herdr', 'Set up'], ['Install the terminal helper', 'tmux', 'Install']] as const) {
         const row = within(await findRow(label));
-        fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+        fireEvent.click(row.getByRole('button', { name: button }));
         await waitFor(() => expect(posted(target)).toBe(1));
       }
-      expect(screen.queryByText('pan install')).not.toBeInTheDocument();
-      expect(screen.queryByText('brew install tmux')).not.toBeInTheDocument();
+      expectNoCommand();
     });
 
     it('a running job shows the spinner, the text and the latest line, and no button', async () => {
-      const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux' } as const;
+      const job = { state: 'running', trigger: 'button', startedAt: STARTED, detail: '==> Pouring tmux', missing: null } as const;
       renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: { block: null, job } }));
       await screen.findByText('==> Pouring tmux');
-      const row = within(await findRow('Install tmux (plain terminals)'));
+      const row = within(await findRow('Install the terminal helper'));
       expect(row.getByLabelText('installing')).toBeInTheDocument();
       expect(row.getByText('Installing…')).toBeInTheDocument();
       expect(row.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    it('a failed job shows its message, the command and Try again', async () => {
+    it('a failed job shows its message and Try again', async () => {
       const job = { state: 'failed', trigger: 'button', startedAt: STARTED, finishedAt: STARTED, message: 'Error: no bottle' } as const;
       const { posted } = renderWithInstalls(
         missingReport(['tmux'], { platform: 'darwin' }),
         installTargets({ tmux: { block: null, job } }),
       );
       await screen.findByText('The install did not finish: Error: no bottle');
-      const row = within(await findRow('Install tmux (plain terminals)'));
-      expect(row.getByText(S.runInstead)).toBeInTheDocument();
-      expect(row.getByText('brew install tmux')).toBeInTheDocument();
+      const row = within(await findRow('Install the terminal helper'));
+      expectNoCommand();
       fireEvent.click(row.getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(posted('tmux')).toBe(1));
     });
@@ -272,76 +260,136 @@ describe('GetSetUpCard', () => {
       const answer = fetchMock.getMockImplementation()!;
       fetchMock.mockImplementation(async (url, init) =>
         init?.method === 'POST' ? { ok: false, status: 401, json: async () => IDLE } : answer(url, init));
-      const row = within(await findRow('Install tmux (plain terminals)'));
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
+      const row = within(await findRow('Install the terminal helper'));
+      fireEvent.click(row.getByRole('button', { name: 'Install' }));
       expect(await row.findByText('The install did not finish: Overdeck could not start it (HTTP 401).')).toBeInTheDocument();
       expect(row.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
-      expect(row.getByText('brew install tmux')).toBeInTheDocument();
     });
 
-    it('Linux without Homebrew shows the command and the administrator reason', async () => {
-      const blocked: SetupInstallStatus = { block: 'needs-admin', job: { state: 'idle' } };
-      const { posted } = renderWithInstalls(missingReport(['tmux']), installTargets({ tmux: blocked }));
-      const row = within(await findRow('Install tmux (plain terminals)'));
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(S.reasonNeedsAdmin)).toBeInTheDocument();
-      expect(row.getByText('sudo apt install tmux')).toBeInTheDocument();
-      expect(posted('tmux')).toBe(0);
+    it('renders a waiting job and a failed job of the real installer (PAN-8103)', async () => {
+      const failures: Record<string, Error> = {
+        tools: Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }),
+        gh: new Error('HTTP 404 from https://example.invalid/gh'),
+      };
+      let ended = 0;
+      const installer = createSetupInstaller({
+        platform: 'linux',
+        run: Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, async () => { throw failures[target]!; }])) as never,
+        missing: async (target) => (target === 'tools' ? { names: ['Git', 'tmux'], bytes: 18_000_000 } : null),
+        isLowData: () => false,
+        onSettled: () => { ended += 1; },
+        now: Date.now,
+        warn: () => undefined,
+      });
+      installer.start('tools', 'boot');
+      installer.start('gh', 'button');
+      await waitFor(() => expect(ended).toBe(2));
+
+      const auth = { claude: { ok: true, detail: '' }, gh: { installed: false, ok: false } };
+      const { posted } = renderWithInstalls(
+        missingReport(['git', 'tmux', 'gh'], { auth }),
+        JSON.parse(JSON.stringify(installer.report().targets)) as SetupInstallTargets,
+      );
+      for (const label of ['Get the tools Overdeck needs: git', 'Install the terminal helper']) {
+        expect(within(await findRow(label)).getByText('No network. Overdeck tries again by itself.')).toBeInTheDocument();
+      }
+      const gh = within(await findRow('Connect GitHub'));
+      expect(gh.getByText('The install did not finish: HTTP 404 from https://example.invalid/gh')).toBeInTheDocument();
+      fireEvent.click(within(await findRow(/^Get the tools/)).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(posted('tools')).toBe(1));
     });
 
-    it('macOS without Homebrew shows the Homebrew install command first, and the Homebrew reason', async () => {
-      const blocked: SetupInstallStatus = { block: 'needs-homebrew', job: { state: 'idle' } };
-      renderWithInstalls(missingReport(['tmux'], { platform: 'darwin' }), installTargets({ tmux: blocked }));
-      const rowElement = await findRow('Install tmux (plain terminals)');
-      const row = within(rowElement);
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(S.reasonNeedsHomebrew)).toBeInTheDocument();
-      expect([...rowElement.querySelectorAll('code')].map((code) => code.textContent)).toEqual([
-        '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"',
-        'brew install tmux',
-      ]);
+    it('says so when this operating system has no build', async () => {
+      renderWithInstalls(missingReport(['tmux']), installTargets({ tmux: { block: 'unsupported-platform', job: { state: 'idle' } } }));
+      const row = within(await findRow('Install the terminal helper'));
+      expect(await row.findByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
+      expect(row.queryByRole('button')).not.toBeInTheDocument();
     });
 
-    it('an unknown install status shows the command and says so', async () => {
-      renderCard(missingReport(['tmux']));
-      const row = within(await findRow('Install tmux (plain terminals)'));
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(S.reasonUnknown)).toBeInTheDocument();
-      expect(row.getByText('sudo apt install tmux')).toBeInTheDocument();
+    it('offers Claude Code on Windows, and no tmux (PAN-8132)', async () => {
+      // The server leaves tmux out of its report on Windows.
+      const report = caseReport('B', { platform: 'win32' });
+      const { posted } = renderWithInstalls(
+        { ...report, checks: report.checks.filter(({ id }) => id !== 'tmux') },
+        installTargets({ codex: { block: 'unsupported-platform', job: { state: 'idle' } } }),
+      );
+      fireEvent.click(within(await findRow('Claude')).getByRole('button', { name: 'Install' }));
+      await waitFor(() => expect(posted('claude')).toBe(1));
+      expect(within(await findRow('Codex')).getByText('Overdeck cannot install this on this operating system.')).toBeInTheDocument();
+      expect(screen.queryByText(/terminal helper/)).not.toBeInTheDocument();
     });
 
-    it('a missing gh installs; an installed gh that is signed out shows the login command and reason', async () => {
-      const auth = (installed: boolean) => ({ claude: { ok: true, detail: '' }, gh: { installed, ok: false } });
-      const missing = renderWithInstalls(missingReport(['gh'], { platform: 'darwin', auth: auth(false) }), installTargets());
-      const label = 'Log in to the GitHub CLI (gh)';
-      const row = within(await findRow(label));
-      fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      await waitFor(() => expect(missing.posted('gh')).toBe(1));
-      cleanup();
+    it("Docker opens Docker's own page", async () => {
+      renderCard(baseReport());
+      const link = within(await findRow('Docker (optional)')).getByRole('link', { name: "Open Docker's page" });
+      expect(link).toHaveAttribute('href', 'https://docs.docker.com/get-docker/');
+      expect(link).toHaveAttribute('target', '_blank');
+      expectNoCommand();
+    });
+  });
 
-      renderWithInstalls(baseReport({ auth: auth(true) }), installTargets());
-      const signedOut = within(await findRow(label));
-      fireEvent.click(signedOut.getByRole('button', { name: 'Set up' }));
-      expect(signedOut.getByText('gh auth login')).toBeInTheDocument();
-      expect(signedOut.getByText(S.reasonSignIn)).toBeInTheDocument();
+  describe('windows for a sign-in or a password (PAN-8103)', () => {
+    /** Answers the terminal route with `answer`; the report changes when `report.current` does. */
+    function renderWithTerminals(report: { current: unknown }, answer: { ok: boolean; status: number; body: unknown }) {
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') return { ok: answer.ok, status: answer.status, json: async () => answer.body };
+        return { ok: true, status: 200, json: async () => (url === '/api/prereqs/installs' ? { targets: installTargets() } : report.current) };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData(['prerequisites'], report.current);
+      render(<QueryClientProvider client={queryClient}><GetSetUpCard /></QueryClientProvider>);
+      const refreshes = () => fetchMock.mock.calls.filter(([url]) => url === '/api/prerequisites?refresh=1').length;
+      return { fetchMock, refreshes };
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+    it('Sign in opens the window, and the row turns done by itself within 10 seconds', async () => {
+      const report: { current: unknown } = { current: caseReport('C') };
+      const { fetchMock, refreshes } = renderWithTerminals(report, { ok: true, status: 200, body: { sessionName: 'reauth-1' } });
+      const row = within(screen.getByText('Sign in to Claude').closest<HTMLElement>('[data-setup-row]')!);
+      fireEvent.click(row.getByRole('button', { name: 'Sign in' }));
+      await advance(100);
+      expect(fetchMock).toHaveBeenCalledWith('/api/prereqs/terminals/claude', { method: 'POST', headers: { 'x-overdeck-csrf-token': 'csrf' } });
+      expect(popoutTerminal).toHaveBeenCalledWith('reauth-1', 'Sign in to Claude');
+
+      await advance(20_000);
+      expect(screen.getByText('Sign in to Claude')).toBeInTheDocument();
+      report.current = caseReport('F');
+      await advance(10_000);
+      expect(screen.getByText('Claude is signed in')).toBeInTheDocument();
+      const reads = refreshes();
+      await advance(60_000);
+      expect(refreshes()).toBe(reads);
     });
 
-    const BWRAP = 'sudo apt-get install -y bubblewrap';
-    const isolation = { inUse: true, ready: false, bubblewrap: { found: false, command: BWRAP }, socat: { ready: true, command: null } };
-    it.each([
-      ['sign-in', caseReport('C'), 'Log in to Claude Code', 'claude', S.reasonSignIn],
-      ['coding-agent (none)', caseReport('B'), /^Agents need a coding agent/, CODING_AGENT_INSTALL.claude, S.reasonChooseAgent],
-      ['coding-agent (default)', caseReport('A'), /^Your default model needs/, CODING_AGENT_INSTALL.claude, S.reasonChooseAgent],
-      ['bubblewrap', baseReport({ isolation }), 'Install bubblewrap (agent isolation)', BWRAP, S.reasonNeedsAdmin],
-      ['docker on Linux', baseReport(), 'Docker (optional)', 'https://docs.docker.com', S.reasonNeedsAdmin],
-      ['docker on macOS', baseReport({ platform: 'darwin' }), 'Docker (optional)', 'Install Docker Desktop', S.reasonDockerDesktop],
-    ])('the %s row shows its command with the reason', async (_row, report, label, command, reason) => {
-      renderWithInstalls(report, installTargets());
-      const row = within(await findRow(label));
-      expect(row.queryByText(reason)).not.toBeInTheDocument();
+    it('stops asking after 10 minutes', async () => {
+      const report = { current: caseReport('C') };
+      const { refreshes } = renderWithTerminals(report, { ok: true, status: 200, body: { sessionName: 'reauth-1' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      await advance(11 * 60_000);
+      const reads = refreshes();
+      expect(reads).toBeGreaterThan(100);
+      await advance(60_000);
+      expect(refreshes()).toBe(reads);
+    });
+
+    it('bubblewrap says that it asks for a password, and shows why its window did not open', async () => {
+      const isolation = { inUse: true, ready: false, bubblewrap: { found: false, command: 'x' }, socat: { ready: true, command: null } };
+      renderWithTerminals({ current: baseReport({ isolation }) }, { ok: false, status: 409, body: { error: 'no package manager' } });
+      const row = within(screen.getByText('Install the agent sandbox (bubblewrap)').closest<HTMLElement>('[data-setup-row]')!);
+      expect(row.getByText("This opens a window that asks for your computer's password.")).toBeInTheDocument();
       fireEvent.click(row.getByRole('button', { name: 'Set up' }));
-      expect(row.getByText(command)).toBeInTheDocument();
-      expect(row.getByText(reason)).toBeInTheDocument();
+      await advance(100);
+      expect(row.getByText('The window did not open: no package manager')).toBeInTheDocument();
+      expect(popoutTerminal).not.toHaveBeenCalled();
     });
   });
 
@@ -369,19 +417,17 @@ describe('GetSetUpCard', () => {
       const report = baseReport({ isolation: { inUse: false, ...missing } });
       renderCard(report);
       await screen.findByText('Get set up');
-      expect(screen.queryByText(/bubblewrap/)).not.toBeInTheDocument();
-      expect(screen.queryByText(/socat/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/agent sandbox/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/network helper/)).not.toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
 
-    it('shows each missing tool with its exact command while agent isolation will be used', async () => {
+    it('shows each missing tool with one button while agent isolation will be used', async () => {
       const report = baseReport({ isolation: { inUse: true, ...missing } });
       renderCard(report);
-      expect(await screen.findByText('Install bubblewrap (agent isolation)')).toBeInTheDocument();
-      expect(screen.getByText('Install socat (agent isolation)')).toBeInTheDocument();
-      for (const button of screen.getAllByRole('button', { name: 'Set up' })) fireEvent.click(button);
-      expect(screen.getByText(APT)).toBeInTheDocument();
-      expect(screen.getByText('pan sync')).toBeInTheDocument();
+      expect(within(await findRow('Install the agent sandbox (bubblewrap)')).getByRole('button', { name: 'Set up' })).toBeInTheDocument();
+      expect(within(await findRow('Install the sandbox network helper (socat)')).getByRole('button', { name: 'Install' })).toBeInTheDocument();
+      expectNoCommand();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(true);
     });
 
@@ -390,8 +436,8 @@ describe('GetSetUpCard', () => {
         isolation: { inUse: true, ready: true, bubblewrap: { found: true, command: null }, socat: { ready: true, command: null } },
       });
       renderCard(report);
-      expect(await screen.findByText('bubblewrap is installed (agent isolation)')).toBeInTheDocument();
-      expect(screen.getByText('socat is installed (agent isolation)')).toBeInTheDocument();
+      expect(await screen.findByText('The agent sandbox is installed')).toBeInTheDocument();
+      expect(screen.getByText('The sandbox network helper is installed')).toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
   });
@@ -446,7 +492,7 @@ describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
     expect(await screen.findByLabelText('installing')).toBeInTheDocument();
     finished = true;
     await act(() => queryClient.invalidateQueries({ queryKey: ['setup-installs'] }));
-    expect(await screen.findByText('Herdr is ready')).toBeInTheDocument();
+    expect(await screen.findByText('Agents can start')).toBeInTheDocument();
     expect(screen.getByTestId('probe')).toHaveTextContent('showCard:true requiredFailing:false');
   });
 

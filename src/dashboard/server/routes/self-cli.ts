@@ -10,7 +10,7 @@
  * within WAIT_CHUNK_MS, or `running` with the `next` wait to make.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { jsonResponse } from '../http-helpers.js';

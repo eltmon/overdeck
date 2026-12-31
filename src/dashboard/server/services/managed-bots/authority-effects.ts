@@ -1,0 +1,291 @@
+/**
+ * PAN-8187 WI-2: the broker. Whatever a managed bot does outside its own sandbox passes here, one exact
+ * step at a time.
+ *
+ * The session of a bot has no shell, no network, no writable project folder and no credential
+ * (`buildDelegatedIsolationPolicy`), and its token opens the bot routes and nothing else
+ * (`isolated-agent-fence.ts`). This holds also while agent isolation is off. So a sentence in a prompt or
+ * in an attachment can make the bot ask for a step; it cannot make the step happen.
+ *
+ * A step is an action, a resource, arguments and the revision of the target.
+ * - Some actions are never carried out for a bot: a shell, reading a credential, the raw network, a write
+ *   on the host. An action without an executor is refused as well.
+ * - A standing right covers only a routine step: an answer in the job's own thread, and the end of the job.
+ * - Everything else waits for the operator in person. The decision repeats the digest, which covers the
+ *   job, the bot, the computer, the action, the resource, the arguments, the revision, the expiry and a
+ *   random number. It counts once.
+ *
+ * Right before a step runs, the server checks again: the access of the job up to its root, the rules of
+ * the project, and the revision of the target. A step that no longer fits ends, and needs a new decision.
+ *
+ * A bot calls the tools of connected accounts here too (`memory-abilities.ts`, PAN-8189). A step the operator decides about
+ * later is read by asking for it again with the same operation id.
+ *
+ * A later issue adds an action by registering an executor here. The executor must act on the revision of
+ * the step itself (a merge names the commit), because the target can still move after the last check.
+ */
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+
+import type { ManagedBotEffect, ManagedBotJobRight } from '@overdeck/contracts';
+import { MANAGED_BOT_REQUEST_MAX } from '@overdeck/contracts';
+
+import { addManagedBotNote, approveManagedBotEffect, denyManagedBotEffect, finishManagedBotEffect, getManagedBotEffect, insertManagedBotEffect, type ManagedBotDecision, type ManagedBotVerdict, managedBotEffectNonce, reconcileManagedBotEffects } from '../../../../lib/overdeck/managed-bot-effect-records.js';
+import { endManagedBotJob, getManagedBotJob } from '../../../../lib/overdeck/managed-bot-authority-records.js';
+import { getProjectSync } from '../../../../lib/projects.js';
+import { parsePushPolicy } from '../../../../lib/projects/push-policy.js';
+import { findSecretMatches } from '../../../../lib/secret-redaction.js';
+import { credentialKey } from '../../person-credential.js';
+import type { DashboardCredential } from '../../routes/dashboard-auth.js';
+import { managedBotRefusals as refusals, objectWith, type ManagedBotAdmission, OUTSIDE_CALLER } from './authority-admission.js';
+import type { ManagedBotAnswer } from './identity-directory.js';
+
+export interface ManagedBotEffectExecutor {
+  /** Why this step may not run at all, as a fixed word. Asked when it is filed and again before it runs. */
+  readonly refuse?: (effect: ManagedBotEffect, args: Record<string, unknown>) => string | null | Promise<string | null>;
+  /** Whether the rights of the job already cover it. Without this, the operator decides each time. */
+  readonly standing?: (rights: readonly ManagedBotJobRight[], effect: ManagedBotEffect) => boolean;
+  /** The revision of the target now; null when it has none. */
+  readonly current: (effect: ManagedBotEffect) => Promise<string | null>;
+  /** True when it happened, false when it surely did not. A throw means nobody knows. */
+  readonly run: (effect: ManagedBotEffect, args: Record<string, unknown>) => Promise<boolean>;
+  /** What the bot reads about a step that ran. */
+  readonly result?: (effect: ManagedBotEffect) => string | null;
+}
+
+export interface ManagedBotEffectsDeps {
+  now: () => number;
+  /** This run of the server. A step another run left in the middle is never run again. */
+  serverRun: string;
+  executors: Readonly<Record<string, ManagedBotEffectExecutor>>;
+  /** Whether the project's own rules keep this action from everybody but the operator at the keyboard. */
+  projectForbids: (projectKey: string | null, action: string) => boolean;
+}
+
+export interface ManagedBotEffects {
+  /** From the session of a bot. The job comes from that session, never from the body. */
+  propose(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
+  /** The same for Overdeck itself, which takes the last words of a turn to the chat of the job (`chats-resume.ts`). */
+  proposeFor(jobId: string, body: unknown): Promise<ManagedBotAnswer>;
+  decide(credential: DashboardCredential | null, effectId: string, body: unknown): Promise<ManagedBotAnswer>;
+  /** Ends what waited too long, and marks what a stopped server left in the middle, so that the operator's view is true. */
+  reconcile(): void;
+}
+
+/** How long a question to the operator stays open. */
+export const MANAGED_BOT_DECISION_MS = 3_600_000;
+
+const OPERATION_ID = /^[A-Za-z0-9_-]{8,100}$/;
+const RESOURCE_MAX = 1000;
+const REVISION_MAX = 200;
+const ARGS_MAX = MANAGED_BOT_REQUEST_MAX * 2;
+
+/** Named here so that no executor can be registered for them by mistake. */
+const NEVER: ReadonlySet<string> = new Set(['shell', 'credential.read', 'network.request', 'host.write']);
+/** What `push_policy` keeps for the operator. */
+const PUSHES: ReadonlySet<string> = new Set(['git.push', 'pull-request.open', 'pull-request.merge', 'release', 'deploy']);
+
+/** All that a job for a caller over A2A may do. A new executor is closed to it until it is named here. */
+const FOR_OUTSIDE: ReadonlySet<string> = new Set(['reply', 'finish']);
+
+/** What the bot can do about a refusal. */
+const REASONS: Readonly<Record<string, string>> = {
+  'never-for-a-bot': 'No bot can do this, and nobody can allow it.',
+  'no-executor': 'There is no such step. list_bot_abilities shows the skills and tools you can use.',
+  'project-rule': 'The rules of this project keep this step for the person who runs you.',
+  'holds-a-secret': 'This holds something that looks like a password, a token or a key. Leave it out.',
+  'tool-not-allowed': 'You may not use this tool here, or not any more. list_bot_abilities shows what you can use. Only the person who runs you can allow more, on the Bots page.',
+  'account-missing': 'The account of this tool was removed or has another sign-in now. The person who runs you can connect it again on the Bots page.',
+  'outside-caller': OUTSIDE_CALLER,
+  'job-full': 'You have used all your steps for now. Answer with what you have; you can go on at the next message.',
+};
+
+function sortKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortKeys);
+  if (value === null || typeof value !== 'object') return value;
+  // Entries, not assignment: a key such as `__proto__` must stay visible in what the operator reads.
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, entry]) => [key, sortKeys(entry)]));
+}
+
+const sha256 = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const digestOf = (effect: Pick<ManagedBotEffect, 'jobId' | 'botId' | 'hostId' | 'action' | 'resource' | 'args' | 'revision' | 'expiresAt'>, nonce: string): string =>
+  sha256([effect.jobId, effect.botId, effect.hostId, effect.action, effect.resource, effect.args, effect.revision, effect.expiresAt, nonce]);
+
+function pushesForbidden(projectKey: string | null, action: string): boolean {
+  if (!PUSHES.has(action)) return false;
+  if (projectKey === null) return true;
+  try {
+    const project = getProjectSync(projectKey);
+    return project === null || parsePushPolicy(project.push_policy, projectKey) === 'operator';
+  } catch {
+    return true;
+  }
+}
+
+/** An answer in the thread of the job that asks, and nowhere else. */
+function replyExecutor(now: () => number): ManagedBotEffectExecutor {
+  return {
+    refuse: (effect, args) => {
+      if (effect.resource !== 'thread') return 'other-destination';
+      const { text, ...rest } = args;
+      return typeof text === 'string' && text.trim() !== '' && text.length <= MANAGED_BOT_REQUEST_MAX && Object.keys(rest).length === 0 ? null : 'invalid-arguments';
+    },
+    standing: (rights) => rights.includes('reply'),
+    current: async () => null,
+    run: async (effect, args) => {
+      addManagedBotNote(effect.jobId, 'reply', args['text'] as string, now());
+      return true;
+    },
+  };
+}
+
+function finishExecutor(now: () => number): ManagedBotEffectExecutor {
+  return {
+    refuse: (effect, args) => (effect.resource === 'job' && Object.keys(args).length === 0 ? null : 'invalid-arguments'),
+    standing: () => true,
+    current: async () => null,
+    run: async (effect) => endManagedBotJob(effect.jobId, now()),
+  };
+}
+
+export function defaultManagedBotEffectsDeps(now: () => number = () => Date.now()): ManagedBotEffectsDeps {
+  return { now, serverRun: randomUUID(), executors: { reply: replyExecutor(now), finish: finishExecutor(now) }, projectForbids: pushesForbidden };
+}
+
+export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 'identify'>, deps: ManagedBotEffectsDeps = defaultManagedBotEffectsDeps()): ManagedBotEffects {
+  const { now, serverRun } = deps;
+  const executorOf = (action: string): ManagedBotEffectExecutor | null =>
+    !NEVER.has(action) && Object.hasOwn(deps.executors, action) ? deps.executors[action]! : null;
+  const argsOf = (effect: ManagedBotEffect): Record<string, unknown> => JSON.parse(effect.args ?? '{}') as Record<string, unknown>;
+
+  /** Why the step cannot run, apart from the access of the job. Null when it can. */
+  async function obstacle(effect: ManagedBotEffect): Promise<Extract<ManagedBotVerdict, { code: string }> | null> {
+    const refused = (code: string) => ({ status: 'refused' as const, code });
+    if (NEVER.has(effect.action)) return refused('never-for-a-bot');
+    if (deps.projectForbids(getManagedBotJob(effect.jobId)?.projectKey ?? null, effect.action)) return refused('project-rule');
+    const executor = executorOf(effect.action);
+    if (!executor) return refused('no-executor');
+    const code = await executor.refuse?.(effect, argsOf(effect)) ?? null;
+    if (code !== null) return refused(code);
+    try {
+      return await executor.current(effect) === effect.revision ? null : { status: 'changed', code: 'changed' };
+    } catch {
+      return refused('target-unreadable');
+    }
+  }
+
+  /** Runs a step that was taken. Called once for each, because taking it is a single conditional update. */
+  async function run(effect: ManagedBotEffect): Promise<ManagedBotEffect> {
+    let status: 'done' | 'failed' | 'unknown';
+    try {
+      status = await executorOf(effect.action)!.run(effect, argsOf(effect)) ? 'done' : 'failed';
+    } catch {
+      // The text of the error can hold an argument, so it is not kept.
+      status = 'unknown';
+    }
+    return finishManagedBotEffect(effect.id, status, serverRun, now());
+  }
+
+  const seen = (effect: ManagedBotEffect) => ({ id: effect.id, status: effect.status, code: effect.code });
+  const HTTP: Partial<Record<ManagedBotEffect['status'], number>> = { done: 200, waiting: 202, running: 202, refused: 403, denied: 403 };
+  /** What the bot reads: no digest, because that belongs to the decision. */
+  const forBot = (effect: ManagedBotEffect): ManagedBotAnswer => {
+    const result = executorOf(effect.action)?.result?.(effect) ?? null;
+    const reason = effect.code === null ? undefined : REASONS[effect.code];
+    return { status: HTTP[effect.status] ?? 409, body: { effect: seen(effect), ...(reason ? { reason } : {}), ...(result === null ? {} : { result }) } };
+  };
+
+  const effects: ManagedBotEffects = {
+    reconcile: () => reconcileManagedBotEffects(serverRun, now()),
+
+    async propose(credential, body) {
+      const caller = await admission.identify({ via: 'credential', credential });
+      return caller?.parentJobId ? effects.proposeFor(caller.parentJobId, body) : refusals.notAllowed;
+    },
+
+    async proposeFor(jobId, body) {
+      const job = getManagedBotJob(jobId);
+      if (!job) return refusals.notAllowed;
+      reconcileManagedBotEffects(serverRun, now());
+
+      const input = objectWith(body, ['action', 'resource', 'args', 'revision', 'operationId']);
+      if (input === null) return refusals.badRequest('a step has only these fields: action, resource, args, revision, operationId');
+      const { action, resource, args = {}, revision = null, operationId } = input;
+      if (typeof action !== 'string' || !/^[a-z][a-z.-]{1,40}$/.test(action)) return refusals.badRequest('action must be a name in small letters');
+      if (typeof resource !== 'string' || resource === '' || resource.length > RESOURCE_MAX) return refusals.badRequest(`resource must be 1 to ${RESOURCE_MAX} characters`);
+      if (args === null || typeof args !== 'object' || Array.isArray(args)) return refusals.badRequest('args must be an object');
+      if (revision !== null && (typeof revision !== 'string' || revision === '' || revision.length > REVISION_MAX)) return refusals.badRequest('revision must be a short text');
+      if (typeof operationId !== 'string' || !OPERATION_ID.test(operationId)) return refusals.badRequest('operationId must be 8 to 100 letters, digits, hyphens or underscores');
+      const canonical = JSON.stringify(sortKeys(args));
+      if (canonical.length > ARGS_MAX) return refusals.badRequest('args are too long');
+
+      const nonce = randomBytes(16).toString('hex');
+      const expiresAtMs = now() + MANAGED_BOT_DECISION_MS;
+      const known = NEVER.has(action) || PUSHES.has(action) || Object.hasOwn(deps.executors, action);
+      const draft: ManagedBotEffect = {
+        id: `mbe_${randomBytes(16).toString('hex')}`, jobId: job.jobId, botId: job.botId, hostId: job.hostId,
+        // A made-up name could carry a text into the receipts.
+        action: known ? action : 'other', resource, args: canonical, revision,
+        status: 'waiting', code: null, digest: '', createdAt: new Date(now()).toISOString(), expiresAt: new Date(expiresAtMs).toISOString(),
+      };
+      const blocked = findSecretMatches([action, resource, canonical, revision ?? ''].join('\n')).length > 0
+        ? { status: 'refused' as const, code: 'holds-a-secret' }
+        : await obstacle(draft);
+      const outcome = insertManagedBotEffect(
+        { ...draft, digest: digestOf(draft, nonce), nonce, expiresAtMs },
+        { id: operationId, fingerprint: sha256([job.jobId, action, resource, canonical, revision]) },
+        serverRun,
+        ({ job: live, rights }) => {
+          if (live.mode !== 'brokered') return { status: 'refused', code: 'no-boundary' };
+          if (blocked) return blocked;
+          // A caller from outside gets words (PAN-8206). What the operator allowed the bot once and for all was allowed for their own
+          // use of it, not for a stranger, and nothing a stranger asked for ever waits for a yes: one click could then do what they wrote.
+          if (job.principal.kind === 'a2a' && !FOR_OUTSIDE.has(action)) return { status: 'refused', code: 'outside-caller' };
+          return { status: executorOf(action)?.standing?.(rights, draft) ? 'running' : 'waiting' };
+        },
+        now(),
+      );
+      switch (outcome.kind) {
+        case 'operation-reused': return refusals.operationReused;
+        case 'too-many-effects': return { status: 429, body: { error: 'This job has asked for too many steps.', code: 'too-many-effects' } };
+        case 'blocked': return refusals.blocked(outcome.code);
+        case 'filed': return forBot(outcome.effect.status === 'running' && !outcome.replayed ? await run(outcome.effect) : outcome.effect);
+      }
+    },
+
+    async decide(credential, effectId, body) {
+      const caller = await admission.identify({ via: 'credential', credential });
+      // Null for everything but the operator's own sign-in.
+      const key = credentialKey(credential);
+      if (key === null || !caller?.own?.includes('approve')) return refusals.operatorInPerson;
+      const approver = { key, principal: caller.principal };
+      const input = objectWith(body, ['decision', 'digest']);
+      const { decision, digest } = input ?? {};
+      if ((decision !== 'approve' && decision !== 'deny') || typeof digest !== 'string') return refusals.badRequest('a decision has these fields: decision (approve or deny), digest');
+      reconcileManagedBotEffects(serverRun, now());
+
+      const effect = getManagedBotEffect(effectId);
+      if (!effect) return { status: 404, body: { error: 'There is no such step.', code: 'unknown-effect' } };
+      let outcome: ManagedBotDecision | null;
+      if (decision === 'deny') outcome = denyManagedBotEffect(effectId, digest, approver, now());
+      else {
+        // The digest is made again from the stored fields: a row that was edited by hand does not run.
+        const intact = effect.status !== 'waiting' || digestOf(effect, managedBotEffectNonce(effectId) ?? '') === effect.digest;
+        const blocked = !intact ? { status: 'changed' as const, code: 'changed' } : effect.status === 'waiting' ? await obstacle(effect) : null;
+        outcome = approveManagedBotEffect(effectId, digest, approver, blocked, serverRun, now());
+      }
+      switch (outcome?.kind) {
+        case 'taken': return { status: 200, body: { effect: seen(await run(outcome.effect)) } };
+        case 'closed': {
+          const denied = decision === 'deny' && effect.status === 'waiting' && outcome.effect.status === 'denied';
+          return denied
+            ? { status: 200, body: { effect: seen(outcome.effect) } }
+            : { status: 409, body: { error: 'This step cannot be decided any more. If it is still needed, the bot has to ask again.', code: 'closed', effect: seen(outcome.effect) } };
+        }
+        case 'other-digest': return { status: 409, body: { error: 'This is not the step you looked at. Load the list again.', code: 'other-digest' } };
+        case 'paused': return refusals.blocked('bot-unavailable');
+        default: return { status: 404, body: { error: 'There is no such step.', code: 'unknown-effect' } };
+      }
+    },
+  };
+  return effects;
+}

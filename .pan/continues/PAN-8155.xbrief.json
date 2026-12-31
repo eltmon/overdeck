@@ -1,0 +1,246 @@
+{
+  "version": "1",
+  "issueId": "PAN-8155",
+  "created": "2026-12-30T17:44:12.363Z",
+  "updated": "2026-12-30T21:26:10.608Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T19:53Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T19:53:26.530Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-6",
+      "timestamp": "2026-12-30T21:26:10.607Z"
+    }
+  ],
+  "items": {
+    "share-free-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T17:44:12.363Z",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "share-free-host.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:00:19.828Z"
+    },
+    "account-limits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:00:20.543Z",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "account-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "account-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "account-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "account-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "account-limits.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:04:56.763Z"
+    },
+    "free-account-notices": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:04:57.440Z",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "free-account-notices.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "free-account-notices.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "free-account-notices.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "free-account-notices.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "free-account-notices.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:06:47.755Z"
+    },
+    "open-signup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:06:48.644Z",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "open-signup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "open-signup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "open-signup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "open-signup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "open-signup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:05.438Z"
+    },
+    "public-texts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:10:06.626Z",
+      "doneAt": "2026-12-30T18:10:56.465Z"
+    },
+    "public-texts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:56.465Z"
+    },
+    "public-texts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:56.465Z"
+    },
+    "public-texts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:56.465Z"
+    },
+    "public-texts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:10:56.465Z"
+    },
+    "policy-words": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:10:57.696Z",
+      "doneAt": "2026-12-30T18:12:42.027Z"
+    },
+    "policy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:12:42.027Z"
+    },
+    "policy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:12:42.027Z"
+    },
+    "policy-words.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:12:42.027Z"
+    },
+    "landing-draft": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:12:43.101Z",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "landing-draft.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:13:33.373Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/46"
+      }
+    },
+    "stranger-walk": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8155",
+      "claimedAt": "2026-12-30T18:13:34.224Z",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    },
+    "stranger-walk.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:37:25.615Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/issues/8155#issuecomment-8230870885"
+      }
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T19:53:26Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8155\n\nPull request: https://github.com/eltmon/overdeck/pull/8165 (head `25c94530`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163518222912/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52824086929/job/163518222912  \n```\n-action id=__b910b96f-0e65-4245-8660-66076a586534.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/0c8cfc07-8efd-42e5-9aec-8b567a5c3a53' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2655) (node)\nTerminate orphan process: pid (2668) (overdeck-spawn-helper)\nTerminate orphan process: pid (2794) (node)\nTerminate orphan process: pid (3380) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-6"
+}

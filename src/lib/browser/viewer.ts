@@ -114,7 +114,7 @@ const STATE: ReadonlyArray<ViewerOutput['type']> = [
 ];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */
-export class BrowserViewerSessionError extends Schema.TaggedErrorClass<BrowserViewerSessionError>()(
+export class BrowserViewerSessionError extends Schema.TaggedError<BrowserViewerSessionError>()(
   'BrowserViewerSessionError',
   { detail: Schema.String },
 ) {

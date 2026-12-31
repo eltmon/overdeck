@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // PAN-3822: the link/unlink routes are thin: origin check, body/query parse,

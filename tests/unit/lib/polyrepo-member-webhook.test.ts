@@ -56,7 +56,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 });
 vi.mock('../../../src/dashboard/server/services/tracker-config.js', () => ({
   getGitHubConfig: () => ({ token: 't', repos: [{ owner: 'eltmon', repo: 'bot-land' }] }),
-  webhookRepositories: () => new Set(['eltmon/bot-land']),
+  webhookRepositoryRole: (name?: string) => ({ code: name?.toLowerCase() === 'eltmon/bot-land', tickets: name?.toLowerCase() === 'eltmon/bot-land' }),
 }));
 vi.mock('../../../src/dashboard/server/services/issue-service-singleton.js', () => ({
   getSharedIssueService: () => ({ scheduleDerivedStateRefreshForIssues: mocks.scheduleDerivedStateRefreshForIssues }),

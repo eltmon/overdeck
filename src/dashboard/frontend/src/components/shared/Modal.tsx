@@ -9,6 +9,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent,
 import type { DesignLanguage } from '@overdeck/contracts';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 import styles from './Modal.module.css';
 
 export type ModalSize = 'narrow' | 'default' | 'wide' | 'xl';
@@ -184,38 +185,41 @@ export function Modal({
   const bodyClassName = headless ? `${styles.body} ${styles.headlessBody}` : styles.body;
 
   return createPortal(
-    <div ref={scrimRef} data-theme={previewTheme} className={styles.scrim} data-component="modal-scrim" onMouseDown={onScrimMouseDown} onClick={onScrimClick}>
-      <Panel
-        ref={panelRef}
-        role={alert ? 'alertdialog' : 'dialog'}
-        aria-modal="true"
-        aria-label={ariaLabel}
-        aria-labelledby={ariaLabel ? undefined : (labelledBy ?? titleId)}
-        aria-describedby={describedBy ?? (description && !headless ? descriptionId : undefined)}
-        tabIndex={-1}
-        className={panelClassName}
-        data-component="modal"
-        data-modal-layer={layer}
-        onKeyDown={onKeyDown}
-        onSubmit={onSubmit}
-      >
-        {!headless && (
-          <div className={`chrome-control ${styles.header}`}>
-            <div className={styles.titles}>
-              <h2 id={titleId} className={styles.title}>{title}</h2>
-              {description && <p id={descriptionId} className={styles.description}>{description}</p>}
+    // PAN-8088: the dialog covers the issue drawer, so a click that opened it here would seem to do nothing.
+    <IssueDrawerAvailableContext.Provider value={false}>
+      <div ref={scrimRef} data-theme={previewTheme} className={styles.scrim} data-component="modal-scrim" onMouseDown={onScrimMouseDown} onClick={onScrimClick}>
+        <Panel
+          ref={panelRef}
+          role={alert ? 'alertdialog' : 'dialog'}
+          aria-modal="true"
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabel ? undefined : (labelledBy ?? titleId)}
+          aria-describedby={describedBy ?? (description && !headless ? descriptionId : undefined)}
+          tabIndex={-1}
+          className={panelClassName}
+          data-component="modal"
+          data-modal-layer={layer}
+          onKeyDown={onKeyDown}
+          onSubmit={onSubmit}
+        >
+          {!headless && (
+            <div className={`chrome-control ${styles.header}`}>
+              <div className={styles.titles}>
+                <h2 id={titleId} className={styles.title}>{title}</h2>
+                {description && <p id={descriptionId} className={styles.description}>{description}</p>}
+              </div>
+              {headerActions && <div className={styles.headerActions}>{headerActions}</div>}
+              <button type="button" className={styles.close} aria-label={closeLabel ?? 'Close'} onClick={onClose} disabled={!dismissible}>
+                <X size={16} />
+              </button>
             </div>
-            {headerActions && <div className={styles.headerActions}>{headerActions}</div>}
-            <button type="button" className={styles.close} aria-label={closeLabel ?? 'Close'} onClick={onClose} disabled={!dismissible}>
-              <X size={16} />
-            </button>
-          </div>
-        )}
-        <div ref={bodyRef} className={bodyClassName}>{children}</div>
-        {pinned && <div className={styles.pinned}>{pinned}</div>}
-        {footer && <div className={styles.footer}>{footer}</div>}
-      </Panel>
-    </div>,
+          )}
+          <div ref={bodyRef} className={bodyClassName}>{children}</div>
+          {pinned && <div className={styles.pinned}>{pinned}</div>}
+          {footer && <div className={styles.footer}>{footer}</div>}
+        </Panel>
+      </div>
+    </IssueDrawerAvailableContext.Provider>,
     document.body,
   );
 }

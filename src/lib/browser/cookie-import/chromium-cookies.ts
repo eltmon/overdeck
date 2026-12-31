@@ -14,7 +14,7 @@
 // maps to `browserRunning`. Errors carry a reason and path only, never a value or key.
 import { createDecipheriv, createHash } from 'node:crypto';
 import { Effect, FileSystem, Schema } from 'effect';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { openDatabase, type SqliteDatabase } from '../../database/driver.js';
 import { ChromiumKeyError, ChromiumKeyFailure, resolveChromiumKeys, type ChromiumKeyDeps, type ChromiumKeyMaterial } from './chromium-keys.js';
@@ -37,7 +37,7 @@ const AES_GCM_TAG_LENGTH = 16;
 export const ChromiumCookieReadReason = Schema.Literals([...ChromiumKeyFailure.literals, 'browserRunning']);
 export type ChromiumCookieReadReason = typeof ChromiumCookieReadReason.Type;
 
-export class ChromiumCookieReadError extends Schema.TaggedErrorClass<ChromiumCookieReadError>()('ChromiumCookieReadError', {
+export class ChromiumCookieReadError extends Schema.TaggedError<ChromiumCookieReadError>()('ChromiumCookieReadError', {
   reason: ChromiumCookieReadReason,
   cookieDatabasePath: Schema.String,
 }) {

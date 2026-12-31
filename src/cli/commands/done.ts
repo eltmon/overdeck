@@ -31,7 +31,6 @@ import { cleanupWorkflowLabels } from '../../core/state-mapping.js';
 import { getForgeAdapter, type CreateReviewArtifactResult, type ForgeAdapter } from '../../lib/forge.js';
 import { runGh } from '../../lib/github-quota/run-gh.js';
 import { extractNumber, resolveIssueId } from '../../lib/issue-id.js';
-import { issueReferenceLine } from '../../lib/issue-pr-reference.js';
 import { findWorkspacePath } from '../../lib/lifecycle/archive-planning.js';
 import { buildMergeSetForIssue } from '../../lib/merge-set.js';
 import type { RebaseResult, TargetConflict } from '../../lib/rebase-helper.js';
@@ -48,12 +47,15 @@ import { updateContinueState } from '../../lib/xbrief/continue-state.js';
 import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMessage } from '../../lib/overdeck/plan-artifact-commit.js';
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
-import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
+import { issuesRepoStop, splitProjectOf } from '../../lib/projects/issues-repo.js';
+import { buildPullRequestText } from '../../lib/pull-request-text.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 import { finishForOperatorPush } from './done-operator-push.js';
 import { finishForStaysLocal } from './done-stays-local.js';
 import { prepareLocalPlan } from '../../lib/overdeck/local-plan-prepare.js';
 import { issuePushPolicy } from '../../lib/projects/push-policy.js';
+import { ticketTextRefusal } from '../../lib/work/ticket-text-check.js';
+import { isAdoptedMember } from '../../lib/workspace-manager/issue-members.js';
 import { issueStaysLocal, staysLocalUnsupported } from '../../lib/projects/stays-local.js';
 import { hasLocalPlan } from '../../lib/xbrief/local-plan-store.js';
 import { trackerOwnsStatus } from '../../lib/tracker/status-owner.js';
@@ -120,20 +122,8 @@ export async function updateLinearToInReview(apiKey: string, issueIdentifier: st
   }
 }
 
-function getGitHubConfig(): { token: string; repos: { owner: string; repo: string; prefix: string }[] } | null {
-  const content = readOverdeckEnvText();
-  if (content === null) return null;
-  const tokenMatch = content.match(/GITHUB_TOKEN=(.+)/);
-  if (!tokenMatch) return null;
-  const reposMatch = content.match(/GITHUB_REPOS=(.+)/);
-  if (!reposMatch) return null;
-  const repos = reposMatch[1].trim().split(',').map((r) => {
-    const [repoPath, prefix] = r.trim().split(':');
-    const [owner, repo] = repoPath.split('/');
-    return { owner, repo, prefix };
-  }).filter((r) => r.owner && r.repo);
-  if (repos.length === 0) return null;
-  return { token: tokenMatch[1].trim(), repos };
+function gitHubToken(): string | null {
+  return readOverdeckEnvText()?.match(/GITHUB_TOKEN=(.+)/)?.[1]?.trim() || null;
 }
 
 /**
@@ -154,42 +144,44 @@ async function ignoringGitHubErrorStatus(request: () => Promise<unknown>): Promi
   }
 }
 
-async function updateGitHubToInReview(issueId: string, comment?: string): Promise<boolean> {
+/** PAN-8020: the ticket's own repository, for every prefix. False for an issue that is not on GitHub. */
+export async function updateGitHubToInReview(issueId: string, comment?: string): Promise<boolean> {
   try {
-    const ghConfig = getGitHubConfig();
-    if (!ghConfig) return false;
-    const number = extractNumber(issueId);
-    if (number === null) return false;
-    const { owner, repo } = ghConfig.repos.find((r) => r.prefix === 'PAN') ?? ghConfig.repos[0];
+    const token = gitHubToken();
+    if (!token) return false;
+    const { resolveGitHubIssue } = await import('../../lib/tracker-utils.js');
+    const ticket = resolveGitHubIssue(issueId);
+    if (!ticket.isGitHub) return false;
+    const { owner, repo, number } = ticket;
     // PAN-6698: the metered Octokit door, loaded on demand so `@octokit/rest` stays out of CLI startup.
     const { createMeteredOctokit } = await import('../../lib/github-quota/octokit-meter.js');
-    const octokit = createMeteredOctokit({ auth: ghConfig.token }, 'cli');
+    const octokit = createMeteredOctokit({ auth: token }, 'cli');
     const issue = { owner, repo, issue_number: number };
 
-    // A label read that GitHub answers with an error status counts as "no labels".
-    let currentLabels: string[] = [];
+    // Null when GitHub answers the read with an error status: the write replaces all labels, so without them it would delete some.
+    let currentLabels: string[] | null = null;
     try {
       const { data } = await octokit.issues.listLabelsOnIssue({ ...issue, request: { signal: AbortSignal.timeout(15_000) } });
       currentLabels = data.map((l) => l.name);
     } catch (error) {
       if (!isGitHubErrorStatus(error)) throw error;
     }
-    if (currentLabels.some((l) => l.toLowerCase() === 'closed-out')) {
+    if (currentLabels?.some((l) => l.toLowerCase() === 'closed-out')) {
       console.error(chalk.red(`\n✖ ${issueId} has already been closed out. Cannot mark work as done.\n`));
       return false;
     }
 
-    await ignoringGitHubErrorStatus(() => octokit.issues.setLabels({
-      ...issue, request: { signal: AbortSignal.timeout(15_000) },
-      labels: cleanupWorkflowLabels(currentLabels, 'in_review'),
-    }));
+    const labels = currentLabels && cleanupWorkflowLabels(currentLabels, 'in_review');
+    if (labels) {
+      await ignoringGitHubErrorStatus(() => octokit.issues.setLabels({ ...issue, request: { signal: AbortSignal.timeout(15_000) }, labels }));
+    }
     if (comment) {
       await ignoringGitHubErrorStatus(() => octokit.issues.createComment({
         ...issue, request: { signal: AbortSignal.timeout(15_000) },
         body: `🤖 **Agent completed work:**\n\n${comment}`,
       }));
     }
-    return true;
+    return labels !== null;
   } catch (error) {
     console.error('GitHub API error:', error);
     return false;
@@ -238,24 +230,6 @@ async function refuseIfIssueClosed(issueId: string): Promise<string | null> {
 
 // ─── The PR ──────────────────────────────────────────────────────────────────
 
-/**
- * Acceptance criteria from the plan, so the PR body carries the checklist.
- * `issueRef` replaces the repo-relative `#<n>` (PAN-6944: a member PR links the canonical tracker URL).
- */
-async function buildPrBody(issueId: string, workspacePath: string, issueRef?: string): Promise<string> {
-  const lines = [issueRef ? `**Issue:** ${issueRef}` : issueReferenceLine(issueId), ''];
-  try {
-    const { readWorkspacePlanSync } = await import('../../lib/xbrief/io.js');
-    const items = readWorkspacePlanSync(workspacePath)?.plan.items ?? [];
-    if (items.length > 0) {
-      lines.push('## Acceptance Criteria', '');
-      for (const item of items) lines.push(`- [${item.status === 'completed' ? 'x' : ' '}] ${item.title}`);
-      lines.push('');
-    }
-  } catch { /* body enrichment only */ }
-  return lines.join('\n').trim() || `Automated review artifact for ${issueId}`;
-}
-
 export interface OpenedPr {
   repoKey: string;
   url?: string;
@@ -289,7 +263,9 @@ export async function openOrUpdatePullRequests(
   const repos = resolveProjectReposForIssue(issueId);
   const roots = gitRoots ?? await resolveTrustedWorkspaceRepoRoots(issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
-  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
+  const textOf = (root: TrustedWorkspaceRepoRoot | undefined, issueRef?: string) => buildPullRequestText(issueId, {
+    workspacePath, dir: root?.dir ?? null, targetBranch: root?.targetBranch ?? 'main', env: root?.gitEnv, issueRef,
+  });
   const announce = async (root: TrustedWorkspaceRepoRoot, adapter: ForgeAdapter, artifact: CreateReviewArtifactResult) => {
     // PAN-3822/PAN-4457: the issue's agent conversations and operator conversations in its workspace show this PR at once.
     linkCreatedPullRequestToIssueConversations(issueId, artifact.url, workspacePath);
@@ -304,19 +280,17 @@ export async function openOrUpdatePullRequests(
   // PAN-6944: a spanning issue opens or reuses one PR per member, all members required.
   if (hasRegisteredMembers(issueId)) {
     const { canonicalIssueUrl, openMemberPullRequests, withoutClosingKeywords } = await import('../../lib/work/member-prs.js');
-    const issueRef = (await canonicalIssueUrl(issueId)) ?? issueId;
-    const body = withoutClosingKeywords(await buildPrBody(issueId, workspacePath, issueRef));
-    return openMemberPullRequests(issueId, roots, { title, body, repos, announce });
+    // PAN-8090: the address of a private ticket is no text for a pull request. The home comes first.
+    const { title, body } = await textOf(roots[0], splitProjectOf(issueId) ? undefined : (await canonicalIssueUrl(issueId)) ?? issueId);
+    return openMemberPullRequests(issueId, roots, { title, body: withoutClosingKeywords(body), repos, announce });
   }
 
-  const body = await buildPrBody(issueId, workspacePath);
   const opened: OpenedPr[] = [];
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch, root.gitEnv))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
     const artifact = await adapter.createReviewArtifact({
-      title,
-      body,
+      ...await textOf(root),
       sourceBranch: root.sourceBranch,
       targetBranch: root.targetBranch,
       cwd: root.dir,
@@ -427,6 +401,20 @@ async function installForContractChecks(
   }
 }
 
+/**
+ * PAN-8090: why commits of a private ticket may not be published, one text per repository. Asked before the target branch
+ * is merged in, because with a merge on top the agent could not write a refused commit again. --force does not skip it.
+ */
+export async function checkBeforeUpdate(issueId: string, roots: readonly TrustedWorkspaceRepoRoot[]): Promise<string[]> {
+  const refusals: string[] = [];
+  for (const { repoKey, dir, layout, gitEnv } of roots) {
+    if (layout === 'members' && isAdoptedMember(issueId, repoKey)) continue; // Overdeck never pushes it.
+    const refusal = await ticketTextRefusal(issueId, dir, gitEnv);
+    if (refusal) refusals.push(roots.length > 1 ? `[${repoKey}] ${refusal}` : refusal);
+  }
+  return refusals;
+}
+
 // ─── The verb ────────────────────────────────────────────────────────────────
 
 export async function doneCommand(id: string, options: DoneOptions = {}): Promise<void> {
@@ -454,6 +442,13 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
       message: `Strike ${issueId} merged to main${options.comment ? `: ${options.comment}` : ''}`,
     });
     return;
+  }
+
+  // PAN-8090: an old workspace belongs to another issue. Before anything is asked, committed or pushed; --force does not skip this.
+  const held = issuesRepoStop(issueId);
+  if (held) {
+    console.error(chalk.red(`\n✖ ${held}\n`));
+    return exitCli(1);
   }
 
   if (!options.force) {
@@ -550,6 +545,12 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     return exitCli(await finishForOperatorPush(issueId, workspacePath, gitRoots, options.comment, { startReview: startReviewPipeline }));
   }
 
+  const ticketText = await checkBeforeUpdate(issueId, gitRoots);
+  if (ticketText.length > 0) {
+    for (const refusal of ticketText) console.error(chalk.red(`\n✖ ${refusal}\n`));
+    return exitCli(1);
+  }
+
   const spinner = ora('Marking work as done...').start();
 
   try {
@@ -623,13 +624,15 @@ export async function doneCommand(id: string, options: DoneOptions = {}): Promis
     // the state write itself (done-gate.ac3).
     spinner.text = 'Updating the tracker...';
     const { resolveTrackerType } = await import('../../lib/tracker-utils.js');
+    const { prefixFactsForIssue, trackerConflict } = await import('../../lib/project-tracker-type.js');
     const { trackerOwnsTicketStatus, trackerOwnsStatusMessage } = await import('../../lib/tracker/ticket-status-owner.js');
     const gathered = trackerOwnsTicketStatus(issueId);
     const trackerUpdated = gathered || resolveTrackerType(issueId) === 'rally'
       ? false
       : resolveTrackerType(issueId) === 'jira'
       ? await updateJiraToInReview(issueId, opened.flatMap((pr) => (pr.url ? [pr.url] : [])), options.comment)
-      : issueId.startsWith('PAN-')
+      // A project that names Linear or Rally but is read from GitHub keeps asking Linear, as before.
+      : resolveTrackerType(issueId) === 'github' && !trackerConflict(prefixFactsForIssue(issueId)?.project ?? { name: '', path: '' })
       ? await updateGitHubToInReview(issueId, options.comment)
       : await (async () => {
         const apiKey = await Effect.runPromise(getLinearApiKey());

@@ -1,6 +1,6 @@
 import { performance } from 'node:perf_hooks';
 
-import { beforeAll, bench, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { discoverResourceAllocatedIssuesFresh } from './resource-discovery.js';
 
@@ -15,10 +15,8 @@ const DISCOVERY_TARGET_MS = 1_000;
  * accepted threshold.
  *
  * Recommended invocation:
- *   npx vitest bench src/dashboard/server/services/resource-discovery.bench.ts
- *   npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
+ *   VITEST_INCLUDE_BENCH=1 npx vitest run src/dashboard/server/services/resource-discovery.bench.ts
  */
-const isBenchmarkMode = process.argv.some((arg) => arg === 'bench' || arg === '--bench');
 
 describe('discoverResourceAllocatedIssuesFresh', () => {
   beforeAll(async () => {
@@ -35,9 +33,9 @@ describe('discoverResourceAllocatedIssuesFresh', () => {
     expect(durationMs).toBeLessThan(DISCOVERY_TARGET_MS);
   });
 
-  if (isBenchmarkMode) {
-    bench('completes a full uncached discovery pass', async () => {
+  it('measures a full uncached discovery pass', async ({ bench }) => {
+    await bench('completes a full uncached discovery pass', async () => {
       await discoverResourceAllocatedIssuesFresh();
-    });
-  }
+    }).run();
+  });
 });

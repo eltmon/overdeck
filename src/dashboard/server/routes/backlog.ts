@@ -1,5 +1,5 @@
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 
 import { httpHandler } from './http-handler.js';
@@ -9,12 +9,13 @@ import { manifestPathFor, parseSequenceMd, sequenceMdPath, writeSequenceMd } fro
 import { SequenceCycleError } from '../../../lib/backlog/sequence-canonical.js';
 import { applyDependencyEdit, applyZoneMembershipEdit, applyZoneCatalogEdit } from '../../../lib/backlog/operator-edits.js';
 import type { SequenceEditResult } from '../../../lib/backlog/operator-edits.js';
-import { extractNumber } from '../../../lib/issue-id.js';
+import { extractNumber, parseIssueId } from '../../../lib/issue-id.js';
+import { MAX_LANDING_IDS } from '../../../lib/orders/blocker-landing-source.js';
+import { readDashboardBlockerLandings } from '../services/blocker-landings.js';
 import type { SequenceDoc, SequenceEdge, SequenceNode, SequenceZone } from '../../../lib/backlog/types.js';
 import {
   applyIssueVetoedLabel, removeIssueVetoedLabel,
   applyIssueReadyLabel, removeIssueReadyLabel,
-  applyIssueParkedLabel,
   applyIssueBlocksMainLabel, removeIssueBlocksMainLabel,
   applyIssueReleasedLabel, removeIssueReleasedLabel,
   applyIssueObjectionLabel, removeIssueObjectionLabel,
@@ -26,6 +27,7 @@ import {
   type ForecastNode, type LaneBlock,
 } from '../../../lib/backlog/pickup.js';
 import { buildClassifyLookups } from '../../../lib/backlog/lookups.js';
+import { parkIssue } from '../../../lib/backlog/parked-list-add.js';
 import { unparkIssue } from '../../../lib/backlog/parked-list-remove.js';
 import { BookNotFoundError, buildPickupContext, loadStartSelectionInput, pickupConstraintForIssue, readSequenceCached, sequenceCache } from '../../../lib/backlog/pickup-input.js';
 import { sliceSequenceForIssue, type SequenceBody } from '../../../lib/backlog/issue-slice.js';
@@ -204,6 +206,8 @@ const getBacklogSequenceRoute = HttpRouter.add(
             bookHeld: details.get(r.issue)?.bookHeld ?? false,
             frees: details.get(r.issue)?.frees ?? [],
             blockers: details.get(r.issue)?.blockers ?? [],
+            landings: details.get(r.issue)?.landings ?? {},
+            takenBack: details.get(r.issue)?.takenBack ?? [],
             heldZones: details.get(r.issue)?.heldZones ?? [],
           };
         });
@@ -409,6 +413,17 @@ const postBacklogGateRoute = HttpRouter.add(
     return yield* Effect.promise(async () => {
       // PAN-1999 FR-14: the issue's own project sequence.
       const { root } = await resolveBacklogProjectForIssue(issueId);
+      // The `vetoed` label makes the hard veto visible and queryable on the ticket, and the Flywheel's
+      // pickup honors it, also alone. So it goes first when the gate is relaxed (PAN-8053): while the
+      // issue keeps it, nothing changes and the same click can be tried again.
+      const vetoed = gate === 'vetoed';
+      if (!vetoed) {
+        const reason = await removeIssueVetoedLabel(issueId);
+        if (reason === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: false }]);
+        else if (reason && getSharedIssueService().getTrackerIssue(issueId)?.labels?.some((label) => label.toLowerCase() === VETOED_LABEL)) {
+          return jsonResponse({ error: `${issueId} is still never picked up: ${reason}` }, { status: 409 });
+        }
+      }
       const cycleResponse = await cycle409OrNull(async () => {
         await editSequence(root, (doc) => {
           const node = doc.nodes.find((n) => n.issue.toUpperCase() === issueId.toUpperCase());
@@ -420,12 +435,15 @@ const postBacklogGateRoute = HttpRouter.add(
       });
       if (cycleResponse) return cycleResponse;
 
-      // Mirror the hard veto to the `vetoed` GitHub label so it's visible + queryable
-      // and honored by the Flywheel's pickup; clear it when the gate is relaxed.
-      const vetoed = gate === 'vetoed';
-      if (await (vetoed ? applyIssueVetoedLabel : removeIssueVetoedLabel)(issueId) === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: vetoed }]);
+      // sequence.md is the record of "Never", so a label that was not written is a note.
+      let note: string | null = null;
+      if (vetoed) {
+        const reason = await applyIssueVetoedLabel(issueId);
+        if (reason === null) patchCachedLabels(issueId, [{ label: VETOED_LABEL, on: true }]);
+        else if (reason) note = `"Never" is saved in the backlog sequence, but the label "${VETOED_LABEL}" is not on the ticket: ${reason}`;
+      }
 
-      return jsonResponse({ status: 'ok', issueId, gate });
+      return jsonResponse({ status: 'ok', issueId, gate, ...(note ? { note } : {}) });
     });
   })),
 );
@@ -614,6 +632,22 @@ const getBacklogNextRoute = HttpRouter.add(
   })),
 );
 
+// ─── Route: GET /api/backlog/blocker-landings ─────────────────────────────────
+// PAN-8314: whether merged blockers have landed, for the deacon and the CLI. An issue without an entry has to be closed.
+
+const getBlockerLandingsRoute = HttpRouter.add(
+  'GET',
+  '/api/backlog/blocker-landings',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const ids = (new URL(request.url, 'http://localhost').searchParams.get('issues') ?? '').split(',').map((id) => id.trim()).filter(Boolean);
+    if (ids.length > MAX_LANDING_IDS) return jsonResponse({ error: `At most ${MAX_LANDING_IDS} issues in one request.` }, 400);
+    const malformed = ids.find((id) => parseIssueId(id) === null);
+    if (malformed !== undefined) return jsonResponse({ error: `${malformed} is not an issue ID.` }, 400);
+    return jsonResponse({ landings: Object.fromEntries(yield* Effect.promise(() => readDashboardBlockerLandings(ids))) });
+  })),
+);
+
 // ─── Route: GET /api/backlog/forecast ─────────────────────────────────────────
 // PAN-2005: the pickup forecast (waves / lanes / cohort / stats) computed entirely
 // from the shared pickup module so the UI can never diverge from the Flywheel.
@@ -731,16 +765,24 @@ const postBacklogLabelsRoute = HttpRouter.add(
         if (!result.unparked) return jsonResponse({ error: result.reason }, { status: 409 });
         note = result.note;
       }
+      const written = body['parked'] === false ? [{ label: PARKED_LABEL, on: false }] : [];
+      // PAN-8053: first too, so that a refused Park does not dismiss the objection that holds the issue.
+      if (body['parked'] === true) {
+        const result = await parkIssue(issueId);
+        if (!result.parked) return jsonResponse({ error: result.reason }, { status: 409 });
+        note = result.note;
+        if (result.label) written.push({ label: PARKED_LABEL, on: true });
+        // A line adds no label to the cached row, and the state of the issue must still follow.
+        else getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: issueId }]);
+      }
       // PAN-2059 pickup-gate toggles: Release (the operator's "go" after reviewing the plan)
       // and the override of an objection flow through here too.
       const writes: Array<{ label: string; on: boolean; write: (id: string) => Promise<string | null> }> = [];
       if (typeof body['ready'] === 'boolean') writes.push({ label: READY_LABEL, on: body['ready'], write: body['ready'] ? applyIssueReadyLabel : removeIssueReadyLabel });
-      if (body['parked'] === true) writes.push({ label: PARKED_LABEL, on: true, write: applyIssueParkedLabel });
       if (typeof body['blocksMain'] === 'boolean') writes.push({ label: BLOCKS_MAIN_LABEL, on: body['blocksMain'], write: body['blocksMain'] ? applyIssueBlocksMainLabel : removeIssueBlocksMainLabel });
       if (typeof body['released'] === 'boolean') writes.push({ label: RELEASED_LABEL, on: body['released'], write: body['released'] ? applyIssueReleasedLabel : removeIssueReleasedLabel });
       if (typeof body['objection'] === 'boolean') writes.push({ label: OBJECTION_LABEL, on: body['objection'], write: body['objection'] ? applyIssueObjectionLabel : removeIssueObjectionLabel });
 
-      const written = body['parked'] === false ? [{ label: PARKED_LABEL, on: false }] : [];
       const refused: string[] = [];
       for (const { label, on, write } of writes) {
         const refusal = await write(issueId);
@@ -748,7 +790,10 @@ const postBacklogLabelsRoute = HttpRouter.add(
         else refused.push(refusal);
       }
       patchCachedLabels(issueId, written);
-      if (refused.length > 0) return jsonResponse({ error: `${issueId} was not changed as asked: ${[...new Set(refused)].join('; ')}` }, { status: 409 });
+      if (refused.length > 0) {
+        const failed = body['parked'] === true ? 'is parked, but not everything was changed as asked' : 'was not changed as asked';
+        return jsonResponse({ error: `${issueId} ${failed}: ${[...new Set(refused)].join('; ')}` }, { status: 409 });
+      }
       return jsonResponse({ status: 'ok', issueId, ...(note ? { note } : {}) });
     });
   })),
@@ -802,10 +847,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
         // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
-        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => null);
+        // PAN-8078: a check that failed is said, so that a start does not take it for "waits for nothing".
+        let constraintUnread = read.kind === 'invalid';
+        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => { constraintUnread = true; return null; });
         return jsonResponse({
           issueId, state, gate, planning, inSequence, rank, condition, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
-          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
+          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null, constraintUnread,
         });
       },
       catch: (err) => new Error(String(err)),
@@ -901,6 +948,7 @@ export const backlogRouteLayer = Layer.mergeAll(
   postBacklogZonesRoute,
   getBacklogForecastRoute,
   getBacklogNextRoute,
+  getBlockerLandingsRoute,
   postBacklogLabelsRoute,
   getBacklogIssueStateRoute,
   postBacklogClearRoute,

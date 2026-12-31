@@ -10,8 +10,8 @@
 # Read JSON input from stdin
 INPUT=$(cat)
 
-# Extract the command field using jq
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
+# Extract the command field
+COMMAND=$(printf '%s' "$INPUT" | node -p 'JSON.parse(require("fs").readFileSync(0)).tool_input?.command ?? ""')
 
 # If no command, allow (might be different tool input format)
 if [ -z "$COMMAND" ]; then

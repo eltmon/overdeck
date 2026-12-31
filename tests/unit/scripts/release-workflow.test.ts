@@ -221,3 +221,21 @@ describe('release workflow package (PAN-7828)', () => {
     expect([pack > tests, check > pack, upload > check]).toEqual([true, true, true]);
   });
 });
+
+describe('release workflow source map upload (PAN-7822)', () => {
+  it('hands hog the key, the project and the host under the names it reads', async () => {
+    const steps = (await loadWorkflow()).jobs.pack.steps as Array<{
+      name?: string;
+      env?: Record<string, string>;
+    }>;
+    const step = steps.find((s) => s.name === 'Upload dashboard sourcemaps to PostHog');
+
+    expect(step?.env).toEqual({
+      HOG_PERSONAL_API_KEY: '${{ secrets.HOG_PERSONAL_API_KEY }}',
+      HOG_PROJECT_ID: '${{ secrets.HOG_PROJECT_ID }}',
+      HOG_HOST: 'https://us.posthog.com',
+      HOG_NO_TELEMETRY: '1',
+      OVERDECK_TELEMETRY: '0',
+    });
+  });
+});

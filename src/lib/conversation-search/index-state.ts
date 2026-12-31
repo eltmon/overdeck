@@ -79,3 +79,9 @@ export function describeEmptyConversationSearch(
   }
   return `No conversations matched "${q}" in ${state.chunkCount.toLocaleString('en-US')} indexed transcript chunks from ${state.indexedFileCount.toLocaleString('en-US')} transcripts.`;
 }
+
+/** The text of `conversationCoverage` in a search answer (PAN-2649); null when nothing is missing or an older dashboard answered. */
+export function missingHarnessText(value: unknown): string | null {
+  const text = value && typeof value === 'object' ? (value as { text?: unknown }).text : null;
+  return typeof text === 'string' ? text : null;
+}

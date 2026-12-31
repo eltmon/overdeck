@@ -60,7 +60,7 @@ function commitItem(id: string): void {
 const roots = (): TrustedWorkspaceRepoRoot[] => [{
   repoKey: 'app', dir: workspace, sourceBranch: BRANCH, targetBranch: 'main', isPolyrepo: false, layout: 'single', gitEnv: { ...process.env },
 }];
-const operatorDeps = { policy: () => 'operator' as const, repoRoots: () => roots(), planHome: (path: string) => path };
+const operatorDeps = { staysOutOfGit: () => true, repoRoots: () => roots(), planHome: (path: string) => path };
 const closeOptions = (local: boolean) => ({
   requirePushed: true,
   repoRoots: [workspace],

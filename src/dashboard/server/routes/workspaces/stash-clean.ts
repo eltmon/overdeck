@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { ProcessSpawnError, VcsError } from '../../../../lib/errors.js';

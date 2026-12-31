@@ -52,7 +52,7 @@ Optional flags: `--parent <dir>` (default `~/Projects`), `--name <name>`,
 `--issue-prefix <PREFIX>`, and `--dry-run`.
 
 ```bash
-pan project clone owner/repo --dry-run | jq '{key, path, repoSlug, defaultBranch}'
+pan project clone owner/repo --dry-run
 ```
 
 `--dry-run` prints the resolved intent as a single JSON document and writes
@@ -107,6 +107,7 @@ otherwise the name comes from the root folder. A home directory that is itself a
 repository (a dotfiles-managed `~`) is the one exception: folders under it stay
 plain folders. A linked worktree is recognized as a repository. A plain folder
 that is not a repository at all is fine: it registers as a project without one.
+See [A folder without Git](#a-folder-without-git) for what works in it.
 
 `workspaces/` is excluded through `<project>/.git/info/exclude`, which is local
 and untracked. Registration never edits your tracked `.gitignore`, so a freshly
@@ -184,9 +185,8 @@ the wrong project. `--script-gates` writes the gates that fit, as described abov
 
 ### Dashboard
 
-The project switcher's **Add a project**, the Home composer's project chip, the
-New Workspace page's chips and the HomePage **+ New project** button open the
-**Add a project** dialog over the page you are on.
+The project switcher's **Add a project**, the Home composer's project chip and the
+New Workspace page's chips open the **Add a project** dialog over the page you are on.
 `/projects/new` still works and shows the same dialog as a full page;
 `?mode=clone`, `?mode=existing` or `?mode=new` skips the first step.
 
@@ -206,9 +206,9 @@ choices and Enter picks one.
     `workspace.repos` entry per repository and keeps `.pan/` in the first one
     (`pan_records.repo`). No tracker is set, since several remotes do not name
     one; add it yourself. See [Polyrepo Configuration](/configuration/polyrepo).
-  - **A plain folder**: the dialog explains that agents and terminals work
-    there but branches, isolated copies and pull requests won't, and offers
-    **Add as folder** or **Back**.
+  - **A plain folder**: the dialog explains that planning and conversations
+    work there and that building needs a Git repository, and offers **Add as
+    folder** or **Back**. See [A folder without Git](#a-folder-without-git).
 - **Clone from URL**: download a Git repository. Press Enter to clone once the
   URL checks out.
 - **Create new project**: start an empty Git repository. Press Enter to create
@@ -277,6 +277,11 @@ pan project rename-key <oldKey> <newKey>
 pan project status-owner <key>
 pan project status-owner <key> tracker
 pan project status-owner <key> overdeck
+
+# Print, set or remove the GitHub repository of this project's tickets
+pan project issues-repo <key>
+pan project issues-repo <key> <owner/repo>
+pan project issues-repo <key> --remove
 ```
 
 `pan project list` lists each project's targets and marks a target whose directory no longer exists with ✗ and the command that drops it; `pan doctor` reports the same under **Project Targets**. Neither removes anything automatically — a stale row stays until you run `pan project remove-target`. The line under each project's path names the tracker Overdeck reads the project's issues from, followed by the issue prefix (`GitHub: PAN`, `Linear: MIN`). `Prefix: X` means that `projects.yaml` names no tracker for the project: set `tracker` there.
@@ -319,7 +324,8 @@ projects:
 | `path` | Yes | Absolute path to project root |
 | `issue_prefix` | Yes* | Issue prefix for standard format IDs (e.g., "MIN", "PAN"). Proposed during registration from the project key's letters (up to 10). 1 to 10 uppercase letters; digits are rejected because issue IDs must match `LETTERS-NUMBER`. Several Jira, Linear or Rally projects can share one prefix; each ticket then has a [home project](/configuration/issue-trackers#several-projects-one-jira-project). |
 | `tracker` | No | Issue tracker type: `linear`, `github`, `gitlab`, `rally`, `jira`. Set it explicitly when the code host and issue tracker differ. |
-| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests. Registration detects it from the remote. |
+| `github_repo` | No | GitHub repository slug (`owner/repo`) where Overdeck reads pull requests, and issues too unless `issues_repo` or another tracker has them. Registration detects it from the remote. |
+| `issues_repo` | No | GitHub repository slug (`owner/repo`) that has the issues, when they are not in `github_repo`. Overdeck then keeps the text of the tickets out of `github_repo`. Set it with `pan project issues-repo`, in the project's settings or in the Add-project dialog: they check the value. See [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories). |
 | `gitlab_repo` | No | GitLab project slug (`group/repo`) where Overdeck reads merge requests. Registration detects it from the remote. |
 | `owner` | No | The label of the owner group this project shows under in the dashboard's project switcher. Display only: it never changes which account acts on the repository. See [Owner groups](#owner-groups). |
 | `jira` | No | Jira settings for a `tracker: jira` project: `site` (Jira site URL), `deployment` (`cloud` or `datacenter`), and `status_map` (Jira status name per Overdeck state). See [Issue Tracker Integration](/configuration/issue-trackers#jira-integration). |
@@ -372,7 +378,7 @@ projects:
 | `mcp_servers` | No | MCP servers for this project's agents, in the role `mcpServers:` shape (a list of single-key maps); see [Project MCP servers](/configuration/mcp#project-mcp-servers). |
 | `mcp_strict` | No | `true` adds `--strict-mcp-config` to the project's Claude Code launches, so only Overdeck's, the project's and the role's MCP servers load. Default: `false`. |
 | `commit_trailers` | No | `false` stops Overdeck adding its `Overdeck-Conversation` and `Overdeck-Agent` commit trailers in this project's repositories: the primary checkout, every worktree and every polyrepo repo. Must be the unquoted YAML boolean. Applies to sessions started or resumed after the change. Default: `true`. |
-| `commit_project_artifacts` | No | `true` makes `pan` commit project-level planning files (order books, the backlog sequence, issue skill overrides, and a `pan scope` change made on the primary checkout) on the plan home's current branch, and push them when that branch has an upstream; without one the commit stays local. `false` writes them and leaves them uncommitted. Unset: Overdeck commits only when the branch's upstream already holds one of `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`, `.pan/skill-overrides/` or `.pan/parked.md`; any other repo keeps them uncommitted. An upstream that received these files by mistake counts too, so set `false` for such a repo. A repo with no upstream yet (for example one `pan project new` just created) keeps them uncommitted until you set `true`, and pushes them only once the branch also has an upstream (`git push -u origin <branch>`). When the plan home is a sub-repo that is also registered as its own project, the setting of the project the command runs for applies. The Flywheel's own commits of `.pan/flywheel/` do not read this key. Must be the unquoted YAML boolean. Per-issue files on feature branches are not affected. Default: unset. |
+| `commit_project_artifacts` | No | `true` makes `pan` commit project-level planning files (order books, the backlog sequence, issue skill overrides, and a `pan scope` change made on the primary checkout) on the plan home's current branch, and push them when that branch has an upstream; without one the commit stays local. `false` writes them and leaves them uncommitted. Unset: Overdeck commits only when the branch's upstream already holds one of `.pan/orders/`, `.pan/notes/`, `.pan/backlog/`, `.pan/flywheel/`, `.pan/skill-overrides/` or `.pan/parked.md`; any other repo keeps them uncommitted. An upstream that received these files by mistake counts too, so set `false` for such a repo. A repo with no upstream yet (for example one `pan project new` just created) keeps them uncommitted until you set `true`, and pushes them only once the branch also has an upstream (`git push -u origin <branch>`). When the plan home is a sub-repo that is also registered as its own project, the setting of the project the command runs for applies. The Flywheel's own commits of `.pan/flywheel/` do not read this key. Must be the unquoted YAML boolean. Per-issue files on feature branches are not affected. A project with `issues_repo` never commits any of these files, whatever this key says, because they name its tickets. Default: unset. |
 | `push_policy` | No | Who pushes an issue's branch and opens its pull request. `agent` (the default) is the normal pipeline: the work agent pushes each item and `pan done` opens the pull request. `operator` means only you do: nothing Overdeck or its agents run pushes the branch, opens its pull request, rebases it or deletes it on origin. Work agents commit locally, `pan task done` closes items on the local commit, and `pan done` stops at "ready, waiting for your push". `never` means the project stays on this computer: Overdeck reviews, merges and closes out here, against the local target branch, and nothing is pushed at all; see [When the project stays on this computer](#when-the-project-stays-on-this-computer). Any other value, and a `projects.yaml` that cannot be read, counts as `operator`. One member project with `operator` makes a spanning issue operator-push. Agents pick it up at their next start or resume; the server reads it on every action. See [When you do the pushing](#when-you-do-the-pushing). Default: `agent`. |
 | `workspace.env.secrets_file` | No | Absolute or `~/` path to a dotenv file whose values reach this project's agents and host-run gates; see [Project credentials](#project-credentials). |
 
@@ -380,15 +386,15 @@ projects:
 
 ### Find a project
 
-The project switcher at the top of the dashboard's left column, the project chip on Home, **Projects** on Advanced Home and the **Project** choice on the [Order books](/configuration/order-books) page show your projects in one order:
+The project switcher at the top of the dashboard's left column, the project chip and the **All projects** button on Home and the **Project** choice on the [Order books](/configuration/order-books) page show your projects in one order:
 
-1. **Starred**: the projects you starred, by name. Click the star at the end of a row or tile to star the project, and click it again to remove the star.
+1. **Starred**: the projects you starred, by name. Click the star at the end of a row to star the project, and click it again to remove the star.
 2. **Used lately**: the last eight projects you used that have no star, the newest first. It shows when you have more than 8 projects.
 3. All other projects, by [owner](#owner-groups). A long group shows its first 12 projects, and its **more** button adds 40.
 
-A row never moves while you can be about to click it. The new order shows when you open the menu again, or on Home after the pointer and the focus leave the tiles.
+A row never moves while you can be about to click it. The new order shows when you open the menu again.
 
-With more than 8 projects, or when one of them is asleep, the switcher, the chip and the **Project** choice have a search. It understands:
+With more than 8 projects, or when one of them is asleep, the switcher, the chip, the button on Home and the **Project** choice have a search. It understands:
 
 | You type or paste | You get |
 | --- | --- |
@@ -424,6 +430,14 @@ Under each project, the switcher says what is new there. [Home](/features/dashbo
 | `main is failing` | The last CI run of the default branch failed. It shows as long as that is true. `main was failing before the restart` means that GitHub has not answered since Overdeck started. | The failing run |
 | `3 merges since you were here` | Pull requests that merged after you last looked at the project page | The pull request, or a search on GitHub for several |
 | `at least 34 merges since you were here` | More can have merged than Overdeck knows | The same |
+
+**Projects of others.** Where GitHub says that you cannot push to any repository of a project, nobody asks you to repair its default branch, so Overdeck says less about it:
+
+- The switcher and Home say only `2 pull requests to review`, because there somebody asked for something.
+- Its project page still says the merges and a failing default branch, in the neutral colour. The line starts with whose repository it is, such as `Repository of stablyai`, and links to it. The CI word in the header of the page is neutral too.
+- The switcher and the **Issues** pane hide its failed CI, and the page Projects does not count it under **Main failing** or **New since**.
+
+Star the project to see its news as for your own, in the same places and colours. A project is yours when you can push to at least one of its repositories, such as your fork beside the original, and also when GitHub did not say. Overdeck reads the CI runs of the default branch of such a project only while its page is open or it has a star, and it never re-runs a job or opens an issue there.
 
 **What counts as a look:** you click, press a key or scroll while the top of the project page (**Project home**) is on your screen, or at most 5 seconds before it appears. After that the project goes quiet in the lists, and the project page keeps its news until your visit ends, 30 minutes after your last look. Reading a list, working in a conversation of the project, a page that an agent opens for you and a page that nobody touches do not count. A project that you never looked at shows no merges.
 
@@ -776,6 +790,19 @@ projects:
 
 Keep both credentials available: Overdeck uses the Linear API for issue state and authenticated GitHub access for pull-request evidence. Do not remove `github_repo` to force Linear routing, because that would also remove the project's GitHub pull-request lens.
 
+GitHub can also have both in two repositories. `issues_repo` names the one with the tickets, and `github_repo` keeps the code, the pull requests and the checks:
+
+```yaml
+projects:
+  web:
+    path: /home/user/projects/web
+    issue_prefix: WEB
+    issues_repo: acme/web-private
+    github_repo: acme/web
+```
+
+Overdeck keeps the text of such tickets out of the code repository. [Issues and code in two GitHub repositories](/configuration/issue-trackers#issues-and-code-in-two-github-repositories) has what it checks, the limits, and what to do with issues that are in the code repository now.
+
 See [Issue Tracker Integration](/configuration/issue-trackers#tracker-and-code-host-can-differ) for troubleshooting and additional examples.
 
 ### Repositories a conversation can link pull requests from
@@ -1101,6 +1128,25 @@ When you register a project (`pan project add`, `pan project clone`, or the dash
 6. Creates the project's main workspace.
 
 If setup stops after step 1, `pan project finish-setup <key>` runs steps 2 to 6 again without cloning or registering twice.
+
+## A Folder Without Git
+
+A project can be a folder that is not a Git repository, for example notes or a first idea.
+
+- **Conversations and planning work.** `pan plan <id>` reads the files of the folder and makes the plan. Nothing is committed.
+- **The plan is in the ticket's own folder,** `<project>/workspaces/feature-<id>/.pan/`, with the brief in `drafts` and the plan in `specs`. The ticket's Plan tab shows it. There is no other copy.
+- **Building needs a Git repository,** because an agent works on its own branch in its own checkout. Every start of an agent that builds says so and changes nothing.
+
+To build later, make the folder a repository with a first commit:
+
+```bash
+cd <project>
+git init
+git add .
+git commit -m "First commit"
+```
+
+If the project is to stay without a remote, also set [`push_policy: never`](#when-the-project-stays-on-this-computer). Then run `pan start <id>`. Overdeck makes the checkout around the plan files that are there. When the start stops because these files are uncommitted, plan the ticket again with `pan plan <id>`: this time the plan is committed. When it says that the workspace already exists, the ticket's folder has something else in it than `.pan` and `.overdeck`. Move that away, then start again.
 
 ## Progressive Workspaces
 

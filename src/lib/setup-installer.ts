@@ -1,49 +1,76 @@
 /**
- * The setup install jobs (PAN-6557): Overdeck installs what the Home "Get set up" card names.
+ * The setup install jobs (PAN-6557): Overdeck installs what a conversation or an agent needs.
  *
- * One **job** at a time per **target** runs in the background of the dashboard server, and the card
- * polls `report()`. A target the dashboard cannot install on this machine has a **block**: the card
- * then shows the command and the reason. State lives in memory only; after a restart the
- * prerequisite checks say what is installed.
+ * One **job** at a time per **target** runs in the background of the dashboard server, and the pages
+ * poll `report()`. A target Overdeck has no build for has a **block**. State lives in memory only;
+ * after a restart the prerequisite checks say what is installed.
  *
+ * - `tools` gets every tool of the first start in one job: Node.js, Git and tmux (PAN-8103).
  * - `herdr` uses the `pan sync` policy. It can update an existing binary only when the default
  *   home's session server is confirmed stopped.
- * - `tmux` and `gh` come from Homebrew, the one supported package manager that needs no
- *   administrator password. Their jobs run one after the other.
+ * - `tmux` and `gh` are managed tools (`managed-tools/install.ts`).
  * - `socat` is the managed build agent isolation uses on Linux (PAN-6073).
+ * - `claude`, `codex`, `pi` and `opencode` come from npm, only when the user presses the button
+ *   (`coding-agent-install.ts`).
  *
- * Nothing here runs `sudo`. A job starts from the card (`button`) or when the dashboard starts
- * without Herdr (`boot`, only when `herdrAutoInstallAllowed`).
+ * On Windows (PAN-8131) the first start gets Node.js, Git and Herdr, and Herdr waits for Git, because its
+ * server needs Git Bash. `gh` works there too; the other targets have no build (coding agents: #8132).
+ *
+ * Nothing here runs `sudo`, Homebrew or `curl`. A job starts from a button (`button`) or when the
+ * dashboard starts (`boot`, only when `automaticInstallAllowed`). Without a network a job waits and
+ * tries again by itself; every other failure ends it, and the page offers Try again.
  */
 import { isPeerDashboardProcess } from './boot-gates.js';
+import { CODING_AGENT_PACKAGES, installCodingAgent, type InstallableCodingAgent } from './coding-agent-install.js';
 import { ensureHerdr, isHerdrSetupSkipped } from './herdr-setup/ensure.js';
-import { ensureSocatInstalled, formatSocatInstallOutcome } from './isolation-prereqs/socat.js';
-import { findExecutableOnPath } from './pan-cli-shim.js';
-import { runPiped, setupOutputTracker } from './piped-run.js';
-import { DEFAULT_HERDR_SESSION_NAME } from './terminal-backends/select.js';
+import { installHerdrBinary } from './herdr-setup/binary.js';
+import { ensureSocatInstalled } from './isolation-prereqs/socat.js';
+import { ensureManagedTool, managedToolUsable, planManagedTools, repairToolLinks, type InstallableTool, type ManagedToolDeps } from './managed-tools/install.js';
+import { MANAGED_TOOLS, managedToolAsset } from './managed-tools/pins.js';
+import { isConnectionFailure } from './network/failure.js';
+import { setupOutputTracker } from './piped-run.js';
+import { DEFAULT_HERDR_SESSION_NAME, probeHerdrAvailability } from './terminal-backends/select.js';
 
-export const SETUP_INSTALL_TARGETS = ['herdr', 'tmux', 'gh', 'socat'] as const;
+export const SETUP_INSTALL_TARGETS = ['tools', 'herdr', 'tmux', 'gh', 'socat', 'claude', 'codex', 'pi', 'opencode'] as const;
 export type SetupInstallTarget = (typeof SETUP_INSTALL_TARGETS)[number];
 export type SetupInstallTrigger = 'button' | 'boot';
 /** Why Overdeck cannot install a target on this machine. */
-export type SetupInstallBlock = 'needs-homebrew' | 'needs-admin' | 'unsupported-platform';
+export type SetupInstallBlock = 'unsupported-platform';
+/** What a job still has to download. */
+export interface SetupInstallMissing {
+  names: string[];
+  bytes: number;
+}
+interface SetupInstallAttempt {
+  trigger: SetupInstallTrigger;
+  startedAt: string;
+}
 export type SetupInstallJob =
   | { state: 'idle' }
-  | { state: 'running'; trigger: SetupInstallTrigger; startedAt: string; detail: string | null }
-  | { state: 'succeeded'; trigger: SetupInstallTrigger; startedAt: string; finishedAt: string }
-  | { state: 'failed'; trigger: SetupInstallTrigger; startedAt: string; finishedAt: string; message: string };
+  /** `missing` is null until it is known, and when nothing has to be downloaded. */
+  | (SetupInstallAttempt & { state: 'running'; detail: string | null; missing: SetupInstallMissing | null })
+  /** `low-data`: the network is back, but it is metered, and nobody pressed a button. */
+  | (SetupInstallAttempt & { state: 'waiting'; reason: 'offline' | 'low-data'; retryAt: string; missing: SetupInstallMissing | null })
+  | (SetupInstallAttempt & { state: 'succeeded'; finishedAt: string })
+  | (SetupInstallAttempt & { state: 'failed'; finishedAt: string; message: string });
 export interface SetupInstallStatus {
   block: SetupInstallBlock | null;
   job: SetupInstallJob;
 }
-export type SetupInstallsReport = { targets: Record<SetupInstallTarget, SetupInstallStatus> };
+export interface SetupInstallsReport {
+  /** The dashboard has not decided yet what it installs by itself, so a page asks again. */
+  starting: boolean;
+  targets: Record<SetupInstallTarget, SetupInstallStatus>;
+}
 
 export interface SetupInstallerDeps {
   readonly platform: NodeJS.Platform;
-  readonly uid: number | undefined;
-  readonly brewPath: () => string | null;
   /** Resolves when the target is installed and usable; throws an Error whose message the card shows. */
   readonly run: Record<SetupInstallTarget, (onLine: (line: string) => void) => Promise<void>>;
+  readonly missing: (target: SetupInstallTarget) => Promise<SetupInstallMissing | null>;
+  /** A metered link: a job nobody asked for does not try again on it. */
+  readonly isLowData: () => boolean;
+  /** An attempt ended, also one that will be tried again. */
   readonly onSettled: (target: SetupInstallTarget) => void;
   readonly now: () => number;
   readonly warn: (message: string, error?: unknown) => void;
@@ -51,61 +78,53 @@ export interface SetupInstallerDeps {
 
 export interface SetupInstaller {
   readonly report: () => SetupInstallsReport;
-  /** Starts a job unless one runs for the target or the target is blocked; answers the status after the call. */
+  /**
+   * Starts a job unless one runs for the target or the target is blocked; a waiting job tries again
+   * now. Answers the status after the call.
+   */
   readonly start: (target: SetupInstallTarget, trigger: SetupInstallTrigger) => SetupInstallStatus;
+  /** Resolves when the target has no running or waiting job. */
+  readonly settled: (target: SetupInstallTarget) => Promise<void>;
+  /** The dashboard start has started every job it starts by itself. */
+  readonly startDecided: () => void;
 }
 
-const BREW_TIMEOUT_MS = 15 * 60_000;
-const BREW_TIMEOUT_LINE = 'The install took longer than 15 minutes, so Overdeck stopped it.';
-const BREW_WAITING = 'Waiting for another Homebrew install to finish';
+/** After the last one, every try waits that long again. */
+const RETRY_DELAYS_MS = [15_000, 30_000, 60_000, 5 * 60_000];
 const MAX_DETAIL_LENGTH = 200;
 
-type BrewTarget = Extract<SetupInstallTarget, 'tmux' | 'gh'>;
-const isBrewTarget = (target: SetupInstallTarget): target is BrewTarget => target === 'tmux' || target === 'gh';
+const record = <T>(value: () => T): Record<SetupInstallTarget, T> =>
+  Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, value()])) as Record<SetupInstallTarget, T>;
 
 export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
-  const jobs: Record<SetupInstallTarget, SetupInstallJob> = {
-    herdr: { state: 'idle' },
-    tmux: { state: 'idle' },
-    gh: { state: 'idle' },
-    socat: { state: 'idle' },
-  };
-  let brewQueue: Promise<void> = Promise.resolve();
+  const jobs = record<SetupInstallJob>(() => ({ state: 'idle' }));
+  const timers = record<ReturnType<typeof setTimeout> | undefined>(() => undefined);
+  const waiters = record<(() => void)[]>(() => []);
+  let starting = true;
 
-  const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => {
-    const { platform } = deps;
-    if (target === 'socat') return platform === 'linux' ? null : 'unsupported-platform';
-    if (platform !== 'darwin' && platform !== 'linux') return 'unsupported-platform';
-    if (target === 'herdr') return null;
-    // Homebrew refuses to run as root.
-    if (deps.uid !== 0 && deps.brewPath() !== null) return null;
-    return platform === 'darwin' ? 'needs-homebrew' : 'needs-admin';
+  const isSupported = (target: SetupInstallTarget): boolean => {
+    // The npm packages of the other agents bring no .exe that Overdeck could start (PAN-8132).
+    if (deps.platform === 'win32') return target === 'tools' || target === 'herdr' || target === 'gh' || target === 'claude';
+    return deps.platform === 'linux' || (deps.platform === 'darwin' && target !== 'socat');
   };
+  const blockOf = (target: SetupInstallTarget): SetupInstallBlock | null => (isSupported(target) ? null : 'unsupported-platform');
 
   const status = (target: SetupInstallTarget): SetupInstallStatus => ({ block: blockOf(target), job: jobs[target] });
 
-  const setDetail = (target: SetupInstallTarget, detail: string | null) => {
+  const isoAt = (time: number): string => new Date(time).toISOString();
+
+  const updateRunning = (target: SetupInstallTarget, change: { detail: string } | { missing: SetupInstallMissing | null }) => {
     const job = jobs[target];
-    if (job.state === 'running') jobs[target] = { ...job, detail };
+    if (job.state === 'running') jobs[target] = { ...job, ...change };
   };
 
-  const runJob = async (target: SetupInstallTarget, trigger: SetupInstallTrigger, startedAt: string): Promise<void> => {
-    setDetail(target, null);
-    const output = setupOutputTracker();
-    let failure: string | null = null;
-    try {
-      await deps.run[target]((line) => {
-        const text = output.line(line);
-        if (text !== null) setDetail(target, text.slice(0, MAX_DETAIL_LENGTH));
-      });
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
-    }
-    const finishedAt = new Date(deps.now()).toISOString();
-    jobs[target] =
-      failure === null
-        ? { state: 'succeeded', trigger, startedAt, finishedAt }
-        : { state: 'failed', trigger, startedAt, finishedAt, message: failure };
+  const readMissing = (target: SetupInstallTarget): Promise<SetupInstallMissing | null> =>
+    deps.missing(target).catch((error: unknown) => {
+      deps.warn(`[setup] Could not find out what ${target} still needs`, error);
+      return null;
+    });
+
+  const attemptEnded = (target: SetupInstallTarget): void => {
     try {
       deps.onSettled(target);
     } catch (error) {
@@ -113,74 +132,155 @@ export function createSetupInstaller(deps: SetupInstallerDeps): SetupInstaller {
     }
   };
 
+  const wait = (
+    target: SetupInstallTarget,
+    attempt: SetupInstallAttempt,
+    tries: number,
+    reason: 'offline' | 'low-data',
+    missing: SetupInstallMissing | null,
+  ): void => {
+    const delay = RETRY_DELAYS_MS[Math.min(tries, RETRY_DELAYS_MS.length - 1)]!;
+    jobs[target] = { state: 'waiting', ...attempt, reason, retryAt: isoAt(deps.now() + delay), missing };
+    timers[target] = setTimeout(() => {
+      if (attempt.trigger === 'boot' && deps.isLowData()) wait(target, attempt, tries, 'low-data', missing);
+      else run(target, attempt.trigger, tries + 1);
+    }, delay);
+    timers[target]?.unref?.();
+  };
+
+  const runJob = async (target: SetupInstallTarget, attempt: SetupInstallAttempt, tries: number): Promise<void> => {
+    updateRunning(target, { missing: await readMissing(target) });
+    const output = setupOutputTracker();
+    try {
+      await deps.run[target]((line) => {
+        const text = output.line(line);
+        if (text !== null) updateRunning(target, { detail: text.slice(0, MAX_DETAIL_LENGTH) });
+      });
+      jobs[target] = { state: 'succeeded', ...attempt, finishedAt: isoAt(deps.now()) };
+    } catch (error) {
+      if (isConnectionFailure(error)) {
+        wait(target, attempt, tries, 'offline', await readMissing(target));
+        attemptEnded(target);
+        return;
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      jobs[target] = { state: 'failed', ...attempt, finishedAt: isoAt(deps.now()), message };
+    }
+    attemptEnded(target);
+    for (const resolve of waiters[target].splice(0)) resolve();
+  };
+
+  const run = (target: SetupInstallTarget, trigger: SetupInstallTrigger, tries: number): void => {
+    const attempt = { trigger, startedAt: isoAt(deps.now()) };
+    jobs[target] = { state: 'running', ...attempt, detail: null, missing: null };
+    void runJob(target, attempt, tries);
+  };
+
   return {
     report: () => ({
-      targets: { herdr: status('herdr'), tmux: status('tmux'), gh: status('gh'), socat: status('socat') },
+      starting,
+      targets: Object.fromEntries(SETUP_INSTALL_TARGETS.map((target) => [target, status(target)])) as SetupInstallsReport['targets'],
     }),
     start: (target, trigger) => {
       const before = status(target);
       if (before.block !== null || before.job.state === 'running') return before;
-      const startedAt = new Date(deps.now()).toISOString();
-      const brew = isBrewTarget(target);
-      const waiting = brew && (jobs.tmux.state === 'running' || jobs.gh.state === 'running');
-      jobs[target] = { state: 'running', trigger, startedAt, detail: waiting ? BREW_WAITING : null };
-      if (brew) brewQueue = brewQueue.then(() => runJob(target, trigger, startedAt));
-      else void runJob(target, trigger, startedAt);
-      return { block: null, job: jobs[target] };
+      clearTimeout(timers[target]);
+      run(target, trigger, 0);
+      return status(target);
+    },
+    settled: (target) =>
+      jobs[target].state === 'running' || jobs[target].state === 'waiting'
+        ? new Promise((resolve) => waiters[target].push(resolve))
+        : Promise.resolve(),
+    startDecided: () => {
+      starting = false;
     },
   };
 }
 
-async function installHerdr(): Promise<void> {
-  const report = await ensureHerdr({ mode: 'sync' });
+async function installHerdr(managed: ManagedToolDeps): Promise<void> {
+  // Joins the running install of `tools`. Without Git Bash no Herdr server starts.
+  if (platformOf(managed) === 'win32') await installManaged(['git'], managed);
+  // The report holds only text, and `isConnectionFailure` needs the error itself.
+  let downloadError: unknown;
+  const installBinary = () => installHerdrBinary().catch((error: unknown) => {
+    downloadError = error;
+    throw error;
+  });
+  const report = await ensureHerdr({ mode: 'sync', deps: { installBinary } });
   if (isHerdrSetupSkipped(report)) throw new Error(report.skipped);
   for (const warning of report.warnings) console.warn(`[setup] ${warning}`);
   if (report.server.running) return;
-  const message = [report.server.reason, report.server.hint].filter(Boolean).join(' ');
-  throw new Error(message || 'The Herdr session server did not start.');
+  const { pageMessage, reason } = report.server;
+  throw new Error(pageMessage ?? reason ?? 'The Herdr session server did not start.', { cause: downloadError });
 }
 
-async function installWithBrew(target: BrewTarget, onLine: (line: string) => void): Promise<void> {
-  const brew = findExecutableOnPath('brew', process.env.PATH);
-  if (brew === null) throw new Error('Homebrew is not available.');
-  const output = setupOutputTracker();
-  const code = await runPiped(brew, ['install', target], {
-    onLine: (line) => {
-      output.line(line);
-      onLine(line);
-    },
-    timeoutMs: BREW_TIMEOUT_MS,
-    timeoutLine: BREW_TIMEOUT_LINE,
-    env: { ...process.env, NONINTERACTIVE: '1', HOMEBREW_NO_ENV_HINTS: '1' },
-  });
-  if (code !== 0) throw new Error(output.failure() || `brew install ${target} exited ${code}`);
-  if (findExecutableOnPath(target, process.env.PATH) === null) {
-    throw new Error(`Homebrew finished, but ${target} is not on the dashboard's PATH.`);
-  }
+/** The tools every conversation needs, whatever the coding agent. */
+const FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git', 'tmux'];
+const WINDOWS_FIRST_START_TOOLS: readonly InstallableTool[] = ['node', 'git'];
+const platformOf = (managed: ManagedToolDeps): NodeJS.Platform => managed.platform ?? process.platform;
+const firstStartTools = (managed: ManagedToolDeps): readonly InstallableTool[] =>
+  (platformOf(managed) === 'win32' ? WINDOWS_FIRST_START_TOOLS : FIRST_START_TOOLS);
+/** Got with a button or a feature. A start only checks whether the user has their own by now. */
+const LATER_TOOLS: readonly InstallableTool[] = ['gh', 'glab', 'mkcert', 'ttyd'];
+
+/** The job of every start. */
+async function installFirstStartTools(deps: ManagedToolDeps): Promise<void> {
+  await repairToolLinks(LATER_TOOLS, deps).catch((error: unknown) => console.warn('[setup] Could not check the links in tools/bin:', error));
+  await installManaged(firstStartTools(deps), deps);
+}
+
+/** Gets all of them, also when one fails; then names what failed. */
+async function installManaged(tools: readonly InstallableTool[], deps: ManagedToolDeps): Promise<void> {
+  const failed = (await Promise.all(tools.map((tool) => ensureManagedTool(tool, deps)))).filter((result) => !managedToolUsable(result));
+  if (failed.length === 0) return;
+  const offline = failed.find((result) => result.status === 'failed' && isConnectionFailure(result.error));
+  if (offline?.status === 'failed') throw offline.error;
+  throw new Error(failed.map(({ message }) => message).join(' '));
 }
 
 async function installSocat(): Promise<void> {
   const outcome = await ensureSocatInstalled();
   if (outcome.status === 'installed' || outcome.status === 'replaced' || outcome.status === 'present') return;
-  throw new Error(formatSocatInstallOutcome(outcome)?.text ?? 'socat could not be installed.');
+  // Not `outcome.fix`: it names a `pan` command, and the page has a button.
+  throw new Error(outcome.message || 'socat could not be installed.');
 }
 
 /** The real installs. */
-export function defaultSetupInstallRunners(): SetupInstallerDeps['run'] {
+export function defaultSetupInstallRunners(managed: ManagedToolDeps = {}): SetupInstallerDeps['run'] {
   return {
-    herdr: installHerdr,
-    tmux: (onLine) => installWithBrew('tmux', onLine),
-    gh: (onLine) => installWithBrew('gh', onLine),
+    tools: () => installFirstStartTools(managed),
+    herdr: () => installHerdr(managed),
+    tmux: () => installManaged(['tmux'], managed),
+    gh: () => installManaged(['gh'], managed),
     socat: installSocat,
+    claude: (onLine) => installCodingAgent('claude', onLine),
+    codex: (onLine) => installCodingAgent('codex', onLine),
+    pi: (onLine) => installCodingAgent('pi', onLine),
+    opencode: (onLine) => installCodingAgent('opencode', onLine),
   };
 }
 
+const isCodingAgent = (target: SetupInstallTarget): target is InstallableCodingAgent => target in CODING_AGENT_PACKAGES;
+
+/** What the real installs would download now; null when nothing, or when the size is not known before. */
+export async function setupInstallMissing(target: SetupInstallTarget, managed: ManagedToolDeps = {}): Promise<SetupInstallMissing | null> {
+  if (target === 'socat' || isCodingAgent(target)) return null;
+  if (target === 'herdr') {
+    const asset = managedToolAsset(MANAGED_TOOLS.herdr, managed.platform, managed.arch);
+    if (!asset || (await probeHerdrAvailability()).binary !== null) return null;
+    return { names: [MANAGED_TOOLS.herdr.label], bytes: asset.bytes };
+  }
+  const { missing, bytes } = await planManagedTools(target === 'tools' ? firstStartTools(managed) : [target], managed);
+  return missing.length === 0 ? null : { names: missing.map((tool) => MANAGED_TOOLS[tool].label), bytes };
+}
+
 /**
- * FR-7: whether a dashboard that starts without Herdr may install it unasked. Only the default
- * home's own dashboard may: a test home, a workspace container, a peer dashboard or CI must never
- * install a binary on the host.
+ * Whether a dashboard that starts may install tools unasked (PAN-6557 FR-7, PAN-8103 D-8). Only the
+ * default home's own dashboard may: a test home, a workspace container, a peer dashboard or CI must
+ * never install a binary on the host.
  */
-export function herdrAutoInstallAllowed(input: {
+export function automaticInstallAllowed(input: {
   session: string;
   uid: number | undefined;
   env: NodeJS.ProcessEnv;

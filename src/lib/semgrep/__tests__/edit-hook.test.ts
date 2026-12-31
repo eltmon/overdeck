@@ -1,10 +1,6 @@
-import { spawn } from 'node:child_process';
-import { chmod, copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   runSemgrepEditHook,
@@ -12,39 +8,7 @@ import {
   type SemgrepEditHookDeps,
 } from '../../../../sync-sources/hooks/semgrep-edit-hook.ts';
 import { semgrepInSessionEnv } from '../in-session.js';
-import { HOOK_SCRIPT_NAMES, OVERDECK_HOOK_REGISTRATIONS } from '../../claude-hooks-registration.js';
-
-/**
- * Run `bash <scriptPath>` with `stdin` on its stdin, and collect stdout.
- * The shim may exit before it reads stdin, so the write can fail with EPIPE. The stdin 'error'
- * listener records that code instead of letting it become an unhandled error (PAN-5813), and the
- * promise settles only after both the child and its stdin stream have closed, so `stdinError` is
- * final when the caller reads it.
- */
-function runShim(
-  scriptPath: string,
-  stdin: string,
-): Promise<{ stdout: string; code: number | null; stdinError: string | undefined }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('bash', [scriptPath]);
-    let stdout = '';
-    let code: number | null = null;
-    let stdinError: string | undefined;
-    let open = 2;
-    const settle = () => {
-      open -= 1;
-      if (open === 0) resolve({ stdout, code, stdinError });
-    };
-    child.stdout.on('data', (chunk) => { stdout += chunk; });
-    child.on('error', reject);
-    child.on('close', (exitCode) => { code = exitCode; settle(); });
-    // A shim that exits before reading stdin makes this write EPIPE; the exit code is the answer.
-    child.stdin.on('error', (err: NodeJS.ErrnoException) => { stdinError = err.code ?? err.message; });
-    child.stdin.on('close', settle);
-    child.stdin.write(stdin);
-    child.stdin.end();
-  });
-}
+import { applyOverdeckHookRegistrations, HOOK_SCRIPT_NAMES, type ClaudeSettings } from '../../claude-hooks-registration.js';
 
 const HOME = '/h';
 const AGENT_ID = 'agent-work-1';
@@ -262,61 +226,11 @@ describe('runSemgrepEditHook (PAN-4591 WI-4 ac1/ac2/ac3/ac6/ac7)', () => {
   });
 });
 
-const REAL_SHIM = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'sync-sources', 'hooks', 'semgrep-edit-hook');
-
-describe('semgrep-edit-hook shell entry point (PAN-4591 WI-4 ac7)', () => {
-  let dir: string;
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'semgrep-edit-hook-shim-'));
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it('exits 0 with empty stdout when the bundle is missing', async () => {
-    const shimPath = join(dir, 'semgrep-edit-hook');
-    await copyFile(REAL_SHIM, shimPath);
-    await chmod(shimPath, 0o755);
-    const { stdout, code } = await runShim(shimPath, writePayload('Write', '/repo/src/a.ts'));
-    expect(code).toBe(0);
-    expect(stdout).toBe('');
-  });
-
-  it('exits 0 with empty stdout when the bundle exits 3', async () => {
-    const shimPath = join(dir, 'semgrep-edit-hook');
-    await copyFile(REAL_SHIM, shimPath);
-    await chmod(shimPath, 0o755);
-    await writeFile(join(dir, 'semgrep-edit-hook.js'), '#!/usr/bin/env node\nprocess.exit(3);\n');
-    const { stdout, code } = await runShim(shimPath, writePayload('Write', '/repo/src/a.ts'));
-    expect(code).toBe(0);
-    expect(stdout).toBe('');
-  });
-
-  it('absorbs EPIPE when the shim exits before reading an 8 MiB stdin payload (PAN-5813)', async () => {
-    const shimPath = join(dir, 'semgrep-edit-hook');
-    await copyFile(REAL_SHIM, shimPath);
-    await chmod(shimPath, 0o755);
-    const uncaught: unknown[] = [];
-    const onUncaught = (err: unknown) => { uncaught.push(err); };
-    process.on('uncaughtException', onUncaught);
-    try {
-      const { stdout, code, stdinError } = await runShim(shimPath, 'x'.repeat(8 * 1024 * 1024));
-      expect(code).toBe(0);
-      expect(stdout).toBe('');
-      expect(stdinError).toBe('EPIPE');
-      expect(uncaught).toEqual([]);
-    } finally {
-      process.off('uncaughtException', onUncaught);
-    }
-  });
-});
-
 describe('hook registration (PAN-4591 WI-4 ac5)', () => {
-  it('lists semgrep-edit-hook and its bundle in HOOK_SCRIPT_NAMES, never in OVERDECK_HOOK_REGISTRATIONS', () => {
-    expect(HOOK_SCRIPT_NAMES).toContain('semgrep-edit-hook');
+  it('lists the bundle in HOOK_SCRIPT_NAMES, and does not register it for every session', () => {
     expect(HOOK_SCRIPT_NAMES).toContain('semgrep-edit-hook.js');
-    expect(OVERDECK_HOOK_REGISTRATIONS.some((r) => r.scriptName.startsWith('semgrep-edit-hook'))).toBe(false);
+    const settings: ClaudeSettings = {};
+    applyOverdeckHookRegistrations(settings, '/bin-dir', { platform: 'linux', resolveNode: () => '/n/node' });
+    expect(JSON.stringify(settings)).not.toContain('semgrep-edit-hook');
   });
 });

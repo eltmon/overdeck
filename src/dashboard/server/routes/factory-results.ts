@@ -3,7 +3,7 @@
  *
  * `GET /api/projects/:projectKey/acceptance?issues=A,B` (scope `read:state`,
  * PRD D-1) answers one project-scoped read for every surface: the issue drawer
- * asks for one issue, Loop asks for up to 25 PR-row issues of one project in one
+ * asks for one issue, Work, Merge asks for up to 25 issues of one project in one
  * request, and ProjectHome and the conversation menu ask with no `issues` to
  * learn `enabled`. The view itself is built by
  * `src/lib/cloister/factory-results.ts` (the D-2 join and D-3 head); a disabled
@@ -42,7 +42,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { previewFollowUp, sendFollowUp } from '../../../lib/cloister/acceptance-follow-up.js';
 import {

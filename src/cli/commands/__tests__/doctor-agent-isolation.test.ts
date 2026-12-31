@@ -99,6 +99,14 @@ describe('pan doctor agent isolation (PAN-5754 FR-13)', () => {
     ]);
   });
 
+  it.each(['linux', 'darwin', 'win32'] as const)('says when no Node can run the write guard, because every launch is refused then: %s', async (platform) => {
+    const deps = { pushCredentials: noPushCredentials, projects: noProjects, config: {}, platform, ...present() };
+    const row = async (hookNodes?: string[]) => (await checkAgentIsolation({ ...deps, harnesses: ['claude-code'], ...(hookNodes ? { hookNodes } : {}) }))
+      .find((check) => check.name === 'Write guard of isolated agents');
+    expect(await row()).toBeUndefined();
+    expect(await row([])).toMatchObject({ status: 'error', message: 'no usable Node.js (Node.js was not found): every isolated Claude Code agent is refused at launch' });
+  });
+
   it('warns and reports nothing else when isolation is switched off', async () => {
     const checks = await checkAgentIsolation({ pushCredentials: noPushCredentials, projects: noProjects, config: { agents: { isolation: { enabled: false } } }, platform: 'linux', searchPath: '' });
     expect(checks).toHaveLength(1);

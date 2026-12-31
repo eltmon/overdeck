@@ -11,7 +11,7 @@
  * carries an imported password.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { BROWSER_PASSWORD_CSV_MAX_BYTES } from '../../../lib/browser/passwords/csv-import.js';
 import { BrowserPasswords } from '../../../lib/browser/passwords/service.js';

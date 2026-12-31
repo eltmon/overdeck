@@ -1,0 +1,334 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8083: On a narrow window, a question leaves 62 pixels for the issue below it in the drawer",
+    "updated": "2026-12-30T16:46:39.093Z"
+  },
+  "plan": {
+    "id": "pan-8083",
+    "title": "On a narrow window, a question leaves 62 pixels for the issue below it in the drawer",
+    "status": "running",
+    "uid": "d13d4a8e-109a-44fd-9ed1-050610e1b810",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:45:00Z",
+    "updated": "2026-12-30T16:46:39.093Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8083",
+        "label": "PAN-8083",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8024",
+        "label": "PAN-8024",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "issue-view",
+      "narrow-window"
+    ],
+    "narratives": {
+      "Problem": "At 390 px an open question leaves 62 of 844 px, or less, for the tab below it, because the body of the tab is a second scroller that gets only the height that is left.",
+      "Proposal": "Below 640 px only the drawer or the page scrolls: the body is as high as its content, the row of tabs stays at the top, the message box at the bottom, and a press on a tab shows its start.",
+      "NonGoals": "- No change in a window of 640 px or wider, at any height.\n- No change of the phone app and the phone screens (#7941).\n- No other look or order of the row of tabs: it still wraps to more lines (PAN-7060).\n- No higher transcript in the Conversation tab: its pane keeps at least 400 px.\n- No new limit for the inner boxes that have one: transcript, list of sessions, diff, plan map, terminal.\n- No new hint for a question that arrives while a person has scrolled past the top; the page does not jump to it.\n- No special layout for a window that is both narrow and lower than about 500 px.\n- No flag and no setting that brings the old scrolling back.\n- No change of what the top band says or of which button it shows (PAN-8089)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The drawer and the full page both change, with and without a question.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The message box stays at the bottom of the window instead of at the end of the content.",
+        "rationale": "PRD D-2; the issue asks only that it can be reached, and the browser test of #8026 already requires it inside the window at 390 px."
+      },
+      {
+        "summary": "\"At this width\" means below 640 px (Tailwind max-sm).",
+        "rationale": "#8065 and #8077 use the same limit for the same view."
+      },
+      {
+        "summary": "The question loses its own scroller when narrow.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A press that opens a tab shows its start.",
+        "rationale": "PRD D-5"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "whole-drawer-scrolls",
+          "expected": "In a narrow window the whole drawer scrolls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At this width the whole drawer scrolls"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac1"
+          }
+        },
+        {
+          "id": "tabs-stay",
+          "expected": "The row of tabs stays at the top while the drawer scrolls.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the row of tabs stays at the top while it does"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac1"
+          }
+        },
+        {
+          "id": "question-reachable",
+          "expected": "The question, its answer box and Send can be reached.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The question, its answer box and Send can be reached"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac3"
+          }
+        },
+        {
+          "id": "tab-content-reachable",
+          "expected": "The last line of each tab can be read.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "reads the last line of each tab"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac2"
+          }
+        },
+        {
+          "id": "message-box-reachable",
+          "expected": "A person can type in the message box.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "types in the message box"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac4"
+          }
+        },
+        {
+          "id": "wide-unchanged",
+          "expected": "At 1440 px nothing changes.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At 1440 px nothing changes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "narrow-scroll",
+            "criterion": "narrow-scroll.ac5"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8083-on-a-narrow-window-a-question-leaves-62-pixels-for-the-issue-below-it-in-the-drawer.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "narrow-scroll",
+        "title": "In a narrow window the whole issue scrolls, with the tabs at the top and the message box at the bottom",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8083",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.tsx",
+            "src/dashboard/frontend/src/components/chat/ComposerResizeFrame.tsx",
+            "src/dashboard/frontend/src/components/chat/FailedMessages.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerResizeFrame.test.tsx",
+            "src/dashboard/frontend/tests/pan-8083-narrow-issue.spec.ts",
+            "src/dashboard/frontend/tests/pan-8026-issue-top.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8083.md",
+            "docs/screenshots/pan-8083/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/IssueDetail.test.tsx src/components/issue-view/sameTop.test.tsx src/components/issue-view/IssueMessageDock.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/components/chat/__tests__/ComposerResizeFrame.test.tsx src/components/drawer/IssueDrawer.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8083-narrow-issue.spec.ts tests/pan-8026-issue-top.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The six Vitest files pass",
+            "Both Playwright files pass, pan-8083-narrow-issue.spec.ts at 390 and 1440 px",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "owns": [
+            "layout of the narrow issue view: one scroller, row of tabs at the top, message box at the bottom"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8083.md: let only the shell scroll below 640 px, keep the row of tabs at its top and the message box at its bottom, and prove it in a browser at 390 and 1440 px. Also correct the header comments of ComposerResizeFrame.tsx and IssueMessageDock.tsx, which say that the dock has no wrapper."
+        },
+        "items": [
+          {
+            "id": "narrow-scroll.ac1",
+            "title": "Given the drawer or the full page at 390 x 844 px with a question of four explained answers, a title of 120 characters and an issue in two repositories, when the wheel turns over any part of it, then the whole issue scrolls and the row of tabs stays at the top edge of the drawer or page while the content of the tab passes under it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-scroll.ac2",
+            "title": "Given the same issue, when a person opens Overview, Conversation, Tasks, Plan, Changes, Repositories, Activity, Discussion and Skills (and Folder on the full page) and scrolls to the end, then the browser test, on an isolated dashboard and in a browser context of its own, finds the last line of each between the row of tabs and the message box, with elementFromPoint and not only toBeInViewport.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-scroll.ac3",
+            "title": "Given the same issue, when a person scrolls to the question, picks an answer and presses Send, then nothing covers the answer box or Send, and exactly one answer request goes out; the card has no scroller of its own at this width.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-scroll.ac4",
+            "title": "Given a narrow window with or without a question, then on every tab the message box accepts typed text and is wholly inside the window without a scroll (on Conversation and Folder, their own input is reached by a scroll), and an open Actions menu renders above the row of tabs and the message box.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "narrow-scroll.ac5",
+            "title": "Given a window of 1440 px, then the drawer and the page have no scroll range, the body of the tab scrolls as before, the row of tabs is not sticky, and with a stored composer height of 5000 px the editor still falls back to at most 70 % of the height of the issue view; docs/ISSUE-VIEW.md states the narrow rule and no longer says that Conversation or Folder scroll in their own way.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tab-start",
+        "title": "In a narrow window a press that opens a tab shows the start of that tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8083",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/issue-detail/showTabStart.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/showTabStart.test.ts",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDetail.tsx",
+            "src/dashboard/frontend/src/components/drawer/IssueDrawer.tsx",
+            "src/dashboard/frontend/src/components/Stage/cockpit/IssueMissionControl.tsx",
+            "src/dashboard/frontend/tests/pan-8083-narrow-issue.spec.ts",
+            "docs/ISSUE-VIEW.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-detail/showTabStart.test.ts src/components/issue-detail/IssueDetail.test.tsx",
+            "npm run build && cd src/dashboard/frontend && npx playwright test tests/pan-8083-narrow-issue.spec.ts"
+          ],
+          "expected_outputs": [
+            "showTabStart.test.ts and IssueDetail.test.tsx pass",
+            "pan-8083-narrow-issue.spec.ts passes"
+          ],
+          "readiness": "ready",
+          "excludes": [
+            "layout of the narrow issue view: one scroller, row of tabs at the top, message box at the bottom"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8083.md: add showTabStart and call it from every press in IssueDetail that opens a tab, never from an effect."
+        },
+        "items": [
+          {
+            "id": "tab-start.ac1",
+            "title": "Given 390 px and the end of a long Overview, when a person presses the tab Plan, or the button that opens \"Gather PRs\" far down in Repositories, then the start of the new content renders directly below the row of tabs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-start.ac2",
+            "title": "Given 390 px and the question at the top, when a person presses the step \"Work\" and less than 200 px of the tab would show, then the page scrolls and the Conversation tab renders in the window; when 200 px or more show, the scroll position survives the press.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-start.ac3",
+            "title": "Given 390 px, when an issue opens, the state chooses its first tab, or a question arrives, then nothing scrolls and the scroll position of the drawer or page is preserved (0 after a load).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tab-start.ac4",
+            "title": "Given a window of 640 px or wider, where the row of tabs is not sticky, then a press on a tab changes no scroll position of the drawer or page.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "narrow-scroll",
+        "to": "tab-start",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

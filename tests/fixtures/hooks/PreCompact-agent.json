@@ -1,0 +1,34 @@
+{
+  "event": "PreCompact",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreCompact",
+    "trigger": "auto"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "In addition to any other instructions, keep these in the summary under the heading \"Open work\":\n- this session's role, its issue ID, the task in progress and the next step;\n- every promise to a person or another agent that is not kept yet: what, to whom, by when;\n- questions that wait for an answer, and what was approved or refused, in the words used;\n- background commands, workers and scheduled messages this session still waits for;\n- in the Flywheel conversation, the last \"flywheel-tick:\" line, copied exactly.\n",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "compact",
+          "hookName": "PreCompact",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

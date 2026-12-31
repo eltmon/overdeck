@@ -26,11 +26,11 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { DerivedIssueState } from '@overdeck/contracts';
 
-import { requireIssueHome, requireIssueProjectPath } from '../../../../lib/issue-home.js';
+import { requireIssueProjectPath, requireStartableIssue } from '../../../../lib/issue-home.js';
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
 import { issueResponsibility } from '../../../../lib/projects/responsible.js';
@@ -387,6 +387,7 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       (Option.isSome(urlOpt) && urlOpt.value.searchParams.get('force') === 'true') ||
       (body as { force?: unknown })?.force === true;
 
+    requireStartableIssue(issueId);
     const projectPath = requireIssueProjectPath(issueId);
     const here = issueResponsibility(issueId);
     if (!here.ours) return guardedReviewResponse(issueId, { kind: 'other-home', error: here.reason });
@@ -750,7 +751,7 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (!parsedIssueId) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
-    requireIssueHome(issueId);
+    requireStartableIssue(issueId);
     const here = issueResponsibility(issueId);
     if (!here.ours) return guardedReviewResponse(issueId, { kind: 'other-home', error: here.reason });
     const canonicalIssueId = issueId.toUpperCase();

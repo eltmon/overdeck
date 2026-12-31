@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import { cn } from '../../lib/utils';
+import { IssueAnchor, keepBrowserMenu } from '../issue-link/IssueAnchor';
 import { TrackerButton } from '../issue-link/TrackerButton';
 import PhaseGlyph, { type PhaseGlyphPhase } from './PhaseGlyph';
 import { IssuePeek } from '../issue-detail/IssuePeek';
@@ -130,6 +131,8 @@ export default function IssueRow({
   const hasAgent = Boolean(agent?.name);
   const gridTemplateColumns = GRID_TEMPLATES[variant];
   const open = () => onOpen?.(issueId);
+  // The row takes the focus itself, so its links are no tab stops (PAN-8072).
+  const link = { issueId, onOpen: onOpen && open, tabIndex: -1 };
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -165,15 +168,15 @@ export default function IssueRow({
       }}
     >
       <span aria-hidden="true" className="hidden @[1100px]:block" />
-      {/* A click on the ID is one on the row (PAN-8027); the tracker has a button of its own. */}
+      {/* The ID leads to the issue in Overdeck (PAN-8027); the tracker has a button of its own. */}
       <span className="flex min-w-0 shrink-0 items-center gap-[4px]">
-        <span className="truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground">{issueId}</span>
+        <IssueAnchor {...link} onContextMenu={keepBrowserMenu} className="truncate font-mono text-[11px] leading-none tracking-[0.02em] text-muted-foreground" />
         <TrackerButton issueId={issueId} url={trackerUrl} className="-my-[4px]" />
       </span>
       <PhaseGlyph phase={phase} />
       <span className="order-last min-w-0 basis-full @[1100px]:order-none">
         <span className="flex min-w-0 flex-wrap items-center gap-[8px] @[1100px]:flex-nowrap">
-          <span className="line-clamp-2 basis-full text-[13px] leading-[1.35] text-foreground @[1100px]:block @[1100px]:basis-auto @[1100px]:truncate @[1100px]:leading-none">{title}</span>
+          <span className="line-clamp-2 basis-full text-[13px] leading-[1.35] text-foreground @[1100px]:block @[1100px]:basis-auto @[1100px]:truncate @[1100px]:leading-none"><IssueAnchor {...link}>{title}</IssueAnchor></span>
           {verbBadge && <span className="shrink-0">{verbBadge}</span>}
           {trailingBadge && <span className="shrink-0">{trailingBadge}</span>}
         </span>

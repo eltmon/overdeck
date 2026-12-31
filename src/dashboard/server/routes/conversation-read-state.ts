@@ -7,7 +7,7 @@
  * PAN-7734: `done` names the questions of the agent that the operator marked **Done** in "My questions".
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { markQuestionsDone } from '../../../lib/overdeck/conversation-done-questions.js';
 import { applyReadAction, type ReadAction } from '../../../lib/overdeck/conversation-read-actions.js';

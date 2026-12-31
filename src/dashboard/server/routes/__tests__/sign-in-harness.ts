@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Effect, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { BROWSER_AGENT_HEADER, type BrowserCallerCredential } from '../../../../lib/browser/agent-caller.js';
 import type { ServerTab } from '../../../../lib/browser/host-types.js';

@@ -14,7 +14,7 @@
  * terminal-backend and cost reads, and those stall on a paging host.
  */
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import type { HostMetricSample, HostMetricSignal } from '../../../../lib/system-health/types.js';
 import { getSupervisedConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';

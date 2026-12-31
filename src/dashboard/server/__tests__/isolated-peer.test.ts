@@ -9,7 +9,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { ProcFs } from '../../../lib/agent-isolation/roots.js';
@@ -224,7 +224,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     scope = await Effect.runPromise(Scope.make());
     const context = await Effect.runPromise(Layer.build(HttpRouter.serve(routes, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer))).pipe(Effect.provideService(Scope.Scope, scope)));
     const address = Context.get(context, HttpServer.HttpServer).address;
-    if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+    if (!('port' in address)) throw new Error('expected a TCP address');
     port = address.port;
   });
 

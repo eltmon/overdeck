@@ -1,18 +1,21 @@
 /**
- * PAN-2908 · C-SIMPLE §3.1.6 — simple-mode string catalog + banned-words lint.
+ * PAN-2908 · C-SIMPLE §3.1.6 — the plain string catalog + banned-words lint.
  *
- * Simple-mode UI copy must live in this catalog (or in userFacingState.ts) and
+ * The copy of Home and the words of an issue must live in this catalog (or in userFacingState.ts) and
  * must not contain internal jargon. The lint test
  * (src/lib/__tests__/simple-foundations.test.ts) scans both this catalog and
- * the simple components' source. Internal terms belong to Advanced mode only.
+ * the source of the plain components.
  */
 import { PLANNED_NOT_STARTED } from '../issueStateWords';
+
+/** The button of an issue whose agent got stuck, the same in the drawer, on Home and on the Board. */
+export const RECOVER_LABEL = 'Recover agent';
 
 /** The button of an issue whose review found problems, and the message that it sends to the agent. */
 export const FIX_FINDINGS_LABEL = 'Tell the agent to fix them';
 export const FIX_FINDINGS_MESSAGE = 'Please address the review findings and get this back to green.';
 
-/** Internal jargon that must never appear in simple-mode user-facing strings. */
+/** Internal jargon that must never appear in these user-facing strings. */
 export const BANNED_WORDS: RegExp[] = [
   /\bconvoy\b/i,
   /\bspecialists?\b/i,
@@ -39,7 +42,7 @@ export function findBannedWords(text: string): string[] {
 }
 
 /**
- * Simple-mode chrome strings (section titles, hints, empty states).
+ * Chrome strings of Home and set-up (section titles, hints, empty states).
  * State-specific labels live in ./userFacingState.ts and are linted too.
  */
 export const SIMPLE_STRINGS = {
@@ -54,6 +57,14 @@ export const SIMPLE_STRINGS = {
     chipNoProject: 'Not in a project',
     chipAddProject: 'Add a project…',
     nothingNeedsYou: 'Nothing needs you right now. Nice.',
+    // PAN-8034 — one project on Home. `{project}` is its name, `{n}` the number outside it.
+    nothingNeedsYouIn: 'Nothing in {project} needs you.',
+    nothingKnownNeedsYouIn: 'Nothing known in {project} needs you.',
+    oneWaitsOutside: '{n} more waits outside {project}.',
+    moreWaitOutside: '{n} more wait outside {project}.',
+    showAllProjects: 'Show all projects',
+    readingProjects: 'Reading your projects…',
+    projectChoice: 'Project shown on Home',
     quietEmpty: 'Nothing here yet.',
     everythingElseMoving: 'Everything else is moving on its own.',
     othersWaitingSub: 'Some work below is waiting to start or has hit a problem.',
@@ -69,6 +80,7 @@ export const SIMPLE_STRINGS = {
     sheetTitle: 'How can I help you?',
     statusNeedYou: 'need you',
     statusWorking: 'being worked on',
+    statusPaused: 'paused',
     statusReady: 'ready to merge',
     statusFinished: 'finished this week',
     readyWhenYouAreTitle: 'Ready when you are',
@@ -82,13 +94,9 @@ export const SIMPLE_STRINGS = {
     workingSheetSub: 'Nothing for you to answer. A row that hit a problem has a button to nudge it.',
     hitAProblem: 'Hit a problem',
     pausedByYou: 'Paused by you',
-    resume: 'Resume',
+    resume: 'Let agent continue',
     finishedThisWeekTitle: 'Finished this week',
     /** `{n}` is replaced by the number of hidden rows. */
-    showMore: 'Show {n} more',
-    showFewer: 'Show fewer',
-    allowOnce: 'Allow once',
-    fixThem: 'Tell it to fix them',
     welcome: 'Welcome to Overdeck.',
     firstProjectTitle: 'Add your first project',
     firstProjectBody: 'A project is a code folder or a GitHub repo. Agents work inside it, on their own branch, so your checkout stays untouched.',
@@ -103,46 +111,20 @@ export const SIMPLE_STRINGS = {
     emptySheet: 'Work you start shows up here: what needs you first, then what is running, then what finished.',
   },
   issue: {
-    backToMyWork: '← My work',
-    composerPlaceholder: 'Say something to the agent… (steer it, correct it, ask why)',
-    composerWakes: 'It is not running right now. A message wakes it up.',
-    messageLabel: 'Message to the agent',
     readReport: 'Read the report',
-    notFoundTitle: "Can't find that task",
-    notFoundSub: 'It may have moved, or it was removed.',
-    loadingTitle: 'Loading…',
-    loadingSub: 'Overdeck is getting this task.',
-    noAnswerTitle: 'Overdeck does not answer',
-    noAnswerSub: 'This page fills in by itself when it answers again.',
-    backButton: 'Back to My work',
-    composerHint: 'Talking to it never interrupts the work — it reads you between tasks.',
-    whatHappened: 'What happened',
-    advancedDisclosure: 'Advanced — the machinery behind this task',
-    getHelp: 'Get help',
-    steps: ['Started', 'Writing code', 'Checking', 'Ready'] as const,
     // PAN-3090 — narrative feed.
-    feedTitle: "What it's doing",
-    waitingOnYou: 'waiting on you',
     taskStartedPrefix: 'Task started · told to ',
     rawPromptDisclosure: 'See the full instructions it was given',
     readMore: 'Read more',
     showLess: 'Show less',
-    pausedWaiting: 'Paused — waiting for your answer',
-    pausedToStart: 'Paused — waiting for you to start the work',
     sentToAgent: 'Sent to the agent',
     // PAN-3090 follow-up — a question with no written-out choices (detected
     // from the agent's screen rather than asked through a form) shows the
     // terminal tail so the operator can see what the decision actually is.
     screenExcerptLabel: "Here's what it's showing on its screen:",
-    liveLabel: 'live',
-    readyLiveRow: 'All checks passed — ready when you are',
     // PAN-7797 — the issue's tabs in Overdeck's browser.
     browserTabsTitle: 'Open browser tabs',
     browserTabLabel: 'Browser tab',
-  },
-  mode: {
-    simple: 'Simple',
-    advanced: 'Advanced',
   },
   setup: {
     title: 'Get set up',
@@ -172,22 +154,21 @@ export const SIMPLE_STRINGS = {
     socatTodo: 'Install the sandbox network helper (socat)',
     memoryPrefix: 'Free memory: ',
     memoryLow: 'New agents may wait for memory to free up.',
-    runThis: 'Run this in a terminal, then re-check:',
-    // PAN-6557 — Set up installs what it can; a row that shows a command says why.
+    // PAN-8103 — every step has one button, and no step asks for a command.
+    install: 'Install',
+    signIn: 'Sign in',
+    openSettings: 'Open settings',
+    openPage: 'Open its page',
+    openDockerPage: "Open Docker's page",
+    toolsTodo: 'Get the tools Overdeck needs',
     installing: 'Installing…',
     installFailed: 'The install did not finish: ',
+    openFailed: 'The window did not open: ',
+    waitingOffline: 'No network. Overdeck tries again by itself.',
+    waitingLowData: 'This connection is metered. Overdeck continues by itself on another one.',
     tryAgain: 'Try again',
-    runInstead: 'You can also run this in a terminal, then re-check:',
-    reasonSignIn: 'You sign in with your own account, so Overdeck cannot do this step for you.',
-    reasonChooseAgent:
-      'Which coding agent to use is your choice, and each one needs your own account, so Overdeck does not pick one for you.',
-    reasonNeedsAdmin:
-      "This comes from your system's package manager, which needs an administrator password. The dashboard cannot ask for one.",
-    reasonNeedsHomebrew:
-      'Overdeck installs this with Homebrew, which is not available here. Installing Homebrew needs your password.',
-    reasonDockerDesktop: 'Docker Desktop has its own installer, and you accept its terms when you open it.',
+    asksForPassword: "This opens a window that asks for your computer's password.",
     reasonPlatform: 'Overdeck cannot install this on this operating system.',
-    reasonUnknown: 'Overdeck could not check whether it can install this itself.',
     // PAN-6033 — the quiet strip at the bottom of Home once setup passes.
     setUpDone: 'Set up',
     setUpAnywhere: 'Set up Anywhere',

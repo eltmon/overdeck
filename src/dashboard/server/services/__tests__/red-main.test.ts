@@ -19,7 +19,7 @@ import { withGitHubEvent } from '../../../../lib/github-quota/event.js';
 import { heldRedCi, keepWatchedCi } from '../red-main-watch.js';
 import { _resetRedMainForTests, flakyIssueBody, quietRedMain, recordFlakyTest, redMainHold, redMainProjectHold, runRedMainTick, type RedMainTickDeps } from '../red-main.js';
 
-const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
+const project = { key: 'overdeck', path: '/repos/r', repo: 'o/r', ticketsRepo: 'o/r', branch: 'main', role: 'act' as const, filesIssues: true };
 const red: RedMain = { kind: 'red', sha: '9a780ad2f1234567', runId: 77, url: 'https://github.com/o/r/actions/runs/77', attempt: 1, again: false, runAttempt: 1, newerRun: false, rechecking: false, lastGreenSha: 'aaa', first: { sha: '9a780ad2f1234567', url: 'https://github.com/o/r/actions/runs/77', since: '2026-12-24T04:00:00Z' }, quiet: false };
 const test = { job: 'test-e2e-shard (1/4)', file: 'tests/pan-7160-upload.spec.ts', name: 'Home: a failed upload' };
 const merges: MainMerge[] = [
@@ -582,7 +582,7 @@ describe('runRedMainTick (PAN-7272)', () => {
     await runRedMainTick(d);
     expect(d.failedTests).toHaveBeenCalledWith('o/r', 77, 1);
     expect(d.recordFlaky).toHaveBeenCalledTimes(1);
-    expect(d.recordFlaky).toHaveBeenCalledWith('o/r', recoveredRun, test);
+    expect(d.recordFlaky).toHaveBeenCalledWith('o/r', recoveredRun, test, 'o/r');
   });
 
   it('names a flaky test in the feed when no issue may be opened', async () => {
@@ -621,6 +621,51 @@ describe('runRedMainTick (PAN-7272)', () => {
     const d = deps(state(red));
     await runRedMainTick(d);
     expect(d.announce).not.toHaveBeenCalled();
+  });
+});
+
+describe('a red main of a project of others (PAN-8099)', () => {
+  const record = {
+    projectKey: 'overdeck', repo: 'o/r', branch: 'main', headSha: 'abcdef1234', updatedAt: '2026-12-24T05:00:00Z',
+    suites: { 1: { status: 'completed', conclusion: 'failure', htmlUrl: 'https://github.com/o/r/actions/runs/77' } },
+  } as never;
+  const ofOthers = (over: Partial<RedMainTickDeps> = {}) => {
+    const stateRead = vi.fn(async () => state(red, [recoveredRun]));
+    return { stateRead, d: deps(state(red), { state: stateRead, ofOthers: () => true, knownCi: () => record, localLog: vi.fn(async () => []), ...over }) };
+  };
+
+  it('is only shown, although Overdeck merges there: nothing is read, run again, filed or asked of a person', async () => {
+    const { d, stateRead } = ofOthers();
+    await runRedMainTick(d);
+    await runRedMainTick(d);
+    for (const ask of [stateRead, d.failedTests, d.merges, d.repairs, d.rerunFailedJobs, d.recordFlaky, d.tell]) expect(ask).not.toHaveBeenCalled();
+    expect(d.announce.mock.calls).toEqual([['red-main-seen:o/r:abcdef1234', expect.stringContaining('main is red at abcdef123'), { needsYou: false, link: expect.any(String) }]]);
+    // A merge does not wait to hear what repairs it.
+    expect(redMainRepairsKnown('overdeck')).toBe(true);
+  });
+
+  it('clears the entries from before once, and at a later look those that could not be written', async () => {
+    const { d } = ofOthers();
+    d.clear.mockResolvedValueOnce(false);
+    for (let look = 0; look < 3; look += 1) await runRedMainTick(d);
+    const entry = (name: string) => `red-main:o/r:77:${name}`;
+    expect(d.clear.mock.calls.map(([id]) => id)).toEqual([entry('first'), entry('repair'), entry('again'), entry('unfinished'), entry('first')]);
+  });
+
+  it('tries again at the next look while no CI record is known', async () => {
+    let known: never | null = null;
+    const { d } = ofOthers({ knownCi: () => known });
+    await runRedMainTick(d);
+    expect(d.clear).not.toHaveBeenCalled();
+    known = record;
+    await runRedMainTick(d);
+    expect(d.clear).toHaveBeenCalledTimes(4);
+  });
+
+  it('holds a merge there as before', async () => {
+    await runRedMainTick(ofOthers().d);
+    await expect(redMainHold('PAN-1', 9, { project: () => project, state: async () => state(red), prText: async () => '' }))
+      .resolves.toBe('waits because main is red since 9a780ad2f; only a pull request that repairs it merges now (https://github.com/o/r/actions/runs/77)');
   });
 });
 
@@ -742,14 +787,14 @@ describe('recordFlakyTest (PAN-7272)', () => {
   // All three red runs of 2026-12-24 had an issue in somebody's own words, and two were repaired already.
   it('opens an issue that points at those which name the test file already', async () => {
     const gh = fakeGh([], [{ number: 7210 }]);
-    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    await recordFlakyTest('o/r', { id: 77 }, test, 'o/r', gh);
     expect(gh).toHaveBeenCalledWith(expect.arrayContaining(['create', title]));
     expect(bodyOf(gh, 'create')).toContain('Issues that name this test file already: #7210.');
   });
 
   it('adds the run to its own issue, keeps the pointers, and opens a closed one again', async () => {
     const gh = fakeGh([{ number: 9, title, state: 'CLOSED', body: flakyIssueBody(test, 'o/r', ['70'], [7210, 7212]) }]);
-    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    await recordFlakyTest('o/r', { id: 77 }, test, 'o/r', gh);
     expect(bodyOf(gh, 'edit')).toBe(flakyIssueBody(test, 'o/r', ['70', '77'], [7210, 7212]));
     expect(gh).toHaveBeenCalledWith(['issue', 'reopen', '9', '--repo', 'o/r']);
     // Opened first: a reopen that fails is tried again, because the text does not name the run yet.
@@ -761,26 +806,38 @@ describe('recordFlakyTest (PAN-7272)', () => {
     const other = (name: string) => ({ ...test, name });
     const late = fakeGh([]);
     for (const [name, answer] of [['a', 'written'], ['b', 'written'], ['c', 'written'], ['d', 'limit']] as const) {
-      await expect(recordFlakyTest('o/r', { id: 77 }, other(name), late, at)).resolves.toBe(answer);
+      await expect(recordFlakyTest('o/r', { id: 77 }, other(name), 'o/r', late, at)).resolves.toBe(answer);
     }
     expect(late.mock.calls.filter(([args]) => args[1] === 'create')).toHaveLength(3);
     // Two that the search lists already and one that it does not list yet are three.
     _resetRedMainForTests();
     const at2 = [1, 2].map((n) => ({ number: n, title: `Flaky on main: ${n}`, state: 'OPEN', body: '', createdAt: '2026-12-24T08:00:00Z' }));
-    await expect(recordFlakyTest('o/r', { id: 77 }, other('e'), fakeGh(at2), at)).resolves.toBe('written');
-    await expect(recordFlakyTest('o/r', { id: 77 }, other('f'), fakeGh(at2), at)).resolves.toBe('limit');
+    await expect(recordFlakyTest('o/r', { id: 77 }, other('e'), 'o/r', fakeGh(at2), at)).resolves.toBe('written');
+    await expect(recordFlakyTest('o/r', { id: 77 }, other('f'), 'o/r', fakeGh(at2), at)).resolves.toBe('limit');
     // After a restart the dates on GitHub are the count.
     _resetRedMainForTests();
     const issue = (n: number, createdAt: string) => ({ number: n, title: `Flaky on main: ${n}`, state: 'OPEN', body: '', createdAt });
     const today = [1, 2, 3].map((n) => issue(n, '2026-12-24T08:00:00Z'));
-    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh(today), at)).resolves.toBe('limit');
-    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh([...today, { ...issue(4, '2026-12-01T08:00:00Z'), title, body: flakyIssueBody(test, 'o/r', ['70']) }]), at)).resolves.toBe('written');
-    await expect(recordFlakyTest('o/r', { id: 78 }, test, fakeGh([1, 2, 3].map((n) => issue(n, '2026-12-23T08:00:00Z'))), at)).resolves.toBe('written');
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, 'o/r', fakeGh(today), at)).resolves.toBe('limit');
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, 'o/r', fakeGh([...today, { ...issue(4, '2026-12-01T08:00:00Z'), title, body: flakyIssueBody(test, 'o/r', ['70']) }]), at)).resolves.toBe('written');
+    await expect(recordFlakyTest('o/r', { id: 78 }, test, 'o/r', fakeGh([1, 2, 3].map((n) => issue(n, '2026-12-23T08:00:00Z'))), at)).resolves.toBe('written');
+  });
+
+  // PAN-8020: the code repository may have issue 9 too, and it is somebody else's.
+  it('keeps its issues where the tickets are, and links the runs of the code repository', async () => {
+    const gh = fakeGh([{ number: 9, title, state: 'CLOSED', body: flakyIssueBody(test, 'o/code', ['70']) }]);
+    await recordFlakyTest('o/code', { id: 77 }, test, 'o/tickets', gh);
+    await recordFlakyTest('o/code', { id: 78 }, { ...test, name: 'new' }, 'o/tickets', gh);
+    const calls = gh.mock.calls.map(([args]) => args);
+    expect(new Set(calls.map((args) => args[1]))).toEqual(new Set(['list', 'reopen', 'edit', 'create']));
+    for (const args of calls) expect(args[args.indexOf('--repo') + 1]).toBe('o/tickets');
+    expect(bodyOf(gh, 'edit')).toContain('https://github.com/o/code/actions/runs/77');
+    expect(bodyOf(gh, 'create')).toContain('https://github.com/o/code/actions/runs/78');
   });
 
   it('never counts one run twice', async () => {
     const gh = fakeGh([{ number: 9, title, state: 'OPEN', body: flakyIssueBody(test, 'o/r', ['77']) }]);
-    await recordFlakyTest('o/r', { id: 77 }, test, gh);
+    await recordFlakyTest('o/r', { id: 77 }, test, 'o/r', gh);
     expect(gh).toHaveBeenCalledTimes(1);
   });
 });

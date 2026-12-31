@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserCapture } from '@overdeck/contracts';
 import { Effect, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BrowserAgentError } from '../../../../lib/browser/agent-refs.js';

@@ -7,7 +7,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 vi.mock('../../conversations/summary-fork.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../conversations/summary-fork.js')>()),
@@ -23,6 +23,10 @@ vi.mock('../conversation-runtime.js', async (importOriginal) => ({
   resolveAllowedHarness: vi.fn(async () => 'claude-code'),
   spawnConversationSession: vi.fn(async () => {}),
   isInsideGitWorkTree: vi.fn(async () => true),
+}));
+vi.mock('../managed-bot-runner.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../managed-bot-runner.js')>()),
+  managedBotJobOfSession: (_kind: string, name: string) => (name === 'bot-conv' ? 'mbj_1' : null),
 }));
 
 const { handleConversationSummaryFork } = await import('../conversation-forks.js');
@@ -98,6 +102,15 @@ afterEach(async () => {
 });
 
 describe('fork successors carry the parent link (PAN-4223 WI-14)', () => {
+  it.each(['handoff', 'plain', 'summary'] as const)("keeps the successor of a bot's session with the bot and out of the list (PAN-8188): %s", async (forkMode) => {
+    seed('bot-conv', { bareContext: true, skipClaudeMd: true });
+    const { body } = await fork('bot-conv', { forkMode, handoffAuthor: 'external', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });
+    const { name } = body['conversation'] as ForkedConversation;
+    expect(name).toMatch(/^mbot-/);
+    expect(getConversationByName(name)).toMatchObject({ parentConversationName: 'bot-conv', bareContext: true, skipClaudeMd: true });
+    expect(listConversations({ withoutBots: true }).map((row) => row.name)).not.toContain(name);
+  });
+
   it.each(['handoff', 'plain', 'summary'] as const)('forkMode %s stamps the source as parent and no lane facts', async (forkMode) => {
     const source = getConversationByName('parent-conv');
     const { status, body } = await fork('parent-conv', { forkMode, handoffAuthor: 'external', handoffAuthorModel: 'claude-sonnet-5-5', focus: 'carry on' });

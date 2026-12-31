@@ -11,6 +11,7 @@ import {
   setAnalyticsClientTypeForProcess,
   setCliTelemetryFlushForProcess,
 } from '../../../src/lib/telemetry/process-mode.js';
+import { TerminalBackendUnavailableError } from '../../../src/lib/terminal-backends/types.js';
 import type { FinishCliTelemetryInput } from '../../../src/cli/telemetry.js';
 
 const argv = (...args: string[]) => ['node', 'pan', ...args];
@@ -216,6 +217,16 @@ describe('runCli (PAN-6443)', () => {
     expect(drain).toHaveBeenCalledOnce();
     expect(exit).toHaveBeenCalledWith(1);
     expect(deps.loadTelemetry).not.toHaveBeenCalled();
+  });
+
+  it('PAN-8103: adds the pan commands to an error about Herdr, which itself names none', async () => {
+    const written = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const failure = new TerminalBackendUnavailableError('herdr', 'No binary.');
+    const { deps } = harness(argv('spawn'), async () => { throw failure; });
+    await expect(runCli({ ...deps, drain: async () => undefined })).rejects.toBe(failure);
+    const text = written.mock.calls.map(([chunk]) => String(chunk)).join('');
+    written.mockRestore();
+    expect(text).toContain('run `pan install`');
   });
 
   it('PAN-6907: drains before it rethrows a command error', async () => {

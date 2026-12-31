@@ -22,6 +22,7 @@ import type {
   PaneTokens,
   TerminalBackendName,
 } from '@overdeck/contracts';
+import { HERDR_NOT_READY_NEXT_STEP } from './next-steps.js';
 import type { SubmitMode } from './steer-keys.js';
 
 export type { AgentRole, AgentState, BackendAgentSnapshot, PaneTokens, TerminalBackendName };
@@ -52,17 +53,15 @@ export class AgentNameTakenError extends Error {
 /**
  * The selected backend cannot serve at all (PAN-3956 FR-3): Herdr is the
  * policy but its binary or this home's session socket is missing. A launch
- * throws this instead of silently falling back to tmux.
+ * throws this instead of silently falling back to tmux. A page shows the message
+ * under a conversation that did not start, so it names no command (PAN-8103);
+ * the CLI adds one (`src/cli/herdr-hint.ts`).
  */
 export class TerminalBackendUnavailableError extends Error {
   readonly backend: TerminalBackendName;
   readonly reason: string;
   constructor(backend: TerminalBackendName, reason: string) {
-    super(
-      `Terminal backend '${backend}' is selected but unavailable: ${reason} `
-      + 'Run `pan install` to install Herdr and start its session server, '
-      + 'or set terminal.backend: tmux in ~/.overdeck/config.yaml to opt into tmux.',
-    );
+    super(`Herdr, which runs conversations and agents, is not ready yet: ${reason} ${HERDR_NOT_READY_NEXT_STEP}`);
     this.name = 'TerminalBackendUnavailableError';
     this.backend = backend;
     this.reason = reason;

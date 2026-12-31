@@ -144,15 +144,20 @@ A pin means different things for the two providers:
   A Claude pin changes the pool order for other CLIProxy clients only, so the check mark stays on
   the Claude Code sign-in.
 
-Running conversations keep the account they started with. After a switch the details list how
-many conversations may still be on the old account, with **Restart N idle conversations**. Only
-conversations that are between turns restart; a busy conversation keeps the old account until it
-restarts. Work agents pick up the new order the next time they start.
+Running Codex conversations keep the account they started with. After a Codex switch the details
+list how many conversations may still be on the old account, with **Restart N idle conversations**.
+Only conversations that are between turns restart; a busy conversation keeps the old account until
+it restarts. Work agents pick up the new order the next time they start.
+
+A running Claude conversation uses the new sign-in at its next request, so Overdeck offers no
+restart for Claude. A conversation with its own `CLAUDE_CODE_OAUTH_TOKEN` or `CLAUDE_CONFIG_DIR`
+keeps the account of that token or folder. For all exceptions, see
+[Switching Claude accounts](/configuration/harnesses#switching-claude-accounts).
 
 The native sign-in row also has **Sign in with another account…**. It opens `claude auth login`
 or `codex login` in a terminal window. Your current sign-in stays until you finish. When you
-press **Done**, Overdeck checks whether the sign-in changed and offers the same restart for idle
-conversations. Overdeck never edits a credential file: the CLI's own login does.
+press **Done**, Overdeck checks whether the sign-in changed. For Codex it then offers the same
+restart for idle conversations. Overdeck never edits a credential file: the CLI's own login does.
 
 Account actions exist for Claude and Codex only; other providers list their accounts without
 them. Every account action is an operator click in the dashboard. Agent, phone and connector
@@ -238,9 +243,8 @@ it is older than 15 minutes. It never requests usage from Anthropic itself: ther
 any kind in the script. While usage access is off, the status line shows no plan-usage line at
 all. A session routed through another gateway may still show its own stdin usage, but only a
 direct Claude Code login reports its rate limits back to the dashboard as a live drop. The
-installed hook (`~/.claude/statusline-command.sh`) is kept in sync with the canonical
-`sync-sources/hooks/statusline.sh` by the existing install/sync distribution; no separate
-deployment step is needed.
+status line is a Node program, `~/.overdeck/bin/statusline.cjs`. `pan install` and `pan sync` keep it
+up to date; no separate deployment step is needed.
 
 A session that sits idle can show its own older percentage in its terminal, because Claude Code
 redraws the status line with the figures of that session's last response. It does not lower the

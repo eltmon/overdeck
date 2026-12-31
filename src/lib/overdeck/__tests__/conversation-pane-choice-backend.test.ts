@@ -10,6 +10,8 @@ import { join } from 'node:path';
 
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CLAUDE_RESUME_QUESTION_NEW } from '../../../../tests/fixtures/claude-resume-question.js';
+
 const TEST_HOME = mkdtempSync(join(tmpdir(), 'pan-5681-conv-pane-choice-'));
 process.env.OVERDECK_HOME = TEST_HOME;
 
@@ -57,6 +59,16 @@ describe('claudeConversationPaneChoice', () => {
     const choice = claudeConversationPaneChoice(conv(), FIXTURE);
     expect(choice?.usageLimit?.resetsAt).toBe('Nov 8, 8pm (America/New_York)');
     expect(resolveAgentPaneIo).not.toHaveBeenCalled();
+  });
+
+  // PaneChoiceCard.test.tsx renders this same choice (PAN-8357).
+  it('names only the summary option as recommended on the new resume question', () => {
+    const choice = claudeConversationPaneChoice(conv(), CLAUDE_RESUME_QUESTION_NEW);
+    expect(choice?.options).toEqual([
+      { number: 1, label: 'Resume from summary', recommended: true },
+      { number: 2, label: 'Resume full session as-is', recommended: false },
+      { number: 3, label: "Don't ask again", recommended: false },
+    ]);
   });
 
   it('resolves null when the screen could not be read', () => {

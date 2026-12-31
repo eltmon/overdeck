@@ -169,7 +169,7 @@ package, creating a broken symlink in the `container-node-modules` volume:
 
 ```json
 "overrides": {
-  "@effect/platform-node-shared": "4.0.0-beta.73"
+  "@effect/platform-node-shared": "4.2.2"
 }
 ```
 

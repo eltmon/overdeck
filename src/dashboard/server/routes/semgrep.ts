@@ -10,7 +10,7 @@
  *   POST /api/projects/:projectKey/sast      — body: { value: 'off'|'advisory'|'blocking'|null }
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { loadConfigNoMigration } from '../../../lib/config-yaml/load.js';
 import { SEMGREP_GATE_MODES, type NormalizedSemgrepConfig, type SemgrepGateMode } from '../../../lib/config-yaml/semgrep.js';

@@ -50,7 +50,7 @@ export interface SourceProfileEntry {
 }
 
 /** The requested profile directory is not one the source lists (no path traversal). */
-export class UnknownSourceProfileError extends Schema.TaggedErrorClass<UnknownSourceProfileError>()('UnknownSourceProfileError', {
+export class UnknownSourceProfileError extends Schema.TaggedError<UnknownSourceProfileError>()('UnknownSourceProfileError', {
   sourceId: Schema.String,
   profileDirectory: Schema.String,
 }) {

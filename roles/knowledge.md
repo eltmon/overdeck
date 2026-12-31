@@ -5,32 +5,6 @@ description: Overdeck knowledge role — maintains project OKF knowledge through
 # Hardcoding it here would override the user's config and defeat per-role model routing.
 permissionMode: default
 effort: high
-hooks:
-  PreToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/pre-tool-hook"
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/gh-issue-trailer-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/rtk-bash-filter"
-  PostToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/heartbeat-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
-  Stop:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/stop-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
 ---
 
 # Overdeck Knowledge Role

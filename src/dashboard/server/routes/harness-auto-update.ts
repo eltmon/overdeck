@@ -4,7 +4,7 @@
  * harness-auto-update service's state.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { getHarnessAutoUpdateSnapshot } from '../services/harness-auto-update-service.js';
 import { httpHandler } from './http-handler.js';

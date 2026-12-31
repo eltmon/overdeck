@@ -93,6 +93,7 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, quiet 
   const open = () => { window.open(link.url, '_blank', 'noopener,noreferrer'); };
   // A span with role="link", not an <a>: conversation rows are <button>s, and
   // interactive content may not nest inside a button (same as the row's stop control).
+  // In a row that is a link (PAN-8072) the click is also prevented, or the browser follows the row's address.
   return (
     <span
       role="link"
@@ -101,7 +102,13 @@ export function PullRequestBadge({ link, extraCount = 0, compact = false, quiet 
       aria-label={label}
       data-href={link.url}
       data-tone={tone}
-      onClick={(event) => { event.stopPropagation(); open(); }}
+      onClick={(event) => { event.preventDefault(); event.stopPropagation(); open(); }}
+      onAuxClick={(event) => {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        open();
+      }}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();

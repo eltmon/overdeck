@@ -107,7 +107,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../src/tray.js", () => ({ createTray: vi.fn(), destroyTray: vi.fn(), refreshTrayMode: vi.fn() }));
 vi.mock("../src/settings.js", () => ({
   loadDesktopSettings: vi.fn(),
-  getDesktopSettings: vi.fn(),
+  // Seen: on a Windows runner a local boot reads this, and these tests are not about the dialog (PAN-8129).
+  getDesktopSettings: vi.fn(() => ({ windowsNotice: { revision: 2 } })),
   updateDesktopSetting: vi.fn(),
 }));
 vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));

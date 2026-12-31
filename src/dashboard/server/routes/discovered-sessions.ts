@@ -20,7 +20,7 @@
 import { stat } from 'node:fs/promises';
 
 import { Data, Effect, Layer, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { EventStoreService, type EventStoreServiceShape } from '../services/domain-services.js';
 import { jsonResponse } from '../http-helpers.js';

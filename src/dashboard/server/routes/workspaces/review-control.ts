@@ -26,7 +26,7 @@
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { findWorkspacePath } from '../../../../lib/lifecycle/archive-planning.js';

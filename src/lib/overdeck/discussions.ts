@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import { extractPrefix, parseIssueId } from '../issue-id.js';
 import { githubPrLookupSource, lookupPullRequestNumberForBranch } from '../github-pr-lookup.js';
 import { runGh } from '../github-quota/run-gh.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { resolveGitHubIssue, resolveGitHubPullRequestRepo, resolveTrackerType } from '../tracker-utils.js';
 import { createJiraTrackerForIssue } from '../tracker/factory.js';
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
@@ -174,7 +175,7 @@ export async function fetchIssueDiscussions(
     prRepoArg = `${prRepoRef.owner}/${prRepoRef.repo}`;
     prOwner = prRepoRef.owner;
     prRepo = prRepoRef.repo;
-  } else {
+  } else if (!splitProjectOf(issueId)) { // PAN-8020: the list below has its tickets repository.
     // Try the project-resolved repo (Linear-tracked issues whose project maps
     // to a GitHub repo — common for Overdeck).
     const issuePrefix = extractPrefix(issueId);

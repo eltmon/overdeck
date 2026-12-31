@@ -16,7 +16,7 @@ import { jsonResponse } from "../http-helpers.js";
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   loadSettingsApi,
@@ -50,6 +50,8 @@ import { validateOrigin } from './origin-validation.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
 import { servedPageAnswer } from '../services/page-status-wake.js';
 import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
+import { a2aAgentsRouteLayer } from './a2a-agents.js';
+import { settingsGatewayRouteLayer } from './settings-gateways.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
 
@@ -99,7 +101,9 @@ export const MODEL_API_IDS: Record<string, { apiModel: string; endpoint?: string
   'minimax-m2.7': { apiModel: 'minimax-m2.7' },
   'minimax-m2.7-highspeed': { apiModel: 'minimax-m2.7-highspeed' },
   'MiniMax-M3': { apiModel: 'MiniMax-M3' }, 'MiniMax-M3.1-Flash': { apiModel: 'MiniMax-M3.1-Flash' },
+  'MiniMax-M4': { apiModel: 'MiniMax-M4' }, 'MiniMax-M4-Highspeed': { apiModel: 'MiniMax-M4-Highspeed' },
   // Z.AI models
+  'glm-5.4': { apiModel: 'glm-5.4' },
   'glm-5.2': { apiModel: 'glm-5.2' },
   'glm-5.1': { apiModel: 'glm-5.1' },
   'glm-4.7': { apiModel: 'glm-4.7' },
@@ -308,7 +312,7 @@ const postTestApiKeyRoute = HttpRouter.add(
         }
 
         case 'minimax': {
-          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'minimax-m2.7') : 'minimax-m2.7';
+          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'MiniMax-M3.1-Flash') : 'MiniMax-M3.1-Flash';
           try {
             const resp = await fetch('https://api.minimax.io/anthropic/v1/messages', {
               method: 'POST',
@@ -357,7 +361,7 @@ const postTestApiKeyRoute = HttpRouter.add(
         }
 
         case 'zai': {
-          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'glm-5.2') : 'glm-5.2';
+          const apiModel = model ? (MODEL_API_IDS[model]?.apiModel || 'glm-5.4') : 'glm-5.4';
           try {
             const resp = await fetch('https://api.z.ai/api/anthropic/v1/messages', {
               method: 'POST',
@@ -617,7 +621,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['minimax-m2.7', 'minimax-m2.7-highspeed'];
+              models = data.data?.map(m => m.id) || ['MiniMax-M4', 'MiniMax-M3.1-Flash'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -639,7 +643,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['glm-5.2'];
+              models = data.data?.map(m => m.id) || ['glm-5.4'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -707,7 +711,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             if (resp.ok) {
               const data = await resp.json() as { data?: Array<{ id: string }> };
               valid = true;
-              models = data.data?.map(m => m.id) || ['qwen3.8-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.8-flash'];
+              models = data.data?.map(m => m.id) || ['qwen4-max', 'qwen3.7-max', 'qwen3.7-plus', 'qwen3.8-flash'];
             } else if (resp.status === 401) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -924,7 +928,7 @@ const postOpenRouterTestKeyRoute = HttpRouter.add(
 
 // ─── Route: GET /api/settings/harness-policy ────────────────────────────────
 
-const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:\/[\]-]+$/;
+const SAFE_MODEL_PATTERN = /^[a-zA-Z0-9_.:@\/[\]-]+$/;
 
 const getHarnessPolicyRoute = HttpRouter.add(
   'GET',
@@ -966,8 +970,9 @@ const postProviderEnvConflictsRoute = HttpRouter.add(
         return jsonResponse({ error: 'Valid model parameter is required' }, { status: 400 });
       }
       try {
-        // PAN-7431: Gemini runs only on Antigravity, which needs no provider env.
-        const providerEnv = await getProviderEnvForModel(model, getProviderForModel(model).name === 'google' ? 'antigravity' : undefined);
+        // PAN-7431: Gemini runs only on Antigravity, which needs no provider env. PAN-8204: Claude Code runs no custom gateway.
+        const harness = ({ google: 'antigravity', custom: 'pi' } as Record<string, 'antigravity' | 'pi' | undefined>)[getProviderForModel(model).name];
+        const providerEnv = await getProviderEnvForModel(model, harness);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
         // PAN-5695: the values are provider keys and tokens; report them masked.
         return jsonResponse({ conflicts: conflicts.map((c) => ({ ...c, userValue: maskSecret(c.userValue), proposedValue: maskSecret(c.proposedValue) })) });
@@ -992,6 +997,8 @@ export const settingsRouteLayer = Layer.mergeAll(
   postValidateApiKeyRoute,
   getConversationSearchStatusRoute,
   conversationSearchReindexRouteLayer,
+  settingsGatewayRouteLayer,
+  a2aAgentsRouteLayer,
   putSettingsRoute,
   putUiThemeRoute,
   putDesignLanguageRoute,

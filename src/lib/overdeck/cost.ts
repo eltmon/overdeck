@@ -2,11 +2,11 @@ import { existsSync, readFileSync, readdirSync, statSync, type Stats } from 'nod
 import { join } from 'node:path';
 
 import { Context, Effect, Layer, Schema } from 'effect';
-import { and, desc, eq, gte, like, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, like, sql } from 'drizzle-orm';
 import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
+import { CostBasis, isEffortLevel, EffortLevelSchema } from '@overdeck/contracts';
 
-import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive } from './infra.js';
+import { CostArchive, CostArchiveLive, Db, DbLive, EventBus, EventBusLive, type OverdeckDrizzleDatabase } from './infra.js';
 import { createCostWritePacer, toCostEventRow, writeCostEventsPaced, type CostWritePacer } from './cost-batch.js';
 import { IssueId, type IssueId as IssueIdType } from './issues.js';
 import {
@@ -74,6 +74,7 @@ const costEventsTable = sqliteTable('cost_events', {
   accountKey:  text('account_key'),
   cacheWrite1h:  integer('cache_write_1h'),
   contextTokens: integer('context_tokens'),
+  costBasis:     text('cost_basis'),
 });
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -105,6 +106,8 @@ export const CostEvent = Schema.Struct({
   accountKey:  Schema.optional(Schema.NullOr(Schema.String)),
   cacheWrite1h:    Schema.optional(Schema.NullOr(Schema.Number)),
   contextTokens:   Schema.optional(Schema.NullOr(Schema.Number)),
+  // PAN-8204: custom gateway calls only. With 'unknown', `cost` is 0 and means nothing.
+  costBasis:       Schema.optional(Schema.NullOr(CostBasis)),
   // Archive line only: cost_events has no column for these two (PAN-7459).
   correction:      Schema.optional(Schema.Literals(['cache-ttl', 'late-usage'])),
   cacheWriteKnown: Schema.optional(Schema.Number),
@@ -205,7 +208,7 @@ export type CostReconcileExtraRoot =
 
 // ── Errors ────────────────────────────────────────────────────────────────────
 
-class CostIngestError extends Schema.TaggedErrorClass<CostIngestError>()(
+class CostIngestError extends Schema.TaggedError<CostIngestError>()(
   'CostIngestError',
   { reason: Schema.String },
 ) {
@@ -215,7 +218,7 @@ class CostIngestError extends Schema.TaggedErrorClass<CostIngestError>()(
   }
 }
 
-class BudgetNotFound extends Schema.TaggedErrorClass<BudgetNotFound>()(
+class BudgetNotFound extends Schema.TaggedError<BudgetNotFound>()(
   'BudgetNotFound',
   { id: Schema.String },
 ) {}
@@ -282,6 +285,22 @@ function inferPiProvider(model: string, provider: string | null): string | null 
 
 // ── CostResolver — the read door ──────────────────────────────────────────────
 
+/** The query of `CostResolver.recent`, exported so a test can ask SQLite for its plan. */
+export function recentCostEventsQuery(q: OverdeckDrizzleDatabase, limit: number, since?: Date) {
+  const order = since
+    ? [asc(costEventsTable.ts), asc(costEventsTable.id)]
+    : [desc(costEventsTable.ts), desc(costEventsTable.id)];
+  return q
+    .select()
+    .from(costEventsTable)
+    .where(and(
+      since ? gte(costEventsTable.ts, since) : undefined,
+      sql`COALESCE(${costEventsTable.sessionType}, '') <> 'memory-extraction'`,
+    ))
+    .orderBy(...order)
+    .limit(limit);
+}
+
 export class CostResolver extends Context.Service<
   CostResolver,
   {
@@ -301,7 +320,9 @@ export class CostResolver extends Context.Service<
     readonly byBackgroundSource: (hours: number) => Effect.Effect<ReadonlyArray<Rollup>>;
     // GROUP BY issue-id prefix (no project column — extracts from issue_id)
     readonly byProject: () => Effect.Effect<ReadonlyArray<Rollup>>;
-    // Recent events, optional since filter
+    // A page of events without memory-extraction rows. With `since`: the events
+    // at or after it, oldest first, so a caller that passes back the largest `ts`
+    // it got misses none. Without `since`: the newest events, newest first.
     readonly recent: (limit: number, since?: Date) => Effect.Effect<ReadonlyArray<CostEvent>>;
     // Budget reads (budgets.json — separate from cost_events)
     readonly listBudgets: () => Effect.Effect<ReadonlyArray<Budget>>;
@@ -478,12 +499,7 @@ export const CostResolverLive = Layer.effect(
 
     const recent = (limit: number, since?: Date) =>
       Effect.promise(async () => {
-        const rows = await q
-          .select()
-          .from(costEventsTable)
-          .where(since ? gte(costEventsTable.ts, since) : undefined)
-          .orderBy(desc(costEventsTable.ts))
-          .limit(limit);
+        const rows = await recentCostEventsQuery(q, limit, since);
         return rows.map((r) => ({
           ts:          r.ts,
           issueId:     r.issueId ?? null,
@@ -503,6 +519,7 @@ export const CostResolverLive = Layer.effect(
           accountKey:  r.accountKey ?? null,
           cacheWrite1h:  r.cacheWrite1h ?? null,
           contextTokens: r.contextTokens ?? null,
+          costBasis:     r.costBasis ?? null,
         })) as ReadonlyArray<CostEvent>;
       });
 
@@ -901,6 +918,7 @@ export const CostWriterLive = Layer.effect(
                   warnings:    eventWarnings.length > 0 ? eventWarnings : undefined,
                   effort:      effortFor(usage.sessionId) ?? null,
                   accountKey:  'unknown',
+                  costBasis:   usage.costBasis ?? null,
                 });
               }
               const r = yield* recordAll(sessionEvents, { dryRun: opts?.dryRun, pacer });

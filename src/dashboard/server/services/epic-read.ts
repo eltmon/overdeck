@@ -589,6 +589,7 @@ export function createEpicReader(overrides: Partial<EpicReadDeps> = {}) {
       agentLive,
       overdeckReady: derived?.state === 'ready',
       attention: derived?.attention,
+      waitsForDockerRoom: derived?.workStart?.waitsFor === 'docker-network',
       ...(marks.replaced ? { replacedBy: marks.replaced.by } : {}),
     });
     return {

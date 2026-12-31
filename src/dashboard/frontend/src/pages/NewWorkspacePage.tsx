@@ -21,6 +21,9 @@ interface RegisteredProject {
   path: string;
   /** The project's issue prefix (server: getIssuePrefix), e.g. "PAN". */
   linearTeam?: string | null;
+  githubRepo?: string | null;
+  issuesRepo?: string | null;
+  tracker?: string | null;
 }
 
 interface WorkspaceRecency {
@@ -174,6 +177,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
     () => registeredProjects.flatMap((project) => (project.linearTeam ? [project.linearTeam] : [])),
     [registeredProjects],
   );
+  const splitProjects = registeredProjects.filter(({ issuesRepo }) => typeof issuesRepo === 'string');
   const selectedProjectPrefix = registeredProjects.find((project) => project.key === intent.projectKey)?.linearTeam ?? null;
   const resolvedParentBranch = intent.parentBranch || intent.intent?.parentBranch;
   const resolvedParentBranchInferred = !intent.parentBranch && intent.intent?.parentBranchGuessed;
@@ -268,6 +272,7 @@ export function NewWorkspacePage({ onCancel, onCreated }: NewWorkspacePageProps)
           onChange={intent.setName}
           prefixes={issuePrefixes}
           projectPrefix={selectedProjectPrefix}
+          splitProjects={splitProjects}
           branchCandidates={intent.intent?.branchCandidates ?? []}
           onOpenIssue={navigateToIssue}
           onPickBranch={(branch) => {

@@ -8,12 +8,6 @@ import type { IssueSource } from '../../types';
 import type { MemberBlocker, MemberChangesRow, MemberPr } from '../issue-detail/MemberChanges';
 import type { TicketSignalTone } from '../frame/ticketWorkspaces';
 
-const TRACKER_NAMES: Record<IssueSource, string> = { linear: 'Linear', github: 'GitHub', gitlab: 'GitLab', jira: 'Jira', rally: 'Rally' };
-
-export function trackerName(source: IssueSource | undefined): string {
-  return source ? TRACKER_NAMES[source] : 'the tracker';
-}
-
 /**
  * PAN-6979: the trackers with their own workflow. A ticket gathered from
  * existing PRs on one of them keeps the status that workflow gives it:

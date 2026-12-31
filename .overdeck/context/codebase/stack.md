@@ -3,14 +3,14 @@
 - **Language:** TypeScript (strict), ESM throughout.
 - **Runtime:** Node.js 22 for everything that ships (CLI, dashboard server,
   PTY supervisor). Bun is the *package manager / dev scratchpad* only
-  (`bun install`; root plus 19 bun workspaces: `packages/{contracts,effect-acp,
+  (`bun install`; root plus 20 bun workspaces: `packages/{contracts,effect-acp,
   anywhere-channel,moonshine-linux-x64,qwen-tts-linux-x64,pi-extension,ohmypi-extension,okf,timelapse,xbrief}`,
   `src/dashboard/server`, `src/dashboard/frontend`, `apps/desktop`, `apps/mobile`,
-  `services/{account,share,connect,mcp-relay,links}`).
+  `services/{account,share,connect,mcp-relay,links,vault}`).
 - **Build:** tsdown (rolldown) for CLI / server / contracts (`tsdown.config.ts`
   at root, `src/dashboard/server/`, `packages/contracts/`, `scripts/`); Vite for
   the frontend. `npm run build` builds all.
-- **Server:** Effect.js HTTP + Effect RPC over WebSocket (`/ws/rpc`); raw `ws`
+- **Server:** Effect 4.2.2 HTTP + Effect RPC over WebSocket (`/ws/rpc`); raw `ws`
   + `@lydell/node-pty` for tmux terminal streaming (`/ws/terminal`); Herdr
   terminals stream through `herdr terminal session observe|control` NDJSON
   (`src/lib/terminal-backends/herdr-stream.ts`, base64 bytes decoded as UTF-8). SQLite for event store / deacon state.
@@ -34,7 +34,7 @@
   the server tsdown build bundles everything not in
   `src/dashboard/server/package.json`. The only cron library is `croner`
   (pinned `11.2.0`, PAN-4640), always constructed `paused: true`.
-- **Tests:** Vitest (`npm test` = root + frontend projects). Fake timers
+- **Tests:** Vitest 5 (`npm test` = root + frontend projects). Fake timers
   mandatory for delay-based logic. Playwright MCP for browser UAT.
   Browser specs (Vite + Chromium) are `tests/e2e/browser/*.slow.test.ts`, run by
   `npm run test:e2e:browser` in the `test-browser` CI job; the test shards install no browser.
@@ -84,7 +84,9 @@
   with one SQLite Durable Object per account and pure-JS `@noble/*` sealing; see
   `docs/CONNECT-SERVICE.md`. `services/share/` (PAN-658 Shared Sessions) follows them
   too: one SQLite `ShareRoom` Durable Object per room for the lobby, SDP/ICE relay and
-  Realtime TURN credentials; see `docs/SHARED-SESSIONS.md`. The machine side adds `werift` (WebRTC, bundled) and
+  Realtime TURN credentials; see `docs/SHARED-SESSIONS.md`. `services/vault/` (PAN-4297, the hosted
+  Session Vault, not deployed yet) keeps the encrypted refs in one SQLite Durable Object per account and the
+  objects in R2; see `docs/VAULT-SERVICE.md`. The machine side adds `werift` (WebRTC, bundled) and
   `sodium-native` (sealed-box open) as root dependencies.
 
 <!-- last-verified: 2026-11-04 -->

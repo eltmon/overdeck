@@ -21,7 +21,7 @@ import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { listProjectSeen, visitSince, type ProjectSeenRow } from '../../../lib/overdeck/project-seen.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import type { SocialPrincipalKey } from '../../../lib/teams/team-social.js';
-import { projectRepositories } from './project-repositories.js';
+import { isProjectOfOthers, projectCodeRepositories } from './project-repositories.js';
 import { quietRedMain } from './red-main.js';
 
 /**
@@ -34,12 +34,14 @@ const MAX_LISTED_PULLS = 20;
 const REPOSITORIES_TTL_MS = 60_000;
 
 export interface ProjectNewsDeps {
-  /** Registry key to the `owner/name`s of the project. */
+  /** Registry key to the `owner/name`s that have the code of the project. */
   repositories: () => Promise<ReadonlyMap<string, readonly string[]>>;
   localState: () => Pick<GitHubLocalState, 'finishedPullRequests' | 'openPullRequests' | 'ownPullRequests'> | null;
   seen: (person: SocialPrincipalKey) => ProjectSeenRow[];
   mergesSince: (sinceMs: number) => RecordedMerge[];
   quietMain: (key: string) => boolean;
+  /** PAN-8099. Asked after `repositories()` answered, which it reads. */
+  ofOthers: (key: string) => boolean;
 }
 
 const cachedRepositories = createSettledTtlPromiseCache<'all', Map<string, string[]>>(REPOSITORIES_TTL_MS);
@@ -50,7 +52,7 @@ async function registeredRepositories(): Promise<ReadonlyMap<string, readonly st
   const keys = JSON.stringify((await listProjectsAsync()).map(({ key }) => key));
   if (keys !== cachedKeys) cachedRepositories.invalidate(undefined, { includeInFlight: true });
   cachedKeys = keys;
-  return cachedRepositories('all', projectRepositories);
+  return cachedRepositories('all', projectCodeRepositories);
 }
 
 const DEFAULT_DEPS: ProjectNewsDeps = {
@@ -59,6 +61,7 @@ const DEFAULT_DEPS: ProjectNewsDeps = {
   seen: listProjectSeen,
   mergesSince: listMergesSince,
   quietMain: (key) => quietRedMain(key) !== null,
+  ofOthers: isProjectOfOthers,
 };
 
 interface RepositoryState {
@@ -169,6 +172,7 @@ export async function readProjectNews(
     return {
       key,
       repositories,
+      ...(deps.ofOthers(key) ? { ofOthers: true } : {}),
       quietMain: deps.quietMain(key),
       since,
       seenToMs: Math.min(nowMs, ...seenTo),

@@ -160,10 +160,10 @@ describe('first-run-checks', () => {
   });
 
   describe('checkHostBackend', () => {
-    it('reports a left-over socket that refuses connections as unavailable (PAN-7052)', async () => {
+    it.each(['refused', 'absent'])('reports a left-over socket file as unavailable when the server is %s (PAN-7052, PAN-531)', async (answer) => {
       mockHostTerminalBackendName.mockResolvedValue('herdr');
       mockProbeHerdrAvailability.mockResolvedValue({ available: true, socket: '/s/herdr.sock' });
-      mockConnectHerdrSocket.mockResolvedValue('refused');
+      mockConnectHerdrSocket.mockResolvedValue(answer);
       const result = await checkHostBackend();
       expect(result.available).toBe(false);
       expect(result.reason).toContain('/s/herdr.sock refuses connections');

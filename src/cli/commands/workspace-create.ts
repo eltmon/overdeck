@@ -20,13 +20,18 @@ import {
   hasProjects,
   resolveProjectFromIssueSync,
 } from '../../lib/projects.js';
-import { requireIssueHome } from '../../lib/issue-home.js';
+import { requireStartableIssue } from '../../lib/issue-home.js';
+import { plainFolderBuildRefusal } from '../../lib/projects/plain-folder.js';
+import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
 import { issueProjectConfig } from '../../lib/issue-project-path.js';
 import { mergeSkillsIntoWorkspace } from '../../lib/skills-merge.js';
 import { createWorkspace as createWorkspaceFromConfig } from '../../lib/workspace-manager.js';
 import { hasPackageJson, installCommandFor } from '../../lib/workspace-manager/dependency-install.js';
 import { ensureWorkspaceSyncExclude } from '../../lib/workspace-manager/sync-exclude.js';
+import { holdsOnlyPreWorktreeMetadata } from '../../lib/workspace-manager/setup-marker.js';
+import { restorePreWorktreeMetadata, stagePreWorktreeMetadata } from '../../lib/workspace-manager/worktree-ops.js';
 import { createWorktree } from '../../lib/worktree.js';
+import { prepareStackNetworks } from '../../lib/workspace/stack-subnets.js';
 import { MemberRequestError, printAttachReply, requestIssueMembers, type AttachReply } from './workspace-members-call.js';
 
 const execAsync = promisify(exec);
@@ -63,7 +68,12 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
     const folderName = `feature-${normalizedId}`;
 
     // PAN-7807: a ticket of a shared prefix without a chosen project gets no workspace, not even in the current folder.
-    requireIssueHome(issueId);
+    requireStartableIssue(issueId);
+    const plainFolder = plainFolderBuildRefusal(issueId);
+    if (plainFolder) {
+      spinner.fail(plainFolder);
+      return exitCli(1);
+    }
 
     // Determine if we should create remote or local workspace
     const config = loadConfigSync();
@@ -264,6 +274,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         // The script may build a folder of several repositories; hide only in a repository.
         const scripted = join(projectConfig.path, 'workspaces', folderName);
         if (existsSync(join(scripted, '.git'))) await hideSyncOutput(scripted, spinner);
+        if (existsSync(scripted)) await prepareTicketsWorkspace(issueId, scripted);
 
         spinner.succeed('Workspace created via custom command!');
         return;
@@ -314,7 +325,8 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
       return;
     }
 
-    if (existsSync(workspacePath)) {
+    // PAN-8091: a folder with only plan files comes from a project that was no repository then.
+    if (existsSync(workspacePath) && !holdsOnlyPreWorktreeMetadata(workspacePath)) {
       spinner.fail(`Workspace already exists: ${workspacePath}`);
       return exitCli(1);
     }
@@ -326,9 +338,15 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
 
     // Create worktree
     spinner.text = 'Creating git worktree...';
-    await Effect.runPromise(
-      createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
-    );
+    const planFiles = stagePreWorktreeMetadata(workspacePath);
+    try {
+      await Effect.runPromise(
+        createWorktree(projectRoot, workspacePath, branchName).pipe(Effect.provide(nodeServicesLayer)),
+      );
+    } finally {
+      restorePreWorktreeMetadata(planFiles, workspacePath);
+    }
+    await prepareTicketsWorkspace(issueId, workspacePath);
     // Also with --no-skills: a later launch writes .claude/settings.json.
     await hideSyncOutput(workspacePath, spinner);
 
@@ -425,6 +443,7 @@ export async function createCommand(issueId: string, options: CreateOptions): Pr
         try {
           const composeDir = join(composeFile, '..');
           // Don't pass -p: the compose file's `name:` field is the authority
+          await prepareStackNetworks({ composeFile });
           await execAsync(`docker compose -f "${composeFile}" up -d --build`, {
             cwd: composeDir,
             encoding: 'utf-8',

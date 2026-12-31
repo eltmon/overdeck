@@ -1,27 +1,7 @@
-/** PAN-8027: what a page load of `/issues/<ID>` opens. */
+/** PAN-8027: what a page load of `/issues/<ID>` opens on a phone, and what stands behind a drawer. */
 import { describe, expect, it } from 'vitest';
 
-import { getLastTab, issueRouteSurface, LAST_TAB_STORAGE_KEY, phoneIssueAddress } from './routes';
-
-describe('issueRouteSurface', () => {
-  it('is the full page in Advanced mode', () => {
-    expect(issueRouteSurface('advanced', '')).toBe('full-page');
-    expect(issueRouteSurface('advanced', '?agent=a1')).toBe('full-page');
-  });
-
-  // PAN-6014: a link to one agent's session; the simple page has no terminal.
-  it('is the simple page in Simple mode, except for the session of an agent', () => {
-    expect(issueRouteSurface('simple', '')).toBe('simple-page');
-    expect(issueRouteSurface('simple', '?tab=files')).toBe('simple-page');
-    expect(issueRouteSurface('simple', '?tab=terminal&agent=planning-pan-6010')).toBe('full-page');
-  });
-});
-
-describe('issueRouteSurface of the repositories and the folder (PAN-8029, PAN-8030)', () => {
-  it.each(['?tab=repositories', '?tab=gather', '?tab=folder'])('is the full page for %s in Simple mode, which has no such tab', (search) => {
-    expect(issueRouteSurface('simple', search)).toBe('full-page');
-  });
-});
+import { getLastTab, LAST_TAB_STORAGE_KEY, phoneIssueAddress } from './routes';
 
 describe('getLastTab', () => {
   it('gives All workspaces for a stored workspace, whose tab is empty without its id (PAN-8029)', () => {

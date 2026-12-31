@@ -13,6 +13,7 @@ import { trackerStateToJiraTarget } from '../tracker/jira-status.js';
 import { githubIssueWriteRefusal } from '../tracker/github-issue-write.js';
 import { ticketStatusKeptReason, trackerOwnsStatus } from '../tracker/status-owner.js';
 import { findProjectByPath, getIssuePrefix, resolveProjectFromIssueSync } from '../projects.js';
+import { codeRepositoryOf, hasOwnTicketsRepository, ticketsRepositoryOf } from '../projects/issues-repo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { relaunchGitGuardMode } from './worker/git-guard-mode.js';
@@ -558,7 +559,7 @@ export function resolveSingleWorkTierSpawnParams(
  * Shared tracker resolution logic for issue state transitions.
  *
  * Resolution order (by project tracker type):
- * 1. github_repo → GitHub Issues (takes priority over issue_prefix, since projects
+ * 1. github_repo → GitHub Issues, in issues_repo when that is another repository (PAN-8020) (takes priority over issue_prefix, since projects
  *    like overdeck use GitHub Issues with a prefix, not Linear)
  * 2. rally_project → Rally
  * 3. issue_prefix (no github_repo) → Linear (covers gitlab+linear and pure-linear projects)
@@ -607,16 +608,18 @@ async function transitionIssueState(issueId: string, state: IssueState, workspac
   // Project has a GitHub repo — use GitHub Issues tracker.
   // Checked BEFORE issue_prefix because github_repo projects (e.g. overdeck)
   // set issue_prefix for their GitHub Issue prefix (PAN-), not for Linear.
-  if (projectConfig.github_repo) {
+  const separateTickets = hasOwnTicketsRepository(projectConfig);
+  if (projectConfig.github_repo || separateTickets) {
     const refusal = await githubIssueWriteRefusal(issueId);
     if (refusal) {
       console.warn(`[agents] ${refusal}`);
       return;
     }
-    const [owner, repo] = projectConfig.github_repo.split('/');
-    const tracker = createTracker({ type: 'github', owner, repo });
+    const repository = separateTickets ? ticketsRepositoryOf(projectConfig) : codeRepositoryOf(projectConfig);
+    if (!repository) throw new Error(`Cannot transition ${issueId}: ${separateTickets ? 'issues_repo' : 'github_repo'} of ${projectConfig.name} is not owner/repo.`);
+    const tracker = createTracker({ type: 'github', ...repository });
     await withGitHubEvent('issue-write', issueId.toUpperCase(), () => Effect.runPromise(tracker.transitionIssue(issueId, state)));
-    console.log(`[agents] Transitioned ${issueId} to ${state} via GitHub (${projectConfig.github_repo})`);
+    console.log(`[agents] Transitioned ${issueId} to ${state} via GitHub (${repository.owner}/${repository.repo})`);
     return;
   }
 

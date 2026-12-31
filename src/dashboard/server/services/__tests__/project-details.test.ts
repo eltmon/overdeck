@@ -26,7 +26,7 @@ vi.mock('../project-resource-refresh-queue.js', () => ({
   enqueueProjectResourceRefresh: h.enqueue, enqueueProjectsResourceRefresh: vi.fn(), getProjectResourceRefreshQueueState: () => h.queue,
   startProjectResourceConvergence: h.rotation, stopProjectResourceRefreshQueue: h.stopping('queue'), whenProjectResourceRefreshIdle: vi.fn(),
 }));
-vi.mock('../repository-facts.js', () => ({ projectPlan: (decisions: { kinds: Record<string, string> }, key: string) => ({ kind: decisions.kinds[key], everyMs: 60_000 }) }));
+vi.mock('../repository-facts.js', () => ({ projectPlan: (decisions: { kinds: Record<string, string> }, key: string) => ({ kind: decisions.kinds[key], everyMs: 60_000 }), codeRepositoriesIn: ({ projects }: { projects: Map<string, string[]> }, key: string) => projects.get(key) ?? [] }));
 vi.mock('../resource-discovery.js', () => ({ loadFirstResourceList: vi.fn() }));
 vi.mock('../resource-kept-list.js', () => ({ keptProjectList: () => ({ at: new Date().toISOString(), rows: [] }) }));
 vi.mock('../resource-refresh-triggers.js', () => ({ startResourceRefreshTriggers: () => h.stopping('triggers') }));

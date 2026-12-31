@@ -15,14 +15,14 @@
  *   POST /api/vault/setup  — PAN-4446 FR-4, body { url, passphrase: { mode } }; returns the recovery phrase once
  *   POST /api/vault/join   — PAN-4446 FR-5, body { url, secret: { kind, value } }; also unlocks this machine
  *   POST /api/vault/sync   — PAN-4446 FR-6, one queued sync; 409 when the vault service is not running
- *   POST /api/vault/sessions/by-conversation/:name/settle — PAN-4455 FR-8, settle one conversation now (Hand off now)
+ *   POST /api/vault/sessions/by-conversation/:name/settle — PAN-4455 FR-8, settle one conversation now (Hand off now); 409 for the conversation of a managed bot (PAN-8189)
  *
  * Setup, join and sync answer only the root session or a paired device (D-8),
  * and every response from them is `Cache-Control: no-store` (D-11): the setup
  * response carries the recovery phrase and any generated passphrase.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { JoinSecret } from '../../../lib/vault/join-core.js';
 import type { SetupPassphrase } from '../../../lib/vault/setup-core.js';
@@ -41,6 +41,7 @@ import {
 import { continueHere, previewContinue } from '../services/vault-continue.js';
 import { handOffConversation } from '../services/vault-handoff.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isManagedBotSession } from '../managed-bot-chat-fence.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
@@ -314,6 +315,10 @@ const postVaultHandOffRoute = HttpRouter.add(
     const name = params['name'] ?? '';
     if (name === '' || name.length > MAX_CONVERSATION_NAME_LENGTH) {
       return jsonResponse({ error: `name must be a conversation name of at most ${MAX_CONVERSATION_NAME_LENGTH} characters` }, { status: 400 });
+    }
+    // Continued on another computer, it would be a conversation without the limits of its bot (PAN-8189).
+    if (isManagedBotSession(name)) {
+      return jsonResponse({ result: 'managed-bot', error: 'This conversation belongs to a managed bot, and another computer would go on with it without the limits of the bot. To move the bot, make one on the other computer.' }, { status: 409 });
     }
     const outcome = await handOffConversation(name);
     return jsonResponse(outcome.body, { status: outcome.status });

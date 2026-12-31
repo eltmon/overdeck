@@ -25,9 +25,10 @@ import {
   type BrowserRecordingFrameRate,
 } from '@overdeck/contracts';
 import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { readBrowserConfig } from '../../../lib/browser/config.js';
+import { browserWarn } from '../../../lib/browser/engine-log.js';
 import {
   BrowserCaptureError,
   capturePath,
@@ -78,7 +79,7 @@ const defaultDeps: CaptureRouteDeps = {
     const config = readBrowserConfig();
     return { retentionDays: config.captureRetentionDays, frameRate: config.recordingFrameRate, showInput: config.recordingShowInput };
   },
-  warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+  warn: browserWarn,
 };
 
 const STATUS: Record<string, number> = {

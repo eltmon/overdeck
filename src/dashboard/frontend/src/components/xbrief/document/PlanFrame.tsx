@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { IssueDrawerAvailableContext } from '../../drawer/issueDrawerAvailableContext';
 import theme from './dashboard-theme.css?raw';
 import css from './style.css?raw';
 
@@ -15,6 +16,8 @@ function isEditable(target: EventTarget | undefined): boolean {
  */
 export function PlanFrame({ label, overlay = false, children }: { label: string; overlay?: boolean; children: ReactNode }) {
   const host = useRef<HTMLDivElement>(null);
+  // PAN-8088: the frame that covers the window also covers the issue drawer, so a link in it opens its address.
+  const drawerAvailable = useContext(IssueDrawerAvailableContext) && !overlay;
   const [root, setRoot] = useState<ShadowRoot | null>(null);
   useEffect(() => {
     const el = host.current!;
@@ -39,11 +42,11 @@ export function PlanFrame({ label, overlay = false, children }: { label: string;
     >
       {root &&
         createPortal(
-          <>
+          <IssueDrawerAvailableContext.Provider value={drawerAvailable}>
             <style>{css}</style>
             <style>{theme}</style>
             <div id="app">{children}</div>
-          </>,
+          </IssueDrawerAvailableContext.Provider>,
           root,
         )}
     </div>

@@ -8,7 +8,7 @@ const sources = vi.hoisted(() => ({
 vi.mock('../agent-directory.js', () => ({ getLiveAgentDirectory: async () => ({ entries: sources.agents }) }));
 vi.mock('../github-state-service.js', () => ({ gitHubRepositoriesWaitedOn: () => [] }));
 vi.mock('../pr-sync-local.js', () => ({ followedOpenPullRequests: () => [] }));
-vi.mock('../project-repositories.js', () => ({ projectRepositories: async () => new Map() }));
+vi.mock('../project-repositories.js', () => ({ projectRepositories: async () => new Map(), projectCodeRepositories: async () => new Map() }));
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
   listActiveAutoMerges: (limit = 100) => sources.merges.slice(0, limit), getAllActiveQueues: () => sources.queues,
 }));
@@ -47,6 +47,14 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('readRepositoryDecisions (PAN-7680)', () => {
+  it('counts no pull request of a repository that has only the tickets (PAN-8020)', async () => {
+    sources.healthy = false;
+    const heads = [{ headBranch: 'feature/abc-12' }];
+    const over = { projectRepositories: () => new Map([['a', ['o/a', 'o/tickets']]]), localState: localState({ 'o/a': [], 'o/tickets': heads }) };
+    expect(await reasons({ ...over, projectCodeRepositories: () => new Map([['a', ['o/a']]]) })).toEqual({ 'o/a': 'no-events', 'o/tickets': 'no-events' });
+    expect(await reasons(over)).toEqual({ 'o/a': 'no-events', 'o/tickets': 'open-pull-request' });
+  });
+
   it('is quiet when nothing speaks for a repository', async () => {
     expect(await reasons()).toEqual({ 'o/a': 'none', 'o/b': 'none' });
   });

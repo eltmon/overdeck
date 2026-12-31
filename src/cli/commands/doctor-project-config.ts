@@ -12,6 +12,7 @@
  */
 import { tryResolveProjectTrackerType } from '../../lib/pipeline-membership-gather.js';
 import { trackerConflict, trackerConflictSentence } from '../../lib/project-tracker-type.js';
+import { issuesRepoProblems, workspacesOlderThanIssuesRepo } from '../../lib/projects/issues-repo.js';
 import { listProjectsSync, type ProjectConfig } from '../../lib/projects.js';
 import { findStaleProjectTargets, formatRemoveTargetCommand } from '../../lib/workspaces/stale-targets.js';
 
@@ -56,6 +57,28 @@ export function checkProjectTrackerConflict(
     message: sentences.join(' '),
     fix: 'Edit ~/.overdeck/projects.yaml, or run `pan project status-owner <key> tracker` when the tickets are in Linear or Rally',
   };
+}
+
+/** PAN-8020: one line for each project whose `issues_repo` is wrong, ignored, shared, or newer than its workspaces. */
+export function checkIssuesRepos(
+  listProjects: () => Array<{ key: string; config: ProjectConfig }> = listProjectsSync,
+): CheckResult[] {
+  const projects = listProjects();
+  const name = 'Tickets Repository';
+  return [
+    ...issuesRepoProblems(Object.fromEntries(projects.map(({ key, config }) => [key, config]))).map(({ problem, level }) => ({
+      name, status: level, message: problem, fix: 'Correct issues_repo in ~/.overdeck/projects.yaml',
+    })),
+    ...projects.flatMap(({ key, config }): CheckResult[] => {
+      const old = workspacesOlderThanIssuesRepo(key, config);
+      return old.length === 0 ? [] : [{
+        name,
+        status: 'error',
+        message: `${key}: ${old.join(', ')} ${old.length === 1 ? 'has a workspace that is' : 'have workspaces that are'} older than issues_repo, so Overdeck does not act on ${old.length === 1 ? 'it' : 'them'}`,
+        fix: `Remove ${old.length === 1 ? 'that workspace' : 'those workspaces'} when the work is finished, or set a new issue_prefix for ${key} together with issues_repo`,
+      }];
+    }),
+  ];
 }
 
 export function checkStaleProjectTargets(

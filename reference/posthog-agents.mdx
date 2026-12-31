@@ -67,39 +67,48 @@ personal key to a repository, agent prompt, or shared context file.
 
 ## PostHog CLI
 
-Overdeck pins `@posthog/cli` for release source-map uploads. The CLI requires a
-personal API key, rather than the public ingestion key:
+Overdeck pins `hog`, PostHog's command line tool, for release source-map
+uploads. The upload needs a personal API key, rather than the public ingestion
+key:
 
 ```bash
-export POSTHOG_CLI_API_KEY="phx_your_personal_api_key"
-export POSTHOG_CLI_PROJECT_ID="12345"
-export POSTHOG_CLI_HOST="https://us.posthog.com"
+export HOG_PERSONAL_API_KEY="phx_your_personal_api_key"
+export HOG_PROJECT_ID="12345"
+export HOG_HOST="https://us.posthog.com"
 ```
 
 Create the key with the **Source map upload** preset or grant only
-`error_tracking:write`. `POSTHOG_CLI_PROJECT_ID` is the numeric project or
-environment ID accessible to that key. Use `https://eu.posthog.com` or your
-self-hosted URL when applicable.
+`error_tracking:write`. `HOG_PROJECT_ID` is the numeric project or environment
+ID accessible to that key. Use `https://eu.posthog.com` or your self-hosted URL
+when applicable.
 
 The release pipeline runs the equivalent of:
 
 ```bash
-npx --no-install posthog-cli sourcemap inject \
-  --directory dist/dashboard/public \
-  --release-name overdeck-dashboard \
-  --release-version 1.2.3
-
-npx --no-install posthog-cli sourcemap upload \
-  --directory dist/dashboard/public \
+npx --no-install hog error-tracking inject dist/dashboard/public \
   --release-name overdeck-dashboard \
   --release-version 1.2.3 \
+  --release-mode symbol-set
+
+npx --no-install hog error-tracking upload dist/dashboard/public \
+  --kind js \
+  --release-name overdeck-dashboard \
+  --release-version 1.2.3 \
+  --release-mode symbol-set \
   --delete-after
 ```
 
-Injection and upload run in the release workflow's `pack` job, against the exact dashboard bundle
-that job packs into the published tarball. Overdeck removes source maps locally after the command, including
-when `POSTHOG_CLI_API_KEY` is absent, so maps cannot enter the published package.
-A missing key prints a warning and lets the release continue without a network call.
+Both commands name `--release-mode symbol-set`, which keeps the release with the
+uploaded symbols. The default of `hog`, `event`, writes a release ID into each
+script, and the dashboard would then send it to PostHog with each exception.
+
+Injection and upload run in the release workflow's `pack` job, against the exact
+dashboard bundle that job packs into the published tarball. The job takes
+`HOG_PERSONAL_API_KEY` and `HOG_PROJECT_ID` from the repository secrets of the
+same names. Without these two secrets nothing is uploaded. Overdeck removes
+source maps locally after the command, including when `HOG_PERSONAL_API_KEY` is
+absent, so maps cannot enter the published package. A missing key prints a
+warning and lets the release continue without a network call.
 
 ## Safe agent-use pattern
 
@@ -115,5 +124,5 @@ A missing key prints a warning and lets the release continue without a network c
 
 See the [PostHog MCP documentation](https://posthog.com/docs/model-context-protocol),
 [MCP authentication and restrictions](https://posthog.com/docs/model-context-protocol/faq),
-and [`@posthog/cli` documentation](https://www.npmjs.com/package/%40posthog%2Fcli)
+and [PostHog CLI documentation](https://posthog.com/docs/cli)
 for the current tool and scope reference.

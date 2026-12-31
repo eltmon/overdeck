@@ -9,7 +9,7 @@
  * The two message routes pass the result to the command router as data, so
  * `src/lib/composer-commands/` imports nothing from the dashboard server.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
 import type { ComposerCommandAuthorizer } from '../../lib/composer-commands/router.js';

@@ -1,0 +1,1002 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:44:45.203Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8130: Hooks run as Node programs on every system, and jq is no longer needed",
+    "updated": "2026-12-30T16:45:49.963Z"
+  },
+  "plan": {
+    "id": "pan-8130",
+    "title": "Hooks run as Node programs on every system, and jq is no longer needed",
+    "status": "running",
+    "uid": "66fd5035-e637-4fd7-8c49-90a247fe76b9",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:44:45.203Z",
+    "updated": "2026-12-30T16:45:49.963Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8130",
+        "label": "PAN-8130",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "hooks",
+      "windows",
+      "jq",
+      "claude-code"
+    ],
+    "narratives": {
+      "Problem": "Overdeck's Claude Code hooks are bash programs that need jq, so conversations fail without jq and no hook runs on Windows.",
+      "Proposal": "One Node program answers all 11 hook events on every system, existing installations move over in one settings write, and jq goes.",
+      "NonGoals": "- No feature flag, setting or environment variable that switches between the old and the new hooks.\n- No RTK port: no hook starts rtk, and the agents.rtk.enabled setting and the rtk binary stay as they are (PRD D-10).\n- No change to git-hooks/, to the caveman and SageOx hooks, or to hooks that are not Overdeck's.\n- No install of Node: #8103 (Linux, macOS) and #8131 (Windows) bring it.\n- No removal of a jq that is already on a machine, and no deletion of ~/.claude/statusline-command.sh.\n- No agent isolation on Windows, and no first Claude Code conversation on Windows (#8132).\n- No new or renamed hook route, event field or hookName value in the dashboard.\n- No raise of a file-size limit."
+    },
+    "autoDecisions": [
+      {
+        "summary": "One bundle with the event as argument; each event starts one Node",
+        "rationale": "PRD D-1 and D-3: a second start for each event would double the time."
+      },
+      {
+        "summary": "Linux and macOS use quoted shell text, Windows uses command plus args",
+        "rationale": "PRD D-5: the shell text also works before Claude Code 2.1.139 and survives a removed nvm Node."
+      },
+      {
+        "summary": "The hook time is the sum of the program times, as a median at low load",
+        "rationale": "PRD D-3: the issue gives no method; the sum fits the 43 ms of PAN-7178 best. Side by side, today's bash hooks are faster (32 ms) than the new ones (about 53 ms), and the PRD says so."
+      },
+      {
+        "summary": "If the median is 50 ms or more, the work agent asks the operator",
+        "rationale": "PRD CP-1: the only known way down makes the PAN-7057 note one turn late, which is a product decision."
+      },
+      {
+        "summary": "rtk-bash-filter is deleted and not ported",
+        "rationale": "PRD D-10: it does not run today; a port would change what every agent sees."
+      },
+      {
+        "summary": "A status line that is not Overdeck's is no longer replaced",
+        "rationale": "PRD D-9: \"the user's own hooks survive\", and PAN-7178 says never to touch that file."
+      },
+      {
+        "summary": "The bash hooks are deleted in one commit after all ports",
+        "rationale": "PRD D-2: each commit before it works, and there is one switch to test."
+      },
+      {
+        "summary": "The plan ships in one pull request with a deploy order, without a preparing change first",
+        "rationale": "PRD D-12: a pull before the reload costs refused launches until the reload, which repairs it. A preparing change would need its own issue, which the operator may choose."
+      },
+      {
+        "summary": "Node is never taken from Electron",
+        "rationale": "PRD D-4: the AppImage path disappears; the issue names the managed Node of #8103."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The settings hold either the old or the new hooks, so the 11 events, the four writers, the migration and the deletion change together. A split would leave two hook sets on main or a half-moved installation. Most of the files are deleted bash hooks, their tests and one-line jq removals; items 2, 3 and 4 run side by side.",
+      "expectedBehaviors": [
+        {
+          "id": "one-node-set",
+          "expected": "The same Node hooks run on Linux, macOS and Windows, and none starts jq or python3",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "One set of Node hooks runs on Linux, macOS and Windows; `sync-sources/hooks` holds no bash hook for Claude Code"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "switch-over",
+            "criterion": "switch-over.ac4"
+          }
+        },
+        {
+          "id": "no-jq-needed",
+          "expected": "A conversation starts on a machine without jq, and Overdeck neither installs nor checks it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After this issue nothing needs `jq`, so its install and its checks go away."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-jq",
+            "criterion": "no-jq.ac1"
+          }
+        },
+        {
+          "id": "moved-once",
+          "expected": "An existing installation changes to the new hooks once; a second run changes nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An existing installation is moved over once"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "switch-over",
+            "criterion": "switch-over.ac1"
+          }
+        },
+        {
+          "id": "own-hooks-survive",
+          "expected": "Hooks in the settings file that are not Overdeck's stay as they are",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the user's own hooks survive"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "switch-over",
+            "criterion": "switch-over.ac1"
+          }
+        },
+        {
+          "id": "under-50-ms",
+          "expected": "The hooks of one Bash call take less than 50 ms on Linux, measured before and after",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The hook time for one Bash call, measured before and after, stays under 50 ms on Linux."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "switch-over",
+            "criterion": "switch-over.ac5"
+          }
+        },
+        {
+          "id": "windows-ci",
+          "expected": "CI runs each hook on Windows with a recorded input and checks the answer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A CI job on `windows-latest` runs each hook with a recorded input and checks its answer."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "windows-job",
+            "criterion": "windows-job.ac1"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "hook handler contract",
+          "owner": "hook-program",
+          "check": "The built overdeck-hook.cjs runs one recorded input for each of the 11 events and prints what its handler returns"
+        },
+        {
+          "interface": "guard file",
+          "owner": "switch-over",
+          "check": "After a migration, the guard command of a launch from before it still starts the Node guard and denies a path outside allowWrite"
+        },
+        {
+          "interface": "hook fixture format",
+          "owner": "windows-job",
+          "check": "run-hook-fixtures.mjs --all reads every fixture that items 1 to 7 recorded, on Linux and on Windows"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8130-hooks-run-as-node-programs-on-every-system-and-jq-is-no-longer-needed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "hook-program",
+        "title": "Hook program, shared code and PreToolUse",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "sync-sources/hooks/overdeck-hook.ts",
+            "sync-sources/hooks/lib/*.ts",
+            "sync-sources/hooks/events/*.ts",
+            "sync-sources/hooks/gh-issue-trailer-hook.ts",
+            "sync-sources/hooks/tsdown.config.ts",
+            "scripts/check-hook-bundles.mjs",
+            "scripts/run-hook-fixtures.mjs",
+            "scripts/measure-hook-time.mjs",
+            "src/lib/local-links.ts",
+            "tests/scripts/hooks/*.test.ts",
+            "tests/scripts/support/hook-server.ts",
+            "tests/scripts/hook-fixtures.test.ts",
+            "tests/fixtures/hooks/PreToolUse*.json",
+            "tests/unit/scripts/check-hook-bundles.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/hooks/pre-tool-use.test.ts tests/scripts/hooks/ask-user-question.test.ts tests/scripts/hooks/http.test.ts tests/scripts/hooks/identity.test.ts tests/scripts/hooks/events.test.ts tests/scripts/hooks/lock.test.ts",
+            "npx vitest run tests/scripts/hook-fixtures.test.ts tests/unit/scripts/check-hook-bundles.test.ts",
+            "npm run typecheck:hooks"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck:hooks ends without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "tool-result-hooks",
+            "session-hooks",
+            "switch-over",
+            "windows-job"
+          ],
+          "interfaces": [
+            {
+              "name": "hook handler contract",
+              "expects": "HookContext and HookHandler of WI-1; one file for each event in sync-sources/hooks/events/ returns the text for stdout or undefined"
+            },
+            {
+              "name": "hook fixture format",
+              "expects": "tests/fixtures/hooks/<Event>-<case>.json holds { event, env, files, stdin, responses, expect: { exit, stdout, requests, files } }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8130.md: add the Node hook program with its shared code, the PreToolUse event, the fixture runner and the timing script beside the bash hooks."
+        },
+        "items": [
+          {
+            "id": "hook-program.ac1",
+            "title": "Given a managed session and a Bash call, the program prints one JSON object that holds the allow decision and, in a Flywheel run with a gh issue command, updatedInput with the trailer and every other input field unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-program.ac2",
+            "title": "Given AskUserQuestion in any session, also one without an agent id, the program prints a deny whose reason holds \"(PAN-1520)\" and \"surfaced to the operator\", and it never prints an allow; the empty-question and localhost refusals contain neither text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-program.ac3",
+            "title": "When OVERDECK_AGENT_TOKEN_FILE is set, each request sends that Bearer token and the program never opens the internal token file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-program.ac4",
+            "title": "When the dashboard does not answer, the activity event is stored in pending-events.jsonl, the tool call goes on, and the next event sends the stored ones first and in order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-program.ac5",
+            "title": "scripts/check-hook-bundles.mjs fails when overdeck-hook.cjs is larger than 150 KB, imports a package or calls fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tool-result-hooks",
+        "title": "PostToolUse, PostToolUseFailure, SubagentStop and the cost run",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/events/post-tool-use.ts",
+            "sync-sources/hooks/events/post-tool-use-failure.ts",
+            "sync-sources/hooks/events/subagent-stop.ts",
+            "sync-sources/hooks/lib/cost.ts",
+            "sync-sources/hooks/record-cost-event.ts",
+            "tests/fixtures/hooks/PostToolUse*.json",
+            "tests/fixtures/hooks/SubagentStop*.json",
+            "src/lib/costs/__tests__/record-cost-event-hook.test.ts",
+            "tests/scripts/hooks/post-tool-use.test.ts",
+            "tests/scripts/hooks/linear-mcp-auth.test.ts",
+            "tests/scripts/hooks/cost-schedule.test.ts",
+            "tests/scripts/hooks/subagent-stop.test.ts",
+            "tests/scripts/hooks/child-session.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/hooks/post-tool-use.test.ts tests/scripts/hooks/linear-mcp-auth.test.ts tests/scripts/hooks/cost-schedule.test.ts tests/scripts/hooks/subagent-stop.test.ts tests/scripts/hooks/child-session.test.ts",
+            "npx vitest run src/lib/costs/__tests__/record-cost-event-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "hook handler contract",
+              "expects": "HookContext and HookHandler of WI-1; one file for each event in sync-sources/hooks/events/ returns the text for stdout or undefined"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8130.md: port the events after a tool call, the delayed cost run and its lock to Node."
+        },
+        "items": [
+          {
+            "id": "tool-result-hooks.ac1",
+            "title": "Given a dashboard answer with a note, PostToolUse prints it as additionalContext, and prints nothing when OVERDECK_BARE_CONTEXT is 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-result-hooks.ac2",
+            "title": "When several tool calls of one session follow each other within 10 seconds, exactly one cost run starts, and it records every request that the transcript gained",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-result-hooks.ac3",
+            "title": "When two cost runs of one session start at the same time, the second waits for the lock and events.jsonl contains each request once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-result-hooks.ac4",
+            "title": "Given a child session, the program records its cost and sends no activity event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool-result-hooks.ac5",
+            "title": "The hook exits while the delayed cost child still waits, and that child holds neither stdout nor stderr of the hook",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "session-hooks",
+        "title": "Stop, SessionStart, UserPromptSubmit, Notification, compaction and PermissionRequest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/hooks/events/stop.ts",
+            "sync-sources/hooks/events/session-start.ts",
+            "sync-sources/hooks/events/user-prompt-submit.ts",
+            "sync-sources/hooks/events/notification.ts",
+            "sync-sources/hooks/events/pre-compact.ts",
+            "sync-sources/hooks/events/post-compact.ts",
+            "sync-sources/hooks/events/permission-request.ts",
+            "sync-sources/hooks/lib/tmux.ts",
+            "tests/fixtures/hooks/Stop*.json",
+            "tests/fixtures/hooks/SessionStart*.json",
+            "tests/fixtures/hooks/UserPromptSubmit*.json",
+            "tests/fixtures/hooks/Notification*.json",
+            "tests/fixtures/hooks/P*Compact*.json",
+            "tests/fixtures/hooks/PermissionRequest*.json",
+            "tests/scripts/hooks/stop.test.ts",
+            "tests/scripts/hooks/session-start.test.ts",
+            "tests/scripts/hooks/user-prompt-submit.test.ts",
+            "tests/scripts/hooks/notification.test.ts",
+            "tests/scripts/hooks/compact.test.ts",
+            "tests/scripts/hooks/permission-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/hooks/stop.test.ts tests/scripts/hooks/session-start.test.ts tests/scripts/hooks/user-prompt-submit.test.ts tests/scripts/hooks/notification.test.ts tests/scripts/hooks/compact.test.ts tests/scripts/hooks/permission-request.test.ts"
+          ],
+          "expected_outputs": [
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "hook handler contract",
+              "expects": "HookContext and HookHandler of WI-1; one file for each event in sync-sources/hooks/events/ returns the text for stdout or undefined"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8130.md: port the remaining seven events to Node with the same requests, files and printed text."
+        },
+        "items": [
+          {
+            "id": "session-hooks.ac1",
+            "title": "When a prompt is submitted, the request to /api/hooks/user-prompt-submit receives its answer or its 4 s limit before the program exits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-hooks.ac2",
+            "title": "SessionStart prints exactly one JSON object with the memory briefing; with OVERDECK_BARE_CONTEXT=1 it prints nothing and still stores ready.json and the session index line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-hooks.ac3",
+            "title": "Given any recorded input, Stop and PermissionRequest print nothing, and each sends the raw payload to /api/hooks/permission-event, also without an agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-hooks.ac4",
+            "title": "When the pane shows a known API error, Stop sends one retry message, sends no second one within 5 minutes, and does not send turn-complete",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "session-hooks.ac5",
+            "title": "When a planning agent stops, Stop sends complete-planning with skipKill true and waits at most 1 s for the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "standalone-hooks",
+        "title": "Isolation guard, Semgrep, Codex, status line and test notification",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "sync-sources/hooks/agent-isolation-guard",
+            "sync-sources/hooks/semgrep-edit-hook",
+            "sync-sources/hooks/semgrep-edit-hook.ts",
+            "sync-sources/hooks/codex-notify-hook",
+            "sync-sources/hooks/statusline.sh",
+            "sync-sources/hooks/statusline.ts",
+            "sync-sources/hooks/notify-complete",
+            "sync-sources/hooks/tsdown.config.ts",
+            "src/lib/hook-node.ts",
+            "src/lib/__tests__/hook-node.test.ts",
+            "src/lib/agent-isolation/claude-settings.ts",
+            "src/lib/agent-isolation/__tests__/claude-settings.test.ts",
+            "src/lib/semgrep/in-session.ts",
+            "src/lib/semgrep/__tests__/in-session.test.ts",
+            "src/lib/semgrep/__tests__/edit-hook.test.ts",
+            "src/lib/sync.ts",
+            "src/lib/statusline-sync.ts",
+            "src/lib/__tests__/sync-statusline.test.ts",
+            "src/lib/desktop-notification.ts",
+            "src/lib/__tests__/desktop-notification.test.ts",
+            "src/lib/test-runner.ts",
+            "src/lib/claude-hooks-registration.ts",
+            "tests/scripts/agent-isolation-guard.test.ts",
+            "tests/scripts/codex-notify-hook.test.ts",
+            "tests/unit/lib/statusline-script.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/scripts/agent-isolation-guard.test.ts tests/scripts/codex-notify-hook.test.ts tests/unit/lib/statusline-script.test.ts src/lib/agent-isolation/__tests__/claude-settings.test.ts src/lib/semgrep/__tests__/in-session.test.ts src/lib/semgrep/__tests__/edit-hook.test.ts src/lib/__tests__/sync-statusline.test.ts src/lib/__tests__/desktop-notification.test.ts src/lib/__tests__/hook-node.test.ts"
+          ],
+          "expected_outputs": [
+            "all named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ],
+          "foundationFor": [
+            "switch-over"
+          ],
+          "interfaces": [
+            {
+              "name": "guard file",
+              "expects": "The guard is the extensionless file <OVERDECK_HOME>/bin/agent-isolation-guard, run by Node; it is never in RETIRED_SHELL_HOOKS"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8130.md: move the five programs that are not registered for an event to Node, with a guard that blocks when it fails."
+        },
+        "items": [
+          {
+            "id": "standalone-hooks.ac1",
+            "title": "The guard rejects a path outside allowWrite, inside denyWrite, or reached through a link that leads outside, and it rejects every edit when the policy file is missing or unreadable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-hooks.ac2",
+            "title": "When Node is missing, the guard file exits with code 2 when it is started by its path alone, as running agents do; the command of a new launch does so too when the guard file is missing, and its entry contains onFailure \"block\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-hooks.ac3",
+            "title": "resolveHookNode returns the managed Node first, keeps a registered Node that still exists, and never returns an Electron binary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-hooks.ac4",
+            "title": "The status line prints the same text as statusline.sh for the recorded inputs and starts no other program than git",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "standalone-hooks.ac5",
+            "title": "syncStatusline preserves a statusLine that is not Overdeck's, preserves an unreadable settings file, and never deletes ~/.claude/statusline-command.sh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "switch-over",
+        "title": "Switch: registration, migration, writers and removal of the bash hooks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/claude-hooks-registration.ts",
+            "src/lib/claude-hooks-provision.ts",
+            "src/lib/retired-hooks.ts",
+            "src/lib/retired-hooks-prune.ts",
+            "src/lib/sync-hooks.ts",
+            "src/lib/agents/hook-readiness.ts",
+            "src/cli/commands/sync.ts",
+            "src/cli/commands/setup/hooks.ts",
+            "src/cli/commands/doctor-permission-mode.ts",
+            "src/cli/commands/doctor-herdr.ts",
+            "src/cli/commands/doctor-hooks-drift.ts",
+            "scripts/postinstall.mjs",
+            "scripts/package-files.mjs",
+            "scripts/build-post-cli.mjs",
+            "apps/desktop/scripts/prepare-server-resources.mjs",
+            "sync-sources/hooks/pan-hook-lib.sh",
+            "sync-sources/hooks/pre-tool-hook",
+            "sync-sources/hooks/ask-user-question-hook",
+            "sync-sources/hooks/linear-mcp-auth-hook",
+            "sync-sources/hooks/auto-approve-hook",
+            "sync-sources/hooks/heartbeat-hook",
+            "sync-sources/hooks/stop-hook",
+            "sync-sources/hooks/subagent-stop-hook",
+            "sync-sources/hooks/notification-hook",
+            "sync-sources/hooks/session-start-hook",
+            "sync-sources/hooks/user-prompt-submit-hook",
+            "sync-sources/hooks/pre-compact-hook",
+            "sync-sources/hooks/post-compact-hook",
+            "sync-sources/hooks/gh-issue-trailer-hook",
+            "sync-sources/hooks/rtk-bash-filter",
+            "sync-sources/hooks/permission-event-hook",
+            "sync-sources/hooks/tmux-send-keys-guard",
+            "roles/*.md",
+            "tests/scripts/ask-user-question-hook.test.ts",
+            "tests/scripts/auto-approve-hook.test.ts",
+            "tests/scripts/linear-mcp-auth-hook.test.ts",
+            "tests/scripts/notification-hook.test.ts",
+            "tests/scripts/pre-compact-hook.test.ts",
+            "tests/scripts/pre-tool-hook.test.ts",
+            "tests/scripts/session-start-hook.test.ts",
+            "tests/scripts/subagent-stop-hook.test.ts",
+            "tests/scripts/user-prompt-submit-hook.test.ts",
+            "tests/scripts/pan-hook-lib-guards.test.ts",
+            "tests/scripts/pan-hook-lib-guards.slow.test.ts",
+            "tests/scripts/hook-process-count.test.ts",
+            "tests/scripts/hooks-agent-token.test.ts",
+            "tests/scripts/child-session-hooks.test.ts",
+            "tests/scripts/gh-issue-trailer-shim.test.ts",
+            "tests/scripts/tmux-send-keys-guard.test.ts",
+            "src/lib/__tests__/claude-hooks-registration.test.ts",
+            "src/lib/__tests__/claude-hooks-provision.test.ts",
+            "src/lib/__tests__/retired-hooks.test.ts",
+            "src/lib/__tests__/role-definitions.test.ts",
+            "src/lib/__tests__/local-links.test.ts",
+            "src/lib/agents/__tests__/hook-readiness.test.ts",
+            "src/cli/commands/__tests__/doctor-permission-mode.test.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts",
+            "tests/cli/commands/setup-hooks.test.ts",
+            "tests/unit/cli/commands/doctor-herdr.test.ts",
+            "tests/unit/lib/sync-hooks-drift.test.ts",
+            "tests/unit/lib/sync-deleted-sources.test.ts",
+            "tests/unit/scripts/postinstall-hooks.test.ts",
+            "tests/unit/scripts/package-files.test.ts",
+            "CLAUDE.md",
+            "docs/BUILD.md",
+            "docs/CONTEXT-LAYERS.md",
+            "docs/AGENT-ISOLATION.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/LINEAR-MCP-AUTH.md",
+            "docs/RTK-INTEGRATION.md",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "features/usage.mdx",
+            "configuration/permissions.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-hooks-registration.test.ts src/lib/__tests__/claude-hooks-provision.test.ts src/lib/__tests__/retired-hooks.test.ts src/lib/__tests__/role-definitions.test.ts src/lib/agents/__tests__/hook-readiness.test.ts src/cli/commands/__tests__/doctor-permission-mode.test.ts src/cli/commands/__tests__/setup-hooks.test.ts tests/cli/commands/setup-hooks.test.ts",
+            "npx vitest run tests/unit/cli/commands/doctor-herdr.test.ts tests/unit/lib/sync-hooks-drift.test.ts tests/unit/lib/sync-deleted-sources.test.ts tests/unit/scripts/postinstall-hooks.test.ts tests/unit/scripts/package-files.test.ts tests/scripts/hook-process-count.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "no-jq",
+            "windows-job"
+          ],
+          "interfaces": [
+            {
+              "name": "guard file",
+              "expects": "The guard is the extensionless file <OVERDECK_HOME>/bin/agent-isolation-guard, run by Node; it is never in RETIRED_SHELL_HOOKS"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8130.md: register one entry for each event, move existing installations over in a safe order and delete the bash hooks."
+        },
+        "items": [
+          {
+            "id": "switch-over.ac1",
+            "title": "Given a settings file with all 19 old entries, entries of the older folder and foreign hooks, one of them in a group with an Overdeck hook, one run stores 11 Overdeck entries, preserves every foreign hook with its matcher and order, and a second run writes no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac2",
+            "title": "Given an unreadable settings file or a missing overdeck-hook.cjs, pan sync and provisioning write no settings and delete no old hook file; otherwise the old files are deleted only after the settings write and after the old entries in checkout-local .claude files are removed, also at launch-time provisioning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac3",
+            "title": "The Windows entry contains the Node path in command and the program and event in args; the Linux and macOS entry runs from a folder with a space and falls back to node on PATH when its Node is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac4",
+            "title": "sync-sources/hooks contains no bash or sh program outside git-hooks/ (the two start lines of agent-isolation-guard are the only shell text), and the hooks of one Bash call start one Node for each event and no other process except the cost child",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "switch-over.ac5",
+            "title": "scripts/measure-hook-time.mjs prints a new median under 50 ms for one Bash call on Linux, next to the median of the bash hooks; the pull request shows both numbers and the load",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-jq",
+        "title": "Nothing in Overdeck needs jq",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/prereqs/jq.ts",
+            "src/lib/prereqs/registry.ts",
+            "src/lib/system-prerequisites.ts",
+            "src/cli/commands/doctor-jq.ts",
+            "src/cli/commands/doctor.ts",
+            "src/cli/commands/install-jq.ts",
+            "src/cli/commands/install-prereqs.ts",
+            "src/cli/commands/install.ts",
+            "src/cli/commands/sync.ts",
+            "src/cli/commands/setup/hooks.ts",
+            "src/cli/index.ts",
+            "src/lib/claude-hooks-provision.ts",
+            "src/lib/agents/hook-readiness.ts",
+            "src/lib/compose-project-name.ts",
+            "src/lib/__tests__/compose-project-name.test.ts",
+            "src/dashboard/server/routes/workspaces.ts",
+            "src/dashboard/server/routes/workspaces/container-ops.ts",
+            "src/lib/cloister/prompts/review.md",
+            "sync-sources/skills/*/SKILL.md",
+            "sync-sources/skills/pan-subagent-creator/assets/validate-readonly-query.sh",
+            "sync-sources/dev-skills/*/SKILL.md",
+            "scripts/install.sh",
+            "scripts/fetch-limit-baseline.txt",
+            "tests/unit/cli/doctor-jq.test.ts",
+            "tests/unit/cli/install-jq.test.ts",
+            "tests/unit/cli/setup-hooks-jq.test.ts",
+            "tests/unit/cli/install-prereqs.test.ts",
+            "tests/unit/lib/prereqs/jq.test.ts",
+            "tests/unit/lib/prereqs/registry.test.ts",
+            "tests/unit/lib/prereqs/registry-darwin.test.ts",
+            "tests/unit/scripts/install-script.test.ts",
+            "README.md",
+            "quickstart.mdx",
+            "cli/core-commands.mdx",
+            "docs/CONFIGURATION.md",
+            "docs/BUILD.md",
+            "docs/TESTING.md",
+            "configuration/permissions.mdx",
+            "changelog.d/pan-8130.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/compose-project-name.test.ts src/lib/__tests__/claude-hooks-provision.test.ts tests/unit/cli/install-prereqs.test.ts tests/unit/lib/prereqs/registry.test.ts tests/unit/lib/prereqs/registry-darwin.test.ts tests/unit/scripts/install-script.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all named test files pass",
+            "typecheck and lint:docs end without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8130.md: remove the jq install, its checks and every use of it in code, prompts, skills and docs."
+        },
+        "items": [
+          {
+            "id": "no-jq.ac1",
+            "title": "Given a machine without jq, hook provisioning succeeds, a Claude Code launch in permission mode auto is not refused, and pan doctor shows no jq row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-jq.ac2",
+            "title": "scripts/install.sh downloads no jq and exits with code 0 on a machine without it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-jq.ac3",
+            "title": "composeProjectName returns the name from docker compose config and returns an empty text when docker fails or prints no JSON; both workspace routes get the project name through it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-jq.ac4",
+            "title": "A search for jq in src, sync-sources, roles and scripts returns only the --jq option of gh and test data",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-jq.ac5",
+            "title": "quickstart.mdx and README.md list the tools a person needs, and that list contains no jq",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "windows-job",
+        "title": "Windows CI job that runs every hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:44:45.203Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-8130",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".github/workflows/hooks-windows.yml",
+            "scripts/run-hook-fixtures.mjs",
+            "tests/fixtures/hooks/*.json",
+            "tests/scripts/hook-fixtures.test.ts",
+            "tests/unit/ci-workflow.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/scripts/hook-fixtures.test.ts",
+            "npm run build:scripts && node scripts/run-hook-fixtures.mjs --all"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "run-hook-fixtures.mjs prints one passed line for each fixture and exits with 0",
+            "the hooks-windows job of the pull request is green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ],
+          "interfaces": [
+            {
+              "name": "hook fixture format",
+              "expects": "tests/fixtures/hooks/<Event>-<case>.json holds { event, env, files, stdin, responses, expect: { exit, stdout, requests, files } }"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8130.md: add the windows-latest job that runs each hook with a recorded input and checks its answer."
+        },
+        "items": [
+          {
+            "id": "windows-job.ac1",
+            "title": "On a pull request that changes a hook, the hooks-windows job runs on windows-latest and fails unless it finds the recorded exit code, printed text, requests and files for each fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-job.ac2",
+            "title": "node scripts/run-hook-fixtures.mjs --all fails and prints the name when one of the 11 events, the guard, the Semgrep hook, the Codex hook or the status line has no fixture",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-job.ac3",
+            "title": "Given a folder with a space in its path and a PATH without bash and jq, the job starts each program without a shell and each one returns its recorded answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-job.ac4",
+            "title": "When the recorded answer of a fixture is changed by hand, the runner exits with code 1 and shows the difference",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "hook-program",
+        "to": "tool-result-hooks",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-program",
+        "to": "session-hooks",
+        "type": "blocks"
+      },
+      {
+        "from": "hook-program",
+        "to": "standalone-hooks",
+        "type": "blocks"
+      },
+      {
+        "from": "tool-result-hooks",
+        "to": "switch-over",
+        "type": "blocks"
+      },
+      {
+        "from": "session-hooks",
+        "to": "switch-over",
+        "type": "blocks"
+      },
+      {
+        "from": "standalone-hooks",
+        "to": "switch-over",
+        "type": "blocks"
+      },
+      {
+        "from": "switch-over",
+        "to": "no-jq",
+        "type": "blocks"
+      },
+      {
+        "from": "switch-over",
+        "to": "windows-job",
+        "type": "blocks"
+      },
+      {
+        "from": "no-jq",
+        "to": "windows-job",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

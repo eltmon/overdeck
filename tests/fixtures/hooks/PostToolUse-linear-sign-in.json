@@ -1,0 +1,60 @@
+{
+  "event": "PostToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "mcp__linear__authenticate",
+    "tool_input": {},
+    "tool_response": "Open https://mcp.linear.app/authorize?state=abc now"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "mcp__linear__authenticate",
+          "toolDescription": "",
+          "hookName": "PostToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "linear_mcp_auth_required",
+          "authUrl": "https://mcp.linear.app/authorize?state=abc"
+        }
+      },
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "PostToolUse",
+          "tool_name": "mcp__linear__authenticate",
+          "tool_input": {},
+          "tool_response": "Open https://mcp.linear.app/authorize?state=abc now"
+        }
+      }
+    ],
+    "files": {
+      "agents/agent-pan-1/linear-mcp-auth-pending": ""
+    }
+  }
+}

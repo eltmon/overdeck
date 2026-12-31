@@ -71,32 +71,13 @@ describe('role definitions', () => {
     expect(body).toContain('Then run by hand only what it cannot find');
   });
 
-  it.each(['flywheel', 'work', 'plan'] as const)(
-    'wires gh issue trailer hook before RTK Bash filtering for %s role',
-    (role) => {
-      const { frontmatter } = splitFrontmatter(readRepoFile(`roles/${role}.md`));
-      const hooks = frontmatter.hooks as {
-        PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }>;
-      };
-      const bashMatcher = hooks.PreToolUse.find((entry) => entry.matcher === 'Bash');
-
-      // PAN-1084: work agents get an extra guard that blocks tmux send-keys to
-      // other agents' sessions; it must run before the Bash rewriter/filter.
-      const expected =
-        role === 'work'
-          ? [
-              '$HOME/.overdeck/bin/tmux-send-keys-guard',
-              '$HOME/.overdeck/bin/gh-issue-trailer-hook',
-              '$HOME/.overdeck/bin/rtk-bash-filter',
-            ]
-          : [
-              '$HOME/.overdeck/bin/gh-issue-trailer-hook',
-              '$HOME/.overdeck/bin/rtk-bash-filter',
-            ];
-
-      expect(bashMatcher?.hooks.map((hook) => hook.command)).toEqual(expected);
-    },
-  );
+  // Claude Code has not read hooks from a role file since 2.1.195 (PAN-2087); the settings register them.
+  it('names no hooks in a role file', () => {
+    for (const name of readdirSync(join(process.cwd(), 'roles')).filter((file) => file.endsWith('.md'))) {
+      const content = readRepoFile(`roles/${name}`);
+      if (content.startsWith('---\n')) expect(splitFrontmatter(content).frontmatter.hooks, name).toBeUndefined();
+    }
+  });
 
   it('defines mode-neutral review standards with no merge authority', () => {
     const { frontmatter, body } = splitFrontmatter(readRepoFile('roles/review.md'));

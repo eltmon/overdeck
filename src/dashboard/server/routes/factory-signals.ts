@@ -25,7 +25,7 @@
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { FEEDBACK_TEXT_MAX, resolveFeedbackConfig } from '../../../lib/cloister/factory-signals-model.js';
 import { getProjectSync, loadProjectsConfigSync } from '../../../lib/projects.js';

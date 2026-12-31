@@ -10,14 +10,14 @@
  *
  * `SLACK_TEXT` holds every fixed text the handler, the relay and the asks post.
  */
-import { parseTrackerIssueUrl, type DelegationCommand } from '@overdeck/contracts';
+import { parseTrackerIssueMention, type DelegationCommand } from '@overdeck/contracts';
 
 import { redactSensitiveText } from '../../../lib/secret-redaction.js';
 import { askView, CHAT_ASK_DETAILS_MAX_CHARS, CHAT_ASK_TEXT, closedAskView, type ChatAskView } from './chat-ask-message.js';
 import * as chat from './chat-request.js';
 import type { GitHubProjectLookups } from './factory-github.js';
 import type { ProjectEntry } from './linear-project-choice.js';
-import type { SlackDirectMessage, SlackThread } from './slack-web-api.js';
+import { SLACK_ANSWER_MAX_CHARS, type SlackDirectMessage, type SlackThread } from './slack-web-api.js';
 
 export { parseAskValue, type AskValue } from './chat-ask-message.js';
 export { parseProjectChoice } from './chat-request.js';
@@ -26,8 +26,7 @@ export type SlackRequest = chat.ChatRequest;
 /** How the prompts name Slack. */
 export const SLACK_NAME: chat.ChatName = { source: 'slack', label: 'Slack', place: 'channel' };
 
-/** Slack's limit for `markdown_text`. */
-export const SLACK_ANSWER_MAX_CHARS = 12_000;
+export { SLACK_ANSWER_MAX_CHARS };
 /** Slack's limit for the elements of one `actions` block. */
 export const SLACK_BUTTONS_MAX = 25;
 /** D-9: how much of a question or a request one direct message shows. */
@@ -85,7 +84,7 @@ function ownWords(text: string): string {
 /** Every issue link in the text; the first one is also the command's `subject`. */
 function issueLinks(text: string): { readonly tracker: string; readonly ref: string }[] {
   return [...text.matchAll(SLACK_TOKEN)].flatMap((match) => {
-    const link = parseTrackerIssueUrl(match[1]!);
+    const link = parseTrackerIssueMention(match[1]!);
     if (link === null) return [];
     return [{ tracker: link.tracker, ref: link.tracker === 'github' ? `${link.repository}#${link.number}` : link.identifier }];
   });

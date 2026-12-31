@@ -9,6 +9,11 @@
  * Code launch gets a PATH without agent-writable entries and with the sandbox binaries first
  * (`prerequisites.ts`). PAN-6162: a Claude Code launch also hides bubblewrap's mount-point
  * placeholders from git (`mount-point-exclude.ts`).
+ *
+ * PAN-8187: a session that works on a job of a managed bot is isolated whatever its role and the switch
+ * say, with the stricter `buildDelegatedIsolationPolicy`. A harness without an OS sandbox cannot hold it,
+ * so that launch is refused. Its job stays `read-only` until the settings are written.
+ * It gets the instructions and notes of its bot here (PAN-8189), at every launch again.
  */
 import { join } from 'node:path';
 
@@ -20,18 +25,21 @@ import { ensureIsolationToken } from '../mcp/agent-token.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { writeIsolationFiles } from './claude-settings.js';
 import { isAgentIsolationActive } from './config.js';
-import type { LaunchIsolation } from './launcher-lines.js';
+import { isolationSettingsArg, type LaunchIsolation } from './launcher-lines.js';
 import { overdeckEnvSettings } from '../env-loader.js';
+import { confirmManagedBotBoundary } from '../overdeck/managed-bot-authority-records.js';
+import { writeManagedBotLaunchContext } from '../overdeck/managed-bot-context.js';
+import { managedBotJobOfSession } from '../overdeck/managed-bot-runner.js';
 import { workspaceEnvForLaunch } from '../workspace-env.js';
 import { agentCacheEnv } from './cache-env.js';
 import { assertSharedGitDirsSafe } from './commondir-check.js';
 import { clearSandboxMountPointExclude, ensureSandboxMountPointExclude } from './mount-point-exclude.js';
 import { agentApiSocketPath, agentCacheDir, isolationOwnerDir, isolationRootsDir, OVERDECK_AGENT_TOKEN_FILE, OVERDECK_DASHBOARD_SOCKET, OVERDECK_ISOLATED } from './paths.js';
 import { overdeckClaudeSettings } from './overdeck-settings.js';
-import { buildIsolationPolicy, type IsolationPolicy } from './policy.js';
+import { buildDelegatedIsolationPolicy, buildIsolationPolicy, type IsolationPolicy } from './policy.js';
 import { resolveIsolationPolicyInput } from './policy-input.js';
 import { writeProjectInstructions } from './project-instructions.js';
-import { claudeSandboxUnavailableMessage, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
+import { claudeSandboxUnavailableMessage, ISOLATION_ESCAPE_HATCH, realWritableRoots, sandboxFinder, sandboxPathEntries, type SandboxPrerequisiteDeps } from './prerequisites.js';
 
 /**
  * The launch an isolation is prepared for: the fields of `OverdeckMcpLaunchOwner` it reads.
@@ -57,10 +65,14 @@ export interface CheckedIsolatedLaunch {
   id: string;
   isClaudeCode: boolean;
   policy: IsolationPolicy;
+  /** The Node that runs the write guard; empty for a harness without it. */
+  guardNode: string;
   pathPrepend: string[];
   pathFilterRoots: string[];
   /** PAN-6162: carried through to `ensureSandboxMountPointExclude`, so an injected test platform governs it too. */
   platform: NodeJS.Platform;
+  /** PAN-8187: it works on a job of a managed bot. */
+  managedBot: boolean;
 }
 
 /**
@@ -72,35 +84,43 @@ export async function checkIsolatedLaunch(
   owner: IsolationLaunchOwner,
   deps: AgentIsolationDeps = {},
 ): Promise<CheckedIsolatedLaunch | null> {
-  if (!isAgentIsolationActive(owner.role, deps.config)) return null;
-
-  const isClaudeCode = getHarnessBehavior(owner.harness).launchCommandKind === 'claude-code';
   const id = owner.agentKind === 'agent' ? normalizeAgentId(owner.agentId) : owner.agentId;
+  const managedBot = managedBotJobOfSession(owner.agentKind, id) !== null;
+  if (!managedBot && !isAgentIsolationActive(owner.role, deps.config)) return null;
+
+  const behavior = getHarnessBehavior(owner.harness);
+  const isClaudeCode = behavior.launchCommandKind === 'claude-code';
+  if (managedBot && !(isClaudeCode && behavior.capabilities.agentIsolation === 'os-sandbox')) {
+    throw new Error(`managed bot: ${owner.harness} has no sandbox that Overdeck can set up, so it cannot work on a bot's job. Choose Claude Code for this bot.`);
+  }
   const platform = deps.platform ?? process.platform;
   // A commondir that is not Overdeck's placeholder fails closed, before any token is minted.
   await assertSharedGitDirsSafe(owner.cwd);
   const input = await resolveIsolationPolicyInput({ kind: owner.agentKind, id }, owner.cwd, deps.config);
-  const policy = buildIsolationPolicy(input);
-  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, pathPrepend: [], pathFilterRoots: [], platform };
+  const policy = managedBot ? buildDelegatedIsolationPolicy(input) : buildIsolationPolicy(input);
+  if (!isClaudeCode) return { owner, id, isClaudeCode, policy, guardNode: '', pathPrepend: [], pathFilterRoots: [], platform, managedBot };
 
   // The sandbox binaries, and the directories that put them first on PATH, come only from where
   // the agent cannot write; any failure here refuses the launch before a token exists.
   const binaries = await sandboxFinder()({ install: true, writableRoots: policy.allowWrite }, deps);
   if (binaries.missing.length > 0) throw new Error(claudeSandboxUnavailableMessage(binaries));
   const pathPrepend = await sandboxPathEntries(binaries, join(isolationOwnerDir(owner.agentKind, id), 'sandbox-bin'), policy.allowWrite);
-  return { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform };
+  if ('refused' in binaries.guardNode) {
+    throw new Error(`agent isolation: no usable Node.js for the write guard (${binaries.guardNode.refused}); launch refused, ${ISOLATION_ESCAPE_HATCH}`);
+  }
+  return { owner, id, isClaudeCode, policy, guardNode: binaries.guardNode.path, pathPrepend, pathFilterRoots: await realWritableRoots(policy.allowWrite), platform, managedBot };
 }
 
 /** Mint the isolation token and write the settings for a launch `checkIsolatedLaunch` accepted. */
 export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Promise<{ isolation: LaunchIsolation }> {
-  const { owner, id, isClaudeCode, policy, pathPrepend, pathFilterRoots, platform } = checked;
+  const { owner, id, isClaudeCode, policy, guardNode, pathPrepend, pathFilterRoots, platform, managedBot } = checked;
   const { tokenFile } = await ensureIsolationToken({ agentId: id, agentKind: owner.agentKind, role: owner.role });
 
   // The private cache variables reach only sandboxed Bash (CLAUDE_ENV_FILE): an MCP server or hook
   // runs outside the sandbox and must keep using the shared caches the agent cannot write. So does
   // the opted-in workspace .env, which the agent can write: the launcher never exports it here.
   const written = isClaudeCode
-    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, {
+    ? await writeIsolationFiles({ kind: owner.agentKind, id }, policy, guardNode, {
       ...workspaceEnvForLaunch(owner.cwd),
       ...agentCacheEnv(agentCacheDir(owner.agentKind, id)),
     }, await overdeckClaudeSettings(owner.cwd), await overdeckEnvSettings())
@@ -120,12 +140,20 @@ export async function finishIsolatedLaunch(checked: CheckedIsolatedLaunch): Prom
     if (cleared.warning) console.warn(`[agent-isolation] sandbox mount-point exclude not cleared for ${id}: ${cleared.warning}`);
   }
 
+  const managedBotContext = managedBot ? await writeManagedBotLaunchContext({ kind: owner.agentKind, id }, Date.now()) : null;
   const settingsFile = written?.settingsFile;
+  const command = { ...(settingsFile ? { settingsFile } : {}), ...(policy.builtInTools ? { builtInTools: policy.builtInTools } : {}) };
+  if (managedBot) {
+    // The boundary counts only when the command that starts the session carries the settings and the tool list.
+    if (!/ --settings .* --tools=/.test(isolationSettingsArg(command))) throw new Error('managed bot: the launch command would not limit the tools of the session, so it is refused');
+    confirmManagedBotBoundary({ kind: owner.agentKind, id });
+  }
 
   return {
     isolation: {
-      ...(settingsFile ? { settingsFile } : {}),
+      ...command,
       ...(projectInstructionsFile ? { projectInstructionsFile } : {}),
+      ...(managedBotContext ? { managedBotContext } : {}),
       env: {
         [OVERDECK_AGENT_TOKEN_FILE]: tokenFile,
         [OVERDECK_DASHBOARD_SOCKET]: agentApiSocketPath(),

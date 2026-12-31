@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { FleetInstallMode } from '@overdeck/contracts';
 
 import { updatedPackageRoot, updateRuntimeHome } from '../../../../lib/deploy/dashboard-copy.js';

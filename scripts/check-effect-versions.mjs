@@ -21,6 +21,9 @@
 //      the exact catalog version or a `catalog:` reference — never a caret/
 //      tilde range, never a different exact version.
 //
+// `redis` is the required peer of `@effect/platform-node` (PAN-4551). Only its `NodeRedis` module and its
+// main file import it, and we use neither, so `redis` too stays a devDependency of the root.
+//
 // `@effect/language-service` is a TypeScript LSP tool versioned independently
 // (0.x) and is excluded from the pinned runtime set.
 //
@@ -58,6 +61,9 @@ if (!expected) {
 for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
   for (const name of Object.keys(rootPkg[field] ?? {}).filter(isEffectPkg)) {
     errors.push(`${name} must not be in the root "${field}": it is built into dist, and as a dependency npm would install it again, with packages that warn on Node 22.16. Move it to "devDependencies" (PAN-7824).`);
+  }
+  if (rootPkg[field]?.redis) {
+    errors.push(`redis must not be in the root "${field}": nothing that ships uses it, it only meets the peer of @effect/platform-node. Move it to "devDependencies" (PAN-4551).`);
   }
 }
 if (!rootPkg.devDependencies?.effect) errors.push('effect is missing in the root "devDependencies": the build takes it from there.');

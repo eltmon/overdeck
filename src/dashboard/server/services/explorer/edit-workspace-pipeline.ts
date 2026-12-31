@@ -20,13 +20,15 @@ import type { EditWorkspaceCreatePrResult } from '@overdeck/contracts';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { adoptPrAndStartReview } from '../../../../lib/cloister/pr-adoption-review.js';
 import { getIssuePrefix } from '../../../../lib/projects.js';
+import { isSplitProject, ticketsRepositoryOf } from '../../../../lib/projects/issues-repo.js';
 import { getWorkspacePathForIssue } from '../../workspace-paths.js';
 import { EditWorkspaceError } from './edit-workspace-errors.js';
-import { commitAll, headSha, pushHead } from './edit-workspace-git.js';
+import { commitAll, headSha, pushHead, tail } from './edit-workspace-git.js';
 import { createGitHubIssue, defaultGh, findBranchPr } from './edit-workspace-gh.js';
 import { baseRefFor, type EditWorkspacePrDeps } from './edit-workspace-pr.js';
 import { removeEditWorkspace } from './edit-workspace-remove.js';
 import { editSupport, resolveEditWorkspace, withEditWorkspaceLock } from './edit-workspace.js';
+import { runGit } from './git-exec.js';
 
 export const PIPELINE_ISSUE_FOOTER = 'Created from the Overdeck file explorer.';
 
@@ -39,6 +41,7 @@ export interface EditWorkspacePipelineDeps extends EditWorkspacePrDeps {
   ensurePr: EnsurePr;
   adopt?: typeof adoptPrAndStartReview;
   pathExists?: (path: string) => Promise<boolean>;
+  runGit?: typeof runGit;
 }
 
 async function defaultPathExists(path: string): Promise<boolean> {
@@ -54,6 +57,18 @@ function messageOf(error: unknown): string {
 
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+async function linesOf(cwd: string, args: string[], deps: EditWorkspacePipelineDeps): Promise<string[]> {
+  const { code, stdout, stderr } = await (deps.runGit ?? runGit)(cwd, args);
+  if (code !== 0) throw new EditWorkspaceError('COMMIT_REFUSED', 422, `Reading the changes failed: ${tail(stderr)}`);
+  return stdout.toString('utf8').split(/[\0\n]/).filter(Boolean);
+}
+
+/** The person's title becomes the one of the private ticket, so the commit in the code repository only names the change. */
+async function publicSubject(cwd: string, deps: EditWorkspacePipelineDeps): Promise<string> {
+  const files = [...await linesOf(cwd, ['diff', '--name-only', '-z', 'HEAD'], deps), ...await linesOf(cwd, ['ls-files', '--others', '--exclude-standard', '-z'], deps)].sort();
+  return `Edit ${files[0] ?? 'files'}${files.length > 1 ? ` and ${files.length - 1} more` : ''}`;
 }
 
 export function sendThroughPipeline(
@@ -76,6 +91,7 @@ async function sendThroughPipelineLocked(
     throw new EditWorkspaceError('PIPELINE_UNSUPPORTED', 409, support.pipelineSupport.reason ?? 'Pipeline support is unavailable.');
   }
   const repo = support.repo;
+  const tickets = ticketsRepositoryOf(project.config);
   const gh = deps.gh ?? defaultGh;
   const editBranch = row.branchName as string;
 
@@ -84,12 +100,19 @@ async function sendThroughPipelineLocked(
     throw new EditWorkspaceError('PR_EXISTS', 409, `This edit workspace already has PR #${existing.number}. Merge or discard it instead.`);
   }
 
-  await (deps.commitAll ?? commitAll)(root.absPath, input.title, baseRefFor(root.defaultBranch));
+  const isPrivate = isSplitProject(project.config);
+  const baseRef = baseRefFor(root.defaultBranch);
+  const subject = isPrivate ? await publicSubject(root.absPath, deps) : input.title;
+  // PAN-8090: a failed direct pull request can have left a commit with the title that now becomes the one of the ticket.
+  if (isPrivate && [subject, ...await linesOf(root.absPath, ['log', '--format=%s', `${baseRef}..HEAD`], deps)].includes(input.title.trim())) {
+    throw new EditWorkspaceError('COMMIT_REFUSED', 409, 'A commit of this workspace has this title, and the title of the ticket stays out of the code repository. Use another title.');
+  }
+  await (deps.commitAll ?? commitAll)(root.absPath, subject, baseRef);
 
   let issue: { number: number; url: string };
   try {
     issue = await createGitHubIssue(gh, {
-      repo,
+      repo: tickets ? `${tickets.owner}/${tickets.repo}` : repo,
       title: input.title,
       body: `${input.body.trimEnd()}\n\n${PIPELINE_ISSUE_FOOTER}`,
       cwd: root.absPath,

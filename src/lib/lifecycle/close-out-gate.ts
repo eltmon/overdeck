@@ -11,6 +11,7 @@ import { hasEpicLabel } from '../backlog/pickup.js';
 import { selectPullRequestForHead } from '../github-pr-selection.js';
 import { chooseAmongBranches, fetchIssuePullRequest, type IssuePrEndpointResponse, type IssuePullRequestData } from '../overdeck/pull-requests.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { resolveTrackerType } from '../tracker-utils.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { MORE_THAN_ONE_PAGE, readCheckRunsOf, readCloseOutFacts, readLastLook, type AskGitHub, type CloseOutFacts, type Fact } from './close-out-facts.js';
@@ -32,9 +33,9 @@ const branchesOf = (issueId: string): string[] => [...new Set([
   reviewBranchFor(issueId), `feature/${issueId.toLowerCase()}`, `strike/${issueId.toLowerCase()}`,
 ])];
 
-/** One repository on GitHub, and GitHub holds the ticket. Every other issue is read as before. */
+/** One repository on GitHub, and it holds the ticket too (PAN-8020). Every other issue is read as before. */
 export function oneQuestionAnswers(ctx: LifecycleContext): ctx is LifecycleContext & { github: NonNullable<LifecycleContext['github']> } {
-  if (!ctx.github || hasRegisteredMembers(ctx.issueId) || resolveTrackerType(ctx.issueId) !== 'github') return false;
+  if (!ctx.github || hasRegisteredMembers(ctx.issueId) || resolveTrackerType(ctx.issueId) !== 'github' || splitProjectOf(ctx.issueId)) return false;
   const repos = resolveProjectReposForIssue(ctx.issueId) ?? [];
   const required = repos.filter((repo) => repo.required);
   // The holds read every repository on GitHub, a read-only one as well.

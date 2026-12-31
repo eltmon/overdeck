@@ -5,7 +5,7 @@
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { dashboardFilesChangedMessage } from '../../../lib/deploy/deployment-coherence.js';

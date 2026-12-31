@@ -11,6 +11,7 @@ import { FLYWHEEL_STATUS_QUERY_KEY } from '../../lib/flywheelApi';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { useSentAnswerOf } from '../../lib/sentAnswerStore';
 import { useDashboardStore } from '../../lib/store';
+import type { AgentRequestRow } from '../../lib/useDecisions';
 import type { Agent, BackendPane, Issue } from '../../types';
 import { DialogProvider } from '../DialogProvider';
 import { useFixFindingsPresses } from './fixFindingsPress';
@@ -33,7 +34,7 @@ const asking = (over: Partial<Agent> = {}) => agent({
   ...over,
 } as Partial<Agent>);
 
-interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; pickupRead?: () => Promise<Response> }
+interface Scene { issue?: Partial<Issue>; agents?: Agent[]; derived?: Record<string, unknown> | null; panes?: BackendPane[]; pickup?: Record<string, boolean>; constraint?: unknown; condition?: string; questions?: Partial<AgentQuestion>[]; others?: Record<string, unknown>; sections?: unknown[]; flywheel?: string[]; previousRun?: boolean; requests?: AgentRequestRow[]; issueId?: string; pickupRead?: () => Promise<Response>; projectsRead?: () => Promise<Response>; activityRead?: () => Promise<Response>; keyHints?: boolean }
 
 let calls: Array<{ url: string; body: unknown }> = [];
 /** What the server answers to a POST; a promise holds the answer back. */
@@ -41,15 +42,16 @@ let answerPost: (url: string) => Response | Promise<Response> = () => Response.j
 const openConversation = vi.fn();
 const openOverview = vi.fn();
 
-function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], pickupRead }: Scene) {
+function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {}, constraint, condition, questions = [], sections, others = {}, flywheel = [], previousRun = false, requests = [], issueId = 'PAN-1', pickupRead, projectsRead, activityRead, keyHints }: Scene) {
   const planned = over?.hasPlan ?? true;
   // What the Flywheel asks, as the last tick of its run says it.
-  const flywheelStatus = flywheel.length === 0 ? {} : {
-    lastTick: {
-      tick: 4, pick: null, phase: 'watch', inFlight: [], at: AT, messageId: 'msg-4', needsYou: flywheel.join('; '),
-      needsYouItems: flywheel.map((text) => ({ text, firstRaisedTick: 3, firstRaisedAt: AT, context: 'Say which way.' })),
-    },
+  const lastTick = {
+    tick: 4, pick: null, phase: 'watch', inFlight: [], at: AT, messageId: 'msg-4', needsYou: flywheel.join('; '),
+    needsYouItems: flywheel.map((text) => ({ text, firstRaisedTick: 3, firstRaisedAt: AT, context: 'Say which way.' })),
   };
+  const flywheelStatus = flywheel.length === 0 ? {}
+    : previousRun ? { lastTick: null, previousRun: { conversation: { name: 'conv-flywheel', id: 7, createdAt: AT, endedAt: AT }, lastTick, stoppedCleanly: true } }
+      : { lastTick };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/api/dashboard/session')) return Response.json({ csrfToken: 'test-csrf-token' });
@@ -58,6 +60,7 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
       return answerPost(url);
     }
     if (url.includes('/api/command-deck/activity/')) {
+      if (activityRead) return activityRead();
       return Response.json({ sections: sections ?? agents.map(({ id, role, status }) => ({ type: role, sessionId: id, model: 'opus', status, startedAt: AT, ...(status === 'stopped' ? { presence: 'ended' } : {}) })) });
     }
     if (url.startsWith('/api/backlog/issue-state')) {
@@ -67,7 +70,9 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
         state: { ready: true, planned, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: true, objection: false, gate: 'auto', ...pickup },
       });
     }
+    if (url === '/api/registered-projects') return projectsRead ? projectsRead() : Response.json([]);
     if (url.endsWith('/costs')) return Response.json({ sessions: [] });
+    if (url === '/api/agent-requests') return Response.json({ requests });
     if (url === '/api/questions') return Response.json({ questions, endedIds: [] });
     if (url === '/api/flywheel/status') return Response.json(flywheelStatus);
     if (url.includes('/planning-state')) return Response.json({ hasPlan: planned, hasTasks: planned, tasksCount: planned ? 2 : 0, planningComplete: planned });
@@ -84,10 +89,11 @@ function show({ issue: over, agents = [], derived = {}, panes = [], pickup = {},
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   if (questions.length > 0) client.setQueryData(AGENT_QUESTIONS_QUERY_KEY, { questions, endedIds: [] });
+  if (requests.length > 0) client.setQueryData(['agent-requests'], requests);
   if (flywheel.length > 0) client.setQueryData(FLYWHEEL_STATUS_QUERY_KEY, flywheelStatus);
   render(
     <QueryClientProvider client={client}>
-      <DialogProvider><IssueTopBand issueId="PAN-1" agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} /></DialogProvider>
+      <DialogProvider><IssueTopBand issueId={issueId} agents={agents} onOpenAgentConversation={openConversation} onOpenOverview={openOverview} keyHints={keyHints} /></DialogProvider>
     </QueryClientProvider>,
   );
   return within(screen.getByTestId('issue-top-band'));
@@ -135,6 +141,22 @@ describe('IssueTopBand: the sentence', () => {
     expect(await band.findByText('No tracker knows PAN-1, so Overdeck cannot say where it stands.')).toBeInTheDocument();
     expect(band.queryByText('Checking where this issue stands.')).toBeNull();
     expect(names()).toEqual([]);
+  });
+
+  it.each([
+    ['is still read', () => new Promise<Response>(() => {}), 'Checking where this issue stands.'],
+    ['failed', async () => new Response(null, { status: 500 }), 'Overdeck cannot say yet where this issue stands.'],
+  ])('does not say that no tracker knows the ticket while the list of projects %s (PAN-8168)', async (_name, projectsRead, sentence) => {
+    const band = show({ issue: { hasPlan: false, status: 'Todo', state: 'todo' }, derived: null, projectsRead });
+    const answer = fetch;
+    const recordRead = vi.fn(() => Response.json({ error: 'Issue not found' }, { status: 404 }));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => (String(input) === '/api/issues/PAN-1' ? recordRead() : answer(input, init))));
+    act(() => useDashboardStore.setState({ issuesRaw: [] }));
+    await waitFor(() => expect(recordRead).toHaveBeenCalled());
+    // The answer of the record goes through the page before the sentence is read.
+    await act(async () => { await Promise.resolve(); });
+    expect(await band.findByText(sentence)).toBeInTheDocument();
+    expect(band.queryByText(/No tracker knows/)).toBeNull();
   });
 });
 
@@ -344,6 +366,32 @@ describe('IssueTopBand: cards never decide the button', () => {
   });
 });
 
+describe('IssueTopBand: a card stands on every issue that it names, and on no other (PAN-8033)', () => {
+  const cardsOf = (issueId: string, scene: Scene) => {
+    const band = show({ ...scene, issueId });
+    const texts = band.queryAllByTestId('question-card').map((card) => card.textContent);
+    cleanup();
+    return texts;
+  };
+
+  it.each([['the last tick', false], ['the previous run, before the first tick of a new one (PAN-5666)', true]])('a request of the Flywheel from %s', (_name, previousRun) => {
+    const scene = { flywheel: ['Merge PAN-1 after PAN-2'], previousRun };
+    const shown = [expect.stringContaining('The Flywheel asks')];
+    expect(cardsOf('PAN-1', scene)).toEqual(shown);
+    expect(cardsOf('PAN-2', scene)).toEqual(shown);
+    expect(cardsOf('PAN-9', scene)).toEqual([]);
+  });
+
+  it('a sign-in that an agent waits for', () => {
+    const signIn: AgentRequestRow = {
+      id: 'request-1', kind: 'sign-in', agentId: 'agent-pan-1', agentKind: 'agent', issueId: 'PAN-1', label: 'agent-pan-1 · PAN-1', name: 'Slack',
+      prompt: 'To create the Slack app', tabId: 'tab-1', createdAt: AT, expiresAt: '2099-01-01T00:00:00.000Z',
+    };
+    expect(cardsOf('PAN-1', { requests: [signIn] })).toEqual([expect.stringMatching(/^Sign in to Slack for PAN-1.*To create the Slack app/)]);
+    expect(cardsOf('PAN-2', { requests: [signIn] })).toEqual([]);
+  });
+});
+
 describe('IssueTopBand: what holds the issue', () => {
   it('names a paused agent with its reason, and lets it continue', async () => {
     const band = show({ agents: [agent({ paused: true, pausedReason: 'Operator pause' })] });
@@ -444,6 +492,32 @@ describe('IssueTopBand: what holds the issue', () => {
     await waitFor(() => expect(posted(TELL)).toHaveLength(1));
     await waitFor(() => expect(band.getByTestId('issue-band-fixFindings')).toBeEnabled());
     expect(band.queryByText('Sent to the agent')).toBeNull();
+  });
+});
+
+describe('IssueTopBand: without the server (PAN-8033)', () => {
+  beforeEach(() => useConnectionState.setState({ serverReachable: false }));
+  const REASON = /Can't reach the Overdeck server/;
+
+  it('does not recover an agent, and says why', async () => {
+    show({ agents: [agent({ status: 'stopped' })] });
+    const button = await screen.findByTestId('issue-band-recover');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
+  });
+
+  it('does not let a paused agent continue, and says why', async () => {
+    show({ agents: [agent({ status: 'stopped', paused: true })] });
+    const button = await screen.findByTestId('issue-band-continue');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
+  });
+
+  it('does not unpark an issue, and says why', async () => {
+    show({ derived: { state: 'parked' }, pickup: { parked: true } });
+    const button = await screen.findByTestId('issue-next-unpark');
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(REASON));
   });
 });
 
@@ -563,6 +637,43 @@ describe('IssueTopBand: the pickup state of a planned issue', () => {
     expect(band.queryByTestId('issue-band-button-place')).toBeNull();
   });
 
+  describe('while the server is silent (PAN-8078)', () => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('shows Start work when the server never answers, and follows the next read, not a late answer', async () => {
+      const answers: Array<(response: Response) => void> = [];
+      const band = show({ ...PLANNED, pickupRead: () => new Promise((resolve) => { answers.push(resolve); }) });
+      await wait(4_900);
+      expect(band.getByTestId('issue-band-button-place')).toBeInTheDocument();
+      expect(names()).toEqual([]);
+      await wait(200);
+      expect(band.getByTestId('issue-action-startAgent')).toHaveAttribute('data-emphasis', 'fill');
+      expect(names()).toEqual(['Start work']);
+
+      const asked = answers.length;
+      answers.forEach((answer) => answer(unreleased()));
+      await wait(1_000);
+      expect(names()).toEqual(['Start work']);
+      await wait(30_000);
+      expect(answers.length).toBeGreaterThan(asked);
+      answers.at(-1)!(unreleased());
+      await wait(100);
+      expect(names()).toEqual(['Release for pickup']);
+    });
+
+    it('follows an answer after 4 seconds, without Start work before it', async () => {
+      const band = show({ ...PLANNED, pickupRead: () => new Promise((resolve) => { setTimeout(() => resolve(unreleased()), 4_000); }) });
+      await wait(3_900);
+      expect(names()).toEqual([]);
+      await wait(200);
+      expect(names()).toEqual(['Release for pickup']);
+      await wait(2_000);
+      expect(band.queryByTestId('issue-action-startAgent')).toBeNull();
+    });
+  });
+
   it('shows "Start work" after a failed read', async () => {
     const band = show({ ...PLANNED, pickupRead: async () => Response.json({ error: 'boom' }, { status: 500 }) });
     expect(await band.findByTestId('issue-action-startAgent')).toHaveAttribute('data-emphasis', 'fill');
@@ -574,5 +685,46 @@ describe('IssueTopBand: the pickup state of a planned issue', () => {
     const band = show({ derived: { state: 'ready', pr: PR }, pickupRead: () => new Promise(() => {}) });
     await waitFor(() => expect(names()).toEqual(['Merge to main']));
     expect(band.queryByTestId('issue-band-button-place')).toBeNull();
+  });
+});
+
+// PAN-8092: the list of sessions arrives late or not at all, and changes no button.
+describe('IssueTopBand: the list of sessions (PAN-8092)', () => {
+  const stopped = [agent({ status: 'stopped' })];
+  const answered = () => Response.json({ sections: [{ type: 'work', sessionId: 'agent-pan-1', model: 'opus', status: 'stopped', presence: 'ended', startedAt: AT }] });
+  const failed = () => Response.json({ error: 'boom' }, { status: 500 });
+
+  describe.each<[string, Scene]>([
+    ['a working issue', { derived: { state: 'working' } }],
+    ['a planned issue', { issue: { status: 'Todo', state: 'todo' }, derived: { state: 'planned' } }],
+    ['an issue in review', { issue: { state: 'in_review' }, derived: { state: 'in-review', pr: PR } }],
+    ['an issue with requested changes', { issue: { state: 'in_review' }, derived: { state: 'changes-requested', pr: { ...PR, reviewState: 'changes-requested' } } }],
+  ])('%s with a stopped work agent', (_name, scene) => {
+    it.each([['its answer', answered], ['a 500', failed]])('offers Recover agent alone before and after %s', async (_after, response) => {
+      let arrive = (_: Response) => {};
+      const activityRead = vi.fn(() => new Promise<Response>((resolve) => { arrive = resolve; }));
+      show({ ...scene, agents: stopped, activityRead });
+      await waitFor(() => expect(names()).toEqual(['Recover agent']));
+      await waitFor(() => expect(activityRead).toHaveBeenCalled());
+
+      // The answer goes through the query and the page before the buttons are read.
+      await act(async () => {
+        arrive(response());
+        await new Promise((resolve) => { setTimeout(resolve, 20); });
+      });
+      expect(names()).toEqual(['Recover agent']);
+    });
+  });
+});
+
+describe('IssueTopBand: the keys of the drawer (PAN-8037)', () => {
+  it.each([[true, 'Or type your own answer (R)'], [undefined, 'Or type your own answer']])('names the key of a reply only where the keys are: %s', async (keyHints, placeholder) => {
+    const band = show({ agents: [asking()], keyHints });
+    expect((await band.findByLabelText('Your answer')).getAttribute('placeholder')).toBe(placeholder);
+  });
+
+  it.each([['a plan', true, 'startAgent'], ['no plan', false, 'plan']])('S presses the next step of an issue with %s', async (_name, hasPlan, key) => {
+    const band = show({ issue: { hasPlan, hasTasks: hasPlan, status: 'Todo', state: 'todo' }, derived: { state: hasPlan ? 'planned' : 'backlog' } });
+    expect(await band.findByTestId(`issue-action-${key}`)).toHaveAttribute('data-key', 'start');
   });
 });

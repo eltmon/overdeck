@@ -57,7 +57,7 @@ export async function ensureHerdrBeforeDashboard(
 ): Promise<string | null> {
   try {
     const { ensureHerdr, isHerdrSetupSkipped } = await import('../lib/herdr-setup/ensure.js');
-    const { herdrAutoInstallAllowed } = await import('../lib/setup-installer.js');
+    const { automaticInstallAllowed } = await import('../lib/setup-installer.js');
     const { HERDR_DOWN_HINT } = await import('./herdr-report.js');
     const herdr = await ensureHerdr({ mode: 'up' });
     if (isHerdrSetupSkipped(herdr)) {
@@ -65,7 +65,7 @@ export async function ensureHerdrBeforeDashboard(
     } else if (herdr.server.running) {
       console.log(chalk.green(`✓ Herdr session server '${herdr.session}' running (${herdr.server.managedBy ?? 'unknown'})`));
       for (const warning of herdr.warnings) console.log(chalk.dim(`  ⚠ ${warning}`));
-    } else if (herdr.binary?.action === 'missing' && herdrAutoInstallAllowed({ session: herdr.session, ...host })) {
+    } else if (herdr.binary?.action === 'missing' && automaticInstallAllowed({ session: herdr.session, ...host })) {
       console.log(chalk.dim('Herdr is not installed yet; the dashboard installs it when it starts.'));
       return 'Herdr is not installed yet; the dashboard installs it when it starts';
     } else {
@@ -89,10 +89,12 @@ export async function startPostLaunchSidecars(config: {
   await (await import('./pan-path-step.js')).ensurePanCommandForLaunch();
 
   try {
-    const { startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
-    console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));
-    await startCliproxy();
-    console.log(chalk.green(`✓ CLIProxyAPI listening on http://127.0.0.1:${CLIPROXY_PORT}`));
+    const { cliproxyWaitsForModel, startCliproxy, CLIPROXY_PORT } = await import('../lib/cliproxy.js');
+    if (!cliproxyWaitsForModel()) {
+      console.log(chalk.dim('Starting CLIProxyAPI sidecar (GPT subscription router)...'));
+      await startCliproxy();
+      console.log(chalk.green(`✓ CLIProxyAPI listening on http://127.0.0.1:${CLIPROXY_PORT}`));
+    }
   } catch (error: unknown) {
     console.log(chalk.yellow('⚠ Failed to start CLIProxyAPI sidecar:'), errorMessage(error));
     console.log(chalk.dim('  GPT subscription agents will not work until this is resolved.'));

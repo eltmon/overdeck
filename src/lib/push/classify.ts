@@ -11,7 +11,7 @@
  * same-origin paths; issue edges open the phone issue sheet (PAN-5219).
  */
 import { handledWithoutPerson } from '../cloister/merge-refusal.js';
-import { issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent, type ToApproveEntry } from '@overdeck/contracts';
+import { countdownWords, issueRefWithTitle, phoneIssueSheetPath, type PhoneIssueEvent, type ToApproveEntry } from '@overdeck/contracts';
 import type { NeedsYouNotification } from './types.js';
 
 export interface PendingItem {
@@ -26,7 +26,9 @@ export interface PendingItem {
   url: string;
   preview: string | null;
   /** PAN-7881: replaces the title and the body that `kind` and `label` make. */
-  own?: { title: string; body: string; preview: string; approve: NonNullable<NeedsYouNotification['approve']> };
+  own?: { title: string; publicTitle: string; body: string; preview: string; approve: NonNullable<NeedsYouNotification['approve']>; wait?: NonNullable<NeedsYouNotification['wait']> };
+  /** PAN-8246: a key that is pending already notifies again when this is set and another one than the last. */
+  wave?: string;
 }
 
 export type EdgeNotification = Omit<NeedsYouNotification, 'ts'> & { kind: 'finished' | 'failed' };
@@ -194,29 +196,51 @@ const SERVICE_NAMES: Record<ToApproveEntry['service'], string> = {
 /**
  * PAN-7881 D-19: a message of somebody else that waits. The title carries no name, because the push history
  * keeps titles. The category is `permission`: an app from before this change shows only the kinds it knows.
+ *
+ * PAN-8246: every countdown has a notification of its own, which names the time and replaces the one before. So has an
+ * automatic try that failed. ntfy sends only the public title, so the time stands there too.
  */
 export function pendingItemFromToApprove(entry: ToApproveEntry): PendingItem {
   const { id, revision, text, target, quoted, thread } = entry;
-  const what = entry.kind === 'answer' ? 'an answer' : 'a message';
+  const isPrepared = entry.prepared !== undefined;
+  const what = isPrepared ? 'a message to a chat' : entry.kind === 'answer' ? 'an answer' : 'a message';
   const writer = entry.writerName ?? entry.writerId;
+  const countdown = entry.automatic?.countdown ?? null;
+  const hasFailed = entry.automatic?.stopped === 'failed';
+  const time = countdown === null ? '' : countdownWords(countdown.seconds);
   // An approval also hands on the quote and the thread, and needs a project: what is not in the body must be read first.
-  // So must the note that a quote is missing, or that an answer may be about something else (PAN-8023).
-  const whole = text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && !entry.mixed && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length;
+  // So must the note that a quote is missing, or that an answer may be about something else (PAN-8023), and why a try failed.
+  // Nobody asked for a message that a conversation prepared (PAN-8348), so it is always read first.
+  const whole = !isPrepared && text.length <= PREVIEW_MAX && quoted === null && !entry.quoteMissing && !entry.mixed && entry.files === 0 && target.projects.length === 0 && !thread?.messages.length && !hasFailed;
+  const title = `Approval · ${what}`;
+  const [suffix, body, before] = countdown !== null
+    ? [` goes on in ${time}`, `A message goes on in ${time} unless you stop it.`, `Goes on in ${time}: `]
+    : hasFailed
+      ? [' did not go on', 'A message did not go on. It waits for your approval.', 'Did not go on: ']
+      : isPrepared
+        ? ['', 'A conversation wants to send a message. It waits for you.', 'To ']
+        : ['', `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`, entry.kind === 'answer' ? 'Answer to ' : ''];
+  const from = isPrepared ? `${entry.placeLabel}, ${SERVICE_NAMES[entry.service]}` : `${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}`;
+  const wave = countdown?.endsAt ?? (hasFailed ? 'failed' : undefined);
   return {
     subject: 'to-approve',
     key: `msg:${id}`,
     kind: 'approval',
     category: 'permission',
-    askedAt: entry.arrivedAt,
+    // An old message whose countdown starts now is news, also after a restart.
+    askedAt: countdown === null ? entry.arrivedAt : new Date(Date.parse(countdown.endsAt) - countdown.seconds * 1_000).toISOString(),
     issueId: null,
     label: what,
     url: `${PHONE_SHELL_URL}?${new URLSearchParams({ tab: 'to-approve', entry: id }).toString()}`,
     preview: null,
+    ...(wave === undefined ? {} : { wave }),
     own: {
-      title: `Approval · ${what}`,
-      body: `${entry.kind === 'answer' ? 'An answer' : 'A message'} waits for your approval.`,
-      preview: `${entry.kind === 'answer' ? 'Answer to ' : ''}${writer}, ${SERVICE_NAMES[entry.service]}, ${entry.placeLabel}: ${truncate(text, PREVIEW_MAX)}`,
+      title,
+      publicTitle: `${title}${suffix}`,
+      body,
+      preview: `${before}${from}: ${truncate(text, PREVIEW_MAX)}`,
       approve: whole ? { id, revision } : 'read',
+      ...(countdown === null ? {} : { wait: { id, revision } }),
     },
   };
 }
@@ -227,10 +251,10 @@ function publicTitle(kind: keyof typeof KIND_WORD, issueId: string | null): stri
 
 export function toNotification(item: PendingItem, opts: { includePreview: boolean; now: string }): NeedsYouNotification {
   if (item.own) {
-    const { title, body, preview, approve } = item.own;
+    const { body, preview, approve, wait, ...titles } = item.own;
     return {
-      kind: item.kind, category: item.category, tag: item.key, title, publicTitle: title, body: opts.includePreview ? preview : body,
-      url: item.url, issueId: null, ts: opts.now, approve: opts.includePreview ? approve : 'read',
+      kind: item.kind, category: item.category, tag: item.key, ...titles, body: opts.includePreview ? preview : body,
+      url: item.url, issueId: null, ts: opts.now, approve: opts.includePreview ? approve : 'read', ...(wait === undefined ? {} : { wait }),
     };
   }
   const preview = opts.includePreview && item.preview ? truncate(item.preview, PREVIEW_MAX) : null;

@@ -16,7 +16,7 @@ import { httpHandler } from './http-handler.js';
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getProjectSync } from '../../../lib/projects.js';
 import { detailsPlan } from '../services/current-details-plan.js';

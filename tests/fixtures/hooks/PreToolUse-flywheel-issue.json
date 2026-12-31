@@ -1,0 +1,58 @@
+{
+  "event": "PreToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1",
+    "OVERDECK_FLYWHEEL_RUN_ID": "RUN-7",
+    "OVERDECK_FLYWHEEL_AGENT_ROLE": "flywheel"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n",
+    "agents/agent-pan-1/state.json": {
+      "issueId": "PAN-1"
+    }
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PreToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue create --title 'Bug' --body 'It breaks'",
+      "description": "File a bug",
+      "timeout": 60000,
+      "run_in_background": true
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "allow",
+        "permissionDecisionReason": "Overdeck autonomous pipeline agent auto-approve: headless agent-* sessions replace --dangerously-skip-permissions with this scoped PreToolUse allow hook.",
+        "updatedInput": {
+          "command": "gh issue create --title 'Bug' --body 'It breaks\n\n---\nFlywheel-Run-Id: RUN-7\nFlywheel-Filed-By: agent\nFlywheel-Discovered-In: PAN-1\n'",
+          "description": "File a bug",
+          "timeout": 60000,
+          "run_in_background": true
+        }
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "Bash",
+          "toolDescription": "File a bug",
+          "hookName": "PreToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

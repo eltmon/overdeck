@@ -1,0 +1,17 @@
+{
+  "name": "overdeck-vault",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-09-01",
+  // No "routes" yet: #8162 adds vault.overdeck.ai last, after the operator's yes. Until then the Worker has no address.
+  "workers_dev": false,
+  "durable_objects": {
+    "bindings": [{ "name": "VAULTS", "class_name": "Vault" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Vault"] }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "overdeck-vault" }],
+  "services": [{ "binding": "ACCOUNT", "service": "overdeck-account", "entrypoint": "AccountRpc" }],
+  "ratelimits": [
+    { "name": "REQUEST_LIMIT", "namespace_id": "1201", "simple": { "limit": 1200, "period": 60 } },
+    { "name": "IP_LIMIT", "namespace_id": "1202", "simple": { "limit": 3000, "period": 60 } }
+  ]
+}

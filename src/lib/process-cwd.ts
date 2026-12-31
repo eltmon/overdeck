@@ -84,3 +84,54 @@ export async function processesWithCwdUnder(
     return null;
   }
 }
+
+/** A process that ended meanwhile, or that belongs to another user. */
+const UNREADABLE_PROCESS = new Set(['ENOENT', 'ESRCH', 'EACCES', 'EPERM']);
+
+/** What `read` gives, or null for a process that cannot be read. Any other error means that the list has a gap, so it goes on. */
+async function ofReadableProcess<T>(read: Promise<T>): Promise<T | null> {
+  return read.catch((error: NodeJS.ErrnoException) => {
+    if (UNREADABLE_PROCESS.has(error.code ?? '')) return null;
+    throw error;
+  });
+}
+
+/**
+ * PAN-8087: every path at or below `dir` that a process has as working directory, program file or open file; null when
+ * the processes cannot be listed or `dir` is missing. It compares paths and never inodes, because a file in `dir` can be
+ * a hard link of a package that other processes use (see above). A process of another user is not seen, and neither is a
+ * library that a process only has mapped.
+ */
+export async function pathsInUseUnder(
+  dir: string,
+  deps: { platform?: NodeJS.Platform; run?: RunCommand } = {},
+): Promise<string[] | null> {
+  const run = deps.run ?? (async (file, args) => (await execFileAsync(file, args, LIST_OPTIONS)).stdout);
+  try {
+    const root = await realpath(dir);
+    const found = new Set<string>();
+    const note = (path: string | null): void => {
+      if (path !== null && (path === root || path.startsWith(`${root}/`))) found.add(path);
+    };
+    if ((deps.platform ?? process.platform) !== 'darwin') {
+      await access('/proc/self/cwd');
+      for (const pid of await readdir('/proc')) {
+        if (!/^\d+$/.test(pid)) continue;
+        const files = await ofReadableProcess(readdir(`/proc/${pid}/fd`)) ?? [];
+        const links = ['cwd', 'exe', ...files.map((file) => `fd/${file}`)];
+        const paths = await Promise.all(links.map((name) => ofReadableProcess(readlink(`/proc/${pid}/${name}`))));
+        paths.forEach(note);
+      }
+      return [...found];
+    }
+    // lsof exits 1 when it could not read one of the processes. Any other failure, such as the time limit, cuts the list.
+    const listing = await run('lsof', ['-nP', '-Fn']).catch((error: { code?: unknown; stdout?: unknown }) => {
+      if (error.code === 1 && typeof error.stdout === 'string' && error.stdout) return error.stdout;
+      throw error;
+    });
+    for (const line of listing.split('\n')) if (line.startsWith('n')) note(line.slice(1));
+    return [...found];
+  } catch {
+    return null;
+  }
+}

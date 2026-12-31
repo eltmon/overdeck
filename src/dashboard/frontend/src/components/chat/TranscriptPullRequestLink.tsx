@@ -11,7 +11,8 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '../shared/ContextMenu';
-import { TranscriptIssueLink } from './TranscriptIssueLink';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
+import { IssueDrawerAvailableContext } from '../drawer/issueDrawerAvailableContext';
 import { ConversationNameContext } from './transcriptConversation';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useStageDeckActions } from '../Stage/StageDeckContext';
@@ -19,12 +20,13 @@ import { routeBrowserLink } from '../../lib/browserLinkRouting';
 import { isLoopbackUrl, LINK_LONG_PRESS_MS, MobileBrowserLinkContext } from '../mobile/browser/mobileLinkContext';
 
 /**
- * PAN-3822 WI-7 / PAN-4714: inside a conversation transcript, PR/MR URLs get a
- * right-click link/unlink menu and tracker issue URLs of registered projects
- * open that issue's drawer on a plain click. ConversationPanel provides the
- * open conversation; ChatMarkdown renders every link through `TranscriptLink`,
- * which adds this behaviour only inside a conversation. Everywhere else a link
- * is a plain new-tab link.
+ * PAN-3822 WI-7: inside a conversation transcript, PR/MR URLs get a right-click
+ * link/unlink menu. ConversationPanel provides the open conversation;
+ * ChatMarkdown renders every link through `TranscriptLink`, which adds this
+ * behaviour only inside a conversation.
+ *
+ * PAN-4714 / PAN-8088: the address of an issue of an own project opens the
+ * issue's drawer, in a conversation and in every other text (`TrackerIssueLink`).
  *
  * PAN-6663: the PR menu replaces the browser's own menu, so it carries the two
  * items people use there most: open in a new tab and copy the link address.
@@ -54,6 +56,7 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
   const context = useContext(ConversationPullRequestContext);
   // PAN-6051 D-10: on the phone, MobileApp provides this; on the desktop it is null.
   const phone = useContext(MobileBrowserLinkContext);
+  const drawerAvailable = useContext(IssueDrawerAvailableContext);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
   useEffect(() => () => {
@@ -64,11 +67,29 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
     ? { deckKey: deck.deckKey, openBrowserBeside: deck.openBrowserBeside, revealPane: deck.revealPane }
     : null;
   const ref = context && href ? parsePullRequestRef(href) : null;
-  const issueRef = context && href && !ref ? parseTrackerIssueUrl(href) : null;
-  if (href && issueRef) {
-    return <TranscriptIssueLink href={href} issueRef={issueRef} className={className}>{children}</TranscriptIssueLink>;
-  }
+  const issueRef = href && !ref ? parseTrackerIssueUrl(href) : null;
   const conversationName = context?.conversationName ?? ownerConversation;
+  const routeLink = href && conversationName && /^https?:\/\//i.test(href)
+    ? (event: React.MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+        void routeBrowserLink({
+          url: href,
+          owner: { kind: 'conversation', name: conversationName },
+          modifiers: { shift: event.shiftKey, mod: event.ctrlKey || event.metaKey },
+          deck: browserDeck,
+        });
+      }
+    : undefined;
+  if (href && issueRef) {
+    // In a conversation a GitHub or Linear issue link is a new-tab link, also a foreign one.
+    if (context && issueRef.tracker !== 'jira') {
+      return <TrackerIssueLink href={href} className={className}>{children}</TrackerIssueLink>;
+    }
+    // A Jira address parses for every host, so a foreign one keeps its way into the browser pane.
+    if (drawerAvailable) {
+      return <TrackerIssueLink href={href} className={className} onClick={routeLink}>{children}</TrackerIssueLink>;
+    }
+  }
   if (phone && href && /^https?:\/\//i.test(href)) {
     const endPress = () => {
       if (pressTimer.current !== null) clearTimeout(pressTimer.current);
@@ -117,17 +138,6 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
       </a>
     );
   }
-  const routeLink = href && conversationName && /^https?:\/\//i.test(href)
-    ? (event: React.MouseEvent<HTMLAnchorElement>) => {
-        event.preventDefault();
-        void routeBrowserLink({
-          url: href,
-          owner: { kind: 'conversation', name: conversationName },
-          modifiers: { shift: event.shiftKey, mod: event.ctrlKey || event.metaKey },
-          deck: browserDeck,
-        });
-      }
-    : undefined;
   const anchor = (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className} onClick={routeLink}>
       {children}

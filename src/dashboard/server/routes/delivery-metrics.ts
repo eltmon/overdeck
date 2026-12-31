@@ -25,7 +25,7 @@
  * never the cause's message.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { DELIVERY_WINDOW_DAYS, type DeliveryMetricsResponse, type DeliveryWindowDays } from '@overdeck/contracts';
 
 import { recordDeliveryFact } from '../../../lib/cloister/delivery-facts.js';

@@ -7,7 +7,7 @@
  * on its own.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../../http-helpers.js';
 import { httpHandler } from '../http-handler.js';

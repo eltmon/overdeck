@@ -4,7 +4,7 @@
  * the HTTP wiring (origin check, param pass-through, status mapping).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SendNowResult } from '../../../lib/agents/send-now.js';

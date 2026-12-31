@@ -1,5 +1,5 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { resolveAndSpeak, type ResolveAndSpeakOptions, type TtsSpeakMode, type TtsSpeakResult } from '../../../lib/tts-speak.js';
 import { getTtsRuntimeConfig, refreshTtsRuntimeConfig } from '../services/tts-runtime-config.js';
 import { clearTtsPlaybackQueue } from '../services/tts-playback.js';

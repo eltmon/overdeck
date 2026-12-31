@@ -16,6 +16,7 @@ vi.mock('../../persistent-logger.js', () => ({
   logAgentLifecycle: logAgentLifecycleSyncMock,
 }));
 
+import { NO_HOOK_NODE } from '../../hook-node.js';
 import { ensureAutoApproveHookReady, ensureLifecycleHooksBeforeLaunch } from '../hook-readiness.js';
 
 describe('ensureLifecycleHooksBeforeLaunch', () => {
@@ -28,8 +29,9 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
       ok: true,
       changed: true,
       binariesSynced: 14,
-      registered: ['SessionStart:session-start-hook'],
+      registered: ['SessionStart'],
       pruned: [],
+      retired: [],
     });
 
     await ensureLifecycleHooksBeforeLaunch('agent-pan-1', 'claude-code');
@@ -41,23 +43,26 @@ describe('ensureLifecycleHooksBeforeLaunch', () => {
     );
   });
 
-  it('blocks launch with an actionable error when provisioning fails', async () => {
-    provisionClaudeHooksMock.mockResolvedValue({
-      ok: false,
-      reason: 'jq is not installed',
-      changed: false,
-      binariesSynced: 0,
-      registered: [],
-      pruned: [],
-    });
+  const failed = (reason: string) => ({ ok: false, reason, changed: false, binariesSynced: 0, registered: [], pruned: [], missingBundles: [], retired: [] });
 
-    await expect(ensureLifecycleHooksBeforeLaunch('agent-pan-2', 'claude-code')).rejects.toThrow(
-      'Run `pan up` to install host prerequisites, then `pan sync` and retry.',
+  it('says that Node.js is missing, and offers no command and no bypass', async () => {
+    provisionClaudeHooksMock.mockResolvedValue(failed(NO_HOOK_NODE));
+
+    const error = await ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code').catch((e: Error) => e);
+
+    expect((error as Error).message).toBe(
+      "Claude Code cannot start yet: Node.js was not found; Overdeck's Claude Code hooks need it. "
+        + 'Overdeck gets it by itself, and Home shows when setup is done.',
     );
-    expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith(
-      'agent-pan-2',
-      expect.stringContaining('hook provisioning: failed harness=claude-code reason=jq is not installed'),
-    );
+    expect((error as Error).message).not.toMatch(/bypass|\bpan\b/);
+    expect(logAgentLifecycleSyncMock).toHaveBeenCalledWith('agent-1', expect.stringContaining('hook provisioning: failed harness=claude-code reason=Node.js was not found'));
+  });
+
+  it('starts once Node.js is there, without a restart of the dashboard', async () => {
+    provisionClaudeHooksMock.mockResolvedValueOnce(failed(NO_HOOK_NODE)).mockResolvedValue({ ...failed(''), ok: true, changed: true });
+
+    await expect(ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code')).rejects.toThrow('Node.js was not found');
+    await expect(ensureLifecycleHooksBeforeLaunch('agent-1', 'claude-code')).resolves.toBeUndefined();
   });
 
   it('does not provision hooks for a non-Claude harness', async () => {
@@ -91,9 +96,9 @@ describe('ensureAutoApproveHookReady', () => {
   });
 
   it('resolves under auto when the hook is already registered and the script exists', async () => {
-    writeFileSync(join(binDir, 'auto-approve-hook'), '', 'utf-8');
+    writeFileSync(join(binDir, 'overdeck-hook.cjs'), '', 'utf-8');
     writeFileSync(settingsPath, JSON.stringify({
-      hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: join(binDir, 'auto-approve-hook') }] }] },
+      hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '${binDir}/overdeck-hook.cjs' PreToolUse` }] }] },
     }), 'utf-8');
 
     await ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' });
@@ -101,31 +106,21 @@ describe('ensureAutoApproveHookReady', () => {
     expect(provisionClaudeHooksMock).not.toHaveBeenCalled();
   });
 
-  it('rejects naming pan sync when provisioning fails under auto', async () => {
-    provisionClaudeHooksMock.mockResolvedValue({
-      ok: false,
-      reason: 'jq is not installed',
-      changed: false,
-      binariesSynced: 0,
-      registered: [],
-      pruned: [],
-    });
+  it('names the settings file and the reason when the registration fails', async () => {
+    provisionClaudeHooksMock.mockResolvedValue({ ok: false, reason: 'EACCES', changed: false, binariesSynced: 0, registered: [], pruned: [], missingBundles: [], retired: [] });
 
     await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
-      /pan sync/,
-    );
-    await expect(ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' })).rejects.toThrow(
-      /jq is not installed/,
+      `Claude Code cannot start: Overdeck could not register its hooks in ${settingsPath} (EACCES).`,
     );
   });
 
   it('resolves under auto when provisioning registers the hook', async () => {
-    writeFileSync(join(binDir, 'auto-approve-hook'), '', 'utf-8');
+    writeFileSync(join(binDir, 'overdeck-hook.cjs'), '', 'utf-8');
     provisionClaudeHooksMock.mockImplementation(async () => {
       writeFileSync(settingsPath, JSON.stringify({
-        hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: join(binDir, 'auto-approve-hook') }] }] },
+        hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '${binDir}/overdeck-hook.cjs' PreToolUse` }] }] },
       }), 'utf-8');
-      return { ok: true, changed: true, binariesSynced: 1, registered: ['PreToolUse:auto-approve-hook'], pruned: [] };
+      return { ok: true, changed: true, binariesSynced: 1, registered: ['PreToolUse'], pruned: [] };
     });
 
     await ensureAutoApproveHookReady({ settingsPath, binDir, mode: 'auto' });

@@ -116,6 +116,7 @@ vi.mock('../delivery.js', async (importOriginal) => {
 
 vi.mock('../resume-pane-choice.js', () => ({
   prepareAutonomousAgentResumePane: mocks.prepareAutonomousAgentResumePane,
+  deliverPastResumeQuestion: vi.fn((deliver: unknown) => deliver),
 }));
 
 vi.mock('../identity.js', async (importOriginal) => {

@@ -1,26 +1,26 @@
 /**
- * PAN-2908 · C-SIMPLE — the five user-facing states for simple mode.
+ * PAN-2908 · C-SIMPLE — the five user-facing states of an issue.
  *
- * Simple mode answers three questions only: what is it doing, does it need me,
+ * They answer three questions only: what is it doing, does it need me,
  * is it done. The internal machine lifecycle (PipelineState) projects onto
- * five plain-English states; simple-mode UI never renders internal phase names
+ * five plain-English states; Home never renders internal phase names
  * (enforced by the copy lint — see ./strings.ts).
  *
  * PAN-8028: the word and the sentence of a state come from `issueStateWords`, so
- * simple mode says what every list says. Only the answer to a press of Start and
+ * Home says what every list says. Only the answer to a press of Start and
  * the reason why nothing starts it are written here, and they must pass the
  * banned-words lint.
  */
 import type { PipelineState } from '../issuePipelineState';
 import { attentionWords, PLAN_AND_START, type IssueStateWords } from '../issueStateWords';
-import { simpleStepIndex } from './phases';
 import type { StartProblem } from './startProblem';
+import { FIX_FINDINGS_LABEL, RECOVER_LABEL } from './strings';
 
 export const USER_FACING_STATES = ['not-started', 'working', 'needs-you', 'ready', 'done'] as const;
 export type UserFacingState = (typeof USER_FACING_STATES)[number];
 
 /** PAN-7978: why an issue is not simply started. Only a parked one can be started from here. */
-export type StartHold = 'parked' | 'vetoed' | 'epic' | { blockers: string[] };
+export type StartHold = 'vetoed' | 'epic' | 'parked';
 
 export interface UserFacingInput {
   pipelineState: PipelineState;
@@ -59,12 +59,8 @@ export interface UserFacingDisplay {
   /** The ONE primary action label (plain verb phrase), or null when there is
    *  nothing useful to press (machine has it). */
   primaryAction: string | null;
-  /** Secondary, quiet actions. */
-  secondaryActions: string[];
   /** Set exactly when `state` is 'needs-you'; null otherwise. */
   needsYouReason: NeedsYouReason | null;
-  /** The step of the track that is lit; 4 when all are done, null when none is. */
-  step: number | null;
 }
 
 interface BaseDisplay {
@@ -81,7 +77,7 @@ const BASE_BY_PIPELINE_STATE: Record<PipelineState, BaseDisplay> = {
   in_progress_work_running:   { state: 'working', primaryAction: null },
   in_progress_work_idle:      { state: 'working', primaryAction: null },
   in_review_reviewers_running:{ state: 'working', primaryAction: null },
-  in_review_changes_requested:{ state: 'needs-you', primaryAction: 'Tell the agent to fix them', needsYouReason: 'problems' },
+  in_review_changes_requested:{ state: 'needs-you', primaryAction: FIX_FINDINGS_LABEL, needsYouReason: 'problems' },
   in_review_approved:         { state: 'working', primaryAction: null },
   ready_to_merge:             { state: 'ready', primaryAction: 'Merge to main' },
   merged:                     { state: 'done', primaryAction: 'See what changed' },
@@ -123,9 +119,8 @@ const PREPARING: Record<'plan' | 'work', string> = {
 /** Why nothing starts it. The word stays the state of the issue (PAN-8028). */
 function holdDisplay(hold: StartHold): Pick<UserFacingDisplay, 'sentence' | 'primaryAction'> {
   if (hold === 'parked') return { sentence: 'This was set aside on purpose, so nothing starts it by itself.', primaryAction: 'Start anyway' };
-  if (hold === 'vetoed') return { sentence: 'It was decided not to build this. You can change that in Advanced.', primaryAction: null };
-  if (hold === 'epic') return { sentence: 'This is a group of tasks. Start the tasks in it instead.', primaryAction: null };
-  return { sentence: 'It waits until this is finished:', primaryAction: null };
+  if (hold === 'vetoed') return { sentence: 'It was decided not to build this.', primaryAction: null };
+  return { sentence: 'This is a group of tasks. Start the tasks in it instead.', primaryAction: null };
 }
 
 /**
@@ -134,7 +129,6 @@ function holdDisplay(hold: StartHold): Pick<UserFacingDisplay, 'sentence' | 'pri
  */
 export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
   const baseState = baseStateFor(input);
-  const step = simpleStepIndex(baseState);
   const words = { title: input.words.text, sentence: input.words.sentence, start: null };
   if (showsQuestion(input)) {
     return {
@@ -142,13 +136,11 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
       state: 'needs-you',
       sentence: attentionWords('needs-you').sentence,
       primaryAction: 'Answer',
-      secondaryActions: [],
       needsYouReason: 'question',
-      step: step ?? 0,
     };
   }
   if (input.start?.phase === 'preparing') {
-    return { state: 'working', title: 'Getting ready', sentence: PREPARING[input.start.step], start: 'preparing', primaryAction: null, secondaryActions: [], needsYouReason: null, step: 0 };
+    return { state: 'working', title: 'Getting ready', sentence: PREPARING[input.start.step], start: 'preparing', primaryAction: null, needsYouReason: null };
   }
   if (input.start) {
     return {
@@ -157,9 +149,7 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
       sentence: input.start.problem?.text ?? '',
       start: 'failed',
       primaryAction: 'Start again',
-      secondaryActions: [],
       needsYouReason: 'start-work',
-      step: null,
     };
   }
   if (input.stuck) {
@@ -167,26 +157,21 @@ export function userFacingDisplay(input: UserFacingInput): UserFacingDisplay {
       ...words,
       state: 'needs-you',
       sentence: input.noAgent ? 'The work got stuck, and no agent is there to go on with it.' : attentionWords(input.stuck === 'api-error' ? 'api-error' : 'stuck').sentence,
-      primaryAction: input.noAgent ? null : 'Get it unstuck',
-      secondaryActions: [],
+      primaryAction: input.noAgent ? null : RECOVER_LABEL,
       needsYouReason: 'stuck',
-      step: step ?? 0,
     };
   }
   if (input.hold && (baseState === 'generic' || baseState === 'planning_done_awaiting_work')) {
     const held = holdDisplay(input.hold);
     const primaryAction = input.hold === 'parked' && baseState === 'generic' && !input.planned ? PLAN_AND_START : held.primaryAction;
-    return { ...words, state: 'not-started', ...held, primaryAction, secondaryActions: [], needsYouReason: null, step: null };
+    return { ...words, state: 'not-started', ...held, primaryAction, needsYouReason: null };
   }
   const base = BASE_BY_PIPELINE_STATE[baseState];
   if (baseState === 'generic' && input.planned) {
-    return { ...words, ...base, primaryAction: 'Start work', secondaryActions: [], needsYouReason: null, step };
+    return { ...words, ...base, primaryAction: 'Start work', needsYouReason: null };
   }
   if (input.noAgent && baseState === 'in_review_changes_requested') {
-    return { ...words, ...base, sentence: 'The check found problems, and no agent is there to fix them.', primaryAction: null, secondaryActions: [], needsYouReason: 'problems', step };
+    return { ...words, ...base, sentence: 'The check found problems, and no agent is there to fix them.', primaryAction: null, needsYouReason: 'problems' };
   }
-  const secondaryActions: string[] = [];
-  if (baseState === 'in_progress_work_running') secondaryActions.push('Tell the agent something');
-  if (base.state === 'ready') secondaryActions.push('See what changed');
-  return { ...words, ...base, secondaryActions, needsYouReason: base.needsYouReason ?? null, step };
+  return { ...words, ...base, needsYouReason: base.needsYouReason ?? null };
 }

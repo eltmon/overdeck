@@ -1,5 +1,5 @@
 /**
- * `pan worker run | wait | report | list | register` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
+ * `pan worker run | wait | report | list | register | a2a` (PAN-3920 W14, W19, FR-10, FR-11, FR-16, D17).
  *
  * `run` starts a registered worker (a native agent with role `worker`) for an
  * issue and blocks until it reports, dies, idles out, or hits the deadline.
@@ -46,6 +46,7 @@ import {
   type WorkerReportStatus,
 } from '../../lib/agents/worker/index.js';
 import { callDashboard, errorText } from './dashboard-call.js';
+import { registerA2aCommands } from './worker-a2a.js';
 import {
   defaultRemoteWorkerCliDeps,
   parseNeedsFlag,
@@ -65,7 +66,7 @@ export const WORKER_EXIT = { done: 0, usage: 1, noReport: 2, timeout: 3, blocked
 
 const DASHBOARD_STOP_TIMEOUT_MS = 30_000;
 
-const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
+const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
   startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
@@ -78,6 +79,8 @@ export interface WorkerCliDeps {
   isChromeHelper: (id: string) => boolean;
   /** Asks the dashboard to stop the worker, so that a worker's own command does not end half-way. */
   stopThroughDashboard: (id: string) => Promise<void>;
+  /** PAN-8205: the dashboard sends the brief and follows it; throws its refusal. */
+  sendToA2a: (body: Record<string, unknown>) => Promise<{ id: string; message: string }>;
   registerExternal: (request: ExternalRegisterRequest) => Promise<{ id: string; created: boolean }>;
   cwd: () => string;
   readFile: (path: string) => Promise<string>;
@@ -117,6 +120,11 @@ export function defaultWorkerCliDeps(): WorkerCliDeps {
     stopThroughDashboard: async (id) => {
       const response = await callDashboard(`/api/workers/${encodeURIComponent(id)}/stop`, { method: 'POST', body: {}, signal: AbortSignal.timeout(DASHBOARD_STOP_TIMEOUT_MS) });
       if (!response.ok) throw new Error(await errorText(response));
+    },
+    sendToA2a: async (body) => {
+      const response = await callDashboard('/api/workers', { method: 'POST', body, signal: AbortSignal.timeout(DASHBOARD_STOP_TIMEOUT_MS) });
+      if (!response.ok) throw new Error(await errorText(response));
+      return await response.json() as { id: string; message: string };
     },
     registerExternal: (request) => performExternalRegistration(request),
     cwd: () => process.cwd(),
@@ -224,7 +232,16 @@ export interface WorkerRunOptions {
   ignoreUnpushed?: boolean;
   /** PAN-7838: a helper in the operator's own Chrome. */
   chrome?: boolean;
+  /** PAN-8205: a registered external agent. */
+  a2a?: string;
+  freshContext?: boolean;
 }
+
+/** What `--a2a` cannot be combined with. */
+const LOCAL_ONLY = [
+  ['model', '--model'], ['harness', '--harness'], ['effort', '--effort'], ['readOnly', '--read-only'], ['cwd', '--cwd'], ['chrome', '--chrome'],
+  ['machine', '--machine'], ['needs', '--needs'], ['pushFirst', '--push-first'], ['ignoreUnpushed', '--ignore-unpushed'],
+] as const;
 
 export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCliDeps): Promise<number> {
   if (!options.issue) {
@@ -245,6 +262,15 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
   }
   if (options.chrome && (options.machine || options.needs || options.cwd)) {
     deps.stderr("--chrome cannot be combined with --machine, --needs or --cwd: the helper uses the operator's Chrome on this machine.");
+    return WORKER_EXIT.usage;
+  }
+  if (options.freshContext && !options.a2a) {
+    deps.stderr('--fresh-context goes with --a2a.');
+    return WORKER_EXIT.usage;
+  }
+  const local = options.a2a ? LOCAL_ONLY.filter(([field]) => options[field] !== undefined).map(([, flag]) => flag) : [];
+  if (local.length > 0) {
+    deps.stderr(`--a2a cannot be combined with ${local.join(', ')}: the external agent chooses how it works.`);
     return WORKER_EXIT.usage;
   }
   const timeoutMs = parseSeconds(options.timeout, '--timeout', deps);
@@ -268,6 +294,25 @@ export async function workerRunCommand(options: WorkerRunOptions, deps: WorkerCl
       deps.stderr(`Cannot read --brief ${options.brief}: ${error instanceof Error ? error.message : String(error)}`);
       return WORKER_EXIT.usage;
     }
+  }
+
+  if (options.a2a) {
+    let id: string;
+    try {
+      const sent = await deps.sendToA2a({
+        a2a: options.a2a, issueId: resolveIssueId(options.issue), prompt, parentId, freshContext: options.freshContext === true, ...(options.name ? { name: options.name } : {}),
+      });
+      id = sent.id;
+      deps.stderr(`worker ${id}: ${sent.message}`);
+    } catch (error) {
+      deps.stderr(`Not sent: ${error instanceof Error ? error.message : String(error)}`);
+      return WORKER_EXIT.usage;
+    }
+    if (options.detach) {
+      deps.stdout(id);
+      return WORKER_EXIT.done;
+    }
+    return reportOutcome(id, await deps.waitForWorkerReport(id, { afterSeq: 0, timeoutMs }), deps);
   }
 
   if (options.machine) {
@@ -451,6 +496,13 @@ export function livenessLabel(verdict: LivenessVerdict): string {
   return isConfirmedDead(verdict) ? 'stopped' : 'unknown';
 }
 
+/** A worker that runs elsewhere: what its receipt says. */
+function standInLabel({ state, a2a, unreachableSince }: NonNullable<WorkerListing['standIn']>): string {
+  if (state !== 'running') return 'stopped';
+  if (unreachableSince !== null) return 'disconnected';
+  return a2a ? `waiting for ${a2a.agentId}` : 'running';
+}
+
 export async function workerListCommand(
   options: { issue?: string; parent?: string; json?: boolean },
   deps: WorkerCliDeps,
@@ -466,11 +518,11 @@ export async function workerListCommand(
   }));
   const rows = await Promise.all(listings.map(async (listing) => ({
     id: listing.id,
-    issue: listing.facts?.issueId ?? null,
-    parent: listing.facts?.parentId ?? null,
-    name: listing.facts?.name ?? null,
+    issue: listing.facts?.issueId ?? listing.standIn?.issueId ?? null,
+    parent: listing.facts?.parentId ?? listing.standIn?.parentId ?? null,
+    name: listing.facts?.name ?? listing.standIn?.name ?? null,
     readOnly: listing.facts?.readOnly ?? null,
-    state: livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
+    state: listing.standIn ? standInLabel(listing.standIn) : livenessLabel(await deps.isAlive(listing.id).catch(() => ({ alive: false, reason: 'runtime-indeterminate' }) as const)),
     approvalWait: waits?.get(listing.id) ?? null,
     latestReport: listing.latestReport ? { seq: listing.latestReport.seq, status: listing.latestReport.status, at: listing.latestReport.at } : null,
     ...(reservations.has(listing.id) ? { reservation: reservations.get(listing.id) } : {}),
@@ -568,7 +620,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--issue <id>', 'Issue the worker belongs to (required)')
     .option('--prompt <text>', 'The brief, inline')
     .option('--brief <file>', 'The brief, from a file')
-    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model)')
+    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model); custom:<gateway>/<model id> for a custom gateway')
     .option('--harness <harness>', "Harness override (default: routed from the model); it must be able to run the worker's model")
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')
@@ -583,6 +635,8 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--needs <tags>', 'Comma-separated capability tags the machine must have (docker, gpu, ios-sim, …)')
     .option('--push-first', 'With --machine: push unpushed commits before starting on the other machine')
     .option('--ignore-unpushed', 'With --machine: start even though local commits are not pushed')
+    .option('--a2a <agent>', 'Send the brief to this registered external agent (pan worker a2a list) and wait for its reply')
+    .option('--fresh-context', 'With --a2a: start a new conversation with the agent')
     .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')
     .action(async (options: WorkerRunOptions) => exitCli(await workerRunCommand(options, deps())));
 
@@ -628,4 +682,6 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--session-id <id>', 'Its session or thread id')
     .option('--json', 'Print { id, created }')
     .action(async (options: WorkerRegisterOptions) => exitCli(await workerRegisterCommand(options, deps())));
+
+  registerA2aCommands(worker);
 }

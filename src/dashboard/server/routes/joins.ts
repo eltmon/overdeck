@@ -24,7 +24,7 @@
  */
 import type { JoinEvent, SignalData } from '@overdeck/contracts';
 import { Effect, Layer, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { normalizeShareCode, parseJoinTarget } from '../../../lib/sharing/share-code.js';
 import { readShareUrl, shareOrigin, type ShareUrlResult } from '../../../lib/sharing/share-service.js';

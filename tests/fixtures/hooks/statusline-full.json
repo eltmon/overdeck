@@ -1,0 +1,61 @@
+{
+  "program": "statusline.cjs",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "project/.git/HEAD": "ref: refs/heads/feature/x\n",
+    "agents/agent-pan-1/state.json": "{}"
+  },
+  "stdin": {
+    "model": {
+      "display_name": "Opus 5.6",
+      "id": "claude-opus-5-6"
+    },
+    "workspace": {
+      "current_dir": "{{overdeckHome}}/project/sub"
+    },
+    "cost": {
+      "total_cost_usd": 1.23456,
+      "total_lines_added": 12,
+      "total_lines_removed": 3
+    },
+    "context_window": {
+      "used_percentage": 62.5,
+      "context_window_size": 1000000,
+      "current_usage": {
+        "input_tokens": 1250,
+        "output_tokens": 999
+      }
+    },
+    "rate_limits": {
+      "five_hour": {
+        "used_percentage": 80.5,
+        "resets_at": 1000
+      },
+      "seven_day": {
+        "used_percentage": 0,
+        "resets_at": null
+      }
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "\u001b[35mOpus 5.6\u001b[0m \u001b[2m(claude-opus-5-6)\u001b[0m  \u001b[36m{{overdeckHome}}/project/sub\u001b[0m  \u001b[2m\u001b[32mfeature/x\u001b[0m\n\u001b[2mctx\u001b[0m \u001b[33m62%\u001b[0m  \u001b[37m1.2k\u001b[0m/\u001b[2m1.0M\u001b[0m  \u001b[2mout\u001b[0m 999  \u001b[2mcost\u001b[0m \u001b[33m$1.2346\u001b[0m  \u001b[32m+12\u001b[0m/\u001b[31m-3\u001b[0m\n\u001b[2m5h\u001b[0m \u001b[31m80%\u001b[0m \u001b[2m(now)\u001b[0m  \u001b[2m7d\u001b[0m \u001b[32m0%\u001b[0m\n",
+    "requests": [],
+    "files": {
+      "cache/plan-usage/live/claude-statusline.json": {
+        "five_hour": {
+          "used_percentage": 80.5,
+          "resets_at": 1000
+        },
+        "seven_day": {
+          "used_percentage": 0,
+          "resets_at": null
+        }
+      },
+      "agents/agent-pan-1/context-pct": "62",
+      "agents/agent-pan-1/initial-context-pct": "62"
+    }
+  }
+}

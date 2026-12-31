@@ -11,8 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Schema, Scope } from 'effect';
-import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/unstable/http';
-import { Rpc, RpcGroup, RpcSerialization, RpcServer } from 'effect/unstable/rpc';
+import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/http';
+import { Rpc, RpcGroup, RpcSerialization, RpcServer } from 'effect/rpc';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -68,7 +68,7 @@ async function bootRpcServer(): Promise<number> {
   const app = HttpRouter.serve(rpcRouteLayer, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer));
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(context, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 

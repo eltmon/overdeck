@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   saveAgentState: vi.fn(),
   spawnReviewSubRoleForIssue: vi.fn(),
   reserveOneReviewer: vi.fn(),
+  reviewConfigError: vi.fn((_issueId: string): string | null => null),
 }));
 
 vi.mock('../../../../lib/agents.js', () => ({
@@ -38,6 +39,7 @@ vi.mock('../../../../lib/cloister/review-agent.js', () => ({
 }));
 
 vi.mock('../../../../lib/cloister/review-budget.js', () => ({ reserveOneReviewer: mocks.reserveOneReviewer }));
+vi.mock('../../../../lib/cloister/review-settings.js', () => ({ reviewConfigError: mocks.reviewConfigError }));
 
 async function requestRoute(path: string, init: RequestInit): Promise<{ status: number; body: unknown }> {
   const { specialistsProjectRouteLayer } = await import('../specialists/project-routes.js');
@@ -144,6 +146,19 @@ describe('per-reviewer restart route', () => {
 
     expect((await restart()).status).toBe(200);
     expect(mocks.reserveOneReviewer.mock.invocationCallOrder[1]).toBeLessThan(mocks.killSession.mock.invocationCallOrder[0]!);
+  });
+
+  it('an invalid project config answers 409 and keeps the reviewer (PAN-8154)', async () => {
+    mocks.reviewConfigError.mockReturnValueOnce('the config of PAN-3368 is invalid');
+
+    const result = await requestRoute('/api/specialists/overdeck/PAN-3368/reviewer/correctness/restart', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}),
+    });
+
+    const message = 'Reviewer not restarted for PAN-3368: the config of PAN-3368 is invalid';
+    expect(result).toEqual({ status: 409, body: { success: false, message, error: message } });
+    expect(mocks.reviewConfigError).toHaveBeenCalledWith('PAN-3368');
+    for (const action of [mocks.reserveOneReviewer, mocks.killSession, mocks.spawnReviewSubRoleForIssue]) expect(action).not.toHaveBeenCalled();
   });
 
   it('repairs a missing parent run id from one current run directory before dispatch', async () => {

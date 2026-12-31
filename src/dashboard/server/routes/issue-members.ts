@@ -62,7 +62,7 @@ import { isAbsolute, resolve as resolvePath } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { isIsolatedAgentCredential } from '../../../lib/agent-isolation/config.js';
 import { getAgentState } from '../../../lib/agents/agent-state-read.js';

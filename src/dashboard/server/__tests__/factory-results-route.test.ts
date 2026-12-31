@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { Option } from 'effect';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 
 import type { FollowUpPreview, FollowUpSendResult } from '../../../lib/cloister/acceptance-follow-up.js';
 import type { StoredFollowUp } from '../../../lib/cloister/acceptance-follow-up-store.js';

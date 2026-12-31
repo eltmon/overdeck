@@ -5,7 +5,7 @@
  * conversation pane (`conv-*`) or a conversation-kind token counts as an agent:
  * the palette must show the Flywheel's handoffs as agent-made.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 import { startOriginForSender, type ConversationStartOrigin } from '../../lib/overdeck/conversation-started-by.js';
 import { SENDER_HEADER } from './linked-conversation-proxy.js';
 import { type DashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';

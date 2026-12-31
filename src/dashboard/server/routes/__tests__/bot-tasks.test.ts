@@ -120,6 +120,17 @@ function bodyOf(result: { body: unknown }) {
 }
 
 describe('POST /api/bot-tasks (PAN-6363 FR-1)', () => {
+  it('wakes only the addressed Grok client after a successful enqueue', async () => {
+    const notifyGrok = vi.fn();
+    const svc = await service({ notifyGrok });
+    expect((await svc.send(conversationToken, { bot: CLIENT_A, text: '' })).status).toBe(400);
+    expect((await svc.send(conversationToken, { bot: CLIENT_B, text: TASK_TEXT })).status).toBe(201);
+    expect(notifyGrok).not.toHaveBeenCalled();
+    const sent = await svc.send(conversationToken, { bot: 'Grok Bot', text: TASK_TEXT });
+    expect(bodyOf(sent).task.status).toBe('queued');
+    expect(notifyGrok.mock.calls).toEqual([[CLIENT_A]]);
+  });
+
   it('sends a conversation\'s task with a file to "Grok Bot" and snapshots the file (ac1)', async () => {
     const svc = await service();
     const result = await svc.send(conversationToken, { bot: 'Grok Bot', text: TASK_TEXT, files: [FILE_NAME] });

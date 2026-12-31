@@ -9,8 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
-import { RpcSerialization, RpcServer } from 'effect/unstable/rpc';
+import { HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { RpcSerialization, RpcServer } from 'effect/rpc';
 import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +58,7 @@ async function boot(): Promise<number> {
   const app = HttpRouter.serve(routes, { disableLogger: true }).pipe(Layer.provideMerge(server));
   const context = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const { address } = Context.get(context, HttpServer.HttpServer);
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
   return address.port;
 }
 

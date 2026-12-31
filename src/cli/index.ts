@@ -17,6 +17,9 @@ maybePrintVersionAndExit(join(import.meta.dirname, '../../package.json'));
 // PAN-7850: only the tokens this home may use, from its own .overdeck.env, before anything reads one.
 const { applyUserAccess } = await import('../lib/env-loader.js');
 applyUserAccess();
+// PAN-8103: a command finds the tools Overdeck installed, as the dashboard and the agents do.
+const { prependManagedToolsPath } = await import('../lib/managed-tools/path.js');
+prependManagedToolsPath(process.env);
 // PAN-8021: Git refuses the remote of a project with push_policy: never.
 const { installStaysLocalBlock } = await import('../lib/git/stays-local-block.js');
 installStaysLocalBlock();
@@ -515,7 +518,7 @@ await groups.register('pr'); await groups.register('ci');
 await groups.register('lane');
 await groups.register('flywheel');
 await groups.register('merge');
-await groups.register('artifacts'); await groups.register('bot');
+await groups.register('artifacts'); await groups.register('bot'); await groups.register('agents');
 
 // Shorthand: pan status = pan status
 program
@@ -547,7 +550,7 @@ defineUpCommand(program)
     const { fileURLToPath } = await import('url');
     const { readFileSync, existsSync } = await import('fs');
     const { parse } = await import('@iarna/toml');
-    const { resolveDashboardReadyUrl } = await import('./up-readiness.js');
+    const { reportDashboardStart } = await import('./up-readiness.js');
 
     // Find dashboard - check bundled first, then source
     const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -735,43 +738,8 @@ defineUpCommand(program)
     }
 
     // Check for installed Electron app — launch it instead of bare server
-    const electronAppPath = (() => {
-      const home = process.env.HOME || process.env.USERPROFILE || '';
-      const candidates: string[] = [];
-
-      if (process.platform === 'linux') {
-        // Installed AppImage or symlink in standard locations
-        candidates.push(
-          join(home, '.local', 'bin', 'overdeck'),
-          join(home, '.local', 'share', 'applications', 'overdeck'),
-          '/usr/local/bin/overdeck',
-          '/opt/overdeck/overdeck',
-        );
-        // Glob-style: $HOME/Applications/Overdeck*.AppImage
-        try {
-          const appsDir = join(home, 'Applications');
-          const { readdirSync } = require('fs') as typeof import('fs');
-          if (existsSync(appsDir)) {
-            const appImages = readdirSync(appsDir).filter(
-              (f: string) => f.startsWith('Overdeck') && f.endsWith('.AppImage'),
-            );
-            for (const f of appImages) candidates.push(join(appsDir, f));
-          }
-        } catch {
-          // ignore
-        }
-      } else if (process.platform === 'darwin') {
-        candidates.push(
-          '/Applications/Overdeck.app/Contents/MacOS/Overdeck',
-          join(home, 'Applications', 'Overdeck.app', 'Contents', 'MacOS', 'Overdeck'),
-        );
-      } else if (process.platform === 'win32') {
-        const localApp = process.env.LOCALAPPDATA || '';
-        candidates.push(join(localApp, 'Programs', 'overdeck', 'Overdeck.exe'));
-      }
-
-      return candidates.find((p) => existsSync(p)) ?? null;
-    })();
+    const { findInstalledDesktopApp } = await import('./desktop-app-path.js');
+    const electronAppPath = await findInstalledDesktopApp({ platform: process.platform, env: process.env });
 
     const { startPostLaunchSidecars, ensureHerdrBeforeDashboard } = await import('./up-sidecars.js');
     const startUpSidecars = () => startPostLaunchSidecars({ selfCli: fileURLToPath(import.meta.url), projectRoot: process.cwd() });
@@ -905,45 +873,16 @@ defineUpCommand(program)
       }, 100);
 
       // Health-gate: poll /api/health before reporting success so a half-started
-      // dashboard can't masquerade as healthy. On timeout we log a warning but
-      // do NOT tear down CLIProxy below — keeping the system in the best
-      // recoverable state (dashboard-side failure, sidecars still usable).
-      let readyUrl: string;
-      let apiUrl: string;
-      let shouldOpenDashboard = true;
-      try {
-        const resolved = await resolveDashboardReadyUrl({
-          traefikEnabled,
-          traefikDomain,
-          dashboardPort,
-          dashboardApiPort, expectedIdentity: restartModule.resolvePrimaryDashboardIdentity(), expectedPid: child.pid,
-        });
-        readyUrl = resolved.readyUrl;
-        apiUrl = resolved.apiUrl;
-        console.log(chalk.green(child.pid === undefined ? '✓ Dashboard started in background and passed /api/health — ownership unverified: child pid unavailable' : '✓ Dashboard started in background and passed /api/health'));
-        if (traefikEnabled && !resolved.traefikReady) {
-          console.log(
-            chalk.yellow(
-              `⚠ Traefik routing warming up — use ${readyUrl} meanwhile`,
-            ),
-          );
-        }
-      } catch (err: any) {
-        readyUrl = traefikEnabled
-          ? `https://${traefikDomain}`
-          : `http://localhost:${dashboardPort}`;
-        apiUrl = traefikEnabled
-          ? `https://${traefikDomain}/api`
-          : `http://localhost:${dashboardApiPort}`;
-        shouldOpenDashboard = false;
-        console.log(chalk.yellow(`⚠ Dashboard health check did not pass: ${err?.message || err}`));
-        console.log(chalk.dim('  CLIProxy and Traefik have been left running — recover with `pan restart --dashboard` once the issue is fixed.'));
-      }
-      console.log(`  Frontend: ${chalk.cyan(readyUrl)}`);
-      console.log(`  API:      ${chalk.cyan(apiUrl)}`);
-      if (shouldOpenDashboard) {
-        await openDashboardInBrowser(readyUrl);
-      }
+      // dashboard can't masquerade as healthy. A warning does NOT tear down
+      // CLIProxy below — keeping the system in the best recoverable state
+      // (dashboard-side failure, sidecars still usable).
+      const readyUrl = await reportDashboardStart({
+        traefikEnabled,
+        traefikDomain,
+        dashboardPort,
+        dashboardApiPort, expectedIdentity: restartModule.resolvePrimaryDashboardIdentity(), server: child, background: true,
+      });
+      if (readyUrl) await openDashboardInBrowser(readyUrl);
     } else {
       // Run in foreground
       const child = spawn(node22, [bundledServer], {
@@ -963,41 +902,13 @@ defineUpCommand(program)
         return exitCli(1);
       });
 
-      let readyUrl: string;
-      let apiUrl: string;
-      let shouldOpenDashboard = true;
-      try {
-        const resolved = await resolveDashboardReadyUrl({
-          traefikEnabled,
-          traefikDomain,
-          dashboardPort,
-          dashboardApiPort, expectedIdentity: restartModule.resolvePrimaryDashboardIdentity(), expectedPid: child.pid,
-        });
-        readyUrl = resolved.readyUrl;
-        apiUrl = resolved.apiUrl;
-        if (traefikEnabled && !resolved.traefikReady) {
-          console.log(
-            chalk.yellow(
-              `⚠ Traefik routing warming up — use ${readyUrl} meanwhile`,
-            ),
-          );
-        }
-      } catch (err: any) {
-        readyUrl = traefikEnabled
-          ? `https://${traefikDomain}`
-          : `http://localhost:${dashboardPort}`;
-        apiUrl = traefikEnabled
-          ? `https://${traefikDomain}/api`
-          : `http://localhost:${dashboardApiPort}`;
-        shouldOpenDashboard = false;
-        console.log(chalk.yellow(`⚠ Dashboard health check did not pass: ${err?.message || err}`));
-      }
-      console.log(`  Frontend: ${chalk.cyan(readyUrl)}`);
-      console.log(`  API:      ${chalk.cyan(apiUrl)}`);
-      console.log(chalk.dim('\nPress Ctrl+C to stop\n'));
-      if (shouldOpenDashboard) {
-        await openDashboardInBrowser(readyUrl);
-      }
+      const readyUrl = await reportDashboardStart({
+        traefikEnabled,
+        traefikDomain,
+        dashboardPort,
+        dashboardApiPort, expectedIdentity: restartModule.resolvePrimaryDashboardIdentity(), server: child, background: false,
+      });
+      if (readyUrl) await openDashboardInBrowser(readyUrl);
     }
 
     await startUpSidecars();

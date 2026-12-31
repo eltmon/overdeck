@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
 
@@ -8,9 +8,12 @@ import { useDashboardStore } from '../../../lib/store';
 import { FlywheelNeedsYouCards } from '../FlywheelNeedsYouCards';
 import { LONG_TICK_ITEM, LONG_TICK_OLD_CONTEXT } from '../../../../tests/fixtures/flywheel-long-tick';
 import { DialogProvider } from '../../DialogProvider';
+import { StartWaitDialogHost } from '../../StartWaitDialogHost';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 import { renderWithQuery as renderBare, stubFetch } from './fixtures';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../../issue-link/__tests__/drawerWindow';
 
-const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}</DialogProvider>);
+const renderWithQuery = (ui: ReactElement) => renderBare(<DialogProvider>{ui}<StartWaitDialogHost /></DialogProvider>);
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json', 'X-CSRF-Token': 'test' }),
@@ -61,6 +64,84 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(screen.queryByTestId('flywheel-needs-you-start')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-open')).toBeNull();
     expect(screen.queryByTestId('flywheel-needs-you-waiver')).toBeNull();
+  });
+
+  it('PAN-8088: the title of a card about an own issue opens the drawer, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: `Approve the plan <${OWN_ISSUE_URL}>`, firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    const link = screen.getByTestId('flywheel-needs-you-link');
+    expect(fireEvent.click(link)).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
+  });
+
+  it('PAN-8088: a pull request target stays a link, and the card does not jump', () => {
+    stubFetch(() => undefined);
+    const onNeedsYouClick = vi.fn();
+    const openIssue = renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([{ text: 'Look at the PR <https://github.com/eltmon/overdeck/pull/1>', firstRaisedTick: 35, firstRaisedAt: raisedAt, firstRaisedMessageId: 'm35' }])}
+          inFlight={[]}
+          nowMs={NOW}
+          onNeedsYouClick={onNeedsYouClick}
+        />
+      </DialogProvider>,
+    );
+    expect(fireEvent.click(screen.getByTestId('flywheel-needs-you-link'))).toBe(true);
+    expect(openIssue).not.toHaveBeenCalled();
+    expect(onNeedsYouClick).not.toHaveBeenCalled();
+  });
+
+  it('shows the hover card on an own issue, in the words and as the target, and none on a pull request (PAN-8072)', () => {
+    vi.useFakeTimers();
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+    const requests: string[] = [];
+    stubFetch((url) => { requests.push(url); return undefined; });
+    useDashboardStore.setState({ issuesRaw: [{ id: '1', identifier: 'PAN-8020', title: 'Do it', labels: [] }], derivedIssueStateByIssueId: {} } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderWithDrawer(
+      <DialogProvider>
+        <FlywheelNeedsYouCards
+          tick={tick([
+            { text: `Approve the plan <${OWN_ISSUE_URL}>`, firstRaisedTick: 35, firstRaisedAt: raisedAt },
+            { text: 'Look at the PR <https://github.com/eltmon/overdeck/pull/1>', firstRaisedTick: 35, firstRaisedAt: raisedAt },
+            { text: 'Merge PAN-8020', firstRaisedTick: 35, firstRaisedAt: raisedAt },
+          ])}
+          inFlight={[]}
+          nowMs={NOW}
+        />
+      </DialogProvider>,
+    );
+    const [target, pullRequest] = screen.getAllByTestId('flywheel-needs-you-link');
+    const segment = screen.getByTestId('flywheel-needs-you-issue');
+    expect(segment).toHaveAttribute('href', '/issues/PAN-8020');
+    // The cards read what the main layout holds; the open hover card reads its own state.
+    expect(requests.filter((url) => /registered-projects|issue-homes/.test(url))).toEqual([]);
+    const before = requests.length;
+    const cardOn = (element: HTMLElement) => {
+      fireEvent.mouseEnter(element);
+      act(() => { vi.advanceTimersByTime(400); });
+      const shown = document.querySelector('[data-component="issue-peek"]') !== null;
+      fireEvent.keyDown(window, { key: 'Escape' });
+      return shown;
+    };
+    expect(cardOn(pullRequest!)).toBe(false);
+    expect(requests).toHaveLength(before);
+    expect(cardOn(target!)).toBe(true);
+    expect(cardOn(segment)).toBe(true);
+    cleanup();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('card shows why and since', () => {
@@ -138,6 +219,22 @@ describe('FlywheelNeedsYouCards (PAN-5283 FR-8)', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toHaveLength(1);
     await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
     expect(screen.queryByText('Start requested')).toBeNull();
+  });
+
+  it('asks once before it starts a parked issue, and Cancel sends nothing (PAN-8078)', async () => {
+    const fetchMock = stubFetch((url) => (url.startsWith('/api/backlog/issue-state') ? pickupStateAnswer({}, { parked: true }) : undefined));
+    seedPlanned();
+    renderWithQuery(
+      <FlywheelNeedsYouCards tick={tick([{ text: 'Start PAN-5300', firstRaisedTick: 40, firstRaisedAt: raisedAt }])} inFlight={[row('PAN-5300', 'start-issue')]} nowMs={NOW} />,
+    );
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-start'));
+    const question = await screen.findByRole('alertdialog', { name: 'Start PAN-5300?' });
+    expect(question).toHaveTextContent('It was set aside, so nothing starts it by itself. It keeps that mark.');
+    fireEvent.click(within(question).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-start')).toHaveTextContent('Start PAN-5300'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/api/agents')).toEqual([]);
   });
 
   it('waiver action renders the test-removal waiver control', async () => {

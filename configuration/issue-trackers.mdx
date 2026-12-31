@@ -13,7 +13,7 @@ Overdeck integrates with popular issue tracking systems to provide unified proje
 | **Linear** | `LINEAR_API_KEY` in `.overdeck.env` |
 | **GitLab** | GitLab issue tracking is not supported yet. GitLab works as a code host: set `gitlab_repo` and sign in with `glab auth login` (or `GITLAB_TOKEN`). |
 | **Rally** | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** (Cloud and Data Center) | **Connect Jira** in Settings → Tracker Keys when it is offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` or Settings → Tracker Keys |
+| **Jira** (Cloud and Data Center) | Settings → Tracker Keys → Connect Jira: your Atlassian sign-in when it is offered (Cloud), or an API token. Or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` |
 
 All trackers are equal: configure whichever your projects use. The dashboard shows issues from all configured trackers on one **Board**.
 
@@ -109,7 +109,7 @@ The try showed one defect: a project added while the dashboard ran had its event
 
 Everyone with **write or admin access** to the repository can ask Overdeck for work. Overdeck checks the sender's current access with GitHub for each request.
 
-Only your own requests start work at once. You are the GitHub account signed in to overdeck.ai on this machine, else the account of `gh`. The request of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `@overdeck-agent stop` never waits.
+Only your own requests start work at once. You are the GitHub account signed in to overdeck.ai on this machine, else the account of `gh`. The request of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `@overdeck-agent stop` never waits. You can also let the requests of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them.
 
 Anyone who can read the issue can see the progress, and the questions of work that you started. Questions of work that somebody else started come to you only.
 
@@ -436,7 +436,7 @@ The "needs a person" post never repeats the question, because everyone in the Ra
 
 Only a person in `allowed_users` can ask for work. You must be in the list too.
 
-Your own post starts work at once. You are the user of the Rally API key. The post of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and Overdeck answers:
+Your own post starts work at once. You are the user of the Rally API key. You can also let the posts of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them. Otherwise the post of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and Overdeck answers:
 
 ```html
 Your message waits for the owner&#39;s approval. No model has read it.
@@ -526,12 +526,23 @@ Jira Cloud and Jira Data Center are supported. A project selects Jira with `trac
 
 ### Setup (Jira Cloud)
 
-Open **Settings → Tracker Keys**. When it shows **Connect Jira**, sign in with your Atlassian account. When it does not, overdeck.ai does not offer the sign-in yet, or this machine is signed out of overdeck.ai; use an API token.
+Open **Settings → Tracker Keys → Connect Jira**. The box always shows the next step that works now. You can use an [API token](#api-token) in every state; your Atlassian sign-in needs overdeck.ai.
+
+| The box says | What you can do |
+| --- | --- |
+| Sign in with your Atlassian account | Select **Connect Jira**, or open **Use an API token**. |
+| overdeck.ai does not offer the Jira sign-in at the moment | Use an API token. |
+| overdeck.ai did not answer | Select **Try again**, or use an API token. |
+| Use an API token, or sign in to overdeck.ai | Use an API token. Or sign in to overdeck.ai in the box, which then goes on with the Jira sign-in when it is offered. |
+| The Jira sign-ins could not be read | Select **Try again**, or use an API token. |
+| This device cannot manage Jira sign-ins | Open Settings on the machine itself. |
+
+When a Jira site of your projects does not work, the line at the top of the dashboard names the site and has a button for the step that repairs it: **Connect Jira**, **Reconnect Jira**, **Add an API token** or **Sign in**.
 
 #### Connect Jira
 
 1. Sign in to overdeck.ai on this machine. A free account is enough; Settings offers **Sign in** when it is needed.
-2. Select **Connect Jira** in **Settings → Tracker Keys**. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
+2. Select **Connect Jira** in the box. The browser first passes through overdeck.ai, which checks with GitHub that it belongs to the overdeck.ai account this machine is signed in to. Sign in to GitHub if it asks.
 3. Choose your Jira site and approve access in Atlassian. Finish in the same browser: a sign-in moved to another browser stops. A link opened by another overdeck.ai account shows "This sign-in link belongs to a different overdeck.ai account" and connects nothing.
 4. Come back to Settings. The site shows **Connected** and the name you signed in with. If nothing changes, select **Check connection**.
 5. Run `pan doctor` to check the connection.
@@ -549,29 +560,35 @@ Overdeck renews the sign-in while you use it. Atlassian ends one that is unused 
 
 | To do this | Do this |
 | --- | --- |
-| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. |
+| Fix a site that shows **Needs reconnect** | Select **Reconnect** and approve again. The button shows only while overdeck.ai offers the sign-in; otherwise use an API token. |
 | Stop using a site | Select **Disconnect**. Overdeck deletes its copy of the sign-in, and the site stays off until you reconnect it. It never goes back to an old token by itself. |
-| Go back to an API token | On a disconnected or failed site, select **Use an API token instead**. |
+| Go back to an API token | On a disconnected or failed site, select **Use an API token instead**, then **Check and save**. The site leaves its sign-in only when Jira accepts the token. |
 | Withdraw the approval at Atlassian too | Remove Overdeck under **Connected apps** in your Atlassian account. This can end Overdeck's sign-ins on your other machines. |
 
 #### API token
 
 1. Create an API token at [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens).
-2. Add the token, the email of the account that owns it, and your site to `~/.overdeck.env`:
-   ```bash
-   JIRA_API_TOKEN=xxxxx
-   JIRA_EMAIL=you@acme.com
-   JIRA_BASE_URL=https://acme.atlassian.net
-   ```
-   Or fill the three Jira rows under **Settings → Tracker Keys**. When **Connect Jira** is offered, they are under **Data Center token or existing Cloud token**. Settings values win over the environment.
-3. Run `pan doctor` to check the credentials.
+2. In **Settings → Tracker Keys → Connect Jira**, enter your Jira site, the email of the account that owns the token, and the token. When the box offers **Connect Jira**, open **Use an API token** first.
+3. Select **Check and save**. Overdeck tries the token at Jira and saves it only when Jira accepts it. The box then names the account, for example "Signed in to acme.atlassian.net as Ada. The token is saved." When something is wrong, the message stands at the field to correct.
+
+Overdeck keeps one Jira token and uses it for every site without its own sign-in. When a token is saved, you can leave the token field empty to use it again, for example with another email. This works for the saved site and for the sites that your projects name. For any other site, enter the token again.
+
+The other way is to add the three values to `~/.overdeck.env`, for example on a machine without a browser. Restart Overdeck after you change the file, and run `pan doctor` to check them. A value saved in Settings is used before one from the environment.
+
+```bash
+JIRA_API_TOKEN=xxxxx
+JIRA_EMAIL=you@acme.com
+JIRA_BASE_URL=https://acme.atlassian.net
+```
 
 Atlassian expires an API token within a year. With a token, Jira Cloud uses REST API v3 and HTTP Basic authentication with `email:token`.
 
 ### Setup (Jira Data Center)
 
 1. Create a personal access token in your Jira profile (**Profile → Personal Access Tokens**).
-2. Set `JIRA_API_TOKEN` to that token and `JIRA_BASE_URL` to your site, for example `https://jira.acme.com`. The email is not needed.
+2. In **Settings → Tracker Keys → Connect Jira**, enter your site, for example `https://jira.acme.com`, and the token, then select **Check and save**. The email is not needed.
+
+Or set `JIRA_API_TOKEN` to the token and `JIRA_BASE_URL` to your site in `~/.overdeck.env`.
 
 Overdeck sends the personal access token as a `Bearer` token and uses REST API v2. It detects the deployment once per site: a host ending in `.atlassian.net` is Cloud; any other site is asked `GET /rest/api/2/serverInfo`. Set `jira.deployment` to skip the probe.
 
@@ -778,7 +795,7 @@ A comment can answer only an AskUserQuestion with exactly one question that Over
 
 #### Who can act
 
-Your own request starts work at once. You are the Jira account that Overdeck uses for the project, when it is on the trigger's list (`--allow me`). The request of anyone else on the list waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `/overdeck stop` never waits.
+Your own request starts work at once. You are the Jira account that Overdeck uses for the project, when it is on the trigger's list (`--allow me`). The request of anyone else on the list waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `/overdeck stop` never waits. You can also let the requests of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them.
 
 With a separate Jira account for Overdeck, that account is the owner. You then write with another account, so you wait too, and you approve your own requests in Overdeck.
 
@@ -877,8 +894,8 @@ This differs from the project-level [ticket status owner](#who-owns-the-tickets-
 
 The dashboard shows issues from all configured trackers:
 
-- **Board** (`/work/board`, a tab of Work) displays issues by status
-- Filter by project and cycle on the **Board**
+- **Board** and **List** (`/work/board` and `/work/list`, tabs of Work) show the issues by what happens with them, from Not started to Done
+- Filter both by project, text, step and more with [one filter bar](/features/dashboard-views#filters-of-board-and-list)
 - **Create workspaces** from any tracker
 - **Spawn agents** regardless of tracker source
 
@@ -916,6 +933,122 @@ This setup requires both Linear credentials and authenticated GitHub access. Kee
 If a Linear-tracked, GitHub-hosted project reports a GitHub Issues request such as `/repos/myorg/myapp/issues?...labels=planning` instead, check for a missing `status_owner: tracker`. A GitHub 404 can be misleading here because private repositories also return 404 when the selected GitHub credential lacks access.
 
 Pipeline membership is refreshed in the background and cached per project. If a GitHub GraphQL call fails without returning a response (a network error, a `gh` crash, or a 30-second timeout), Overdeck retries it once after one second. If the refresh still fails, the last successful membership snapshot keeps serving the dashboard and the server log records `[pipeline-membership] refresh failed for <project>; keeping last-good snapshot:` followed by `gh`'s own error output (exit code or timeout, attempt number, and stderr), so the cause is visible without re-running the query by hand. A GraphQL response that carries only `errors` is not retried.
+
+### Issues and Code in Two GitHub Repositories
+
+A project can keep its GitHub issues in one repository, for example a private one, and its code and pull requests in another one. Set it in one of three places:
+
+- **A project that you add:** in the Add-project dialog, open **Options** and fill in **Tickets repository**.
+- **A project that you have:** on its page in the dashboard, open **Settings** and fill in **Tickets repository**.
+- **On the command line:**
+
+```bash
+pan project issues-repo web                      # print the setting
+pan project issues-repo web acme/web-private     # set it
+pan project issues-repo web --remove             # the tickets are in the code repository again
+```
+
+Each of them reads both repositories on GitHub first. When GitHub does not show one of them to this computer, or does not answer, nothing is saved. A tickets repository that is public is saved, with a warning. The setting cannot change while a ticket of the project has an open workspace, because the ticket's number would mean another issue: finish or remove those workspaces first.
+
+The result in `~/.overdeck/projects.yaml` is `issues_repo`:
+
+```yaml
+projects:
+  web:
+    name: "Web"
+    path: /home/user/projects/web
+    issue_prefix: WEB
+    issues_repo: acme/web-private   # the tickets: WEB-12 is issue 12 here
+    github_repo: acme/web           # the code, the pull requests and the checks
+```
+
+| Repository | What Overdeck reads and writes there |
+| --- | --- |
+| `issues_repo` | Issues with their state, labels, comments and epics. Links to a ticket go here, and Overdeck closes the ticket here. |
+| `github_repo` | Branches, pull requests, reviews, checks and merges. Overdeck never changes an issue here because its number is the number of a ticket. |
+
+Without `issues_repo`, or with the same repository in both, nothing changes: both are `github_repo`.
+
+Agents plan and do these tickets as every other one. Overdeck keeps the text of the ticket out of the code repository:
+
+| In the code repository | What stands there |
+| --- | --- |
+| Branch | `feature/WEB-12`, in lower case. |
+| Plan and status | Nothing. They stay on this computer, in `~/.overdeck/local-plans/WEB-12/`. |
+| Commits | What the agent wrote about the code, with `Item:` lines that name the items of the plan. |
+| Pull request | Its title is the ID and the first commit subject, for example `WEB-12: fix(store): keep the last line`. Its text is `**Issue:** WEB-12` and the commit subjects. |
+| Review | The verdict and the headings of the findings. The report stays in the workspace. |
+
+So the code repository can still show the prefix and the number of a ticket, and what agents write about the code.
+
+**What Overdeck refuses.** Before a branch of such a ticket leaves this computer, Overdeck compares each new commit with the ticket. It refuses the push when a commit message or an added line has:
+
+- the title of the ticket (in an added line only when it has five words or more), or the name of the tickets repository
+- in a message also: eight words in a row from the ticket or its early comments, `#12`, or a word like `Closes` before a number, a link or the ID
+
+The refusal names the commits and says how to write them again. A ticket that cannot be read refuses the push too. No setting turns the check off. Agents of these tickets cannot use `git push`, and cannot write pull requests, comments or issues in the code repository with `gh`.
+
+<Warning>
+**The check compares words.** It does not find the content of a ticket in other words, and it does not know comments that were written after the workspace was created. An agent reads the rule in its prompt, but look at a pull request yourself when its ticket is sensitive.
+</Warning>
+
+A project like this cannot use everything: a plan stays on this computer, so remote agents, `pan swarm`, `pan start --plan inline` and moving a workspace to another machine are refused with the reason.
+
+<Warning>
+**Overdeck looks at the visibility of the tickets repository only when you set it.** It does not notice when somebody makes the repository public later. An `issues_repo` that you write into `projects.yaml` yourself is not checked at all.
+</Warning>
+
+Rules for the setting:
+
+- It wins over an entry for the same prefix in `GITHUB_REPOS`.
+- It is ignored when the tickets are not on GitHub: with `tracker: jira`, and with `tracker: linear` or `tracker: rally` together with `status_owner: tracker`.
+- One tickets repository belongs to one project. With two projects, each ticket would appear once in each of them.
+- A project of several repositories cannot have one yet.
+- A value that is not `owner/repo` stops everything for these tickets: Overdeck reads and writes none of them. It does not fall back to `github_repo`, where the same number is another issue.
+- `pan doctor` reports a wrong, ignored or shared value, and workspaces that are older than the setting.
+- A GitHub App needs different rights in each of the two. See [Tickets and code in two repositories](/configuration/github-app#tickets-and-code-in-two-repositories).
+
+In a checkout of such a project, `gh issue` without `--repo` is refused for agents and conversations, because `gh` would take the code repository. Name the repository: `gh issue view 12 --repo acme/web-private`.
+
+**A pull request that you open by hand** is reviewed as in every other project, but Overdeck does not check the text you write. It finishes a ticket with this line in its text:
+
+```text
+**Issue:** WEB-12
+```
+
+Do not write `Closes #12`: in the code repository that is issue 12 of the code repository. Without the line, the close-out waits and says that no merged pull request closes the ticket.
+
+#### Move existing issues
+
+Overdeck does not move issues. GitHub can [transfer an issue](https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/transferring-an-issue-to-another-repository), with limits:
+
+- Only between two repositories of the same owner.
+- Not from a private repository to a public one.
+- The issue gets a new number, so its ID in Overdeck changes. Plans, workspaces and costs stay with the old ID.
+
+Do it in this order:
+
+1. Finish the work that is running and remove its workspaces.
+2. Transfer the open issues, or leave them in the code repository. Overdeck does not show those that stay.
+3. Write a new `issue_prefix` into `projects.yaml`, then set the tickets repository. Old IDs then name nothing, instead of another issue with the same number.
+
+If you keep the prefix, Overdeck does not act on a ticket whose workspace is older than the setting, because its number means another issue now.
+
+### Forks and Projects Without Pull Requests
+
+**A fork works when `github_repo` is the fork.** Registration takes the name from the `origin` remote, so a checkout of your fork is set up correctly. Branches, pull requests, checks and merges are then all in the fork. A pull request from the fork to the original repository is not counted: Overdeck does not show it for the ticket, review it, merge it or close the ticket with it. Open that one yourself when the work is merged in your fork. GitHub turns issues off in a new fork, so turn them on there, or keep the tickets in [a repository of their own](#issues-and-code-in-two-github-repositories).
+
+**Without pull requests, an issue stops before the merge.** This is the case when nobody may open one, or when your team does not use them:
+
+| Works | Does not work |
+| --- | --- |
+| Planning, building, local commits and the checks on this computer | Review, merge and automatic close-out, because they read the pull request |
+
+When the work is where it belongs, close the ticket with `pan close <id>`. It names each proof that is missing, with the option that accepts it, `--accept-<row>`.
+
+An agent closes the items of a plan by comparing its commits with the main branch of `origin`. If the agent may not push there, set `push_policy: operator`: it then commits here, and [you do the pushing](/configuration/projects#when-you-do-the-pushing). In a repository without a remote, no item can be closed under either of the two.
+
+The exception is `push_policy: never`, for a repository without a remote or one whose code must not leave this computer. Review, merge and close-out then work without a pull request, from Overdeck's own records. See [When the project stays on this computer](/configuration/projects#when-the-project-stays-on-this-computer).
 
 ### Different Trackers Across Projects
 

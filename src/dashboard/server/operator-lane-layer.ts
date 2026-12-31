@@ -15,7 +15,7 @@
  * tracer's `context` hook runs around each step of this request's fibers only.
  */
 import { Effect, Tracer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { asAsked, withDeliberateLane } from '../../lib/network/network-call.js';
 import { resolveRequestCredential, type DashboardCredential } from './routes/dashboard-auth.js';

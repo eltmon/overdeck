@@ -16,6 +16,7 @@ import { Effect } from 'effect';
 import { printLines } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getProjectSync, resolveProjectFromIssueSync } from '../projects.js';
+import { isSplitProject, ticketsRepositoryOf } from '../projects/issues-repo.js';
 import type { IssueTracker, TrackerType } from '../tracker/interface.js';
 import { resolveGitHubIssue } from '../tracker-utils.js';
 import { externalMergeRefusal } from '../workspace-manager/issue-members.js';
@@ -68,7 +69,8 @@ export function autoMergeFromLabels(labels: readonly string[]): boolean | undefi
  * tracker is not GitHub (Linear, GitLab, Rally) may still have a `github_repo`
  * for its code; reading `<github_repo>#<n>` there would read an unrelated
  * GitHub issue, so a non-GitHub tracker is asked through its tracker client,
- * and a GitHub lookup must resolve to the project's own `github_repo`.
+ * and a GitHub lookup must resolve to the project's own `github_repo`,
+ * or to its `issues_repo` when the tickets are kept there (PAN-8020).
  * Null when the issue does not resolve.
  */
 export function locateTrackerIssue(issueId: string):
@@ -81,7 +83,9 @@ export function locateTrackerIssue(issueId: string):
 
   const resolved = resolveGitHubIssue(issueId);
   if (!resolved.isGitHub) return null;
-  if (config?.github_repo && `${resolved.owner}/${resolved.repo}`.toLowerCase() !== config.github_repo.toLowerCase()) {
+  const tickets = config && isSplitProject(config) ? ticketsRepositoryOf(config) : null;
+  const expected = tickets ? `${tickets.owner}/${tickets.repo}` : config?.github_repo;
+  if (expected && `${resolved.owner}/${resolved.repo}`.toLowerCase() !== expected.toLowerCase()) {
     return null;
   }
   return { tracker: 'github', owner: resolved.owner, repo: resolved.repo, number: resolved.number };

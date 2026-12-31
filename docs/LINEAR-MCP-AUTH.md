@@ -12,18 +12,17 @@ GPT/Codex OAuth failures.
 
 ## Detection: the hook contract
 
-`sync-sources/hooks/linear-mcp-auth-hook` is a Claude Code hook registered with
-matcher `mcp__linear__.*` for **both** `PostToolUse` and `PostToolUseFailure`
-(see `HOOK_SCRIPT_NAMES` and `OVERDECK_HOOK_REGISTRATIONS` in
-`src/lib/claude-hooks-registration.ts`). This dual registration is load-bearing:
+`sync-sources/hooks/lib/linear-mcp-auth.ts` is the part of Overdeck's hook program that
+looks at `mcp__linear__*` calls, for **both** `PostToolUse` and `PostToolUseFailure`
+(see `OVERDECK_HOOK_EVENTS` in `src/lib/claude-hooks-registration.ts`). This dual registration is load-bearing:
 `PostToolUse` fires only after a tool call *succeeds*, so a failed MCP call —
 the motivating OAuth-expired case — never reaches a `PostToolUse`-only hook.
 Failures arrive as `PostToolUseFailure` with a top-level `error` field and no
 `tool_response`. The hook never breaks Claude Code — every failure mode exits
 0 silently.
 
-The hook emits heartbeat events via `pan_emit_event` (see
-`sync-sources/hooks/pan-hook-lib.sh`). Its emitted `kind` strings are a
+The hook emits heartbeat events (see
+`sync-sources/hooks/lib/events.ts`). Its emitted `kind` strings are a
 load-bearing contract with the ingestion layer — a copy-edit that renames them
 silently breaks detection:
 
@@ -384,7 +383,7 @@ has not yet been notified:
 
 ## Tests
 
-- `tests/scripts/linear-mcp-auth-hook.test.ts` — hook contract: URL
+- `tests/scripts/hooks/linear-mcp-auth.test.ts` — hook contract: URL
   extraction, auth-error → required, marker-deduped healthy, silent exit on
   garbage.
 - `src/lib/__tests__/linear-mcp-auth*.test.ts` — fold, projection, wake set,

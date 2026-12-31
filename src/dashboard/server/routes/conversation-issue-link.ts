@@ -8,7 +8,7 @@
  * agents of its own `issueId` (the `issue-members.ts` precedent).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isIsolatedAgentCredential } from '../../../lib/agent-isolation/config.js';
 import { invalidateConversationListEnrichmentCache } from '../../../lib/overdeck/conversation-list.js';

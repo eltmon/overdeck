@@ -41,6 +41,7 @@ export function HeldStartBanner() {
       // An answer read before the click must not bring the notice back.
       await queryClient.cancelQueries({ queryKey: NETWORK_STATUS_QUERY_KEY });
       queryClient.setQueryData<NetworkStatus>(NETWORK_STATUS_QUERY_KEY, (status) => status && { ...status, held: null });
+      void queryClient.invalidateQueries({ queryKey: ['setup-installs'] }); // PAN-8103: a held download now shows its line
       if (result) toast.success(`Resuming ${things(result.items.length)}`);
       else toast.info('Nothing was waiting any more');
     },

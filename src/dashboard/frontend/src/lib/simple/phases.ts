@@ -6,7 +6,7 @@
  * timeline, cockpit stepper) must derive from this module. The conformance
  * gate (tests/unit/ux-vocabulary.test.ts) greps for the legacy sets.
  *
- * Simple mode does NOT show these words — it shows USER_FACING_STATES from
+ * Home does NOT show these words — it shows USER_FACING_STATES from
  * ./userFacingState.ts, which is a projection over the same machine state.
  */
 import type { DerivedIssueState } from '@overdeck/contracts';
@@ -75,36 +75,6 @@ export function phaseRailState(pipelineState: PipelineState, plan?: DerivedIssue
 /** Why Plan is skipped, for tooltips. Says no more than Overdeck knows. */
 export function planSkippedReason(plan: DerivedIssueState['plan']): string {
   return plan === 'missing' ? 'Started without a plan' : 'No plan is on record for this issue';
-}
-
-/**
- * Simple mode's four-step track (Started · Writing code · Checking · Ready)
- * projected from the same machine state. Index 4 means every step is behind us;
- * null means that no step is lit (PAN-7978).
- *
- * This is deliberately NOT derived from `currentPhase` + the six-phase rail:
- * the rail marks `work` current the moment a plan exists, which on the
- * four-step track would read as "Writing code" before any code was written.
- * A finished plan that nobody has started sits on step 0 — it started, and it
- * is waiting on you before it writes anything.
- */
-const SIMPLE_STEP_BY_PIPELINE_STATE: Record<PipelineState, number | null> = {
-  planning_active:             0,
-  planning_done_awaiting_work: 0,
-  in_progress_work_running:    1,
-  in_progress_work_idle:       1,
-  in_review_reviewers_running: 2,
-  in_review_changes_requested: 2,
-  in_review_approved:          2,
-  ready_to_merge:              3,
-  merged:                      4,
-  done:                        4,
-  canceled:                    null,
-  generic:                     null,
-};
-
-export function simpleStepIndex(pipelineState: PipelineState): number | null {
-  return SIMPLE_STEP_BY_PIPELINE_STATE[pipelineState];
 }
 
 /** The phase an issue is "at" (its current or attention step, else null). */

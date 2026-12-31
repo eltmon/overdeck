@@ -9,6 +9,10 @@ vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: async () => ({ 'Content-Type': 'application/json' }),
 }));
 
+import { useDashboardStore } from '../../lib/store';
+import { pickupStateAnswer } from '../../test-utils/pickupStateAnswer';
+import type { Issue } from '../../types';
+import { DialogProvider } from '../DialogProvider';
 import { UatEnvironmentPanel } from './UatEnvironmentPanel';
 import type { WorkspaceContainerStatus, WorkspaceData, WorkspaceStackHealth } from './ZoneCOverviewTabs/queries';
 
@@ -52,8 +56,10 @@ const REQUEST: Record<string, string | null> = {
 };
 
 let workspace: WorkspaceData;
-/** Every request except the read of the workspace itself. */
+/** Every request that a press sends; the reads of the workspace and of the issue's action list are left out. */
 let sent: string[];
+const workspaceReads = () => vi.mocked(fetch).mock.calls.filter(([input]) => String(input) === '/api/workspaces/PAN-1').length;
+const ACTION_LIST_READS = ['/api/orders', '/api/deft/issues'];
 let answer: (url: string) => Promise<Response>;
 const openTab = vi.fn();
 const confirmQuestion = vi.fn(() => true);
@@ -62,7 +68,9 @@ function renderPanel(over: Partial<WorkspaceData>) {
   workspace = { exists: true, issueId: 'PAN-1', path: '/tmp/pan-1', frontendUrl: APP, apiUrl: API, ...over };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <UatEnvironmentPanel issueId="PAN-1" />
+      <DialogProvider>
+        <UatEnvironmentPanel issueId="PAN-1" />
+      </DialogProvider>
     </QueryClientProvider>,
   );
 }
@@ -76,6 +84,8 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === '/api/workspaces/PAN-1') return Response.json(workspace);
+    if (url.startsWith('/api/backlog/issue-state')) return pickupStateAnswer();
+    if (ACTION_LIST_READS.includes(url)) return Response.json({});
     sent.push(`${init?.method ?? 'GET'} ${url}`);
     return answer(url);
   }));
@@ -84,6 +94,7 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(async () => {}) }, configurable: true });
   vi.clearAllMocks();
   confirmQuestion.mockReturnValue(true);
+  useDashboardStore.setState({ issuesRaw: [], agentsById: {}, derivedIssueStateByIssueId: {} });
 });
 
 afterEach(() => {
@@ -122,6 +133,46 @@ describe('UatEnvironmentPanel', () => {
     expect(within(panel).queryAllByRole('link')).toEqual([]);
   });
 
+  const DOCS = 'https://docs-feature-pan-1.overdeck.localhost';
+  const SERVICES = [{ name: 'Frontend', url: `${APP}/` }, { name: 'API', url: API }, { name: 'docs', url: DOCS }, { name: 'worker' }];
+  const links = () => within(screen.getByTestId('drawer-details-test-stack')).queryAllByRole('link');
+
+  it('links every other service by its name, and no address twice', async () => {
+    renderPanel({ ...STACKS.healthy, services: SERVICES });
+    expect(await screen.findByRole('link', { name: 'docs' })).toHaveAttribute('href', DOCS);
+    expect(links().map((link) => link.getAttribute('href'))).toEqual([APP, API, DOCS]);
+  });
+
+  it.each(['stopped', 'missing'] as const)('links no other service of a stack that is %s', async (state) => {
+    renderPanel({ ...STACKS[state], services: SERVICES });
+    await screen.findByTestId('drawer-details-test-stack');
+    expect(links()).toEqual([]);
+  });
+
+  /** An issue for which the action list offers "Rebuild & start": planned, with a workspace and no agent at work. */
+  const plannedIssue = () => useDashboardStore.setState({
+    issuesRaw: [{ id: 'PAN-1', identifier: 'PAN-1', title: 'x', status: 'Todo', state: 'todo', labels: [], hasPlan: true, hasTasks: true, workspacePath: '/tmp/pan-1' } as unknown as Issue],
+  });
+
+  it.each([
+    ['a healthy stack', STACKS.healthy],
+    ['a workspace without a known stack', {}],
+  ])('has "Rebuild & start" for %s, and a press sends one request', async (_name, stack) => {
+    plannedIssue();
+    renderPanel(stack);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rebuild & start' }));
+    await waitFor(() => expect(sent).toContain('POST /api/workspaces/PAN-1/rebuild-and-start'));
+    expect(sent.filter((request) => request.startsWith('POST'))).toEqual(['POST /api/workspaces/PAN-1/rebuild-and-start']);
+  });
+
+  it('keeps "Remove workspace" after "Rebuild & start"', async () => {
+    plannedIssue();
+    renderPanel(STACKS.healthy);
+    await screen.findByRole('button', { name: 'Rebuild & start' });
+    const names = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(names.slice(-2)).toEqual(['Rebuild & start', 'Remove workspace']);
+  });
+
   it('says why a stack is broken', async () => {
     renderPanel(STACKS.unhealthy);
     expect(await screen.findByText('api unhealthy: connection refused')).toBeInTheDocument();
@@ -129,12 +180,12 @@ describe('UatEnvironmentPanel', () => {
 
   it('is not there without a workspace, or for a workspace that has no app and no stack', async () => {
     renderPanel({ exists: false });
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await waitFor(() => expect(workspaceReads()).toBe(1));
     await act(async () => {});
     expect(screen.queryByTestId('drawer-details-test-stack')).toBeNull();
     cleanup();
     renderPanel({ frontendUrl: undefined, apiUrl: undefined });
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(workspaceReads()).toBe(2));
     await act(async () => {});
     expect(screen.queryByTestId('drawer-details-test-stack')).toBeNull();
   });

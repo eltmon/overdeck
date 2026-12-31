@@ -5,7 +5,7 @@
  * middleware's request share one entry. A leaf module: routes/mcp.ts and public-mcp-funnel.ts both
  * import it.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 export interface McpRefusalNote {
   /** A fixed reason code from `refusalReason` (src/lib/mcp/mcp-refusal.ts). */

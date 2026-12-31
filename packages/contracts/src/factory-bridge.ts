@@ -27,7 +27,7 @@ import { chatFileFacts, slackFileFacts, type ChatFileFacts } from "./chat-files"
 import { slackQuoteFacts, type ChatQuoteFacts } from "./chat-quotes"
 import type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode } from "./delegation-ledger"
 import { googleChatThreadKey, googleChatWords, readGoogleChatEvent } from "./google-chat"
-import { parseTrackerIssueUrl, type TrackerIssueUrlRef } from "./tracker-issue-ref"
+import { parseTrackerIssueMention, type TrackerIssueMention } from "./tracker-issue-ref"
 
 export { EMPTY_DELEGATION_LEDGER } from "./delegation-ledger"
 export type { DelegationAuditEntry, DelegationLedger, DelegationRejectionCode }
@@ -56,7 +56,7 @@ export interface DelegationSubject {
 /** Where the machine posts replies and progress for a command. */
 export type DelegationReplyAddress =
   | { readonly kind: "linear-agent-session"; readonly sessionId: string }
-  | { readonly kind: "slack-thread"; readonly channel: string; readonly threadTs: string }
+  | { readonly kind: "slack-thread"; readonly channel: string; /** Null when this machine starts a new message (PAN-8348). */ readonly threadTs: string | null }
   | { readonly kind: "github-issue"; readonly repository: string; readonly number: number }
   /** PAN-6509: a post in the discussion of the Rally artifact `artifactRef` (`/hierarchicalrequirement/123`). */
   | { readonly kind: "rally-discussion"; readonly artifactRef: string }
@@ -244,13 +244,13 @@ const SLACK_LINK = /<([^<>|]+)(?:\|[^<>]*)?>/g
 function slackSubject(text: string): DelegationSubject | null {
   for (const match of text.matchAll(SLACK_LINK)) {
     const url = match[1]!
-    const ref = parseTrackerIssueUrl(url)
+    const ref = parseTrackerIssueMention(url)
     if (ref !== null) return trackerSubject(ref, url)
   }
   return null
 }
 
-function trackerSubject(ref: TrackerIssueUrlRef, url: string): DelegationSubject {
+function trackerSubject(ref: TrackerIssueMention, url: string): DelegationSubject {
   return ref.tracker === "github"
     ? { tracker: "github", ref: `${ref.repository}#${ref.number}`, url }
     : { tracker: "linear", ref: ref.identifier, url }
@@ -410,7 +410,7 @@ function slackFacts(body: Obj): DelegationFacts | null {
 /** The first GitHub or Linear issue link among the words of Google Chat's plain message text. */
 function googleChatSubject(text: string): DelegationSubject | null {
   for (const url of googleChatWords(text)) {
-    const ref = parseTrackerIssueUrl(url)
+    const ref = parseTrackerIssueMention(url)
     if (ref !== null) return trackerSubject(ref, url)
   }
   return null

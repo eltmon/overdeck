@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 // PAN-2421: a large module. Loaded here, it takes none of the first test's 5 s.
 import { postAgentSwitchModelRoute } from '../agents/control.js';
 

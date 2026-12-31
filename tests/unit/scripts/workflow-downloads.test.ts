@@ -31,15 +31,24 @@ const LOCAL = /https?:\/\/(?:localhost|127\.0\.0\.1)\b/;
 const ACTIONS = ['.github/actions/ripgrep/action.yml', '.github/actions/chromium/action.yml'];
 
 const EXCEPTIONS: Array<Download & { reason: string }> = [
+  { file: '.github/workflows/blood-delivery.yml', job: 'blood-delivery', line: 'curl -fsSL --connect-timeout 15 --max-time 100 --retry 1', reason: 'the step takes the cached file first, tries again and checks the sha256; an action would fail the advisory job' },
   { file: '.github/workflows/ci.yml', job: 'test-browser', line: 'sudo apt-get install -y tmux', reason: 'apt tries again itself and checks signatures; the runner image normally has tmux' },
   { file: '.github/workflows/ci.yml', job: 'integrations', line: "pip install -e 'integrations/hermes[test]'", reason: 'pip tries again itself' },
   { file: '.github/workflows/computer-use-windows.yml', job: 'wsl', line: 'for pkg in curl xz-utils', reason: 'names a package, downloads nothing' },
   { file: '.github/workflows/computer-use-windows.yml', job: 'wsl', line: 'apt-get install -y -qq "$pkg"', reason: 'apt tries again itself and checks signatures' },
   { file: '.github/workflows/computer-use-windows.yml', job: 'wsl', line: 'fetch() { curl -fsSL --connect-timeout 15 --max-time 120 --retry 4', reason: 'Node for a fresh WSL home, which has no cache; tried again and checked by sha256' },
   { file: '.github/workflows/computer-use-windows.yml', job: 'wsl', line: 'npm install -g --silent "$(ls "$HOME"/subject/*.tgz)"', reason: 'installing the packed package is the test; npm tries again itself' },
+  { file: '.github/workflows/git-static-build.yml', job: 'build', line: 'curl -fsSL --retry 3 -O', reason: 'a tag build; tried again and checked by sha256 before anything is unpacked' },
+  { file: '.github/workflows/git-static-build.yml', job: 'build', line: 'curl-${CURL_VERSION}', reason: 'names the source of curl, downloads nothing' },
+  { file: '.github/workflows/git-static-build.yml', job: 'build', line: '/deps/bin/curl-config', reason: 'builds with curl, downloads nothing' },
+  { file: '.github/workflows/git-static-build.yml', job: 'release', line: 'curl-${CURL_VERSION}.tar.xz', reason: 'names the source of curl, downloads nothing' },
+  { file: '.github/workflows/git-static-build.yml', job: 'release', line: 'curl ${CURL_VERSION} and Mbed TLS', reason: 'the release notes' },
+  { file: '.github/workflows/git-static-build.yml', job: 'release', line: 'curl is under the curl license', reason: 'the release notes' },
   { file: '.github/workflows/okf-vendor-pin.yml', job: 'pin', line: 'curl -fsSL --connect-timeout 15 --max-time 120 --retry 4', reason: 'runs only when the vendored skill changes; tried again, and the next step compares every file with the repository' },
   { file: '.github/workflows/release.yml', job: 'npm', line: 'npm install --location=global --prefix="$RUNNER_TEMP/npm-bin" npm@11', reason: 'npm tries again itself and checks the integrity hash' },
   { file: '.github/workflows/socat-build.yml', job: 'build', line: 'curl -fsSL --retry 3', reason: 'a tag build; tried again and checked by sha256 in the same step' },
+  { file: '.github/workflows/hooks-windows.yml', job: 'hooks-windows', line: "foreach ($name in 'bash', 'sh', 'jq', 'curl')", reason: 'checks that PATH holds none of them, downloads nothing' },
+  { file: '.github/workflows/windows-terminal.yml', job: 'terminal', line: 'curl -fsSL --connect-timeout 15 --max-time 120 --retry 4', reason: 'runs only when the Windows path changes; tried again and checked by sha256 in the same step' },
   { file: '.github/workflows/windows-smoke.yml', job: 'windows', line: 'npm i -g @anthropic-ai/claude-code', reason: 'npm tries again itself and checks the integrity hash' },
 ];
 

@@ -17,14 +17,18 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { MessageSquare } from 'lucide-react';
 
-import type { FlywheelInFlightRow, FlywheelLastTick } from '@overdeck/contracts';
+import { parseTrackerIssueUrl, type FlywheelInFlightRow, type FlywheelLastTick } from '@overdeck/contracts';
 
 import { type AgentQuestionFeed, EMPTY_QUESTION_FEED, namedQuestionIds } from '../../lib/agentQuestions';
 import { FLYWHEEL_CONVERSATION_NAME, formatAge } from '../../lib/flywheelApi';
 import { buildNeedsYouCards, type NeedsYouCard } from '../../lib/flywheelNeedsYou';
 import { needsYouSegments } from '../../lib/flywheelNeedsYouLinks';
+import { useIssueOfTrackerUrl } from '../../lib/issueHomes';
 import { requestIssueStart, useStartPending } from '../../lib/issueStart';
 import { useConfirm } from '../DialogProvider';
+import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { TrackerIssueLink } from '../issue-link/TrackerIssueLink';
 import { TestRemovalWaiverControl } from '../CommandDeck/SessionView/TestRemovalWaiverControl';
 import { AcceptRecommendations, AgentQuestionCard } from '../needsYou/AgentQuestionCard';
 import { FlywheelRequestAnswer, FlywheelRequestText } from '../needsYou/FlywheelRequest';
@@ -103,33 +107,37 @@ function CardAction({ card, onNavigateIssue }: { card: NeedsYouCard; onNavigateI
   }
 }
 
+/** Around the link to a tracker page: the hover card, when the page is one of an own issue (PAN-8072). */
+function TrackerPeek({ href, children }: { href: string; children: ReactNode }) {
+  const issueId = useIssueOfTrackerUrl(href);
+  return issueId ? <IssuePeek issueId={issueId}>{children}</IssuePeek> : children;
+}
+
 function Question({ card, inFlight, onNavigateIssue }: {
   card: NeedsYouCard;
   inFlight: readonly FlywheelInFlightRow[];
   onNavigateIssue?: (issueId: string) => void;
 }): ReactNode {
   if (card.target) {
-    return (
-      <a href={card.target} target="_blank" rel="noreferrer noopener" className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
+    const link = (
+      <TrackerIssueLink href={card.target} className={NEEDS_YOU_LINK_CLASS} data-testid="flywheel-needs-you-link" onClick={stop}>
         {card.label}
-      </a>
+      </TrackerIssueLink>
     );
+    return parseTrackerIssueUrl(card.target) ? <TrackerPeek href={card.target}>{link}</TrackerPeek> : link;
   }
   return needsYouSegments(card.label, inFlight).map((segment, i) => {
     if (segment.kind === 'issue') {
       return (
-        <button
+        <IssueOpener
           key={i}
-          type="button"
+          issueId={segment.issueId}
+          onOpen={onNavigateIssue && (() => onNavigateIssue(segment.issueId))}
           className={`font-mono ${NEEDS_YOU_LINK_CLASS}`}
           data-testid="flywheel-needs-you-issue"
-          onClick={(e) => {
-            e.stopPropagation();
-            onNavigateIssue?.(segment.issueId);
-          }}
         >
           {segment.text}
-        </button>
+        </IssueOpener>
       );
     }
     if (segment.kind === 'pr') {

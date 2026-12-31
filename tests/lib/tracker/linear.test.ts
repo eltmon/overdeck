@@ -3,13 +3,6 @@ import { Effect } from 'effect';
 import { LinearTracker } from '../../../src/lib/tracker/linear.js';
 import { TrackerAuthError, IssueNotFoundError } from '../../../src/lib/tracker/interface.js';
 
-function isEffectValue(v: unknown): boolean {
-  if (!v || typeof v !== 'object') return false;
-  for (const key of Object.getOwnPropertyNames(v)) {
-    if (key.startsWith('~effect/Effect/')) return true;
-  }
-  return false;
-}
 function wrap<T extends object>(t: T): any {
   return new Proxy(t, {
     get(target, prop) {
@@ -17,7 +10,7 @@ function wrap<T extends object>(t: T): any {
       if (typeof value !== 'function') return value;
       return (...args: any[]) => {
         const result = value.apply(target, args);
-        if (isEffectValue(result)) {
+        if (Effect.isEffect(result)) {
           return Effect.runPromise(result as any).catch((err) => {
             if (err && typeof err === 'object' && 'cause' in err && err.cause) {
               const cause = (err as any).cause;

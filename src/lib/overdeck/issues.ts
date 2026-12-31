@@ -90,12 +90,12 @@ export const IssueFilter = Schema.Struct({
 });
 export type IssueFilter = typeof IssueFilter.Type;
 
-export class IssueNotFound extends Schema.TaggedErrorClass<IssueNotFound>()(
+export class IssueNotFound extends Schema.TaggedError<IssueNotFound>()(
   'IssueNotFound',
   { id: IssueId },
 ) {}
 
-class IllegalTransition extends Schema.TaggedErrorClass<IllegalTransition>()(
+class IllegalTransition extends Schema.TaggedError<IllegalTransition>()(
   'IllegalTransition',
   { from: Stage, to: Stage },
 ) {}

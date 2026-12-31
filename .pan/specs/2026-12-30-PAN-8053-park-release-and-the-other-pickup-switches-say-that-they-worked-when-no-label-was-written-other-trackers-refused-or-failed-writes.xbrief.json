@@ -1,0 +1,291 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:45:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8053: Park, Release and the other pickup switches say that they worked when no label was written (other trackers, refused or failed writes)",
+    "updated": "2026-12-30T16:37:56.590Z"
+  },
+  "plan": {
+    "id": "pan-8053",
+    "title": "Park, Release and the other pickup switches say that they worked when no label was written (other trackers, refused or failed writes)",
+    "status": "running",
+    "uid": "843e86ad-3370-434a-9dc1-4fb9c52a8753",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:45:00Z",
+    "updated": "2026-12-30T16:37:56.590Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8053",
+        "label": "PAN-8053",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "backlog",
+      "pickup",
+      "trackers"
+    ],
+    "narratives": {
+      "Problem": "Park cannot set an issue aside when its tracker takes no labels from Overdeck, a failed Park can still dismiss the objection that held the issue, and the turn says that it worked while the vetoed label is still there.",
+      "Proposal": "Park writes the issue's line into .pan/parked.md where Overdeck sets no labels, a refused Park changes nothing else, and the turn reports a label that it could not write.",
+      "NonGoals": "- No line in .pan/parked.md after a failed gh command on a GitHub issue; the answer is the reason\n- No label writes to Linear, GitLab, Jira or Rally\n- No second record for Release, Ready, Blocks main or the objection\n- No creation of a label that a GitHub repository does not have\n- No change to when Unpark refuses, or to its texts\n- No change to the Flywheel skill, and no new setting or flag"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Plan only what PAN-8032 left open: the 409 with a reason and its toast exist already.",
+        "rationale": "PRD, What is already done"
+      },
+      {
+        "summary": "Park writes the line outside GitHub and for the refusals 'kept' and 'other'; 'elsewhere', 'unknown' and a failed gh command are refused with the reason.",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Park is written first, and a refused Park changes no other label of the request.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Park also writes into a file with uncommitted changes, commits nothing then, and says so.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "The turn (gate route) is one of the other pickup switches and is part of this issue.",
+        "rationale": "PRD D-4; the issue names 'the other pickup switches', and this one still drops the answer of its label."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "says-what-happened",
+          "expected": "The answer and the page say written, not possible for this tracker, or failed with the reason",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The door says what happened: written, not possible for this tracker, or failed with the reason. The page shows it."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "park-by-line",
+            "criterion": "park-by-line.ac2"
+          }
+        },
+        {
+          "id": "park-by-line",
+          "expected": "Park on a tracker without labels from Overdeck writes the line that parks the issue",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Park writes the issue's line into `.pan/parked.md` of its project"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "park-by-line",
+            "criterion": "park-by-line.ac1"
+          }
+        },
+        {
+          "id": "others-say-no",
+          "expected": "Release and the other switches say that they cannot do it on such a tracker",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so they say that they cannot do it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "park-by-line",
+            "criterion": "park-by-line.ac5"
+          }
+        },
+        {
+          "id": "already-so",
+          "expected": "A label that is already set or already gone is a success",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A label that is already set, or already gone, stays a success."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "park-by-line",
+            "criterion": "park-by-line.ac3"
+          }
+        },
+        {
+          "id": "turn-says",
+          "expected": "The turn makes no false claim about its label",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the other pickup switches say that they worked when no label was written"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "turn-says",
+            "criterion": "turn-says.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "The code is one new library file, one helper it shares with Unpark, and two routes in one file. The other subsystems are their tests, one page test, and a sentence each in the four pages that describe Park, plus the changelog entry. A split would ship Park without its description or its test.",
+      "canonicalFilename": "2026-12-30-PAN-8053-park-release-and-the-other-pickup-switches-say-that-they-worked-when-no-label-was-written-other-trackers-refused-or-failed-writes.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "park-by-line",
+        "title": "Park writes the line where Overdeck sets no labels, and a refused Park changes nothing else",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:45:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8053",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/backlog/parked-list-add.ts",
+            "src/lib/backlog/parked-list-remove.ts",
+            "src/lib/backlog/__tests__/parked-list-add.test.ts",
+            "src/lib/backlog/__tests__/label-ops.test.ts",
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-labels.test.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/PlanAheadItems.test.tsx",
+            "docs/BACKLOG-SEQUENCING.md",
+            "docs/ISSUE-VIEW.md",
+            "features/flywheel.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-8053.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/backlog/__tests__/parked-list-add.test.ts src/lib/backlog/__tests__/parked-list-remove.test.ts src/lib/backlog/__tests__/label-ops.test.ts tests/unit/dashboard/routes/backlog-labels.test.ts",
+            "cd src/dashboard/frontend && npx vitest run src/components/IssueActionMenu/PlanAheadItems.test.tsx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "parked-list-add.test.ts, parked-list-remove.test.ts, label-ops.test.ts and backlog-labels.test.ts pass",
+            "PlanAheadItems.test.tsx passes",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8053.md: add parkIssue, call it from the labels route before every other label, and describe Park in the docs."
+        },
+        "items": [
+          {
+            "id": "park-by-line.ac1",
+            "title": "Given an issue outside GitHub, or a GitHub number that Overdeck never labels (refusal kind kept or other), when POST /api/backlog/sequence/labels gets parked true, then it appends one line to .pan/parked.md that parkedIssuesIn reads as exactly that issue, preserves every other line, runs no gh command, commits and pushes by the project's setting, and returns 200 with a note that names the file; the page shows the note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-by-line.ac2",
+            "title": "Given a GitHub issue, when the gh command fails, or the write is refused as unknown or as another dashboard's issue, then Park returns 409 with that reason, .pan/parked.md stays as it is, and no other label of the same request is written, so an objection stays.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-by-line.ac3",
+            "title": "Given a GitHub issue that already has the label, or an issue outside GitHub that the file already lists, when it is parked, then the route returns 200 and the file gets no second line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-by-line.ac4",
+            "title": "Given an issue parked by its line, then the cached row contains no parked label, a refresh of its derived state is scheduled, and unparkIssue with the labels of that row returns unparked and deletes the line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "park-by-line.ac5",
+            "title": "Given an issue outside GitHub, when Release is written, then the route returns 409 that says that Overdeck cannot change labels in its tracker; when Park comes with a dismissed objection, then the 409 says that the issue is parked and what was not changed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-says",
+        "title": "The turn reports a vetoed label that it could not write",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:45:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8053",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-corrections.test.ts",
+            "docs/BACKLOG-SEQUENCING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/backlog-corrections.test.ts tests/unit/dashboard/routes/backlog-sequence.test.ts"
+          ],
+          "expected_outputs": [
+            "backlog-corrections.test.ts and backlog-sequence.test.ts pass"
+          ],
+          "readiness": "ready"
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8053.md: remove the vetoed label before the sequence changes, and report a label that was not written."
+        },
+        "items": [
+          {
+            "id": "turn-says.ac1",
+            "title": "Given an issue whose cached row has the label vetoed, when its turn is set to auto or promote and the label cannot be removed, then POST /api/backlog/sequence/gate returns 409 with '<ID> is still never picked up' and the reason, and sequence.md stays byte for byte the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-says.ac2",
+            "title": "Given a turn set to vetoed whose label cannot be written, then the route saves the turn in sequence.md and returns 200 with a note that contains the reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-says.ac3",
+            "title": "Given an issue without the label on a tracker outside GitHub, when its turn is set to auto or promote, then the route saves the turn and returns 200 without a note.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "park-by-line",
+        "to": "turn-says",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

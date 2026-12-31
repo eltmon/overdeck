@@ -21,7 +21,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { GitRefusedError, hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { requireIssueProjectPath } from '../../../../lib/issue-home.js';
@@ -46,7 +46,7 @@ import type { AgentState } from '../../../../lib/agents/agent-state.js';
 import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.js';
 import { VcsError } from '../../../../lib/errors.js';
 import { findPlan, isPlanningComplete, parseXBriefDocument, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
-import { getCostsForIssue } from '../../../../lib/costs/index.js';
+import { getIssueCostFromRollup } from '../../../../lib/overdeck/cost-sync.js';
 import { readIssueMrUrl } from '../../services/issue-mr-url.js';
 import { resolveIssueHeadlineCost } from '../../services/issue-cost-resolver.js';
 import { getCachedRunningAgents } from '../../services/running-agents-cache.js';
@@ -376,13 +376,14 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
     };
   });
 
-  const containers = workspaceRequests.some((request) =>
+  const listedContainers = workspaceRequests.some((request) =>
     request.kind === 'local' && Boolean(request.projectConfig.workspace?.docker?.compose_template)
   )
     ? await Effect.runPromise(
-        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
+        collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => null)),
       )
     : undefined;
+  const containers: DockerContainerLifecycle[] | undefined = listedContainers === null ? [] : listedContainers;
 
   const entries = await Promise.all(workspaceRequests.map(async (request) => {
     if (request.kind === 'response') {
@@ -393,7 +394,8 @@ export async function readWorkspaceStackHealth(issueIds: readonly string[]): Pro
       projectConfig: { ...request.projectConfig, path: request.projectPath },
       workspacePath: request.workspacePath,
       containers,
-      reclaimAware: true,
+      // A failed listing says nothing about a stack that was removed on purpose.
+      reclaimAware: listedContainers !== null,
     }));
 
     return [request.normalizedIssueId, {
@@ -648,7 +650,7 @@ const getWorkspaceRoute = HttpRouter.add(
         const planningComplete = hasPlan ? yield* isPlanningComplete(workspacePath) : false;
         const hasTasks = planningComplete;
 
-        const issueData = getCostsForIssue(issueId);
+        const issueData = getIssueCostFromRollup(issueId);
         const agents = yield* Effect.promise(() => getCachedRunningAgents());
         const resolvedCost = resolveIssueHeadlineCost({
           issueId: issueId,

@@ -1,0 +1,56 @@
+{
+  "event": "Stop",
+  "env": {
+    "OVERDECK_AGENT_ID": "planning-pan-7"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "Stop"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/agents/planning-pan-7/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "idle",
+          "hookName": "Stop",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/hooks/turn-complete",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1"
+        }
+      },
+      {
+        "path": "/api/issues/PAN-7/complete-planning",
+        "auth": "internal internal-token-1",
+        "body": {
+          "skipKill": true
+        }
+      },
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "Stop"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

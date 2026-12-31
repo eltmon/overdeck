@@ -197,7 +197,7 @@ export type ReconcileResult = typeof ReconcileResult.Type
 
 // ── Errors ───────────────────────────────────────────────────────────────────
 
-class CheckpointNotFound extends Schema.TaggedErrorClass<CheckpointNotFound>()(
+class CheckpointNotFound extends Schema.TaggedError<CheckpointNotFound>()(
   'CheckpointNotFound',
   { sessionId: Schema.String },
 ) {}

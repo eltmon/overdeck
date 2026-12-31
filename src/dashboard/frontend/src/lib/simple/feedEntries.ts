@@ -1,5 +1,5 @@
 /**
- * PAN-3090 — narrative feed shaping for the simple issue page.
+ * PAN-3090 — narrative feed shaping for the work story of an issue.
  *
  * Pure presentation mapping from the conversation-messages stream payload
  * ({ messages, workLog }) to narrative-feed entries. No React, no fetching —

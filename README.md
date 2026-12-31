@@ -48,9 +48,9 @@ curl -fsSL https://overdeck.ai/install | sh
 overdeck up
 ```
 
-The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. Run `overdeck install` once to install Herdr and the other tools agents need.
+The script keeps the `overdeck` and `pan` commands in `~/.local`, without sudo. `npm install -g @overdeck/core` does the same through npm, and the desktop app for Linux, macOS and Windows is published separately as `@overdeck/desktop`. The dashboard installs Herdr and the other tools agents need at its first start. On Windows, use the desktop app: conversations with Claude Code run there, and other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
 
-**Requires Node.js 22.16+** (or 24+), git, and a coding agent that is signed in (Claude Code is the default). If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
+**`npx` requires Node.js 22.16+** (or 24+). To run agents you need one coding agent that is signed in (Claude Code is the default); Home has a button to install one and a button to sign in. If your shell's default Node is older, Overdeck relaunches under a compatible Node it finds (Homebrew `node@22`, nvm, fnm, volta or asdf). If none is found, it prints the install command for your setup.
 
 The dashboard runs at https://overdeck.localhost, or http://localhost:3011 if you skip HTTPS setup. The [quickstart](https://docs.overdeck.ai/quickstart) covers every install path, adding a project and starting your first agent.
 
@@ -174,9 +174,9 @@ Each machine runs its own Overdeck, and you link them over an end-to-end encrypt
 - **Pull here.** Move a running conversation to the machine you are on, with its uncommitted changes.
 - **Start work anywhere.** Start an issue, a worker or a conversation on a linked machine, an SSH host or a Fly.io machine.
 - **Phone and push.** Install the dashboard on your phone, get an encrypted push from your own machine when an agent needs you, and answer in three taps. Native iPhone and Android apps are in testing.
-- **Desktop app.** Linux, macOS and Windows, with a tray and native notifications.
+- **Desktop app.** Linux, macOS and Windows, with a tray and native notifications. On Windows it runs conversations with Claude Code; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
 - **Session Vault.** An encrypted backup of your conversations to a git remote you own, so another machine can continue them.
-- **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs an overdeck.ai account, which is invite-only for now.
+- **Shared sessions.** Share a live conversation by link, and hand a viewer control when you choose. Early; sharing needs a free overdeck.ai account, and any GitHub account can sign in.
 
 Docs: [Overdeck Anywhere](https://docs.overdeck.ai/anywhere) · [Linked machines](https://docs.overdeck.ai/configuration/linked-machines) · [Phone](https://docs.overdeck.ai/configuration/phone) · [Desktop app](https://docs.overdeck.ai/features/desktop-app) · [Session Vault](https://docs.overdeck.ai/configuration/session-vault)
 
@@ -219,8 +219,8 @@ Docs: [MCP server](https://docs.overdeck.ai/configuration/mcp) · [Connect a bot
 ### See what needs you
 
 - **Needs you.** Every question, plan to approve and permission prompt waits in one counted list, and you answer in place.
-- **Loop.** Issues, everything waiting on you and every pull request in three columns, driven from the keyboard.
-- **Home and project home.** What needs you, what is working and what finished, then one project's conversations, pipeline and recent commits.
+- **Home.** What needs you, what is ready for you, what is working and what finished. Go through it with the keyboard: answer, approve, start, next.
+- **Project home.** One project's conversations, pipeline and recent commits.
 - **Pipeline and Board.** Every issue by phase across projects, or as a kanban board.
 - **Command palette.** `Ctrl+K` finds actions, files, issues, conversations and memory.
 - **Voice.** Dictate into the composer, and hear agent activity spoken aloud if you turn it on.
@@ -230,8 +230,8 @@ Docs: [Dashboard views](https://docs.overdeck.ai/features/dashboard-views) · [K
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/loop-dark.webp">
-  <img src="docs/readme/loop-light.webp" alt="The Loop page: issues with an agent on each, the queue of questions waiting on you, and the pull requests merged this week, with the keyboard shortcuts along the bottom." width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/home-dark.webp">
+  <img src="docs/readme/home-light.webp" alt="Home: the message box, and below it what needs you, with a question and its answers selected, a plan to approve, and the keys that answer them." width="900">
 </picture>
 
 </div>
@@ -292,19 +292,20 @@ See the [CLI reference](https://docs.overdeck.ai/cli/overview).
 
 ## Requirements
 
-### Required
-- Node.js 22.16+ (or 24+)
-- Git
-- GitHub CLI (`gh`) or GitLab CLI (`glab`)
+### Before you start
+- **Desktop app:** nothing on Windows, on macOS or on a normal Linux with glibc.
+- **`npx` or npm:** Node.js 22.16+ (or 24+).
 
-### Installed by `overdeck install`
-- Herdr (the default terminal backend), jq (a checksum-verified binary in `~/.overdeck/cli-bin` when none is installed), ttyd and ast-grep
-- On Linux, for agent isolation: socat (a checksum-verified static build in `~/.overdeck/bin/isolation`, also kept current by `pan sync`) and, when agent isolation is on, bubblewrap (through your package manager; sudo asks for your password once)
+### Installed by Overdeck
+The dashboard uses what your computer already has and gets the rest by itself, without sudo or Homebrew. Every download is checked against a pinned checksum ([the list](docs/MANAGED-TOOLS.md)).
+- At the first start: Git, tmux, Herdr (the default terminal backend) and, for the desktop app, Node.js
+- With a button on Home: Claude Code, Codex, Pi, OpenCode and the GitHub CLI
+- On Linux, for agent isolation: socat and, when agent isolation is on, bubblewrap (through your package manager, which asks for your password)
 
 ### Optional
 - Docker (workspace containers and Traefik)
 - mkcert (HTTPS certificates)
-- tmux (only with `terminal.backend: tmux`)
+- GitLab CLI (`glab`) for GitLab projects
 - A Linear, Jira or Rally API key for those trackers
 
 ---

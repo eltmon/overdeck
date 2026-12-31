@@ -2,8 +2,9 @@
  * PAN-6352 WI-7: the account-switch banner's two routes.
  *
  * - `GET /api/plan-usage/accounts/stranded` — the live Claude Code sessions
- *   still on an old sign-in, plus failed-move rows.
- * - `POST /api/plan-usage/accounts/move-stranded` — move some or all of them.
+ *   whose newest turn was refused for the old sign-in, plus failed-move rows.
+ * - `POST /api/plan-usage/accounts/move-stranded` — move one of them, by its
+ *   key. One request never moves more (PAN-8182).
  * - `POST /api/plan-usage/accounts/move-for-use` — PAN-6360: move one session
  *   because a process other than the dashboard (`pan tell`, `pan resume`) is
  *   about to use it. Answers `{ outcome, error? }` (StrandedUseOutcome).
@@ -14,24 +15,22 @@
  * here): they work with usage tracking off.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import type { StrandedUseTrigger } from '../../../lib/claude-account-use.js';
-import { listStrandedSessions, moveStrandedSessionForUse, moveStrandedSessions, MoveAlreadyRunningError } from '../services/claude-account-sessions.js';
+import { listStrandedSessions, moveStrandedSession, moveStrandedSessionForUse, MoveAlreadyRunningError } from '../services/claude-account-sessions.js';
 import { httpHandler } from './http-handler.js';
 import { hasInternalToken, validateOrigin, type HeaderMap } from './origin-validation.js';
 
-const MAX_MOVE_KEYS = 100;
-const USE_TRIGGERS: ReadonlySet<string> = new Set<StrandedUseTrigger>(['composer', 'message', 'resume', 'refusal']);
+const USE_TRIGGERS: ReadonlySet<string> = new Set<StrandedUseTrigger>(['composer', 'message', 'resume']);
 
-/** `empty`: no body sent (move all is the right default). `invalid`: unparseable JSON, a 400. */
-type JsonBodyResult = { kind: 'empty' } | { kind: 'parsed'; value: unknown } | { kind: 'invalid' };
+/** `invalid`: unparseable JSON, no body included. */
+type JsonBodyResult = { kind: 'parsed'; value: unknown } | { kind: 'invalid' };
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const text = yield* request.text;
-  if (!text) return { kind: 'empty' } as const satisfies JsonBodyResult;
   try {
     return { kind: 'parsed', value: JSON.parse(text) as unknown } as const satisfies JsonBodyResult;
   } catch {
@@ -63,24 +62,16 @@ const moveStrandedRoute = HttpRouter.add(
     if (refused) return jsonResponse({ error: refused }, { status: 403 });
 
     const parsedBody = yield* readJsonBody;
-    if (parsedBody.kind === 'invalid') return jsonResponse({ error: 'Invalid JSON body' }, { status: 400 });
-    if (parsedBody.kind === 'parsed' && (typeof parsedBody.value !== 'object' || parsedBody.value === null || Array.isArray(parsedBody.value))) {
-      return jsonResponse({ error: 'Expected a JSON object body' }, { status: 400 });
-    }
-    const body = (parsedBody.kind === 'parsed' ? parsedBody.value : undefined) as { keys?: unknown } | undefined;
+    const body = parsedBody.kind === 'parsed' ? parsedBody.value as { keys?: unknown } | null : null;
     const keys = body?.keys;
-    if (
-      keys !== undefined
-      && (!Array.isArray(keys) || keys.length === 0 || keys.length > MAX_MOVE_KEYS
-        || !keys.every((key): key is string => typeof key === 'string' && key !== ''))
-    ) {
-      return jsonResponse({ error: `Expected { keys?: string[] } with 1 to ${MAX_MOVE_KEYS} non-empty strings` }, { status: 400 });
+    const key: unknown = Array.isArray(keys) && keys.length === 1 ? keys[0] : null;
+    if (typeof key !== 'string' || key === '') {
+      return jsonResponse({ error: 'Expected { keys: [string] } with exactly one session key' }, { status: 400 });
     }
-    const uniqueKeys = keys ? [...new Set(keys)] : null;
 
     return yield* Effect.promise(async () => {
       try {
-        return jsonResponse(await moveStrandedSessions(uniqueKeys));
+        return jsonResponse(await moveStrandedSession(key));
       } catch (error) {
         if (error instanceof MoveAlreadyRunningError) return jsonResponse({ error: 'A move is already running' }, { status: 409 });
         throw error;
@@ -102,7 +93,7 @@ const moveForUseRoute = HttpRouter.add(
     const key = body?.key;
     const trigger = body?.trigger;
     if (typeof key !== 'string' || key === '' || typeof trigger !== 'string' || !USE_TRIGGERS.has(trigger)) {
-      return jsonResponse({ error: 'Expected { key: string, trigger: "composer" | "message" | "resume" | "refusal" }' }, { status: 400 });
+      return jsonResponse({ error: 'Expected { key: string, trigger: "composer" | "message" | "resume" }' }, { status: 400 });
     }
     return jsonResponse(yield* Effect.promise(() => moveStrandedSessionForUse(key, trigger as StrandedUseTrigger)));
   })),

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
+import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, tmuxPrereq, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
 import { CODING_AGENT_SETUP, type CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 // PAN-4282 D14, FR-23: `pan install` warns instead of failing on Docker,
@@ -12,7 +12,6 @@ function passingResults(overrides: Partial<Record<string, Partial<PrereqResult>>
     { name: 'Docker', passed: true, message: 'running' },
     { name: 'tmux', passed: true, message: 'installed' },
     { name: 'mkcert', passed: true, message: 'installed' },
-    { name: 'jq', passed: true, message: 'installed' },
     { name: 'ttyd', passed: true, message: 'installed' },
     { name: 'ast-grep', passed: true, message: 'installed' },
     { name: 'Herdr', passed: true, message: 'installed' },
@@ -78,17 +77,23 @@ describe('evaluatePrereqGate', () => {
     expect(evaluatePrereqGate(results, 'tmux').allPassed).toBe(false);
   });
 
-  it('adds no extra warning line for mkcert, ttyd, jq or Herdr', () => {
+  it('adds no extra warning line for mkcert, ttyd or Herdr', () => {
     const results = passingResults({
       mkcert: { passed: false, message: 'not found (will auto-install)' },
       ttyd: { passed: false, message: 'not found' },
-      jq: { passed: false, message: 'not found' },
       Herdr: { passed: false, message: 'not found (will auto-install)' },
     });
     const { allPassed, warnings } = evaluatePrereqGate(results, 'herdr');
 
     expect(allPassed).toBe(true);
     expect(warnings).toHaveLength(0);
+  });
+});
+
+describe('tmuxPrereq', () => {
+  it('has no line on Windows (PAN-8131)', () => {
+    expect(tmuxPrereq(false, 'win32')).toEqual([]);
+    expect(tmuxPrereq(false, 'linux')).toEqual([expect.objectContaining({ name: 'tmux', passed: false })]);
   });
 });
 

@@ -111,7 +111,7 @@ export interface WorkspaceConfig {
   repos?: RepoConfig[];
   dns?: { domain: string; entries: string[]; sync_method?: 'wsl2hosts' | 'hosts_file' | 'dnsmasq' };
   ports?: Record<string, { range: [number, number] }>;
-  docker?: { traefik?: string; compose_template?: string; idle_stop?: { minutes?: number; services?: string[] } };
+  docker?: { traefik?: string; compose_template?: string; idle_stop?: { minutes?: number; services?: string[] }; work_without_containers?: boolean };
   database?: DatabaseConfig;
   agent?: { template_dir: string; templates?: Array<{ source: string; target: string }>; copy_dirs?: string[]; symlinks?: string[] };
   env?: { template?: string; secrets_file?: string; load?: boolean };
@@ -441,6 +441,8 @@ export interface ProjectConfig {
   /** Issue prefix for identifier construction (e.g., "PAN" → PAN-123) */
   issue_prefix?: string;
   github_repo?: string;  // e.g. "owner/repo"
+  /** PAN-8020: the GitHub repository of the tickets when it is not `github_repo` (`projects/issues-repo.ts`). */
+  issues_repo?: string;
   gitlab_repo?: string;  // e.g. "group/repo"
   /**
    * PAN-5161: sidebar owner group label. Display only; it never changes which

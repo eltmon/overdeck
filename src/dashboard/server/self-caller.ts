@@ -11,7 +11,7 @@
  * builds no HTTP response. A throwing lookup is not caught, so it surfaces as
  * a 500 through `httpHandler`.
  */
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import { getAgentState } from '../../lib/agents/agent-state-read.js';
 import { getConversationByName } from '../../lib/overdeck/conversations.js';
@@ -41,6 +41,11 @@ export type SelfCallerResult =
 export interface SelfCallerDeps {
   getAgentState: (agentId: string) => { workspace: string; issueId: string } | null;
   getConversationByName: (name: string) => { cwd: string; tmuxSession: string; issueId: string | null } | null;
+}
+
+/** D-2: the parentId a worker started for `caller` records, as `pan worker run` would. */
+export function workerParentOf(caller: SelfCaller): string {
+  return caller.agentKind === 'agent' ? caller.agentId : caller.tmuxSession ?? `conv-${caller.agentId}`;
 }
 
 const defaultDeps: SelfCallerDeps = { getAgentState, getConversationByName };

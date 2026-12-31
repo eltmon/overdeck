@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Record cost events from Claude Code transcript data
- * Called by heartbeat-hook with PostToolUse JSON on stdin
+ * Started by sync-sources/hooks/lib/cost.ts with a hook payload on stdin
  *
  * Claude Code's PostToolUse events do NOT include token usage.
  * Instead, we read usage from the transcript JSONL file
@@ -15,8 +15,8 @@
  * `<session>/subagents/workflows/<run>/agent-*.jsonl`, under a byte and time
  * budget with per-transcript offsets in `<session>.subagents.json`. Claude Code
  * reports the parent's main transcript on every event, even inside a subagent,
- * so this is the only live path for subagent spend. `subagent-stop-hook` also
- * runs this script on SubagentStop, where the transcript named by
+ * so this is the only live path for subagent spend. It also runs
+ * on SubagentStop, where the transcript named by
  * `agent_transcript_path` is drained first. A subagent request whose dedup key
  * is already in `cost_events` (for example from `pan cost backfill`) is not
  * appended to the archive again; since PAN-7459 the main pass skips it too.
@@ -28,7 +28,6 @@
 import { readFileSync, existsSync, writeFileSync, mkdirSync, openSync, readSync, fstatSync, closeSync } from 'fs';
 import { execFileSync } from 'child_process';
 import { join } from 'path';
-import { homedir } from 'os';
 import { appendCostEvent, type CostEvent } from '../../src/lib/costs/events.js';
 import { extractCostEventsFromLine } from '../../src/lib/costs/claude-cost-lines.js';
 import {
@@ -44,6 +43,8 @@ import { claudeSessionDirForTranscript } from '../../src/lib/runtimes/storage/cl
 import { accountKeyFromEnv } from '../../src/lib/costs/account-key.js';
 import { openOverdeckDatabaseForInsert } from '../../src/lib/overdeck/insert-only-db.js';
 import type { SqliteDatabase } from '../../src/lib/database/driver.js';
+import { overdeckHomeOf } from './lib/context.js';
+import { acquireLock } from './lib/lock.js';
 
 // ============== Types ==============
 
@@ -52,7 +53,7 @@ interface PostToolUseEvent {
   transcript_path?: string;
   tool_name?: string;
   tool_use_id?: string;
-  /** PAN-6221: 'SubagentStop' when run by subagent-stop-hook. */
+  /** PAN-6221: 'SubagentStop' when a subagent has finished. */
   hook_event_name?: string;
   /** PAN-6221: the finished subagent's transcript, set on SubagentStop. */
   agent_transcript_path?: string;
@@ -78,8 +79,15 @@ if (!transcriptPath || !existsSync(transcriptPath)) {
 const sessionId = event?.session_id || 'unknown';
 
 // State tracking: byte offset per session to avoid re-processing
-const stateDir = join(process.env.HOME || homedir(), '.overdeck', 'costs', 'state');
+const stateDir = join(overdeckHomeOf(process.env), 'costs', 'state');
 mkdirSync(stateDir, { recursive: true });
+
+// PAN-6221: one run for each session at a time. A run that gets no lock records nothing, and the
+// next one catches up from the saved offsets. OVERDECK_COST_LOCK_WAIT_SECONDS exists for tests.
+const release = await acquireLock(join(stateDir, sessionId), Number(process.env.OVERDECK_COST_LOCK_WAIT_SECONDS || 30) * 1000);
+if (!release) process.exit(0);
+process.on('exit', release);
+
 const stateFile = join(stateDir, `${sessionId}.offset`);
 
 let lastOffset = 0;
@@ -132,6 +140,11 @@ function resolveIssueId(): string {
     } catch {
       // Git not available or not in a repo — that's fine
     }
+  }
+  // A detached workspace still names its issue in its path.
+  if (!issueId || issueId === 'UNKNOWN') {
+    const folder = process.cwd().match(/(pan|min|aud|krux|cli)-(\d+)/i);
+    if (folder) issueId = `${folder[1].toUpperCase()}-${folder[2]}`;
   }
 
   // Final fallback

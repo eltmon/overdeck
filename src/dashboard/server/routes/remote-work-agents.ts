@@ -14,10 +14,11 @@
  * account. It is not in `route-scopes.ts`, so it needs `admin`.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { FLY_MACHINE_ERROR_STATUS, FlyMachineError } from '../../../lib/anywhere/fly/provision.js';
+import { splitWorkflowRefusal } from '../../../lib/projects/plan-place.js';
 import { operatorPushWorkflowRefusal } from '../../../lib/projects/push-policy.js';
 import { channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -82,6 +83,8 @@ export const remoteWorkAgentsRouteLayer = HttpRouter.add(
     // PAN-7128: a Fly work agent pushes the branch; refuse before a machine is made.
     const policyRefusal = operatorPushWorkflowRefusal(input.issueId.toUpperCase());
     if (policyRefusal) return jsonResponse({ error: 'push-policy-operator', message: policyRefusal }, { status: 409 });
+    const splitRefusal = splitWorkflowRefusal(input.issueId); // PAN-8090: the machine would commit the plan.
+    if (splitRefusal) return jsonResponse({ error: 'tickets-kept-apart', message: splitRefusal }, { status: 409 });
     const outcome = yield* Effect.promise(() => startFlyWorkAgent(input, {
       notifyLinksChanged,
       unlink: (linkId) => handleMachinesUnlink(linkId),

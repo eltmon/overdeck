@@ -58,7 +58,10 @@ export interface IssueActionMenuProps {
   trigger?: boolean;
   /** The drawer: its menu is another one than that of the card of the same issue behind it (PAN-8027). */
   menuScope?: 'drawer';
-  /** 'next-step' only: the menu has the pickup settings in the group "Plan ahead", and reads them when it opens (PAN-8032). */
+  /**
+   * 'next-step' only, for the menus of an open issue: the pickup settings in the group "Plan ahead", read when the menu
+   * opens (PAN-8032), and the force rows under Danger (PAN-8036).
+   */
   planAhead?: boolean;
 }
 
@@ -91,6 +94,9 @@ function emphasisButtonClass(view: IssueActionView, emphasis: 'fill' | 'outline'
   );
 }
 
+/** PAN-8037: S presses the next step when it starts the work, with a plan or without one. */
+const START_KEYS: ReadonlySet<string> = new Set(['plan', 'startAgent']);
+
 function ActionButton({ view, inline = false, emphasis, onInvoked }: {
   view: IssueActionView;
   inline?: boolean;
@@ -110,6 +116,7 @@ function ActionButton({ view, inline = false, emphasis, onInvoked }: {
         type="button"
         data-testid={`issue-action-${view.action.key}`}
         data-emphasis={emphasis}
+        data-key={emphasis && START_KEYS.has(view.action.key) ? 'start' : undefined}
         className={emphasis ? emphasisButtonClass(view, emphasis) : actionButtonClass(view, inline)}
         disabled={!view.enabled || view.isPending}
         title={view.disabledReason ?? view.action.label}

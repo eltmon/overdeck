@@ -101,7 +101,12 @@ vi.mock("../src/connection.js", () => ({
   setRemoteDashboard: vi.fn(),
 }));
 vi.mock("../src/tray.js", () => ({ createTray: vi.fn(), destroyTray: vi.fn(), refreshTrayMode: vi.fn() }));
-vi.mock("../src/settings.js", () => ({ loadDesktopSettings: vi.fn(), getDesktopSettings: vi.fn(), updateDesktopSetting: vi.fn() }));
+// Seen: on a Windows runner a local boot reads this, and these tests are not about the dialog (PAN-8129).
+vi.mock("../src/settings.js", () => ({
+  loadDesktopSettings: vi.fn(),
+  getDesktopSettings: vi.fn(() => ({ windowsNotice: { revision: 2 } })),
+  updateDesktopSetting: vi.fn(),
+}));
 vi.mock("../src/server.js", () => ({ startServer: mocks.startServer, stopServer: mocks.stopServer, setDesktopBrowserHost: vi.fn() }));
 vi.mock("../src/menu.js", () => ({ configureApplicationMenu: vi.fn(), refreshApplicationMenu: vi.fn() }));
 vi.mock("../src/notifications.js", () => ({ initializeNotifications: vi.fn(), registerNotificationHandlers: vi.fn() }));

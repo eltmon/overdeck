@@ -104,6 +104,52 @@ roles:
         model: parent
 ```
 
+## Review model and effort for one project
+
+A project can have its own review settings. Put them into the `.pan.yaml` of the
+registered project folder, the `path` of the project in `~/.overdeck/projects.yaml`:
+
+```yaml
+# <project folder>/.pan.yaml
+roles:
+  review:
+    model: claude-opus-5-5
+    effort: medium
+    sub:
+      security:
+        model: claude-opus-5-5
+        effort: high
+```
+
+Every review of the project's issues uses them: the review parent, the four
+lanes, a reviewer that Overdeck starts again, and the budget reservation. It does
+not matter whether you or Overdeck asked for the review, or where the dashboard
+was started. Other projects are not affected.
+
+- **Which file counts:** the one in the registered project folder. If that folder
+  has no `.pan.yaml` (or older `.overdeck.yaml`), Overdeck reads the one in the
+  root of the git repository that contains the folder. A `.pan.yaml` in an issue
+  workspace has no effect on the review, because that branch is what is being
+  reviewed.
+- **Order:** a model chosen for one run (`pan review restart <id> --model
+  <model>`), then the project file, then `~/.overdeck/config.yaml`, then the
+  built-in defaults. Within the result, a lane's own setting comes before the
+  role's.
+- **A lane entry replaces the whole global entry of that lane.** If
+  `config.yaml` sets a model and an effort for `security` and the project file
+  sets only the model, the global effort of that lane is gone and the role's
+  effort applies. Write both `model` and `effort`. The role's own keys merge one
+  by one.
+- **A review parent that already has a session keeps its model and effort.** A
+  re-review continues that session, so a changed setting reaches the parent only
+  after `pan review restart <id> --model <model>`, which puts every reviewer of
+  that run on the named model. A lane starts new when its
+  configured model changed; if only the effort changed, it keeps the effort it
+  was started with.
+- **An invalid file refuses the review.** For example, an unknown effort level
+  stops the reviews of this project with a message that names the folder and the
+  key. Running reviewers stay up, and other projects are still reviewed.
+
 ## Split a role across models
 
 A role's `model` can be a weighted list instead of a single reference, each
@@ -176,6 +222,106 @@ models native to `claude-code`, and otherwise fails the same way.
 spawn reads it. Its only effect today is that the dashboard Plan dialog
 preselects `roles.plan.harness` for a new planning session. See
 [#5518](https://github.com/eltmon/overdeck/issues/5518).
+
+## Run a role on your own gateway
+
+A **custom gateway** is an OpenAI-compatible endpoint that you name, such as a
+LiteLLM or vLLM server. Its models have the id `custom:<name>/<model id>` and
+work wherever a model id goes: a role, a workhorse slot, `pan start --model`,
+`pan worker run --model` and the `delegate_task` tool.
+
+**You need:**
+
+- An endpoint that answers `POST <address>/chat/completions` with tool calls.
+  `https://` is required, except for this computer and the local network. Over
+  `http://` your key crosses that network unencrypted.
+- Its key. If the server asks for no key, store any word.
+- [Pi or oh-my-pi](/configuration/harnesses). They are the two harnesses that
+  can use a gateway; Pi is the default.
+
+**Add it:**
+
+1. Open Settings → Providers → Custom gateways and choose **Add gateway**.
+2. Enter a name, the address (it usually ends in `/v1`) and the key.
+3. List the models with their prices, or leave the list empty. With an empty
+   list, Overdeck asks `GET <address>/models` and the pickers show up to 100 of
+   the answered models. A gateway that does not answer can hold the pickers for
+   up to 5 seconds, so list the models of a slow one.
+4. Choose **Save**. The gateway shows its number of models.
+5. In Settings → Model Routing, pick one of them for a role.
+
+Only you can save a gateway or its key: an agent has no right to change
+settings. An agent can ask for the key with `request_secret` and the name of the
+key reference, such as `GATEWAY_ACME_KEY`. You answer in the dashboard, and the
+key goes to Overdeck's key store and not to the agent.
+
+The same gateway in `~/.overdeck/config.yaml`:
+
+```yaml
+models:
+  providers:
+    custom:
+      acme:
+        baseUrl: https://gateway.example.com/v1
+        keyRef: GATEWAY_ACME_KEY        # the name of the stored key, never the key
+        headers:                        # optional
+          X-Title: My team
+        models:                         # optional
+          - id: vendor/model
+            inputPricePer1M: 0.5        # US dollars per million tokens
+            outputPricePer1M: 1.5
+            contextWindow: 128000       # the default
+roles:
+  review:
+    model: custom:acme/vendor/model
+```
+
+A `.pan.yaml` in a project cannot add a gateway, because it could send your
+prompts and your key to another address. Headers are saved as plain text, so
+only a few that hold no credential are allowed: `HTTP-Referer`, `X-Title`,
+`OpenAI-Organization`, `OpenAI-Project`, `X-LiteLLM-Tags`, `X-Portkey-Config`
+and `X-Portkey-Provider`.
+
+**Try it** with one read-only worker before you give it a role:
+
+```bash
+pan worker run --issue PAN-1234 --read-only --model custom:acme/vendor/model --prompt "Summarize the README."
+```
+
+**When a start is refused,** nothing runs, and no other model, provider or
+sign-in takes over. Correct the cause and start again:
+
+| Message | What to do |
+| --- | --- |
+| `Claude Code cannot use a custom OpenAI-compatible gateway` | Leave out `--harness`, or choose `pi` or `ohmypi`. |
+| `No key is stored for the custom gateway acme` | Open the gateway in Settings, enter the key and save. |
+| `No custom gateway is named acme` | Correct the name in the model id, or add the gateway. |
+| `The custom gateway acme does not list the model` | Add the model to its list, or pick a listed one. |
+| `an isolated agent can start only a harness with an OS sandbox` | [Agent isolation](/configuration/agent-isolation) is on, and Pi and oh-my-pi have no OS sandbox. An issue's agent cannot start such a worker; you or a conversation can. |
+
+If Settings shows **No models**, the line below it says why: the address could
+not be reached, or the key was refused. **Check again** asks once more. A model
+that you already chose stays chosen while the gateway does not answer.
+
+**What a run costs.** The [Agents Directory](/reference/agents-directory)
+(experimental: turn on Settings → Experimental → **Experimental features**) shows
+the tokens of each run and one of three amounts:
+
+- **reported**: the amount that the harness got from the provider. A reported
+  zero stays zero.
+- **estimated**: the tokens times your prices. Cached tokens count at the full
+  input price, so the real amount can be lower. A price of 0 means free. A
+  changed price applies to replies that Overdeck has not counted yet.
+- **unknown**: a price or the token count is missing. If one reply of a run is
+  unknown, so is the total.
+
+**Limits.** Gateway models get text only and run without a reasoning level.
+Titles, summaries and other background work run on Claude Code, so they cannot
+use a gateway.
+
+**Stop using it:** choose another model for each role first, then open the
+gateway and choose **Remove gateway**. That deletes its address and its stored
+key. A role that still names it does not start.
 
 ## Tiered execution
 

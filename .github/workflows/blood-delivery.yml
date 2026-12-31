@@ -1,0 +1,177 @@
+name: Blood delivery
+
+# A green job is not a safety verdict. It only says that this check ended; read the report.
+# Overdeck may hold a merge while it runs or when it was cancelled on the current head. A
+# finding never holds one.
+#
+# PAN-8104: replays the 11 minimal failure cases of keyed tmux delivery and explores the
+# protocol again with the pinned Blood toolchain. Advisory: how to read and maintain it is in
+# benchmarks/blood/delivery/README.md.
+#
+# Overdeck counts every check of a pull request, so this job must always end green:
+# - Every step continues on error and has a time limit. A job that reaches its own limit ends
+#   `cancelled`, so the limits of the steps plus 5 must stay within the limit of the job.
+# - Only a run for a new head may cancel another one. A reopened pull request, a manual run and
+#   a re-run have a group of their own, because a run that is cancelled on the current head
+#   holds the merge.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/lib/tmux-dedup.ts'
+      - 'src/lib/pane-composer.ts'
+      - 'src/lib/pane-choice-menu.ts'
+      - 'src/lib/terminal-backends/pane-paste-text.ts'
+      - 'benchmarks/blood/delivery/**'
+      - 'tests/bench/blood-delivery-replay.slow.test.ts'
+      - '.github/workflows/blood-delivery.yml'
+      - '.bun-version'
+  workflow_dispatch:
+
+concurrency:
+  group: blood-delivery-${{ contains('opened synchronize', github.event.action) && github.run_attempt == 1 && github.event.number || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  SKIP_DOCS_INDEX: '1'
+  OVERDECK_TELEMETRY: '0'
+  BLOOD_VERSION: '0.0.26'
+  BLOOD_SHA256: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+
+jobs:
+  blood-delivery:
+    # 24.04 has Clang 18.1.3 and GNU time, which the model needs.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        id: node
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        id: bun
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        id: install
+        continue-on-error: true
+        timeout-minutes: 6
+        run: node scripts/ci/install-deps.mjs bun
+
+      # The archive itself, not its folder: a failed download would store an empty cache.
+      - uses: actions/cache@v4
+        id: cache
+        continue-on-error: true
+        timeout-minutes: 3
+        with:
+          path: ${{ runner.temp }}/blood/blood-0.0.26-linux-x86_64.tar.gz
+          key: blood-${{ env.BLOOD_VERSION }}-${{ env.BLOOD_SHA256 }}
+
+      # It never runs here, because each step above continues on error. The report names a failed step.
+      - name: 'setup failed: network'
+        id: network
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      - name: Make a private Overdeck home
+        id: home
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          mkdir -m 700 -p "$RUNNER_TEMP/overdeck-home/tmp"
+          echo "OVERDECK_HOME=$RUNNER_TEMP/overdeck-home" >> "$GITHUB_ENV"
+
+      # The Vitest set-up builds missing files, but inside the 120 seconds of a replay.
+      - name: Build what the replay needs
+        id: build
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          npm run build:contracts
+          npm run build:cli
+
+      - name: Replay the 11 archived cases
+        id: cases
+        continue-on-error: true
+        timeout-minutes: 3
+        run: node --import tsx benchmarks/blood/delivery/advisory.mjs cases --out "$RUNNER_TEMP/advisory"
+
+      - name: Check the check
+        id: selfcheck
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node --import tsx --test benchmarks/blood/delivery/advisory.check.mjs
+
+      - name: Get the pinned Blood toolchain
+        id: toolchain
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          BLOOD_ARCHIVE: ${{ runner.temp }}/blood/blood-0.0.26-linux-x86_64.tar.gz
+          BLOOD_URL: https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz
+        run: |
+          verify() { echo "$BLOOD_SHA256  $BLOOD_ARCHIVE" | sha256sum --check --quiet; }
+          if [ -f "$BLOOD_ARCHIVE" ] && verify; then exit 0; fi
+          rm -f "$BLOOD_ARCHIVE"
+          mkdir -p "$(dirname "$BLOOD_ARCHIVE")"
+          curl -fsSL --connect-timeout 15 --max-time 100 --retry 1 --retry-delay "${BLOOD_RETRY_DELAY:-5}" --retry-all-errors -o "$BLOOD_ARCHIVE" "$BLOOD_URL" || { rm -f "$BLOOD_ARCHIVE"; exit 1; }
+          verify || { rm -f "$BLOOD_ARCHIVE"; exit 1; }
+
+      # Runs without the archive too, and then reports why it could not explore.
+      - name: Explore the model again
+        id: explore
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          BLOOD_ARCHIVE: ${{ runner.temp }}/blood/blood-0.0.26-linux-x86_64.tar.gz
+        run: node --import tsx benchmarks/blood/delivery/advisory.mjs explore --toolchain "$BLOOD_ARCHIVE" --out "$RUNNER_TEMP/advisory"
+
+      - name: Report
+        id: report
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          if ! node --import tsx benchmarks/blood/delivery/advisory.mjs report --out "$RUNNER_TEMP/advisory"; then
+            {
+              echo 'A green job is not a safety verdict. It only says that this check ended; read the report. Overdeck may hold a merge while it runs or when it was cancelled on the current head. A finding never holds one.'
+              echo
+              echo 'Inconclusive: the setup failed, so nothing was replayed or reported.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo '::warning title=Blood delivery::Inconclusive: the setup failed, so nothing was replayed or reported.'
+          fi
+
+      - uses: actions/upload-artifact@v4
+        id: artifact
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: blood-delivery-report
+          path: ${{ runner.temp }}/advisory/report.json
+          retention-days: 14

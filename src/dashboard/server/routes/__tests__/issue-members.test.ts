@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import { IncompleteMembershipError, type ResolvedIssueMember } from '../../../../lib/workspace-manager/issue-members.js';

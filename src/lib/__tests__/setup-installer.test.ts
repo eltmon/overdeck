@@ -1,9 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { eventually } from '../../../tests/helpers/eventually.js';
 
 const mocks = vi.hoisted(() => ({
   ensureHerdr: vi.fn(),
-  runPiped: vi.fn(),
-  findExecutableOnPath: vi.fn(),
   ensureSocatInstalled: vi.fn(),
 }));
 
@@ -11,23 +15,18 @@ vi.mock('../herdr-setup/ensure.js', async (original) => ({
   ...(await original<typeof import('../herdr-setup/ensure.js')>()),
   ensureHerdr: mocks.ensureHerdr,
 }));
-vi.mock('../piped-run.js', async (original) => ({
-  ...(await original<typeof import('../piped-run.js')>()),
-  runPiped: mocks.runPiped,
-}));
-vi.mock('../pan-cli-shim.js', async (original) => ({
-  ...(await original<typeof import('../pan-cli-shim.js')>()),
-  findExecutableOnPath: mocks.findExecutableOnPath,
-}));
 vi.mock('../isolation-prereqs/socat.js', async (original) => ({
   ...(await original<typeof import('../isolation-prereqs/socat.js')>()),
   ensureSocatInstalled: mocks.ensureSocatInstalled,
 }));
 
+import type { ManagedToolDeps } from '../managed-tools/install.js';
+import { MANAGED_TOOLS, type ManagedToolAsset } from '../managed-tools/pins.js';
 import {
+  automaticInstallAllowed,
   createSetupInstaller,
   defaultSetupInstallRunners,
-  herdrAutoInstallAllowed,
+  setupInstallMissing,
   type SetupInstallerDeps,
   type SetupInstallTarget,
 } from '../setup-installer.js';
@@ -36,7 +35,7 @@ const STARTED = '2026-12-15T10:00:00.000Z';
 
 /** Lets every settled promise run its continuations. */
 async function flush(): Promise<void> {
-  for (let i = 0; i < 20; i++) await Promise.resolve();
+  for (let i = 0; i < 40; i++) await Promise.resolve();
 }
 
 interface PendingRun {
@@ -54,24 +53,23 @@ function harness(overrides: Partial<SetupInstallerDeps> = {}) {
           pending.set(target, { onLine, resolve, reject });
         }),
     );
-  const run = { herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat') };
+  const run = { tools: runner('tools'), herdr: runner('herdr'), tmux: runner('tmux'), gh: runner('gh'), socat: runner('socat'),
+    claude: runner('claude'), codex: runner('codex'), pi: runner('pi'), opencode: runner('opencode') };
   const onSettled = vi.fn();
   const warn = vi.fn();
   const installer = createSetupInstaller({
     platform: 'darwin',
-    uid: 501,
-    brewPath: () => '/opt/homebrew/bin/brew',
     run,
+    missing: async () => null,
+    isLowData: () => false,
     onSettled,
     now: () => Date.parse(STARTED),
     warn,
     ...overrides,
   });
   const job = (target: SetupInstallTarget) => installer.report().targets[target].job;
-  const blocks = () => {
-    const { targets } = installer.report();
-    return { herdr: targets.herdr.block, tmux: targets.tmux.block, gh: targets.gh.block, socat: targets.socat.block };
-  };
+  const blocks = () =>
+    Object.fromEntries(Object.entries(installer.report().targets).map(([target, { block }]) => [target, block]));
   return { installer, run, pending, onSettled, warn, job, blocks };
 }
 
@@ -83,7 +81,7 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
   it('runs one job per target: a second start returns the running job', async () => {
     const h = harness();
     const first = h.installer.start('herdr', 'boot');
-    expect(first).toEqual({ block: null, job: { state: 'running', trigger: 'boot', startedAt: STARTED, detail: null } });
+    expect(first).toEqual({ block: null, job: { state: 'running', trigger: 'boot', startedAt: STARTED, detail: null, missing: null } });
     const second = h.installer.start('herdr', 'button');
     expect(second.job).toEqual(first.job);
     await flush();
@@ -93,6 +91,7 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
     await flush();
     expect(h.job('herdr')).toEqual({ state: 'succeeded', trigger: 'boot', startedAt: STARTED, finishedAt: STARTED });
     h.installer.start('herdr', 'button');
+    await flush();
     expect(h.run.herdr).toHaveBeenCalledTimes(2);
   });
 
@@ -107,26 +106,6 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
     expect(h.job('tmux')).toMatchObject({ detail: '==> Fetching tmux' });
     onLine('x'.repeat(500));
     expect(h.job('tmux')).toMatchObject({ detail: 'x'.repeat(200) });
-  });
-
-  it('queues the Homebrew targets and leaves the others free', async () => {
-    const h = harness();
-    h.installer.start('tmux', 'button');
-    h.installer.start('gh', 'button');
-    h.installer.start('herdr', 'button');
-    await flush();
-    expect(h.run.tmux).toHaveBeenCalledTimes(1);
-    expect(h.run.herdr).toHaveBeenCalledTimes(1);
-    expect(h.run.gh).not.toHaveBeenCalled();
-    expect(h.job('gh')).toMatchObject({ state: 'running', detail: 'Waiting for another Homebrew install to finish' });
-
-    h.pending.get('tmux')!.reject(new Error('no network'));
-    await flush();
-    expect(h.run.gh).toHaveBeenCalledTimes(1);
-    expect(h.job('gh')).toMatchObject({ state: 'running', detail: null });
-    h.pending.get('gh')!.resolve();
-    await flush();
-    expect(h.job('gh').state).toBe('succeeded');
   });
 
   it('reports the final state before onSettled, after success and after failure', async () => {
@@ -150,6 +129,7 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
       },
     });
     h.installer.start('herdr', 'button');
+    await flush();
     h.pending.get('herdr')!.resolve();
     await flush();
     expect(h.job('herdr').state).toBe('succeeded');
@@ -157,32 +137,210 @@ describe('createSetupInstaller jobs (PAN-6557)', () => {
   });
 });
 
-describe('createSetupInstaller blocks (PAN-6557)', () => {
-  it('Linux without Homebrew needs an administrator for tmux and gh only', () => {
-    expect(harness({ platform: 'linux', brewPath: () => null }).blocks()).toEqual({
-      herdr: null,
-      tmux: 'needs-admin',
-      gh: 'needs-admin',
-      socat: null,
+describe('createSetupInstaller without a network (PAN-8103)', () => {
+  const OFFLINE = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+  const MISSING = { names: ['Git', 'tmux'], bytes: 18_371_605 };
+  const at = (ms: number) => new Date(Date.parse(STARTED) + ms).toISOString();
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: Date.parse(STARTED) });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('waits and starts again after 15 s, 30 s, 60 s and then every 5 minutes, until it succeeds', async () => {
+    let online = false;
+    const install = vi.fn(async () => {
+      if (!online) throw OFFLINE;
     });
-    expect(harness({ platform: 'linux' }).blocks()).toEqual({ herdr: null, tmux: null, gh: null, socat: null });
+    const h = harness({ now: Date.now, missing: async () => MISSING });
+    h.run.tools.mockImplementation(install);
+    const settled = vi.fn();
+    h.installer.start('tools', 'boot');
+    void h.installer.settled('tools').then(settled);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.job('tools')).toEqual({ state: 'waiting', trigger: 'boot', startedAt: STARTED, reason: 'offline', retryAt: at(15_000), missing: MISSING });
+
+    for (const [tries, delay] of [15_000, 30_000, 60_000, 300_000, 300_000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(install).toHaveBeenCalledTimes(tries + 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(install).toHaveBeenCalledTimes(tries + 2);
+    }
+    expect(settled).not.toHaveBeenCalled();
+    online = true;
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(h.job('tools').state).toBe('succeeded');
+    expect(settled).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(install).toHaveBeenCalledTimes(7);
   });
 
-  it('macOS without Homebrew, or as root, needs Homebrew for tmux and gh', () => {
-    const blocked = { herdr: null, tmux: 'needs-homebrew', gh: 'needs-homebrew', socat: 'unsupported-platform' };
-    expect(harness({ brewPath: () => null }).blocks()).toEqual(blocked);
-    expect(harness({ uid: 0 }).blocks()).toEqual(blocked);
+  it('a button tries again at once, and the old timer starts nothing more', async () => {
+    const h = harness({ now: Date.now });
+    h.run.gh.mockRejectedValueOnce(OFFLINE).mockResolvedValue(undefined);
+    h.installer.start('gh', 'button');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.job('gh').state).toBe('waiting');
+    h.installer.start('gh', 'button');
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(h.job('gh').state).toBe('succeeded');
+    expect(h.run.gh).toHaveBeenCalledTimes(2);
   });
 
-  it('Windows supports none of them', () => {
-    expect(new Set(Object.values(harness({ platform: 'win32' }).blocks()))).toEqual(new Set(['unsupported-platform']));
+  it('downloads nothing by itself when the network comes back metered', async () => {
+    let metered = true;
+    const h = harness({ now: Date.now, missing: async () => MISSING, isLowData: () => metered });
+    h.run.tools.mockRejectedValueOnce(OFFLINE).mockResolvedValue(undefined);
+    h.installer.start('tools', 'boot');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.run.tools).toHaveBeenCalledTimes(1);
+    expect(h.job('tools')).toMatchObject({ state: 'waiting', reason: 'low-data', missing: MISSING });
+    metered = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(h.job('tools').state).toBe('succeeded');
   });
 
-  it('starting a blocked target runs nothing', async () => {
-    const h = harness({ brewPath: () => null });
-    expect(h.installer.start('tmux', 'button')).toEqual({ block: 'needs-homebrew', job: { state: 'idle' } });
+  it('an answer from the server ends the job', async () => {
+    const h = harness({ now: Date.now });
+    h.run.tools.mockRejectedValue(new Error('HTTP 404 from https://example.invalid/node'));
+    h.installer.start('tools', 'boot');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.job('tools')).toMatchObject({ state: 'failed', message: 'HTTP 404 from https://example.invalid/node' });
+  });
+});
+
+describe('createSetupInstaller blocks (PAN-6557)', () => {
+  it('Linux and macOS need neither Homebrew nor an administrator', () => {
+    const none = { tools: null, herdr: null, tmux: null, gh: null, socat: null, claude: null, codex: null, pi: null, opencode: null };
+    expect(harness({ platform: 'linux' }).blocks()).toEqual(none);
+    expect(harness().blocks()).toEqual({ ...none, socat: 'unsupported-platform' });
+  });
+
+  it('Windows gets its tools, Herdr, gh and Claude Code (PAN-8132), and starting a blocked target runs nothing', async () => {
+    const h = harness({ platform: 'win32' });
+    const free = Object.entries(h.blocks()).filter(([, block]) => block === null).map(([target]) => target);
+    expect(free).toEqual(['tools', 'herdr', 'gh', 'claude']);
+    expect(h.installer.start('gh', 'button').job.state).toBe('running');
+    expect(h.installer.start('tmux', 'button')).toEqual({ block: 'unsupported-platform', job: { state: 'idle' } });
     await flush();
     expect(h.run.tmux).not.toHaveBeenCalled();
+  });
+
+  it('says that the start is not decided until it is', () => {
+    const { installer } = harness();
+    expect(installer.report().starting).toBe(true);
+    installer.startDecided();
+    expect(installer.report().starting).toBe(false);
+  });
+});
+
+describe('the tools of the first start (PAN-8103)', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-8103-first-start-'));
+  });
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  /** One command per tool; `/usr/bin/tmux` is the only tool this machine has. */
+  function machine(answer: (url: string, bytes: Buffer) => Response): ManagedToolDeps {
+    const script = (tool: string) => Buffer.from(`#!/bin/sh\necho ${tool} 99.0.0\n`);
+    const spec = (tool: 'node' | 'git' | 'tmux') => {
+      const bytes = script(tool);
+      const asset: ManagedToolAsset = {
+        url: `https://tools.invalid/${tool}`,
+        bytes: bytes.length,
+        sha256: createHash('sha256').update(bytes).digest('hex'),
+        archive: 'none',
+        links: { [tool]: tool },
+      };
+      return { ...MANAGED_TOOLS[tool], assets: { 'linux-x64': asset } };
+    };
+    return {
+      home,
+      userHome: join(home, 'user'),
+      pathEnv: join(home, 'system'),
+      shell: '/bin/false',
+      platform: 'linux',
+      arch: 'x64',
+      specs: { ...MANAGED_TOOLS, node: spec('node'), git: spec('git'), tmux: spec('tmux') },
+      fetchImpl: async (url) => answer(String(url), script(String(url).split('/').at(-1)!)),
+    };
+  }
+
+  it('uses the good tool, installs the missing ones and reports the one that failed', async () => {
+    mkdirSync(join(home, 'system'));
+    writeFileSync(join(home, 'system', 'tmux'), '#!/bin/sh\necho tmux 99.0.0\n', { mode: 0o755 });
+    const deps = machine((url, bytes) => (url.endsWith('/git') ? new Response('no', { status: 404 }) : new Response(new Uint8Array(bytes))));
+    expect(await setupInstallMissing('tools', deps)).toEqual({ names: ['Node.js', 'Git'], bytes: expect.any(Number) });
+    const run = defaultSetupInstallRunners(deps);
+    await expect(run.tools(() => undefined)).rejects.toThrow('Overdeck could not get Git 2.56.1: HTTP 404 from https://tools.invalid/git');
+    expect(readFileSync(join(home, 'tools', 'bin', 'node'), 'utf8')).toContain('echo node');
+    expect(await setupInstallMissing('tools', deps)).toMatchObject({ names: ['Git'] });
+  });
+
+  it('a lost connection makes the job wait for only what is still missing', async () => {
+    const deps = machine((url, bytes) => {
+      if (url.endsWith('/tmux')) return new Response(new Uint8Array(bytes));
+      throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    });
+    let ended!: () => void;
+    const settled = new Promise<void>((resolve) => { ended = resolve; });
+    const installer = createSetupInstaller({
+      platform: 'linux',
+      run: defaultSetupInstallRunners(deps),
+      missing: (target) => setupInstallMissing(target, deps),
+      isLowData: () => false,
+      onSettled: () => ended(),
+      now: Date.now,
+      warn: () => undefined,
+    });
+    installer.start('tools', 'boot');
+    await settled;
+    expect(installer.report().targets.tools.job).toMatchObject({ state: 'waiting', reason: 'offline', missing: { names: ['Node.js', 'Git'] } });
+  });
+});
+
+describe('the first start on Windows (PAN-8131)', () => {
+  let home: string;
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), 'pan-8131-first-start-'));
+    vi.stubEnv('PATH', home);
+    vi.stubEnv('HOME', home);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(home, { recursive: true, force: true });
+  });
+  const windows = (more: ManagedToolDeps = {}): ManagedToolDeps =>
+    ({ home, pathEnv: '', platform: 'win32', arch: 'x64', findOwn: async () => null, ...more });
+
+  it('names Node.js, Git and Herdr, 117 MB together', async () => {
+    const jobs = await Promise.all((['tools', 'herdr'] as const).map((target) => setupInstallMissing(target, windows())));
+    expect(jobs.map((job) => job?.names)).toEqual([['Node.js', 'Git'], ['Herdr']]);
+    expect(Math.round(jobs.reduce((sum, job) => sum + job!.bytes, 0) / 1e6)).toBe(117);
+  });
+
+  it('starts Herdr only after Git is there', async () => {
+    mocks.ensureHerdr.mockResolvedValue({ server: { running: true }, warnings: [] });
+    let gitFound!: (path: string) => void;
+    const findOwn = vi.fn(() => new Promise<string>((resolve) => { gitFound = resolve; }));
+    const done = defaultSetupInstallRunners(windows({ findOwn, run: async () => 'git version 2.56.1.windows.2' })).herdr(() => undefined);
+    await eventually(() => expect(findOwn).toHaveBeenCalledWith('git', ''));
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
+    gitFound(join(home, 'Git', 'cmd', 'git.exe'));
+    await done;
+    expect(mocks.ensureHerdr).toHaveBeenCalledTimes(1);
+  });
+
+  it('a lost connection while Git loads stops the Herdr job too, so it tries again', async () => {
+    const offline = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+    const run = defaultSetupInstallRunners(windows({ fetchImpl: async () => { throw offline; } }));
+    await expect(run.herdr(() => undefined)).rejects.toBe(offline);
+    expect(mocks.ensureHerdr).not.toHaveBeenCalled();
   });
 });
 
@@ -194,62 +352,20 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     mocks.ensureHerdr.mockResolvedValue({ server: { running: true }, warnings: ['integration skipped'] });
     await expect(run('herdr')).resolves.toBeUndefined();
-    expect(mocks.ensureHerdr).toHaveBeenCalledWith({ mode: 'sync' });
+    expect(mocks.ensureHerdr).toHaveBeenCalledWith({ mode: 'sync', deps: { installBinary: expect.any(Function) } });
     expect(warn).toHaveBeenCalledWith('[setup] integration skipped');
     warn.mockRestore();
   });
 
   it('herdr fails with the reason the server does not run, or the skip text', async () => {
     mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false, reason: 'No socket.', hint: 'Run pan doctor.' }, warnings: [] });
-    await expect(run('herdr')).rejects.toThrow('No socket. Run pan doctor.');
+    await expect(run('herdr')).rejects.toThrow(/^No socket\.$/);
+    mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false, reason: 'No socket.', hint: 'Run pan doctor.', pageMessage: 'Change the file.' }, warnings: [] });
+    await expect(run('herdr')).rejects.toThrow(/^Change the file\.$/);
     mocks.ensureHerdr.mockResolvedValueOnce({ server: { running: false }, warnings: [] });
     await expect(run('herdr')).rejects.toThrow('The Herdr session server did not start.');
     mocks.ensureHerdr.mockResolvedValueOnce({ skipped: 'Herdr setup skipped: the terminal backend is tmux' });
     await expect(run('herdr')).rejects.toThrow('Herdr setup skipped: the terminal backend is tmux');
-  });
-
-  it('tmux runs brew without prompts and with a 15-minute limit', async () => {
-    mocks.findExecutableOnPath.mockImplementation((name: string) => `/opt/homebrew/bin/${name}`);
-    mocks.runPiped.mockImplementation(async (_command, _args, options) => {
-      options.onLine('==> Pouring tmux');
-      return 0;
-    });
-    const lines: string[] = [];
-    await run('tmux', (line) => lines.push(line));
-    expect(lines).toEqual(['==> Pouring tmux']);
-    expect(mocks.runPiped).toHaveBeenCalledWith(
-      '/opt/homebrew/bin/brew',
-      ['install', 'tmux'],
-      expect.objectContaining({
-        timeoutMs: 15 * 60_000,
-        timeoutLine: 'The install took longer than 15 minutes, so Overdeck stopped it.',
-        env: expect.objectContaining({ PATH: process.env.PATH, NONINTERACTIVE: '1', HOMEBREW_NO_ENV_HINTS: '1' }),
-      }),
-    );
-  });
-
-  it('a brew failure names its first error line, or the exit code', async () => {
-    mocks.findExecutableOnPath.mockReturnValue('/opt/homebrew/bin/brew');
-    mocks.runPiped.mockImplementationOnce(async (_command, _args, options) => {
-      options.onLine('Error: No such formula');
-      options.onLine('Try again later');
-      return 1;
-    });
-    await expect(run('gh')).rejects.toThrow('Error: No such formula');
-    mocks.runPiped.mockResolvedValueOnce(2);
-    await expect(run('gh')).rejects.toThrow('brew install gh exited 2');
-  });
-
-  it('brew exit 0 without the tool on PATH fails and names the PATH', async () => {
-    mocks.findExecutableOnPath.mockImplementation((name: string) => (name === 'brew' ? '/opt/homebrew/bin/brew' : null));
-    mocks.runPiped.mockResolvedValue(0);
-    await expect(run('tmux')).rejects.toThrow("Homebrew finished, but tmux is not on the dashboard's PATH.");
-  });
-
-  it('a missing brew fails without running anything', async () => {
-    mocks.findExecutableOnPath.mockReturnValue(null);
-    await expect(run('tmux')).rejects.toThrow('Homebrew is not available.');
-    expect(mocks.runPiped).not.toHaveBeenCalled();
   });
 
   it('socat succeeds when it is installed, replaced or present, and fails otherwise', async () => {
@@ -258,21 +374,21 @@ describe('defaultSetupInstallRunners (PAN-6557)', () => {
       await expect(run('socat')).resolves.toBeUndefined();
     }
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'failed', message: 'No download', fix: 'Check network' });
-    await expect(run('socat')).rejects.toThrow('No download — Check network');
+    await expect(run('socat')).rejects.toThrow(/^No download$/);
     mocks.ensureSocatInstalled.mockResolvedValueOnce({ status: 'not-needed', message: '' });
     await expect(run('socat')).rejects.toThrow('socat could not be installed.');
   });
 });
 
-describe('herdrAutoInstallAllowed (PAN-6557 FR-7)', () => {
+describe('automaticInstallAllowed (PAN-6557 FR-7)', () => {
   const allowed = { session: 'overdeck', uid: 501, env: {} as NodeJS.ProcessEnv };
 
   it('allows only the default home of a normal user outside CI, tests and peer dashboards', () => {
-    expect(herdrAutoInstallAllowed(allowed)).toBe(true);
-    expect(herdrAutoInstallAllowed({ ...allowed, session: 'overdeck-1a2b3c4d' })).toBe(false);
-    expect(herdrAutoInstallAllowed({ ...allowed, uid: 0 })).toBe(false);
-    expect(herdrAutoInstallAllowed({ ...allowed, env: { CI: 'true' } })).toBe(false);
-    expect(herdrAutoInstallAllowed({ ...allowed, env: { VITEST: 'true' } })).toBe(false);
-    expect(herdrAutoInstallAllowed({ ...allowed, env: { OVERDECK_DISABLE_DEACON: '1' } })).toBe(false);
+    expect(automaticInstallAllowed(allowed)).toBe(true);
+    expect(automaticInstallAllowed({ ...allowed, session: 'overdeck-1a2b3c4d' })).toBe(false);
+    expect(automaticInstallAllowed({ ...allowed, uid: 0 })).toBe(false);
+    expect(automaticInstallAllowed({ ...allowed, env: { CI: 'true' } })).toBe(false);
+    expect(automaticInstallAllowed({ ...allowed, env: { VITEST: 'true' } })).toBe(false);
+    expect(automaticInstallAllowed({ ...allowed, env: { OVERDECK_DISABLE_DEACON: '1' } })).toBe(false);
   });
 });

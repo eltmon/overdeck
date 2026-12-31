@@ -37,6 +37,7 @@ import {
 import { Context, Effect, Layer, Schema } from 'effect';
 
 import { BrowserProfileLimitError, BrowserProfileNameError, BrowserProfiles } from '../profiles.js';
+import { browserWarn } from '../engine-log.js';
 import { ServerBrowser } from '../server-browser.js';
 import { readChromiumCookies } from './chromium-cookies.js';
 import type { CookieReadResult } from './cookie-database.js';
@@ -70,7 +71,7 @@ export const COOKIE_IMPORT_CHECK_TTL_MS = 10 * 60_000;
 export const COOKIE_IMPORT_MAX_CHECKS = 4;
 
 /** Why a check, run or status failed, with the approved copy. Never carries a cookie value. */
-export class BrowserCookieImportError extends Schema.TaggedErrorClass<BrowserCookieImportError>()('BrowserCookieImportError', {
+export class BrowserCookieImportError extends Schema.TaggedError<BrowserCookieImportError>()('BrowserCookieImportError', {
   reason: Schema.String,
   title: Schema.NullOr(Schema.String),
   detail: Schema.String,
@@ -167,7 +168,7 @@ export function defaultBrowserCookieImportDeps(
     hostname: osHostname,
     now: Date.now,
     newCheckId: randomUUID,
-    warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
+    warn: browserWarn,
     ...overrides,
   };
 }

@@ -21,7 +21,7 @@
  * No answer but reveal carries a password or note, and no error echoes a submitted value (NFR-1).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { BrowserPasswords, type BrowserPasswordsError } from '../../../lib/browser/passwords/service.js';
 import { jsonResponse } from '../http-helpers.js';

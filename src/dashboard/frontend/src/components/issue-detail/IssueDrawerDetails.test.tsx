@@ -72,9 +72,6 @@ vi.mock('../factory-results', () => ({
       </section>
     ) : null,
 }));
-vi.mock('../issue-view/StackDrawer', () => ({
-  StackDrawer: ({ branch }: { branch: string }) => <div data-testid="mock-stack-drawer">{branch}</div>,
-}));
 
 import type { Agent } from '../../types';
 import { useDashboardStore } from '../../lib/store';
@@ -409,18 +406,10 @@ describe('IssueDrawerDetails', () => {
     expect(screen.getByTestId('drawer-details-linked')).toHaveTextContent('https://example.test/pr/1');
   });
 
-  it('the stack disclosure sits in the workspace section, receiving the derived branch name', () => {
-    useDashboardStore.setState({
-      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', branch: { name: 'feature/pan-1' } } },
-    } as Parameters<typeof useDashboardStore.setState>[0]);
+  it('the workspace section says nothing about the stack: "Test stack" does (PAN-8084)', () => {
     renderDetails();
     const workspaceSection = document.querySelector('[data-section="DrawerWorkspaceSection"]') as HTMLElement;
-    expect(within(workspaceSection).getByTestId('mock-stack-drawer')).toHaveTextContent('feature/pan-1');
-  });
-
-  it("falls back to the issue's own branch name when there is no derived branch", () => {
-    renderDetails({ issueId: 'PAN-7' });
-    expect(screen.getByTestId('mock-stack-drawer')).toHaveTextContent('feature/pan-7');
+    expect(within(workspaceSection).queryByText(/stack/i)).toBeNull();
   });
 
   it('a phase without an agent shows no Open conversation button', () => {
@@ -551,6 +540,15 @@ describe('IssueDrawerDetails', () => {
     const workspace = screen.getByTestId('drawer-details-workspace');
     const skills = screen.getByTestId('drawer-details-skills-link');
     expect(workspace.compareDocumentPosition(skills) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says when it merges between Verification and Workspace (PAN-8036)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'PAN-1': { issueId: 'PAN-1', state: 'in-review', attention: [] } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const rail = document.querySelector('[data-section="Awareness rail"]') as HTMLElement;
+    expect([...rail.querySelectorAll('h3')].map((heading) => heading.textContent)).toEqual(['Verification', 'When it merges', 'Workspace']);
   });
 
   it('says why it waits after the issue and before the latest, with the stage of the issue (PAN-8032)', () => {

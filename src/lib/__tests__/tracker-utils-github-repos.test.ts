@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({
   envContent: '' as string,
   unreadable: false,
-  projects: {} as Record<string, { github_repo?: string; issue_prefix?: string; linear_team?: string }>,
+  projects: {} as Record<string, { github_repo?: string; issues_repo?: string; issue_prefix?: string; linear_team?: string }>,
 }));
 
 vi.mock('fs', async (importOriginal) => {
@@ -30,7 +30,8 @@ vi.mock('../projects.js', async (importOriginal) => {
   };
 });
 
-import { parseGitHubRepos } from '../tracker-utils.js';
+import { parseGitHubRepos, resolveGitHubIssue, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
+import { seedSharedPrefix } from '../../../tests/helpers/shared-prefix.js';
 
 describe('parseGitHubRepos (PAN-2449)', () => {
   beforeEach(() => {
@@ -56,6 +57,15 @@ describe('parseGitHubRepos (PAN-2449)', () => {
     expect(repos[0]!.owner).toBe('someone');
   });
 
+  it('issues_repo wins over the env entry of its prefix, and leaves the others (PAN-8020)', () => {
+    mocks.envContent = 'GITHUB_REPOS=o/code:LEX,eltmon/overdeck:PAN';
+    mocks.projects = { lexerra: { github_repo: 'o/code', issues_repo: 'o/tickets', issue_prefix: 'LEX' } };
+    expect(parseGitHubRepos()).toEqual([
+      { owner: 'eltmon', repo: 'overdeck', prefix: 'PAN' },
+      { owner: 'o', repo: 'tickets', prefix: 'LEX' },
+    ]);
+  });
+
   it('takes GITHUB_REPOS from the environment when the file exists but cannot be read (PAN-7023)', () => {
     const before = process.env.GITHUB_REPOS;
     mocks.projects = { krux: { github_repo: 'eltmon/krux' } };
@@ -76,5 +86,21 @@ describe('parseGitHubRepos (PAN-2449)', () => {
     mocks.projects = { krux: { github_repo: 'eltmon/krux' } };
     const repos = parseGitHubRepos();
     expect(repos).toEqual([expect.objectContaining({ prefix: 'KRUX', repo: 'krux' })]);
+  });
+
+  it('push_policy: never keeps the tickets repository and leaves no pull request repository (PAN-8091)', () => {
+    const project = { github_repo: 'o/code', issues_repo: 'o/tickets', issue_prefix: 'LEX' };
+    const read = (config: typeof project & { push_policy?: 'never' }) => {
+      mocks.projects = { lexerra: config };
+      const cleanup = seedSharedPrefix({ lexerra: config }); // The push policy is read from the real registry.
+      try {
+        return [resolveGitHubIssue('LEX-12'), resolveGitHubPullRequestRepo('LEX-12')];
+      } finally {
+        cleanup();
+      }
+    };
+    const ticket = expect.objectContaining({ isGitHub: true, owner: 'o', repo: 'tickets', number: 12 });
+    expect(read({ ...project, push_policy: 'never' })).toEqual([ticket, null]);
+    expect(read(project)).toEqual([ticket, { owner: 'o', repo: 'code' }]);
   });
 });

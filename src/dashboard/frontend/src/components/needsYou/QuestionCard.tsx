@@ -1,7 +1,7 @@
 /**
  * PAN-8026 (WI-1) — the one card that answers a Needs-you item in place: the
- * issue view, the top bar, Home and the Simple page render it. Its body is the
- * same `DecisionAnswer` that the Loop's Queue and the Board use, once for each
+ * issue view, the top bar and Home render it. Its body is the
+ * same `DecisionAnswer` that the Board uses, once for each
  * agent or conversation that asks.
  *
  * While it is mounted, the app-wide popups of the subjects that it answers
@@ -24,7 +24,7 @@ import { cn } from '../../lib/utils';
 import { RowButton } from '../home/sheet/RowButton';
 import { SignInRequest } from '../signIn/SignInRequest';
 import { SimpleTerminalExcerpt } from '../simple/SimpleTerminalExcerpt';
-import { DecisionAnswer, queueItemKind } from './DecisionAnswer';
+import { answeredSubjectIds, DecisionAnswer, queueItemKind } from './DecisionAnswer';
 import { FlywheelRequest } from './FlywheelRequest';
 import { IssueRowActions } from './NeedsYouRowActions';
 
@@ -56,18 +56,29 @@ function takeReopen(subjectId: string): boolean {
   return true;
 }
 
-function OpenTerminal({ subject, onLeave }: { subject: PendingInputSubject; onLeave?: () => void }) {
-  const target: DecisionSubjectTarget = { id: subject.agentId, source: subject.source, issueId: subject.issueId, view: 'terminal' };
-  if (decisionSubjectPath(target) === null) return null;
-  return (
-    <RowButton onClick={() => { onLeave?.(); navigateToDecisionSubject(target); }}>Open the terminal</RowButton>
-  );
+/** TerminalPanel loads on demand, so that a card does not bring xterm.js with it. */
+async function openTerminalWindow(sessionName: string, title: string): Promise<void> {
+  const { popoutTerminal } = await import('../TerminalPanel');
+  popoutTerminal(sessionName, title);
 }
 
-function ConversationReply({ name }: { name: string }) {
+export function OpenTerminal({ subject, onLeave }: { subject: Pick<PendingInputSubject, 'agentId' | 'source' | 'issueId' | 'conversationTitle'>; onLeave?: () => void }) {
+  const target: DecisionSubjectTarget = { id: subject.agentId, source: subject.source, issueId: subject.issueId, view: 'terminal' };
+  const open = () => {
+    onLeave?.();
+    // An agent without an issue has no terminal tab, so its terminal gets a window of its own (PAN-8220).
+    if (decisionSubjectPath(target) === null) void openTerminalWindow(subject.agentId, subject.conversationTitle ?? subject.agentId);
+    else navigateToDecisionSubject(target);
+  };
+  return <RowButton onClick={open}>Open the terminal</RowButton>;
+}
+
+type ReplyState = 'idle' | 'sending' | 'sent';
+
+/** The block around it holds the state, because it shows whether the question is answered (PAN-8037). */
+function ConversationReply({ name, state, setState }: { name: string; state: ReplyState; setState: (state: ReplyState) => void }) {
   const queryClient = useQueryClient();
   const [text, setText] = useState('');
-  const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
   const [error, setError] = useState<string | null>(null);
   const message = text.trim();
 
@@ -92,6 +103,7 @@ function ConversationReply({ name }: { name: string }) {
       <div className="flex items-center gap-2">
         <input
           aria-label="Your answer"
+          data-key="reply"
           placeholder="Your answer"
           value={text}
           disabled={state === 'sending'}
@@ -104,7 +116,7 @@ function ConversationReply({ name }: { name: string }) {
           }}
           className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[12.5px] text-foreground placeholder:text-muted-foreground"
         />
-        <RowButton variant="primary" disabled={!message || state === 'sending'} onClick={() => void send()}>
+        <RowButton keyTarget="send" variant="primary" disabled={!message || state === 'sending'} onClick={() => void send()}>
           {state === 'sending' ? 'Sending…' : 'Send'}
         </RowButton>
       </div>
@@ -118,28 +130,36 @@ function ConversationReply({ name }: { name: string }) {
  * A subject whose question has no text and no choices here. Typed text for an
  * agent would land in the menu on its screen, so it gets no text box.
  */
-function UnquotedSubject({ item, subject, onLeave }: { item: NeedsYouItem; subject: PendingInputSubject; onLeave?: () => void }) {
+function UnquotedSubject({ item, subject, reply, setReply, onLeave }: {
+  item: NeedsYouItem;
+  subject: PendingInputSubject;
+  reply: ReplyState;
+  setReply: (state: ReplyState) => void;
+  onLeave?: () => void;
+}) {
   const inTerminal = subject.permissionView !== undefined;
   return (
     <div className="space-y-2 text-[12.5px]">
       <p className="text-body-foreground">{item.ask}</p>
       {inTerminal ? <p className="text-muted-foreground">Read it and answer it in the terminal.</p> : null}
-      {!inTerminal && subject.source === 'conversation' ? <ConversationReply name={subject.agentId} /> : null}
+      {!inTerminal && subject.source === 'conversation' ? <ConversationReply name={subject.agentId} state={reply} setState={setReply} /> : null}
       {!inTerminal && subject.source === 'agent' ? <SimpleTerminalExcerpt agentId={subject.agentId} /> : null}
       {inTerminal || subject.source === 'agent' ? <OpenTerminal subject={subject} onLeave={onLeave} /> : null}
     </div>
   );
 }
 
-function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
+function SubjectAnswer({ item, subject, decisions, name, keyHints, onLeave }: {
   item: NeedsYouItem;
   subject: PendingInputSubject;
   decisions: readonly Decision[];
   /** Who asks, when several do. */
   name: string | null;
+  keyHints: boolean;
   onLeave?: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [reply, setReply] = useState<ReplyState>('idle');
   const kind = queueItemKind(item);
   const reopenNonce = useAskUserQuestionUiStore((s) => s.reopenNonce);
 
@@ -152,21 +172,21 @@ function SubjectAnswer({ item, subject, decisions, name, onLeave }: {
   }, [reopenNonce, kind, subject.agentId]);
 
   return (
-    <div ref={ref} data-testid="question-card-subject" data-subject-id={subject.agentId}>
+    <div ref={ref} data-testid="question-card-subject" data-subject-id={subject.agentId} data-key-block="" data-answered={kind === 'open' && reply !== 'idle' ? '' : undefined}>
       {name ? <p className="text-xs font-medium text-foreground">{name}</p> : null}
       {kind === 'open'
-        ? <UnquotedSubject item={item} subject={subject} onLeave={onLeave} />
-        : <DecisionAnswer item={item} decisions={decisions} keyHints={false} />}
+        ? <UnquotedSubject item={item} subject={subject} reply={reply} setReply={setReply} onLeave={onLeave} />
+        : <DecisionAnswer item={item} decisions={decisions} keyHints={keyHints} />}
     </div>
   );
 }
 
-function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void }) {
+function CardBody({ item, keyHints, onLeave }: { item: NeedsYouItem; keyHints: boolean; onLeave?: () => void }) {
   const decisions = useDecisions();
   const subjects = item.subjects ?? (item.subject ? [item.subject] : []);
   const several = severalWaiting(subjects);
   const items = subjects.map((subject) => ({ subject, own: itemOfSubject(item, subject, several !== null, onLeave) }));
-  useHoldPopups(items.filter(({ own }) => queueItemKind(own) !== 'open').map(({ subject }) => subject.agentId));
+  useHoldPopups(answeredSubjectIds(item));
 
   if (item.flywheel) return <FlywheelRequest row={item.flywheel} />;
   if (item.decision?.agentRequest?.kind === 'sign-in') return <SignInRequest group={item.decision.agentRequest} />;
@@ -189,6 +209,7 @@ function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void 
           subject={subject}
           decisions={decisions}
           name={several ? subject.conversationTitle ?? subject.agentId : null}
+          keyHints={keyHints}
           onLeave={onLeave}
         />
       ))}
@@ -197,10 +218,12 @@ function CardBody({ item, onLeave }: { item: NeedsYouItem; onLeave?: () => void 
 }
 
 /** `onLeave`: called when a button of the card goes elsewhere or opens a window, so that a panel around it closes. */
-export function QuestionCard({ item, heading, onLeave, className }: {
+export function QuestionCard({ item, heading, keyHints = false, onLeave, className }: {
   item: NeedsYouItem;
   /** What is asked, where no title above the card says it. */
   heading?: ReactNode;
+  /** Names the keys on the answers, where the page has them and no line of its own that says them (PAN-8037). */
+  keyHints?: boolean;
   onLeave?: () => void;
   className?: string;
 }) {
@@ -222,7 +245,7 @@ export function QuestionCard({ item, heading, onLeave, className }: {
     >
       {heading ? <p className="mb-1.5 break-words text-[13px] font-medium text-foreground">{heading}</p> : null}
       <fieldset disabled={offline} className="min-w-0">
-        <CardBody item={item} onLeave={onLeave} />
+        <CardBody item={item} keyHints={keyHints} onLeave={onLeave} />
       </fieldset>
       {offline ? <p className="mt-2 text-xs text-muted-foreground">{OFFLINE_ACTION_REASON}</p> : null}
     </div>

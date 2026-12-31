@@ -29,12 +29,14 @@ import { backgroundExecFile } from '../background-exec.js';
 import { hostGitEnv } from '../git/folder-git.js';
 import { printLines, type GhPick } from '../github-quota/gh-pick.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { branchNamesIssue, isPlanPullRequestBody, saysPartOfIssue } from '../issue-pr-reference.js';
+import { branchNamesIssue, isPlanPullRequestBody, PICTURE_OR_RECORDING, saysPartOfIssue } from '../issue-pr-reference.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
 import { ownRepositoryRows } from '../pr-head-repository.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { adoptedHomePullRequest, hasRegisteredMembers, reviewBranchFor } from '../workspace-manager/issue-members.js';
 import { branchContentIsMerged } from './branch-content.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { listClosingPullRequests, type ClosingPullRequestRef } from './dod-closing-pr.js';
 import type { LifecycleContext } from './types.js';
 import { throughGitDoor } from '../network/git-network.js';
@@ -80,7 +82,8 @@ export interface CloseOutHoldDeps {
 }
 
 async function defaultRepositories(ctx: LifecycleContext): Promise<IssueRepository[]> {
-  const home = ctx.github ? { slug: `${ctx.github.owner}/${ctx.github.repo}`, path: ctx.projectPath } : null;
+  const code = codeRepositoryFor(ctx);
+  const home = code ? { slug: `${code.owner}/${code.repo}`, path: ctx.projectPath } : null;
   const repos = (resolveProjectReposForIssue(ctx.issueId) ?? []).filter((repo) => repo.forge === 'github');
   if (repos.length <= 1) return home ? [{ ...home, path: repos[0]?.repoPath ?? home.path }] : [];
   const found = await Promise.all(repos.map(async (repo) => ({ slug: await gitHubRepoForListing(repo.repoPath), path: repo.repoPath })));
@@ -164,12 +167,13 @@ export async function commitIsMerged(slug: string, sha: string, gh: CloseOutHold
 
 type OwnMergedPullRequests = (slug: string) => Promise<PullRequestText[]>;
 
-/** The merged pull requests of the issue's own branch, asked once per repository. */
+/** The merged pull requests of the issue's own branch, asked once per repository. GitHub names the strike of a private ticket nowhere else (PAN-8090). */
 function ownMergedPullRequests(issueId: string, deps: CloseOutHoldDeps): OwnMergedPullRequests {
   const lists = new Map<string, Promise<PullRequestText[]>>();
+  const branches = [deps.issueBranch(issueId), ...(splitProjectOf(issueId) ? [`strike/${issueId.toLowerCase()}`] : [])];
   return (slug) => {
     let list = lists.get(slug);
-    if (!list) lists.set(slug, list = listPullRequests(slug, { mergedFrom: deps.issueBranch(issueId) }, deps));
+    if (!list) lists.set(slug, list = Promise.all(branches.map((mergedFrom) => listPullRequests(slug, { mergedFrom }, deps))).then((found) => found.flat()));
     return list;
   };
 }
@@ -216,11 +220,10 @@ async function openPullRequests(ctx: LifecycleContext, repositories: IssueReposi
 /** The closing references GitHub lists from the issue's own repositories; a stranger's repository can name it too. */
 async function closingPullRequests(ctx: LifecycleContext, repositories: IssueRepository[], deps: CloseOutHoldDeps): Promise<ClosingPullRequestRef[]> {
   if (!ctx.github) return [];
-  const own = new Set([`${ctx.github.owner}/${ctx.github.repo}`, ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
+  const code = codeRepositoryFor(ctx);
+  const own = new Set([...(code ? [`${code.owner}/${code.repo}`] : []), ...repositories.map(({ slug }) => slug)].map((slug) => slug.toLowerCase()));
   return (await deps.listClosingPullRequests(ctx.github)).filter((ref) => own.has(ref.repository.nameWithOwner.toLowerCase()));
 }
-
-const PICTURE_OR_RECORDING = /\.(?:png|jpe?g|gif|webp|avif|svg|mp4|webm|mov)$/i;
 
 /**
  * Whether the commit's whole tree is pictures and recordings. Such a branch starts from a commit without a

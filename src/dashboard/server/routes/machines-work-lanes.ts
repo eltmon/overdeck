@@ -22,7 +22,7 @@
  * never reads or reaps another machine's lanes.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import type { LaneActivity } from '@overdeck/contracts';
 

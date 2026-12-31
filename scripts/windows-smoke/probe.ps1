@@ -373,7 +373,7 @@ Invoke-Step '3c' (Format-Pan $resumeArgs) {
   $script:ResumeOutput = $r.Output
   $m = [regex]::Match($r.Output, '(?m)^Materialized \d+ lines? to (.+?)\r?$')
   if ($m.Success) { $script:MaterializedPath = $m.Groups[1].Value.Trim() }
-  $c = [regex]::Match($r.Output, "claude --resume '?([0-9a-fA-F-]{36})")
+  $c = [regex]::Match($r.Output, "claude(?:\.exe`")? --resume '?([0-9a-fA-F-]{36})")
   if ($c.Success) { $script:NewSessionId = $c.Groups[1].Value }
   $ok = $r.ExitCode -eq 0 -and $m.Success -and $c.Success
   @{ status = $(if ($ok) { 'pass' } else { 'fail' }); exitCode = $r.ExitCode; evidence = $r.Output }

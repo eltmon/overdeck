@@ -64,6 +64,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
       <div className="flex items-center gap-2">
         <input
           aria-label={LABEL}
+          data-key="reply"
           placeholder={LABEL}
           value={typed}
           maxLength={2000}
@@ -79,7 +80,7 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           )}
         />
-        <RowButton disabled={sending || !text} onClick={send}>{sending ? 'Sending…' : 'Send'}</RowButton>
+        <RowButton keyTarget="send" disabled={sending || !text} onClick={send}>{sending ? 'Sending…' : 'Send'}</RowButton>
       </div>
       {answer.error ? <p role="alert" className="mt-1 break-words text-destructive-foreground">{answer.error}</p> : null}
     </div>
@@ -87,8 +88,10 @@ export function FlywheelRequestAnswer({ row }: { row: AnswerableRow }) {
 }
 
 export function FlywheelRequest({ row }: { row: FlywheelNeedsYouRow }) {
+  // PAN-8037: from the send on, a key goes to the next question; a failed send makes it `open` again.
+  const answered = useFlywheelAnswer(row).state !== 'open';
   return (
-    <div data-testid="flywheel-request" className="text-xs max-sm:text-sm">
+    <div data-testid="flywheel-request" data-key-block="" data-answered={answered ? '' : undefined} className="text-xs max-sm:text-sm">
       {row.context && <FlywheelRequestText text={row.context} />}
       <FlywheelRequestAnswer row={row} />
     </div>

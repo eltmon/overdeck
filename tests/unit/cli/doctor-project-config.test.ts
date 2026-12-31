@@ -1,7 +1,10 @@
 /** PAN-4264 Work Item 21: pan doctor names projects with no resolvable tracker. */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from '../../../src/cli/commands/doctor-project-config.js';
+import { checkIssuesRepos, checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from '../../../src/cli/commands/doctor-project-config.js';
 
 describe('checkProjectTrackerConfig (PAN-4264)', () => {
   it('warns naming each project with no tracker', () => {
@@ -72,5 +75,38 @@ describe('checkProjectTrackerConflict (PAN-7293)', () => {
 
   it.each([{ tracker: 'github' }, {}, { tracker: 'linear', status_owner: 'tracker' }, { tracker: 'jira' }, { tracker: 'linear', github_repo: undefined }])('is satisfied with %j', (config) => {
     expect(checkProjectTrackerConflict(project(config)).status).toBe('ok');
+  });
+});
+
+describe('checkIssuesRepos (PAN-8020)', () => {
+  const app = (extra: object = {}) => ({ name: 'App', path: '/p', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets', ...extra });
+  const check = (projects: Record<string, object>) => checkIssuesRepos(() => Object.entries(projects).map(([key, config]) => ({ key, config: config as never })));
+
+  it('prints nothing for projects that use it correctly or not at all', () => {
+    expect(check({ app: app(), web: app({ issue_prefix: 'WEB', issues_repo: undefined, github_repo: 'o/web' }) })).toEqual([]);
+  });
+
+  it('prints one line per project for a wrong, an ignored and a shared one', () => {
+    const results = check({
+      wrong: app({ issue_prefix: 'WR', issues_repo: 'tickets' }),
+      ignored: app({ issue_prefix: 'IG', tracker: 'jira' }),
+      one: app({ issue_prefix: 'ONE' }),
+      two: app({ issue_prefix: 'TWO' }),
+    });
+    expect(results.map(({ status, message }) => [status, message.split(':')[0]])).toEqual([['error', 'wrong'], ['warn', 'ignored'], ['error', 'one'], ['error', 'two']]);
+  });
+
+  it('names the workspaces that are older than the setting', () => {
+    const path = mkdtempSync(join(tmpdir(), 'doctor-issues-repo-'));
+    try {
+      for (const name of ['feature-abc-12', 'feature-abc-7-strike', 'feature-old-3', 'main']) mkdirSync(join(path, 'workspaces', name, 'src'), { recursive: true });
+      expect(check({ app: app({ path }) })).toMatchObject([{ status: 'error', message: expect.stringMatching(/^app: ABC-12, ABC-7 have workspaces/), fix: expect.stringContaining('Remove those workspaces') }]);
+      mkdirSync(join(path, 'workspaces', 'feature-abc-12', '.overdeck'));
+      writeFileSync(join(path, 'workspaces', 'feature-abc-12', '.overdeck', 'tickets-repository'), JSON.stringify({ repository: app({ path }).issues_repo, createdAt: '2026-12-30T00:00:00.000Z' }));
+      expect(check({ app: app({ path }) })).toMatchObject([{ message: expect.stringMatching(/^app: ABC-7 has a workspace/) }]);
+      expect(check({ app: app({ path, issues_repo: undefined }) })).toEqual([]);
+    } finally {
+      rmSync(path, { recursive: true, force: true });
+    }
   });
 });

@@ -38,7 +38,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Effect, Exit } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../../lib/activity-logger.js';
 import { CLIENT_ID_PREFIX } from '../../lib/mcp/oauth-flow.js';

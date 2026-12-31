@@ -1,8 +1,9 @@
 /** PAN-7198: formatted text and links, in the dashboard only. */
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DocumentViewer } from './document/DocumentViewer.jsx';
 import { planRichText } from './planRichText';
+import { OWN_ISSUE_URL, renderWithDrawer } from '../issue-link/__tests__/drawerWindow';
 
 const show = (text: string) => render(<>{planRichText.text(text)}</>);
 
@@ -45,6 +46,12 @@ describe('planRichText', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
+  });
+
+  it('PAN-8088 needs-you-links.ac4: opens the drawer from a link to an own issue', () => {
+    const openIssue = renderWithDrawer(<>{planRichText.text(`See [PAN-8020](${OWN_ISSUE_URL}).`)}</>);
+    expect(fireEvent.click(screen.getByRole('link', { name: 'PAN-8020' }))).toBe(false);
+    expect(openIssue).toHaveBeenCalledExactlyOnceWith('PAN-8020', undefined, OWN_ISSUE_URL, undefined);
   });
 
   it.each(['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', '/api/issues', 'mailto:a@example.test'])('never links to %s', (uri) => {

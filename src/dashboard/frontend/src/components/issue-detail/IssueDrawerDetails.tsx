@@ -4,7 +4,7 @@
  * Left column: the assignee and the epics, the issue's text, why it waits (PAN-8032), the latest of its work
  * story (PAN-8026), its time, the pipeline as a table (one row per phase, with its agent and
  * outcome), the reviewers, and live activity. Right column:
- * verification gates, the workspace, the test stack with the app and every stack
+ * verification gates, when it merges (PAN-8036), the workspace, the test stack with the app and every stack
  * action (PAN-8031), and a link to the Skills tab.
  *
  * It must not import `drawer/DrawerAgentSession` or `IssueDetailShell`.
@@ -15,7 +15,7 @@ import { presenceForPaneState, type BackendPane } from '@overdeck/contracts';
 
 import type { Agent, Issue } from '../../types';
 import { cn } from '../../lib/utils';
-import { githubCompareUrl, trackerIssueUrl } from '../../lib/issueLinks';
+import { githubCompareUrl, issueCodeRepository, trackerIssueUrl } from '../../lib/issueLinks';
 import { PHASES, phaseLabel, planSkippedReason, type Phase, type PhaseStepState } from '../../lib/simple/phases';
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
@@ -43,7 +43,6 @@ import { IssueText } from '../issue-view/IssueText';
 import { LatestWork } from '../issue-view/LatestWork';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import type { ShownSession } from '../issue-view/shownSession';
-import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
 import { deriveSpecialistChips } from './deriveSpecialists';
 import { useReviewSessions } from './useReviewSessions';
@@ -54,10 +53,12 @@ import { PartOfEpics } from './PartOfEpics';
 import { useIssueRepositories } from './useIssueRepositories';
 import { issueWorkspaceRows, useWorkspaceRegistry } from '../frame/workspaceRegistry';
 import { useOpenIssueFolder } from '../issue-link/useOpenIssueFolder';
-import { memberMergeState, mergeFootnote, trackerName, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
+import { trackerName } from '../../lib/ticketStatus';
+import { memberMergeState, mergeFootnote, trackerOwnsStatus } from '../workspace/ticketWorkspaceText';
 import { pickupStageFor } from '../backlog/pickupStatus';
 import { WhyItWaits } from '../backlog/WhyItWaits';
 import { AcceptancePanel } from '../factory-results';
+import { WhenItMerges } from './WhenItMerges';
 
 export interface IssueDrawerDetailsProps {
   issueId: string;
@@ -275,7 +276,7 @@ export function IssueDrawerDetails({
   const prQuery = usePrQuery(issueId);
   const pr = prQuery.data?.pr ?? null;
   const mergeOid = typeof pr?.mergeCommit === 'string' ? pr.mergeCommit : pr?.mergeCommit?.oid;
-  const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`);
+  const createPrHref = githubCompareUrl(trackerIssueUrl(issueId, issue?.url), derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`, issueCodeRepository(issueId));
   // PAN-5310: a closed issue has nothing left to open a PR for or to release.
   const issueClosed = derived?.state === 'closed' || (issue ? isClosedIssue(issue) : false);
 
@@ -457,6 +458,7 @@ export function IssueDrawerDetails({
           </button>
         </section>
         <AcceptancePanel issueId={issueId} variant="details" onOpenAcceptance={() => onOpenTab('acceptance')} />
+        <WhenItMerges issueId={issueId} headingClass={HEADING_CLASS} />
         <section data-section="DrawerWorkspaceSection" data-testid="drawer-details-workspace">
           <h3 className={HEADING_CLASS}>Workspace</h3>
           <WorkspaceSection issueId={issueId} bare />
@@ -473,7 +475,6 @@ export function IssueDrawerDetails({
             </button>
             <FolderButton issueId={issueId} />
           </div>
-          <StackDrawer issueId={issueId} branch={derived?.branch?.name ?? `feature/${issueId.toLowerCase()}`} />
         </section>
         <UatEnvironmentPanel issueId={issueId} />
         {skillsAvailable ? (

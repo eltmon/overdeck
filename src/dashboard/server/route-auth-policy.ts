@@ -57,6 +57,16 @@ export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
     guard: 'public',
     reason: 'raw artifact page: answers only on the artifact raw-origin host (isArtifactHost) for a valid 8-character slug, serves only the published snapshot under a restrictive CSP, and an unshared artifact answers 410',
   },
+  {
+    surface: 'GET /a2a/:id/.well-known/agent-card.json',
+    guard: 'route',
+    reason: 'A2A card of a published agent (PAN-8206): answers only a request that came in as far as the operator published it (reachesServed), with the fields typed for it; everything else is one 404',
+  },
+  {
+    surface: 'POST /a2a/:id',
+    guard: 'route',
+    reason: 'A2A request to a published agent (PAN-8206): the same reach check, then the credential of one caller of that agent (receiveServe), checked again before the answer; no dashboard credential counts here',
+  },
   { surface: 'POST /mcp', guard: 'route', reason: 'an untrusted Origin is refused, then an odk_ bearer token whose scopes the MCP tools enforce' },
   { surface: 'GET /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },
   { surface: 'DELETE /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },

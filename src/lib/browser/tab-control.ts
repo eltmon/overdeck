@@ -22,7 +22,7 @@ import { designAgentClaimed, designControllerLeft, designControlTaken, endDesign
 import type { ServerTab, ViewerHandle } from './host-types.js';
 
 /** `claimForAgent` refused: a viewer controls the tab. */
-export class BrowserControlBusyError extends Schema.TaggedErrorClass<BrowserControlBusyError>()(
+export class BrowserControlBusyError extends Schema.TaggedError<BrowserControlBusyError>()(
   'BrowserControlBusyError',
   { tabId: Schema.String },
 ) {

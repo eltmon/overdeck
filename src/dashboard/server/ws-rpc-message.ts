@@ -14,7 +14,7 @@
  * answers as it always did.
  */
 import { Effect, Stream } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import type { ConversationMessageUpdate, PanRpcGroup } from '@overdeck/contracts';
 import { WS_METHODS } from '@overdeck/contracts';
 

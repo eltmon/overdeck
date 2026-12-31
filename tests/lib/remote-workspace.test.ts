@@ -76,7 +76,7 @@ vi.mock('../../src/lib/costs/compute-events.js', () => ({
 }));
 
 vi.mock('../../src/lib/issue-project-path.js', () => ({ issueProjectPath: () => '/nonexistent/overdeck-remote-workspace-test', issueProjectConfig: () => ({ path: '/nonexistent/overdeck-remote-workspace-test' }) }));
-vi.mock('../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null, requireIssueProjectPath: () => '/nonexistent/overdeck-remote-workspace-test' }));
+vi.mock('../../src/lib/issue-home.js', () => ({ requireIssueHome: () => null, requireStartableIssue: () => null, requireIssueProjectPath: () => '/nonexistent/overdeck-remote-workspace-test' }));
 vi.mock('../../src/lib/projects.js', () => ({
   extractTeamPrefix: () => 'PAN',
   resolveProjectFromIssueSync: () => null,

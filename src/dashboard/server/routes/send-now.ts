@@ -3,7 +3,7 @@
  * conversation's pane. The request body is ignored.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { sendNowToAgent, type SendNowResult } from '../../../lib/agents/send-now.js';
 import { sendNowToConversation } from '../../../lib/overdeck/conversation-send-now.js';

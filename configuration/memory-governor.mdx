@@ -1,7 +1,7 @@
 ---
 title: "Memory governor: RAM and CPU admission"
 sidebarTitle: "Memory governor"
-description: Reserve and spawn-threshold defaults scale with RAM, how available memory and stall are measured on Linux vs macOS, and the CPU pressure keys
+description: Reserve and spawn-threshold defaults scale with RAM, how available memory and stall are measured on Linux, macOS and Windows, and the CPU pressure keys
 ---
 
 # Memory governor
@@ -78,7 +78,7 @@ memory. Overdeck does three things:
   written to disk at once, so you can read it after a freeze and a hard reset:
 
   ```bash
-  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl | jq .
+  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl
   ```
 
   A record holds process names and agent or conversation ids, never command-line
@@ -156,6 +156,16 @@ pressure there; the governor ignores swap runway on darwin
 immediately regardless of the memory reserves, and level `1` (normal) counts
 as calm for the holding re-admit window, the same role Linux's PSI plays.
 
+**Windows** gives the total and the free memory (`GlobalMemoryStatusEx`, read
+through `os.totalmem()` and `os.freemem()`, without a new process). The free value
+counts the file cache as available, like `MemAvailable` on Linux. The page file is
+not read, so the memory feed shows `Swap: unavailable` and swap never causes a
+hold. Windows uses the reserves of Linux: on a 16 GB computer a hold starts below
+3.2 GB. It has no signal that says memory is calm, so a hold ends only when
+available memory reaches the recovery reserve (5.6 GB on 16 GB), as on a Linux
+without PSI. If Windows gives no usable reading, available memory is unknown, as
+on macOS above: automatic resumes wait.
+
 ## Small Macs
 
 Before PAN-4267, an 8-16 GB Mac could get a recovery reserve at or above its
@@ -182,7 +192,8 @@ Information (`/proc/pressure/cpu`, `some avg60`): the share of the last minute
 during which a runnable task waited for a CPU. Unlike load average, it does not
 count tasks blocked on IO. Where PSI is unavailable (macOS, old kernels), load
 per core (`governor_cpu_soft_load_per_core` / `governor_cpu_recovery_load_per_core`)
-is the fallback.
+is the fallback. Windows has neither PSI nor a load average, so the governor never
+holds there because of the CPU.
 
 When CPU pressure is at or above the hold threshold:
 
@@ -269,7 +280,9 @@ and raises a Needs-you item plus a phone push when it drops too low. It
 runs in the primary dashboard process (`src/dashboard/server/services/disk-alert-service.ts`),
 polling every 30 seconds; see
 [Disk alert (PAN-5093)](https://github.com/eltmon/overdeck/blob/main/docs/PIPELINE-GATES.md#disk-alert-pan-5093) for
-the full design.
+the full design. The temporary files of a ticket's agents go by themselves one day
+after the ticket was closed; see
+[Scratch directory](/configuration/harnesses#scratch-directory).
 
 | Key | Default | What it does |
 | --- | --- | --- |

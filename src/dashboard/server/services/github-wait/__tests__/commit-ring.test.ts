@@ -10,7 +10,7 @@ vi.mock('../../../../../lib/projects.js', async (importOriginal) => ({
   listProjectsAsync: async () => [],
 }));
 vi.mock('../../../../../lib/activity-logger.js', () => ({ appendDomainEventAsync: vi.fn(async () => true) }));
-vi.mock('../../tracker-config.js', () => ({ getGitHubConfig: () => null, webhookRepositories: () => new Set() }));
+vi.mock('../../tracker-config.js', () => ({ getGitHubConfig: () => null, webhookRepositoryRole: () => ({ code: false, tickets: false }) }));
 
 import { handleCheckRun, handleCheckSuite } from '../../../../../lib/webhook-handlers.js';
 import { githubStateChanges, repoChangeKey } from '../changes.js';

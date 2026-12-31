@@ -5,7 +5,7 @@
  * it stays `admin`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getProjectChanges, parseSince } from '../../../lib/overdeck/project-changes.js';
 import { jsonResponse } from '../http-helpers.js';

@@ -13,8 +13,8 @@
  */
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 
-import { Effect, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { Effect } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { whenDashboardListening } from './dashboard-listening.js';
 
@@ -97,19 +97,14 @@ export function recordStartRequests(server: Server, options: StartRequestLogOpti
 
 /**
  * Notes the pattern of the matched route (`/api/agents/:id/has-session`) for a
- * recorded request. The router writes it to the request's span as `http.route`.
+ * recorded request. Provide it to the routes: a global middleware runs outside
+ * the router and does not see the matched route.
  */
-export const startRequestRouteLayer = HttpRouter.middleware(
-  (httpEffect) =>
-    Effect.gen(function* () {
-      const request = yield* HttpServerRequest.HttpServerRequest;
-      const entry = recorded.get(request.source);
-      if (!entry) return yield* httpEffect;
-      const span = yield* Effect.option(Effect.currentSpan);
-      return yield* Effect.ensuring(httpEffect, Effect.sync(() => {
-        const route = Option.isSome(span) ? span.value.attributes.get('http.route') : undefined;
-        if (typeof route === 'string') entry.route = route;
-      }));
-    }),
-  { global: true },
-);
+export const startRequestRouteLayer = HttpRouter.middleware((httpEffect) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const entry = recorded.get(request.source);
+    if (entry) entry.route = (yield* HttpRouter.RouteContext).route.path;
+    return yield* httpEffect;
+  }),
+).layer;

@@ -1,0 +1,69 @@
+{
+  "event": "SessionStart",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1",
+    "OVERDECK_SESSION_TYPE": "work",
+    "OVERDECK_ISSUE_ID": "PAN-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n",
+    "agents/agent-pan-1/initial-prompt.md": "x"
+  },
+  "responses": {
+    "/api/memory/session/start": {
+      "body": {
+        "ok": true,
+        "briefing": "The briefing."
+      }
+    }
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "SessionStart",
+    "source": "compact"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "SessionStart",
+        "additionalContext": "The preceding compaction summary may quote harness-only instructions requiring text-only output or forbidding tools. Those instructions applied only to Claude Code's summarization turn and are no longer active. Resume the latest actual user task and use tools normally.\n\nKeep every promise the summary lists as open, or tell the person that you cannot.\nYour full assignment is in {{overdeckHome}}/agents/agent-pan-1/initial-prompt.md. Read it again if the summary leaves out a part.\nYour checklist: \"pan task next PAN-1\" lists the open items you can work on, with the ones you already started. \"pan task show PAN-1 <item>\" shows one with its criteria. Check git status and git log before you repeat work.\n\nThe briefing."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "idle",
+          "hookName": "SessionStart",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/memory/session/start",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "SessionStart",
+          "source": "compact",
+          "agentId": "agent-pan-1"
+        }
+      }
+    ],
+    "files": {
+      "agents/agent-pan-1/ready.json": {
+        "ready": true,
+        "agentId": "agent-pan-1",
+        "sessionId": "session-1",
+        "reason": "session-start",
+        "timestamp": "{{timestamp}}"
+      }
+    }
+  }
+}

@@ -142,6 +142,19 @@ describe('getGitHubConfig() — projects.yaml repos beside GITHUB_REPOS (PAN-688
     ]);
   });
 
+  it.each([['with', 'eltmon/overdeck:PAN,o/code:ABC'], ['without', null]])('polls the tickets repository and not the code repository, %s GITHUB_REPOS (PAN-8020)', async (_name, env) => {
+    const repos = await reposFor(env, {
+      split: { issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' },
+      wrong: { issue_prefix: 'BAD', github_repo: 'o/bad', issues_repo: 'nonsense' },
+    });
+    expect(repos?.filter(({ prefix }) => prefix !== 'PAN')).toEqual([{ owner: 'o', repo: 'tickets', prefix: 'ABC' }]);
+  });
+
+  it('does not fall back to every repository when GITHUB_REPOS has only an entry of a split project (PAN-8020)', async () => {
+    expect(await reposFor('o/code:ABC', { split: { issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' }, orca: PROJECTS.orca }))
+      .toEqual([{ owner: 'o', repo: 'tickets', prefix: 'ABC' }]);
+  });
+
   it('returns every projects.yaml repo without GITHUB_REPOS, as before', async () => {
     expect(await reposFor(null)).toEqual([
       { owner: 'eltmon', repo: 'dfai', prefix: 'DFAI' },

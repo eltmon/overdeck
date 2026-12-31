@@ -52,7 +52,7 @@ import {
   type UiCommand,
 } from '@overdeck/contracts';
 import { Cause, Effect, Exit, Layer, Schema, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { isAgentBrowserAccessAllowed, type AgentAccessDeps } from '../../../lib/browser/agent-access.js';
 import {

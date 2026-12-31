@@ -16,7 +16,7 @@
  */
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { resolve } from 'node:path';
 import { httpHandler } from './http-handler.js';
@@ -96,6 +96,7 @@ import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 // Re-exported so existing importers (auto-merge-scheduler.ts, its tests)
 // keep resolving autoMergePolicyRefusal from here.
 import { autoMergePolicyRefusal, cachedIssueLabels } from '../services/auto-merge-door-policy.js';
+import { getSharedIssueService } from '../services/issue-service-singleton.js';
 export { autoMergePolicyRefusal };
 import type { PipelineMembership } from '../../../lib/pipeline-membership.js';
 
@@ -821,7 +822,8 @@ export function deleteAutoMergePayload(issueIdParam: string, deps: AutoMergeCanc
 }
 
 /**
- * The effective auto-merge routing key per in-flight issue (PAN-3917, D3).
+ * The effective auto-merge routing key per in-flight issue (PAN-3917, D3), and per other open issue that the
+ * dashboard shows (PAN-8036): the rule needs no pull request, and its Overview offers it before there is one.
  *
  * There is no per-issue routing key record any more. The answer is derived:
  * the issue's own `auto-merge` / `hold-for-uat` tracker label (PAN-3932),
@@ -848,20 +850,24 @@ export async function getAutoMergePolicyPayload(): Promise<{
     }
   }));
 
-  const issues: Array<{ issueId: string; autoMerge: boolean }> = [];
+  const issues = new Map<string, boolean>();
+  const add = (issueId: string, labels: readonly string[]) => {
+    issues.set(issueId, !shouldHoldForUat(autoMergeFromLabels(labels), getProjectAutoMergeDefault(issueId), globalRequireUat));
+  };
   for (const states of perProject) {
     if (!states) continue;
     for (const [issueId, derived] of states) {
-      if (!IN_FLIGHT.has(derived.state)) continue;
-      const held = shouldHoldForUat(
-        autoMergeFromLabels(cachedIssueLabels(issueId)),
-        getProjectAutoMergeDefault(issueId),
-        globalRequireUat,
-      );
-      issues.push({ issueId, autoMerge: !held });
+      if (IN_FLIGHT.has(derived.state)) add(issueId, cachedIssueLabels(issueId));
     }
   }
-  return { issues };
+  // The states the dashboard shows, so no request to a forge. Without a held tracker row the labels are unknown.
+  const issueService = getSharedIssueService();
+  for (const { issueId, state, staysLocal } of issueService.listDerivedStates()) {
+    if (issues.has(issueId) || state === 'merged' || state === 'closed' || staysLocal) continue;
+    const row = issueService.getTrackerIssue(issueId);
+    if (row) add(issueId, row.labels);
+  }
+  return { issues: [...issues].map(([issueId, autoMerge]) => ({ issueId, autoMerge })) };
 }
 
 /**

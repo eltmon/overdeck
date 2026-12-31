@@ -14,6 +14,8 @@ import { limitRefusedUntil } from '../github-quota/second-try.js';
 import type { KeptAnswers } from '../kept-answers.js';
 import { isDeliberate } from '../network/network-call.js';
 import { gitHubRepoForListing } from '../overdeck/github-listing-repos.js';
+import { findProjectByPath } from '../projects.js';
+import { hasOwnTicketsRepository, ticketsNameOf } from '../projects/issues-repo.js';
 
 const SUBSTRATE_LABEL = 'substrate-improvement';
 export const SUBSTRATE_ASK_MS = 60 * 60_000;
@@ -137,7 +139,8 @@ function isState(value: unknown): value is State {
 
 /** Those created at or after `since`, and when GitHub last said so. Rejects only when nothing is known and GitHub does not answer. */
 export async function listSubstrateIssues(projectPath: string, since: Date): Promise<{ issues: readonly SubstrateIssue[]; asOf: number }> {
-  const repo = (await gitHubRepoForListing(projectPath))?.toLowerCase();
+  const project = findProjectByPath(projectPath);
+  const repo = (project && hasOwnTicketsRepository(project) ? ticketsNameOf(project) : await gitHubRepoForListing(projectPath))?.toLowerCase();
   if (!repo) return { issues: [], asOf: Date.now() };
   let state = states.get(repo);
   if (!state) {

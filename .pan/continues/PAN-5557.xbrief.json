@@ -1,0 +1,39 @@
+{
+  "version": "1",
+  "issueId": "PAN-5557",
+  "created": "2026-12-30T18:35:54.778Z",
+  "updated": "2026-12-30T18:39:13.267Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "desktop-app-lookup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5557",
+      "claimedAt": "2026-12-30T18:35:54.778Z",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    },
+    "desktop-app-lookup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    },
+    "desktop-app-lookup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    },
+    "desktop-app-lookup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    },
+    "desktop-app-lookup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    },
+    "desktop-app-lookup.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:39:13.266Z"
+    }
+  }
+}

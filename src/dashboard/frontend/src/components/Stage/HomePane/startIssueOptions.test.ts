@@ -44,6 +44,18 @@ it('finds a ticket whose home is another project only by its exact ID (PAN-7807)
   expect(ids(build({ ...input, query: 'pan-2' }))).toEqual(['PAN-2'])
 })
 
+it('opens an epic, and does not list it for an empty query (PAN-8078)', () => {
+  const input = {
+    issues: [issue('PAN-1', { labels: ['epic'] }), issue('PAN-2', { title: '[EPIC] Maps' }), issue('PAN-3')],
+    features: [feature('PAN-4', '[EPIC] Only in the tree')],
+    derived: { 'PAN-1': 'planned', 'PAN-2': 'backlog' } as Record<string, State>,
+  }
+  expect(ids(build(input))).toEqual(['PAN-3'])
+  for (const query of ['PAN-1', 'PAN-2', 'PAN-4']) {
+    expect(build({ ...input, query }).options[0]).toMatchObject({ issueId: query, outcome: 'open' })
+  }
+})
+
 describe('buildIssueOptions: one row of the state table', () => {
   const cases: Array<[string, { derived?: State; canonical?: string; hasPlan?: boolean; active?: boolean }, { state: string; outcome: string; listed: boolean } | null]> = [
     ['derived merged', { derived: 'merged' }, null],

@@ -301,6 +301,16 @@ describe('recoverSilentReviewers — guards', () => {
     expect(deps.redispatchParent).toHaveBeenCalledTimes(1);
   });
 
+  it('asks the stall time per issue (PAN-8154)', async () => {
+    states = [reviewer({ reviewDispatchedAt: iso(NOW - 6 * MINUTE) })];
+    await tick();
+    expect(deps.stallMs).toHaveBeenCalledWith(ISSUE);
+
+    deps.stallMs.mockImplementation(() => { throw new Error('the review config is invalid'); });
+    expect(await tick()).toEqual([]);
+    expectNothing();
+  });
+
   it('skips a reviewer dispatched before the stamp existed', async () => {
     states = [reviewer({ reviewDispatchedAt: undefined })];
     await tick();

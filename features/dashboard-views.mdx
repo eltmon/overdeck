@@ -12,12 +12,13 @@ install). This page lists every view, where it lives in the navigation, and what
 ## Find a view
 
 The menu at the far left holds these always-visible entries: **Project home** and **Files** (shown
-only when a project is selected), **Work** (Board, List, Loop and Analytics, with the Needs-you
-count), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage** and **More**,
+only when a project is selected), **Work** (Board, List, Merge and Analytics, with the Needs-you
+count), **Flywheel** (shows "running" while a run is active), **Backlog** (what starts next, the
+forecast and the order books), **Usage** and **More**,
 and at its bottom **Machines**, **Bots**, **Settings** and **Help**. It shows icons; **Show names** at
 its top opens the names. **More** has every other view in four groups:
 
-- **Operations**: Backlog, Awaiting Merge, Agents, AutoPreso
+- **Operations**: Agents, AutoPreso
 - **Infrastructure**: Resources
 - **Observability**: Activity, Sessions, Health, Deacon
 - **System**: Knowledge, Skills, Context, God View
@@ -34,14 +35,14 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
-| Work | `/work/board` | Board, List, Loop, Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
+| Work | `/work/board` | Board, List, [Merge](#work-merge), Analytics (experimental) and Feedback (when a project turns it on) for every project, with one project filter and search. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. Its Home tab starts with a [header band](/features/mission-control#project-home): actions, facts (including how many Needs-you items wait outside the project) and tools. Below it are the pipeline and the backlog, recent changes with a bookkeeping toggle, Browser and Explore. |
 | Projects | `/projects` | Every project with what is going on in it, its tags and its last check. [Filter them, change several at once and put them to sleep](/configuration/projects#manage-projects). Open it with **Manage projects** in the project switcher. |
 | Browse an organization | `/projects/browse` | The repositories of a [GitHub organization](/configuration/projects#browse-an-organization), before you download one. Open it from the project switcher or **Add a project**. |
-| Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
-| Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
-| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for, and the pickup forecast. A click opens the issue over the list. |
-| Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
+| Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its Needs-you items, switches and conversation, and a link to its steps in Work. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): every open issue in pickup order, why each one is not running, a map of what an issue waits for. A click opens the issue over the list. Its other parts are the Forecast and the order books. |
+| Backlog: Forecast | `/backlog?view=forecast` | When the issues are expected to be picked up. |
+| Backlog: Order books | `/backlog/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
 | Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
 | AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
 | Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
@@ -86,77 +87,86 @@ it, turn off **Settings → Appearance → Token use in the top bar**.
 
 ## Home
 
-Home has two modes, **Simple** and **Advanced**, picked with a two-button switch in the Home header
-in either mode. A fresh browser profile opens in Simple; a browser that has used the dashboard before
-(it already has a last-viewed tab) opens in Advanced. The choice is stored per browser and is not a
-server setting.
-
-Both modes are one sheet. The heading "How can I help you?" sits above a status line of counts;
+Home is one page for everybody. The heading "How can I help you?" sits above a status line of counts;
 click a count to scroll to its section. The composer comes next, then one list ordered by what each
 item needs from you: what needs you first, then work waiting for your go-ahead, then what is running,
-then what finished. Each row has at most one action.
+then what finished. Each row has at most one button, and a click on its title opens the issue.
+
+**Show agents and cost**, at the top right, adds two things to each row: the agent that works on it
+(role, coding agent and model) and what the issue has cost so far. The status line then also shows
+today's cost. In a narrow window both stand under the title. The rows and their buttons stay the same.
+Your browser remembers the choice, and **Hide agents and cost** takes them away again.
+
+**Rows stay where they were while Home loads**, so a click opens the issue under your pointer. When Home knows
+more than it shows, a button such as **3 changes · Show** appears at the bottom, and a press on it applies the
+new order. Without a press, the new order comes when everything is loaded and your mouse has left the list. "–" in
+place of a number means that it is not known yet. New questions show their number at once, and one line such as
+**2 questions wait for you · Show** until they have their rows.
+
+**One project.** With more than one project, a button beside it reads **All projects**. It opens the same
+list as the project switcher, with stars, search and owners
+([Find a project](/configuration/projects#find-a-project)). Pick a project, and Home shows only its rows.
+A line under **Needs you** says how many items wait outside it ("9 more wait outside overdeck."), with
+**Show all projects** to go back. The composer starts in that project too, unless you pick another one
+in it. The choice is in the address (`/?project=<key>`), so a reload or a bookmark keeps it.
 
 **Projects not checked lately.** Overdeck reads your projects from GitHub or your tracker in the
 background, so a count can rest on older data. The Needs-you line then says how many projects are
 more than 60 minutes overdue for a check ("93 projects not checked lately"), and apart from them it names
 those that could not be checked: up to three names, then "and 2 more". A click on a name opens the
 Home of that project, which says [why and what helps](/configuration/projects#how-current-a-project-is).
-On a phone the names are plain text. Advanced Home shows both counts in its status line; a click on
-"could not be checked" scrolls to the names. The project switcher shows "checked 5 hours ago" in
+On a phone the names are plain text. The project switcher shows "checked 5 hours ago" in
 place of "idle" for such a project, and its Home gives each zero its age.
 
-**Simple Home** has four sections: **Needs you** (every item the top bar counts, so the two numbers
-always agree), **Ready when you are** (subgroups Ready to merge, Plan is written and Just filed),
-**Working now** (work in motion, rows that hit a problem with a button to nudge them, and agents you
-paused, with **Resume**) and **Finished this week**. Long groups show two rows and a **Show more**
-button. A Needs-you row for a single permission request offers **Allow once**; other permission
-prompts open the conversation view to answer there. Simple Home never merges on its own; you click
-**Merge to main** yourself, and it asks before it merges. A task under Just filed has no plan yet: its
-**Plan and start…** asks [how to plan it](/features/planning#from-the-dashboard). Before any work exists, Simple Home shows an "Add your first project"
-card (when no project is registered), "Things to try" starters that fill in the composer, and a line
-that says where work will appear.
+Home has four sections:
 
-A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home, in Simple mode as
-in Advanced mode.
+- **Needs you:** every item the top bar counts, so the two numbers always agree. Each row says how long
+  it has waited, and a question, a plan or a sign-in is answered in the row itself. A single permission
+  request shows its command with **Allow once** and **Deny**; other permission prompts open the
+  conversation view to answer there. While a row answers a question, no window opens over it.
+- **Ready when you are:** the subgroups Ready to merge, Plan is written and Just filed. Home never merges
+  on its own; you click **Merge to main** yourself, and it asks before it merges. A task under Just filed
+  has no plan yet: its **Plan and start…** asks [how to plan it](/features/planning#from-the-dashboard).
+- **Working now:** first the rows that hit a problem, with **Recover agent** or **Tell the agent to fix
+  them**, then the work in motion, then the agents you paused, with **Let agent continue**.
+- **Finished this week.**
 
-**The Simple issue page** opens in Simple mode when you load the address of a task, `/issues/<ID>`: from a
-bookmark, or from a link in a chat or a ticket. One card says what the task is doing or what it needs from you, with at most one main button. Its title is the state of the task, in
-the words of every other list.
+**With the keyboard.** You can go through Home without the mouse. Press `↓` to select the first row; a
+bar at its left marks it. Then:
 
-- **Start work** starts the agent when the plan is ready. A task without a plan has **Plan and start…**,
-  which asks [how to plan it](/features/planning#from-the-dashboard). The first choice plans it, and the
-  work starts by itself after that.
-- While Overdeck prepares the start, the card says **Getting ready**. You can leave the page or reload
-  it; the start goes on, and every open tab shows it.
-- When a start fails, the card says why in plain words and what to do. **Read the report** shows the
-  original message, and **Start again** tries once more.
-- A task that was set aside says **Parked** (the `parked` label) and has **Start anyway**, or
-  **Plan and start…** when it has no plan. It asks once, starts the task and keeps the label. A task that waits for others names them; click one to open it. A group of tasks, or
-  one that was decided against, says so and has no Start.
-- A question of the agent shows as the same card as everywhere else. If your answer does not reach the
-  agent, the card keeps your choice and says why.
-- The message box is there only when an agent can read it. A message to a stopped agent wakes it up.
-  Text that you typed stays with its task until you reload the page.
-- When the server cannot be reached, the buttons are off and the page says why.
+| Key | What it does |
+| --- | --- |
+| `↓` `↑` or `J` `K` | Select the next or the previous row. |
+| `1`–`9` | Pick an answer. For a question that sends at a click, the number goes to the answer and `↵` sends it. |
+| `↵` | Send a complete answer, else open the row. |
+| `A` | Approve the plan, allow the request once, or confirm a careful answer. |
+| `R` | Type a reply. `↵` sends it, `Esc` leaves the text box. |
+| `S` | Start the issue. Without a plan it asks how to plan it. |
+| `Esc` | End the selection. What you type then goes to the message box again. |
 
-When something changed in your projects since you last looked at them, Simple Home shows **Since you
+After an answer the next row is selected at once, so you can answer one question after another. If an
+answer does not arrive, its row shows the reason and your text again, and you can send it once more. A
+click with the mouse selects nothing, and no key merges. While a row is selected, new questions do not
+move it: they wait behind **Show**. The same keys answer in the
+[issue drawer](#issue-drawer-and-full-issue-view).
+
+Long groups show their first rows and a **Show more** button; Needs you is never cut short. Before any
+work exists, Home shows an "Add your first project" card (when no project is registered), "Things to
+try" starters that fill in the composer, and a line that says where work will appear.
+
+A click on a task opens the [issue drawer](#issue-drawer-and-full-issue-view) over Home. Its tabs lead to
+the changes, the conversation and the terminal of the issue.
+
+When something changed in your projects since you last looked at them, Home shows **Since you
 were there** above these sections: the pull requests to review, a failing `main` and new merges of
 each project, the most urgent project first. Each part is a link to GitHub, and the project's name
 opens its page. Without news the section is not there. See [What changed since you were
 there](/configuration/projects#what-changed-since-you-were-there).
 
-**Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
-cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
-you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
-with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
-running agent or conversation; expand a row to read its workspace's memory status and latest
-observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
-**Finished this week**. **Projects** (starred, used lately, then the others by owner, the busiest
-first; a star on each tile, and below the name what changed there since you looked) and **Memory activity** (the latest actionable memory observations) sit
-side by side at the bottom. The summary tiles, the Activity Feed and the
-Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
-their content is in Memory activity and Working now. The Feature registry moved to the
-[Knowledge](#knowledge) page; Memory activity shows its size and links there.
+When the extraction of memory fails, an alert at the top of Home says why and leads to the setting.
+
+Your projects are in the project switcher at the top of the left column. Conversations without an issue are
+in the agents menu of the top bar. Memory activity is on the [Knowledge](#knowledge) page.
 
 Home is the global landing page at `/`. It is not the same thing as **Project home**, which is one
 project's pane inside the Command Deck.
@@ -167,7 +177,7 @@ conversation, and typing anywhere on the page focuses it. Press **Enter** to sta
 **Ctrl+Shift+Enter** (⌘⇧↵) to ask Codex when Codex is installed. **Shift+Enter** adds a new line.
 The arrow beside the send button opens a **When you send** menu that lists every route with its
 shortcut, including **Talk it through first**, which discusses the task before filing anything. A
-hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
+hint line under the composer names what Enter does and where, beside a **Not sure yet?
 Talk it through first** link. The project chip picks where the work runs: pick a project from the
 list (the same rows and order as the project switcher: Starred, Used lately, then the rest by
 owner, each showing `<n> working`, else `<n> in review`, else `idle`), search it by name, issue
@@ -219,8 +229,8 @@ manual step, click **Re-check**.
 The card stays at the top of Home while a required check fails, including when your coding agent
 needs you to sign in. It also stays visible after an install during this visit so you can see the
 results. Having no coding agent shows the card with a note because you can still use Home,
-projects and plain terminals. The card warns when low memory may delay new agents. Advanced mode
-also offers remote access setup when no machine is linked and Tailscale isn't ready.
+projects and plain terminals. The card warns when low memory may delay new agents, and it
+offers remote access setup when no machine is linked and Tailscale isn't ready.
 
 Otherwise, a line at the bottom of Home offers **Re-check** and, when needed, **Set up Anywhere**.
 It names a missing tmux or Docker and tells you if your default model needs a different coding
@@ -259,9 +269,9 @@ column (it shows the Needs-you count), with `G` then `W`, from **Open in Work** 
 pane, or from **Open in Work** in a conversation's `⋯` menu. Work opens the view you used last in
 this browser tab, or **Board** the first time. It has these tabs:
 
-- **Board** (`/work/board`) is the kanban view.
-- **List** (`/work/list`) shows every issue by lifecycle phase.
-- **Loop** (`/work/loop`) shows issues, the Needs-you queue and pull requests side by side.
+- **Board** (`/work/board`) shows the issues as cards in columns.
+- **List** (`/work/list`) shows the same issues as rows.
+- **Merge** (`/work/merge`) shows every open pull request and [what merges](#work-merge).
 - **Analytics** (`/work/analytics`) shows what today cost, which agents run and how long work takes. It is experimental.
 - **Feedback** (`/work/feedback`) groups customer feedback into issue proposals. It shows only when a project turns it on.
 
@@ -275,16 +285,16 @@ usual single-line layout.
 The header holds a **Project** select and a **Find work** box. The select starts at **All
 projects** and lists every registered project; choosing one shows only that project's issues in
 every tab. **Find work** keeps the issues whose ID or title contains the text you type, in any
-case. Whenever a project or search is active, a line under the header says so, for example
+case. Whenever a filter is active, a line under the header says so, for example
 `Filtered by Overdeck matching “board”`. When the filter hides items that are waiting for you, the
-line adds how many. **Clear filters** on that line removes both.
+line adds how many. **Clear filters** on that line removes all of them.
 
 The filters live in the URL, `/work/<view>?project=<key>&q=<text>&issue=<ID>`, so a filtered view
-can be bookmarked or shared. Switching tabs keeps the project, the search and the open issue; other
-settings, such as List's phase chips, belong to one tab. Entering Work from elsewhere brings back
-the last project and search, but never reopens an issue you closed. Back and Forward move between
-tabs with their filters. The old paths `/board`, `/pipeline`, `/loop`, `/metrics` and `/work` still
-work and redirect to their tab.
+can be bookmarked or shared. Switching tabs keeps the project, the search, the
+[filters of Board and List](#filters-of-board-and-list) and the open issue. Entering Work from
+elsewhere brings back the last project and search, but never reopens an issue you closed. Back and Forward move between
+tabs with their filters. The old paths `/board`, `/pipeline`, `/metrics` and `/work` still
+work and redirect to their tab. `/loop` and `/work/loop` lead to [Home](#home) and keep the project.
 
 For example, open **Work**, choose the project `overdeck` and type `board` in **Find work**. The URL
 becomes `/work/board?project=overdeck&q=board`. Press `G` then `P`: List opens at
@@ -296,11 +306,39 @@ focus back on that issue's row or card.
 
 With [Experimental features](#experimental-features) off, the Analytics tab is hidden, and a link to
 `/work/analytics` shows "Analytics is an experimental view" with an **Open Settings** button instead
-of the dashboard. Board, List and Loop do not depend on the setting.
+of the dashboard. Board, List and Merge do not depend on the setting.
 
 Limits: Work filters one project at a time. An issue whose ID prefix matches no registered project
 appears only under **All projects**, and an unregistered `project=` in a link shows "Project &lt;key&gt;
 is not registered." with **Clear filters**. The phone app at `/m` is unchanged.
+
+### Filters of Board and List
+
+Board and List are one page with one filter bar. For the same filter they show the same issues, and
+every filter stays when you change the layout, reload the page or go back to it.
+
+| Control | What it does |
+| --- | --- |
+| **Show** | **Current** shows your issues. **Flywheel** shows the [steps of the Flywheel](/features/flywheel#the-steps-of-the-flywheel). **Canceled** shows the issues that were canceled. |
+| **All**, **Not started**, **Planned**, **Building**, **Review and merge**, **Done** | Show one group. Each button has the number of its issues. |
+| **Blocked** | Only issues whose pull request has red checks or a conflict. |
+| **Not ready to merge** | Only issues whose pull request is open and still waits for the review or the checks. |
+| **Ready to start** | Only issues that are not started and carry the `ready` label, or that the tracker marks as unstarted. |
+| **Include closed-out** | Also show the issues that were closed out. |
+| **Sort** | **Priority**, **Longest in this state**, **Open the longest** or **Newest first** inside each group. |
+| **Group** | In the List only: sections by step, by project or by label. An issue with two labels stands in both sections. |
+
+On the right the bar says how many issues match. The round arrow reads all trackers again, and
+**▶ Start agent** opens the search for an issue to start. On a narrow page, the groups, the switches,
+**Sort** and **Group** open with **Filters**.
+
+What Overdeck knows of an issue decides its group, not only the status in your tracker. An issue that an
+agent builds stands under Building also when its ticket still says Todo. When somebody
+works on an issue without Overdeck, its row says what the ticket says, for example "In progress in Linear".
+It stands under Not started or Planned, and with the sort **Priority** it comes first there. Done shows the 12 newest
+issues, and **Show all** the rest.
+
+Old links with the former filters, such as `/pipeline?phase=ship`, open the List with the matching group.
 
 ### Acceptance results
 
@@ -340,8 +378,8 @@ The results show in three places, all as the same summary:
 - The drawer's **Changes → Acceptance** view shows the summary expanded. The link
   `/work/board?project=<key>&issue=<ID>&tab=acceptance` opens it directly, and **Acceptance results**
   in a conversation's `⋯` menu opens it for that conversation's issue.
-- Each open pull request row in [Loop](#loop) shows the collapsed summary. **Acceptance in Work** on a
-  project's Home pane opens Loop for that project.
+- Each open pull request in [Merge](#work-merge) shows the collapsed summary. **Acceptance in Work** on a
+  project's Home pane opens Merge for that project, with **Not ready, merge anyway** open.
 
 Each recorded result has a **View &lt;file&gt;** button per evidence file, which shows the redacted file
 under the button. **Replay** runs a stored evaluation again with its stored fixtures, at that
@@ -396,7 +434,7 @@ To fix a `stale` row, run a new verification or `pan acceptance run <ID>`, which
 head. `pan acceptance list <ID>` lists every recorded result, newest first.
 
 Nothing about acceptance shows for a project until its `projects.yaml` entry sets
-`verification.acceptance.enabled: true`. Without it, the drawer, Loop, Home and the conversation menu
+`verification.acceptance.enabled: true`. Without it, the drawer, Merge, Home and the conversation menu
 look as before, and only a direct Changes → Acceptance link says the checks are off, with the
 setting to add.
 
@@ -666,77 +704,25 @@ Recovery: the data lives under `~/.overdeck/customer-feedback/<project>/`. If `s
 cannot be read, the view says so and Overdeck never overwrites the file. Move it aside to start the
 project empty; `audit.jsonl` beside it keeps the history of every change.
 
-## Loop
-
-The **Loop** tab of Work (`/work/loop`) shows Overdeck's basic loop for every connected project on
-one screen: issues go in, agents ask you things, and pull requests come out. Open it from the Work
-tabs, from **Open the loop** under the Home heading, from the command palette's **Open Work: Loop**,
-or with `G` then `L`. Work's project select and **Find work** narrow all three columns and their
-counts. When the page itself, not the window, is narrower than 960 px, for example beside both side
-panels, the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
-
-**Issues** lists every open issue in four groups. An issue that something in the Queue is about is
-in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
-from planning to ready to merge, is in **In progress**. An issue with a written plan, or one marked
-ready (a `ready` label, or a Linear Todo issue), is in **Todo**. Everything else is in **Backlog**,
-most important first (priority, then the newest update), the same order as the Pipeline. Closed,
-merged and canceled issues are left out. Each row says the state of the issue in the same words as every other list, and after it when the agent got stuck or cannot go on. Todo shows ten rows and Backlog fifty, each with a **Show
-more** button, and Backlog has a filter that matches the ID, the title or a label.
-
-**Start** on a Todo or Backlog row (or `S`) starts the issue. An issue with a plan starts work at
-once, as Home's Start does. On an issue without a plan the button reads **Plan and start…**
-and asks [how to plan it](/features/planning#from-the-dashboard). **Answer** on a Needs-you row selects its item in the Queue, and **PR** on
-an In-progress row selects its pull request.
-
-**Queue** lists everything the top bar's Needs-you count counts, oldest first, so the two numbers
-always agree. A question shows its options numbered 1 to 9 and a box for your own answer; **Send**
-delivers it the same way the question popup does. A plan approval offers **Approve**, **Read the
-plan** (the existing plan dialog) and a box to ask for changes. A single permission request offers
-**Allow once** and **Deny**. Everything else, such as a permission prompt in a terminal, a secret
-request or a Flywheel item, shows **Open**, which goes where it is answered today. While the Loop
-page is open, the question, plan and permission popups stay closed so they do not cover the Queue;
-leaving the page, or opening an issue over it, lets them open again. Nothing is dismissed.
-
-**PRs** lists one row per issue with a pull request, in six groups: **Ready to merge**, **Needs
-fixes** (checks failed or changes requested), **In review**, **Being built**, **Outside the
-pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
-the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
-opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
-as the issue page; no key merges. For a project with acceptance checks, each open row also shows its
-[acceptance summary](#acceptance-results), which expands in place without opening the row.
-
-The keys work when you are not typing and no dialog is open:
-
-| Key | What it does |
-| --- | --- |
-| `←` `→` or `H` `L` | Move between columns. `→` on a Needs-you issue selects its Queue item. |
-| `↑` `↓` or `K` `J` | Move the selected row. |
-| `↵` | Open the selected issue or pull request. In the Queue, send a question whose answer is complete, else open the item. |
-| `S` | Start the selected Todo or Backlog issue. |
-| `1`–`9` | Pick an option of the selected question. |
-| `R` | Type a reply to the selected question or plan. |
-| `A` | Approve the selected plan, or allow the selected permission request once. |
-| `Esc` | Leave the text box you are typing in. |
-
 ## Board
 
-The **Board** tab of Work (`/work/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
-**Done**. Plan holds backlog issues that are being planned or already have a plan; Done shows the 12
-most recent issues with a "show all" toggle. A **Needs you** strip sits above the columns, with item
+The **Board** tab of Work (`/work/board`) shows five columns, in order: **Not started**, **Planned**, **Building**,
+**Review and merge**, **Done**. The [filter bar](#filters-of-board-and-list) above them is the one of the List; with one
+group chosen, the Board shows only that column. A **Needs you** strip sits above the columns, with item
 for questions, planned issues that nobody started, reviews that found problems and stuck agents. Each item
 and each card says the state of its issue in the same words as every other list, such as **Building** or
 **Approved, waits for the merge**; a card also says how long.
 
 A card for a question, a plan approval or a single permission request answers in place: pick an
 option or type an answer and click Send, click **Approve** or Read the plan, or click **Allow once**
-or Deny — the same forms the Loop's Queue uses. Everything else (a plain "needs you" item with no
+or Deny — the same forms that Home uses. Everything else (a plain "needs you" item with no
 structured payload) falls back to its plain card with an Open button, which still takes you to
 wherever that subject is answered today. While the strip is on screen and the issue drawer is
 closed, its cards are the only place to answer those subjects — the app-wide popup for the same
 question or plan stays closed, so answering twice from two places can't happen. In an open issue
 drawer the card at the top of the issue takes over: its question opens no popup, and a question of
 another issue does. The strip shows at
-most 6 cards; a "+N more in Loop" button opens Work's Loop view for the rest. Work's project select
+most 6 cards; a "+N more on Home" button opens Home, for the same project, with the rest. Work's project select
 and search filter the strip the same way they filter the columns.
 
 A refused send keeps your typed answer and its error on the card, so a retry doesn't make you retype
@@ -747,7 +733,7 @@ lives only in memory — reloading the page loses whatever you had typed but not
 question or merge a card.
 
 Worked example: PAN-1's agent asks "Which database?" with options Postgres and SQLite. Click Postgres,
-then Send — the agent gets the answer and the card disappears from the strip. Work › Loop no longer
+then Send — the agent gets the answer and the card disappears from the strip. Home no longer
 lists it either, since both read the same answered state.
 
 On a project shared with a team, a task can belong to a teammate. Answering one of its questions then
@@ -761,9 +747,8 @@ opens the issue drawer on the Changes tab, so you can look at the diff before me
 
 Each card shows the issue ID, a status badge, the title, labels, task progress, the agent and model,
 runtime and cost, and the same action menu used everywhere else (click, or right-click). Clicking a
-card opens the issue drawer; `j`/`k` move between cards and `Enter` opens one. The filter bar offers a
-`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle and a
-force-refresh button. Work's project select and **Find work** choose which cards show.
+card opens the issue drawer; `j`/`k` move between cards and `Enter` opens one. The title of an issue in the
+strip opens the drawer too, and shows the hover card of the issue.
 
 You can drag a card to reorder it inside its column. The order is not saved, and dropping a card on
 another column does nothing. To move an issue forward, use its action menu instead.
@@ -774,14 +759,11 @@ The **List** tab of Work (`/work/list`), formerly the Pipeline, has five metric 
 and Spend (24h). Spend is the total recorded model spend of the last 24 hours (a rolling window,
 every project and conversation), refreshed a few seconds after new spend is recorded, at least once
 a minute while the page is visible, and when you return to the tab. It shows a dash when the total
-cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**, **Work**, **Plan**,
-**Ready**. Raw backlog issues are not shown; a backlog issue appears under Ready once it carries the
-`ready` label or the tracker marks it unstarted.
+cannot be read. The tiles do not follow the filters.
 
-Filters include phase chips (All, Ship, Review, Work, Plan, Ready), `Blocked` (red checks, or a PR
-that cannot merge), and `No PR`; Work's project select and **Find work** apply too. Filters live in the URL, so a filtered Pipeline view
-can be bookmarked. The **Sort** menu orders the rows inside each lane by **Longest in this state**,
-**Open the longest** or **Newest first**, and the URL keeps it. A row shows priority, issue ID, title, a badge for
+The rows are the issues of the Board in the same groups, those in progress first: **Building**,
+**Review and merge**, **Planned**, **Not started**, **Done**. The [filter bar](#filters-of-board-and-list) is the one of
+the Board, with **Group** for sections by project or label. A row shows priority, issue ID, title, a badge for
 what an agent does now, an auto-merge badge (`auto`, `hold` or `default`), project, labels, agent and model, runtime
 and cost; click or `Enter` opens the
 drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
@@ -793,21 +775,31 @@ Issues list and on the issue page. A merged issue that is still open says what h
 `Live, closes by itself in 39 min` (see [After merge](/features/issue-pipeline#after-merge-close-out)). See
 [How long each step takes](/features/issue-pipeline#how-long-each-step-takes) for the times.
 
-## Awaiting Merge
+## Work, Merge
 
-Awaiting Merge (`/awaiting-merge`) lists issues that are approved, have green checks and can merge,
-with the empty state "Nothing awaiting merge." At the top sit a **Merge train** switch (see
-[Merge batches](/features/merge-batches)) and a collapsible **Merge policy** summary.
+**Merge** (`/work/merge`), a tab of Work, has everything about merging in one place. The project filter
+of Work narrows all of it, and the search narrows all but the merge train. The old address `/awaiting-merge`
+leads here. From top to bottom:
 
-Each row shows the issue ID and title, which open the [issue drawer](#issue-drawer-and-full-issue-view), a
-button for the tracker, **View PR**, a **UAT** link that opens the workspace's running
-app (or **Rebuild to UAT** when the stack is down), an Auto/Hold toggle (see
-[Auto-merge](/configuration/auto-merge)), a **Merge** button, and an expandable panel with what to
-test and the expected changes. **Merge** asks before it merges, like every Merge button in Overdeck; a
-message then says that the merge has started, or why the issue was not merged. **Blocked from Merge** lists PRs with failing checks or merge
-conflicts, read only. A collapsed **Pipeline Override** section lists open PRs that are not ready,
-with **Force Approve** and **Force Merge** buttons; both ask for confirmation, and both bypass review
-and checks.
+- **Ready to merge** lists the issues that are approved, have green checks and can merge. Each row has the
+  issue ID and title, which open the [issue drawer](#issue-drawer-and-full-issue-view), a button for the
+  tracker and **View PR**. **UAT** opens the running app of the workspace, or **Rebuild to UAT** starts it
+  when it is down. **Auto** and **Hold** choose who merges it (see [Auto-merge](/configuration/auto-merge)),
+  and **What to test / Expected changes** opens the test steps and the changed files.
+- **Merge train** has one card for each project (see [Merge batches](/features/merge-batches)) and the
+  switch for all projects.
+- **Blocked** lists the issues whose checks failed or that conflict with main.
+- **Merge policy** lists every issue on its way, with **Auto** and **Hold**. The same choice is in the
+  issue itself, in the Overview under **When it merges**.
+- **Not ready, merge anyway** is folded. It lists open pull requests without an approval or without green
+  tests, with **Force approve…** and **Force merge…**.
+
+**Merge** asks before it merges, like every Merge button in Overdeck. When an issue has several pull
+requests, the question names each one. A message then says that the merge has started, or why the issue was
+not merged. **Force approve** and **Force merge** skip steps of Overdeck. Their questions say which, and ask
+you to type the name of the action first. After a forced approval, an issue that merges by itself merges when its
+tests are green; set it to **Hold** first to prevent that.
+You also find them in the **Actions** menu of an issue whose open pull request is not ready to merge, under **Danger**.
 
 ## Resources
 
@@ -935,12 +927,17 @@ and `clean-uv-cache`; they only preview until you add `--yes`.
 
 ## Issue drawer and full issue view
 
-A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown and
-in Simple mode too: on Home, in the left column, on the Board, the List and the Loop, in Activity, Usage,
-Resources, Awaiting Merge, To approve and the Flywheel page, on an epic, in the search window and in a
+A click on an issue opens the **issue drawer** over the page you are on, wherever the issue is shown:
+on Home, in the left column, on the Board, the List and in Merge, in Activity, Usage,
+Resources, To approve and the Flywheel page, on an epic, in the search window and in a
 conversation. The page behind it stays as it was, with its scroll position and its filters. `Escape`, the
 close button, a click outside or your browser's Back button closes the drawer.
+In a narrow window, and in any window while a long question leaves the tab too little room, the whole issue scrolls: the tabs stay at the top and the message box at the bottom. When the ✕ of the drawer has scrolled away, a ✕ at the top or at the end of the tabs closes it. While the issue scrolls like this and a question waits, the Conversation tab is as high as the window, and **Question** in the row of tabs leads back to the card.
 
+- **Open an issue in a new tab:** hold Command (macOS) or Ctrl and click its number or title, or click it with
+  the middle button. The new tab shows the issue in Overdeck, and the page you are on stays as it is.
+- **Right-click the number** for your browser's menu, for example to copy the link. In a list whose rows have an
+  action menu, such as the Board or the Backlog, a right click on the title opens that menu.
 - **Rest on an issue** with the mouse to see a small card first: its steps, its state and its times.
 - **An arrow unfolds, a click opens.** In a list where a row can unfold, such as the left column or Activity,
   only the arrow at the row unfolds it.
@@ -949,15 +946,18 @@ close button, a click outside or your browser's Back button closes the drawer.
   It is not there for an issue that belongs to none of your projects.
 
 **The address of an issue** is `/issues/<ID>`. The case of the ID does not matter. What it opens when you
-load it, for example from a link in a chat, depends on where you are:
+load it, for example from a link in a chat, depends on where you are, and not on the mode of Home:
 
 | Where | What opens |
 | --- | --- |
 | A computer | The full page. For an issue of no registered project, the drawer |
 | A phone | The issue on the phone's pipeline screen, `/m/pipeline` |
-| Simple mode, on a computer | The Simple issue page |
 
 A narrow window on a computer counts as a computer.
+
+While Overdeck still reads the list of your projects, the page says **Opening PAN-101…**. If the list does not come
+within 5 seconds, the issue opens in the drawer with what is known. The rest, such as **Full page**, appears when the
+list arrives. If the list could not be read, a line below the title says so, and **Try again** reads it once more.
 
 The top is the same for every issue. The header has the issue id, its state, the cost, an **Actions**
 menu with every action, and a link to the tracker issue; the title has its own row. Below it, a row of
@@ -966,6 +966,11 @@ sentence says where the issue stands and what happens next, with the one button 
 right, such as **Start work** or **Merge to main**. There is no button while an agent works. When the issue
 waits for another one, a line below names it, and **Why it waits** opens the reasons and your
 [corrections](/features/backlog-sequencing#correct-the-sequencer) in the Overview.
+
+**When you start an issue**, the start goes on if you leave the page or reload it, and every open tab shows
+it. If it fails, a line below the title says why in plain words and what to do. **Read the report** shows the
+original message, and **Start again** in the message on the screen, or the button of the issue, tries once more. An issue
+that was set aside says **Parked** (the `parked` label) and has **Unpark**, so that it can be started again.
 
 When an agent, the Flywheel or a conversation asks you something about the issue, a card with the
 question stands below the sentence. The button stays where it is, so it does not move under your pointer.
@@ -996,11 +1001,15 @@ one.
 things that happened. **The whole story** opens Short.
 
 **Test stack**, in the Overview, is the running copy of the issue's app. It has the link to the app, or
-**Start and open the app** while it is stopped, the state of each service with the reason when one is
-broken, and the buttons for logs, start, restart, rebuild and stop. The part shows
-only when the issue has a stack. **Remove workspace** asks first and names the agents that run now: they
-stop in any case. It deletes the folder and its containers, but a folder with unsaved work stays where it is.
-The issue, its branch and its pull request stay.
+**Start and open the app** while it is stopped, a link to each other service of the workspace, the state
+of each service with the reason when one is broken, and the buttons for logs, start, restart, rebuild
+and stop. **Rebuild & start** also shows there when work can start on the issue: it rebuilds the
+containers and then starts the work agent. The part shows only when the issue has a stack.
+**Remove workspace** asks first and names the agents that run now. It then looks
+for unsaved work: if there is any, nothing stops and nothing is deleted, and a message names the files and stays
+until you close it. Otherwise the agents stop, Overdeck looks once more, and the folder and its containers are
+deleted. If an agent wrote something in that moment, the folder stays and Activity says why. The issue, its branch
+and its pull request stay.
 
 **Changes** starts with one line: whether the pull request can merge, its link, the branch, whether it
 is pushed, how many commits it is ahead of and behind its target, and its
@@ -1054,10 +1063,10 @@ Below the viewer, in every state of the page, the **Memory facts** section lists
 told at launch. The evidence that a fact cites is a link to the file, issue, pull request, commit, web
 page or conversation. **May be out of date** means that a cited file is gone or its cited lines changed.
 
-After it, the **Feature registry** section lists feature
+After it, the **Memory activity** section shows the latest notes that Overdeck took from the work of the
+agents, newest first: what the agent was doing, the issue, and under **Details** the files. Then the **Feature registry** section lists feature
 ownership across issues, workspaces and agents (feature, issue, workspace, agent, status, last
-update and tags). Add an entry with `pan registry tag <issueId> <feature>`. It used to be the
-Knowledge Registry table on Advanced Home.
+update and tags). Add an entry with `pan registry tag <issueId> <feature>`.
 
 ## Context
 
@@ -1114,7 +1123,7 @@ With the switch off, a direct URL to one of the six More views above, a matching
 entry, or its `G` shortcut lands on Home instead of the view. A direct URL to Analytics stays on Work
 and shows an unavailable panel with **Open Settings**.
 
-Flywheel, Order books, Usage, Backlog, Work (Board, List and Loop), Awaiting Merge, Activity, Deacon, Knowledge,
+Flywheel, Backlog with its order books, Usage, Work (Board, List and Merge), Activity, Deacon, Knowledge,
 Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
 Skills are not experimental and stay available with the switch off**, even though the toggle's own
 description in Settings currently names them.

@@ -2,7 +2,7 @@
  * PAN-6054: the plan-usage service's file-backed pieces, kept out of
  * plan-usage-service.ts (file-size ceiling): the live-drop listing and its
  * change test, and the claude-native.json / claude-native.ttl pair
- * statusline.sh reads.
+ * statusline.cjs reads.
  */
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -13,9 +13,9 @@ import type { PlanUsageWindow } from '@overdeck/contracts';
 export const CLAUDE_STATUSLINE_DROP = 'claude-statusline.json';
 /** PAN-6058: the account read's rate limits, written as a `codex-*` live drop. */
 export const CODEX_RESET_CREDIT_DROP = 'codex-reset-credit.json';
-/** The cache file statusline.sh reads instead of polling Anthropic itself (FR-9). */
+/** The cache file statusline.cjs reads instead of polling Anthropic itself (FR-9). */
 export const CLAUDE_NATIVE_CACHE_FILE = 'claude-native.json';
-/** How many seconds statusline.sh may treat claude-native.json as fresh (refresh interval + margin). */
+/** How many seconds statusline.cjs may treat claude-native.json as fresh (refresh interval + margin). */
 export const CLAUDE_NATIVE_TTL_FILE = 'claude-native.ttl';
 /** Margin past the refresh interval: a tick (15 s) plus the request and some slack. */
 export const CLAUDE_NATIVE_TTL_MARGIN_SECONDS = 60;
@@ -74,7 +74,7 @@ async function writeAtomic(target: string, text: string): Promise<void> {
 
 /**
  * Write the raw OAuth usage body to `<dir>/claude-native.json`, and to
- * `<dir>/claude-native.ttl` how many seconds statusline.sh may treat it as
+ * `<dir>/claude-native.ttl` how many seconds statusline.cjs may treat it as
  * fresh, both atomically. Best-effort.
  */
 export async function writeClaudeNativeCache(dir: string, body: unknown, ttlSeconds: number): Promise<void> {

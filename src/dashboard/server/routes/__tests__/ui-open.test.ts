@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { targetRootId } from '@overdeck/contracts';
 import { handleUiOpen, type UiOpenDeps } from '../ui-open.js';
 import { locateRepoLink } from '../../services/ui-open-repo.js';

@@ -1,0 +1,55 @@
+{
+  "event": "PostToolUseFailure",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "responses": {
+    "/api/hooks/permission-event": {
+      "body": {
+        "ok": true,
+        "note": "This call waited 2 h for permission."
+      }
+    }
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PostToolUseFailure",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "false"
+    },
+    "error": "exit 1"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PostToolUseFailure",
+        "additionalContext": "This call waited 2 h for permission."
+      }
+    },
+    "requests": [
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "PostToolUseFailure",
+          "tool_name": "Bash",
+          "tool_input": {
+            "command": "false"
+          },
+          "error": "exit 1"
+        }
+      }
+    ],
+    "files": {}
+  }
+}

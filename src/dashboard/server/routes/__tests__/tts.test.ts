@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NormalizedTtsDaemonConfig } from '../../../../lib/config-yaml.js';
 

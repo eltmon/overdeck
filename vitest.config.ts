@@ -29,9 +29,7 @@ const headroomReporters = isCI || process.env['OVERDECK_TEST_HEADROOM'] === '1'
   : {};
 
 const quarantined = readQuarantineList(__dirname);
-const defaultInclude = includeBenchmarks
-  ? ['tests/**/*.test.ts', 'tests/**/*.spec.ts', 'tests/**/*.bench.ts', 'src/**/__tests__/**/*.test.ts', 'packages/**/src/__tests__/**/*.test.ts', 'packages/effect-acp/src/**/*.test.ts', 'src/**/*.bench.ts']
-  : ['tests/**/*.test.ts', 'tests/**/*.spec.ts', 'src/**/__tests__/**/*.test.ts', 'packages/**/src/__tests__/**/*.test.ts', 'packages/effect-acp/src/**/*.test.ts'];
+const defaultInclude = ['tests/**/*.test.ts', 'tests/**/*.spec.ts', 'src/**/__tests__/**/*.test.ts', 'packages/**/src/__tests__/**/*.test.ts', 'packages/effect-acp/src/**/*.test.ts'];
 
 export default defineConfig({
   cacheDir: '.cache/vitest',
@@ -64,13 +62,16 @@ export default defineConfig({
     // PAN-3847 (FR-12): vitest refuses .only in every gate run — a focused test
     // must never shrink the suite silently.
     allowOnly: false,
-    experimental: {
-      // Persist transformed module cache across runs in node_modules/.experimental-vitest-cache.
-      // Vitest v4 introduced this; meaningful on a ~200-file suite where re-running a
-      // subset (e.g. `npm test -- foo.test.ts`) skips re-transpilation of unchanged files.
-      fsModuleCache: true,
-    },
+    // Vitest 5 clears mock history before each test by default; our tests rely on the old behavior.
+    clearMocks: false,
+    // Persist transformed module cache across runs in node_modules/.vitest-cache: re-running a
+    // subset (e.g. `npm test -- foo.test.ts`) skips re-transpilation of unchanged files.
+    // Not on CI: each job starts empty, and a worker fails when the shared folder is removed
+    // while it runs, as happened once there. Without it Vitest uses a private temporary folder.
+    fsModuleCache: !isCI,
     include: defaultInclude,
+    // Vitest 5 runs *.bench.ts in a project of its own, and only there a test may use `bench`.
+    benchmark: { enabled: includeBenchmarks, include: ['tests/**/*.bench.ts', 'src/**/*.bench.ts'] },
     exclude: excludeQuarantined
       ? ['**/node_modules/**', '**/dist/**', 'src/dashboard/frontend/**', ...(includeSlow ? [] : ['**/*.slow.test.ts']), ...quarantined]
       : ['**/node_modules/**', '**/dist/**', 'src/dashboard/frontend/**', ...(includeSlow ? [] : ['**/*.slow.test.ts'])],

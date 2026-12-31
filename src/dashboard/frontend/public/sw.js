@@ -9,7 +9,8 @@
  *
  * Push payload contract (encrypted end to end, RFC 8291):
  *   { "title": string, "body": string, "url": string, "tag"?: string,
- *     "approve"?: { "id": string, "revision": number } | "read" }
+ *     "approve"?: { "id": string, "revision": number } | "read",
+ *     "wait"?: { "id": string, "revision": number } }
  * `url` is a same-origin path such as /m?subject=<id> or /m. A cross-origin url
  * is replaced with /m, both when the notification is shown and when it is
  * clicked. A click focuses an open dashboard window and navigates it there,
@@ -19,7 +20,9 @@
  * `approve` (PAN-7881) is a message of somebody else in "To approve". With an id and a
  * revision, the body holds all that the owner approves, and the button Approve sends the
  * decision from here and opens no page; if that fails, it opens the entry. With "read",
- * the button Read and approve only opens the entry.
+ * the button Read and approve only opens the entry. With `wait` (PAN-8246) the message goes on
+ * by itself, and the button Wait for me stops that, also from here. A browser shows two buttons
+ * at most, so it takes the place of Open, which a tap on the notification does too.
  *
  * No fetch handler: nothing is cached and no request is answered by the worker.
  * index.html is served no-store and its boot watchdog polls the network; a
@@ -70,22 +73,32 @@ self.overdeckNotificationFromPush = function overdeckNotificationFromPush(payloa
   const options = { body, data: { url }, renotify: Boolean(tag), icon: '/favicon.svg', badge: '/favicon.svg' };
   if (tag) options.tag = tag;
   const approve = data && data.approve;
+  const wait = data && data.wait;
+  const counts = isRevision(wait);
   if (approve === 'read') {
     options.actions = [{ action: 'open', title: 'Read and approve' }];
-  } else if (approve && typeof approve.id === 'string' && Number.isInteger(approve.revision)) {
+  } else if (isRevision(approve)) {
     options.data.approve = { id: approve.id, revision: approve.revision };
-    options.actions = [{ action: 'approve', title: 'Approve' }, { action: 'open', title: 'Open' }];
+    options.actions = [{ action: 'approve', title: counts ? 'Approve now' : 'Approve' }, ...(counts ? [] : [{ action: 'open', title: 'Open' }])];
+  }
+  if (counts) {
+    options.data.wait = { id: wait.id, revision: wait.revision };
+    options.actions = [...(options.actions || []), { action: 'wait', title: 'Wait for me' }];
   }
   return { title, options };
 };
 
-/** True when the machine took the approval of exactly this revision. */
-async function sendApproval({ id, revision }) {
+function isRevision(value) {
+  return Boolean(value) && typeof value.id === 'string' && Number.isInteger(value.revision);
+}
+
+/** True when the machine took the decision (`approve` or `hold`) on exactly this revision. */
+async function sendDecision(verb, { id, revision }) {
   try {
     const session = await fetch('/api/dashboard/session', { method: 'POST', credentials: 'include' });
     if (!session.ok) return false;
     const { csrfToken } = await session.json();
-    const answer = await fetch(`/api/to-approve/${encodeURIComponent(id)}/approve`, {
+    const answer = await fetch(`/api/to-approve/${encodeURIComponent(id)}/${verb}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'x-overdeck-csrf-token': csrfToken },
@@ -119,9 +132,10 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = sameOriginUrl(event.notification.data && event.notification.data.url);
-  const approve = event.action === 'approve' && event.notification.data && event.notification.data.approve;
+  const data = event.notification.data || {};
+  const [verb, entry] = event.action === 'approve' ? ['approve', data.approve] : event.action === 'wait' ? ['hold', data.wait] : [];
   event.waitUntil((async () => {
-    if (approve && await sendApproval(approve)) return;
+    if (entry && await sendDecision(verb, entry)) return;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const client = windows.find((candidate) => {
       try {

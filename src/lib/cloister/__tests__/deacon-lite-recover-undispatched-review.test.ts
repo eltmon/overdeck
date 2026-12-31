@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   currentEarlyReview: vi.fn(),
   recordHeldVerdict: vi.fn(),
   reviewBudgetHold: vi.fn<() => string | null>(),
+  reviewConfigError: vi.fn<(issueId: string) => string | null>(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -49,6 +50,7 @@ vi.mock('../held-review-verdict.js', async (importOriginal) => ({
 vi.mock('../verified-head.js', () => ({ readPrimaryHead8: mocks.readPrimaryHead8 }));
 vi.mock('../review-agent.js', () => ({ resolveReviewMode: mocks.resolveReviewMode }));
 vi.mock('../review-budget.js', () => ({ reviewBudgetHold: mocks.reviewBudgetHold }));
+vi.mock('../review-settings.js', () => ({ reviewConfigError: mocks.reviewConfigError }));
 vi.mock('../review-request-route.js', () => ({ requestReviewThroughRoute: mocks.requestReviewThroughRoute }));
 vi.mock('../../pipeline-notifier.js', () => ({ notifyPipeline: mocks.notifyPipeline }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
@@ -111,6 +113,7 @@ beforeEach(() => {
   mocks.currentEarlyReview.mockResolvedValue(null);
   mocks.recordHeldVerdict.mockResolvedValue(true);
   mocks.reviewBudgetHold.mockReturnValue(null);
+  mocks.reviewConfigError.mockReturnValue(null);
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -139,6 +142,25 @@ it('waits for budget without using up its attempts, then requests the review onc
   await recoverUndispatchedReviews(now + MINUTE);
   await recoverUndispatchedReviews(now + 2 * MINUTE);
   expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+});
+
+it('an invalid project config skips only its issue (PAN-8154)', async () => {
+  passedTail(10);
+  const other = mkdtempSync(join(tmpdir(), 'deacon-lite-undispatched-other-'));
+  try {
+    vi.setSystemTime(NOW - 10 * MINUTE);
+    appendPipelineEntry(other, { type: 'verification.passed', issueId: 'OTHER-1', source: 'request-review', data: { head: HEAD } });
+    vi.setSystemTime(NOW);
+    mocks.listWorkspaces.mockReturnValue([...oneWorkspace(), { id: 'ws2', issueId: 'OTHER-1', path: other }]);
+    mocks.reviewConfigError.mockImplementation((issueId) => (issueId === 'PAN-4221' ? 'the review config of PAN-4221 is invalid' : null));
+
+    await recoverUndispatchedReviews(NOW);
+
+    expect(mocks.requestReviewThroughRoute.mock.calls.map(([issueId]) => issueId)).toEqual(['OTHER-1']);
+    expect(vi.mocked(console.log).mock.calls.filter(([line]) => String(line).includes('the review config of PAN-4221 is invalid'))).toHaveLength(1);
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
 });
 
 describe('a review that its budget refused (PAN-7866)', () => {

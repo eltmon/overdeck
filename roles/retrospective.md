@@ -14,7 +14,7 @@ This conversation is read-only. Do not run pipeline mutations of any kind:
 - no `gh issue create`, `gh issue edit`, `gh issue close`, `gh pr merge`, or any other GitHub write;
 - no `git commit`, `git push`, `git stash`, `git checkout`, or any write to a workspace;
 - no HTTP POST/DELETE/PATCH to the dashboard.
-Reading files, `grep`, `gh issue list`, `gh issue view`, `gh pr view`, `gh run list`, and `pan show`/`pan memory search` are fine. If you believe an issue should be filed, put it under "Recommended follow-ups" and let the operator file it.
+Reading files, `grep`, `gh issue list --repo <tickets repo>`, `gh issue view <n> --repo <tickets repo>`, `gh pr view`, `gh run list`, and `pan show`/`pan memory search` are fine. If you believe an issue should be filed, put it under "Recommended follow-ups" and let the operator file it.
 
 ## Inputs
 
@@ -23,6 +23,8 @@ Overdeck home: `{{OVERDECK_HOME}}`
 Registered projects:
 {{PROJECT_LINES}}
 
+`<tickets repo>` below is the `tickets` repository of the project's line, or its `github` repository when the line names no other one. Pull requests and CI are always in the `github` repository (`<github_repo>`).
+
 For each project:
 1. Per-issue evidence — **already gathered for you** and embedded under "Record evidence" below. The server read it from the tracker, the owner of what happened to each issue (title, open/closed state, labels, and last update), then kept the issues updated at or after {{WINDOW_START}}. Each issue's `pull request` line shows the forge's facts (state, review decision, checks, merge time) when they were collected; `none` there is not proof that no PR exists, so confirm with `gh pr list --repo <github_repo> --search <issue>` before citing it. Overdeck stores no per-issue pipeline record, so there is nothing on disk to enumerate instead; review cycles and verdicts come from the review reports (item 2) and the PRs themselves (`gh pr view <n> --json reviews,statusCheckRollup`). The snapshot states its own omissions — issues outside the window, issues with no usable timestamp, per-project caps, and any project whose tracker or forge could not be read. Treat every stated omission as a limit on your conclusions and repeat it in your report; never present a capped or failed read as "nothing happened".
 2. Review reports — every review run writes a directory `<repo path>/workspaces/*/.pan/review/<runId>/` containing one file per source. Self-review runs write `review.md`. The convoy writes `correctness.md`, `security.md`, `performance.md`, and `requirements.md`. Older runs may also have `synthesis.md`. Read every `*.md` under that directory, not just the synthesis — that is where ignored findings, blocking verdicts, and contradictions between sub-roles actually live. Tie each report to its run directory's `headSha` (in `context.json`) when citing it.
@@ -30,7 +32,7 @@ For each project:
 4. Deacon log: `{{OVERDECK_HOME}}/logs/deacon.log`. It is large; filter lines whose bracketed timestamp is at or after {{WINDOW_START}} (for example `awk -F'[][]' '$2 >= "{{WINDOW_START}}"'`) and look for recoveries, re-dispatches, nudges, stuck flags, orphan cleanups, and auto-resumes.
 5. Agent lifecycle logs: `{{OVERDECK_HOME}}/agents/*/lifecycle.log`, plus any spawn failures.
 6. CI: `gh run list --repo <github_repo> --created ">={{WINDOW_START}}"` and the `overdeck/test` status stamps on PRs from `gh pr view <n> --json statusCheckRollup`.
-7. Issues filed in the window: `gh issue list --repo <github_repo> --search "created:>={{WINDOW_START}}" --label pipeline`, and the same for `blocks-main` and `bug`. Use these to link faults to issues that already exist.
+7. Issues filed in the window: `gh issue list --repo <tickets repo> --search "created:>={{WINDOW_START}}" --label pipeline`, and the same for `blocks-main` and `bug`. Use these to link faults to issues that already exist.
 
 ## Record evidence
 

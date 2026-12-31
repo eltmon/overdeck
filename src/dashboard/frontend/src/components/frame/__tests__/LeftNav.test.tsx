@@ -15,6 +15,7 @@ import { useWorkDockStore } from '../../dock/workDockStore';
 import type { Tab } from '../../Header';
 import { useDashboardStore } from '../../../lib/store';
 import { account, provider, snapshot, win } from '../../plan-usage/__tests__/fixtures';
+import { BacklogHead } from '../../backlog/page/BacklogHead';
 
 let flywheelRunning = false;
 vi.mock('../../../lib/flywheelApi', () => ({ useFlywheelRunning: () => flywheelRunning }));
@@ -92,20 +93,43 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(screen.queryByTestId('sidebar-flywheel-live')).not.toBeInTheDocument();
   });
 
-  it('Flywheel and Order books change tab', () => {
+  it('Flywheel and Backlog change tab', () => {
     renderNav();
     fireEvent.click(screen.getByTestId('sidebar-flywheel'));
-    fireEvent.click(screen.getByTestId('sidebar-orders'));
-    expect(onTabChange.mock.calls).toEqual([['flywheel'], ['orders']]);
+    fireEvent.click(screen.getByTestId('sidebar-backlog'));
+    expect(onTabChange.mock.calls).toEqual([['flywheel'], ['backlog']]);
   });
 
-  it('Usage follows Order books and is the current page on the usage tab (PAN-6056)', () => {
+  // PAN-8038: one entry for Backlog and its parts.
+  it.each(['backlog', 'orders'] as const)('the one entry Backlog is current on the %s tab; More has no Backlog', (activeTab) => {
+    renderNav({ activeTab, experimental: true });
+    expect(screen.getAllByTestId('sidebar-backlog')).toHaveLength(1);
+    expect(screen.getByTestId('sidebar-backlog')).toHaveAttribute('aria-current', 'page');
+    expect(screen.queryByTestId('sidebar-orders')).not.toBeInTheDocument();
+    expect(screen.getByTestId('left-nav-more')).not.toHaveAttribute('aria-current');
+    fireEvent.click(screen.getByTestId('left-nav-more'));
+    expect(MORE_GROUPS.flatMap((group) => group.items).map((item) => item.id)).not.toContain('backlog');
+    expect(screen.getAllByTestId('sidebar-backlog')).toHaveLength(1);
+  });
+
+  it('a press on Backlog over the Forecast shows the list of the same project', () => {
+    window.history.replaceState(null, '', '/backlog?project=overdeck&view=forecast');
+    // The head of the page tells the menu which part and project are open.
+    render(<BacklogHead part="forecast" project="overdeck">{null}</BacklogHead>);
+    renderNav({ activeTab: 'backlog' });
+    fireEvent.click(screen.getByTestId('sidebar-backlog'));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/backlog?project=overdeck');
+    expect(onTabChange).not.toHaveBeenCalled();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('Usage follows Backlog and is the current page on the usage tab (PAN-6056)', () => {
     renderNav({ activeTab: 'usage' });
-    const orders = screen.getByTestId('sidebar-orders');
+    const backlog = screen.getByTestId('sidebar-backlog');
     const usage = screen.getByTestId('sidebar-usage');
-    expect(orders.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(backlog.compareDocumentPosition(usage) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(usage).toHaveAttribute('aria-current', 'page');
-    expect(orders).not.toHaveAttribute('aria-current');
+    expect(backlog).not.toHaveAttribute('aria-current');
     fireEvent.click(usage);
     expect(onTabChange).toHaveBeenCalledWith('usage');
   });
@@ -133,6 +157,15 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     expect(MORE_GROUPS.flatMap((group) => group.items).some((item) => item.id === 'settings')).toBe(false);
   });
 
+  // PAN-8036, PAN-8038: Merge is a view of Work and Backlog has its own entry.
+  it('Operations has only Agents and AutoPreso, and no heading without them', () => {
+    expect(MORE_GROUPS.find((group) => group.label === 'Operations')!.items.map((item) => item.label)).toEqual(['Agents', 'AutoPreso']);
+    renderNav({ experimental: false });
+    fireEvent.click(screen.getByTestId('left-nav-more'));
+    expect(screen.queryByTestId('left-nav-group-Operations')).not.toBeInTheDocument();
+    expect(screen.queryByText('Operations')).not.toBeInTheDocument();
+  });
+
   it('hides experimental views unless the setting is on', () => {
     const experimentalIds = MORE_GROUPS.flatMap((g) => g.items).map((i) => i.id).filter(isExperimentalTab);
     expect(experimentalIds.length).toBeGreaterThan(0);
@@ -140,7 +173,7 @@ describe('LeftNav (PAN-5293 F-D11)', () => {
     const view = renderNav({ experimental: false });
     fireEvent.click(screen.getByTestId('left-nav-more'));
     for (const id of experimentalIds) expect(screen.queryByTestId(`sidebar-${id}`)).not.toBeInTheDocument();
-    expect(screen.getByTestId('sidebar-backlog')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-activity')).toBeInTheDocument();
     view.unmount();
 
     renderNav({ experimental: true });
@@ -336,7 +369,7 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     expect(screen.queryByTestId('sidebar-work-count')).not.toBeInTheDocument();
   });
 
-  it.each(['kanban', 'pipeline', 'loop', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
+  it.each(['kanban', 'pipeline', 'awaiting-merge', 'metrics'] as Tab[])('is active on the %s work tab', (activeTab) => {
     renderNav({ activeTab, experimental: true });
     expect(screen.getByTestId('sidebar-work').className).toContain('selected-row');
   });
@@ -352,16 +385,16 @@ describe('LeftNav Work item (PAN-6510 D-8)', () => {
     expect(onTabChange).toHaveBeenLastCalledWith('kanban');
     view.unmount();
 
-    rememberWorkUrl('/work/loop?q=x');
+    rememberWorkUrl('/work/list?q=x');
     renderNav();
     fireEvent.click(screen.getByTestId('sidebar-work'));
-    expect(onTabChange).toHaveBeenLastCalledWith('loop');
+    expect(onTabChange).toHaveBeenLastCalledWith('pipeline');
   });
 
   it('no duplicate top-level work entries', () => {
     renderNav({ experimental: true });
     fireEvent.click(screen.getByTestId('left-nav-more'));
-    for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-loop', 'sidebar-metrics']) {
+    for (const id of ['sidebar-kanban', 'sidebar-pipeline', 'sidebar-metrics']) {
       expect(screen.queryByTestId(id)).not.toBeInTheDocument();
     }
     expect(screen.getAllByTestId('sidebar-work')).toHaveLength(1);

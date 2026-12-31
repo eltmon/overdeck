@@ -17,7 +17,7 @@
 import { homedir } from 'node:os';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import type { LinkAccess } from '@overdeck/contracts';
 
 import { MACHINE_ACCESS_LEVELS } from '../../../lib/access-tokens.js';

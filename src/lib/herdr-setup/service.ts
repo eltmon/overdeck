@@ -157,21 +157,34 @@ export function herdrServerEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Pr
  * init (or the nearest subreaper) and is never a child of the dashboard, the
  * supervisor or `pan`. Stopping or restarting any of those leaves Herdr and
  * every agent pane alone (PAN-3956 review finding 7).
+ *
+ * Windows has no `/bin/sh` and needs none: `detached` alone keeps the server out
+ * of the job object that ends the other children of a Node process. There
+ * `configPath` names the config file of Overdeck's own server (PAN-531).
  */
 export async function defaultSpawnDetached(
   binary: string,
   args: readonly string[],
   logPath: string,
   spawnImpl: typeof spawn = spawn,
+  options: { readonly configPath?: string; readonly platform?: NodeJS.Platform } = {},
 ): Promise<void> {
   await mkdir(dirname(logPath), { recursive: true });
   const log = await open(logPath, 'a');
   try {
-    const child = spawnImpl('/bin/sh', ['-c', '"$0" "$@" </dev/null &', binary, ...args], {
-      detached: true,
-      stdio: ['ignore', log.fd, log.fd],
-      env: herdrServerEnv(),
-    });
+    const env = herdrServerEnv();
+    const child = (options.platform ?? process.platform) === 'win32'
+      ? spawnImpl(binary, [...args], {
+          detached: true,
+          windowsHide: true,
+          stdio: ['ignore', log.fd, log.fd],
+          env: { ...env, ...(options.configPath ? { HERDR_CONFIG_PATH: options.configPath } : {}) },
+        })
+      : spawnImpl('/bin/sh', ['-c', '"$0" "$@" </dev/null &', binary, ...args], {
+          detached: true,
+          stdio: ['ignore', log.fd, log.fd],
+          env,
+        });
     child.on('error', () => { /* surfaced by the socket wait */ });
     child.unref();
   } finally {
@@ -203,7 +216,7 @@ export interface EnsureHerdrServerDeps {
   readonly logPath?: string;
   /** Install and enable a boot-persistent unit. Defaults to `herdrPersistentUnitWanted(session)`. */
   readonly persistentUnit?: boolean;
-  /** Absolute `HERDR_CONFIG_PATH` to carry into the unit, when the operator set one. */
+  /** Absolute `HERDR_CONFIG_PATH`: for the unit when the operator set one, for the server always on Windows. */
   readonly configPathEnv?: string;
 }
 
@@ -266,7 +279,9 @@ export async function ensureHerdrServer(deps: EnsureHerdrServerDeps): Promise<En
     await systemd.enableUserUnitNow(unit);
     managedBy = 'systemd';
   } else {
-    await (deps.spawnDetached ?? defaultSpawnDetached)(
+    const spawnDetached = deps.spawnDetached
+      ?? ((binary, args, logPath) => defaultSpawnDetached(binary, args, logPath, spawn, { configPath: deps.configPathEnv }));
+    await spawnDetached(
       deps.binary,
       serverArgs,
       deps.logPath ?? herdrServerLogPath(deps.session),

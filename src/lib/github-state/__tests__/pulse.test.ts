@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import recorded from './fixtures/pulse-recorded.json' with { type: 'json' };
-import { askPulse, estimatedPulseCost, pulseQuery, type PulseTarget } from '../pulse.js';
+import { askPulse, estimatedPulseCost, pulseQuery, type PulseAnswer, type PulseTarget } from '../pulse.js';
 import { messageOf, TOO_BIG } from '../read-errors.js';
+import type { RepoState } from '../reader-state.js';
+import { settleFacts } from '../repo-state-parts.js';
 
 const target = (over: Partial<PulseTarget> = {}): PulseTarget => ({ repository: 'o/r', openPage: 30, finishedPage: 5, numbers: [], ...over });
 const pr = (over: object = {}) => ({
@@ -27,6 +29,25 @@ describe('the pulse (PAN-7396)', () => {
     const query = pulseQuery(Array.from({ length: 27 }, (_, index) => target({ repository: `owner/repository-${index}`, numbers: [1], ciBranch: 'dev' })));
     expect(query).not.toMatch(/contexts|checkSuites|checkRuns/);
     expect(query.length).toBeLessThan(12_000);
+  });
+
+  it('asks only the finished ones for their body, at the same price (PAN-8314)', () => {
+    const targets = [target({ numbers: [1], ciBranch: 'dev' }), target({ short: true }), target({ own: { branches: ['feature/pan-1'] } })];
+    const query = pulseQuery(targets);
+    expect(query.match(/\bbody\b/g)).toHaveLength(2);
+    expect(query.match(/ finished:pullRequests\([^)]*\)\{nodes\{\.\.\.P body\}\}/g)).toHaveLength(2);
+    // 3 connections each, 30 open and 1 by number, and for the own part 30, 51 and 6 of its branch.
+    expect(estimatedPulseCost(targets)).toBe(Math.round((34 + 3 + 33 + 51 + 6) / 100));
+  });
+
+  it('keeps the reference lines of a body, and says nothing without one (PAN-8314)', async () => {
+    const finished = (number: number, over: object) => pr({ number, state: 'MERGED', mergeCommit: { oid: 'm' }, ...over });
+    const [result] = await ask({ r0: repository([pr()], { finished: { nodes: [
+      finished(1, { body: 'A text.\n\nPart of #8314' }), finished(2, { body: '' }), finished(3, { body: `Closes #3 ${'x'.repeat(2_000)}` }), finished(4, {}), finished(5, { body: null }),
+    ] } }) });
+    const answer = (result as { answer: PulseAnswer }).answer;
+    expect(answer.finished!.map(({ facts }) => ('referenceLines' in facts ? facts.referenceLines : 'not said'))).toEqual(['Part of #8314', '', null, 'not said', 'not said']);
+    expect('referenceLines' in answer.open!.prs[0]!.facts).toBe(false);
   });
 
   describe('the short question (PAN-7683)', () => {
@@ -80,6 +101,40 @@ describe('the pulse (PAN-7396)', () => {
     const [renamed, silent] = await ask({ r0: repository([], { nameWithOwner: 'new-owner/new-name' }), r1: repository([]) }, [], [target(), target({ repository: 'o/a' })]);
     expect(renamed!.ok && renamed!.answer.nameOnGitHub).toBe('new-owner/new-name');
     expect(silent!.ok && 'nameOnGitHub' in silent!.answer).toBe(false);
+  });
+
+  it('says whether the user can push, and nothing when GitHub did not (PAN-8099)', async () => {
+    const said = async (over: object) => {
+      const [result] = await ask({ r0: repository([], over) });
+      return result!.ok ? ('canPush' in result!.answer ? result!.answer.canPush : 'left out') : 'no answer';
+    };
+    for (const viewerPermission of ['ADMIN', 'MAINTAIN', 'WRITE']) expect(await said({ viewerPermission })).toBe(true);
+    for (const viewerPermission of ['TRIAGE', 'READ']) expect(await said({ viewerPermission })).toBe(false);
+    for (const over of [{ viewerPermission: null }, {}, { viewerPermission: 'BILLING' }]) expect(await said(over)).toBe('left out');
+  });
+
+  it('keeps that the user cannot push with the default branch, and a new permission alone is no change (PAN-8099)', () => {
+    const state = { issuesChangedAt: null, defaultBranch: null, defaultBranchName: null } as unknown as RepoState;
+    const answer: PulseAnswer = { asked: [], defaultBranch: { name: 'main', sha: 'main-1', rollup: 'failure' } };
+    expect(settleFacts(state, { ...answer, canPush: false }, null, 1)).toBe(true);
+    expect(state.defaultBranch?.value.canPush).toBe(false);
+    expect(settleFacts(state, { ...answer, canPush: true }, null, 2)).toBe(false);
+    expect(state.defaultBranch?.value.canPush).toBe(true);
+    expect(settleFacts(state, answer, null, 3)).toBe(false);
+    expect(state.defaultBranch?.value).not.toHaveProperty('canPush');
+  });
+
+  it('asks every repository for the permission in one request (PAN-8099)', async () => {
+    const targets = [target(), target({ repository: 'o/a' }), target({ repository: 'o/b', short: true })];
+    const queries: string[] = [];
+    await askPulse(targets, async (query) => {
+      queries.push(query);
+      return { data: {}, errors: [] };
+    });
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toContain('fragment R on Repository{nameWithOwner viewerPermission ');
+    expect(queries[0]!.match(/viewerPermission/g)).toHaveLength(1);
+    expect(queries[0]!.match(/\{\.\.\.R /g)).toHaveLength(targets.length);
   });
 
   it('says the workflows of the default branch, null without any, and nothing when GitHub did not (PAN-7477)', async () => {

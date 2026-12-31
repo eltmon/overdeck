@@ -22,6 +22,7 @@ import { reserveReviewParent } from './review-budget.js';
 import { releaseUnlaunched } from './factory-limits-gate.js';
 import { REVIEW_SUB_ROLES } from './review-monitor.js';
 import { reviewResumeDecision } from './review-resume-decision.js';
+import { reviewConfigError, reviewerSettings } from './review-settings.js';
 
 /**
  * The addendum a recovered synthesis parent reads after the normal synthesis
@@ -131,6 +132,9 @@ export async function redispatchReviewSynthesis(
         return hold('stale-head', `Synthesis recovery for ${normalized} held: run ${opts.runId} is stale (workspace HEAD is ${head8}); the next review dispatch covers the current head`);
       }
 
+      const configError = reviewConfigError(normalized);
+      if (configError) return hold('config', `Synthesis recovery for ${normalized} held: ${configError}`);
+
       const reviewDir = join(opts.workspace, PAN_DIRNAME, 'review', opts.runId);
       const manifestPath = join(reviewDir, 'context.json');
       const prompt = buildReviewRolePrompt({
@@ -191,10 +195,13 @@ export async function redispatchReviewSynthesis(
               console.warn(`[review-agent] review parent state reset before synthesis respawn failed (non-fatal): ${wipeErr instanceof Error ? wipeErr.message : String(wipeErr)}`);
             }
           }
+          const { warning, ...settings } = reviewerSettings({ issueId: normalized });
+          if (warning) console.warn(`[review-agent] ${warning}`);
           const dispatchedAt = new Date().toISOString();
           const run = await spawnRun(normalized, 'review', {
             workspace: opts.workspace,
             prompt,
+            ...settings,
             ...(saved?.hostOverride ? { allowHost: true } : {}),
             startedBy: 'review-agent',
           });

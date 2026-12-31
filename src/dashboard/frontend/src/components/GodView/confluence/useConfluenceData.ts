@@ -354,7 +354,7 @@ function telemetryEntry(event: DomainEvent, agentsById: Record<string, AgentSnap
     case 'agent.activity_changed':
       agentId = event.payload.agentId;
       if (!event.payload.hookName) {
-        // The per-tool heartbeat (sync-sources/hooks/heartbeat-hook) fires on
+        // The per-tool heartbeat (sync-sources/hooks/events/post-tool-use.ts) fires on
         // PostToolUse but its ingestion path does not thread hookName through.
         // A tool-carrying beat IS a PostToolUse — synthesize the name so the
         // hook bus LEDs and telemetry channels light from real events instead

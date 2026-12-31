@@ -14,10 +14,14 @@
  * PAN-7683: a quiet repository gets a short question: its newest pull request and the count of the open ones, not
  * their lists. `pulse-marks.ts` says what the answer proves.
  *
+ * PAN-8314: only the finished ones are asked for their body, for the lines that name their ticket. A body is no
+ * connection, so it costs nothing, but the open list is long and repeats.
+ *
  * PAN-7902: of a repository with more than 1000 open pull requests only the own part is asked for (`own-part.ts`): by
  * number, by branch, and those that the signed-in account opened. `headRefName` also finds pull requests from forks.
  */
 import { aboutRequest } from '../github-quota/about.js';
+import { referenceLinesOf } from '../issue-pr-reference.js';
 import type { PrFacts } from './types.js';
 import { pulseAskers } from './pulse-askers.js';
 
@@ -70,6 +74,8 @@ export interface PulseBranch {
 export interface PulseAnswer {
   /** `owner/name` as it is called now, also when it was asked for under an older name (PAN-7743). */
   nameOnGitHub?: string;
+  /** PAN-8099: whether the `gh` user can push to it. */
+  canPush?: boolean;
   open?: { total: number; prs: PulsePullRequest[] };
   finished?: PulsePullRequest[];
   /** The one that changed last, open or finished; null without any. Only a short question asks for it. */
@@ -97,7 +103,7 @@ const NEWEST = 'orderBy:{field:UPDATED_AT,direction:DESC}';
 const FRAGMENTS = `
 fragment C on Commit{oid statusCheckRollup{state}}
 fragment B on Ref{name target{...C ...on Commit{committedDate}}}
-fragment R on Repository{nameWithOwner issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
+fragment R on Repository{nameWithOwner viewerPermission issues(first:1,${NEWEST}){nodes{updatedAt}} branch:defaultBranchRef{...B} workflows:object(expression:"HEAD:.github/workflows"){oid}}`;
 /** GitHub refuses a question that names a fragment and does not use it. */
 const LIST_FRAGMENTS = `
 fragment P on PullRequest{number state title isDraft updatedAt mergedAt closedAt headRefName headRefOid baseRefName isCrossRepository author{__typename login} mergeCommit{oid}}
@@ -116,7 +122,7 @@ export function pulseQuery(targets: readonly PulseTarget[]): string {
     if (short) return `${start} newest:pullRequests(first:1,${NEWEST}){nodes{number updatedAt}} open:pullRequests(states:OPEN){totalCount}}`;
     return start
       + (own ? ' open:pullRequests(states:OPEN){totalCount}' : ` open:pullRequests(states:OPEN,first:${openPage},${NEWEST}){totalCount nodes{...H}}`)
-      + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P}}`
+      + ` finished:pullRequests(states:[MERGED,CLOSED],first:${finishedPage},${NEWEST}){nodes{...P body}}`
       + numbers.map((number) => ` p${number}:pullRequest(number:${number}){...H}`).join('')
       + (own?.branches ?? []).map((branch, at) => ` h${at}:pullRequests(states:OPEN,headRefName:${JSON.stringify(branch)},first:${BRANCH_PAGE},${NEWEST}){nodes{...H}}`).join('')
       + `${ciBranch === undefined ? '' : ` ci:ref(qualifiedName:${JSON.stringify(`refs/heads/${ciBranch}`)}){...B}`}}`
@@ -138,6 +144,7 @@ interface RawPullRequest {
   number: number;
   state: string;
   title: string;
+  body?: string | null;
   isDraft: boolean;
   updatedAt: string;
   mergedAt: string | null;
@@ -157,6 +164,7 @@ interface RawRepository {
   issues?: { nodes?: Array<{ updatedAt?: string } | null> | null } | null;
   branch?: RawRef | null;
   nameWithOwner?: string;
+  viewerPermission?: string | null;
   workflows?: { oid?: string } | null;
   ci?: RawRef | null;
   newest?: { nodes?: Array<NewestPullRequest | null> | null } | null;
@@ -190,6 +198,7 @@ function pullRequestOf(row: RawPullRequest, failed: boolean): PulsePullRequest {
       state: row.state === 'OPEN' ? 'open' : row.state === 'MERGED' ? 'merged' : 'closed',
       title: row.title, isDraft: row.isDraft, updatedAt: row.updatedAt, mergedAt: row.mergedAt, closedAt: row.closedAt,
       headBranch: row.headRefName, headSha: row.headRefOid, baseBranch: row.baseRefName, fromFork: row.isCrossRepository, author: login,
+      ...(typeof row.body === 'string' ? { referenceLines: referenceLinesOf(row.body) } : {}),
       ...(row.state === 'MERGED' ? { mergeCommitSha: row.mergeCommit?.oid ?? null } : {}),
       ...(row.state === 'OPEN' && mergeable !== undefined && !failed ? { mergeable: mergeable === 'MERGEABLE' ? true : mergeable === 'CONFLICTING' ? false : null } : {}),
       ...(row.reviewDecision !== undefined && !failed ? { reviewDecision: row.reviewDecision } : {}),
@@ -205,6 +214,15 @@ function branchOf(ref: RawRef | null, failed: boolean): PulseBranch | null | und
   if (!ref?.name || !ref.target?.oid) return null;
   const { oid, committedDate } = ref.target;
   return { name: ref.name, sha: oid, rollup: rollupOf(ref.target, failed), ...(committedDate ? { committedAt: committedDate } : {}) };
+}
+
+/** Of GitHub's `viewerPermission`. Undefined when GitHub did not say, or said one that is not known here. */
+function canPushOf(permission: string | null | undefined): boolean | undefined {
+  switch (permission) {
+    case 'ADMIN': case 'MAINTAIN': case 'WRITE': return true;
+    case 'TRIAGE': case 'READ': return false;
+    default: return undefined;
+  }
 }
 
 /** Undefined for a part that GitHub left out. */
@@ -237,6 +255,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed, own: 
   );
   const defaultBranch = raw.branch === undefined ? undefined : branchOf(raw.branch, failed('branch'));
   const ciBranch = raw.ci === undefined ? undefined : branchOf(raw.ci, failed('ci'));
+  const canPush = canPushOf(raw.viewerPermission);
   return {
     ...(target.short ? shortPartsOf(raw, failed) : {}),
     ...(raw.open?.nodes && raw.open.totalCount !== undefined ? { open: { total: raw.open.totalCount, prs: rows(raw.open.nodes, 'open') } } : {}),
@@ -249,6 +268,7 @@ function answerOf(raw: RawRepository, target: PulseTarget, failed: Failed, own: 
     }),
     ...(raw.issues?.nodes && !failed('issues') ? { issuesChangedAt: raw.issues.nodes[0]?.updatedAt ?? null } : {}),
     ...(raw.nameWithOwner ? { nameOnGitHub: raw.nameWithOwner } : {}),
+    ...(canPush === undefined ? {} : { canPush }),
     ...(defaultBranch === undefined ? {} : { defaultBranch }),
     ...(raw.workflows === undefined || failed('workflows') ? {} : { workflows: raw.workflows?.oid ?? null }),
     ...(ciBranch === undefined ? {} : { ciBranch }),

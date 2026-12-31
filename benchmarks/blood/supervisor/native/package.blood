@@ -1,0 +1,7 @@
+/// PAN-8105: a bounded model of keyed supervisor delivery and its tmux handoff. Research only; nothing ships it.
+Package {
+    name: "supervisor_model"
+    entry: "supervisor_model.main"
+    toolchain: "0.0.26"
+    deps: [Dep { name: "verify", source: .Blood }]
+}

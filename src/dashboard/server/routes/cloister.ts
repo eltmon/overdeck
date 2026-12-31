@@ -19,7 +19,7 @@ import { jsonResponse } from "../http-helpers.js";
  */
 
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getCloisterService } from '../../../lib/cloister/service.js';
 import { loadCloisterConfigSync, saveCloisterConfigSync, type CloisterConfig } from '../../../lib/cloister/config.js';

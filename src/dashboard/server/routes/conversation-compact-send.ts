@@ -7,7 +7,7 @@
  * harness or an empty message, 404 unknown, 422 ended, 409 working.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { getAgentRuntimeStateSync } from '../../../lib/agents.js';

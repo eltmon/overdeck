@@ -1,11 +1,14 @@
 /**
  * Model picker catalog, including installed OpenCode Go and Zen models, signed-in Grok Build
- * models, and "— Antigravity" rows. Google models have no other rows: Gemini runs only there (PAN-7431).
+ * models, the models of custom gateways, and "— Antigravity" rows. Google models have no other rows: Gemini runs only there (PAN-7431).
  */
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { GROK_BUILD_MODELS, type ModelId } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { MODEL_CAPABILITIES, MODEL_DEPRECATIONS } from './model-capabilities.js';
+import { loadConfigNoMigration } from './config-yaml.js';
+import { NO_GATEWAYS } from './config-yaml/gateways.js';
+import { gatewayPickerRows } from './fleet/gateway-catalog.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
@@ -16,7 +19,8 @@ import { readAntigravityServedModels, type AntigravityServedModels } from './ant
 type AvailableModel = {
   id: ModelId;
   name: string;
-  costPer1MTokens: number;
+  /** Null = unknown; only a custom gateway's model can have no price (PAN-8204). */
+  costPer1MTokens: number | null;
   contextWindow?: number;
   /** Native catalog rows carry the harness required to launch that model ID. */
   harness?: RuntimeName;
@@ -25,7 +29,7 @@ type AvailableModel = {
   /** Display name without any harness suffix — pickers compose row labels from it. */
   baseName?: string;
 };
-type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'meta' | 'opencode' | 'opencode-go' | 'grok', AvailableModel[]>;
+type AvailableModelsApi = Record<'anthropic' | 'openai' | 'google' | 'minimax' | 'zai' | 'kimi' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'custom', AvailableModel[]>;
 
 function annotateKimiAvailableModel(modelId: string, entry: AvailableModel, effortLevels: readonly string[] | undefined): AvailableModel {
   if (modelId.startsWith('kimi-code/')) {
@@ -61,6 +65,7 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
     nous: [],
     dashscope: [],
     meta: [],
+    custom: [],
   };
 
   for (const [modelId, capability] of Object.entries(MODEL_CAPABILITIES)) {
@@ -200,16 +205,30 @@ async function antigravityRows(result: AvailableModelsApi): Promise<{ google: Av
   return { google: pick(result.google), anthropic: served ? pick(result.anthropic) : [] };
 }
 
+/** The models of the custom gateways (PAN-8204). They carry no harness: the policy says which ones run them. */
+async function availableGatewayModels(): Promise<AvailableModel[]> {
+  try {
+    const { config } = await loadConfigNoMigration();
+    const rows = await gatewayPickerRows(config.customGateways ?? NO_GATEWAYS);
+    return rows.map((row) => ({ ...row, id: row.id as ModelId }));
+  } catch (error) {
+    console.warn('[settings] custom gateway models failed:', error instanceof Error ? error.message : String(error));
+    return [];
+  }
+}
+
 export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
-  const [models, grokModels] = await Promise.all([
+  const [models, grokModels, gatewayModels] = await Promise.all([
     discoverOpenCodeModels().catch((error) => {
       console.warn('[settings] OpenCode model discovery failed:', error instanceof Error ? error.message : String(error));
       return [];
     }),
     availableGrokModels(),
+    availableGatewayModels(),
   ]);
   const result = getAvailableModelsApi(models, grokModels);
   const antigravity = await antigravityRows(result);
+  result.custom = gatewayModels;
   result.google = antigravity.google;
   result.anthropic.push(...antigravity.anthropic);
   return result;

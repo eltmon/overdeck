@@ -1,6 +1,9 @@
 import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import { operatorPushWorkflowRefusal } from '../../lib/projects/push-policy.js';
+import { issuesRepoStop, isSplitProject } from '../../lib/projects/issues-repo.js';
+import { PRIVATE_TICKET_RULE } from '../../lib/projects/ticket-text.js';
+import { prepareTicketsWorkspace } from '../../lib/workspace-manager/tickets-workspace.js';
 import ora from 'ora';
 import { existsSync, mkdirSync } from 'fs';
 import { rm } from 'fs/promises';
@@ -54,6 +57,8 @@ interface StrikePlan {
    * pull request opens against, so `Closes #<n>` closes exactly this issue.
    */
   closesGithubIssue?: number;
+  /** PAN-8090: where to read a ticket whose text must not reach the code repository. Overdeck then opens the pull request. */
+  privateTicket?: { number: number; repository: string };
 }
 
 /** A plan before the forge and base branch are read from the repository. */
@@ -126,7 +131,8 @@ function planStrike(issueId: string, deps: PlanStrikeDeps = defaultPlanStrikeDep
   const workspace = join(project.projectPath, 'workspaces', `feature-${normalized}-strike`);
   const forge = (config ? inferProjectForge(config) : null) ?? (config?.tracker === 'gitlab' ? 'gitlab' : null);
   const hasConfiguredBase = Boolean(config?.workspace?.pr_target || config?.workspace?.default_branch);
-  const closesGithubIssue = closableGithubIssue(config, deps.resolveGitHubIssue(issueId));
+  const github = deps.resolveGitHubIssue(issueId);
+  const closesGithubIssue = closableGithubIssue(config, github);
   return {
     issueId: issueId.toUpperCase(),
     workspace,
@@ -138,6 +144,7 @@ function planStrike(issueId: string, deps: PlanStrikeDeps = defaultPlanStrikeDep
     ...(config?.github_repo ? { githubRepo: config.github_repo } : {}),
     ...(config?.gitlab_repo ? { gitlabRepo: config.gitlab_repo } : {}),
     ...(closesGithubIssue !== undefined ? { closesGithubIssue } : {}),
+    ...(config && github.isGitHub && isSplitProject(config) ? { privateTicket: { number: github.number, repository: `${github.owner}/${github.repo}` } } : {}),
   };
 }
 
@@ -184,6 +191,8 @@ async function resolveStrikePlan(
  * If the worktree already exists, reuse it (no-op).
  */
 async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
+  const stop = issuesRepoStop(plan.issueId); // PAN-8090: an old workspace belongs to another issue; never delete or reuse it.
+  if (stop) throw new Error(stop);
   const registeredBranch = await registeredWorktreeBranch(plan.projectRoot, plan.workspace);
   if (registeredBranch === plan.branch) {
     return;
@@ -227,6 +236,7 @@ async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
       { cwd: plan.projectRoot },
     );
   }
+  await prepareTicketsWorkspace(plan.issueId, plan.workspace);
 }
 
 /** The forge command that opens the strike's pull (merge) request, as prompt lines. */
@@ -265,7 +275,7 @@ function openRequestLines(plan: StrikePlan, issueReference: string): string[] {
 
 function buildStrikePrompt(plan: StrikePlan): string {
   // A closing keyword is deliberate here. Pipeline PRs use a non-closing
-  // reference (see buildRichPRBody) because close-out owns closing their
+  // reference (see buildPullRequestText) because close-out owns closing their
   // issues; a strike has no xBRIEF and never calls `pan done`, so nothing else
   // closes its issue. PR #3972 closed PAN-3963 this way. It is emitted only
   // for a GitHub-tracked issue on the PR's own repo (see closableGithubIssue).
@@ -288,7 +298,9 @@ function buildStrikePrompt(plan: StrikePlan): string {
     '',
     '## What to do',
     '',
-    `1. Read the issue body for ${plan.issueId} (use your tracker tool, e.g. \`gh issue view\`).`,
+    plan.privateTicket
+      ? `1. Read the ticket: \`gh issue view ${plan.privateTicket.number} --repo ${plan.privateTicket.repository} --comments\`. It is private: ${PRIVATE_TICKET_RULE}`
+      : `1. Read the issue body for ${plan.issueId} (use your tracker tool, e.g. \`gh issue view\`).`,
     '2. Implement the fix in this workspace, scoped to the actual change requested.',
     '3. Commit on the strike branch with a clear message.',
     `4. Sync the latest \`${base}\` into the strike branch:`,
@@ -304,7 +316,9 @@ function buildStrikePrompt(plan: StrikePlan): string {
     '   ```bash',
     `   pan task push ${plan.issueId}`,
     '   ```',
-    ...openRequestLines(plan, issueReference),
+    ...(plan.privateTicket
+      ? [`7. That push also opened the ${request}, or found the open one, and printed its address. Overdeck writes its text; do not open or edit one yourself.`]
+      : openRequestLines(plan, issueReference)),
     `8. Print the ${request} URL as your final message, then stop. The ${request} is the completion handoff; do not send a Flywheel message.`,
     '',
     `Overdeck reviews the ${request} once its checks are green (GitHub), and merges it on its own when that review approves and the project does not hold for UAT; otherwise the operator merges it. Only the ${request} lands a strike: no background routine picks up a pushed branch that has none. Do NOT switch to \`${base}\`. Do NOT merge into \`${base}\` or merge the ${request} yourself. Do NOT push \`origin ${base}\`. Do NOT call \`pan done\`. Do NOT call \`pan done <id> --strike\`.`,

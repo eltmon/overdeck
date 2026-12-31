@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const serviceMocks = vi.hoisted(() => ({
@@ -213,6 +213,13 @@ describe('POST /api/vault/sessions/by-conversation/:name/settle (PAN-4455)', () 
     expect(res.json).toEqual(HANDOFF_SAVED.body);
     expect(res.headers['cache-control']).toBe('no-store');
     expect(handoffMock).toHaveBeenCalledWith('conv-1');
+  });
+
+  it('does not hand off the conversation of a managed bot, which would go on without the limits of the bot (PAN-8189)', async () => {
+    const res = await post('/api/vault/sessions/by-conversation/mbot-0123456789abcdef/settle', {}, asRootSession());
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ result: 'managed-bot', error: expect.stringContaining('make one on the other computer') });
+    expect(handoffMock).not.toHaveBeenCalled();
   });
 
   it('passes a non-200 hand-off outcome through unchanged', async () => {

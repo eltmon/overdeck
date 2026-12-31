@@ -3,10 +3,7 @@
  *
  * It only reads. A run is never started from here.
  */
-import { headHasFilesOf, readGitHub, REPOSITORY, type Run } from './desktop-build-check.js';
-
-/** `ci.yml` does not run for a push of only the first two, and release notes are repaired at the last minute. */
-const NOT_TESTED = [':!.pan', ':!.overdeck/memory', ':!changelog.d', ':!changelog.mdx'];
+import { changedSince, readGitHub, REPOSITORY, type Run } from './desktop-build-check.js';
 
 export interface CiRun {
   ok: boolean;
@@ -22,7 +19,7 @@ export async function checkCiRun(repoRoot: string): Promise<CiRun> {
     let running: Run | undefined;
     for (const run of runs) {
       // A newer push replaces a waiting run: `cancelled` says nothing about the files.
-      if (run.conclusion === 'cancelled' || !headHasFilesOf(repoRoot, run.head_sha, NOT_TESTED)) continue;
+      if (run.conclusion === 'cancelled' || changedSince(repoRoot, run.head_sha)?.length !== 0) continue;
       if (run.status !== 'completed') {
         running ??= run;
         continue;

@@ -16,7 +16,7 @@ describe('useTheme', () => {
       return undefined;
     });
     mockLocalStorage = {};
-    global.localStorage = {
+    vi.stubGlobal('localStorage', {
       getItem: vi.fn((key: string) => mockLocalStorage[key] || null),
       setItem: vi.fn((key: string, value: string) => {
         mockLocalStorage[key] = value;
@@ -29,7 +29,7 @@ describe('useTheme', () => {
       }),
       length: 0,
       key: vi.fn(() => null),
-    };
+    });
 
     mockClassList = new Set<string>();
     Object.defineProperty(document.documentElement, 'classList', {

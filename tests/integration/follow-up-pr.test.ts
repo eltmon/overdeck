@@ -41,7 +41,7 @@ vi.mock('../../src/lib/tracker-utils.js', async (importOriginal) => ({
 }));
 vi.mock('../../src/dashboard/server/services/tracker-config.js', () => ({
   getGitHubConfig: () => ({ token: 't', repos: [{ owner: 'acme', repo: 'service' }] }),
-  webhookRepositories: () => new Set(['acme/service']),
+  webhookRepositoryRole: (name?: string) => ({ code: name?.toLowerCase() === 'acme/service', tickets: name?.toLowerCase() === 'acme/service' }),
 }));
 vi.mock('../../src/lib/github-app-installations.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/lib/github-app-installations.js')>()), appCoversRepo: async () => false,

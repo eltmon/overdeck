@@ -85,14 +85,16 @@ export function stripProjectTtsEndpoint(config: YamlConfig | null): YamlConfig |
  * PAN-6147: and for integrations (whether a Linear user can start agents here is the operator's call).
  * PAN-6698: and for github_reader (the dashboard has one GitHub reader for every project).
  * PAN-7396: and for network (whether to spare the link is a fact about the machine).
+ * PAN-8211: and for delegation_log (what is kept of a task, and how long, is the operator's call).
  * PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
  * `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
  * `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
+ * PAN-8204: and for `models.providers.custom`: a gateway receives prompts and the operator's key.
  */
 export function stripProjectSecurity(config: YamlConfig | null): YamlConfig | null {
   if (!config) return config;
   // PAN-5108: harness CLI auto-update is machine-wide; a project file never sets it.
-  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, github_reader: _githubReader, network: _network, ...stripped } = config;
+  const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, integrations: _integrations, github_reader: _githubReader, network: _network, delegation_log: _delegationLog, ...stripped } = config;
   // PAN-5754 D-2: agent isolation is the operator's switch; an agent can commit a .pan.yaml.
   // PAN-6231: the launched program and its permission mode are the operator's choice too.
   const rest = stripLaunchKeys(stripAgentIsolation(stripped));
@@ -122,7 +124,7 @@ function withoutKey<T>(block: T, key: string): T {
 
 /**
  * PAN-6231: removes the keys that name a program to run, pick a provider's harness or set a
- * permission mode. Sibling keys stay, so the global value and then the default apply.
+ * permission mode, and the custom gateways (PAN-8204). Sibling keys stay, so the global value and then the default apply.
  */
 function stripLaunchKeys(config: YamlConfig): YamlConfig {
   const next: YamlConfig = { ...config };
@@ -134,7 +136,7 @@ function stripLaunchKeys(config: YamlConfig): YamlConfig {
   }
   if (config.kimiCode !== undefined) next.kimiCode = withoutKey(config.kimiCode, 'binaryPath');
   if (config.ui !== undefined) next.ui = withoutKey(config.ui, 'open_in_editor_command');
-  const providers = config.models?.providers;
+  const providers = withoutKey(config.models?.providers, 'custom');
   if (isYamlMap(providers)) {
     const stripped = Object.fromEntries(
       Object.entries(providers).map(([provider, value]) => [provider, withoutKey(value, 'harness')]),
@@ -144,29 +146,28 @@ function stripLaunchKeys(config: YamlConfig): YamlConfig {
   return next;
 }
 
+/** The project file of `dir`: its `.pan.yaml`, else its deprecated `.overdeck.yaml`, else null. */
+function projectFileIn(dir: string): string | null {
+  return ['.pan.yaml', '.overdeck.yaml'].map((name) => join(dir, name)).find((path) => existsSync(path)) ?? null;
+}
+
+/** Reads a project file without the keys that only the operator may set. Every sync project read goes through here. */
+function readProjectFile(filePath: string): YamlConfig | null {
+  if (filePath.endsWith('.overdeck.yaml')) {
+    process.stderr.write(
+      `[overdeck] Deprecation warning: .overdeck.yaml is deprecated. Rename it to .pan.yaml.\n`
+    );
+  }
+  return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(filePath)));
+}
+
 /**
  * Load per-project config (.pan.yaml in project root, with fallback to .overdeck.yaml)
  */
 function loadProjectConfig(): YamlConfig | null {
   const projectRoot = findProjectRoot();
-  if (!projectRoot) {
-    return null;
-  }
-
-  const newConfigPath = join(projectRoot, '.pan.yaml');
-  if (existsSync(newConfigPath)) {
-    return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(newConfigPath)));
-  }
-
-  const legacyConfigPath = join(projectRoot, '.overdeck.yaml');
-  if (existsSync(legacyConfigPath)) {
-    process.stderr.write(
-      `[overdeck] Deprecation warning: .overdeck.yaml is deprecated. Rename it to .pan.yaml.\n`
-    );
-    return stripProjectSecurity(stripProjectTtsEndpoint(loadYamlFile(legacyConfigPath)));
-  }
-
-  return null;
+  const filePath = projectRoot && projectFileIn(projectRoot);
+  return filePath ? readProjectFile(filePath) : null;
 }
 
 /**
@@ -192,15 +193,15 @@ async function loadYamlFileFromDisk(filePath: string): Promise<YamlConfig | null
 async function findProjectRootFromDisk(startDir: string = process.cwd()): Promise<string | null> {
   let currentDir = startDir;
 
-  while (currentDir !== '/') {
+  while (true) {
     try {
       await statAsync(join(currentDir, '.git'));
       return currentDir;
     } catch { /* keep walking */ }
-    currentDir = join(currentDir, '..');
+    const parent = dirname(currentDir);
+    if (parent === currentDir) return null; // `/`, and on Windows `C:\`
+    currentDir = parent;
   }
-
-  return null;
 }
 
 async function loadProjectConfigFromDisk(): Promise<YamlConfig | null> {
@@ -227,11 +228,13 @@ async function loadGlobalConfigFromDisk(): Promise<YamlConfig | null> {
 
 /**
  * PAN-7867: the config file that sets `roles.review.mode`, read as the merge reads
- * them: the project file before config.yaml. Null when neither sets it, which the
- * merged config cannot say because the default roles already hold a mode.
+ * them: the project file of `projectDir`, found as `loadProjectConfigSync` finds it
+ * (PAN-8154), before config.yaml. Null when neither sets it, which the merged config
+ * cannot say because the default roles already hold a mode.
  */
-export async function configuredReviewMode(): Promise<{ source: 'project' | 'global'; mode: ReviewMode } | null> {
-  const projectMode = (await loadProjectConfigFromDisk())?.roles?.review?.mode;
+export async function configuredReviewMode(projectDir: string | null): Promise<{ source: 'project' | 'global'; mode: ReviewMode } | null> {
+  const projectFile = projectDir === null ? null : projectFileOf(projectDir);
+  const projectMode = projectFile ? (await loadYamlFileFromDisk(projectFile))?.roles?.review?.mode : undefined;
   if (projectMode) return { source: 'project', mode: projectMode };
   const globalMode = (await loadGlobalConfigFromDisk())?.roles?.review?.mode;
   return globalMode ? { source: 'global', mode: globalMode } : null;
@@ -260,6 +263,18 @@ interface ConfigCache {
 
 let configCache: ConfigCache | null = null;
 
+/** PAN-8154: one entry per project folder ('' without one), apart from `configCache`, which is for the cwd. */
+interface ProjectConfigCache {
+  globalMtime: number;
+  /** The project file that was read. A project can move from `.overdeck.yaml` to `.pan.yaml`. */
+  projectFile: string | null;
+  projectMtime: number;
+  checkedAt: number;
+  result: ConfigLoadResult;
+}
+
+const projectConfigCache = new Map<string, ProjectConfigCache>();
+
 /**
  * PAN-6441 FR-6: `loadConfigSync` runs on every `tmuxExecAsync`, and checking
  * the mtimes walks parent directories for `.git` and stats two files. Within
@@ -284,6 +299,7 @@ export function __setConfigStatCooldownMsForTests(ms: number): void {
  */
 export function clearConfigCache(): void {
   configCache = null;
+  projectConfigCache.clear();
 }
 
 function applyEnvironmentFallbacks(config: NormalizedConfig, explicitlyDisabled: Set<ModelProvider>): void {
@@ -499,6 +515,50 @@ export function loadConfigSync(): ConfigLoadResult {
     result,
   };
 
+  return result;
+}
+
+/**
+ * The project file of a registered project folder (PAN-8154): the file in the folder itself, because a
+ * polyrepo folder is no git repository, else the one in the git root above it, as a CLI there finds it.
+ */
+function projectFileOf(projectDir: string): string | null {
+  const own = projectFileIn(projectDir);
+  if (own) return own;
+  const root = findProjectRoot(projectDir);
+  return root ? projectFileIn(root) : null;
+}
+
+function mtimeOf(filePath: string | null): number {
+  return (filePath && statSync(filePath, { throwIfNoEntry: false })?.mtimeMs) || 0;
+}
+
+/**
+ * The complete configuration of one project (PAN-8154): the layers of `loadConfigSync`, but with the
+ * project file of `projectDir` and never the one of the process cwd. Null means the global layer over
+ * the defaults. Throws when the merged config is invalid.
+ *
+ * Sync because its callers are: the review mode, a relaunch's effort and the members of a review budget.
+ */
+export function loadProjectConfigSync(projectDir: string | null): ConfigLoadResult {
+  const key = projectDir ?? '';
+  const now = Date.now();
+  const cached = projectConfigCache.get(key);
+  if (cached && configStatCooldownMs > 0 && now - cached.checkedAt < configStatCooldownMs) return cached.result;
+
+  // Taken before the read, so a file that changes in between is read again on the next check.
+  const projectFile = projectDir === null ? null : projectFileOf(projectDir);
+  const globalMtime = mtimeOf(GLOBAL_CONFIG_PATH);
+  const projectMtime = mtimeOf(projectFile);
+  if (cached && cached.projectFile === projectFile && cached.projectMtime === projectMtime && cached.globalMtime === globalMtime) {
+    cached.checkedAt = now;
+    return cached.result;
+  }
+
+  const { config, explicitlyDisabled } = mergeConfigs(projectFile ? readProjectFile(projectFile) : null, loadGlobalConfig());
+  applyEnvironmentFallbacks(config, explicitlyDisabled);
+  const result: ConfigLoadResult = { config };
+  projectConfigCache.set(key, { globalMtime, projectFile, projectMtime, checkedAt: now, result });
   return result;
 }
 

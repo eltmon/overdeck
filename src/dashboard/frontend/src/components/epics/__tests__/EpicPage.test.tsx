@@ -124,15 +124,20 @@ describe('EpicPage', () => {
     });
     renderEpicPage();
     for (const key of ['F-2', 'F-1']) {
-      fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${key}`) }));
+      const link = await screen.findByRole('link', { name: new RegExp(`^${key}`) });
+      expect(link).toHaveAttribute('href', `/issues/${key}`);
+      fireEvent.click(link);
       expect(useDashboardStore.getState().drawer.issueId).toBe(key);
       expect(window.location.pathname).toBe(pathname);
       act(() => useDashboardStore.getState().closeIssue());
     }
     expect(open).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: 'Open F-1 on its tracker' })).toHaveAttribute('href', 'https://tracker.test/browse/F-1');
-    fireEvent.click(screen.getByRole('button', { name: /^acme\/x#3/ }));
-    expect(open).toHaveBeenCalledWith('https://tracker.test/browse/acme/x#3', '_blank', 'noopener,noreferrer');
+    const elsewhere = screen.getByRole('link', { name: /^acme\/x#3/ });
+    expect(elsewhere).toHaveAttribute('href', 'https://tracker.test/browse/acme/x#3');
+    expect(elsewhere).toHaveAttribute('target', '_blank');
+    expect(elsewhere).toHaveAttribute('rel', 'noopener noreferrer');
+    fireEvent.click(elsewhere);
     expect(useDashboardStore.getState().drawer.issueId).toBeNull();
     open.mockRestore();
     unregister();

@@ -3,7 +3,7 @@ import { deriveExpectation } from '../../lib/simple/derive';
 import { selectAgentById, useDashboardStore } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
 import type { Issue } from '../../types';
-import { SimpleBrowserTabs } from '../simple/SimpleBrowserTabs';
+import { IssueBrowserTabs } from './IssueBrowserTabs';
 import type { ShownSession } from './shownSession';
 import { NO_STORY, WorkStory } from './WorkStory';
 
@@ -36,7 +36,7 @@ export function LatestWork({ issueId, issue, session, listsLoaded, onOpenStory }
           <button type="button" className="mt-[6px] text-[12px] text-primary-ink hover:underline" onClick={onOpenStory}>The whole story</button>
         </>
       ) : <p className="text-[12px] text-muted-foreground">{listsLoaded ? NO_STORY : 'Loading…'}</p>}
-      <SimpleBrowserTabs issueId={issueId} signIns={false} />
+      <IssueBrowserTabs issueId={issueId} />
     </>
   );
 }
