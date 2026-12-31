@@ -1,10 +1,10 @@
 /**
- * PAN-2908 · C-SIMPLE — the simple-mode action handlers.
+ * PAN-2908 · C-SIMPLE — the action handlers of Home and the drawer.
  *
  * Thin wrappers over the EXISTING endpoints (no new server routes). Every
  * mutation refreshes the dashboard state on success and surfaces errors via
- * the global alert dialog. Advanced actions (stop/wipe/reset…) deliberately
- * do not exist here — they live in Advanced mode only.
+ * the global alert dialog. Destructive actions (stop/wipe/reset…) deliberately
+ * do not exist here.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { refreshDashboardState } from '../refresh-dashboard-state';

@@ -100,7 +100,7 @@ beforeEach(() => {
   setIntegrationInstalls(installs as never);
   setDirectoryClient({ status: () => ({ machines: [{ environmentId: 'env-laptop', label: 'laptop' }] }) } as never);
   ties = new ChatTies({ store: new ChatTieStore(() => file), installs: installs as never, files: { forget: async () => undefined }, queued: () => undefined, now: () => 1, newId: randomUUID });
-  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, now: () => 1, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
+  const runner = new ChatTieRunner({ ties, doors: {} as never, files: {} as never, fileDoors: {} as never, status: {} as never, now: () => 1, log: () => undefined, holdAnswer: () => false, holdMixed: () => false, refused: () => undefined });
   vi.spyOn(runner, 'wake').mockImplementation(() => undefined);
   runner.register('slack', {
     name: { source: 'slack', label: 'Slack', place: 'channel' },
@@ -134,7 +134,7 @@ const say = (thread: string, eventId: string) =>
 describe('POST /api/anywhere/chat-ties', () => {
   it('connects a channel by name or conv/<id>, and the list shows it', async () => {
     const { id } = conversation('Badger');
-    expect(await connect()).toMatchObject({ status: 200, json: { tie: { ...DESIGN, state: 'ok', waiting: 0, conversation: { name: otter, title: 'Otter' } } } });
+    expect(await connect()).toMatchObject({ status: 200, json: { tie: { ...DESIGN, state: 'ok', waiting: 0, queue: [], conversation: { name: otter, title: 'Otter' } } } });
     expect(await connect({ place: 'C0WEB', placeLabel: '#web', conversation: `conv/${id}` })).toMatchObject({ status: 200, json: { tie: { conversation: { id, title: 'Badger' } } } });
     expect(await connect({ provider: 'google-chat', installationId: '1001', place: 'AAAA', placeLabel: 'Team' })).toMatchObject({ status: 200 });
 
@@ -202,6 +202,19 @@ describe('POST /api/anywhere/chat-ties', () => {
 });
 
 describe('GET /api/anywhere/chat-ties', () => {
+  it('lists the messages that wait, oldest first, and no other (PAN-8249)', async () => {
+    await connect();
+    await say('t0', 'e0');
+    await ties.change((await ties.messages())[0]!.message, { state: 'sent', conversation: otter, sentAt: 1 });
+    const ask = (eventId: string, name: string, text: string) => ties.enqueue(DESIGN, { thread: 't1', eventId, requester: 'bob', name, text, files: text === '' ? 1 : 0, passed: PASSED_OWNER });
+    await ask('e1', 'Bob', `why is\n*CI* red? ${'and '.repeat(40)}`);
+    await ask('e2', 'Mia', '');
+    const [row] = (await call('GET', PATH)).json.ties;
+    expect(row).toMatchObject({ waiting: 2, queue: [{ at: new Date(1).toISOString(), writer: 'Bob' }, { at: new Date(1).toISOString(), writer: 'Mia', words: '' }] });
+    expect(row.queue[0].words).toMatch(/^why is CI red\? and .*…$/);
+    expect(row.queue[0].words.length).toBeLessThanOrEqual(80);
+  });
+
   it('says what became of the conversation', async () => {
     await connect();
     const state = async () => (await call('GET', PATH)).json.ties[0];

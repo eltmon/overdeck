@@ -2,7 +2,8 @@
  * The one place to add issues to a book (PAN-5597 WI-7). With an empty
  * search it lists the top of the backlog; with a query it lists matching open
  * issues. One "Add to" control picks the lane. Rows can also be dragged onto
- * a lane in the issue list (`ADD_ISSUE_DRAG_TYPE`).
+ * a lane in the issue list (`ADD_ISSUE_DRAG_TYPE`). The ID and the title open
+ * the issue, and the line below says its word (PAN-8038).
  */
 import { useState } from 'react';
 import type { OrderBookLane } from '@overdeck/contracts';
@@ -11,6 +12,8 @@ import { X } from 'lucide-react';
 
 import { selectIssues, useDashboardStore } from '../../lib/store';
 import type { Issue } from '../../types';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { useWordsOf } from '../issue-times/useWordsOf';
 import { ADD_ISSUE_DRAG_TYPE } from './BookIssueList';
 import { ChooseHomes } from './ChooseHomes';
 import { bookPath, errorMessage, orderBookRequest, type OrderBookEditorProps } from './orderBookApi';
@@ -54,6 +57,7 @@ interface PanelRow {
 
 export function AddIssuesPanel({ book, books, project, onBookChange, onError, onClose }: AddIssuesPanelProps) {
   const issues = useDashboardStore(selectIssues) as Issue[];
+  const wordsOf = useWordsOf();
   const [lane, setLane] = useState<OrderBookLane>('A');
   const [query, setQuery] = useState('');
   const [adding, setAdding] = useState<string | null>(null);
@@ -157,10 +161,11 @@ export function AddIssuesPanel({ book, books, project, onBookChange, onError, on
               className="list-row flex min-w-0 items-center gap-2 border-t border-border py-2 first:border-t-0"
             >
               <div className="min-w-0 flex-1">
-                <div className="truncate text-foreground">{row.title}</div>
-                <div className="text-[11px] text-muted-foreground">
-                  <span className="font-mono">{row.issue}</span>
-                  {row.position !== undefined && <> · backlog #{row.position}</>}
+                <IssueOpener issueId={row.issue} className="block w-fit max-w-full truncate text-foreground">{row.title}</IssueOpener>
+                <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-muted-foreground">
+                  <IssueOpener issueId={row.issue} className="font-mono" />
+                  <span>· {wordsOf(row.issue, 'backlog').text}</span>
+                  {row.position !== undefined && <span>· backlog #{row.position}</span>}
                 </div>
               </div>
               {owner ? (

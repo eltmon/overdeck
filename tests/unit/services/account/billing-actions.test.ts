@@ -15,6 +15,7 @@ import {
 import { parseBillingConfig } from '../../../../services/account/src/billing/catalog.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import { addGrant } from '../../../../services/account/src/grants.ts';
+import { PLAN_NOT_YET_TEXT } from '../../../../services/account/src/billing/catalog.ts';
 import { escapeHtml } from '../../../../services/account/src/pages.ts';
 import { makeAccountClient } from './helpers/account.ts';
 import { billingEnv, fakeCreem, seedSubscription, TEST_PRODUCT_IDS, type CreemRoute } from './helpers/billing.ts';
@@ -54,6 +55,9 @@ describe('POST /account/billing/checkout (PAN-4294 billing-actions)', () => {
     expect(page).toContain('Continue to payment');
     expect(page).toContain(`<a href="${escapeHtml(CHECKOUT_URL)}" rel="noreferrer">${CHECKOUT_LINK_TEXT}</a>`);
     expect(page).toContain(CARD_NOTE);
+    // PAN-8156: what does not exist yet stands above the link to the payment.
+    expect(page.indexOf(PLAN_NOT_YET_TEXT)).toBeGreaterThan(0);
+    expect(page.indexOf(PLAN_NOT_YET_TEXT)).toBeLessThan(page.indexOf(escapeHtml(CHECKOUT_URL)));
     expect(page).not.toContain('<script');
     const [row] = await checkouts(env);
     expect(row).toMatchObject({ user_id: 'u1', product_key: 'founding_annual_relay', founding: 1, creem_checkout_id: 'ch_1', expires_at: T0 + HOUR });
@@ -132,6 +136,28 @@ describe('POST /account/billing/checkout (PAN-4294 billing-actions)', () => {
     expect(await res.text()).toContain(ALREADY_SUBSCRIBED_MESSAGE);
   });
 
+  it.each(['active', 'trialing', 'past_due', 'scheduled_cancel'])('a %s plan refuses a second checkout with 409 (PAN-8156)', async (status) => {
+    const { env, creem, client } = await setup();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u1', status, paidThrough: T0 + HOUR });
+    expect((await client.post('/account/billing/checkout', { plan: 'annual' })).status).toBe(409);
+    expect(creem.requests).toEqual([]);
+  });
+
+  it('a cancelled plan with paid time left can be followed by a new one at once (PAN-8156)', async () => {
+    const { env, creem, client } = await setup();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u1', status: 'canceled', paidThrough: T0 + 100 * HOUR });
+    const res = await client.post('/account/billing/checkout', { plan: 'monthly', relay: '1' });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(escapeHtml(CHECKOUT_URL));
+    expect(creem.requests[0]?.body).toMatchObject({ product_id: TEST_PRODUCT_IDS.anywhere_monthly_relay });
+  });
+
+  it('a plan the operator ended can be followed by a new one (PAN-8156)', async () => {
+    const { env, client } = await setup();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u1', paidThrough: T0 + 100 * HOUR, endedAt: T0 - HOUR });
+    expect((await client.post('/account/billing/checkout', { plan: 'annual' })).status).toBe(200);
+  });
+
   it('cross-site Origin or a missing csrf field is 403; billing unconfigured is 503', async () => {
     const { client, env } = await setup();
     expect((await client.post('/account/billing/checkout', { plan: 'annual' }, { origin: 'https://evil.test' })).status).toBe(403);
@@ -186,6 +212,17 @@ describe('POST /account/billing/relay (PAN-4294 billing-actions)', () => {
     await seedSubscription(env, { subscriptionId: 'sub_2', userId: 'u1', paidThrough: T0 + HOUR });
     expect((await client.post('/account/billing/relay', { action: 'add' })).status).toBe(502);
     expect(await env.DB.prepare('SELECT product_key FROM subscriptions').first('product_key')).toBe('anywhere_annual');
+  });
+});
+
+describe('POST /account/billing/relay on a plan cancelled at the end of its period (PAN-8156)', () => {
+  it('is 409 and says where to resume it', async () => {
+    const { env, creem, client } = await setup();
+    await seedSubscription(env, { subscriptionId: 'sub_1', userId: 'u1', status: 'scheduled_cancel', paidThrough: T0 + HOUR });
+    const res = await client.post('/account/billing/relay', { action: 'add' });
+    expect(res.status).toBe(409);
+    expect(await res.text()).toContain('Your subscription is ending. Resume it in Manage billing to change the relay.');
+    expect(creem.requests).toEqual([]);
   });
 });
 

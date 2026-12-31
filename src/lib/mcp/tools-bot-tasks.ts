@@ -1,7 +1,7 @@
 /**
  * PAN-6363: the bot task tools. An agent hands a connected bot a job with
  * `send_bot_task`; the bot finds, claims and reports it with the three bot
- * tools. Each proxies a `/api/bot-tasks` route with the caller's own token, so
+ * tools. `list_bots` (PAN-8186) reads the bot directory. Each proxies a `/api/bot-tasks` route with the caller's own token, so
  * the route decides who the caller is.
  *
  * Audiences (D-11): `send_bot_task` is for agent tokens and is dropped for an
@@ -103,6 +103,23 @@ const listBotTasks: OverdeckTool = {
   },
 };
 
+/** PAN-8186: the bot directory. Creating and changing bots has no tool: only the operator may. */
+const listBots: OverdeckTool = {
+  name: 'list_bots',
+  title: 'List bots',
+  description:
+    'List the bots of this Overdeck. kind "managed" is a bot Overdeck keeps for a chosen computer, with its purpose, agent, projects, status and availability; '
+    + 'kind "connected" is an external app that signed in. Two bots can have one name, so use the id. '
+    + 'A managed bot cannot take tasks yet: send_bot_task reaches connected bots only.',
+  scope: 'read:state',
+  audience: 'any',
+  fencedForIsolated: true,
+  inputSchema: { type: 'object', properties: {} },
+  async run(_args, ctx) {
+    return routeResult(await ctx.api.request('GET', '/api/managed-bots'));
+  },
+};
+
 const claimBotTask: OverdeckTool = {
   name: 'claim_bot_task',
   title: 'Claim an Overdeck task',
@@ -163,4 +180,4 @@ const reportBotTask: OverdeckTool = {
   },
 };
 
-export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [sendBotTask, listBotTasks, claimBotTask, reportBotTask];
+export const BOT_TASK_TOOLS: readonly OverdeckTool[] = [sendBotTask, listBots, listBotTasks, claimBotTask, reportBotTask];

@@ -30,19 +30,21 @@ const BASE = 'https://share.test';
 const SLOW = 60_000;
 const OWNER = { id: 1, login: 'owner' };
 const VIEWER_A = { id: 100, login: 'alice' };
+/** A host whose plan has no relay (PAN-8155); the others have it. */
+const FREE_HOST = { id: 300, login: 'free-host' };
 const tokenFor = (githubId: number) => 'odd_' + githubId.toString(16).padStart(64, '0');
 
 /** Device tokens the account stub accepts, mapped to the identity it returns. */
 const ACCOUNT_STUB = `
 import { WorkerEntrypoint } from 'cloudflare:workers';
 const USERS = ${JSON.stringify(
-  Object.fromEntries([OWNER, VIEWER_A].map((u) => [tokenFor(u.id), { githubId: u.id, githubLogin: u.login }])),
+  Object.fromEntries([OWNER, VIEWER_A, FREE_HOST].map((u) => [tokenFor(u.id), { githubId: u.id, githubLogin: u.login, relay: u !== FREE_HOST }])),
 )};
 export class AccountRpc extends WorkerEntrypoint {
   async verifyDevice(token) {
     const user = USERS[token];
     if (!user) return { ok: false, error: 'invalid_token' };
-    return { ok: true, userId: 'u' + user.githubId, githubId: user.githubId, githubLogin: user.githubLogin, deviceId: 'd' + user.githubId };
+    return { ok: true, userId: 'u' + user.githubId, githubId: user.githubId, githubLogin: user.githubLogin, deviceId: 'd' + user.githubId, entitlement: { relay: user.relay } };
   }
   // PAN-4481 browser sign-in: the code odc_test redeems to viewer A's device token.
   async redeemWebCode(input) {
@@ -59,6 +61,7 @@ export default { fetch() { return new Response('account stub'); } };
 const ACCOUNT_BASE = 'https://account.test';
 const WEB_SESSION_KEY = 'ab'.repeat(32);
 
+const FRAME_LIMIT = 100;
 const TURN_KEY_ID = 'turn-key-test';
 const TURN_API_TOKEN = 'turn-api-token-test';
 const STUB_ICE_SERVERS = [
@@ -96,6 +99,8 @@ beforeAll(async () => {
             TURN_KEY_API_TOKEN: { type: 'text', value: TURN_API_TOKEN }, // a Worker secret in production; same string binding at runtime
             ACCOUNT_BASE_URL: { type: 'text', value: ACCOUNT_BASE },
             WEB_SESSION_KEY: { type: 'text', value: WEB_SESSION_KEY }, // a Worker secret in production
+            // 3000 in production; low here so one test can reach it.
+            FRAME_LIMIT: { type: 'rate-limit', namespace: '1003', simple: { limit: FRAME_LIMIT, period: 60 } },
           },
           exports: { ShareRoom: { type: 'durable-object', storage: 'sqlite' } },
         },
@@ -240,6 +245,41 @@ describe('share service on real workerd (PAN-658 share-room-do)', () => {
     expect((await req('/v1/rooms/BCDFGHJK/host?v=2', { headers: { ...auth, Upgrade: 'websocket' } })).status).toBe(400);
     const unknownRoom = await req('/v1/rooms/BCDFGHJK/host?v=1', { headers: { ...auth, Upgrade: 'websocket' } });
     expect(unknownRoom.status).toBe(404);
+  }, SLOW);
+
+  it('a free host gets a room without the relay, STUN for both sides, and 1008 over the message limit (PAN-8155)', async () => {
+    const mintsBefore = turnRequests.length;
+    const created = await req('/v1/rooms', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${tokenFor(FREE_HOST.id)}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope: { kind: 'conversation', conversationId: 'conv-free' } }),
+    });
+    expect(created.status).toBe(201);
+    const { shortCode, hostToken, snapshot } = (await created.json()) as { shortCode: string; hostToken: string; snapshot: { relay?: boolean } };
+    expect(snapshot.relay).toBe(false);
+
+    const host = await openSocket(`/v1/rooms/${shortCode}/host?v=1`, `Bearer ${hostToken}`);
+    expect((await host.waitFor(isType('room')))['snapshot']).toMatchObject({ relay: false });
+    const viewer = await openSocket(`/v1/rooms/${shortCode}/join?v=1`, `Bearer ${tokenFor(VIEWER_A.id)}`);
+    await viewer.waitFor(status('lobby'));
+    host.send({ type: 'admit', githubId: VIEWER_A.id });
+    await viewer.waitFor(status('admitted'));
+
+    const stun = { type: 'ice-servers', iceServers: [{ urls: ['stun:stun.cloudflare.com:3478'] }] };
+    host.send({ type: 'ice-servers' });
+    expect(await host.waitFor(isType('ice-servers'))).toEqual(stun);
+    viewer.send({ type: 'ice-servers' });
+    expect(await viewer.waitFor(isType('ice-servers'))).toEqual(stun);
+    expect(turnRequests).toHaveLength(mintsBefore);
+
+    // Enough for one full window even when the minute turns while they are sent.
+    for (let i = 0; i < 2 * FRAME_LIMIT + 50; i++) host.send({ type: 'ice-servers' });
+    expect(await host.waitClose()).toEqual({ code: 1008, reason: 'too many messages' });
+    expect(viewer.closed).toBeNull();
+    await viewer.waitFor(status('host-disconnected'));
+
+    expect((await req(`/v1/rooms/${shortCode}`, { method: 'DELETE', headers: { Authorization: `Bearer ${hostToken}` } })).status).toBe(204);
+    expect(unexpectedOutbound).toEqual([]);
   }, SLOW);
 
   it('drives a room through lobby, admission, signaling, kick, revoke, unrevoke and deletion', async () => {

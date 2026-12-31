@@ -96,6 +96,12 @@ export interface IsolationPolicy {
   createBeforeLaunch: PlaceholderFile[];
   /** Unix sockets are denied unless Docker access is allowed (then only the masks apply). */
   allowAllUnixSockets: boolean;
+  /** The hosts a sandboxed command may reach. */
+  allowedDomains: string[];
+  /** The only built-in tools of Claude Code the session has (`--tools`); null for all of them. */
+  builtInTools: string[] | null;
+  /** Tools of Claude Code that are denied altogether. */
+  deniedTools: string[];
 }
 
 /** The operator secret set inside `<OVERDECK_HOME>` (D-8 read deny). */
@@ -149,6 +155,8 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   join('conversations', 'embeddings.db*'),
   'archived-transcripts',
   'antigravity',
+  // The approved external agents, and the conversations with them (PAN-8205).
+  'a2a',
 ];
 
 /** Whether `path` is, or is inside, an entry of the two lists above. An entry ending in `*` matches names by prefix. */
@@ -385,6 +393,41 @@ export function buildIsolationPolicy(input: IsolationPolicyInput): IsolationPoli
       ...commonDirs.map((dir) => ({ path: join(dir, 'commondir'), content: '.' })),
     ],
     allowAllUnixSockets: input.allowDocker,
+    allowedDomains: ['*'],
+    builtInTools: null,
+    deniedTools: [],
+  };
+}
+
+/**
+ * All that a managed bot has of Claude Code itself; the rest is the `overdeck` MCP server. The sandbox holds
+ * Bash commands only: other built-in tools start cloud sessions, write to other sessions or schedule work.
+ * So this names what is allowed, and a tool that a later version adds is closed until somebody adds it here.
+ */
+export const DELEGATED_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep'];
+
+/** The second layer, for a tool that is there in spite of `--tools`. Not complete, and it need not be. */
+export const DELEGATED_DENIED_TOOLS: readonly string[] = [
+  'Bash', 'BashOutput', 'Monitor', 'PowerShell', 'WebFetch', 'WebSearch',
+  'Agent', 'Task', 'Workflow', 'Skill', 'SendMessage', 'RemoteTrigger', 'PushNotification', 'CronCreate', 'ScheduleWakeup', 'EnterWorktree',
+  'Edit', 'Write', 'NotebookEdit',
+];
+
+/**
+ * PAN-8187: the policy of a session that works on a job of a managed bot. Everything outside its own
+ * cache goes through the broker (`authority-effects.ts`), so it gets three tools that read, no shell, no
+ * network and no writable workspace. The operator's `allow_docker` and `allow_write` do not apply: they were given to
+ * the operator's own agents, and a teammate can ask a bot.
+ */
+export function buildDelegatedIsolationPolicy(input: IsolationPolicyInput): IsolationPolicy {
+  const policy = buildIsolationPolicy({ ...input, allowDocker: false, extraAllowWrite: [] });
+  return {
+    ...policy,
+    allowWrite: [input.agentCacheDir],
+    denyWrite: unique([...policy.denyWrite, input.workspace]),
+    allowedDomains: [],
+    builtInTools: [...DELEGATED_TOOLS],
+    deniedTools: [...DELEGATED_DENIED_TOOLS],
   };
 }
 

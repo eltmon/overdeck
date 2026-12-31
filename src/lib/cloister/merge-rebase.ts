@@ -21,6 +21,7 @@ import { moveWorkspace, readHead, withPrivateWorktree, type PrivateWorktree, typ
 import type { GitEnvFor } from '../git/trusted-git-env.js';
 import { commitPendingIssueArtifacts } from '../overdeck/plan-artifact-commit.js';
 import { issuePushPolicy } from '../projects/push-policy.js';
+import { ticketTextRefusal } from '../work/ticket-text-check.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -119,6 +120,9 @@ async function rebaseHeadAndPush(
   leaseHead: string | undefined,
 ): Promise<RebaseResult> {
   const logPrefix = `[merge-rebase] ${issueId}`;
+  // PAN-8090: before the rebase, because every rebased commit is a new one.
+  const ticketText = await ticketTextRefusal(issueId, workspace.dir, workspace.env, head);
+  if (ticketText) return { success: false, reason: ticketText };
   const lease = leaseHead ? `--force-with-lease=refs/heads/${featureBranch}:${leaseHead}` : '--force-with-lease';
 
   return withPrivateWorktree(workspace, head, async (tree): Promise<RebaseResult> => {

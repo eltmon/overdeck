@@ -23,6 +23,14 @@
  * leave out the words that were not approved. A refused comment has no entry. The row outlives its entry,
  * because a declined comment stays held back; it has no text and no name.
  *
+ * `foreign_message_people` (PAN-8246) holds the people whose messages go on by themselves after a countdown. A
+ * message that counts has its deadline in `auto_at`, an absolute time, and the length of its countdown in
+ * `auto_seconds`. A claim by the countdown names the deadline it saw, and a press, a stop and a second dashboard
+ * all change it, so only one of them wins. `auto_off` keeps a message out of the countdown: `owner` when the
+ * owner stopped it, `failed` when a delivery did not arrive. `auto_told` is 1 while the last text to the writer
+ * says that the message goes on by itself. After a press `auto_seconds` is null, so a sent message that still has
+ * it went on by its countdown.
+ *
  * The tables are created here, idempotently, the first time each database handle
  * is used (the `agent-question-records.ts` pattern).
  */
@@ -81,6 +89,23 @@ export interface ForeignMessageRecord extends NewForeignMessage {
   readonly endedAtMs: number | null;
   readonly lastError: string | null;
   readonly passedOn: ForeignMessageFiles | null;
+  /** The deadline of its countdown. */
+  readonly autoAtMs: number | null;
+  /** How long that countdown is in all. */
+  readonly autoSeconds: number | null;
+  readonly autoOff: 'owner' | 'failed' | null;
+  readonly autoTold: boolean;
+}
+
+/** One account of one writer at one door whose messages go on by themselves. */
+export interface ForeignMessagePerson {
+  readonly id: string;
+  readonly door: string;
+  readonly account: string;
+  readonly writerId: string;
+  readonly writerName: string | null;
+  readonly seconds: number;
+  readonly sinceMs: number;
 }
 
 /** A comment in a tracker. `trackerCommentRef` makes it, so both sides of the table use one key. */
@@ -125,15 +150,39 @@ interface Row {
   ended_at: number | null;
   last_error: string | null;
   passed_on: string | null;
+  auto_at: number | null;
+  auto_seconds: number | null;
+  auto_off: 'owner' | 'failed' | null;
+  auto_told: number;
+}
+
+interface PersonRow {
+  id: string;
+  door: string;
+  account: string;
+  writer_id: string;
+  writer_name: string | null;
+  seconds: number;
+  since: number;
 }
 
 const CREATE_TABLES = [
-  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text)',
+  'CREATE TABLE IF NOT EXISTS `foreign_messages` (`id` text PRIMARY KEY NOT NULL, `event_key` text NOT NULL UNIQUE, `kind` text NOT NULL, `parent_id` text, `door` text NOT NULL, `payload` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `place_key` text NOT NULL, `place_label` text NOT NULL, `thread_key` text NOT NULL, `target` text NOT NULL, `text` text NOT NULL, `context` text, `edited_text` text, `reason` text, `answer_first` integer NOT NULL, `status` text NOT NULL, `revision` integer NOT NULL, `repeats` integer NOT NULL, `arrived_at` integer NOT NULL, `claimed_at` integer, `ended_at` integer, `last_error` text, `passed_on` text, `auto_at` integer, `auto_seconds` integer, `auto_off` text, `auto_told` integer NOT NULL DEFAULT 0)',
   'CREATE INDEX IF NOT EXISTS `foreign_messages_status` ON `foreign_messages` (`status`, `arrived_at`)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_settings` (`key` text PRIMARY KEY NOT NULL, `value` text NOT NULL)',
   'CREATE TABLE IF NOT EXISTS `foreign_message_comments` (`comment_key` text PRIMARY KEY NOT NULL, `issue_id` text NOT NULL, `entry_id` text, `was_approved` integer NOT NULL DEFAULT 0)',
   'CREATE INDEX IF NOT EXISTS `foreign_message_comments_issue` ON `foreign_message_comments` (`issue_id`)',
+  'CREATE TABLE IF NOT EXISTS `foreign_message_people` (`id` text PRIMARY KEY NOT NULL, `door` text NOT NULL, `account` text NOT NULL, `writer_id` text NOT NULL, `writer_name` text, `seconds` integer NOT NULL, `since` integer NOT NULL, UNIQUE (`door`, `account`, `writer_id`))',
 ].join(';\n');
+
+/** The columns that came after PAN-7881, for a table from before them. */
+const LATER_COLUMNS: readonly (readonly [name: string, type: string])[] = [
+  ['passed_on', 'text'],
+  ['auto_at', 'integer'],
+  ['auto_seconds', 'integer'],
+  ['auto_off', 'text'],
+  ['auto_told', 'integer NOT NULL DEFAULT 0'],
+];
 
 const LIVE = "('waiting', 'sending')";
 const NO_CONTEXT: ForeignMessageContext = { ownerName: null, quoted: null, thread: null, files: 0 };
@@ -144,10 +193,13 @@ function database(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLES);
-    // A table from before PAN-7966. Another process can add the column first, which the top-up allows.
+    // Another process can add a column first, which the top-up allows.
     const columns = db.prepare('PRAGMA table_info(`foreign_messages`)').all<{ name: string }>();
-    if (!columns.some((column) => column.name === 'passed_on')) {
-      runSchemaTopUp(db, 'ALTER TABLE `foreign_messages` ADD COLUMN `passed_on` text');
+    for (const [name, type] of LATER_COLUMNS) {
+      if (columns.some((column) => column.name === name)) continue;
+      runSchemaTopUp(db, `ALTER TABLE \`foreign_messages\` ADD COLUMN \`${name}\` ${type}`);
+      // What was not delivered before there was a countdown needs the owner too.
+      if (name === 'auto_off') runSchemaTopUp(db, "UPDATE `foreign_messages` SET `auto_off` = 'failed' WHERE `status` = 'waiting' AND `last_error` IS NOT NULL");
     }
     tableReady.add(db);
   }
@@ -181,6 +233,10 @@ function fromRow(row: Row): ForeignMessageRecord {
     endedAtMs: row.ended_at,
     lastError: row.last_error,
     passedOn: row.passed_on === null ? null : JSON.parse(row.passed_on) as ForeignMessageFiles,
+    autoAtMs: row.auto_at,
+    autoSeconds: row.auto_seconds,
+    autoOff: row.auto_off,
+    autoTold: row.auto_told === 1,
   };
 }
 
@@ -215,6 +271,16 @@ export function insertForeignMessage(message: NewForeignMessage): void {
 
 export function getForeignMessage(id: string): ForeignMessageRecord | null {
   return rows('SELECT * FROM foreign_messages WHERE id = ?', id)[0] ?? null;
+}
+
+/** How far a message is, without its text: a job made from it may start only after the owner let it through (PAN-8187). */
+export function foreignMessageStatus(id: string): ToApproveStatus | null {
+  return database().prepare('SELECT status FROM foreign_messages WHERE id = ?').get<{ status: ToApproveStatus }>(id)?.status ?? null;
+}
+
+/** The words the owner let through, or null while they wait or when they were not let through (PAN-8187). */
+export function foreignMessageWords(id: string): string | null {
+  return database().prepare("SELECT COALESCE(edited_text, text) AS words FROM foreign_messages WHERE id = ? AND status IN ('sending', 'sent')").get<{ words: string }>(id)?.words ?? null;
 }
 
 export function getForeignMessageByEvent(eventKey: string): ForeignMessageRecord | null {
@@ -258,24 +324,38 @@ export function repeatForeignMessage(same: Pick<NewForeignMessage, 'door' | 'wri
   return changes === 1 ? known.id : null;
 }
 
-/** Takes a waiting entry for one approval. False when it was decided, or its text changed, meanwhile. */
-export function claimForeignMessage(id: string, revision: number, claim: { editedText: string | null; answerFirst: boolean; nowMs: number }): boolean {
-  return database().prepare(
-    "UPDATE foreign_messages SET status = 'sending', edited_text = ?, answer_first = ?, claimed_at = ?, last_error = NULL WHERE id = ? AND status = 'waiting' AND revision = ?",
-  ).run(claim.editedText, claim.answerFirst ? 1 : 0, claim.nowMs, id, revision).changes === 1;
+/**
+ * Takes a waiting entry for one delivery. False when it was decided, or its text changed, meanwhile. A countdown names
+ * its deadline in `automaticAtMs`, and gets the entry only while that deadline still stands.
+ */
+export function claimForeignMessage(
+  id: string,
+  revision: number,
+  claim: { editedText: string | null; answerFirst: boolean; nowMs: number; automaticAtMs?: number },
+): boolean {
+  const values = [claim.editedText, claim.answerFirst ? 1 : 0, claim.nowMs, id, revision];
+  const set = "UPDATE foreign_messages SET status = 'sending', edited_text = ?, answer_first = ?, claimed_at = ?, last_error = NULL";
+  const where = "WHERE id = ? AND status = 'waiting' AND revision = ?";
+  return (claim.automaticAtMs === undefined
+    ? database().prepare(`${set}, auto_at = NULL, auto_seconds = NULL ${where}`).run(...values)
+    : database().prepare(`${set} ${where} AND auto_at = ? AND auto_off IS NULL`).run(...values, claim.automaticAtMs)
+  ).changes === 1;
 }
 
-/** A claimed entry was not sent: it waits again and says why. The edit is dropped, so only a text the owner sees can go. */
+/**
+ * A claimed entry was not sent: it waits again and says why. The edit is dropped, so only a text the owner sees can go,
+ * and no countdown sends it, because it may have arrived.
+ */
 export function reopenForeignMessage(id: string, revision: number, error: string): boolean {
   return database().prepare(
-    "UPDATE foreign_messages SET status = 'waiting', edited_text = NULL, claimed_at = NULL, last_error = ? WHERE id = ? AND status = 'sending' AND revision = ?",
+    "UPDATE foreign_messages SET status = 'waiting', edited_text = NULL, claimed_at = NULL, last_error = ?, auto_at = NULL, auto_off = 'failed' WHERE id = ? AND status = 'sending' AND revision = ?",
   ).run(error, id, revision).changes === 1;
 }
 
-/** The writer changed the message: a claimed entry waits again with the new text and a higher revision. */
+/** The writer changed the message: a claimed entry waits again with the new text and a higher revision, and counts from the start. */
 export function replaceForeignMessageText(id: string, revision: number, text: string, note: string): boolean {
   return database().prepare(
-    "UPDATE foreign_messages SET status = 'waiting', text = ?, edited_text = NULL, claimed_at = NULL, last_error = ?, revision = revision + 1 WHERE id = ? AND status = 'sending' AND revision = ?",
+    "UPDATE foreign_messages SET status = 'waiting', text = ?, edited_text = NULL, claimed_at = NULL, last_error = ?, auto_at = NULL, auto_seconds = NULL, revision = revision + 1 WHERE id = ? AND status = 'sending' AND revision = ?",
   ).run(text, note, id, revision).changes === 1;
 }
 
@@ -359,4 +439,86 @@ export function getForeignMessageSetting(key: string): string | null {
 
 export function setForeignMessageSetting(key: string, value: string): void {
   database().prepare('INSERT INTO foreign_message_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+}
+
+// ---- the countdown (PAN-8246) ----
+
+const personFrom = (row: PersonRow): ForeignMessagePerson => ({
+  id: row.id, door: row.door, account: row.account, writerId: row.writer_id, writerName: row.writer_name, seconds: row.seconds, sinceMs: row.since,
+});
+
+/** The people whose messages go on by themselves, the first one switched on first. */
+export function listForeignMessagePeople(): ForeignMessagePerson[] {
+  return database().prepare('SELECT * FROM foreign_message_people ORDER BY since, id').all<PersonRow>().map(personFrom);
+}
+
+/** False when this account of the writer has a rule already: then only its seconds and the name change. */
+export function putForeignMessagePerson(person: ForeignMessagePerson): boolean {
+  const db = database();
+  return db.transaction(() => {
+    const isKnown = db.prepare('UPDATE foreign_message_people SET seconds = ?, writer_name = ? WHERE door = ? AND account = ? AND writer_id = ?')
+      .run(person.seconds, person.writerName, person.door, person.account, person.writerId).changes === 1;
+    if (isKnown) return false;
+    db.prepare('INSERT INTO foreign_message_people (id, door, account, writer_id, writer_name, seconds, since) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(person.id, person.door, person.account, person.writerId, person.writerName, person.seconds, person.sinceMs);
+    return true;
+  })();
+}
+
+/** False when there is no such person. */
+export function setForeignMessagePersonSeconds(id: string, seconds: number): boolean {
+  return database().prepare('UPDATE foreign_message_people SET seconds = ? WHERE id = ?').run(seconds, id).changes === 1;
+}
+
+/** False when there is no such person. */
+export function deleteForeignMessagePerson(id: string): boolean {
+  return database().prepare('DELETE FROM foreign_message_people WHERE id = ?').run(id).changes === 1;
+}
+
+/** Whether a countdown can start, runs, or has to be taken back at its writer. Asked every second. */
+export function hasCountdownWork(): boolean {
+  return database().prepare(`
+    SELECT EXISTS (SELECT 1 FROM foreign_message_people)
+        OR EXISTS (SELECT 1 FROM foreign_messages WHERE status = 'waiting' AND (auto_at IS NOT NULL OR auto_told = 1)) AS n
+  `).get<{ n: number }>()?.n === 1;
+}
+
+/** False when the entry was decided, stopped or started meanwhile. */
+export function startForeignCountdown(id: string, revision: number, countdown: { readonly atMs: number; readonly seconds: number }): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET auto_at = ?, auto_seconds = ?, auto_told = 1 WHERE id = ? AND status = 'waiting' AND revision = ? AND auto_at IS NULL AND auto_off IS NULL",
+  ).run(countdown.atMs, countdown.seconds, id, revision).changes === 1;
+}
+
+/** Ends the countdown with this deadline. The entry can count again. */
+export function clearForeignCountdown(id: string, atMs: number): boolean {
+  return database().prepare("UPDATE foreign_messages SET auto_at = NULL, auto_seconds = NULL WHERE id = ? AND status = 'waiting' AND auto_at = ?").run(id, atMs).changes === 1;
+}
+
+/** The owner decides this entry alone. One whose delivery failed keeps that, because a new rule must not send it. */
+export function holdForeignMessage(id: string, revision: number): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET auto_at = NULL, auto_seconds = NULL, auto_off = 'owner' WHERE id = ? AND status = 'waiting' AND revision = ? AND auto_off IS NULL",
+  ).run(id, revision).changes === 1;
+}
+
+/** Takes back what `holdForeignMessage` did. */
+export function releaseForeignMessage(id: string): boolean {
+  return database().prepare("UPDATE foreign_messages SET auto_off = NULL WHERE id = ? AND status = 'waiting' AND auto_off = 'owner'").run(id).changes === 1;
+}
+
+/** The countdown with this deadline could not send its entry, which waits for the owner now. */
+export function failForeignCountdown(id: string, atMs: number, error: string): boolean {
+  return database().prepare(
+    "UPDATE foreign_messages SET auto_at = NULL, auto_off = 'failed', last_error = ? WHERE id = ? AND status = 'waiting' AND auto_at = ?",
+  ).run(error, id, atMs).changes === 1;
+}
+
+/** True once for each time the writer was told that the message goes on and it does not: they have to hear it. */
+export function takeBackForeignCountdownText(id: string): boolean {
+  return database().prepare("UPDATE foreign_messages SET auto_told = 0 WHERE id = ? AND status = 'waiting' AND auto_at IS NULL AND auto_told = 1").run(id).changes === 1;
+}
+
+export function setForeignMessageAnswerFirst(id: string, revision: number, answerFirst: boolean): boolean {
+  return database().prepare("UPDATE foreign_messages SET answer_first = ? WHERE id = ? AND status = 'waiting' AND revision = ?").run(answerFirst ? 1 : 0, id, revision).changes === 1;
 }

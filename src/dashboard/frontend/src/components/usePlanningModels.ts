@@ -22,6 +22,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   dashscope: 'Alibaba DashScope',
   meta: 'Meta (Muse)',
   openrouter: 'OpenRouter',
+  custom: 'Custom gateways',
 };
 
 function resolveSettingsModelRef(modelRef: string | undefined, workhorses: Record<string, string> | undefined): string | undefined {

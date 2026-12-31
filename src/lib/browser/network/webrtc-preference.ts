@@ -9,8 +9,10 @@
  * `Preferences.tmp` and is renamed into place, and an existing file that does not parse is renamed
  * `Preferences.corrupt-<ms>` and replaced by one holding only this key.
  */
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
+
+import { isObject, readProfilePreferences, writeProfilePreferences } from './profile-preferences.js';
 
 export const WEBRTC_IP_HANDLING_POLICY = 'disable_non_proxied_udp';
 
@@ -18,37 +20,20 @@ export interface WebRtcPreferenceDeps {
   readonly now?: () => number;
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** Merges the WebRTC policy into the partition's `Default/Preferences`. */
 export async function ensureWebRtcPreference(partitionDirectory: string, deps: WebRtcPreferenceDeps = {}): Promise<void> {
   const directory = join(partitionDirectory, 'Default');
-  const file = join(directory, 'Preferences');
   await mkdir(directory, { recursive: true, mode: 0o700 });
+  const file = await readProfilePreferences(partitionDirectory);
   let preferences: Record<string, unknown> = {};
-  let text: string | null = null;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  if (text !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      parsed = undefined;
-    }
-    if (isObject(parsed)) {
-      preferences = parsed;
+  if (file.text !== null) {
+    if (file.preferences) {
+      preferences = file.preferences;
     } else {
-      await rename(file, join(directory, `Preferences.corrupt-${(deps.now ?? Date.now)()}`));
+      await rename(join(directory, 'Preferences'), join(directory, `Preferences.corrupt-${(deps.now ?? Date.now)()}`));
     }
   }
   const webrtc = isObject(preferences.webrtc) ? preferences.webrtc : {};
   const next = { ...preferences, webrtc: { ...webrtc, ip_handling_policy: WEBRTC_IP_HANDLING_POLICY } };
-  const temporary = join(directory, 'Preferences.tmp');
-  await writeFile(temporary, JSON.stringify(next), { mode: 0o600 });
-  await rename(temporary, file);
+  await writeProfilePreferences(partitionDirectory, next);
 }

@@ -19,6 +19,8 @@ export const OFF_DIRECTORY: DirectoryResponse = {
   state: 'off',
   url: null,
   plan: null,
+  relayAllowed: false,
+  inboxAllowed: false,
   refusal: null,
   machines: [],
   approvals: [],

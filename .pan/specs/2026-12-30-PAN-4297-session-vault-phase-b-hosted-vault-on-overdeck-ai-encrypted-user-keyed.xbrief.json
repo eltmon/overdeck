@@ -1,0 +1,898 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:46:42Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-4297: Session Vault Phase B: hosted vault on overdeck.ai (encrypted, user-keyed)",
+    "updated": "2026-12-30T17:52:49.530Z"
+  },
+  "plan": {
+    "id": "pan-4297",
+    "title": "Session Vault Phase B: hosted vault on overdeck.ai (encrypted, user-keyed)",
+    "status": "running",
+    "uid": "e97b9b0c-2cce-4130-bd26-f7bde30990cf",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:46:42Z",
+    "updated": "2026-12-30T17:52:49.530Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4297",
+        "label": "PAN-4297",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "session-vault",
+      "overdeck-anywhere",
+      "cloudflare"
+    ],
+    "narratives": {
+      "Problem": "The Session Vault needs a git remote or a shared folder that the user runs, which keeps it from people who do not want to run storage.",
+      "Proposal": "Add a Cloudflare Worker that stores only encrypted objects and refs per account, and an overdeck://vault backend for it that passes the shared store contract.",
+      "NonGoals": "- Do not deploy anything, create the R2 bucket or the Worker, or open vault.overdeck.ai; #8162 does this after the operator's yes for each.\n- Do not uncomment the VAULT binding in services/account/wrangler.jsonc.\n- Do not change public pages (anywhere.mdx, configuration/session-vault.mdx, cli/vault.mdx), the pan-vault skill, command help or the changelog, and do not publish the privacy text; #8162 does.\n- Do not build pan vault migrate (#8160) or any dashboard change (#8161).\n- Do not build the storage add-on (#5456), Team vaults, or viewing conversations on the web.\n- Do not add a retention rule, automatic pruning, or a route with which a user deletes single objects.\n- Do not add a feature flag, environment switch or setting that turns the hosted backend on.\n- Do not gate or limit the git and dir backends, and do not change the chunk, record or keywrap format.\n- Do not limit reads by plan or machine count; only the request budget applies to them.\n- Do not send telemetry from the vault commands or the Worker."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split into this issue and #8160 (migrate), #8161 (dashboard), #8162 (deploy, live check, public texts)",
+        "rationale": "PRD D-1. Each part passes review alone, and only #8162 needs the operator."
+      },
+      {
+        "summary": "One vault per account at the fixed address overdeck://vault",
+        "rationale": "PRD D-2. The issue leaves the part after overdeck:// open; plans and limits are per account."
+      },
+      {
+        "summary": "Refs change through one batch route with versions in the body, not PUT /refs/:name with If-Match",
+        "rationale": "PRD D-6. This deviates from the route list in the issue and from item 3 of the contract: a key rotation must change all refs at once."
+      },
+      {
+        "summary": "Objects count with at least 8 KiB, and refs have their own allowance outside the cap",
+        "rationale": "PRD D-5. This changes item 2 of the contract in docs/ACCOUNT-SERVICE.md, which counts the exact body length: it closes a cost hole of small objects, and a full vault can still rotate its key."
+      },
+      {
+        "summary": "Requests are limited by a 30-day budget that charges written refs",
+        "rationale": "PRD D-8. It keeps the worst free account under $2 in its first month."
+      },
+      {
+        "summary": "No service-wide ceiling for free storage; #8162 sets a budget alert",
+        "rationale": "PRD section Cost. A common ceiling would stop saves of people who did nothing wrong."
+      },
+      {
+        "summary": "A place of a machine frees when its device is removed on the account page",
+        "rationale": "PRD D-9. The issue gives the number but not how a place becomes free."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "same-contract",
+          "expected": "The overdeck:// backend behaves like git and dir",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "passes the same `VaultStore` contract tests as `git` and `dir`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hosted-store",
+            "criterion": "hosted-store.ac1"
+          }
+        },
+        {
+          "id": "server-cannot-read",
+          "expected": "overdeck.ai never gets readable text or the key",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The server never receives plaintext or the vault key"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hosted-setup-cli",
+            "criterion": "hosted-setup-cli.ac2"
+          }
+        },
+        {
+          "id": "one-command",
+          "expected": "One command sets the vault up",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A hosted backend makes the vault one command for users who don't want to run storage"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hosted-setup-cli",
+            "criterion": "hosted-setup-cli.ac1"
+          }
+        },
+        {
+          "id": "deleted-with-account",
+          "expected": "The data goes with the account",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Account deletion deletes all objects within 24 h."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-deletion-lapse",
+            "criterion": "vault-deletion-lapse.ac1"
+          }
+        },
+        {
+          "id": "export-anytime",
+          "expected": "The vault can move elsewhere",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "copies every object and ref, so users are never locked in"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "pan vault migrate is its own issue #8160: it works between all backends and is testable without the Worker. The rollout #8162 waits for it, so nobody can use the hosted vault before the way out exists."
+          }
+        },
+        {
+          "id": "keywrap-signed-in-only",
+          "expected": "Only signed-in devices get the keywrap",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "serve `keywrap/v1` (PAN-4328, #4328) only to authenticated devices"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-worker-refs",
+            "criterion": "vault-worker-refs.ac1"
+          }
+        },
+        {
+          "id": "discovery",
+          "expected": "A newly signed-in device knows that a vault exists",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "so a newly signed-in device knows a vault exists"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "hosted-setup-cli",
+            "criterion": "hosted-setup-cli.ac5"
+          }
+        },
+        {
+          "id": "plan-caps",
+          "expected": "Storage ends at the cap of the plan",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Caps: free 1 GiB, Anywhere 100 GiB, tester 5 GiB unless the grant sets a cap."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-objects-limits",
+            "criterion": "vault-objects-limits.ac1"
+          }
+        },
+        {
+          "id": "full-deletes-nothing",
+          "expected": "A full vault loses nothing",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At the cap nothing is deleted: uploads stop, local copies stay"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-objects-limits",
+            "criterion": "vault-objects-limits.ac2"
+          }
+        },
+        {
+          "id": "machine-limit",
+          "expected": "A free vault takes saves from two machines",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`vaultMaxMachines` (2 for free, null otherwise)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-objects-limits",
+            "criterion": "vault-objects-limits.ac4"
+          }
+        },
+        {
+          "id": "lapse",
+          "expected": "A lapsed vault above the free cap is deleted at deletesAt",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "At `deletesAt`, a vault holding more than the free cap is deleted entirely and the account continues as Free."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-deletion-lapse",
+            "criterion": "vault-deletion-lapse.ac3"
+          }
+        },
+        {
+          "id": "abuse",
+          "expected": "The limits hold against abuse of free storage",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the limits must hold against somebody who wants to abuse free storage"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "vault-objects-limits",
+            "criterion": "vault-objects-limits.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The Worker and its client share one new wire protocol and prove each other through the store contract, so neither can be accepted alone. Migrate, the dashboard and the rollout are already separate issues (#8160, #8161, #8162). About half of the files are new small modules and their tests in one new package.",
+      "integrationChecks": [
+        {
+          "interface": "hosted vault wire",
+          "owner": "hosted-store",
+          "check": "runVaultStoreContract runs the real client against the real Worker bundle in Miniflare, including a rotation of 3,000 refs sent in several parts."
+        },
+        {
+          "interface": "vault refusal codes",
+          "owner": "hosted-setup-cli",
+          "check": "With a small cap in Miniflare, pan vault sync of a full vault prints the quota text and exits 1, while the records of the other computer still arrive."
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-4297-session-vault-phase-b-hosted-vault-on-overdeck-ai-encrypted-user-keyed.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "vault-worker-refs",
+        "title": "The vault Worker: sign-in, refs, keywrap and discovery",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "api",
+          "issueLabel": "pan-4297",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "vault-objects-limits",
+            "vault-deletion-lapse",
+            "hosted-store"
+          ],
+          "files_scope": [
+            "services/vault/package.json",
+            "services/vault/tsconfig.json",
+            "services/vault/wrangler.jsonc",
+            "services/vault/src/index.ts",
+            "services/vault/src/env.ts",
+            "services/vault/src/http.ts",
+            "services/vault/src/log.ts",
+            "services/vault/src/schema.ts",
+            "services/vault/src/routes.ts",
+            "services/vault/src/vault-host.ts",
+            "services/vault/src/refs.ts",
+            "src/lib/vault/store/hosted-wire.ts",
+            "tests/unit/services/vault/refs.test.ts",
+            "tests/unit/services/vault/routes.test.ts",
+            "tests/unit/services/vault/helpers.ts",
+            "tests/helpers/vault/vault-worker.ts",
+            "tests/unit/scripts/admitted-chains.test.ts",
+            "package.json",
+            "bun.lock",
+            "docs/VAULT-SERVICE.md",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/TELEMETRY.md",
+            "CLAUDE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/vault/refs.test.ts tests/unit/services/vault/routes.test.ts tests/unit/scripts/admitted-chains.test.ts",
+            "npm run typecheck:vault",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "refs.test.ts, routes.test.ts and admitted-chains.test.ts pass",
+            "typecheck:vault completes without errors",
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-8"
+          ],
+          "interfaces": [
+            {
+              "name": "hosted vault wire",
+              "expects": "src/lib/vault/store/hosted-wire.ts holds every route shape, error code and limit; a ref version is the SHA-256 hex of the ref value"
+            }
+          ],
+          "owns": [
+            "commit a ref batch atomically",
+            "answer vault discovery"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-4297.md: build the services/vault package with its Durable Object, the ref batch route, the pull route, the keywrap and GET /v1/vault, its Miniflare helper, and the service docs; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "vault-worker-refs.ac1",
+            "title": "Given a request to any route except /healthz without a valid device token, then the Worker returns 401 and reads neither the Durable Object nor R2; this includes GET /v1/keywrap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-worker-refs.ac2",
+            "title": "Given two accounts, when one writes refs and a keywrap, then every read route returns none of them to the other account.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-worker-refs.ac3",
+            "title": "Given a batch of several parts in which one expected version is wrong, when the last part commits, then the Worker returns 412 and every ref keeps its old value; with correct versions all refs change together.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-worker-refs.ac4",
+            "title": "Given a device that pulled up to a sequence number, when three refs changed since, then GET /v1/refs returns exactly those three; with an unknown vaultId it returns all refs and reset true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-worker-refs.ac5",
+            "title": "Given an account with a vault header, then GET /v1/vault returns exists true with vaultRef, used and allowed bytes, machine places and lapse dates; without a header it returns exists false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vault-objects-limits",
+        "title": "Encrypted objects in R2, with limits that hold under parallel requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "api",
+          "issueLabel": "pan-4297",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "vault-deletion-lapse",
+            "hosted-store"
+          ],
+          "files_scope": [
+            "services/vault/src/routes.ts",
+            "services/vault/src/vault-host.ts",
+            "services/vault/src/objects.ts",
+            "services/vault/src/machines.ts",
+            "services/vault/src/request-budget.ts",
+            "services/vault/src/schema.ts",
+            "src/lib/vault/store/hosted-wire.ts",
+            "tests/unit/services/vault/objects.test.ts",
+            "tests/unit/services/vault/limits.test.ts",
+            "tests/integration/services/vault/limits.test.ts",
+            "docs/VAULT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/vault/objects.test.ts tests/unit/services/vault/limits.test.ts tests/integration/services/vault/limits.test.ts"
+          ],
+          "expected_outputs": [
+            "both unit files and the Miniflare limits.test.ts pass"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-4"
+          ],
+          "interfaces": [
+            {
+              "name": "hosted vault wire",
+              "expects": "src/lib/vault/store/hosted-wire.ts holds every route shape, error code and limit; a ref version is the SHA-256 hex of the ref value"
+            }
+          ],
+          "owns": [
+            "refuse writes above a limit"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-4297.md: add the object routes with reserve, store and commit, and the storage, machine and request limits; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "vault-objects-limits.ac1",
+            "title": "Given a vault with room for one more object, when two uploads arrive at the same time, then one is stored, the other returns 507 quota_exceeded with capBytes and usedBytes, and the bytes in R2 stay within the cap.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-objects-limits.ac2",
+            "title": "Given a vault at its cap, when an object that it already holds is uploaded again, then the Worker returns 200, and GET and ref batches still succeed; no stored object is deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-objects-limits.ac3",
+            "title": "Given an upload that never commits, when 1 hour has passed, then the alarm deletes its R2 key and releases its reserved bytes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-objects-limits.ac4",
+            "title": "Given a free vault with two saving machines, when a third one writes, then it returns 403 machine_limit while its reads succeed; after one device is removed on the account page, the third one can write.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-objects-limits.ac5",
+            "title": "Given a free account that sends requests without end, or that pauses after every few requests until the Durable Object has lost its memory, then the Worker returns 429 request_budget with Retry-After once the budget of PRD D-8 is used; each written ref is charged, and an untouched budget still covers one GET of every object.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vault-deletion-lapse",
+        "title": "Delete a vault with its account, and at the end of a lapse",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-4297",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/vault/src/index.ts",
+            "services/vault/src/vault-host.ts",
+            "services/vault/src/wipe.ts",
+            "services/vault/src/lapse.ts",
+            "services/vault/src/alarm.ts",
+            "services/account/src/index.ts",
+            "services/account/src/devices.ts",
+            "services/account/src/contract.ts",
+            "tests/unit/services/vault/deletion.test.ts",
+            "tests/unit/services/vault/lapse.test.ts",
+            "tests/unit/services/account/vault-entitlement.test.ts",
+            "tests/integration/services/vault/deletion.test.ts",
+            "tests/helpers/vault/vault-worker.ts",
+            "tests/unit/docs/legal-pages.test.ts",
+            "scripts/contract-gates.json",
+            "docs/legal/EVIDENCE.md",
+            "docs/legal/privacy.md",
+            "docs/ACCOUNT-SERVICE.md",
+            "docs/VAULT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/vault/deletion.test.ts tests/unit/services/vault/lapse.test.ts tests/unit/services/account/vault-entitlement.test.ts tests/integration/services/vault/deletion.test.ts tests/unit/docs/legal-pages.test.ts"
+          ],
+          "expected_outputs": [
+            "all five named test files pass"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7"
+          ],
+          "owns": [
+            "delete a whole vault"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-4297.md: add VaultRpc.deleteAccountData, the paged wipe, the lapse alarm and AccountRpc.vaultEntitlement, with the legal proof rows; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "vault-deletion-lapse.ac1",
+            "title": "Given a vault with more objects than one call can delete, when the account is deleted, then deleteAccountData throws until R2 and every table are empty, and only then returns deleted true; a repeated call returns the same.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-deletion-lapse.ac2",
+            "title": "Given a deletion that has begun, when an upload that was already running tries to commit, then it is refused and its R2 key is deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-deletion-lapse.ac3",
+            "title": "Given an idle vault of 3 GiB whose deletesAt has passed, when its alarm wakes and the account service confirms the lapse, then every object and ref is deleted and the next write creates a vault with a new vaultId.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-deletion-lapse.ac4",
+            "title": "Given the same vault when the person has subscribed again, or the account service does not answer, or the vault holds 1 GiB or less, then the alarm deletes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vault-deletion-lapse.ac5",
+            "title": "Given the legal test, then docs/legal/EVIDENCE.md contains a proof row for each of the seven vault tables and the test fails when one is missing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refused-saves",
+        "title": "A refused save says why, and reading goes on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4297",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/store/types.ts",
+            "src/lib/vault/sync.ts",
+            "src/cli/commands/vault/sync.ts",
+            "src/cli/commands/vault/save.ts",
+            "tests/unit/lib/vault/sync.test.ts",
+            "tests/unit/lib/vault/settle-wip.test.ts",
+            "tests/unit/cli/vault/save-sync.test.ts",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/vault/sync.test.ts tests/unit/lib/vault/settle-wip.test.ts tests/unit/cli/vault/save-sync.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5"
+          ],
+          "interfaces": [
+            {
+              "name": "vault refusal codes",
+              "expects": "VaultRefusedError in src/lib/vault/store/types.ts has the code signed-out, access-ended, quota, machine-limit, ref-limit, request-limit, object-too-large or vault-gone"
+            }
+          ],
+          "owns": [
+            "report a refused save"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-4297.md: add VaultRefusedError and carry it through syncOnce, pan vault sync and pan vault save; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "refused-saves.ac1",
+            "title": "Given a store that refuses new objects for lack of space, when syncOnce runs, then it stops settling, still pulls every record and returns refused with the code quota and the text of the PRD.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-saves.ac2",
+            "title": "Given a report with a refusal, then pan vault sync prints the text of its code once after its normal lines and exits 1, also for request-limit, and pan vault save --all stops at the first refusal; the Stop hook prints nothing and exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-saves.ac3",
+            "title": "Given a refused save, when the store accepts writes again, then the next sync saves the lines that were refused.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-saves.ac4",
+            "title": "Given one transcript refused as object-too-large, then syncOnce records an error for it and settles the others.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refused-saves.ac5",
+            "title": "Given a store that takes the conversation but refuses its code snapshot for space, then the conversation is saved and its settlement records the skipped snapshot with that reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hosted-store",
+        "title": "The overdeck:// store passes the shared store contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-4297",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/store/hosted.ts",
+            "src/lib/vault/store/hosted-client.ts",
+            "src/lib/vault/store/hosted-mirror.ts",
+            "src/lib/vault/store/types.ts",
+            "tests/unit/lib/vault/store/contract.ts",
+            "tests/unit/lib/vault/store/hosted-client.test.ts",
+            "tests/unit/lib/vault/import-graph.test.ts",
+            "tests/integration/services/vault/store-contract.test.ts",
+            "tests/integration/services/vault/mirror.test.ts",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/vault/store-contract.test.ts tests/integration/services/vault/mirror.test.ts tests/unit/lib/vault/store/hosted-client.test.ts tests/unit/lib/vault/import-graph.test.ts"
+          ],
+          "expected_outputs": [
+            "all four named test files pass"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "interfaces": [
+            {
+              "name": "hosted vault wire",
+              "expects": "src/lib/vault/store/hosted-wire.ts holds every route shape, error code and limit; a ref version is the SHA-256 hex of the ref value"
+            },
+            {
+              "name": "vault refusal codes",
+              "expects": "VaultRefusedError in src/lib/vault/store/types.ts has the code signed-out, access-ended, quota, machine-limit, ref-limit, request-limit, object-too-large or vault-gone"
+            }
+          ],
+          "owns": [
+            "keep the local mirror of refs"
+          ],
+          "excludes": [
+            "commit a ref batch atomically",
+            "refuse writes above a limit"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-4297.md: write the HTTP client, the local mirror and the store, and run the contract suite against the real Worker bundle; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "hosted-store.ac1",
+            "title": "Given the Worker bundle in Miniflare, then runVaultStoreContract passes for the backend hosted with the same cases as git and dir.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-store.ac2",
+            "title": "Given a synced vault of 2,000 refs, when an idle sync runs, then the client sends exactly two requests.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-store.ac3",
+            "title": "Given two machines that write the same ref, then one returns ok and the other returns conflict, and the second one reads the winning value without another refresh; a mirror with a wrong value recovers in the same way.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-store.ac4",
+            "title": "Given a commit whose answer is lost, then the store throws VaultOfflineError and never sends that commit again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-store.ac5",
+            "title": "Given a backend string that names another host, or a redirect answer, or a sign-in at another account service, then no request with the device token leaves for that host.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hosted-setup-cli",
+        "title": "Set up, join and check a vault on overdeck.ai from the command line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:46:42Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-4297",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/vault/backend.ts",
+            "src/lib/vault/open.ts",
+            "src/lib/vault/setup-core.ts",
+            "src/lib/vault/join-core.ts",
+            "src/lib/vault/local-index.ts",
+            "src/cli/commands/vault/setup.ts",
+            "src/cli/commands/vault/join.ts",
+            "src/cli/commands/vault/status.ts",
+            "src/cli/commands/vault/shared.ts",
+            "src/cli/commands/account/login.ts",
+            "tests/unit/lib/vault/open.test.ts",
+            "tests/unit/lib/vault/setup-core.test.ts",
+            "tests/unit/lib/vault/join-core.test.ts",
+            "tests/unit/lib/vault/local-index.test.ts",
+            "tests/unit/cli/vault/status-hosted.test.ts",
+            "tests/unit/cli/account/login-vault-hint.test.ts",
+            "tests/integration/services/vault/two-machines.test.ts",
+            "docs/SESSION-VAULT.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/vault/two-machines.test.ts tests/unit/lib/vault/setup-core.test.ts tests/unit/lib/vault/join-core.test.ts tests/unit/lib/vault/open.test.ts tests/unit/lib/vault/local-index.test.ts tests/unit/cli/vault/status-hosted.test.ts tests/unit/cli/account/login-vault-hint.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "all seven named test files pass",
+            "lint:docs completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-8",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "vault refusal codes",
+              "expects": "VaultRefusedError in src/lib/vault/store/types.ts has the code signed-out, access-ended, quota, machine-limit, ref-limit, request-limit, object-too-large or vault-gone"
+            }
+          ],
+          "excludes": [
+            "report a refused save"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-4297.md: add openOrInitBackend, the hosted cases of setup, join and status, the login hint, and the two-machine test; write its part of WI-7 in the same commit."
+        },
+        "items": [
+          {
+            "id": "hosted-setup-cli.ac1",
+            "title": "Given a signed-in computer, when pan vault setup overdeck://vault runs, then it creates the vault, prints the recovery phrase once and saves; a second computer joins with the passphrase and resumes the conversation. Signed out, setup prints pan account login and writes nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-setup-cli.ac2",
+            "title": "Given a recording of every byte both computers send during setup, save, join, resume and key rotation, then it contains no transcript text, title, path, computer name, vault key or recovery phrase.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-setup-cli.ac3",
+            "title": "Given a hosted vault that was emptied while this computer kept its key, when pan vault setup overdeck://vault runs again, then the vault holds each conversation from its first line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-setup-cli.ac4",
+            "title": "Given a hosted vault, then pan vault status prints used and allowed storage and the saving computers, and during a lapse the date of the deletion; without a connection it prints Storage: unknown (offline).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-setup-cli.ac5",
+            "title": "Given an account that already has a vault and a computer without one, when pan account login succeeds, then it prints the pan vault join overdeck://vault command; when the vault service does not answer within 5 s, login still succeeds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "vault-worker-refs",
+        "to": "vault-objects-limits",
+        "type": "blocks"
+      },
+      {
+        "from": "vault-objects-limits",
+        "to": "vault-deletion-lapse",
+        "type": "blocks"
+      },
+      {
+        "from": "vault-objects-limits",
+        "to": "hosted-store",
+        "type": "blocks"
+      },
+      {
+        "from": "refused-saves",
+        "to": "hosted-store",
+        "type": "blocks"
+      },
+      {
+        "from": "hosted-store",
+        "to": "hosted-setup-cli",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

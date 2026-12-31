@@ -74,10 +74,11 @@ function signatureForConfig(config: NormalizedConversationSearchConfig): string 
   });
 }
 
-function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | null {
+/** The handle, or why there is none. */
+function getHandle(config: NormalizedConversationSearchConfig): ConversationSearchServiceHandle | { off: ConversationSemanticStatus } {
   if (!config.enabled) {
     closeConversationSearchService();
-    return null;
+    return { off: SEMANTIC_OFF };
   }
 
   const signature = signatureForConfig(config);
@@ -85,7 +86,7 @@ function getHandle(config: NormalizedConversationSearchConfig): ConversationSear
 
   closeConversationSearchService();
   const provider = createConversationEmbeddingProvider({ config });
-  if (!provider.enabled) return null;
+  if (!provider.enabled) return { off: provider.unavailableKind ? { state: 'off', reason: provider.unavailableKind } : SEMANTIC_OFF };
 
   activeHandle = { signature, provider };
   return activeHandle;
@@ -185,7 +186,7 @@ export async function searchConversationChunks(input: {
   signal?.throwIfAborted();
   const config = input.config ?? getConversationSearchConfig();
   const handle = getHandle(config);
-  if (!handle) return { hits: [], semantic: SEMANTIC_OFF, capped: false };
+  if ('off' in handle) return { hits: [], semantic: handle.off, capped: false };
   const dbRef = { dbPath: config.dbPath, model: config.model };
   let capped = false;
   const recentLimit = input.candidateLimit ?? input.limit;
@@ -218,9 +219,9 @@ export async function searchConversationChunks(input: {
       provider: handle.provider,
       signal,
       // PAN-3771: a failed query embedding must not read as "no results"; the
-      // banner shows the reason while BM25 + title rows still return.
+      // banner or the Settings card shows the reason while BM25 + title rows still return.
       onEmbedFailure: recordConversationSearchFailure,
-      onEmbedSuccess: recordConversationSearchSuccess,
+      onEmbedSuccess: () => recordConversationSearchSuccess({ embedded: true }),
     });
 
     // The newest match of each session, for both sorts (PAN-2649 D-7): the relevance scan returns passages, and a few
@@ -242,7 +243,7 @@ export async function searchConversationChunks(input: {
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     if (error instanceof EmbeddingsDbUnavailable) return { hits: [], semantic: SEMANTIC_OFF, capped: true };
-    // PAN-3771: record any other failure so the dashboard banner can surface it.
+    // PAN-3771: record any other failure so the dashboard can show it.
     recordConversationSearchFailure(error);
     console.error('[conversation-search] service search failed:', error);
     return { hits: [], semantic: SEMANTIC_OFF, capped: true };

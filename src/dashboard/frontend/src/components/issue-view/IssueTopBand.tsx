@@ -20,11 +20,10 @@ import { isWriteBlockedPhase, OFFLINE_ACTION_REASON, useConnectionPhase } from '
 import { deriveIssueActionPhase, hasLiveAgent } from '../../lib/issueActions';
 import { isSamePage, trackerIssueUrl } from '../../lib/issueLinks';
 import { NOTHING_NEEDS_YOU } from '../../lib/issueStateWords';
-import { itemsOfIssue, withPutAside } from '../../lib/needsYou/itemsOfIssue';
 import { useNeedsYouPush } from '../../lib/needsYouPush';
 import { targetHostLabel } from '../../lib/needsYouTarget';
-import { useNeedsYou, type NeedsYouItem } from '../../lib/selectors/needsYou';
-import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE } from '../../lib/simple/strings';
+import type { NeedsYouItem } from '../../lib/selectors/needsYou';
+import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
 import { useBackendPanes, useDerivedIssueState } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -34,16 +33,18 @@ import { usePickupState } from '../backlog/usePickupState';
 import { useWordFor } from '../backlog/useWordFor';
 import { useConfirm } from '../DialogProvider';
 import { RowButton } from '../home/sheet/RowButton';
+import { CLEAR_OF_STICKY_CLASS } from '../issue-detail/clearOfSticky';
 import { IssueActionMenu } from '../IssueActionMenu/IssueActionMenu';
 import { useIssueActions } from '../IssueActionMenu/useIssueActions';
 import { AcceptRecommendations } from '../needsYou/AgentQuestionCard';
-import { isAnsweredOnCard } from '../needsYou/DecisionAnswer';
 import { QuestionCard } from '../needsYou/QuestionCard';
 import { useIssueNarrative } from '../Stage/cockpit/StatusNarrative';
 import { bandSteps, type AgentStep, type BandQuestion, type BandStep } from './bandSteps';
 import { NO_SPECIFIC_REASON } from './derivations';
 import { forgetFixFindings, pressFixFindings, useFixFindingsPresses } from './fixFindingsPress';
 import { waitsForStart } from './issueNextSteps';
+import { recordStatusBeside, useIssueProject } from './useIssueProject';
+import { useAnswerCards } from './useAnswerCards';
 import { useIssueRecord } from './useIssueRecord';
 import { useIssueView } from './useIssueView';
 import { useSentAnswer } from './useSentAnswer';
@@ -57,7 +58,7 @@ const STYLE_CLASS = {
 
 const AGENT_STEP_LABEL: Record<AgentStep['kind'], string> = {
   continue: 'Let agent continue',
-  recover: 'Recover agent',
+  recover: RECOVER_LABEL,
   conversation: 'Open conversation',
   fixFindings: FIX_FINDINGS_LABEL,
 };
@@ -98,7 +99,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
   const derived = useDerivedIssueState(issueId);
   const workRunning = agents.some((agent) => agent.role === 'work' && (agent.status === 'running' || agent.status === 'starting'))
     || (derived?.state === 'working' && derived.agentLive === true);
-  const cards = itemsOfIssue(withPutAside(useNeedsYou()), issueId).filter(isAnsweredOnCard);
+  const cards = useAnswerCards(issueId);
   // PAN-8089: every other card only names the issue.
   const agentCard = cards.some(({ subjects }) => subjects?.some(({ source }) => source === 'agent'));
   const stateWords = useIssueNarrative(issueId, workRunning, agentCard);
@@ -108,6 +109,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
   const record = useIssueRecord(issueId);
+  const { state: projectState } = useIssueProject(issueId);
   const offline = isWriteBlockedPhase(useConnectionPhase());
 
   const stage = pickupStageFor(derived?.state);
@@ -245,7 +247,11 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
     : null;
 
   // The server sends no state for such a ticket, so "checking" would stand there for good (PAN-8029).
-  const noTracker = record.status === 'not-found';
+  // While the project of the ticket is not known, "no tracker" is not known either (PAN-8168).
+  const noTracker = record.status !== 'not-found' ? undefined : recordStatusBeside(record.status, projectState);
+  const unknownState = noTracker === 'not-found' ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.`
+    : noTracker === 'unavailable' ? 'Overdeck cannot say yet where this issue stands.'
+      : 'Checking where this issue stands.';
   const unsaid = (text: string) => !words.headline.includes(text) && !words.next.includes(text);
   const reason = needs.find(({ kind }) => kind === 'stuck' || kind === 'blocker')?.reason;
   const stopped = top?.kind === 'stopped' && derived?.state !== 'working';
@@ -259,7 +265,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
       data-section="NowPanel"
       data-testid="issue-top-band"
       aria-label="What happens now"
-      className="mx-[16px] mb-[10px] shrink-0 rounded-[var(--radius)] border border-border bg-card px-[14px] py-[10px]"
+      className={cn('mx-[16px] mb-[10px] shrink-0 rounded-[var(--radius)] border border-border bg-card px-[14px] py-[10px]', CLEAR_OF_STICKY_CLASS)}
     >
       <div className="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
         <div data-section="StatusNarrative" aria-live="polite" className="min-w-[200px] flex-1">
@@ -269,7 +275,7 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
             </h3>
           ) : null}
           <p data-testid="status-narrative-next" className="mt-[2px] text-[12.5px] text-body-foreground">
-            {words.headline ? next : noTracker ? `No tracker knows ${issueId}, so Overdeck cannot say where it stands.` : 'Checking where this issue stands.'}
+            {words.headline ? next : unknownState}
           </p>
         </div>
         {/* It stays mounted without a step, so that a dialog that it opened survives a change of the state. */}
@@ -309,9 +315,11 @@ export function IssueTopBand({ issueId, agents, onOpenAgentConversation, onOpenO
         {stage !== 'finished' && pickup.facts.blocksMain ? <p>Its pull request merges on its own, without waiting for a batch.</p> : null}
         {reason && reason !== NO_SPECIFIC_REASON && unsaid(reason) ? <p data-section="IssueBlockerSpotlight">{reason}</p> : null}
       </div>
-      <div data-section="NeedsYouSlot">
+      {/* PAN-8234: "Question" in the row of tabs moves the focus here. */}
+      <div data-section="NeedsYouSlot" className="outline-none">
         {cards.length > 0 ? (
-          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto">
+          // PAN-8083: while the whole issue scrolls, a scroller in the card would stop the wheel and a finger.
+          <div className="mt-[10px] max-h-[50vh] space-y-[8px] overflow-y-auto whole-scroll:max-h-none whole-scroll:overflow-visible">
             <AcceptRecommendations questions={cards.flatMap(({ decision }) => decision?.agentQuestion ?? [])} />
             {cards.map((item) => <QuestionCard key={item.key} item={item} heading={cardHeading(item, trackerIssueUrl(issueId, actions.issue?.url))} />)}
           </div>

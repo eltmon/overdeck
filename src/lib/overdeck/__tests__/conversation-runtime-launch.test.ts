@@ -21,6 +21,11 @@ const initCodexHomeMock = vi.hoisted(() => vi.fn());
 vi.mock('../../harness-binary.js', () => ({
   prepareHarnessLaunch: vi.fn(async () => ({ binaryPath: '/usr/bin/claude', pathExport: "export PATH='/usr/bin':\"$PATH\"" })),
 }));
+const ensureAutoApproveHookReady = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('../../agents/hook-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../agents/hook-readiness.js')>()),
+  ensureAutoApproveHookReady,
+}));
 vi.mock('../../launcher-generator.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../launcher-generator.js')>()),
   generateLauncherScript: vi.fn((config: Record<string, unknown>) => {
@@ -164,6 +169,15 @@ describe('spawnConversationSession through the launch door (PAN-3921)', () => {
     await spawn('conv-x', backend, { issueId: 'PAN-1' });
 
     expect(starts[0]!.tokens).toEqual({ issue: 'PAN-1', role: 'conversation', harness: 'claude-code', model: 'default' });
+  });
+
+  it('names the missing agent, not the approval hook, when both are missing (PAN-8169)', async () => {
+    const { prepareHarnessLaunch } = await import('../../harness-binary.js');
+    vi.mocked(prepareHarnessLaunch).mockRejectedValueOnce(new Error('Claude Code executable "claude" was not found.'));
+    ensureAutoApproveHookReady.mockReset().mockRejectedValue(new Error('approval hook is not registered'));
+    await expect(spawn('conv-nothing', fakeBackend('herdr').backend)).rejects.toThrow(/Claude Code executable/);
+    expect(ensureAutoApproveHookReady).not.toHaveBeenCalled();
+    ensureAutoApproveHookReady.mockReset().mockResolvedValue(undefined);
   });
 
   it('runs no PTY supervisor and sets no tmux options on Herdr, and exports the agent id for the hooks', async () => {

@@ -125,13 +125,15 @@ State of 2026-12-29, before the epic #8024. Line numbers may have moved. The des
 
 ### Awaiting merge
 
+Moved with PAN-8036. The page is gone, and `/awaiting-merge` leads to Work, Merge.
+
 | Function | New place |
 |---|---|
-| Merge, retry, cancel, schedule again, ship the version | Work, Merge |
-| Force an approval or a merge | Work, Merge; and Danger in the drawer |
-| Try the change first, batches, rebuild, what to test | Work, Merge |
-| Merge train on or off, for all or one project | Work, Merge |
-| Merge by itself, or hold for me | Work, Merge; and Overview |
+| Merge, retry, cancel, schedule again, ship the version | Moved: Work, Merge |
+| Force an approval or a merge | Moved: Work, Merge; and Danger in the drawer |
+| Try the change first, batches, rebuild, what to test | Moved: Work, Merge |
+| Merge train on or off, for all or one project | Moved: Work, Merge |
+| Merge by itself, or hold for me | Moved: Work, Merge; and Overview |
 
 ### Order books
 

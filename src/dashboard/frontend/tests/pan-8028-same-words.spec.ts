@@ -136,7 +136,14 @@ for (const width of [390, 1440]) {
 
     test('Work', async ({ page }) => {
       await open(page, '/work/list');
-      await check(page, (id) => page.locator(`[data-component="issue-row"][data-issue-id="${id}"]`), STARTED, `work-${width}`);
+      const row = (id: string) => page.locator(`[data-component="issue-row"][data-issue-id="${id}"]`);
+      await check(page, row, STARTED, `work-${width}`);
+      // The List has also what is not started (PAN-8035).
+      if (width === 390) await page.getByTestId('work-filters-toggle').click();
+      await page.getByTestId('work-phase-planned').click();
+      await check(page, row, [SEEDS[1]!], `work-${width}-planned`);
+      await page.getByTestId('work-phase-not-started').click();
+      await check(page, row, [SEEDS[0]!], `work-${width}-not-started`);
     });
 
     test('Loop', async ({ page }) => {

@@ -139,6 +139,27 @@ That happens when:
 
 `pan doctor`'s "pan on PATH" row reports what your shell can actually run right now, ignoring any temporary `node_modules/.bin` entry that `npx`/`npm run` add only to that one process. `ok` means a persistent directory resolves `pan` (naming the Overdeck shim and the startup file that was changed, plus a note to open a new terminal if this process's own PATH hasn't picked it up yet) or another installed copy. `warn` means nothing persistent resolves it yet — the message names a temporary `npx` copy when that's all this run found, and its fix leads with `npx @overdeck/core install`.
 
+## pan up: Overdeck did not answer or stopped while starting
+
+`pan up` waits up to 90 seconds for the dashboard. The first start can be slow, for example on a
+slow disk. Both warnings name the log file, `~/.overdeck/logs/dashboard.log` by default. With
+`pan up --detach` the dashboard writes there; a foreground `pan up` prints its output in the terminal.
+
+**"Overdeck did not answer within 90 seconds. It is still starting."**
+
+1. Wait a few minutes, then open the address that the warning names.
+2. If the page does not open, run `pan doctor`. It checks this computer and says what to repair.
+3. Read the end of the log file.
+
+Do not run `pan up` or `pan restart` while the dashboard is still starting: they find a dashboard by
+its open port, so they do not see one that does not listen yet.
+
+**"Overdeck stopped while it was starting (exit code 1)."**
+
+1. Run `pan doctor` and repair what it names.
+2. Run `pan up` again.
+3. If it stops again, read the end of the log file, or the terminal output of a foreground `pan up`.
+
 ## WSL2 Stability Issues (Windows Users)
 
 WSL2 can experience crashes and networking issues, especially under heavy AI agent workloads. Here are recommended `.wslconfig` settings to improve stability.

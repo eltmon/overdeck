@@ -1,6 +1,5 @@
 import { lazy, Suspense } from 'react';
 import { BootstrapGate } from '../components/BootstrapGate';
-import { HomeSwitch } from '../components/simple/HomeSwitch';
 import { AgentsSkeleton } from '../components/skeletons/AgentsSkeleton';
 import { GodViewSkeleton } from '../components/skeletons/GodViewSkeleton';
 import { HomePage } from '../pages/HomePage';
@@ -19,7 +18,6 @@ const SettingsPage = lazy(() => import('../components/Settings/SettingsPage').th
 const BotsPage = lazy(() => import('../components/bots/BotsPage').then((m) => ({ default: m.BotsPage })));
 const CommandDeck = lazy(() => import('../components/CommandDeck').then((m) => ({ default: m.CommandDeck })));
 const WorkView = lazy(() => import('./factory-work').then((m) => ({ default: m.WorkView })));
-const AwaitingMergePage = lazy(() => import('../components/AwaitingMergePage').then((m) => ({ default: m.AwaitingMergePage })));
 const ResourcesPanel = lazy(() => import('../components/ResourcesPanel').then((m) => ({ default: m.ResourcesPanel })));
 const GodViewPage = lazy(() => import('../components/GodView').then((m) => ({ default: m.GodViewPage })));
 const DeaconActivityView = lazy(() => import('../components/DeaconActivityView').then((m) => ({ default: m.DeaconActivityView })));
@@ -69,7 +67,6 @@ interface AppRoutesProps {
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
-  onNewProject: () => void;
   onSelectProject: SelectProjectHandler;
   onOpenSettings: () => void;
   onConvIdChange: (id: string | null) => void;
@@ -112,7 +109,6 @@ export function AppRoutes({
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
-  onNewProject,
   onSelectProject,
   onOpenSettings,
   onConvIdChange,
@@ -131,9 +127,7 @@ export function AppRoutes({
       <Suspense fallback={<RouteLoadingFallback />}>
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
-          <HomeSwitch
-            advanced={<HomePage onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
-          />
+          <HomePage onOpenSettings={onOpenSettings} />
         </div>
       )}
       {activeTab === 'command-deck' && (
@@ -199,7 +193,7 @@ export function AppRoutes({
             : <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />}
         </div>
       )}
-      {/* PAN-6510: Board, List, Loop and Analytics are the four views of one Work page. */}
+      {/* PAN-6510: Board, List, Merge, Loop, Analytics and Feedback are the views of one Work page. */}
       {isWorkTab(activeTab) && (
         <div className="w-full h-full overflow-hidden">
           <WorkView
@@ -207,14 +201,10 @@ export function AppRoutes({
             onTabChange={onTabChange}
             onSearchOpen={onSearchOpen}
             onOpenIssue={onOpenIssue}
+            onOpenProject={onSelectProject}
             onOpenSettings={onOpenSettings}
             keyboardShortcutsDisabled={keyboardShortcutsDisabled}
           />
-        </div>
-      )}
-      {activeTab === 'awaiting-merge' && (
-        <div className="w-full h-full overflow-auto">
-          <AwaitingMergePage onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'agents' && (

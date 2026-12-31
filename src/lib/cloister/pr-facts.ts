@@ -57,6 +57,7 @@ import {
   type ReadAuthorKinds,
   type TrustedAuthors,
 } from './forge-identity.js';
+import { withoutAbandonedRuns } from '../ci/checks-rule.js';
 import { listFailedChecks, listFailedTestChecks, type FailedCheck } from './check-failures.js';
 import type { GitLabMrApprovals, GitLabMrView } from './gitlab-mr-types.js';
 import { parseGitLabHost, parseGitLabProjectPath, readGitLabMrApprovals, viewGitLabMr } from './gitlab-mr-readers.js';
@@ -295,7 +296,9 @@ export function testJobSucceeded(
 /** The facts that the checks of the head alone decide. */
 export type CheckFacts = Required<Pick<PrFacts, 'checks' | 'pendingChecks' | 'testChecks' | 'checkFailures' | 'testCheckFailures' | 'testJobSucceeded'>>;
 
-export function checkFactsOf(rollup: IssuePullRequestData['statusCheckRollup'] | null | undefined): CheckFacts {
+export function checkFactsOf(all: IssuePullRequestData['statusCheckRollup'] | null | undefined): CheckFacts {
+  // PAN-8242: a cancelled check of an optional workflow is in none of the facts.
+  const rollup = withoutAbandonedRuns(all ?? []);
   return {
     checks: summarizeStatusCheckRollup(rollup),
     pendingChecks: countPendingChecks(rollup),

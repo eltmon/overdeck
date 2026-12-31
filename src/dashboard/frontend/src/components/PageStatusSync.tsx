@@ -16,8 +16,9 @@
  * Overdeck speaks comes as a value, so speech causes no request.
  *
  * The server says how old each answer is, and an answer goes into its reader's cache
- * only when it was read later than what the page holds: right after a click on
- * Mute, an older shared answer must not turn the sound back on.
+ * when it was read later than what the page holds: right after a click on Mute, an
+ * older shared answer must not turn the sound back on. Over another answer of the
+ * server, a higher revision is enough (PAN-8290, `lib/pageStatusRevision.ts`).
  */
 import { useEffect, useRef, useState } from 'react';
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +28,7 @@ import { useConnectionState } from '../lib/connectionState';
 import { FLYWHEEL_STATUS_QUERY_KEY } from '../lib/flywheelApi';
 import { applyWatchedNotificationPause } from '../lib/notificationPause';
 import { usePageStatusPush } from '../lib/pageStatusPush';
+import { markPageStatusRevision, pageStatusRevisionOf } from '../lib/pageStatusRevision';
 import { PROJECT_FRESHNESS_QUERY_KEY } from '../lib/projectFreshness';
 import { refetchWhenShown } from '../lib/refetchWhenShown';
 import { useTabVisible } from '../lib/tabVisible';
@@ -61,7 +63,7 @@ interface StatusChange {
   speaking?: boolean;
 }
 
-function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, askedAt: number): void {
+function applyStatus(client: QueryClient, { revision, feeds, ages = {} }: WatchedBody, askedAt: number): void {
   for (const [name, age] of Object.entries(ages)) {
     // The server read it at this time or later.
     const readAt = askedAt - age;
@@ -75,9 +77,13 @@ function applyStatus(client: QueryClient, { feeds, ages = {} }: WatchedBody, ask
     }
     const queryKey = PAGE_STATUS_KEYS[name];
     const held = queryKey && client.getQueryState(queryKey);
-    if (!queryKey || !(name in feeds) || (held?.dataUpdatedAt ?? 0) >= readAt) continue;
+    if (!queryKey || !(name in feeds)) continue;
+    const heldAt = held?.dataUpdatedAt ?? 0;
+    const isNewer = readAt > heldAt || revision > (pageStatusRevisionOf(held?.data) ?? Infinity);
     // The page is reading this one itself, for example after a click: that answer is the newer one.
-    if (held?.fetchStatus !== 'fetching') client.setQueryData(queryKey, feeds[name], { updatedAt: readAt });
+    if (!isNewer || held?.fetchStatus === 'fetching') continue;
+    // The date never goes back, so that no reader asks again. The cache keeps the held object when both are equal.
+    markPageStatusRevision(client.setQueryData(queryKey, feeds[name], { updatedAt: Math.max(readAt, heldAt) }), revision);
   }
 }
 
@@ -97,7 +103,10 @@ function applySpeaking(client: QueryClient, speaking: boolean): void {
   const held = client.getQueryState<TtsControlSnapshot>(TTS_CONTROL_QUERY_KEY);
   if (!held?.data || held.data.speaking === speaking) return;
   // Only this field is new. With a new time, a shared answer read just before, such as a mute from another tab, would be dropped.
-  client.setQueryData(TTS_CONTROL_QUERY_KEY, { ...held.data, speaking }, { updatedAt: held.dataUpdatedAt });
+  const copy = client.setQueryData(TTS_CONTROL_QUERY_KEY, { ...held.data, speaking }, { updatedAt: held.dataUpdatedAt });
+  // The copy still holds the answer of that revision.
+  const revision = pageStatusRevisionOf(held.data);
+  if (revision !== undefined) markPageStatusRevision(copy, revision);
 }
 
 /** The server's workspace route keeps a probe of the app this long, so a read right after a change can still show the old one. */

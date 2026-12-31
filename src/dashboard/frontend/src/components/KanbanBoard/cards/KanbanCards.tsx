@@ -1,40 +1,32 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useDraggable, useDroppable } from '@dnd-kit/core';
-import { ExternalLink, User, Play, Eye, ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, List, ScrollText } from 'lucide-react';
 import { useDashboardStore, selectBackendPanes, selectDerivedIssueState } from '../../../lib/store';
 import { Issue, Agent, STATUS_LABELS } from '../../../types';
 import { getFriendlyModelName } from '../../../lib/dashboard-utils';
 import { deriveIssueActionPhase } from '../../../lib/issueActions';
-import { PLAN_AND_START } from '../../../lib/issueStateWords';
 import { derivePipelineState } from '../../../lib/issuePipelineState';
 import { phaseRailState, planSkippedReason } from '../../../lib/simple/phases';
 import { PhaseDots } from '../../issue-detail/PhaseDots';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
+import { IssueAnchor, keepBrowserMenu } from '../../issue-link/IssueAnchor';
+import { TrackerButton } from '../../issue-link/TrackerButton';
 import { useConvoDock } from '../../../lib/convoDock';
 import { hasActualPendingQuestion, isClosedIssue } from '../../../lib/pipeline-state';
 import { cn } from '../../../lib/utils';
-import { getIssueWorkAgentMap, isAgentSessionAttachable } from '../../../lib/workAgents';
+import { isAgentSessionAttachable } from '../../../lib/workAgents';
 import { IssueActionMenu, type IssueActionPinnedComponent } from '../../IssueActionMenu';
 import IssueCardPrimitive from '../../primitives/IssueCard';
 import { CostBreakdownModal } from '../../CostBreakdownModal';
 import type { WorkspaceData } from '../../CommandDeck/ZoneCOverviewTabs/queries';
-import { DifficultyBadge, TrackerShadowBadges } from '../badges';
-import { avatarGradient, cardAvatarInitials, formatCost, formatRuntime, getCostColor } from '../kanban-utils';
-import { useMoneyFormat } from '../../../lib/displayCurrency';
+import { TrackerShadowBadges } from '../badges';
+import { avatarGradient, cardAvatarInitials, formatRuntime, getCostColor } from '../kanban-utils';
 import { Money } from '../../shared/Money';
-import type { ComplexityLevel, IssueCost, PlanningState } from '../types';
+import type { IssueCost, PlanningState } from '../types';
 import { StartAgentCta } from '../../issue-view';
 import { IssueStateLine } from '../../issue-times/IssueStateLine';
 import type { IssueStanding } from '../../CommandDeck/issueStanding';
 import { DeftScopeSummary } from '../../deft/DeftScopeSummary';
-
-const DIFFICULTY_LEVELS: ComplexityLevel[] = ['trivial', 'simple', 'medium', 'complex', 'expert'];
-
-function parseDifficultyLabel(labels: string[]): ComplexityLevel | null {
-  const difficultyLabel = labels.find((label) => label.startsWith('difficulty:'));
-  const level = difficultyLabel?.split(':')[1] as ComplexityLevel | undefined;
-  return level && DIFFICULTY_LEVELS.includes(level) ? level : null;
-}
 
 // Feature card — rich card for Rally Features with progress and expand/collapse
 // Children (user stories) render INSIDE the card
@@ -108,16 +100,8 @@ export function FeatureCard({
                 style={{ backgroundColor: feature.project.color || '#6b7280' }}
               />
             )}
-            <a
-              href={feature.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-xs font-medium text-primary hover:text-primary/80 flex items-center gap-1"
-            >
-              <span>{feature.identifier}</span>
-              <ExternalLink className="w-2.5 h-2.5 opacity-50" />
-            </a>
+            <IssueAnchor issueId={feature.identifier} onOpen={onSelect} onContextMenu={keepBrowserMenu} className="text-xs font-medium text-primary hover:text-primary/80" />
+            <TrackerButton issueId={feature.identifier} url={feature.url} className="-my-[5px]" />
             {hasDerivedDiff && (
               <span className="px-1.5 py-0.5 rounded text-xs font-medium badge-bg-warning text-warning-foreground">
                 derived
@@ -125,7 +109,7 @@ export function FeatureCard({
             )}
             <TrackerShadowBadges issue={feature} />
           </div>
-          <p className="text-sm text-foreground mt-1 line-clamp-2">{feature.title}</p>
+          <p className="text-sm text-foreground mt-1 line-clamp-2"><IssueAnchor issueId={feature.identifier} onOpen={onSelect}>{feature.title}</IssueAnchor></p>
 
           {/* Progress bar and summary */}
           {total > 0 && (
@@ -228,16 +212,9 @@ export function CompactChildCard({
     >
       <div className="relative flex items-center gap-2 px-3 py-1.5 transition-colors">
         <span className={`w-2 h-2 rounded-full shrink-0 ${dotColor}`} />
-        <a
-          href={issue.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="text-xs font-medium text-primary/70 hover:text-primary shrink-0"
-        >
-          {issue.identifier}
-        </a>
-        <span className="text-xs text-foreground truncate flex-1">{issue.title}</span>
+        <IssueAnchor issueId={issue.identifier} onOpen={onSelect} onContextMenu={keepBrowserMenu} className="text-xs font-medium text-primary/70 hover:text-primary shrink-0" />
+        <TrackerButton issueId={issue.identifier} url={issue.url} className="-my-[5px]" />
+        <span className="text-xs text-foreground truncate flex-1"><IssueAnchor issueId={issue.identifier} onOpen={onSelect}>{issue.title}</IssueAnchor></span>
         <TrackerShadowBadges issue={issue} compact />
         {hasAgent && (
           <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
@@ -247,221 +224,6 @@ export function CompactChildCard({
   );
 }
 
-// List view row — compact row for list view grouped by labels
-export function ListIssueRow({
-  issue,
-  issueWorkAgentsById,
-  agents,
-  specialists,
-  issueCosts,
-  costsLoading,
-  selectedIssue,
-  onSelectIssue,
-  onPlan,
-  isBulkSelected,
-  onBulkToggle,
-}: {
-  issue: Issue;
-  issueWorkAgentsById?: Map<string, Agent[]>;
-  agents: Agent[];
-  /** PAN-1048 — role-tagged agents (review / test / ship) for the visible cycle. */
-  specialists: Agent[];
-  issueCosts: Record<string, IssueCost>;
-  costsLoading?: boolean;
-  selectedIssue: string | null | undefined;
-  onSelectIssue: (id: string | null) => void;
-  onPlan: (issue: Issue) => void;
-  isBulkSelected?: boolean;
-  onBulkToggle?: () => void;
-}) {
-  const isSelected = selectedIssue === issue.identifier;
-  const canonical = STATUS_LABELS[issue.status] || 'backlog';
-  const rowRef = useRef<HTMLDivElement>(null);
-  const { display } = useMoneyFormat();
-
-  // Auto-scroll into view when selected via search
-  useEffect(() => {
-    if (isSelected && rowRef.current) {
-      rowRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [isSelected]);
-
-  // Status indicator color
-  const statusColor = canonical === 'done' ? 'bg-success' :
-                      canonical === 'in_review' ? 'bg-signal-review' :
-                      canonical === 'in_progress' ? 'bg-warning' :
-                      canonical === 'todo' ? 'bg-primary' :
-                      'bg-muted-foreground';
-
-  // Get cost for this issue
-  const cost = issueCosts[issue.identifier.toLowerCase()];
-
-  // Check for running agents (exclude planning agents — they don't block the plan button)
-  const issueIdLower = issue.identifier.toLowerCase();
-  const workAgents = useMemo(() => {
-    if (issueWorkAgentsById) {
-      return issueWorkAgentsById.get(issueIdLower) ?? [];
-    }
-    return getIssueWorkAgentMap(agents).get(issueIdLower) ?? [];
-  }, [agents, issueWorkAgentsById, issueIdLower]);
-  // PAN-1048: standby = work agent that finished its run but kept its tmux session
-  // alive for review/UAT response. Replaces the legacy agentPhase === 'review-response'
-  // signal — agentPhase no longer exists after the role primitive hard cut.
-  const standbyAgent = workAgents.find(
-    (workAgent) =>
-      workAgent.status === 'stopped' &&
-      (workAgent.role ?? 'work') === 'work' &&
-      !!workAgent.lifecycle?.hasLivePane,
-  );
-  const isRunning = workAgents.some(isAgentSessionAttachable) || !!standbyAgent;
-  const hasMultipleWorkAgents = workAgents.length > 1;
-
-  // Check for specialists — PAN-1048 — role-tagged agents whose issueId matches.
-  const issueSpecialists = specialists.filter(
-    (s) => s.issueId?.toLowerCase() === issueIdLower && s.status !== 'stopped'
-  );
-
-  // Parse difficulty from labels
-  const difficulty = parseDifficultyLabel(issue.labels || []);
-
-  return (
-    <IssueCardPrimitive
-      ref={rowRef}
-      testId={`list-issue-card-${issue.identifier}`}
-      issueId={issue.identifier}
-      priority={issue.priority}
-      selected={isSelected}
-      bulkSelected={isBulkSelected}
-      runningCard={isRunning}
-      onClick={() => onSelectIssue(isSelected ? null : issue.identifier)}
-      className="rounded-none border-0 border-b border-border/60 bg-transparent shadow-none hover:translate-y-0 hover:bg-popover/50"
-    >
-      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 transition-colors @[700px]:flex-nowrap">
-        {/* Bulk selection checkbox */}
-        {onBulkToggle && (
-          <input
-            type="checkbox"
-            checked={isBulkSelected || false}
-            onChange={(e) => {
-              e.stopPropagation();
-              onBulkToggle();
-            }}
-            onClick={(e) => e.stopPropagation()}
-            className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer shrink-0"
-            aria-label={`Select ${issue.identifier}`}
-            data-testid={`card-select-${issue.identifier}`}
-          />
-        )}
-        {/* Status indicator */}
-        <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} title={canonical} />
-
-        {/* Issue identifier — clicking selects the card, use ExternalLink icon to open in tracker */}
-        <span className="text-xs text-muted-foreground shrink-0 font-mono">
-          {issue.identifier}
-        </span>
-
-        {/* Title - dimmed/strikethrough for canceled issues */}
-        <span className={`order-last line-clamp-2 min-w-0 basis-full text-sm @[700px]:order-none @[700px]:block @[700px]:flex-1 @[700px]:truncate ${
-          canonical === 'canceled'
-            ? 'text-muted-foreground line-through'
-            : 'text-foreground'
-        }`}>{issue.title}</span>
-
-        {/* Priority indicator */}
-        {issue.priority === 1 && <span className="text-xs text-destructive-foreground font-medium shrink-0">Urgent</span>}
-        {issue.priority === 2 && <span className="text-xs text-warning-foreground font-medium shrink-0">High</span>}
-
-        {/* Difficulty badge */}
-        {difficulty && (
-          <DifficultyBadge level={difficulty} />
-        )}
-
-        {/* Cost */}
-        {costsLoading && !cost && (
-          <span className="w-10 h-4 bg-popover rounded animate-pulse shrink-0" />
-        )}
-        {cost && cost.totalCost > 0 && (
-          <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${getCostColor(cost.totalCost)}`}>
-            {formatCost(cost.totalCost, display)}
-          </span>
-        )}
-
-        {/* Assignee */}
-        {issue.assignee && (
-          <span className="text-xs text-muted-foreground flex items-center gap-1 shrink-0">
-            <User className="w-3 h-3" />
-            {issue.assignee.name.split(' ')[0]}
-          </span>
-        )}
-
-        {/* Running agent indicator */}
-        {isRunning && (
-          <span className="w-2 h-2 rounded-full bg-activity animate-pulse shrink-0" title="Agent running" />
-        )}
-        {hasMultipleWorkAgents && (
-          <span className="rounded-full border border-border/70 bg-card px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground shrink-0">
-            {workAgents.length} slots
-          </span>
-        )}
-
-        {/* Specialist indicators — PAN-1048 keyed on role primitive */}
-        {issueSpecialists.map((s) => (
-          <span key={s.id} className="text-xs text-primary shrink-0" title={`${s.role} agent`}>
-            {s.role === 'review' ? '👁️' : s.role === 'test' ? '🧪' : s.role === 'ship' ? '🔀' : '🤖'}
-          </span>
-        ))}
-
-        {/* Action buttons */}
-        <div className="ml-auto flex items-center gap-1 shrink-0">
-          {/* Plan/Start button for backlog/todo, plus in_progress issues with no running
-              agent (e.g. PAN-977 hit the empty-spawn bug and needs re-planning). */}
-          {/* PAN-4198 (D8), PAN-8025: one button; the plan window asks how to plan. */}
-          {!isRunning && (canonical === 'backlog' || canonical === 'todo' || canonical === 'in_progress') && (
-            <div className="inline-flex items-center rounded border border-border/70 overflow-hidden">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onPlan(issue);
-                }}
-                className="p-1 text-muted-foreground hover:text-primary transition-colors"
-                title={issue.hasPlan ? 'Plan again…' : PLAN_AND_START}
-                data-testid={`list-plan-${issue.identifier}`}
-              >
-                <Play className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {/* View button */}
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectIssue(issue.identifier);
-            }}
-            className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-            title="View details"
-          >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-
-          {/* External link */}
-          <a
-            href={issue.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={(e) => e.stopPropagation()}
-            className="p-1 text-muted-foreground hover:text-foreground transition-colors"
-            title="Open in tracker"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      </div>
-    </IssueCardPrimitive>
-  );
-}
-
-// DraggableCard wrapper component
 interface DraggableCardWrapperProps {
   issue: Issue;
   children: React.ReactNode;
@@ -493,7 +255,8 @@ export function DraggableCardWrapper({ issue, children }: DraggableCardWrapperPr
       style={style}
       {...listeners}
       {...attributes}
-      className={`${isDragging ? 'opacity-30' : 'opacity-100'} cursor-grab active:cursor-grabbing`}
+      // dnd-kit stops the click after a drag before React sees it, so a link under the pointer would load its page (PAN-8072).
+      className={`${isDragging ? 'pointer-events-none opacity-30' : 'opacity-100'} cursor-grab active:cursor-grabbing`}
     >
       {children}
     </div>
@@ -520,6 +283,8 @@ interface IssueCardProps {
   issue: Issue;
   /** Who works on it, from the board's one `useStandingOf`. */
   standing: IssueStanding | null;
+  /** From the board's one `useStandingsReading`. */
+  reading?: boolean;
   workAgent?: Agent;
   workAgents?: Agent[];
   planningAgent?: Agent;
@@ -540,7 +305,7 @@ interface IssueCardProps {
   workspace?: WorkspaceData;
 }
 
-export function IssueCard({ issue, standing, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
+export function IssueCard({ issue, standing, reading, workAgent, workAgents = [], planningAgent, specialists = [], cost, isSelected, isFocused = false, onSelect, isBulkSelected, onBulkToggle, planningState, workspace: workspaceProp }: IssueCardProps) {
   const [showCostModal, setShowCostModal] = useState(false);
   const [actionOpenSignal, setActionOpenSignal] = useState(0);
   const addToDock = useConvoDock((s) => s.add);
@@ -645,6 +410,10 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
         ? `Jira ${issue.identifier}`
         : issue.identifier;
 
+  // The drag wrapper takes the focus, so the links are no tab stops (PAN-8072).
+  const link = { issueId: issue.identifier, onOpen: onSelect, tabIndex: -1 };
+  const number = <IssueAnchor {...link} onContextMenu={keepBrowserMenu} className="font-mono text-[10px] text-muted-foreground" />;
+
   return (
     // PAN-2908 C-CONVO: every card carries the hover peek (level 1 · glance) —
     // 350ms intent delay, phase dots + state + last-said, "pop into dock".
@@ -711,11 +480,9 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
                 className="block rounded-[2px]"
                 style={{ width: 8, height: 8, backgroundColor: issue.project.color }}
               />
-              <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+              {number}
             </div>
-          ) : (
-            <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
-          )}
+          ) : number}
           <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5">
             <StartAgentCta issueId={issue.identifier} density="rail" surface="chip" />
             {attentionLabel && (
@@ -739,7 +506,7 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
               </span>
             )}
           </span>
-          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" />
+          <IssueStateLine issueId={issue.identifier} standing={standing} className="basis-full text-[11px]" reading={reading} />
         </div>
 
         {/* Title */}
@@ -752,7 +519,7 @@ export function IssueCard({ issue, standing, workAgent, workAgents = [], plannin
             overflow: 'hidden',
           }}
         >
-          {issue.title}
+          <IssueAnchor {...link}>{issue.title}</IssueAnchor>
         </h3>
         <DeftScopeSummary issueId={issue.identifier} />
 

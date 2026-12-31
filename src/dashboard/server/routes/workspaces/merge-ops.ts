@@ -60,7 +60,7 @@ import { completePendingOperation, getPendingOperation, getWorkspaceInfoForIssue
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { fetchAgain } from '../../../../lib/git/fetch-again.js';
-import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
+import { isBranchAlreadyRebased, pushApprovedBranch, pushApproveMain } from './merge-branch-git.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 import { issueResponsibility } from '../../../../lib/projects/responsible.js';
 import { freshMergeArtifact } from './merge-artifact.js';
@@ -71,6 +71,7 @@ import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
 import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, readWorkspaceHead, resolveMergeTarget, sameKnownCommit, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
 import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 import { syncBranchSteps } from './merge-agent-sync-steps.js';
+import { setNotesAside } from './workspace-notes.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
@@ -151,7 +152,7 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 }
 
 
-export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
+export { ensurePRExists } from './ensure-pr.js';
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
@@ -479,6 +480,9 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     keepEntry = true;
     return { success: true, statusCode: 200, message: `Queued for merge: ${note}`, outcome: 'queued' };
   };
+  // PAN-8279: planning notes set aside for this attempt; they are commits again before the clean-up and before every return.
+  const putNotesBack: Array<() => Promise<void>> = [];
+  const returnNotes = async (): Promise<void> => { for (const putBack of putNotesBack.splice(0)) await putBack(); };
   try {
     if (request.kind === 'normal' && workspaceInfo.isRemote && workspaceInfo.vmName) {
       console.log(
@@ -551,7 +555,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     if (request.kind === 'normal' && !isPolyrepo) triedAgain.set(normalizedId, null);
     if (isPolyrepo) {
       // PAN-6944: the merge-set path lives in merge-ops-polyrepo.ts.
-      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation });
+      return await runPolyrepoMerge({ issueId, approvedHead, workspacePath, projectPath, projectConfig: projectConfig ?? null, setStatus, refuseMerge, advanceQueue, completePendingOperation, putNotesBack, returnNotes });
     }
 
     // Monorepo / single-repo merge: PR-based flow
@@ -625,7 +629,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
           // forge.ts and churns for minutes before a generic timeout. The mergeable/
           // mergeableState fields are already on prState from getPullRequestState. Writing a
           // merge_conflict blocker back into review status drops the row out of the
-          // "Awaiting Merge" queue and into "Blocked from Merge" with a clear reason even if
+          // part "Ready to merge" and into "Blocked" of Work, Merge with a clear reason even if
           // the GitHub webhook that normally populates blockerReasons was delayed or dropped
           // (the reactive-only gap that let PAN-1574 show a live MERGE button). PAN-1619-followup.
           if ((prState.mergeable === false || prState.mergeableState === 'dirty') && !prState.merged) {
@@ -666,6 +670,11 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     const canMergeCleanPrDirectly = preMergePrState?.mergeable === true && directStates.includes(preMergePrState.mergeableState ?? '') && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
     const wsGit: GitRun = args => execAsync(`git ${args}`, inWorkspace(30000));
+    const prHead = approvedHead ?? gate.facts?.headSha;
+    const notesBack = prHead
+      ? await setNotesAside({ issueId, dir: workspacePath, env: wsEnv, branch: branchName, targetBranch, prHead, repoKey: primaryRepo?.repoKey ?? 'the workspace' })
+      : null;
+    if (notesBack) putNotesBack.push(notesBack);
     const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
     if (manualStart && 'refusal' in manualStart) return refuseMerge(manualStart.refusal);
     const startRefusal = approvedHead
@@ -921,6 +930,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
       completePendingOperation(issueId, null);
       // Dequeue next merge before lifecycle (which may kill the process)
       advanceQueue();
+      await returnNotes(); // The lifecycle may remove the workspace.
       // Post-merge lifecycle runs last — may spawn deploy script that kills this server
       try {
         await postMergeLifecycle(issueId, projectPath, branchName);
@@ -1085,6 +1095,7 @@ async function runMerge(issueId: string, request: TriggerMergeRequest): Promise<
     completePendingOperation(issueId, error.message);
     return { success: false, statusCode: 500, error: error.message };
   } finally {
+    await returnNotes();
     releaseSlots();
     if (triedAgain.get(normalizedId) && !approvedHead) {
       markMergeProcessing(projectKey, normalizedId, false);
@@ -1173,7 +1184,8 @@ const postForgeApproveRoute = HttpRouter.add(
         return jsonResponse({ error: `No merge set found for ${issueId}` }, { status: 404 });
       }
 
-      const results: Array<{ repoKey: string; approved: boolean; error?: string }> = [];
+      // `noPullRequest`: there is nothing to approve in this repository, which is no failure.
+      const results: Array<{ repoKey: string; approved: boolean; noPullRequest?: true; error?: string }> = [];
       for (const repo of mergeSet.repos) {
         if (repo.repoMerge === 'merged' || repo.repoMerge === 'skipped') {
           results.push({ repoKey: repo.repoKey, approved: true });
@@ -1217,11 +1229,11 @@ const postForgeApproveRoute = HttpRouter.add(
               upsertMergeSet(mergeSet);
               console.log(`[forge-approve] Discovered artifact for ${issueId}/${repo.repoKey}: ${artifactUrl}`);
             } else {
-              results.push({ repoKey: repo.repoKey, approved: true });
+              results.push({ repoKey: repo.repoKey, approved: false, noPullRequest: true });
               continue;
             }
-          } catch {
-            results.push({ repoKey: repo.repoKey, approved: true });
+          } catch (err: any) {
+            results.push({ repoKey: repo.repoKey, approved: false, error: `Its pull request could not be read: ${err.message}` });
             continue;
           }
         }
@@ -1259,7 +1271,7 @@ const postForgeApproveRoute = HttpRouter.add(
         });
       }
 
-      const allApproved = results.every(r => r.approved);
+      const allApproved = approvedCount > 0 && results.every(r => r.approved || r.noPullRequest);
       return jsonResponse(
         { success: allApproved, results },
         { status: allApproved ? 200 : 207 }
@@ -1500,17 +1512,10 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           }
         } catch {}
 
-        // PAN-7128: only the operator pushes an operator-push branch.
-        if (!operatorPushRefusal(issueId)) {
-          try {
-            await execAsync(`git push origin ${branchName}`, {
-              cwd: workspacePath,
-              encoding: 'utf-8',
-              env: wsEnv,
-            });
-          } catch (pushErr: any) {
-            console.log(`Feature branch push note: ${pushErr.message}`);
-          }
+        const notPublished = await pushApprovedBranch(issueId, workspacePath, branchName, wsEnv);
+        if (notPublished) {
+          completePendingOperation(issueId, notPublished);
+          return jsonResponse({ error: notPublished }, { status: 400 });
         }
 
         // Concurrent-merge detection: warn if another push to main succeeded in the last 30s.

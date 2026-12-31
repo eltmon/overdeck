@@ -240,11 +240,11 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 ## Shared sessions
 
-**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. <!-- P84 -->
+**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. It also says whether the session may use the relay. <!-- P84 -->
 
 **What for.** To let the host decide who joins, and to connect the computers of the host and the viewers. <!-- P85 -->
 
-**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
+**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible and the plan of the host includes the relay, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
 
 **How long.** The record is deleted when the session ends, or 5 minutes after the host is gone. <!-- P87 -->
 

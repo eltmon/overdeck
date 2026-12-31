@@ -5,7 +5,7 @@
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 import { apiError, isOk, type ApiResult } from './anywhereApi';
 
-export type AccountPlan = 'free' | 'tester';
+export type AccountPlan = 'free' | 'tester' | 'anywhere';
 
 export interface AccountSignInView {
   state: 'idle' | 'pending' | 'succeeded' | 'failed';
@@ -21,6 +21,10 @@ export interface AccountView {
   /** `<baseUrl>/account` when signed in. */
   manageUrl: string | null;
   plan: AccountPlan | null;
+  /** Whether the plan includes the relay; null while the plan is unknown. */
+  relayIncluded: boolean | null;
+  /** When the paid plan ended (ms); null without a lapse. Absent only in the answer of a server older than PAN-8156. */
+  lapsedAt?: number | null;
   tokenRejected: boolean;
   relay: { month: string; bytesUsed: number; capBytes: number; stopped: boolean } | null;
   /** The viewer is a root session from a trusted local request. */
@@ -52,12 +56,20 @@ export async function startAccountSignIn(): Promise<ApiResult<{ authorizeUrl: st
   }));
 }
 
-export function planLabel(plan: AccountPlan | null): string {
+/** The plans on the account page; `#plans` is its Billing heading (PAN-8156). */
+export function plansUrl(manageUrl: string): string {
+  return `${manageUrl}#plans`;
+}
+
+/** The same four names as the account page and `pan account status`. */
+export function planLabel(plan: AccountPlan | null, relayIncluded: boolean | null): string {
   switch (plan) {
     case 'free':
       return 'Free account';
     case 'tester':
       return 'Tester';
+    case 'anywhere':
+      return relayIncluded ? 'Anywhere with the relay' : 'Anywhere';
     default:
       return 'Shows when overdeck.ai is reachable';
   }

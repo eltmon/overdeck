@@ -390,6 +390,25 @@ describe('member teardown (PAN-6944 teardown-members)', () => {
     expect(existsSync(memberWs('deploy'))).toBe(true);
   }, 60_000);
 
+  it('a planning note committed after the merge keeps no worktree (PAN-8279)', async () => {
+    await setUp(['service', 'deploy']);
+    const commitLate = async (file: string) => {
+      mkdirSync(dirname(join(memberWs('deploy'), file)), { recursive: true });
+      writeFileSync(join(memberWs('deploy'), file), 'late\n');
+      await git(memberWs('deploy'), 'add', file);
+      await git(memberWs('deploy'), 'commit', '-q', '-m', `late ${file}`);
+      return git(memberWs('deploy'), 'rev-parse', 'HEAD');
+    };
+    await commitLate('.pan/drafts/SVC-42.md');
+    expect((await checkSpanningTeardown(ISSUE, homeWs())).kind).toBe('ready');
+
+    // Each commit is judged by itself, and only the one that needs a review is named.
+    const code = await commitLate('late.txt');
+    const gate = await checkSpanningTeardown(ISSUE, homeWs());
+    expect(gate.kind === 'refused' && gate.reason).toContain('holds 1 commit(s) outside its merged PR');
+    expect(gate.kind === 'refused' && gate.reason).toContain(code.slice(0, 12));
+  }, 60_000);
+
   it('clean teardown leaves no stale worktree entries', async () => {
     await setUp(['service', 'deploy']);
     // Another issue's worktree beside deploy's: the teardown must not remove the shared folder.
