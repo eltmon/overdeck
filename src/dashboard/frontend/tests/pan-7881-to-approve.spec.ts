@@ -214,3 +214,38 @@ for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, pho
     }
   });
 }
+
+// PAN-8348: a message that a conversation prepared, with a file, in the place of one that could not be sent.
+const PREPARED = {
+  ...ENTRY, ...withFiles([DIFF], [{ name: 'login-page.png', why: 'Google Chat takes only text files from Overdeck' }]),
+  kind: 'answer', quoted: null, answerFirst: null, text: 'Here is the patch for the login page that I promised this morning.',
+  target: { ...TARGET, projectKey: null, conversation: 'otter', conversationTitle: 'Fix the login page after the session expired' },
+  prepared: { to: { writer: 'Mia', at: new Date(Date.now() - 7_200_000).toISOString() }, replaced: { trouble: 'Google Chat did not answer in time. Look into the space before you try again.' } },
+};
+const REPLACED = { ...FEED.decided[0], kind: 'answer', prepared: true, status: 'withdrawn', editedText: null };
+
+for (const { width, phone } of [{ width: 1440, phone: false }, { width: 390, phone: true }]) {
+  test(`a message that a conversation prepared at ${width} px`, async ({ browser }) => {
+    const feed = { entries: [PREPARED], decided: [REPLACED], othersCanWrite: false, noticeSeen: false };
+    const { page, sent } = await open(browser, phone ? '/m?tab=to-approve' : '/', { width, height: 1300 }, phone, feed);
+    await page.route('**/api/to-approve/*/files/3', (route) => route.fulfill({ body: PATCH, contentType: 'application/octet-stream' }));
+    if (!phone) await page.getByTestId('to-approve-indicator').click();
+    const card = page.getByTestId('to-approve-card');
+    await expect(card.getByRole('heading')).toHaveText('Message from Fix the login page after the session expired');
+    await expect(card).toContainText('It goes into the thread of Mia’s message (2h ago). Everybody in the space can read it once you send it.');
+    await expect(card).toContainText('The last try to send that one ended with: Google Chat did not answer in time.');
+    await expect(card.getByText('return renew(session)')).toBeVisible();
+    await expect(page.getByTestId('to-approve-notice')).toHaveCount(0);
+    expect(await fitsThePage(page)).toBe(true);
+    expect(await card.evaluate((element) => [element, ...element.querySelectorAll('button, p, li')].filter((one) => one.scrollWidth > one.clientWidth + 1 && getComputedStyle(one).display !== 'inline').map((one) => one.textContent))).toEqual([]);
+    await page.getByText('Decided (1)').click();
+    await expect(page.getByTestId('to-approve-decided-row')).toContainText('Replaced by a newer message · Message from your conversation · Slack');
+    await card.evaluate((element) => {
+      for (let box = element.parentElement; box !== null && box !== document.body; box = box.parentElement) box.style.maxHeight = 'none';
+    });
+    await card.screenshot({ path: `${SHOT_DIR}/pan-8348-prepared-${width}.png` });
+    await card.getByRole('button', { name: 'Send with 1 file', exact: true }).click();
+    await expect.poll(() => sent).toEqual([{ revision: 1, withFiles: true }]);
+    await page.context().close();
+  });
+}
