@@ -32,6 +32,7 @@ import { removeAgentStateDir } from '../agents/state-dir-removal.js';
 import { contextKeyOf, readContext, storeContext } from './client-context.js';
 import { type ClientParts, partsClient } from './client-parts.js';
 import { findClientAgent } from './client-register.js';
+import { DelegationCanceledError, ledgerLog } from './log-ledger.js';
 import { type A2aAgent, A2aError, type A2aTransportDeps, callA2aAgent, credentialHeaders, isRecord } from './client-transport.js';
 
 export const RUN_LIMIT_MS = 10 * 60_000;
@@ -57,6 +58,8 @@ export interface SendClientRequest {
   knownParentId: string | null;
   freshContext?: boolean;
   name?: string;
+  /** Its row in the delegation log (PAN-8211). */
+  delegationId?: string | null;
 }
 
 export interface SendClientDeps extends A2aTransportDeps {
@@ -105,6 +108,7 @@ export async function sendClient(request: SendClientRequest, deps: SendClientDep
   const id = await allocateWorkerId(issueId);
   try {
     await (deps.reserveBudget ?? reserveBudget)({ id, issueId, agentId: agent.id });
+    if (!ledgerLog.admit(request.delegationId ?? null, id)) throw new DelegationCanceledError();
     const startedAt = new Date();
     const createdAt = startedAt.toISOString();
     if (request.freshContext) await storeContext(contextKey, { contextId: null, taskId: null }, createdAt);

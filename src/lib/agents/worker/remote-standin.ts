@@ -13,12 +13,15 @@
  * No machine link stands behind it: `src/lib/fleet/client-send.ts` in this
  * dashboard is its only follower, so the machine follower and the fleet stop
  * leave it alone.
+ *
+ * Both writes here also tell the delegation log how the work ended (PAN-8211).
  */
 import { access, chmod, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { DelegationOutcome } from '@overdeck/contracts';
 
+import { ledgerLog } from '../../fleet/log-ledger.js';
 import { agentsRoot, isWorkerId, reportsDir, workerDir } from './ids.js';
 import type { WorkerReport } from './report.js';
 
@@ -71,6 +74,7 @@ export async function writeRemoteStandIn(localId: string, standIn: RemoteStandIn
   await writeFile(temp, `${JSON.stringify(standIn, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
   await chmod(temp, 0o600);
   await rename(temp, target);
+  if (standIn.state !== 'running') ledgerLog.ended(localId, standIn.a2a?.outcome ?? (standIn.state === 'stopped' ? 'stopped' : 'lost'), standIn.a2a?.endedAt);
 }
 
 function isStandIn(value: unknown): value is RemoteStandIn {
@@ -118,4 +122,5 @@ export async function mirrorRemoteReport(localId: string, report: WorkerReport):
   const temp = `${target}.${process.pid}.tmp`;
   await writeFile(temp, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
   await rename(temp, target);
+  ledgerLog.reported(localId, record);
 }
