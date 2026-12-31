@@ -34,6 +34,7 @@ import * as accountRemoveMachine from './account-page/remove-machine.ts';
 import * as accountPage from './account-page/page.ts';
 import * as accountSession from './account-page/session.ts';
 import * as billingActions from './billing/actions.ts';
+import { webhooksFailing } from './billing/health.ts';
 import * as creemWebhook from './billing/webhook.ts';
 import { WEBHOOK_MAX_BODY_BYTES } from './billing/webhook.ts';
 
@@ -67,6 +68,8 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   // No bucket: a bucket writes a row per call, and the outside check only reads (PAN-7698 D-7).
   { method: 'GET', pattern: '/healthz/deletions', handler: async (_req, rc) => json({ ok: true, overdue: await deletion.hasOverdueDeletion(rc) }) },
+  // The same: one boolean for the outside check, from the database only (PAN-8156 FR-9).
+  { method: 'GET', pattern: '/healthz/billing', handler: async (_req, rc) => json({ ok: true, failing: await webhooksFailing(rc) }) },
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
   { method: 'POST', pattern: '/auth/confirm', handler: pkce.confirmSignIn, bucket: 'auth-confirm' },
   { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
@@ -109,6 +112,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },
   { method: 'POST', pattern: '/admin/grants', handler: adminScreen.addGrant },
   { method: 'POST', pattern: '/admin/grants/:githubId/revoke', handler: adminScreen.revokeGrant },
+  { method: 'POST', pattern: '/admin/subscriptions/:subscriptionId/end', handler: adminScreen.endPlan },
   { method: 'POST', pattern: '/admin/pending/:githubId/allow', handler: adminPending.allow },
   { method: 'POST', pattern: '/admin/blocks', handler: adminBlocks.block },
   { method: 'POST', pattern: '/admin/blocks/:githubId/unblock', handler: adminBlocks.unblock },

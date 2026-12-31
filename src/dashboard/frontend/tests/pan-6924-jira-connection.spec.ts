@@ -37,7 +37,7 @@ const view = (over: Record<string, unknown> = {}) => ({
   delegation: { linear: false }, jiraSignIn: 'available', jiraBindings: { defaultSite: null, sites: [] }, ...over,
 });
 const ACCOUNT = {
-  signedIn: false, githubLogin: null, manageUrl: null, plan: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
+  signedIn: false, githubLogin: null, manageUrl: null, plan: null, relayIncluded: null, lapsedAt: null, tokenRejected: false, relay: null, canSignIn: true, accountError: null,
   signIn: { state: 'idle', authorizeUrl: null, message: null },
 };
 const DISCLOSURE = 'Use an API token';
