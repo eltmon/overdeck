@@ -2,12 +2,33 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T15:25:56.613Z",
+  "updated": "2026-12-31T16:19:20.364Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T15:34Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T15:34:40.075Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T15:34Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-31T15:34:49.360Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T15:46Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-31T15:46:06.250Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T16:13Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-31T16:13:12.624Z"
+    }
+  ],
   "items": {
     "acp-host-windows": {
       "status": "completed",
@@ -110,14 +131,65 @@
       "doneAt": "2026-12-31T15:10:57.467Z"
     },
     "google-trial": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8321",
-      "claimedAt": "2026-12-31T15:10:58.493Z"
+      "claimedAt": "2026-12-31T15:10:58.493Z",
+      "doneAt": "2026-12-31T16:19:20.363Z"
     },
     "docs-and-pr": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8321",
       "claimedAt": "2026-12-31T15:25:56.613Z"
+    },
+    "google-trial.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:19:20.363Z"
+    },
+    "google-trial.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:19:20.363Z"
+    },
+    "google-trial.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:19:20.363Z"
+    },
+    "google-trial.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:19:20.363Z"
+    },
+    "google-trial.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T16:19:20.363Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T15:34:40Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8321\n\nPull request: https://github.com/eltmon/overdeck/pull/8333 (head `b5ba901c`)\n\nSource: check_run:conversation (macos-latest)\n\n## Failing checks (1)\n\n### conversation (macos-latest)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164074175780/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52990256142/job/164074175780  \n```\n1m\u001b[0m\u001b[36;1m     | \u001b[31;1m ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\u001b[0m\n\u001b[31;1m\u001b[0m\u001b[36;1m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[0m\u001b[36;1m\u001b[31;1m\u001b[31;1m\u001b[36;1m     | \u001b[31;1mProgram \"node\" ended with non-zero exit code: 1 (0x01).\u001b[0m\n##[error]Process completed with exit code 1.\n##[group]Run actions/upload-artifact@v4\nwith:\n  name: trial-macos-latest\n  path: out\n  if-no-files-found: warn\n  compression-level: 6\n  overwrite: false\n  include-hidden-files: false\nenv:\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\n(node:4266) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.\n(Use `node --trace-deprecation ...` to show where the warning was created)\nWith the provided path, there will be 2 files uploaded\nArtifact name is valid!\nRoot directory input is valid!\nBeginning upload of artifact content to blob storage\n(node:4266) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\nUploaded bytes 2905\nFinished uploading artifact content to blob storage!\nSHA256 digest of uploaded artifact zip is c086d6b30f962d7e4dea6d4b377f5dd61a77a5710d745ea5cc9cbef9e057b95e\nFinalizing artifact upload\nArtifact trial-macos-latest.zip successfully finalized. Artifact ID 18341005900\nArtifact trial-macos-latest has been successfully uploaded! Final size is 2905 bytes. Artifact ID is 18341005900\nArtifact download URL: https://github.com/eltmon/overdeck/actions/runs/52990256142/artifacts/18341005900\nCleaning up orphan processes\nTerminate orphan process: pid (3471) (Safari)\nTerminate orphan process: pid (3462) (agy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T15:34:49Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8321\n\nPull request: https://github.com/eltmon/overdeck/pull/8333 (head `b5ba901c`)\n\nSource: check_run:lint-group (core)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: conversation (macos-latest).\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164071911749/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52990256062/job/164071911749  \n```\n-auth.test.ts has 2 wall-clock wait(s) (baseline 1)\n##[error]Process completed with exit code 1.\nPost job cleanup.\n##[start-action display=Run actions/cache@v4;id=__9d4e4c10-7ff3-49f4-bd78-0cf2af8445c9.__actions_cache]\n##[end-action id=__9d4e4c10-7ff3-49f4-bd78-0cf2af8445c9.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/8bf90ffc-fee8-43cc-bc62-6755a37e1afb' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T15:46:06Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8321\n\nPull request: https://github.com/eltmon/overdeck/pull/8333 (head `e6d686dd`)\n\nSource: check_run:build (22)\n\n## Failing checks (1)\n\n### build (22)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164077994799/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52992052995/job/164077994799  \n```\n'(from: string, to: string) => Promise<void>' is not assignable to parameter of type '(oldPath: PathLike, newPath: PathLike) => Promise<void>'.\n  Types of parameters 'from' and 'oldPath' are incompatible.\n    Type 'PathLike' is not assignable to type 'string'.\n      Type 'URL' is not assignable to type 'string'.\n##[error]Process completed with exit code 2.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/57feb3f2-5ab7-4cf1-b41e-48ed9e148d89' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T16:13:12Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8321\n\nPull request: https://github.com/eltmon/overdeck/pull/8333 (head `bc918a06`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164085482145/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52993687392/job/164085482145  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/scripts/workflow-downloads.test.ts\u001b[2m > \u001b[22mevery download in a workflow or an action follows the rule\u001b[2m > \u001b[22mhas no other download and no stale exception\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: .github/workflows/google-conversation.yml: job \"conversation\": \"docker run --rm -u 1000:1000 -e HOME=/tmp -v \"$PWD/subject:/subject:ro\" -v \"$PWD/app:/app\" \"$IMAGE\" sh -ec 'cd /app; npm install --no-fund --no-audit --loglevel=error /subject/*.tgz'\" downloads without a cache, a retry or a checksum. Use an action like .github/actions/ripgrep, or add a row with its reason to EXCEPTIONS (docs/BUILD.md, \"Downloads and checkouts in CI\")\n.github/workflows/google-conversation.yml: job \"conversation\": \"npm install --prefix app --no-fund --no-audit --loglevel=error (Get-ChildItem subject/*.tgz).FullName\" downloads without a cache, a retry or a checksum. Use an action like .github/actions/ripgrep, or add a row with its reason to EXCEPTIONS (docs/BUILD.md, \"Downloads and checkouts in CI\"): expected [ …(2) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \".github/workflows/google-conversation.yml: job \\\"conversation\\\": \\\"docker run --rm -u 1000:1000 -e HOME=/tmp -v \\\"$PWD/subject:/subject:ro\\\" -v \\\"$PWD/app:/app\\\" \\\"$IMAGE\\\" sh -ec 'cd /app; npm install --no-fund --no-audit --loglevel=error /subject/*.tgz'\\\" downloads without a cache, a retry or a checksum. Use an action like .github/actions/ripgrep, or add a row with its reason to EXCEPTIONS (docs/BUILD.md, \\\"Downloads and checkouts in CI\\\")\",\u001b[39m\n\u001b[31m+   \".github/workflows/google-conversation.yml: job \\\"conversation\\\": \\\"npm install --prefix app --no-fund --no-audit --loglevel=error (Get-ChildItem subject/*.tgz).FullName\\\" downloads without a\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1304 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1307)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
