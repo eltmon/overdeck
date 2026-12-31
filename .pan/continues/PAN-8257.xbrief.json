@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8257",
   "created": "2026-12-31T02:02:58.619Z",
-  "updated": "2026-12-31T02:04:02.697Z",
+  "updated": "2026-12-31T02:04:06.594Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "ask-again.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T02:04:02.695Z"
+    },
+    "test-names-routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8257",
+      "claimedAt": "2026-12-31T02:04:06.594Z"
     }
   }
 }
