@@ -14,13 +14,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { flywheelRequest, flywheelStatusAsking, usageHome } from './fixtures/issue-places.js';
 import {
-  body, card, coveredItems, endOfConversation, innerBoxesToEnd, issue, LAST_MESSAGE, loaded, openIssue, type OpenOptions, pick,
+  body, card, closeButtons, closeInRow, coveredItems, endOfConversation, innerBoxesToEnd, issue, LAST_MESSAGE, loaded, LONG_QUESTION, openIssue, type OpenOptions, pick,
   questionButton, REPO_ROOT, row, scrollTop, shell, type Size, slot, toTop, typesInDock, uncovered, wheelToEnd,
 } from './fixtures/issue-scroll.js';
 
 const BOXES = path.join(REPO_ROOT, '.pan/uat/pan-8265/boxes-main.json');
 const SIZES = ['drawer', 'page'] as const;
 const WIDTHS = [700, 900, 1100, 1440] as const;
+/** Higher than the window at every width, so that the row of tabs is out of sight below while the header is above. */
+const TWO_QUESTIONS = [LONG_QUESTION[0]!, { ...LONG_QUESTION[0]!, question: 'Which project should open after that one?' }];
 const SHORT_QUESTION = [{ question: 'Which project should open first?', options: [{ label: 'The last one' }, { label: 'The first in the list' }] }];
 
 let dashboard: IsolatedDashboard;
@@ -73,6 +75,7 @@ for (const size of SIZES) {
         const without = await shownAtEnd(page, size, view);
         expect(without, `${width} px, without a question`).toBeGreaterThan(200);
         expect(await wholeScroll(page, size), `${width} px, without a question`).toBe(false);
+        await expect(closeButtons(page), `${width} px, without a question`).toHaveCount(size === 'drawer' ? 1 : 0);
 
         await open(page, size, { width, tab: VIEWS[view].tab });
         await expect.poll(() => wholeScroll(page, size), { message: `${width} px` }).toBe(true);
@@ -113,6 +116,7 @@ for (const size of SIZES) {
       expect(await scrollRange(page, size), `${width} px: the shell has no scroll range`).toBeLessThanOrEqual(0);
       await expect(body(page, size).locator('[contenteditable="true"]'), `${width} px: the input is whole in the window`).toBeInViewport({ ratio: 1 });
       await expect(questionButton(page, size)).toHaveCount(0);
+      await expect(closeButtons(page), `${width} px: only the ✕ of the header`).toHaveCount(size === 'drawer' ? 1 : 0);
     }
   });
 
@@ -187,6 +191,48 @@ test('the Actions menu and the message box beside a long question, page, at 1100
   await expect.poll(() => wholeScroll(page, 'page')).toBe(true);
   await expect.poll(() => shell(page, 'page').evaluate((element) => element.querySelector('[data-message-dock]')!.getBoundingClientRect().height / element.clientHeight)).toBeLessThanOrEqual(0.7);
 });
+
+for (const width of [390, 1100]) {
+  test(`exactly one ✕ at each step of the scroll, drawer, at ${width} px`, async ({ page }) => {
+    await open(page, 'drawer', { width, height: width === 390 ? 844 : 900, questions: TWO_QUESTIONS });
+    await loaded(page, 'drawer', 'Overview');
+    const drawer = shell(page, 'drawer');
+    const inGap = drawer.locator('[data-close-slot]').getByRole('button', { name: 'Close issue drawer' });
+    const range = await scrollRange(page, 'drawer');
+    const seen = new Map<string, number>();
+    for (let top = 0; top < range + 40; top += 40) {
+      await drawer.evaluate((element, to) => { element.scrollTop = to; }, top);
+      // In one go: the button changes its place between two calls.
+      await expect.poll(() => drawer.evaluate((element) => {
+        const frame = element.getBoundingClientRect();
+        const inSight = [...element.querySelectorAll('button[aria-label="Close issue drawer"]')].filter((button) => {
+          const box = button.getBoundingClientRect();
+          return box.bottom > frame.top && box.top < frame.bottom;
+        });
+        return inSight.map((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+        });
+      }), { message: `scrolled to ${top}` }).toEqual([true]);
+      const place = await inGap.count() ? 'gap' : await closeInRow(page).count() ? 'row' : 'header';
+      if (!seen.has(place)) seen.set(place, top);
+    }
+    expect([...seen.keys()]).toEqual(['header', 'gap', 'row']);
+
+    const start = seen.get('gap')!;
+    const toGap = () => drawer.evaluate((element, to) => { element.scrollTop = to; }, start);
+    await toGap();
+    await expect(inGap).toBeVisible();
+    const box = (await inGap.boundingBox())!;
+    expect([box.width, box.height]).toEqual([44, 44]);
+    await inGap.hover();
+    await page.mouse.wheel(0, 40);
+    await expect.poll(() => scrollTop(page, 'drawer'), { message: 'the wheel over the ✕' }).toBeGreaterThan(start);
+    await toGap();
+    await inGap.click();
+    await expect(page.getByTestId('issue-drawer')).toHaveCount(0);
+  });
+}
 
 type Boxes = Record<string, Record<string, number[]>>;
 

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Maximize2, X } from 'lucide-react';
 import { selectIsBootstrapped, useDashboardStore } from '../../lib/store';
@@ -32,6 +32,7 @@ export function IssueDrawer() {
   const setDrawerTab = useDashboardStore((state) => state.setDrawerTab);
   const { issue, issueStatus, agents, derived, tasks } = useDrawerData();
   const openFullPage = useOpenFullPage(drawer.issueId);
+  const [closeSlot, setCloseSlot] = useState<HTMLDivElement | null>(null);
 
   const bootstrapped = useDashboardStore(selectIsBootstrapped);
   const resolvePendingDrawerTab = useDashboardStore((state) => state.resolvePendingDrawerTab);
@@ -114,6 +115,9 @@ export function IssueDrawer() {
         className="flex h-screen w-[min(980px,calc(100vw-48px))] max-w-[calc(100vw-48px)] origin-right relative isolate flex-col overflow-y-auto overflow-x-hidden border-l border-border bg-background opacity-100 whole-scroll:[overflow-anchor:none] shadow-[-24px_0_64px_rgb(0_0_0_/_40%)] animate-[issue-drawer-slide-in_200ms_ease-in-out]"
         onClick={(event) => event.stopPropagation()}
       >
+        {/* PAN-8265: the ✕ stands here between the header and the row of tabs. Sticky, not fixed: over a fixed button the wheel
+            does not scroll the drawer. */}
+        <div ref={setCloseSlot} data-close-slot="" className="sticky top-0 z-40 hidden h-0 shrink-0 whole-scroll:block" />
         {/* PAN-7978: the key drops pending and failed actions of the issue before. */}
         <IssueView key={drawer.issueId} issueId={drawer.issueId} density="console" className="contents">
         {/* No z-* class on the header or the strip: a z-index would make each
@@ -173,7 +177,7 @@ export function IssueDrawer() {
           focusAgentId={drawer.agentId}
           onSelectTab={(tab: IssueDetailTabId) => setDrawerTab(tab)}
           tasksBadge={taskBadge(tasks)}
-          rowEnd={<RowCloseButton onClose={closeIssue} />}
+          rowEnd={<RowCloseButton onClose={closeIssue} gapSlot={closeSlot} />}
         />
         </IssueView>
       </aside>
