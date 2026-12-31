@@ -94,7 +94,9 @@ warning "Without Defender".
 The script presses no button. It uses the routes behind the buttons, in this
 order:
 
-1. The app starts, and its health route answers.
+1. The app is installed, silently and for this user, and then updated with the
+   same installer. The update removes a file that only the old install had. The
+   updated app starts, and its health route answers.
 2. A picture and a text file are uploaded, and a message with both is sent at
    once, without a project. Both names have a space and an umlaut. The
    conversation keeps the message and says what Overdeck installs (PAN-8169). The
@@ -154,6 +156,38 @@ Create and resume accept a folder only inside the home folder or a registered
 project. On Windows that check ignores case and refuses another drive and a
 network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
 of attachments and of changed files use the same function.
+
+## How long the install takes
+
+`packed-app` installs the app and then updates it with the same installer, and
+prints one line for each with the seconds, the files and the MB of the app
+folder. Microsoft Defender is on.
+
+| | Before (PAN-8227) | After |
+| --- | --- | --- |
+| Files of the installed app | 21,097 | 13,119 |
+| Size of the installed app | 1,259 MB | 811 MB |
+| Fresh install | 224 to 519 s, median 336 s | 43 to 48 s, median 45 s |
+| Update | not measured | 74 to 83 s, median 76 s |
+
+Before: 18 installs of the nine runs from
+[52837986504](https://github.com/eltmon/overdeck/actions/runs/52837986504) to
+[52950303927](https://github.com/eltmon/overdeck/actions/runs/52950303927). After:
+four installs and four updates of the runs
+[52965742422](https://github.com/eltmon/overdeck/actions/runs/52965742422) and
+[52968057706](https://github.com/eltmon/overdeck/actions/runs/52968057706), all of
+2026-12-31.
+
+Two changes make the difference. The installer unpacks straight into the app
+folder ([BUILD.md](./BUILD.md#windows-installer)), and the package no longer holds
+files that the app never reads
+([DESKTOP-APP.md](./DESKTOP-APP.md#packaged-server-dependencies)).
+
+The wait of 60 to 125 s before a fresh install unpacked anything is gone:
+`app-64.7z` lay in the Temp folder after 5 s in all four.
+
+An update unpacks after 36 to 47 s. Until then the uninstaller of the old version
+runs, and it moves the old files to the Temp folder before it deletes them.
 
 ## What is missing
 
@@ -220,7 +254,7 @@ gh workflow run windows-terminal.yml --ref <branch>
 ```
 
 A newer push to a pull request cancels its older run. A run on `main` goes on.
-The installer takes about 20 minutes to build and 5 to 7 minutes to install.
+The installer takes about 20 minutes to build and about 45 s to install.
 
 The installer does not wait for the approval of the review. The event
 `pull_request_review` has no path filter, and a trial that appears only after the
