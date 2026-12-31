@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8314",
   "created": "2026-12-31T14:38:48.795Z",
-  "updated": "2026-12-31T14:57:25.118Z",
+  "updated": "2026-12-31T14:57:25.904Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "order-books.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T14:57:25.118Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8314",
+      "claimedAt": "2026-12-31T14:57:25.903Z"
     }
   }
 }
