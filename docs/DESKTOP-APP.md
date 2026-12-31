@@ -53,6 +53,8 @@ Agents can't start on Windows yet, so the first local start there says so in a n
 
 The dialog is modal and blocks the window. An automated run on Windows writes `{"windowsNotice":{"seen":true}}` to `desktop-settings.json` before it starts the app.
 
+**The tools that arrive.** Behind the dialog, the first start downloads what the computer does not have: Node.js, Git with its Git Bash, and then Herdr, about 117 MB together. Nothing needs administrator rights, no window opens, and PATH and the registry stay as they are. The files are in `%USERPROFILE%\.overdeck\tools` ([MANAGED-TOOLS.md](MANAGED-TOOLS.md), "On Windows"). CLIProxy comes later, with the first model that uses the ChatGPT sign-in.
+
 Tests: `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
 
 ---
