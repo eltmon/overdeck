@@ -18,6 +18,9 @@
  *
  * The table is created here, idempotently, the first time each database handle
  * is used (the `bot-task-records.ts` pattern).
+ *
+ * PAN-8359: a question that Codex asks with its own `request_user_input_async`
+ * is a row with `source` `codex`. The Codex host writes it, not the dashboard.
  */
 import type { SqliteDatabase } from '../database/driver.js';
 import { getOverdeckDatabase } from './infra.js';
@@ -55,7 +58,14 @@ export interface AgentQuestionReceipt {
   fromByteOffset: number;
 }
 
+/** A question from Codex's own tool: a title and options, and nothing else (PAN-8359). */
+export type NewCodexQuestion = Pick<NewAgentQuestion, 'id' | 'askerKind' | 'askerId' | 'issueId' | 'title' | 'recommended' | 'createdAtMs'> & {
+  options: string[];
+};
+
 export interface AgentQuestionRecord extends NewAgentQuestion {
+  /** `codex`: asked with Codex's own tool. Null: asked with `pan ask` or by a managed bot. */
+  source: 'codex' | null;
   status: AgentQuestionStatus;
   answer: string | null;
   answeredAtMs: number | null;
@@ -84,6 +94,7 @@ interface AgentQuestionRow {
   ended_at: number | null;
   last_error: string | null;
   receipt: string | null;
+  source: 'codex' | null;
 }
 
 const CREATE_TABLE = [
@@ -95,10 +106,21 @@ const LIVE = "('open', 'sending', 'sent')";
 
 const tableReady = new WeakSet<SqliteDatabase>();
 
+/** Every process that opens the table can get here at the same moment, so another one may add the column first. */
+function addSourceColumn(db: SqliteDatabase): void {
+  if (db.prepare('PRAGMA table_info(agent_questions)').all<{ name: string }>().some((column) => column.name === 'source')) return;
+  try {
+    db.exec('ALTER TABLE `agent_questions` ADD COLUMN `source` text');
+  } catch (error) {
+    if (!(error instanceof Error && error.message.includes('duplicate column name'))) throw error;
+  }
+}
+
 function database(): SqliteDatabase {
   const db = getOverdeckDatabase();
   if (!tableReady.has(db)) {
     db.exec(CREATE_TABLE);
+    addSourceColumn(db);
     tableReady.add(db);
   }
   return db;
@@ -124,6 +146,7 @@ function fromRow(row: AgentQuestionRow): AgentQuestionRecord {
     endedAtMs: row.ended_at,
     lastError: row.last_error,
     receipt: row.receipt === null ? null : JSON.parse(row.receipt) as AgentQuestionReceipt,
+    source: row.source,
   };
 }
 
@@ -147,6 +170,40 @@ export function insertAgentQuestion(question: NewAgentQuestion): void {
     question.allowFreeAnswer ? 1 : 0,
     question.createdAtMs,
   );
+}
+
+/**
+ * Stores a question from Codex's own tool. The same id again changes nothing, and the same words
+ * again from the same asker replace the question that is still open. False when the id was known.
+ */
+export function insertCodexQuestion(question: NewCodexQuestion): boolean {
+  const db = database();
+  return db.transaction((): boolean => {
+    if (getAgentQuestion(question.id) !== null) return false;
+    db.prepare(`
+      UPDATE agent_questions SET status = 'resolved', ended_at = ?
+      WHERE status = 'open' AND source = 'codex' AND asker_kind = ? AND asker_id = ? AND title = ?
+    `).run(question.createdAtMs, question.askerKind, question.askerId, question.title);
+    const { options, ...facts } = question;
+    insertAgentQuestion({
+      ...facts,
+      context: '',
+      choices: options.map((label) => ({ label, effect: '' })),
+      careful: false,
+      link: null,
+      allowFreeAnswer: true,
+    });
+    db.prepare("UPDATE agent_questions SET source = 'codex' WHERE id = ?").run(question.id);
+    return true;
+  })();
+}
+
+/** "Edit from here" took back the part of a conversation in which Codex asked these questions. */
+export function endCodexQuestionsSince(conversationName: string, sinceMs: number, nowMs: number): void {
+  database().prepare(`
+    UPDATE agent_questions SET status = 'resolved', ended_at = ?
+    WHERE status = 'open' AND source = 'codex' AND asker_kind = 'conversation' AND asker_id = ? AND created_at >= ?
+  `).run(nowMs, conversationName, sinceMs);
 }
 
 export function getAgentQuestion(id: string): AgentQuestionRecord | null {
