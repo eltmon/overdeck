@@ -23,8 +23,11 @@
  *
  * PAN-8174: when the workspace's containers refuse a retry for the second time
  * or later, that row is written at once, in plain words, and the retries go on.
- * `announced` in the journal keeps it to one row for each hand-off; a start or
- * a stand-down takes it out of Needs you.
+ * A start or a stand-down takes it out of Needs you. `announced` and
+ * `announcedReason` in the journal keep the row true (PAN-8269): another
+ * container fault replaces it, the same fault sends nothing, `start-in-flight`
+ * and `unreachable` keep it, and every other refusal takes it out. A write that
+ * was not delivered is sent again at the next retry.
  *
  * The schedule lives in the pipeline journal, never in memory, so a dashboard
  * or deacon restart resumes it where it stood.
@@ -93,16 +96,28 @@ interface DeferredHandoffSchedule {
   lastError?: string;
   /** Why the last retry was refused; it can differ from the `reason` of the deferral. */
   lastSkipReason?: string;
-  /** PAN-8174: the Needs you row of this hand-off was written. */
+  /** PAN-8174: the Needs you row of this hand-off is shown. */
   announced?: true;
+  /** What that row names; an entry from before PAN-8269 carries none. */
+  announcedReason?: ContainerRefusalReason;
 }
+
+/** What the workspace's containers refused the start with. */
+type ContainerRefusalReason = 'docker-network' | 'containers';
 
 /** The number of the retry whose container refusal writes the Needs you row. */
 const ANNOUNCE_AT_ATTEMPT = 2;
 
+/** Skip reasons that say nothing about why the containers refused, so a shown row stays. */
+const ROW_KEEPING_SKIP_REASONS = new Set(['start-in-flight', 'unreachable']);
+
+function containerRefusalReason(error: string): ContainerRefusalReason {
+  return isBridgePoolExhaustedError(error) ? 'docker-network' : 'containers';
+}
+
 /** PAN-8174: the Needs you text of a start that the workspace's containers refuse. */
 function containerRefusalText(issueId: string, error: string, next: string): string {
-  const why = isBridgePoolExhaustedError(error)
+  const why = containerRefusalReason(error) === 'docker-network'
     ? 'Docker has no free network for this workspace, so the work has not started.'
     : 'Its containers did not come up, so the work has not started.';
   return `${issueId}: ${why} ${next}`;
@@ -226,12 +241,20 @@ function readSchedule(entry: PipelineJournalEntry): DeferredHandoffSchedule | nu
   const nextRetryAt = typeof data['nextRetryAt'] === 'string' ? data['nextRetryAt'] : null;
   if (Number.isNaN(Date.parse(deferredAt)) || !nextRetryAt || Number.isNaN(Date.parse(nextRetryAt))) return null;
   const lastError = typeof data['error'] === 'string' ? data['error'] : undefined;
+  const announcedReason = data['announcedReason'];
   return {
     deferredAt, attempt, nextRetryAt, reason: readReason(entry),
     ...(lastError !== undefined ? { lastError } : {}),
     ...(typeof data['skipReason'] === 'string' ? { lastSkipReason: data['skipReason'] } : {}),
     ...(data['announced'] === true ? { announced: true as const } : {}),
+    ...(announcedReason === 'docker-network' || announcedReason === 'containers' ? { announcedReason } : {}),
   };
+}
+
+/** True while `entry` is still the newest hand-off entry: nothing was journaled after the scan read it. */
+function isNewestHandoffEntry(workspacePath: string, entry: PipelineJournalEntry): boolean {
+  const latest = lastPipelineEntry(workspacePath, 'handoff.');
+  return latest?.at === entry.at && latest?.type === entry.type;
 }
 
 /** Why the operator's own action makes the retry moot, or null when it may go ahead. */
@@ -379,10 +402,9 @@ async function retryOne(input: {
   const consentHold = consent?.kind === 'hold' ? consent.reason : null;
   // PAN-5498: complete-planning may journal its own outcome while consent is read.
   // Leave a newer entry to the next scan rather than act on this stale one.
-  const latest = lastPipelineEntry(workspacePath, 'handoff.');
-  if (latest?.at !== input.lastEntry.at || latest?.type !== input.lastEntry.type) return null;
+  if (!isNewestHandoffEntry(workspacePath, input.lastEntry)) return null;
   if (standDown) {
-    return await standDownHandoff(workspacePath, issueId, schedule, standDown, standDown, deps);
+    return await standDownHandoff(workspacePath, input.lastEntry, issueId, schedule, standDown, standDown, deps);
   }
 
   // PAN-7396: the time a low-data start holds the hand-off does not count against its window.
@@ -447,24 +469,48 @@ async function retryOne(input: {
   const skipReason = result.skippedReason ?? 'spawn-failed';
   const error = result.error ?? `Work agent startup failed: ${skipReason}`;
   if (STAND_DOWN_SKIP_REASONS.has(skipReason)) {
-    return await standDownHandoff(workspacePath, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, skipReason, deps);
+    return await standDownHandoff(workspacePath, input.lastEntry, issueId, schedule, `the spawn was refused as ${skipReason}: ${error}`, skipReason, deps);
   }
   if (GIVE_UP_SKIP_REASONS.has(skipReason)) {
     await giveUpHandoff(workspacePath, issueId, { ...schedule, attempt }, skipReason, error, deps);
     return `gave up: ${skipReason}`;
   }
 
+  // What Needs you shows after this retry. A write that was not delivered changes
+  // nothing here, so the next retry sends it again.
   let announced = schedule.announced === true;
-  if (!announced && skipReason === 'stack-unhealthy' && attempt >= ANNOUNCE_AT_ATTEMPT) {
-    // A row that was not delivered stays unannounced, so the next retry writes it.
-    announced = await (deps.emitFinalFailure ?? emitFinalFailure)({
+  let announcedReason = schedule.announcedReason;
+  if (skipReason === 'stack-unhealthy') {
+    const refusal = containerRefusalReason(error);
+    if (announced ? refusal !== announcedReason : attempt >= ANNOUNCE_AT_ATTEMPT) {
+      // The same id, so another fault replaces the row that is shown.
+      const delivered = await (deps.emitFinalFailure ?? emitFinalFailure)({
+        operation: 'agent-start',
+        message: containerRefusalText(issueId, error, 'Overdeck keeps trying.'),
+        issueId,
+        details: error,
+      });
+      if (delivered) {
+        announced = true;
+        announcedReason = refusal;
+      }
+    }
+  } else if (announced && !ROW_KEEPING_SKIP_REASONS.has(skipReason)) {
+    const cleared = await (deps.emitFinalRecovery ?? emitFinalRecovery)({
       operation: 'agent-start',
-      message: containerRefusalText(issueId, error, 'Overdeck keeps trying.'),
       issueId,
-      details: error,
+      message: `${issueId}: the work-agent start now waits for something other than its containers: ${error}`,
     });
+    if (cleared) {
+      announced = false;
+      announcedReason = undefined;
+    }
   }
 
+  // A hand-off requested while the spawn or the row was awaited replaces this one.
+  if (!isNewestHandoffEntry(workspacePath, input.lastEntry)) {
+    return `retry ${attempt} refused (${skipReason}), left a newer hand-off request alone`;
+  }
   appendPipelineEntry(workspacePath, {
     type: 'handoff.retried',
     issueId,
@@ -476,7 +522,7 @@ async function retryOne(input: {
       reason: schedule.reason,
       skipReason,
       error,
-      ...(announced ? { announced: true } : {}),
+      ...(announced ? { announced: true, ...(announcedReason ? { announcedReason } : {}) } : {}),
     },
   });
   return `retry ${attempt} refused (${skipReason})`;
@@ -499,6 +545,8 @@ async function readRetryConsent(
 
 async function standDownHandoff(
   workspacePath: string,
+  /** The handoff entry the scan read. */
+  lastEntry: PipelineJournalEntry,
   issueId: string,
   schedule: DeferredHandoffSchedule,
   reason: string,
@@ -514,6 +562,8 @@ async function standDownHandoff(
   } else {
     (deps.emitActivity ?? emitActivityEntry)({ source: 'plan', level: 'info', audience: 'timeline', message, issueId });
   }
+  // A hand-off requested while the row was taken out must not be ended with this one.
+  if (!isNewestHandoffEntry(workspacePath, lastEntry)) return 'left a newer hand-off request alone';
   appendPipelineEntry(workspacePath, {
     type: 'handoff.abandoned',
     issueId,

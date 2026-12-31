@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 
-const TRAEFIK_CONTAINER = 'overdeck-traefik';
+export const TRAEFIK_CONTAINER = 'overdeck-traefik';
 
 /** Workspace stack networks look like `myn-feature-min-862_devnet` or `overdeck-feature-pan-123_default`. */
 const WORKSPACE_NETWORK_RE = /-feature-[a-z0-9-]+_(devnet|default)$/;
