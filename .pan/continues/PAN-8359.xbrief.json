@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8359",
   "created": "2026-12-31T21:06:01.685Z",
-  "updated": "2026-12-31T21:18:26.860Z",
+  "updated": "2026-12-31T21:18:27.745Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -148,6 +148,11 @@
         "kind": "file",
         "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8359/.overdeck/notes/pan-8359-question-tools.md"
       }
+    },
+    "docs-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8359",
+      "claimedAt": "2026-12-31T21:18:27.745Z"
     }
   }
 }
