@@ -4,17 +4,17 @@
     "created": "2026-12-31T10:05:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-7618: The step after a merge reopens a ticket that a person closed",
-    "updated": "2026-12-31T10:10:07.919Z"
+    "updated": "2026-12-31T10:10:38.570Z"
   },
   "plan": {
     "id": "pan-7618",
     "title": "The step after a merge reopens a ticket that a person closed",
-    "status": "proposed",
+    "status": "running",
     "uid": "ecceeb8c-d317-42e9-a13e-c8b0e0d4ad7f",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T10:05:06Z",
-    "updated": "2026-12-31T10:10:07.919Z",
+    "updated": "2026-12-31T10:10:38.570Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/7618",
@@ -208,5 +208,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
