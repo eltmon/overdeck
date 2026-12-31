@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8340",
   "created": "2026-12-31T17:22:23.612Z",
-  "updated": "2026-12-31T17:34:02.101Z",
+  "updated": "2026-12-31T17:34:03.098Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "phone-bar.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T17:34:02.101Z"
+    },
+    "no-overflow": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8340",
+      "claimedAt": "2026-12-31T17:34:03.098Z"
     }
   }
 }
