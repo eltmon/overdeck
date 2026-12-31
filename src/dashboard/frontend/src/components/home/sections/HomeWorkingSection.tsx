@@ -41,6 +41,7 @@ export function HomeWorkingSection({
   const workingRows = working.map((d) => (
     <HomeRow
       key={d.issue.identifier}
+      rowKey={`working:${d.issue.identifier}`}
       compact
       tone="live"
       title={d.issue.title}
@@ -62,6 +63,7 @@ export function HomeWorkingSection({
     return (
       <HomeRow
         key={agent.id}
+        rowKey={`working:${issueId ?? agent.id}`}
         data-testid="home-paused-row"
         compact
         tone="waiting"
@@ -88,6 +90,7 @@ export function HomeWorkingSection({
     return (
       <HomeRow
         key={d.issue.identifier}
+        rowKey={`working:${d.issue.identifier}`}
         data-testid="home-trouble-row"
         compact
         tone="stuck"

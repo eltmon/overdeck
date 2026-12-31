@@ -17,12 +17,9 @@
 2 src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx
 1 src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx
 1 src/dashboard/frontend/src/components/issue-view/derivations.ts
-3 src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx
-1 src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx
 1 src/dashboard/frontend/src/components/merge-train/train/trainCopy.ts
 2 src/dashboard/frontend/src/components/mobile/issueSheetData.ts
 1 src/dashboard/frontend/src/components/projects/ProjectFilters.tsx
 1 src/dashboard/frontend/src/components/workspace/ticketWorkspaceText.ts
-1 src/dashboard/frontend/src/lib/loop/groups.ts
 1 src/dashboard/frontend/src/lib/sessionOutcome.ts
 2 src/dashboard/frontend/src/lib/simple/userFacingState.ts

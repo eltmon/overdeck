@@ -143,7 +143,7 @@ describe('BoardDecision (PAN-6511)', () => {
  * acceptance criteria names (AC-1, AC-2 and AC-3, which the PRD also names
  * against this same test). AC-4/AC-5/AC-6 (the open-kind fallback, the
  * board hold across a re-render, and the free-text Enter guard plus the
- * "+N more in Loop" button) are exercised against the full strip in
+ * "+N more on Home" button) are exercised against the full strip in
  * NeedsYouStrip.test.tsx.
  */
 describe('strip-routing (PAN-6511)', () => {
@@ -169,7 +169,7 @@ describe('strip-routing (PAN-6511)', () => {
         expect.objectContaining({ body: JSON.stringify({ answers: ['Left'], toolUseId: 'tool-1' }) }),
       );
 
-      // The Board and the Loop Queue read the same answered-tool-use set
+      // The Board and Home read the same answered-tool-use set
       // (useAskUserQuestionUiStore): this is the exact rule useNeedsYouItems
       // applies to decide whether a subject still has a Queue row.
       const resolution = {
@@ -181,7 +181,7 @@ describe('strip-routing (PAN-6511)', () => {
       expect(isSubjectUnresolved(target.subject!, resolution)).toBe(false);
 
       // useNeedsYouItems applies exactly this rule (isSubjectUnresolved) when
-      // it builds the Loop Queue's item list — a row for this subject would
+      // it builds the item list of Home — a row for this subject would
       // not be among them. A Queue rendered with items it was never given
       // would prove nothing, so this is the real evidence, not a render.
     } finally {

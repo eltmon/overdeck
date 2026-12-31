@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { conversationHitNeedsLocator, describeConversationHitOpenFailure, fetchConversationMessageLocator } from './api';
+import { conversationHitNeedsLocator, describeConversationHitOpenFailure, fetchConversationMessageLocator, respondToChannelPermission } from './api';
+
+vi.mock('../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
+}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -33,6 +38,18 @@ describe('fetchConversationMessageLocator (PAN-3982)', () => {
     }, new Error('Unable to locate matching message (404)'));
 
     expect(message).toContain('subagent deadbeef01');
+  });
+});
+
+describe('respondToChannelPermission (PAN-6033)', () => {
+  it.each(['allow', 'deny'] as const)('posts %s to the route of the request', async (behavior) => {
+    const fetchMock = vi.fn(async () => Response.json({ success: true }));
+    vi.stubGlobal('fetch', fetchMock);
+    await respondToChannelPermission('agent-pan-1', 'req-7', behavior);
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/agents/agent-pan-1/permissions/req-7/respond',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ behavior }) }),
+    );
   });
 });
 

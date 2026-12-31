@@ -193,7 +193,7 @@ export function AppRoutes({
             : <TicketWorkspacesPage onSelectWorkspace={onSelectWorkspace} onNewWorkspace={() => onNewWorkspace()} />}
         </div>
       )}
-      {/* PAN-6510: Board, List, Merge, Loop, Analytics and Feedback are the views of one Work page. */}
+      {/* PAN-6510: Board, List, Merge, Analytics and Feedback are the views of one Work page. */}
       {isWorkTab(activeTab) && (
         <div className="w-full h-full overflow-hidden">
           <WorkView

@@ -48,7 +48,7 @@ interface Place {
   before?: (page: Page) => Promise<void>;
   /** The page is short, or the list is in a panel that closes, so nothing has to be scrolled. */
   short?: true;
-  /** Only in a wide window: the left column is an overlay in a narrow one, the Loop shows one column, and the table of finished agents has no room for its first column. */
+  /** Only in a wide window: the left column is an overlay in a narrow one, and the table of finished agents has no room for its first column. */
   wide?: true;
   leftColumn?: true;
   /** The place has no hover card. */
@@ -98,12 +98,6 @@ const PLACES: Place[] = [
     before: unlessOpen((page) => page.getByTestId('needs-you-panel'), (page) => page.getByTestId('flywheel-needs-you-indicator').click()),
     target: (page) => page.getByTestId('needs-you-panel').getByTestId('needs-you-row').filter({ hasText: titleOf('PAN-105') }),
   },
-  {
-    name: 'loop-issues', path: '/work/loop', issue: 'PAN-120', wide: true,
-    target: (page) => page.getByTestId('loop-col-0').locator('[data-group="todo"][data-issue="PAN-120"]').getByRole('link', { name: titleOf('PAN-120'), exact: true }),
-  },
-  { name: 'loop-queue', path: '/work/loop', issue: 'PAN-105', wide: true, short: true, target: (page) => page.getByTestId('loop-col-1').getByTestId('loop-queue-row').getByRole('link', { name: titleOf('PAN-105') }) },
-  { name: 'loop-pull-requests', path: '/work/loop', issue: 'PAN-102', wide: true, short: true, target: (page) => page.getByTestId('loop-col-2').getByRole('link', { name: titleOf('PAN-102') }) },
   { name: 'resources-held', path: '/resources', issue: 'PAN-112', before: filter('Filter resources', 'pan-1'), target: (page) => main(page).getByRole('link', { name: 'PAN-112', exact: true }) },
   { name: 'resources-paid', path: '/resources', issue: 'PAN-102', short: true, target: (page) => main(page).getByRole('region', { name: "What you're paying for" }).getByRole('link', { name: 'PAN-102', exact: true }) },
   {
@@ -245,7 +239,7 @@ for (const width of [1440, 390] as const) {
       for (const leave of ['Escape', 'Back'] as const) {
         const target = place.target(page, width);
         if (leave === 'Escape' || place.short) {
-          if (place.name === 'loop-issues' || place.name === 'god-view-feed') {
+          if (place.name === 'god-view-feed') {
             await expect(target).toBeVisible({ timeout: 25_000 });
           } else {
             await expect(async () => { await place.before?.(page); await expect(target).toBeVisible({ timeout: 2_000 }); }).toPass({ timeout: 25_000 });
@@ -388,9 +382,6 @@ test('the search window: after a Ctrl click the field keeps the focus, and Enter
 /** Rows in which the number and the title are two links, or in which only a link of the row opens the issue. */
 const ROWS: { name: string; path: string; issue: string; row: (page: Page) => Locator; /** The number is a part of the title. */ oneLink?: true }[] = [
   { name: 'project home, Needs you', path: '/command-deck/overdeck', issue: 'PAN-105', row: (page) => page.getByTestId('project-home').getByTestId('needs-you-row') },
-  { name: 'Loop, Queue', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-queue-row') },
-  { name: 'Loop, Issues', path: '/work/loop', issue: 'PAN-105', row: (page) => page.getByTestId('loop-issue-row') },
-  { name: 'Loop, PRs', path: '/work/loop', issue: 'PAN-102', row: (page) => page.getByTestId('loop-col-2').locator('[data-row-key]') },
   { name: 'merge train in Work, Merge', path: '/work/merge', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
   { name: 'merge train on Flywheel', path: '/flywheel', issue: 'PAN-103', row: (page) => page.getByTestId('train-car-PAN-103') },
   { name: 'Merge policy', path: '/work/merge', issue: 'PAN-102', row: (page) => page.getByRole('region', { name: 'Merge policy' }).getByRole('listitem') },

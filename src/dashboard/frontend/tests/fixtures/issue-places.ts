@@ -224,7 +224,7 @@ export async function seedIssuePlaces(page: Page, { mode = 'advanced', leftColum
   /** In the place of the seeded issue with the same number. */
   issues?: readonly SeededIssue[];
 } = {}): Promise<void> {
-  // Loop shows ten Todo rows. Tie equal priorities so a clock tick cannot push PAN-120 out of the first ten.
+  // One time for all, so that a clock tick cannot change the order of the rows.
   const updatedAt = minutesAgo(5);
   const entry = snapshotEntry(ISSUES.map((seed) => {
     const chosen = issues.find(({ id }) => id === seed.id) ?? seed;

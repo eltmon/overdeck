@@ -63,8 +63,15 @@ beforeEach(() => {
     issuesRaw: ISSUES, derivedIssueStateByIssueId: DERIVED, backendPanesById: {}, agentsById: {}, drawer: { issueId: null, tab: 'overview' },
   } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
 });
+/** A read that waited for another one starts after the page is gone, so the stub stays until no new one comes. */
+async function readsEnded() {
+  for (let before = -1; before !== vi.mocked(fetch).mock.calls.length;) {
+    before = vi.mocked(fetch).mock.calls.length;
+    await new Promise((done) => setTimeout(done, 0));
+  }
+}
 // Unmounted first: a page that is still there would read again without the stub.
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
+afterEach(async () => { cleanup(); vi.useRealTimers(); await readsEnded(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 
 describe('WorkIssues', () => {
   it('draws the five groups of the List in their order with their counts', async () => {
