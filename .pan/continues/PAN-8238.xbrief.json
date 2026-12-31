@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8238",
   "created": "2026-12-31T00:14:40.117Z",
-  "updated": "2026-12-31T00:16:39.555Z",
+  "updated": "2026-12-31T00:38:55.917Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,14 +10,31 @@
   "sessionHistory": [],
   "items": {
     "windows-proof-steps": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8238",
-      "claimedAt": "2026-12-31T00:14:40.117Z"
+      "claimedAt": "2026-12-31T00:14:40.117Z",
+      "doneAt": "2026-12-31T00:38:55.917Z"
     },
     "vault-line-endings": {
       "status": "in_progress",
       "claimedBy": "agent-pan-8238",
       "claimedAt": "2026-12-31T00:16:39.554Z"
+    },
+    "windows-proof-steps.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "windows-proof-steps.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T00:38:55.917Z"
     }
   }
 }
