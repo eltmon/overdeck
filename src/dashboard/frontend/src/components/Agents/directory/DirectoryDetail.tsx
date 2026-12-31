@@ -5,7 +5,7 @@
  * composer instead of a conversation composer. A task at an external A2A agent
  * has its report there (PAN-8205).
  */
-import { useCallback, useState, useSyncExternalStore } from 'react';
+import { useCallback, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { DirectoryEntry } from '@overdeck/contracts';
 
@@ -55,16 +55,18 @@ interface DirectoryDetailProps {
   entry: DirectoryEntry | null;
   entriesById: ReadonlyMap<string, DirectoryEntry>;
   onSelectEntry: (entryId: string) => void;
+  /** Another line below the name. */
+  note?: ReactNode;
 }
 
-export function DirectoryDetail({ entry, entriesById, onSelectEntry }: DirectoryDetailProps) {
+export function DirectoryDetail({ entry, entriesById, onSelectEntry, note }: DirectoryDetailProps) {
   if (!entry) {
     return <div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">Select an agent to see its transcript.</div>;
   }
-  return <DirectoryDetailBody key={entry.id} entry={entry} entriesById={entriesById} onSelectEntry={onSelectEntry} />;
+  return <DirectoryDetailBody key={entry.id} entry={entry} entriesById={entriesById} onSelectEntry={onSelectEntry} note={note} />;
 }
 
-function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: DirectoryEntry } & Omit<DirectoryDetailProps, 'entry'>) {
+function DirectoryDetailBody({ entry, entriesById, onSelectEntry, note }: { entry: DirectoryEntry } & Omit<DirectoryDetailProps, 'entry'>) {
   const now = useSharedTick();
   const cost = useTranscriptCost(entry);
   const [tellOpen, setTellOpen] = useState(false);
@@ -101,6 +103,7 @@ function DirectoryDetailBody({ entry, entriesById, onSelectEntry }: { entry: Dir
             Launched outside Overdeck as {externalSourceLabel(entry.source)}. Read-only: Overdeck shows it but cannot message, stop or restart it.
           </p>
         )}
+        {note}
         {isWorker && (
           <div className="mt-2">
             <button

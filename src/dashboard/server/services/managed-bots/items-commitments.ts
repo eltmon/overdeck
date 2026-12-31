@@ -177,12 +177,12 @@ export function commitmentsManagedBotItems(
 ): ManagedBotCommitments {
   const { sources } = deps;
 
-  /** Null for somebody nobody knows, and for the session of a bot whose job may do nothing now. */
+  /** Null for somebody nobody knows, and for the session of a bot whose job may do nothing now, or works for a caller from outside (PAN-8206). */
   async function identify(credential: DashboardCredential | null): Promise<ManagedBotCaller | null> {
     const caller = await admission.identify({ via: 'credential', credential });
     if (caller === null || caller.parentJobId === null) return caller;
     const access = managedBotJobAccess(caller.parentJobId, deps.now());
-    return access.ok && access.job.mode === 'brokered' ? caller : null;
+    return access.ok && access.job.mode === 'brokered' && access.job.principal.kind !== 'a2a' ? caller : null;
   }
 
   /** The chat of the job, when nobody but its owner is in it. */

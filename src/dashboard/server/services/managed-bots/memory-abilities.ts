@@ -243,7 +243,8 @@ export function abilitiesManagedBotMemory(
       const session = await sessionOf(credential);
       if (!session) return refusals.notAllowed;
       const { bot, job } = session;
-      const grants = listManagedBotToolGrants(bot.id).filter(({ projectKey }) => projectKey === job.projectKey);
+      // The connected accounts are the operator's. The broker refuses them to a caller over A2A (`authority-effects.ts`).
+      const grants = job.principal.kind === 'a2a' ? [] : listManagedBotToolGrants(bot.id).filter(({ projectKey }) => projectKey === job.projectKey);
       const tools = await toolsOf(grants);
       return {
         status: 200,
@@ -279,6 +280,7 @@ export function abilitiesManagedBotMemory(
       const session = await sessionOf(credential);
       if (!session) return refusals.notAllowed;
       const { bot, job } = session;
+      if (job.principal.kind === 'a2a') return refusals.outsideCaller;
       if (managedBotMirrorOf(bot.id) !== null) return answer(409, 'other-computer', 'Your notes are kept on another computer, so you cannot suggest one here. Tell the person what to save.');
       const input = objectWith(body, ['kind', 'text', 'operationId']);
       if (!input) return refusals.badRequest('a suggestion has only these fields: kind, text, operationId');

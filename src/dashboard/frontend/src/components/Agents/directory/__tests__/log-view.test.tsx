@@ -86,6 +86,22 @@ const tasks = () => screen.getAllByRole('listitem').map((row) => /Task \d/.exec(
 const pairs = async () => within(await screen.findByRole('table', { name: 'Common pairings' })).getAllByRole('row').slice(1);
 const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.lastElementChild!.textContent);
 
+it('names an outside caller of a published bot as one, and offers no worker to open or stop (PAN-8206)', async () => {
+  records = [record({
+    direction: 'received', route: 'a2a', caller: { kind: 'a2a', id: 'sc_1', label: 'Build server' }, target: { kind: 'bot', id: 'mb_1', label: 'Tester' },
+    workerId: 'mbm_1', summary: null, state: 'running', outcome: null, endedAt: null, durationMs: null,
+  })];
+  show();
+  const row = await screen.findByRole('listitem');
+  if (row.querySelector('summary')) fireEvent.click(row.querySelector('summary')!);
+  for (const button of within(row).queryAllByRole('button', { expanded: false })) fireEvent.click(button);
+  expect(row).toHaveTextContent('an outside caller');
+  expect(row).not.toHaveTextContent('from a linked machine');
+  expect(await within(row).findByRole('link', { name: 'Who may ask this bot' })).toHaveAttribute('href', '/agents?view=capabilities#served-agents');
+  expect(within(row).queryByRole('button', { name: /stop/i })).toBeNull();
+  expect(within(row).queryByRole('link', { name: /worker/i })).toBeNull();
+});
+
 describe('the numbers', () => {
   it('shows another top pair for another time, and the same filter goes to the export', async () => {
     summary = (url) => ({
