@@ -19,7 +19,7 @@
  *   one action strip. (Adoption in the deck tree's FeatureItem is tracked
  *   in #2962; the density is complete and tested here.)
  */
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { Agent } from '../../types';
 import type { DerivedIssueState } from '../../types';
@@ -38,6 +38,8 @@ import { deriveSpecialistChips } from './deriveSpecialists';
 import { useIssueConversations } from './useIssueConversations';
 import { useIssueRepositories } from './useIssueRepositories';
 import { CLEAR_OF_STICKY_CLASS } from './clearOfSticky';
+import { followTabRoom } from './followTabRoom';
+import { QuestionButton } from './QuestionButton';
 import { showTabStart } from './showTabStart';
 import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
@@ -47,6 +49,7 @@ import { IssueChecksChip } from '../issue-view/IssueChecksChip';
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueTopBand } from '../issue-view/IssueTopBand';
+import { useAnswerCards } from '../issue-view/useAnswerCards';
 import { IssueMessageDock } from '../issue-view/IssueMessageDock';
 import { shownSession } from '../issue-view/shownSession';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, shownIssueTab, type FolderState, type IssueTabValue, type SessionView } from './issueTabs';
@@ -131,8 +134,11 @@ function TasksCount({ issueId }: { issueId: string }) {
 /** Tab count chip: a squared mono chip, never a pill. */
 const TAB_COUNT_CHIP_CLASS = 'ml-[6px] rounded-[4px] border border-border px-[4px] font-mono-ui text-[10.5px] leading-[15px] text-muted-foreground';
 
-/** The ✕ of 44px at the end of the row, less the 5px by which the row's padding exceeds its distance to the edge. */
-const ROW_CLOSE_WIDTH = 39;
+/** The places at the end of the row of tabs, in px: the shell's ✕ and "Question" (PAN-8234). */
+const ROW_CLOSE_WIDTH = 44;
+const QUESTION_WIDTH = 90;
+/** The row's padding is this much more than the distance of its buttons to the edge. */
+const ROW_END_INSET = 5;
 
 function IssueDetailTabs({ issueId, tab, onSelectTab, tasksBadge, skillsBadge, hiddenTabIds, endWidth }: {
   issueId: string;
@@ -315,7 +321,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     // drawer's #active-agent scroll target now live on the Conversation tab.
     // PAN-8083: in a narrow window the pane's parent has no height, and the `0%` basis of `flex-1` would then give it
     // the height of the whole transcript; with `0px` it keeps its 400 px, which the virtualized transcript needs.
-    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:min-h-[400px] max-sm:shrink-0 max-sm:basis-[0px]')}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
+    // PAN-8234: 540 px while a card waits, for short windows and for long lists of sessions.
+    <div id={density === 'drawer' ? 'active-agent' : undefined} data-section="DrawerAgentSession" className={cn('flex min-h-0 flex-1 flex-col', drawerLayout && 'max-sm:shrink-0 max-sm:basis-[0px]', drawerLayout && (cardOpen ? 'max-sm:min-h-[540px]' : 'max-sm:min-h-[400px]'))}><div data-section="DrawerActiveAgent" className="contents"><DrawerAgentSession
       view={view}
       agents={sessionAgents}
       conversations={conversations}
@@ -333,6 +340,16 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
 
   const resolved = resolveIssueTab(shownTab);
   const entry = resolved?.entry ?? null;
+  const sessionTab = entry === 'session';
+
+  // PAN-8234: while a card waits, the Conversation tab of a narrow window gets the room below the row of tabs, and
+  // "Question" in the row leads back to the card. Without one, the tab keeps its height and its input stays in sight.
+  const cardOpen = useAnswerCards(issueId).length > 0;
+  useLayoutEffect(() => {
+    if (!body || !sessionTab || !cardOpen) return;
+    return followTabRoom(body);
+  }, [body, sessionTab, cardOpen]);
+  const rowEndWidth = (cardOpen ? QUESTION_WIDTH : 0) + (rowEnd ? ROW_CLOSE_WIDTH : 0);
 
   if (density === 'rail') {
     // Compact inline expansion: rail + active conversation + one action strip.
@@ -347,7 +364,6 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     );
   }
 
-  const sessionTab = entry === 'session';
   return (
     // PAN-8083: in a narrow window this and the tab's body are as high as their content, so only the shell scrolls.
     <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', className)}>
@@ -374,15 +390,20 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
               tasksBadge={tasksBadge}
               skillsBadge={skillsCount}
               hiddenTabIds={hiddenTabIds}
-              endWidth={rowEnd ? ROW_CLOSE_WIDTH : 0}
+              endWidth={rowEndWidth > 0 ? rowEndWidth - ROW_END_INSET : 0}
             />
             {/* Beside the `tablist`, not in it: that may hold only tabs. The sticky wrapper is its containing block. */}
-            {rowEnd ? <div data-row-end className="absolute bottom-[1px] right-[7px] flex h-[44px] items-center sm:hidden">{rowEnd}</div> : null}
+            {rowEndWidth > 0 ? (
+              <div data-row-end className="absolute bottom-[1px] right-[7px] flex h-[44px] items-center sm:hidden">
+                {cardOpen ? <QuestionButton from={body} /> : null}
+                {rowEnd}
+              </div>
+            ) : null}
           </div>
         </div>
       )}
       {/* It keeps `overflow-auto`, so that a wide table scrolls sideways. In a narrow window nothing limits its height (PAN-8083). */}
-      <div ref={setBody} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', CLEAR_OF_STICKY_CLASS)}>
+      <div ref={setBody} className={cn('flex min-h-0 min-w-0 flex-1 flex-col max-sm:shrink-0 max-sm:basis-auto', !sessionTab && 'overflow-auto px-[22px] py-[18px]', sessionTab && cardOpen && 'max-sm:min-h-[var(--tab-room,0px)]', CLEAR_OF_STICKY_CLASS)}>
         {/* Before the tab's own body, so that it stays mounted when an attach turns one repository into several. */}
         {tab === 'gather' ? (
           <div ref={showFromTheTop} data-section="Gather panel" className="mb-[18px]">
