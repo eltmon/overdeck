@@ -59,6 +59,8 @@ export interface ManagedBotEffectsDeps {
 export interface ManagedBotEffects {
   /** From the session of a bot. The job comes from that session, never from the body. */
   propose(credential: DashboardCredential | null, body: unknown): Promise<ManagedBotAnswer>;
+  /** The same for Overdeck itself, which takes the last words of a turn to the chat of the job (`chats-resume.ts`). */
+  proposeFor(jobId: string, body: unknown): Promise<ManagedBotAnswer>;
   decide(credential: DashboardCredential | null, effectId: string, body: unknown): Promise<ManagedBotAnswer>;
   /** Ends what waited too long, and marks what a stopped server left in the middle, so that the operator's view is true. */
   reconcile(): void;
@@ -168,12 +170,16 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
   /** What the bot reads: no digest, because that belongs to the decision. */
   const forBot = (effect: ManagedBotEffect): ManagedBotAnswer => ({ status: HTTP[effect.status] ?? 409, body: { effect: seen(effect) } });
 
-  return {
+  const effects: ManagedBotEffects = {
     reconcile: () => reconcileManagedBotEffects(serverRun, now()),
 
     async propose(credential, body) {
       const caller = await admission.identify({ via: 'credential', credential });
-      const job = caller?.parentJobId ? getManagedBotJob(caller.parentJobId) : null;
+      return caller?.parentJobId ? effects.proposeFor(caller.parentJobId, body) : refusals.notAllowed;
+    },
+
+    async proposeFor(jobId, body) {
+      const job = getManagedBotJob(jobId);
       if (!job) return refusals.notAllowed;
       reconcileManagedBotEffects(serverRun, now());
 
@@ -253,4 +259,5 @@ export function effectsManagedBotAuthority(admission: Pick<ManagedBotAdmission, 
       }
     },
   };
+  return effects;
 }

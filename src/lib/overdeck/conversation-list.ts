@@ -208,7 +208,7 @@ export type EnrichedListRow = Record<string, unknown> & ConversationContinuityIn
 export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
   const enrichedByName = new Map((enrichedRows as readonly EnrichedListRow[]).map((row) => [row.name, row]));
   const favorites = getCachedFavoritedIds();
-  const current = listConversations({ limit, offset });
+  const current = listConversations({ limit, offset, withoutBots: true });
   const readMarks = listReadMarks(current.map((conv) => conv.name));
   const rows = current.map((conv): EnrichedListRow => {
     const enriched = enrichedByName.get(conv.name);
@@ -271,7 +271,7 @@ export function unenrichedListRow(conv: ReturnType<typeof listConversations>[num
 }
 
 async function enrichConversationList(limit: number, offset: number): Promise<readonly unknown[]> {
-  const conversations = listConversations({ limit, offset });
+  const conversations = listConversations({ limit, offset, withoutBots: true });
   const favoritedNames = getCachedFavoritedIds();
   const [ledgerEntries, liveSessionNames] = await Promise.all([
     getConversationLedgerCostsSnapshot(), listLiveConversationSessions(),
