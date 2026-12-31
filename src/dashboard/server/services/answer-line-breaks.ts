@@ -147,7 +147,7 @@ function breaksOf(lines: readonly string[]): number[] {
       continue;
     }
     // Only a list that starts at 1 interrupts a paragraph: another number is a line of the paragraph.
-    const startsItem = item !== null && (run === null || run.inList || item[1] === undefined || item[1] === '1');
+    const startsItem: boolean = item !== null && (run === null || run.inList || item[1] === undefined || item[1] === '1');
     if (startsItem) end();
     run ??= { depth, inList: startsItem, lines: [] };
     run.lines.push({ at, text: text.trim() });
