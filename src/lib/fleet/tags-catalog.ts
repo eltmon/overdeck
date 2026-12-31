@@ -41,6 +41,8 @@ export class TagError extends Error {
 export interface TargetCandidate extends Pick<DelegationTarget, 'id' | 'kind' | 'hostId' | 'hostLabel' | 'name'> {
   /** `<kind>:<id>` of the principal it belongs to. */
   ownerId: string;
+  /** Other names that a registry can use for it, in lower case. */
+  aliases: readonly string[];
   /** From the role table or the bot's profile. */
   description: string | null;
   reachability: TargetReachability;
@@ -115,7 +117,9 @@ export function parseDescription(raw: unknown): string | null {
   return text === '' ? null : text;
 }
 
-const NOTHING: TargetValues = { tags: [], description: null };
+export const NOTHING: TargetValues = { tags: [], description: null };
+
+export const sameValues = (a: TargetValues, b: TargetValues): boolean => JSON.stringify([a.tags, a.description]) === JSON.stringify([b.tags, b.description]);
 
 /** What `origin` says about a target now. */
 export function valuesOf(db: SqliteDatabase, targetId: string, origin: TargetOrigin): TargetValues {
@@ -130,7 +134,7 @@ function revisionOf(db: SqliteDatabase, targetId: string): number {
 /** Replaces the values of one origin, inside the caller's transaction. False when they are so already. */
 export function writeValues(db: SqliteDatabase, targetId: string, origin: TargetOrigin, after: TargetValues, author: TagAuthor, nowMs: number): boolean {
   const before = valuesOf(db, targetId, origin);
-  if (JSON.stringify([before.tags, before.description]) === JSON.stringify([after.tags, after.description])) return false;
+  if (sameValues(before, after)) return false;
   const revision = revisionOf(db, targetId) + 1;
   db.prepare('INSERT INTO capability_targets (target_id, revision) VALUES (?, ?) ON CONFLICT (target_id) DO UPDATE SET revision = excluded.revision').run(targetId, revision);
   if (after.tags.length === 0 && after.description === null) db.prepare('DELETE FROM capability_values WHERE target_id = ? AND origin = ?').run(targetId, origin);
@@ -148,9 +152,14 @@ export function catalogVersion(db: SqliteDatabase = catalogDatabase()): number {
   return db.prepare('SELECT COALESCE(MAX(seq), 0) AS version FROM capability_history').get<{ version: number }>()!.version;
 }
 
+export function requireEditor(editor: TagEditor | null): asserts editor is TagEditor {
+  if (!editor?.administers) throw new TagError('not-allowed', 'Only the operator can do this, from their own sign-in.');
+}
+
 /** The operator's own tags and description of a target. A field that is left out stays. Answers the new revision. */
 function edit(editor: TagEditor, target: Pick<TargetCandidate, 'id' | 'ownerId'>, revision: number, changes: { tags?: readonly unknown[]; description?: unknown }, nowMs: number = Date.now()): number {
-  if (!editor.administers || target.ownerId !== `operator:${editor.id}`) throw new TagError('not-allowed', 'Only the operator who owns this target can change its tags, from their own sign-in.');
+  requireEditor(editor);
+  if (target.ownerId !== `operator:${editor.id}`) throw new TagError('not-allowed', 'Only the owner of this target can change its tags.');
   const tags = changes.tags === undefined ? undefined : parseTags(changes.tags);
   const description = changes.description === undefined ? undefined : parseDescription(changes.description);
   const db = catalogDatabase();

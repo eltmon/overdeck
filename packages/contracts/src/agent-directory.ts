@@ -238,3 +238,55 @@ export const TargetChange = Schema.Struct({
   after: TargetValues,
 })
 export type TargetChange = typeof TargetChange.Type
+
+export const RegistryIssueCode = Schema.Literals([
+  // The row changed nothing, and what was imported for its target before stays.
+  "unknown-target", "ambiguous-name", "duplicate-name", "invalid-row", "invalid-tag", "reserved-tag", "tag-collision", "too-many-tags", "invalid-description",
+  // Imported, and the operator's own description is the one that shows.
+  "description-kept",
+  // A row without a name could be about any target, so nothing was taken away.
+  "removal-held",
+])
+export type RegistryIssueCode = typeof RegistryIssueCode.Type
+
+/** Something in a registry that was not taken as it is (PAN-8207). */
+export const RegistryIssue = Schema.Struct({
+  code: RegistryIssueCode,
+  /** The name in the registry; null for a row without one. */
+  name: Schema.NullOr(Schema.String),
+  message: Schema.String,
+})
+export type RegistryIssue = typeof RegistryIssue.Type
+
+export const RegistryChange = Schema.Struct({
+  targetId: Schema.String,
+  /** As the target is called here; its id when it is gone. */
+  name: Schema.String,
+  before: TargetValues,
+  after: TargetValues,
+})
+export type RegistryChange = typeof RegistryChange.Type
+
+/** What an import would do. `digest` and `version` go back with the import, which refuses when either is out of date. */
+export const RegistryPreview = Schema.Struct({
+  url: Schema.String,
+  digest: Schema.String,
+  version: Schema.Number,
+  changes: Schema.Array(RegistryChange),
+  issues: Schema.Array(RegistryIssue),
+})
+export type RegistryPreview = typeof RegistryPreview.Type
+
+/** The approved registry. A problem leaves the tags of the last import as they are. */
+export const RegistryView = Schema.Struct({
+  url: Schema.String,
+  approvedAt: Schema.String,
+  /** Counts the imports that changed something. */
+  revision: Schema.Number,
+  importedAt: Schema.String,
+  checkedAt: Schema.String,
+  nextCheckAt: Schema.String,
+  problem: Schema.NullOr(Schema.Struct({ code: Schema.String, message: Schema.String, at: Schema.String })),
+  issues: Schema.Array(RegistryIssue),
+})
+export type RegistryView = typeof RegistryView.Type

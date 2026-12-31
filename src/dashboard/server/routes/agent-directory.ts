@@ -16,6 +16,15 @@
  * - `GET /api/agent-directory/log/:id` (`read:costs`): one delegation, with its text when that is kept.
  * - `POST /api/agent-directory/log/:id/cancel` `{ revision }` (`operate`): cancel it while it waits; 409 with how it is now otherwise.
  *
+ * The capability tags of an approved registry (PAN-8207, `lib/fleet/tags-import.ts`). These paths have no row in `route-scopes.ts`, so they
+ * need admin, and the service takes only the operator's own sign-in:
+ *
+ * - `GET /api/agent-directory/registry`: `{ registry }`, the approved one and how its last look went, or null.
+ * - `POST /api/agent-directory/registry/preview` `{ url }`: what an import would change. Writes nothing.
+ * - `POST /api/agent-directory/registry/import` `{ url, digest, version }` of a preview: approve the address and import.
+ * - `POST /api/agent-directory/registry/refresh`: look at the approved one now.
+ * - `DELETE /api/agent-directory/registry`: end the import and take its tags away.
+ *
  * `delegationAccessOf` decides whose delegations a credential reaches. Another person's answer 404, like an unknown id.
  */
 import { Effect, Layer, Option, Stream } from 'effect';
@@ -25,6 +34,8 @@ import type { DirectoryScope } from '@overdeck/contracts';
 
 import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js';
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
+import { requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
+import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
 
 import { jsonResponse } from '../http-helpers.js';
 import { isPersonCredential } from '../person-credential.js';
@@ -34,6 +45,7 @@ import {
   getAgentDirectory,
   getLiveAgentDirectory,
 } from '../services/agent-directory.js';
+import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -187,4 +199,52 @@ const logRoutes = Layer.mergeAll(
   }))),
 );
 
-export const agentDirectoryRouteLayer = Layer.mergeAll(getAgentDirectoryRoute, logRoutes);
+const statusOfTagError = ({ code }: TagError): number => (code === 'not-allowed' ? 403 : code === 'stale-revision' ? 409 : 400);
+const statusOfRegistryError = ({ code }: RegistryError): number => (code === 'bad-address' ? 400 : code === 'no-registry' ? 404 : code === 'stale-revision' || code === 'registry-changed' ? 409 : 502);
+
+/** What only the operator may do with tags, in person. `run` gets null for everybody else, and refuses. */
+function curate(directory: TargetDirectory, method: 'GET' | 'POST' | 'DELETE', path: `/${string}`, run: (editor: TagEditor | null, body: Record<string, unknown>) => unknown) {
+  return HttpRouter.add(method, path, httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = method === 'GET' ? rejectUnauthorizedDashboardRequest(request) : rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return noStore(authError);
+    const body = method === 'POST' ? yield* request.json.pipe(Effect.orElseSucceed(() => null)) : null;
+    const fields = typeof body === 'object' && body !== null && !Array.isArray(body) ? body as Record<string, unknown> : {};
+    return yield* Effect.promise(async () => {
+      try {
+        return answer(await run(await directory.editor(resolveRequestCredential(request)), fields));
+      } catch (error) {
+        if (error instanceof TagError) return answer({ code: error.code, error: error.message, ...(error.revision === undefined ? {} : { revision: error.revision }) }, statusOfTagError(error));
+        if (error instanceof RegistryError) return answer({ code: error.code, error: error.message }, statusOfRegistryError(error));
+        throw error;
+      }
+    });
+  })));
+}
+
+export function makeRegistryRouteLayer(directory: TargetDirectory, deps: ImportDeps = { candidates: directory.candidates }) {
+  const path = '/api/agent-directory/registry';
+  return Layer.mergeAll(
+    curate(directory, 'GET', path, (editor) => {
+      requireEditor(editor);
+      return { registry: importTags.view() };
+    }),
+    curate(directory, 'POST', `${path}/preview`, (editor, { url }) => importTags.preview(editor, url, deps)),
+    curate(directory, 'POST', `${path}/import`, async (editor, { url, digest, version }) => ({ registry: await importTags.approve(editor, { url, digest, version }, deps) })),
+    curate(directory, 'POST', `${path}/refresh`, async (editor) => ({ registry: await importTags.refresh(editor, deps) })),
+    curate(directory, 'DELETE', path, (editor) => {
+      importTags.remove(editor);
+      return { registry: null };
+    }),
+  );
+}
+
+const targetDirectory = buildTargetDirectory();
+let stopRefresh = (): void => {};
+/** `main.ts` starts it on the one server that may write for this home. */
+export const capabilityRegistryRefresh = {
+  start: (): void => { stopRefresh = startRegistryRefresh({ candidates: targetDirectory.candidates }); },
+  stop: (): void => stopRefresh(),
+};
+
+export const agentDirectoryRouteLayer = Layer.mergeAll(getAgentDirectoryRoute, logRoutes, makeRegistryRouteLayer(targetDirectory));

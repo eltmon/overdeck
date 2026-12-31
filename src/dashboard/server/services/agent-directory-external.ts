@@ -172,7 +172,7 @@ export async function listRegisteredSpecialists(ownerId: string, now: number, so
     const newest = runs.filter(({ a2a }) => a2a?.agentId === agent.id && a2a.registeredAt === agent.registeredAt).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     const hasKey = await sources.checkKey(agent).then(() => true, () => false);
     return {
-      id: `a2a/${agent.id}`, kind: 'a2a', hostId: 'a2a', hostLabel: agent.id.split('/')[0]!, name: agent.id, ownerId, description: null,
+      id: `a2a/${agent.id}`, kind: 'a2a', hostId: 'a2a', hostLabel: agent.id.split('/')[0]!, name: agent.id, aliases: [], ownerId, description: null,
       reachability: !hasKey || gotLost(newest, now) ? 'unreachable' : 'reachable',
       closed: hasKey ? null : 'The key of its gateway is missing or was changed. The operator must store it again.',
     };
