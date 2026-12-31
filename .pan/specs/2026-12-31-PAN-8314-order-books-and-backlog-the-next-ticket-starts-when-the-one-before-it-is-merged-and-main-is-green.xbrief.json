@@ -4,17 +4,17 @@
     "created": "2026-12-31T14:31:55.000Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8314: Order books and Backlog: the next ticket starts when the one before it is merged and main is green",
-    "updated": "2026-12-31T14:38:08.837Z"
+    "updated": "2026-12-31T14:38:38.575Z"
   },
   "plan": {
     "id": "pan-8314",
     "title": "Order books and Backlog: the next ticket starts when the one before it is merged and main is green",
-    "status": "proposed",
+    "status": "running",
     "uid": "d1826f44-c20d-4dfa-a8ed-c17d21b7dbde",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T14:31:55.000Z",
-    "updated": "2026-12-31T14:38:08.837Z",
+    "updated": "2026-12-31T14:38:38.575Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8314",
@@ -692,5 +692,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
