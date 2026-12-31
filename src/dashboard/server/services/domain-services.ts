@@ -13,8 +13,6 @@ import { Effect, Layer, Queue, Context, Stream } from 'effect';
 import { initEventStore } from '../event-store.js';
 import type { EventStore, QueryByTypeSinceOptions, StoredEvent, ReplayWindow } from '../event-store.js';
 import { onPaneInventoryTrusted, ReadModelService } from '../read-model.js';
-import { setBlockerLandingSource } from '../../../lib/orders/blocker-landing-source.js';
-import { readDashboardBlockerLandings } from './blocker-landings.js';
 import { noteProjectCiEvent, setProjectCiReader } from './github-wait/project-ci-view.js';
 import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
@@ -321,7 +319,6 @@ export const EventStoreServiceLive = Layer.effect(
       noteProjectCiEvent(event);
     });
     setProjectCiReader(readModel.getProjectCi);
-    setBlockerLandingSource(readDashboardBlockerLandings);
     markEventStoreProjectionReady();
 
     // PAN-6439: the briefing reads only agents + memory, from memory; a steady

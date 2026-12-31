@@ -43,8 +43,8 @@ export function isPlanPullRequestBody(body: string, issueId: string): boolean {
 const CLOSING_WORD = '(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)';
 /** A line that can refer to a ticket. "Part 1" may have its "of #n" on the next line. */
 const REFERENCE_LINE = new RegExp(`\\b${CLOSING_WORD}\\b|\\bpart(?:\\s+\\w+)?(?:\\s+of\\b|\\s*$)|\\*\\*Issue:\\*\\*`, 'i');
-/** What GitHub reads no reference in. Leftmost first, so a comment mark in code is code. */
-const COMMENT_OR_CODE = /<!--.*?-->|`[^`\n]*`/gs;
+/** What GitHub reads no reference in. Leftmost first, so a comment mark in code is code. A comment without an end goes to the end of the text, which also keeps the time linear. */
+const COMMENT_OR_CODE = /<!--.*?(?:-->|$)|`[^`\n]*`/gs;
 /** More than this is a text that talks about tickets, not one that names its own. */
 const MAX_REFERENCE_LINES = 2_000;
 

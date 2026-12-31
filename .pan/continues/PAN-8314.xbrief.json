@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8314",
   "created": "2026-12-31T14:38:48.795Z",
-  "updated": "2026-12-31T15:24:52.661Z",
+  "updated": "2026-12-31T15:58:29.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -17,6 +17,11 @@
       "reason": "feedback",
       "note": "[2026-12-31T15:24Z] ci-monitor → FAILED — seq 2",
       "timestamp": "2026-12-31T15:24:52.661Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T15:58Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-31T15:58:29.444Z"
     }
   ],
   "items": {
@@ -157,6 +162,13 @@
       "outcome": "failed",
       "timestamp": "2026-12-31T15:24:52Z",
       "markdownBody": "# CI Failure Feedback for PAN-8314\n\nPull request: https://github.com/eltmon/overdeck/pull/8331 (head `57bef165`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164063519521/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52987756318/job/164063519521  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts\u001b[2m [ src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: [vitest] No \"resolveProjectReposForIssue\" export is defined on the \"../../../../../lib/project-repos.js\" mock. Did you forget to return it from \"vi.mock\"?\nIf you need to partially mock a module, you can use \"importOriginal\" helper inside:\n\u001b[39m\nvi.mock(import(\"../../../../../lib/project-repos.js\"), async (importOriginal) => {\n  const actual = await importOriginal()\n  return {\n    ...actual,\n    // your mocked methods\n  }\n})\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/lifecycle/dod-closing-pr.ts:\u001b[2m67:17\u001b[22m\u001b[39m\n    \u001b[90m 65|\u001b[39m   listClosingPullRequests\u001b[33m,\u001b[39m\n    \u001b[90m 66|\u001b[39m   fetchPullRequest\u001b[33m:\u001b[39m fetchPullRequestByNumber\u001b[33m,\u001b[39m\n    \u001b[90m 67|\u001b[39m   resolveRepos\u001b[33m:\u001b[39m resolveProjectReposForIssue\u001b[33m,\u001b[39m\n    \u001b[90m   |\u001b[39m                 \u001b[31m^\u001b[39m\n    \u001b[90m 68|\u001b[39m }\u001b[33m;\u001b[39m\n    \u001b[90m 69|\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/lifecycle/close-out-holds.ts:\u001b[2m40:1\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1304 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (1307)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T15:58:29Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8314\n\nPull request: https://github.com/eltmon/overdeck/pull/8331 (head `9c31019e`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/164079771564/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52992066035/job/164079771564  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/server/routes/planning-routes.test.ts\u001b[2m [ tests/unit/dashboard/server/routes/planning-routes.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: [vitest] No \"CONVERSATION_SESSION_ENDED_MARKER\" export is defined on the \"../../../../../src/lib/launcher-generator.js\" mock. Did you forget to return it from \"vi.mock\"?\nIf you need to partially mock a module, you can use \"importOriginal\" helper inside:\n\u001b[39m\nvi.mock(import(\"../../../../../src/lib/launcher-generator.js\"), async (importOriginal) => {\n  const actual = await importOriginal()\n  return {\n    ...actual,\n    // your mocked methods\n  }\n})\n\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/overdeck/claude-readiness.ts:\u001b[2m17:30\u001b[22m\u001b[39m\n    \u001b[90m 15|\u001b[39m  * one line at any usable width (review of #4137).\n    \u001b[90m 16|\u001b[39m  */\u001b[39m\n    \u001b[90m 17|\u001b[39m const SESSION_ENDED_PREFIX = CONVERSATION_SESSION_ENDED_MARKER.slice(0…\n    \u001b[90m   |\u001b[39m                              \u001b[31m^\u001b[39m\n    \u001b[90m 18|\u001b[39m\n    \u001b[90m 19|\u001b[39m \u001b[90m/**\n\u001b[90m \u001b[2m❯\u001b[22m src/lib/overdeck/conversation-runtime.ts:\u001b[2m72:1\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1305 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1307)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
     }
   ]
 }

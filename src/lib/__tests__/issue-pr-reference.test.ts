@@ -49,8 +49,14 @@ describe('referenceLinesOf (PAN-8314)', () => {
   it('leaves out a comment, also one that spans lines, and keeps code', () => {
     expect(referenceLinesOf('Text\n<!--\nCloses #8314\n-->\nMore')).toBe('');
     expect(referenceLinesOf('<!-- Closes #1 -->\nCloses #2')).toBe('Closes #2');
+    expect(referenceLinesOf('Closes #1\n<!-- no end\nCloses #2')).toBe('Closes #1\n ');
     expect(closesIssue(referenceLinesOf('A `<!--` mark\nCloses #8314\nand `-->`')!, 'PAN-8314')).toBe(true);
     expect(closesIssue(referenceLinesOf('It says `Closes #8314`.')!, 'PAN-8314')).toBe(false);
+  });
+
+  it('reads a hostile text in linear time', () => {
+    // Quadratic time takes minutes here, far over the time limit of a test.
+    expect(referenceLinesOf('<!-- '.repeat(400_000))).toBe('');
   });
 
   it('is empty when no line does, and null when they are too long', () => {

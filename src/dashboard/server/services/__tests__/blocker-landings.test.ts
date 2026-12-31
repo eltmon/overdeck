@@ -296,6 +296,17 @@ describe('taken back', () => {
       expect(await read()).toEqual({ state: 'taken-back' });
     });
 
+    it('a revert that was written before the last part merged, but merged after it', async () => {
+      const written = { ...commitOf(2, `Revert "x"\n\nThis reverts commit ${sha('merge-1')}.`, 30), sha: sha('head-9') };
+      log = [written];
+      for (const branch of ['revert-1-feature/pan-8314', 'fix/undo']) {
+        rows = [revertRow(9, { headRefName: branch }), merged(2), merged(1, { referenceLines: 'Part of #8314' })];
+        expect(await read()).toEqual({ state: 'taken-back' });
+      }
+      rows = [merged(10), ...rows];
+      expect(await read()).toEqual(LANDED);
+    });
+
     it('one part of two, and a later part does not bring it back', async () => {
       rows = [revertRow(9), merged(2), merged(1, { referenceLines: 'Part of #8314' })];
       log = [commitOf(9, 'Revert "x" (#9)\n\nReverts o/repo#1', 1)];

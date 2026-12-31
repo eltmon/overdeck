@@ -145,22 +145,27 @@ function isRevertedBy(revert: Revert, commit: { sha?: string | null | undefined;
   return revert.shas.some((sha) => commit.sha?.startsWith(sha) === true) || (commit.number !== undefined && revert.numbers.includes(commit.number));
 }
 
-const isCommitOf = (revert: Revert, row: GhPrRow): boolean => row.mergeCommit?.oid === revert.sha || row.number === revert.number;
+/** Whether the pull request brought the revert in. With a merge commit, the revert is the last commit of its branch. */
+const isCommitOf = (revert: Revert, row: GhPrRow): boolean => row.mergeCommit?.oid === revert.sha || row.headRefOid === revert.sha || row.number === revert.number;
 
 /**
  * What the reverts on main leave of the merged pull requests of a ticket. A revert is often a pull request of the ticket
  * itself: GitHub names its branch `revert-1-feature/pan-1`. So a later merge brings the work back only when it finishes the
  * ticket, or when it reverts the revert. One pull request can revert the old work and bring the new.
+ *
+ * `rows` is the whole listing: a revert that came in with a merge commit was written before its pull request merged.
  */
-function afterReverts(merged: readonly GhPrRow[], reverts: readonly Revert[], finishes: (row: GhPrRow) => boolean | null): { standing: readonly GhPrRow[]; takenBack: boolean } {
+function afterReverts(merged: readonly GhPrRow[], rows: readonly GhPrRow[], reverts: readonly Revert[], finishes: (row: GhPrRow) => boolean | null): { standing: readonly GhPrRow[]; takenBack: boolean } {
   const names = (revert: Revert, row: GhPrRow) => isRevertedBy(revert, { sha: row.mergeCommit?.oid, number: row.number });
   const counting = reverts.filter(({ counts }) => counts);
   const standing = merged.filter((row) => !counting.some((revert) => names(revert, row)));
   if (standing.length === merged.length) return { standing, takenBack: false };
   const isUndoneRevert = (row: GhPrRow) => reverts.some((revert) => !revert.counts && isCommitOf(revert, row));
   const last = counting.find((revert) => merged.some((row) => names(revert, row) && !isUndoneRevert(row)));
+  const mergedAt = (row: GhPrRow | undefined) => Date.parse(row?.mergedAt ?? '');
+  const lastAt = last && (mergedAt(rows.find((row) => row.mergedAt && isCommitOf(last, row))) || last.at);
   const isBack = standing.some((row) => (
-    finishes(row) !== false && (!last || isCommitOf(last, row) || Date.parse(row.mergedAt ?? '') > last.at)
+    finishes(row) !== false && (!last || !lastAt || isCommitOf(last, row) || mergedAt(row) > lastAt)
   ));
   return { standing, takenBack: !isBack };
 }
@@ -258,7 +263,7 @@ export async function readDashboardBlockerLandings(issueIds: readonly string[], 
     const reverts = await revertsOf(target);
     if (!reverts) return null;
     const isFinishedBy = (row: GhPrRow) => finishes(row, issueId, deps);
-    const { standing, takenBack } = afterReverts(merged, reverts, isFinishedBy);
+    const { standing, takenBack } = afterReverts(merged, rows, reverts, isFinishedBy);
     const facts: BlockerFacts = {
       closed: !issue.open,
       merged: (takenBack ? merged : standing).map((row) => ({ number: row.number ?? 0, finishes: isFinishedBy(row) })),
