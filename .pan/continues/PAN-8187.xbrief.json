@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8187",
   "created": "2026-12-31T06:00:40.502Z",
-  "updated": "2026-12-31T06:24:40.847Z",
+  "updated": "2026-12-31T06:24:41.405Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,6 +50,11 @@
     "review.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T06:24:40.846Z"
+    },
+    "guide": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8187",
+      "claimedAt": "2026-12-31T06:24:41.404Z"
     }
   }
 }
