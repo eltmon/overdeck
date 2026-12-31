@@ -529,6 +529,24 @@ can resume; an agent token gets 403, and `pan cost resume` refuses inside an age
 - The work agent and reviewers get no request at the deadline.
 - A running agent is never stopped by a budget.
 
+## Cost of delegated work
+
+Agents → **Delegations** (`/agents?view=log`) shows what each pair of caller and target cost, for example the work agent and
+the model it gives tests to. To use it, turn on Settings → Experimental → **Experimental features** and let an agent hand
+work to a worker once; [the log](/reference/agents-directory#delegations) records it by itself.
+
+- The cost of a delegation is the cost of its worker's model calls in the same ledger as everywhere else on this page. If one call has no price,
+  the whole delegation has no known cost. It is left out of the sum, and the page says for how many the cost is known.
+- **On the caller's model** is an estimate of what the same tokens would cost at the prices of the model that asked.
+  It uses the prices from [Correct a price or map a model](#correct-a-price-or-map-a-model). When a price is missing it reads **Unavailable**.
+- Work on a linked machine is in that machine's ledger, and an external agent reports no cost, so both read **Unavailable** here.
+
+For example, a worker on `glm-5.4` used 100,000 input and 10,000 output tokens. Its calls cost &#36;0.18, and the same tokens cost
+&#36;0.75 on the caller's `claude-opus-5`. The page shows both, and "Estimate: about &#36;0.57 saved".
+
+If a hard budget refuses a delegation, its row says so and no money is spent. Only you can raise a budget; an agent cannot approve its own
+request. To stop spending on work that runs, open its row and choose **Stop the worker**.
+
 ## Get help
 
 Ask in the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P), or file an issue at

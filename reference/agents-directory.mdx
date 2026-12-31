@@ -1,7 +1,7 @@
 ---
 title: "Agents Page and Agents Directory"
 sidebarTitle: "Agents page"
-description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History
+description: See what is running, what needs you and what is waiting at /agents; browse finished agents in History, and who asked whom for work in Delegations
 ---
 
 # Agents page
@@ -9,7 +9,7 @@ description: See what is running, what needs you and what is waiting at /agents;
 Open `/agents` (experimental: turn on Settings → Experimental → **Experimental features** to show it) to see what your agents are doing right now. The **Live** view
 lists only work that is running or waiting: what is running and making
 progress, what needs you, and what is waiting in the pipeline. Finished work is
-in **History**, one link away in the top bar. **Start agent** in the top bar opens the Board.
+in **History**, one link away in the top bar, and so is the log of [delegations](#delegations). **Start agent** in the top bar opens the Board.
 
 With the setting off, the navigation hides the Agents page and `/agents` opens Home.
 
@@ -163,3 +163,92 @@ listed so you can see where the child came from.
 
 The selection is kept in the address bar (`?node=…&entry=…&window=168`), so a
 link opens the same view.
+
+## Delegations
+
+**Delegations** (`/agents?view=log`), in the top bar of the page, is the log of work that one agent or
+person hands to another: to a [worker](/reference/workers) on this computer, to a
+[linked machine](/configuration/linked-machines), or to a
+[registered external agent](/configuration/a2a-delegation). Use it to see which pairs work well, what was
+refused and why, and what the work cost.
+
+### Before you start
+
+- Turn on Settings → Experimental → **Experimental features**, which shows the Agents page.
+- Nothing else is needed. Overdeck records every delegation from the first one after the update. Older ones are not added.
+
+### One row for one piece of work
+
+A row exists before Overdeck decides anything, so a refused request has a row too. Everything that follows
+goes into the same row: the start, the report, the end. The same request again within an hour after a refusal
+goes on with its row, and **Attempts** counts up. After that hour it is a new delegation.
+
+For example, an agent on PAN-42 calls `delegate_task`, or you run this:
+
+```bash
+pan worker run --issue PAN-42 --model glm-5.4 --read-only --prompt "List every caller of parseDate."
+```
+
+1. The row appears with who asked, whom, the start of the task, and how the target was chosen.
+2. When the worker starts, the row says **Running**.
+3. When the worker reports, the row says **Done**, **Failed** or **Needs an answer**. When it reports again after a failure
+   or an answer, the same row changes; none is added.
+
+Click a row for the rest: the issue, the rule that chose the target and what it passed over, capabilities,
+time, tokens, cost, and **Open the worker**, which goes to its transcript or reply in History.
+
+### What the numbers mean
+
+| Column | Meaning |
+| --- | --- |
+| **Refused** | Refused by Overdeck or by the target, of all requests that got an answer. A refusal is not a failure. |
+| **Failed** | Errors, timeouts and lost workers, of all that started and came to an end by themselves. |
+| **Cost** | The sum where the cost is known, and for how many that is. Work on a linked machine or at an external agent has no known cost here. |
+| **On the caller's model** | An **estimate**: the same number of tokens at the prices of the model that asked. Another model would have used other tokens. |
+
+**Unavailable** means that nobody knows the value. It is never shown as 0. The columns count the time, project and person
+that you choose at the top, and a delegation counts once under each capability it asked for.
+
+### When a request is refused
+
+Say the budget of the issue is used up. The row then says **Refused by Overdeck**, and under **Reason** you read
+which budget it was. No worker started, and nothing was spent.
+
+1. Read the reason in the row.
+2. Remove the cause. For a budget, see [Hard budgets](/features/costs#hard-budgets).
+3. Ask again with the same words. Within the hour it is the second attempt in the same row.
+
+If a worker is **Lost**, it ended without a report. Open it to read how far it came, then ask again.
+
+### Cancel or stop
+
+- **Cancel** ends a delegation that still waits for its start. Nothing was started then. Today that wait is
+  mostly less than a second; a real waiting line with a limit is planned in
+  [#8212](https://github.com/eltmon/overdeck/issues/8212).
+- If the start was faster, the page says that the worker runs. Open the row and choose **Stop the worker**.
+
+An agent can cancel only what it asked for itself.
+
+### Who sees it, and who approves
+
+You see every delegation, from your own sign-in or the CLI. An agent and a linked machine reach only what they asked for. Nobody else sees
+the log. A row grants nothing: who asks for work supplies the task, and only you approve what needs an
+approval, in the same places as before.
+
+### Export, and how long it is kept
+
+**Export as JSONL** downloads what the filter shows, one JSON object in each line, the newest 10,000 at
+most. Each object has the fields of the row: `id`, `caller`, `target`, `capabilities`, `selection`, `summary`, `state`,
+`outcome`, `decisions`, `attempts`, the times, `durationMs` and `usage`.
+
+Overdeck keeps the first 200 characters of a task, with known kinds of keys and passwords removed, for 30 days. To change that,
+edit `~/.overdeck/config.yaml`:
+
+```yaml
+delegation_log:
+  retention_days: 90   # 1 to 365
+  full_text: true      # keep the whole task too, also without keys and passwords
+```
+
+When you turn `full_text` off again, the next delegation deletes the stored texts. A row and its text go
+together when their time is over. A project's own config file cannot set either value.
