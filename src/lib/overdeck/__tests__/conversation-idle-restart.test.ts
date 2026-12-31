@@ -46,6 +46,7 @@ function world(over: Partial<Deps> = {}, conv: Conv | null = conversation()) {
     isRespawnPending: () => false,
     resolveSessionFile: async () => history,
     readWork: async () => ({ isWorking: false, currentTool: null, isKnown: true }),
+    waitsForAnswer: () => false,
     restart: restartConversationSession,
     ...over,
   };
@@ -87,6 +88,7 @@ describe('restartIdleConversation', () => {
     ['a stopped one', 409, 'not-running', { liveSessions: async () => new Set<string>() }],
     ['one that restarts through another door', 409, 'restarting', { isRespawnPending: () => true }],
     ['a working one', 409, 'working', { readWork: async () => working }],
+    ['one that waits for an answer', 409, 'waiting', { waitsForAnswer: () => true }],
     ['one whose work cannot be read', 409, 'work-unknown', { readWork: async () => ({ ...working, isWorking: false, isKnown: false }) }],
     ['one without a session id', 409, 'no-history', {}, conversation({ claudeSessionId: null })],
     ['one without a history path', 409, 'no-history', { resolveSessionFile: async () => null }],

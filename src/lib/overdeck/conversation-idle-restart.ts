@@ -8,6 +8,7 @@
 import { existsSync } from 'node:fs';
 
 import { isRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
+import { getAgentRuntimeStateSync } from '../agents.js';
 import { isShutdownDrainingSync, SHUTDOWN_REFUSAL } from '../shutdown/drain-record.js';
 import { resolveClearChainHead } from './conversation-clear-chain.js';
 import { listLiveConversationSessions } from './conversation-liveness.js';
@@ -27,6 +28,8 @@ export interface IdleRestartDeps {
   isRespawnPending: (tmuxSession: string) => boolean;
   resolveSessionFile: (conv: LegacyConversation) => Promise<string | null>;
   readWork: typeof readConversationWork;
+  /** The session asked its user something and waits. */
+  waitsForAnswer: (tmuxSession: string) => boolean;
   restart: typeof restartConversationSession;
 }
 
@@ -38,6 +41,7 @@ const realDeps: IdleRestartDeps = {
   isRespawnPending,
   resolveSessionFile,
   readWork: readConversationWork,
+  waitsForAnswer: (tmuxSession) => getAgentRuntimeStateSync(tmuxSession)?.state === 'waiting-on-human',
   restart: restartConversationSession,
 };
 
@@ -70,6 +74,8 @@ export async function restartIdleConversation(name: string, deps: IdleRestartDep
     const work = await deps.readWork(conv, transcript);
     if (!work.isKnown) return refuse(409, 'work-unknown', 'Overdeck cannot tell whether the conversation is working, so it was not restarted.');
     if (work.isWorking) return refuse(409, 'working', 'The conversation is working. Restart it when the turn ends.');
+    // Such a session can read as idle, and a restart would drop its question.
+    if (deps.waitsForAnswer(conv.tmuxSession)) return refuse(409, 'waiting', 'The conversation waits for your answer. Answer it, then restart.');
     // `restartConversationSession` starts an empty session when it finds no history file.
     if (!conv.claudeSessionId || !transcript || !existsSync(transcript)) {
       return refuse(409, 'no-history', 'Overdeck cannot find the saved history of this conversation, so a restart would lose it.');
