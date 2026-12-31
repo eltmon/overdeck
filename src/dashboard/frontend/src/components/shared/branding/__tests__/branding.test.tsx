@@ -27,6 +27,7 @@ describe('shared branding registry', () => {
       'dashscope',
       'xai',
       'openrouter',
+      'custom',
     ]);
     expect(Object.keys(HARNESS_BRANDS)).toEqual(['opencode', 'muse', 'claude-code', 'codex', 'pi', 'ohmypi', 'acp', 'kimi-code', 'prime-agent', 'grok', 'antigravity']);
 

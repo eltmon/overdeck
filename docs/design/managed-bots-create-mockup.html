@@ -1,0 +1,63 @@
+<!doctype html>
+<!-- PAN-8186 WI-3: clickable mockup of "Create a bot" beside "Connect a bot" on the Bots page.
+     Broadsheet light tokens copied from src/dashboard/frontend/src/index.css. All data is made up.
+     ?state=empty | error | offline shows the other states. -->
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Managed bots mockup</title>
+<style>
+:root{--background:hsl(0 0% 96.5%);--foreground:hsl(35 10% 14%);--card:hsl(30 8% 94.5%);--muted-foreground:hsl(35 5% 42%);--border:hsl(30 4% 88.5%);--primary:oklch(.488 .217 264);--destructive:#b91c1c;--warning:#92400e;--radius:6px}
+*{box-sizing:border-box}body{margin:0;background:var(--background);color:var(--foreground);font:13px/1.6 Geist,system-ui,sans-serif}
+main{max-width:768px;margin:auto;padding:32px 24px}h1{font-size:20px;font-weight:500;margin:0}h2{font-size:14px;font-weight:500;margin:0}
+p{margin:4px 0 0}.muted{color:var(--muted-foreground)}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.choice{text-align:left;padding:14px 16px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);font:inherit;color:inherit;cursor:pointer}
+.choice b{display:block;font-weight:500;font-size:14px}section{margin-top:24px}.box{border:1px solid var(--border);border-radius:var(--radius);margin-top:8px;padding:0;list-style:none}
+li{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;border-top:1px solid var(--border)}li:first-child{border-top:0}li>div{flex:1 1 260px;min-width:0}
+button.b,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--border);border-radius:var(--radius);background:var(--background);min-height:32px;padding:4px 10px}
+button.p{background:var(--primary);color:#fff;border-color:transparent}:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+form{padding:16px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}label,fieldset{display:flex;flex-direction:column;gap:6px;border:0;padding:0;margin:0;min-width:0}.wide{grid-column:1/-1}
+.badge{border:1px solid var(--border);border-radius:4px;padding:0 6px;font-size:12px}.badge.paused{color:var(--warning);border-color:var(--warning)}.err{color:var(--destructive)}
+dl{display:grid;grid-template-columns:90px 1fr;gap:4px 12px;margin:8px 0 0}dt{color:var(--muted-foreground)}dd{margin:0;overflow-wrap:anywhere}.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+@media(max-width:560px){main{padding:20px 16px}.choices,.grid{grid-template-columns:1fr}button.b{min-height:44px}}
+</style>
+</head>
+<body><main>
+<h1>Bots</h1>
+<div class="choices">
+  <button class="choice" id="create"><b>Create a bot</b><span class="muted">Overdeck keeps it for you and runs it on a computer you choose.</span></button>
+  <button class="choice" id="connect"><b>Connect a bot</b><span class="muted">Give ChatGPT, Grok or another bot you already use access to this computer.</span></button>
+</div>
+<section aria-labelledby="yours"><h2 id="yours" tabindex="-1">Your bots</h2>
+  <div id="form-slot"></div><p id="notice" role="alert" class="err"></p><ul class="box" id="list" aria-label="Managed bots"></ul>
+  <p><button class="b" id="show" aria-expanded="false">Show archived</button></p></section>
+<section aria-labelledby="conn"><h2 id="conn" tabindex="-1">Connect a bot to this machine</h2><p class="muted">The rows of today's page stay here, unchanged.</p></section>
+<div id="live" role="status" class="muted"></div>
+</main>
+<script>
+const state=new URLSearchParams(location.search).get('state');const $=(s)=>document.querySelector(s);
+let bots=state==='empty'?[]:[{id:1,name:'Release Echo',handle:'release-echo',host:'Desk',model:'claude-sonnet-5-6',status:'active',flight:2},{id:2,name:'Docs',handle:'docs',host:'Laptop',model:'claude-haiku-5-5',status:'active',flight:0}],archived=false;
+const say=(t)=>{$('#live').textContent=t};
+function button(label,name,fn){const b=document.createElement('button');b.className='b';b.textContent=label;b.setAttribute('aria-label',label+' '+name);b.onclick=fn;return b}
+function draw(focus){const list=$('#list');list.replaceChildren();
+  if(state==='error'){$('#notice').textContent='Could not load your bots: Overdeck does not answer. It tries again by itself.';return}
+  const shown=bots.filter((b)=>archived||b.status!=='archived');
+  if(!shown.length)list.innerHTML='<li class="muted">No bots yet. Create one to give it a name, a purpose and a computer.</li>';
+  for(const b of shown){const li=document.createElement('li');const off=state==='offline'&&b.host==='Laptop';
+    li.innerHTML=`<div><b style="font-weight:500">${b.name}</b> <span class="muted">@${b.handle}</span> ${b.status==='active'?'':`<span class="badge ${b.status}">${b.status==='paused'?'Paused':'Archived'}</span>`}<br><span class="muted">${b.host}${off?' (offline)':''} · Claude Code · ${b.model} · high${b.flight?` · ${b.flight} tasks in flight`:''}</span></div>`;
+    if(b.status==='archived')li.append(button('Restore',b.name,()=>{b.status='active';say(b.name+' is restored.');draw();$('#yours').focus()}));
+    else{li.append(button('Edit',b.name,()=>form(b)),button(b.status==='paused'?'Resume':'Pause',b.name,()=>{b.status=b.status==='paused'?'active':'paused';say(b.status==='paused'?`${b.name} is paused.${b.flight?` ${b.flight} tasks it already has go on.`:''}`:b.name+' takes tasks again.');draw(b.id)}),
+      button('Archive',b.name,()=>{if(confirm(`Archive ${b.name}? It stops taking work. Its profile, handle and task history stay, and you can restore it.`)){b.status='archived';say(b.name+' is archived.');draw();$('#yours').focus()}}))}
+    list.append(li);if(focus===b.id)li.querySelectorAll('button')[1].focus()}
+  $('#show').hidden=!bots.some((b)=>b.status==='archived')}
+function form(b){$('#form-slot').innerHTML=`<form class="box" aria-label="${b?'Edit '+b.name:'Create a bot'}" novalidate><div class="grid">
+  <label>Name<input id="n" value="${b?b.name:''}"><span class="err" id="ne"></span></label><label>Computer<select id="h" ${b?'disabled':''}><option>Desk</option><option>Laptop</option></select></label>
+  <label class="wide">Purpose<textarea rows="2"></textarea></label><label>Model<select id="m"><option>claude-sonnet-5-6</option><option>claude-haiku-5-5</option></select></label><label>Effort<select id="e"><option>high</option><option>medium</option></select></label></div>
+  <section aria-label="What will be saved"><h2>What will be saved</h2><dl><dt>Computer</dt><dd id="ph"></dd><dt>Agent</dt><dd id="pm"></dd><dt>Projects</dt><dd>None</dd><dt>Access</dt><dd>It cannot approve anything. Approvals stay with you.</dd></dl></section>
+  <div class="actions"><button type="button" class="b" id="x">Cancel</button><button class="b p">${b?'Save':'Create bot'}</button></div></form>`;
+  const f=$('form');const show=()=>{$('#ph').textContent=$('#h').value;$('#pm').textContent=`Claude Code · ${$('#m').value} · ${$('#e').value}`};f.oninput=show;show();$('#n').focus();
+  const close=()=>{$('#form-slot').replaceChildren();$('#create').focus()};$('#x').onclick=close;f.onkeydown=(e)=>{if(e.key==='Escape')close()};
+  f.onsubmit=(e)=>{e.preventDefault();const name=$('#n').value.trim();if(!name){$('#ne').textContent='Give the bot a name.';$('#n').setAttribute('aria-invalid','true');$('#n').focus();return}
+    if(b)b.name=name;else bots.push({id:Date.now(),name,handle:name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),host:$('#h').value,model:$('#m').value,status:'active',flight:0});close();draw();say(name+' is saved.')}}
+$('#create').onclick=()=>form();$('#connect').onclick=()=>$('#conn').focus();$('#show').onclick=()=>{archived=!archived;$('#show').setAttribute('aria-expanded',archived);$('#show').textContent=archived?'Hide archived':'Show archived';draw()};draw();
+</script></body></html>

@@ -63,14 +63,14 @@ describe('FeatureItem first reads (PAN-7369)', () => {
     await settle();
     expect(asked('/has-session')).toEqual([]);
 
-    fireEvent.contextMenu(screen.getByText('Title of PAN-2').closest('button')!);
+    fireEvent.contextMenu(screen.getByText('Title of PAN-2').closest('a')!);
     expect(screen.getByRole('menu')).toBeInTheDocument();
     await waitFor(() => expect(asked('/has-session')).toEqual(['/api/agents/agent-pan-2/has-session']));
   });
 
   it('keeps a dialog that the menu opened after the menu has closed', async () => {
     renderRows([feature('PAN-1')]);
-    fireEvent.contextMenu(screen.getByText('Title of PAN-1').closest('button')!);
+    fireEvent.contextMenu(screen.getByText('Title of PAN-1').closest('a')!);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Danger' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Cancel issue' }));
 

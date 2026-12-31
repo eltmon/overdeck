@@ -34,7 +34,7 @@ describe('Machine Room sections', () => {
     expect(heldHeaderRow?.className).not.toContain('DM_Mono');
     expect(coreServicesHeading).not.toHaveClass('font-mono-ui');
     expect(coreServicesHeading.className).not.toContain('DM_Mono');
-    expect(screen.getByRole('button', { name: 'PAN-2464' })).toHaveClass('font-mono-ui');
+    expect(screen.getByRole('link', { name: 'PAN-2464' })).toHaveClass('font-mono-ui');
   });
 });
 

@@ -423,7 +423,7 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     it('a click on the title opens the subject and closes the panel', () => {
       const first = asking(1);
       renderAnswerable([first], () => Response.json({}));
-      fireEvent.click(screen.getByRole('button', { name: /^PAN-1 — Title/ }));
+      fireEvent.click(screen.getByRole('link', { name: /^PAN-1 — Title/ }));
       expect(first.open).toHaveBeenCalledTimes(1);
       expect(panel()).toBeNull();
     });

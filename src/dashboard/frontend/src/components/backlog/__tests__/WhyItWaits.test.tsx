@@ -115,12 +115,12 @@ describe('WhyItWaits: what it says', () => {
     expect(why.getByTestId('why-sentences')).toHaveTextContent('All 4 agent slots are in use, and it is the first to start when one opens.');
     expect(why.getByTestId('why-dependents')).toHaveTextContent('When it lands, A-7 and A-8 can start. A-10 also waits for it.');
     expect(why.getByText(/It moved up because/)).toHaveTextContent('It moved up because A-7 waits for it.');
-    fireEvent.click(why.getByRole('button', { name: 'A-10' }));
+    fireEvent.click(why.getByRole('link', { name: 'A-10' }));
     expect(useDashboardStore.getState().drawer.issueId).toBe('A-10');
   });
 
   it('links the issue that must land first', async () => {
-    fireEvent.click((await opened('A-2')).getByRole('button', { name: 'A-1' }));
+    fireEvent.click((await opened('A-2')).getByRole('link', { name: 'A-1' }));
     expect(useDashboardStore.getState().drawer.issueId).toBe('A-1');
   });
 

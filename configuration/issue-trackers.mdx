@@ -109,7 +109,7 @@ The try showed one defect: a project added while the dashboard ran had its event
 
 Everyone with **write or admin access** to the repository can ask Overdeck for work. Overdeck checks the sender's current access with GitHub for each request.
 
-Only your own requests start work at once. You are the GitHub account signed in to overdeck.ai on this machine, else the account of `gh`. The request of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `@overdeck-agent stop` never waits.
+Only your own requests start work at once. You are the GitHub account signed in to overdeck.ai on this machine, else the account of `gh`. The request of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `@overdeck-agent stop` never waits. You can also let the requests of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them.
 
 Anyone who can read the issue can see the progress, and the questions of work that you started. Questions of work that somebody else started come to you only.
 
@@ -436,7 +436,7 @@ The "needs a person" post never repeats the question, because everyone in the Ra
 
 Only a person in `allowed_users` can ask for work. You must be in the list too.
 
-Your own post starts work at once. You are the user of the Rally API key. The post of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and Overdeck answers:
+Your own post starts work at once. You are the user of the Rally API key. You can also let the posts of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them. Otherwise the post of anyone else waits in [To approve](/configuration/to-approve) until you approve it, and Overdeck answers:
 
 ```html
 Your message waits for the owner&#39;s approval. No model has read it.
@@ -795,7 +795,7 @@ A comment can answer only an AskUserQuestion with exactly one question that Over
 
 #### Who can act
 
-Your own request starts work at once. You are the Jira account that Overdeck uses for the project, when it is on the trigger's list (`--allow me`). The request of anyone else on the list waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `/overdeck stop` never waits.
+Your own request starts work at once. You are the Jira account that Overdeck uses for the project, when it is on the trigger's list (`--allow me`). The request of anyone else on the list waits in [To approve](/configuration/to-approve) until you approve it, and no model reads it before that. `/overdeck stop` never waits. You can also let the requests of a person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown), unless you stop them.
 
 With a separate Jira account for Overdeck, that account is the owner. You then write with another account, so you wait too, and you approve your own requests in Overdeck.
 

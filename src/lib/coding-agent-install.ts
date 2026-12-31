@@ -5,8 +5,9 @@
  */
 import { access, constants } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { posix, win32 } from 'node:path';
 
+import { npmProgramPath } from './harness-binary.js';
 import { ensureManagedTool, managedToolUsable } from './managed-tools/install.js';
 import { runPiped } from './piped-run.js';
 
@@ -25,6 +26,9 @@ export interface CodingAgentInstallDeps {
   home?: string;
   ensureNode?: () => ReturnType<typeof ensureManagedTool>;
   run?: typeof runPiped;
+  platform?: NodeJS.Platform;
+  /** Rejects when the file is not there or cannot run. */
+  accessExecutable?: (path: string) => Promise<void>;
 }
 
 /** What npm says went wrong. Its last line only names a log file. */
@@ -40,12 +44,15 @@ function npmFailure(lines: readonly string[], exitCode: number): Error {
 async function install(agent: InstallableCodingAgent, onLine: (line: string) => void, deps: CodingAgentInstallDeps): Promise<void> {
   const node = await (deps.ensureNode ?? (() => ensureManagedTool('node')))();
   if (!managedToolUsable(node)) throw node.status === 'failed' ? node.error : new Error(node.message);
+  const windows = (deps.platform ?? process.platform) === 'win32';
+  const { delimiter, dirname, join } = windows ? win32 : posix;
   const nodeDir = dirname(node.path);
   const prefix = join(deps.home ?? homedir(), '.local');
   const lines: string[] = [];
   const exitCode = await (deps.run ?? runPiped)(
-    join(nodeDir, 'npm'),
-    ['install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`],
+    windows ? node.path : join(nodeDir, 'npm'),
+    // npm is a .cmd on Windows, which Node starts only through a shell, so its script runs directly.
+    [...(windows ? [join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js')] : []), 'install', '-g', '--prefix', prefix, '--no-fund', '--no-audit', `${CODING_AGENT_PACKAGES[agent]}@latest`],
     {
       onLine: (line) => {
         lines.push(line);
@@ -57,8 +64,8 @@ async function install(agent: InstallableCodingAgent, onLine: (line: string) => 
     },
   );
   if (exitCode !== 0) throw npmFailure(lines, exitCode);
-  const binary = join(prefix, 'bin', agent);
-  await access(binary, constants.X_OK).catch(() => {
+  const binary = (windows ? npmProgramPath(prefix, agent) : null) ?? join(prefix, 'bin', agent);
+  await (deps.accessExecutable ?? ((path) => access(path, constants.X_OK)))(binary).catch(() => {
     throw new Error(`npm finished, but ${binary} is not there.`);
   });
 }

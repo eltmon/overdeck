@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { CRASH_LOOP_WINDOW_MS } from '../recovery.js';
 import { ServerBrowser } from '../server-browser.js';
+import type { BrowserContextsOptions } from '../server-browser-deps.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
 afterEach(async () => {
@@ -129,6 +130,59 @@ describe('engine loss (PAN-6037, ORCA-57)', () => {
     const lifecycle = (await getTab(harness, a.tabId)).lifecycle;
     expect(lifecycle).toMatchObject({ _tag: 'Unavailable', reason: 'engine_not_installed' });
     expect(lifecycle).not.toHaveProperty('fixCommand');
+  });
+});
+
+describe('a failed engine start in the dashboard log (PAN-8201)', () => {
+  const startLines = (harness: HostHarness) => harness.warnings.filter((line) => line.includes('did not start'));
+
+  it('prints the reason and the message once, without the engine output, and again after a start', async () => {
+    let broken = true;
+    let started: BrowserContextsOptions | undefined;
+    const working = hostHarness();
+    const harness = hostHarness({
+      deps: {
+        createContexts: (options) => {
+          started = options;
+          const pool = working.deps.createContexts(options);
+          return {
+            ...pool,
+            contextFor: async (profileId) => {
+              if (broken) throw new Error('boom\nBrowser logs:\n\n<launching> chrome');
+              return pool.contextFor(profileId);
+            },
+          };
+        },
+      },
+    });
+    const host = await service(harness);
+    const open = () => host.openTab({ owner: { kind: 'issue', issueId: 'PAN-8201' }, url: 'https://a.test/' });
+    const line = '[browser] The browser engine did not start (launch_failed): Chromium failed to start: Error: boom';
+
+    for (let attempt = 0; attempt < 2; attempt++) await Effect.runPromise(Effect.flip(open()));
+    expect(startLines(harness)).toEqual([line]);
+
+    broken = false;
+    await Effect.runPromise(open());
+    // The engine is lost, and its relaunch fails with the same reason and message.
+    started!.onContextClose!(working.context as unknown as BrowserContext);
+    broken = true;
+    await Effect.runPromise(Effect.flip(open()));
+    expect(startLines(harness)).toEqual([line, line]);
+  });
+
+  it('prints nothing while the engine is being installed', async () => {
+    const harness = hostHarness({
+      deps: {
+        engineInstaller: {
+          state: () => ({ _tag: 'Running', progress: null }),
+          refusal: () => ({ ok: false, reason: 'engine_installing', message: 'Installing.', fixCommand: null }),
+        },
+      },
+    });
+    const host = await service(harness);
+    await Effect.runPromise(Effect.flip(host.openTab({ owner: { kind: 'issue', issueId: 'PAN-8201' }, url: 'https://a.test/' })));
+    expect(startLines(harness)).toEqual([]);
   });
 });
 

@@ -38,6 +38,12 @@ writer, the place and the text. In a browser it has buttons: **Approve** when
 the notification shows all that you approve, else **Read and approve**, which
 only opens the message. See [To approve](/configuration/to-approve#notifications).
 
+If you let the messages of that person [go on after a countdown](/configuration/to-approve#approve-automatically-after-a-countdown),
+the notification names the time: `A message goes on in 30 seconds unless you
+stop it.` In a browser it then has the button **Wait for me**, which stops the
+countdown. ntfy gets `Approval · a message goes on in 30 seconds`. A notification
+that you miss stops nothing.
+
 A notification about an issue names it by id and title, for example
 `Failed · PAN-6038 (Browser stream protocol)`. Titles longer than 60
 characters are cut to 60 and end in `…`.

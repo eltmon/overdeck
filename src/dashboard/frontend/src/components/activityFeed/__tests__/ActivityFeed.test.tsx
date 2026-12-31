@@ -146,7 +146,9 @@ describe('ActivityFeed rows', () => {
     renderFeed();
     for (const [testId, issueId] of [['feed-row-PAN-1', 'PAN-1'], ['needs-you-row-PAN-2', 'PAN-2']] as const) {
       const row = screen.getByTestId(testId);
-      fireEvent.click(within(row).getByText(`Title of ${issueId}`));
+      const link = within(row).getByRole('link', { name: new RegExp(`Title of ${issueId}`) });
+      expect(link).toHaveAttribute('href', `/issues/${issueId}`);
+      fireEvent.click(link);
       expect(useDashboardStore.getState().drawer.issueId).toBe(issueId);
       expect(window.location.pathname).toBe('/activity');
       expect(within(row).getByRole('button', { name: `Show details of ${issueId}` })).toHaveAttribute('aria-expanded', 'false');
@@ -221,7 +223,7 @@ describe('ActivityFeed rows', () => {
     expect(within(row).queryByText('Title of PAN-4')).not.toBeInTheDocument();
 
     fireEvent.click(within(row).getByRole('button', { expanded: false }));
-    fireEvent.click(within(row).getByRole('button', { name: /Title of PAN-4/ }));
+    fireEvent.click(within(row).getByRole('link', { name: /Title of PAN-4/ }));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-4');
   });
 

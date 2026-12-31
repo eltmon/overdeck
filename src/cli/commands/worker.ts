@@ -65,7 +65,7 @@ export const WORKER_EXIT = { done: 0, usage: 1, noReport: 2, timeout: 3, blocked
 
 const DASHBOARD_STOP_TIMEOUT_MS = 30_000;
 
-const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
+const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export interface WorkerCliDeps {
   startWorker: (options: StartWorkerOptions) => Promise<StartedWorker>;
@@ -568,7 +568,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--issue <id>', 'Issue the worker belongs to (required)')
     .option('--prompt <text>', 'The brief, inline')
     .option('--brief <file>', 'The brief, from a file')
-    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model)')
+    .option('--model <model>', 'Model override (default: roles.worker.model; required when --harness cannot run that model); custom:<gateway>/<model id> for a custom gateway')
     .option('--harness <harness>', "Harness override (default: routed from the model); it must be able to run the worker's model")
     .option('--effort <level>', 'Reasoning effort: low | medium | high | xhigh | max (defaults to roles.worker.effort)')
     .option('--read-only', 'Run in the issue workspace with git writes blocked')

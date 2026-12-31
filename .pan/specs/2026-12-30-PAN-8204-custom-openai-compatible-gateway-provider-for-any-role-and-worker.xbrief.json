@@ -1,0 +1,331 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T21:42:23.000Z",
+    "updated": "2026-12-30T22:22:42.345Z",
+    "author": "overdeck",
+    "description": "Plan for PAN-8204: Custom OpenAI-compatible gateway provider for any role and worker"
+  },
+  "plan": {
+    "id": "pan-8204",
+    "title": "Custom OpenAI-compatible gateway provider for any role and worker",
+    "status": "running",
+    "author": "agent:codex",
+    "sequence": 4,
+    "created": "2026-12-30T21:42:23.000Z",
+    "updated": "2026-12-30T22:22:42.345Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8204",
+        "label": "PAN-8204",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-fleets"
+    ],
+    "narratives": {
+      "Problem": "Route any role or worker through a named OpenAI-compatible endpoint with explicit credentials, honest pricing and harness validation. This slice works independently of fleet routing.",
+      "Proposal": "Prerequisites: None. Follow .pan/drafts/pan-8204.md. A requester may supply task input. Only a separately authenticated operator with the relevant grant may approve a sensitive effect. Never derive that grant from chat text, task ownership, schedule creation, relay identity or worker ancestry.",
+      "NonGoals": "Do not publish a release or broaden credentials. Respect the original issue scope."
+    },
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "catalog",
+          "expected": "A configured gateway with a /v1 base returns vendor/nested/model in the picker. Explicit models work offline without discovery.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Custom OpenAI-compatible gateway provider for any role and worker"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "catalog",
+            "criterion": "catalog.ac1"
+          }
+        },
+        {
+          "id": "launch",
+          "expected": "A persistent read-only worker on a loopback OpenAI-compatible fixture returns a report via CLI and MCP. A role uses the same endpoint and model.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Custom OpenAI-compatible gateway provider for any role and worker"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "launch",
+            "criterion": "launch.ac1"
+          }
+        },
+        {
+          "id": "usage",
+          "expected": "A worker row shows tokens and the reported amount, or an estimate from known rates. A recorded zero remains zero.",
+          "basis": "inferred",
+          "source": {
+            "type": "request",
+            "quote": "Custom OpenAI-compatible gateway provider for any role and worker"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "usage",
+            "criterion": "usage.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8204-custom-openai-compatible-gateway-provider-for-any-role-and-worker.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "catalog",
+        "title": "Register a named OpenAI-compatible provider",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/schema.ts",
+            "src/lib/providers.ts",
+            "src/lib/model-validation.ts",
+            "src/lib/mcp/tools-sign-in.ts",
+            "src/lib/config-yaml/load.ts",
+            "src/lib/fleet/gateway-catalog.ts",
+            "src/lib/fleet/__tests__/gateway-catalog.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/gateway-catalog.test.ts"
+          ],
+          "expected_outputs": [
+            "A configured gateway with a /v1 base returns vendor/nested/model in the picker. Explicit models work offline without discovery.",
+            "A conflicting name, secret header or invalid endpoint fails before saving. A runtime-built test key never appears in persisted YAML or discovery errors."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Accept providers.custom.<name> with baseUrl, allowlisted non-secret headers, optional models and per-model input/output prices per million tokens. Reserve built-in names, preserve model IDs containing slashes, reject credentials in URLs and config headers. Store key references through request_secret. Prefer explicit models, otherwise GET models relative to the approved API root with bounded timeout and no cross-origin redirects. Reject ambiguous or malformed IDs. Follow FR-1. In `src/lib/fleet/gateway-catalog.ts` add `catalogGateway`. Integrate with `src/lib/config-yaml/schema.ts`, `src/lib/providers.ts`, `src/lib/model-validation.ts`, `src/lib/mcp/tools-sign-in.ts`, `src/lib/config-yaml/load.ts`. Cover both outcomes in `src/lib/fleet/__tests__/gateway-catalog.test.ts`. See WI-1 of .pan/drafts/pan-8204.md."
+        },
+        "items": [
+          {
+            "id": "catalog.ac1",
+            "title": "A configured gateway with a /v1 base returns vendor/nested/model in the picker. Explicit models work offline without discovery.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog.ac2",
+            "title": "A conflicting name, secret header or invalid endpoint fails before saving. A runtime-built test key never appears in persisted YAML or discovery errors.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch",
+        "title": "Resolve model and harness before dispatch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "backend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/runtimes/behavior.ts",
+            "src/lib/agents/provider-env.ts",
+            "src/lib/agents/worker/model.ts",
+            "src/cli/commands/worker.ts",
+            "src/lib/mcp/tools-delegate.ts",
+            "src/lib/fleet/gateway-launch.ts",
+            "src/lib/fleet/__tests__/gateway-launch.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/fleet/__tests__/gateway-launch.test.ts"
+          ],
+          "expected_outputs": [
+            "A persistent read-only worker on a loopback OpenAI-compatible fixture returns a report via CLI and MCP. A role uses the same endpoint and model.",
+            "An incompatible harness or missing key refuses launch with corrective guidance. Logs, command lines, transcripts and pan worker list --json contain no key."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Use one resolver for roles.*.model, pan worker run --model and delegate_task. Enumerate harness base URL and model ID support from runtime behavior and test each supported adapter. Inject only the selected account into the child using existing secure provider plumbing. Reject incompatible combinations before spawning. No fallback to personal subscriptions, another provider or a literal model. Follow FR-2. In `src/lib/fleet/gateway-launch.ts` add `launchGateway`. Integrate with `src/lib/runtimes/behavior.ts`, `src/lib/agents/provider-env.ts`, `src/lib/agents/worker/model.ts`, `src/cli/commands/worker.ts`, `src/lib/mcp/tools-delegate.ts`. Cover both outcomes in `src/lib/fleet/__tests__/gateway-launch.test.ts`. See WI-2 of .pan/drafts/pan-8204.md."
+        },
+        "items": [
+          {
+            "id": "launch.ac1",
+            "title": "A persistent read-only worker on a loopback OpenAI-compatible fixture returns a report via CLI and MCP. A role uses the same endpoint and model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch.ac2",
+            "title": "An incompatible harness or missing key refuses launch with corrective guidance. Logs, command lines, transcripts and pan worker list --json contain no key.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "usage",
+        "title": "Display models, tokens and cost",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "frontend",
+          "difficulty": "complex",
+          "issueLabel": "pan-8204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx",
+            "src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx",
+            "src/lib/overdeck/cost.ts",
+            "src/dashboard/server/services/agent-directory.ts",
+            "src/dashboard/frontend/src/components/Agents/directory/gateway-usage.tsx",
+            "src/dashboard/frontend/src/components/Agents/directory/__tests__/gateway-usage.test.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Agents/directory/__tests__/gateway-usage.test.tsx"
+          ],
+          "expected_outputs": [
+            "A worker row shows tokens and the reported amount, or an estimate from known rates. A recorded zero remains zero.",
+            "Missing prices or missing usage without a reported total shows unknown. Reopening the picker preserves the selected model."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Offer Settings → Model Routing selections for custom models. Reconcile usage once per run. Prefer reported monetary amounts, else compute from gateway token counts and configured prices. Distinguish unknown, estimated and explicitly zero. Preserve the configured provider prefix in saved settings and the Agents Directory. Follow FR-3. In `src/dashboard/frontend/src/components/Agents/directory/gateway-usage.tsx` add `UsageGateway`. Integrate with `src/dashboard/frontend/src/components/Settings/sections/ProviderManagementSection.tsx`, `src/dashboard/frontend/src/components/shared/ModelPicker/ModelPicker.tsx`, `src/dashboard/frontend/src/components/Agents/directory/AgentsDirectory.tsx`, `src/lib/overdeck/cost.ts`, `src/dashboard/server/services/agent-directory.ts`. Cover both outcomes in `src/dashboard/frontend/src/components/Agents/directory/__tests__/gateway-usage.test.tsx`. See WI-3 of .pan/drafts/pan-8204.md."
+        },
+        "items": [
+          {
+            "id": "usage.ac1",
+            "title": "A worker row shows tokens and the reported amount, or an estimate from known rates. A recorded zero remains zero.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "usage.ac2",
+            "title": "Missing prices or missing usage without a reported total shows unknown. Reopening the picker preserves the selected model.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "guide",
+        "title": "Document the workflow and its limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T21:42:23.000Z",
+        "metadata": {
+          "kind": "docs",
+          "difficulty": "simple",
+          "issueLabel": "pan-8204",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/model-routing.mdx",
+            "configuration/local-models.mdx",
+            "docs/agent-fleets/gateway.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "configuration/model-routing.mdx shows how to register a named openai-compatible provider with prerequisites, a refusal and a recovery path.",
+            "docs/agent-fleets/gateway.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0."
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Explain how to register a named openai-compatible provider in configuration/model-routing.mdx and configuration/local-models.mdx. Include prerequisites, a worked example, who may approve, failure recovery and how to stop it. In docs/agent-fleets/gateway.md record state ownership, authorization checks and the test evidence for catalog, launch, usage. Keep module headers in sync."
+        },
+        "items": [
+          {
+            "id": "guide.ac1",
+            "title": "configuration/model-routing.mdx shows how to register a named openai-compatible provider with prerequisites, a refusal and a recovery path.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "guide.ac2",
+            "title": "docs/agent-fleets/gateway.md names the owning modules and tests, distinguishes requester and approver, and npm run lint:docs exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "catalog",
+        "to": "launch",
+        "type": "blocks"
+      },
+      {
+        "from": "launch",
+        "to": "usage",
+        "type": "blocks"
+      },
+      {
+        "from": "usage",
+        "to": "guide",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

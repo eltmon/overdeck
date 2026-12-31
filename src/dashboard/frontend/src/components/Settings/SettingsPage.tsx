@@ -167,6 +167,8 @@ export async function saveSettings(settings: SettingsConfig): Promise<SaveSettin
       // RolesPanel bypass it — overlay the freshest value so a later
       // top-level save doesn't revert the operator's theme choice (PAN-3410).
       ...(latest.ui !== undefined ? { ui: latest.ui } : {}),
+      // Custom gateways are saved one at a time by their own panel; an absent one stays as it is (PAN-8204).
+      models: { ...settings.models, custom_gateways: undefined },
     } as SettingsConfig;
   } catch (err) {
     // PAN-7012: never PUT the parent's document unmerged. Its workhorses/roles can predate a

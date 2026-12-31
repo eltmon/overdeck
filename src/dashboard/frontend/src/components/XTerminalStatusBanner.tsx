@@ -4,7 +4,7 @@ import type { TerminalConnectionStatus } from '../lib/terminalCloseStatus';
 const TEXT: Record<Exclude<TerminalConnectionStatus, 'connected'>, string> = {
   reconnecting: 'Connection lost — reconnecting…',
   restarting: 'Dashboard restarting — reconnecting automatically…',
-  'backend-down': 'Herdr, the terminal backend, is not answering — retrying. If it stays down, run `pan sync`.',
+  'backend-down': 'Herdr, the terminal backend, is not answering — retrying. If it stays down, restart Overdeck.',
   checking: 'Checking whether this session is still running…',
   ended: 'This session has ended.',
   'not-found': 'There is no terminal for this session.',

@@ -111,6 +111,7 @@ export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): Overd
     accountKey: event.accountKey ?? null,
     cacheWrite1h: event.cacheWrite1h ?? null,
     contextTokens: event.contextTokens ?? null,
+    costBasis: event.costBasis ?? null,
     ...(event.correction ? { correction: event.correction, cacheWriteKnown: event.cacheWriteKnown } : {}),
   };
 }

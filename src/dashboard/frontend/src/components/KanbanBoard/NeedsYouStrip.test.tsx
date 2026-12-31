@@ -115,7 +115,7 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     try {
       renderRow({ issueId: 'PAN-4399', state: 'planned' });
       useDashboardStore.setState({ issuesRaw: [makeIssue()], openIssue });
-      const title = screen.getByRole('button', { name: 'Post-planning auto-spawn fails silently' });
+      const title = screen.getByRole('link', { name: 'Post-planning auto-spawn fails silently' });
       expect(title).toHaveClass('truncate', 'text-xs', 'font-medium');
       fireEvent.mouseEnter(title);
       act(() => { vi.advanceTimersByTime(400); });
@@ -134,6 +134,10 @@ describe('NeedsYouRow — work-not-started (PAN-4399)', () => {
     renderRow({ issueId: 'PAN-4399', state: 'planned' });
 
     expect(screen.getByText('Planned, not started')).toBeInTheDocument();
+    // The number and the title are links (PAN-8072).
+    expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['PAN-4399', '/issues/PAN-4399'], ['Post-planning auto-spawn fails silently', '/issues/PAN-4399'],
+    ]);
     expect(screen.queryByText('The start failed')).toBeNull();
   });
 });

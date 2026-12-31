@@ -1,4 +1,5 @@
-import { CLIPROXY_BASE_URL, ensureCliproxyClientKey } from '../../cliproxy.js';
+import { ensureCliproxyClientKey } from '../../cliproxy.js';
+import { CLIPROXY_BASE_URL } from '../../cliproxy-endpoint.js';
 import { modelSupportsSamplingParams } from '../../model-capabilities.js';
 import {
   buildJsonExtractionPrompt,

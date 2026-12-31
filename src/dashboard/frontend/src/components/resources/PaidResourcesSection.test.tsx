@@ -84,7 +84,7 @@ describe('PaidResourcesSection (PAN-5840)', () => {
     expect(screen.queryByRole('button', { name: /stop/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /destroy/i })).toBeNull();
     expect(screen.getByText('Linked machine fly-m2')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'PAN-9' }));
+    fireEvent.click(screen.getByRole('link', { name: 'PAN-9' }));
     expect(openIssue).toHaveBeenCalledWith('PAN-9', undefined, undefined, undefined);
   });
 });
