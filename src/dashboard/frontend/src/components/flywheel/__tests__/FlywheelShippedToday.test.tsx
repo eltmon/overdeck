@@ -50,6 +50,13 @@ describe('FlywheelShippedToday (PAN-5283 FR-10)', () => {
     expect(screen.getByTestId('flywheel-shipped-merge')).toHaveTextContent('merged PR #5273 Flywheel stats panel shows waste');
   });
 
+  it('says a member of a merge-train batch is in a batch, not a pull request number (PAN-7629)', () => {
+    render(<FlywheelShippedToday events={[{ ...merge, merge: { ...merge.merge, prNumber: null, prUrl: null } }]} />);
+    const item = screen.getByTestId('flywheel-shipped-merge');
+    expect(item).toHaveTextContent('merged PAN-5246 Flywheel stats panel shows waste in a merge batch');
+    expect(item).not.toHaveTextContent('PR #');
+  });
+
   it('shows the empty message when nothing shipped', () => {
     render(<FlywheelShippedToday events={[]} />);
     expect(screen.getByTestId('flywheel-shipped-today')).toHaveTextContent('Nothing shipped yet today.');

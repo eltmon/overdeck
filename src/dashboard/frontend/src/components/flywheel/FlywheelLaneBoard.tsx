@@ -162,8 +162,10 @@ const SHIPPED_CARD_CLASS = 'block w-full min-w-0 rounded-md border border-border
 
 function ShippedCard({ merge }: { merge: FlywheelShippedMerge }) {
   const { issueId } = merge;
-  const testId = `flywheel-shipped-card-${merge.sha.slice(0, 8)}`;
-  const pr = `PR #${merge.prNumber}`;
+  const isBatch = merge.prNumber === null;
+  // The members of a merge-train batch share one commit, so the issue tells their cards apart.
+  const testId = `flywheel-shipped-card-${merge.sha.slice(0, 8)}${isBatch ? `-${issueId}` : ''}`;
+  const pr = isBatch ? 'merge batch' : `PR #${merge.prNumber}`;
   const title = merge.title ?? merge.subject;
   const heading = <span className="my-0.5 line-clamp-2 block text-[13px] font-medium text-foreground" title={title}>{title}</span>;
   if (issueId) {
@@ -238,7 +240,7 @@ export function FlywheelLaneBoard({ layout, status, nowMs, onNavigateIssue }: {
                 {rows.map((row) => (
                   <li key={row.issueId}><IssuePeek issueId={row.issueId}><FlywheelIssueCard row={row} nowMs={nowMs} onNavigateIssue={onNavigateIssue} /></IssuePeek></li>
                 ))}
-                {shipped.map((merge) => <li key={merge.sha}><ShippedCard merge={merge} /></li>)}
+                {shipped.map((merge) => <li key={`${merge.sha}-${merge.issueId}`}><ShippedCard merge={merge} /></li>)}
               </ul>
             )}
           </section>

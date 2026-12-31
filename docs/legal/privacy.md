@@ -329,13 +329,13 @@ We do not use your data, or data from Linear, Slack, Google Chat, Jira or GitHub
 
 **The whole account.** Open [account.overdeck.ai/account](https://account.overdeck.ai/account) and choose Delete account. This signs out every device at once. Then our services cancel your plan at Creem and delete your connections, machines, phones, payment records, devices and account. <!-- P126 -->
 
-This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. The removal of a connection to Linear, Slack, Google Chat or Jira is the exception: it is tried once, as described below. <!-- P127 -->
+This normally takes a moment. If a step fails, for example because Creem does not answer, the services try again every hour until it works. There is no fixed limit for this. If a deletion is still open after 24 hours, an automatic check alerts us. <!-- P127 -->
 
-After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; a connection whose removal failed; and the restore history. <!-- P128 -->
+After that the following stays: a record that the account was deleted, for 30 days; the hostname that your machine had, without your ids; in teams that still have members, the history and the shared projects, without your ids; a block, if there was one; log lines with the id of your account; and the restore history. <!-- P128 -->
 
 **One connection.** Remove it as its section says. Removing the machine that receives its requests removes the connection too. <!-- P129 -->
 
-If the removal of a connection fails while you remove a machine or delete the account, its record, with the encrypted token if it has one, can stay. If a removal fails or you are not sure, contact us and we delete it. <!-- P130 -->
+If the removal of a connection fails while you remove a machine, its record, with the encrypted token if it has one, stays, and we try again every hour until it works. If you are not sure that a connection is gone, contact us and we delete it. <!-- P130 -->
 
 **You have no account, but your name is in a connection.** Ask the person who allowed you, or who installed Overdeck in your workspace, to remove you from the list, or contact us. For Google Chat, your Google id stays until that connection is removed, if you have used Overdeck through it. <!-- P131 -->
 
