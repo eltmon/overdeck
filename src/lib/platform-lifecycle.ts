@@ -778,6 +778,8 @@ export function waitForDashboardHealth(
     pollIntervalMs?: number;
     expectedIdentity?: { repoRoot: string; mode: 'primary' | 'peer' };
     expectedPid?: number;
+    /** Ends the wait early with this error, asked before each poll. */
+    pollFailure?: () => Promise<StageError | null>;
   } = {},
 ): Promise<void> {
   return asStage('waitForDashboardHealth', () => waitForDashboardHealthBody(apiPort, opts));

@@ -3089,6 +3089,8 @@ Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, whi
 
 None of them has `continue-on-error`. A failing one blocks merge through the merge gate's any-failing-check rule (`cloister/pr-facts.ts` marks the PR failed when a completed check concludes anything other than SUCCESS, NEUTRAL or SKIPPED). A job that its `if:` skips reports SKIPPED, which counts as passing, so the macOS filter never strands a PR. `main` has no GitHub branch protection; this rule is what makes the jobs required.
 
+Each of `bare-host-linux`, `bare-host-macos` and the release workflow's `bare-host-macos` uploads its logs as an artifact. `home/.overdeck/logs/dashboard.log` in it is the log of the server that `pan up` started. `server.log` is the second start: the smoke starts that server itself, a few minutes later, on the same home. For a slow or failed first start, read `dashboard.log`.
+
 ### Clean-machine check (PAN-8103)
 
 `clean-machine-linux` runs `scripts/clean-machine-smoke.sh` on every PR and every CI-triggering push to `main`, in two containers without `git`, `jq`, `tmux`, `curl` and `sudo`. The `npx` case starts the packed `@overdeck/core` in `node:22-slim`; the `desktop` case starts the server as the desktop app does in `debian:12-slim`, where no `node` is on `PATH`. Overdeck must get its tools by itself ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Then the first conversation is created over HTTP, and its text must reach a fake `claude` that runs the registered `SessionStart` hooks. It blocks merge in the same way as the bare-host checks. Run it locally with a tarball from `npm pack`; it needs Docker.
