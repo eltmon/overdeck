@@ -236,6 +236,76 @@ describe('useHomeKeys', () => {
     expect(pressed).not.toHaveBeenCalled();
   });
 
+  describe('while the page holds its rows (PAN-8285)', () => {
+    /** Three places of "Needs you" and one of "Ready"; `moved` have a row without an answer there, `blank` have none. */
+    function Held({ moved = [], blank = [] }: { moved?: string[]; blank?: string[] }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const onKeyDown = useHomeKeys(ref);
+      const place = (id: string) => (
+        <div key={id} data-place={id}>
+          {blank.includes(id) ? null : moved.includes(id)
+            ? <div key="moved" data-key-row={`moved:${id}`} data-answered=""><button type="button" data-key="open" onClick={() => pressed(`open moved ${id}`)}>{id}</button></div>
+            : <Row key="own" id={id} onAnswered={() => {}} />}
+        </div>
+      );
+      return (
+        <div ref={ref} onKeyDown={onKeyDown}>
+          <section id="home-needs">{['a', 'b', 'c'].map(place)}</section>
+          <section id="home-ready">{['d', 'e'].map(place)}</section>
+        </div>
+      );
+    }
+
+    it.each(['moved', 'blank'])('goes on from an answered row whose place stays, %s', async (how) => {
+      const view = render(<Held />);
+      press('ArrowDown');
+      press('a');
+      expect(pressed).toHaveBeenLastCalledWith('approve a');
+      view.rerender(<Held {...{ [how]: ['a'] }} />);
+      await settled();
+      expect(selected()).toBe('b');
+      expect(row('b')).toHaveFocus();
+    });
+
+    it('stays at the place when the question of the row becomes known, and A answers that one', async () => {
+      const view = render(<Held moved={['b']} />);
+      press('ArrowDown');
+      press('ArrowDown');
+      expect(selected()).toBe('moved:b');
+      for (const key of ['a', 'r', 's', '1']) press(key);
+      expect(pressed).not.toHaveBeenCalled();
+      view.rerender(<Held />);
+      await settled();
+      expect(selected()).toBe('b');
+      press('a');
+      expect(pressed.mock.calls).toEqual([['approve b']]);
+    });
+
+    it('stays at the place of an issue that has left its group, so that S starts no other one', async () => {
+      const view = render(<Held />);
+      for (let i = 0; i < 4; i += 1) press('ArrowDown');
+      expect(selected()).toBe('d');
+      view.rerender(<Held moved={['d']} />);
+      await settled();
+      expect(selected()).toBe('moved:d');
+      press('s');
+      expect(pressed).not.toHaveBeenCalled();
+      expect(typedOnPage).not.toHaveBeenCalled();
+      press('Enter');
+      expect(pressed).toHaveBeenLastCalledWith('open moved d');
+    });
+
+    it('goes on from a row that was started here', async () => {
+      const view = render(<Held />);
+      for (let i = 0; i < 4; i += 1) press('ArrowDown');
+      press('s');
+      expect(pressed).toHaveBeenLastCalledWith('start d');
+      view.rerender(<Held moved={['d']} />);
+      await settled();
+      expect(selected()).toBe('e');
+    });
+  });
+
   it('a click never selects, and ends the selection', async () => {
     const user = userEvent.setup();
     render(<Page />);

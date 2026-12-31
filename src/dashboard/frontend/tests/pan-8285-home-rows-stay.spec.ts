@@ -326,6 +326,88 @@ test('an answer that is being typed stays through the last answer and the step',
   await expect(field).toHaveValue('By area, please');
 });
 
+/** A conversation waits for its plan: the one row here that "A" answers. */
+const PLAN = {
+  key: 'issue:PAN-15', kind: 'pending-input', title: 'PAN-15', ask: 'The plan is ready', issueId: 'PAN-15', since: ago(12),
+  subjects: [{
+    agentId: '20261231-0042', source: 'conversation', conversationTitle: 'Merge queue', issueId: 'PAN-15', kinds: ['exitPlanMode'], permissionRequestIds: [], since: ago(12),
+    pendingProposedPlan: { toolUseId: 'tu-15', askedAt: ago(12), plan: '1. Retry the shard once.' },
+  }],
+};
+/** The oldest stands first, so the true place of this one is above the others. */
+const OLDEST = { ...ASKS, since: ago(60), subjects: ASKS.subjects.map((subject) => ({ ...subject, since: ago(60) })) };
+const LATER = { ...DECISION, key: 'decision:@env/y', title: 'Move the release to Monday', since: ago(1), decision: { ...DECISION.decision, id: '@env/y', label: 'Move the release to Monday', since: ago(1) } };
+
+for (const width of [1440, 700]) {
+  test(`a new question moves no row under the keys, and A answers the marked row only, at ${width} px (PAN-8037)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1700 });
+    const sent: string[] = [];
+    const held = await open(page);
+    page.on('request', (request) => { if (request.method() === 'POST' && /\/plan-action|\/respond|\/answer|\/message|start-planning/.test(request.url())) sent.push(new URL(request.url()).pathname); });
+    await page.route('**/api/conversations/20261231-0042/plan-action', (route) => route.fulfill({ json: { ok: true, success: true } }));
+    const marked = page.locator('[data-component="home-page"] [data-selected]');
+    const box = page.locator('[data-component="home-page"] [contenteditable="true"]').first();
+    const keysTop = () => page.getByTestId('home-keys-line').evaluate((line) => line.getBoundingClientRect().top);
+    const isMarked = async (text: string) => {
+      await expect(marked).toHaveCount(1);
+      await expect(marked).toContainText(text);
+      await expect.poll(() => marked.evaluate((row) => row.contains(document.activeElement))).toBe(true);
+      await expect(box).toHaveText('');
+    };
+
+    held.say('feeds', needsYou(PLAN, DECISION));
+    await held.load(address(), []);
+    await settled(page);
+    const keys = await keysTop();
+    await held.load(address(), ['feeds']);
+    await cached(page);
+    // The place of the plan has the row of its issue, and nothing to answer yet.
+    await page.keyboard.press('ArrowDown');
+    await isMarked(titleOf('PAN-15'));
+    await page.keyboard.press('a');
+    await isMarked(titleOf('PAN-15'));
+    const before = await tops(page);
+    expect(await keysTop()).toBe(keys);
+
+    held.say('feeds', needsYou(OLDEST, PLAN, DECISION));
+    await held.release('feeds');
+    await expect(waiting(page)).toHaveText('1 more question waits for you · Show');
+    await isMarked(titleOf('PAN-15'));
+    await expect(marked.getByRole('button', { name: /^Approve/ })).toBeVisible();
+    // Everything is read, and one more comes: the row with the focus still holds the list.
+    held.say('feeds', { ...needsYou(OLDEST, PLAN, DECISION, LATER), revision: 2 });
+    await held.news('needs_you.changed', { revision: 2 });
+    await expect(waiting(page)).toHaveText('2 more questions wait for you · Show');
+    await isMarked(titleOf('PAN-15'));
+    expectStill(before, await tops(page), `/, a row marked with the keys, two new questions, ${width} px`);
+    expect(await keysTop()).toBe(keys);
+
+    await page.screenshot({ path: path.join(PICTURES, '..', 'pan-8037', `home-held-selected-${width}.png`), animations: 'disabled', clip: { x: 0, y: 0, width, height: 1000 } });
+
+    await page.keyboard.press('a');
+    await isMarked(DECISION.title);
+    await expect.poll(() => sent).toEqual(['/api/conversations/20261231-0042/plan-action']);
+    // The answered row keeps its place, and the next one stays marked.
+    held.say('feeds', { ...needsYou(OLDEST, DECISION, LATER), revision: 3 });
+    await held.news('needs_you.changed', { revision: 3 });
+    await expect(count(page, 'needs-you')).toHaveText('3');
+    await isMarked(DECISION.title);
+    expectStill(before, await tops(page), `/, the marked row answered, ${width} px`);
+    expect(await keysTop()).toBe(keys);
+
+    // The question without a place is reached with "Show", and then with ↓.
+    for (let step = 0; step < 12 && !(await waiting(page).evaluate((line) => line === document.activeElement)); step += 1) await page.keyboard.press('Shift+Tab');
+    await expect(waiting(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(waiting(page)).toHaveCount(0);
+    await expect(changes(page)).toHaveCount(0);
+    await expect(marked).toHaveCount(0);
+    await page.keyboard.press('ArrowDown');
+    await isMarked(titleOf('PAN-16'));
+    expect(sent).toHaveLength(1);
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`pictures of Home, ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 1500 });

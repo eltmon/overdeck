@@ -10,6 +10,9 @@
  * from the key of the row, never from "the focus is lost": the browser moves the focus to the page at
  * once or some frames later, and a letter typed then would land in the message box. A
  * `MutationObserver` runs before the next key.
+ *
+ * While Home holds its rows (`useHomePlaces`, PAN-8285), another row of the same issue can take the place of the
+ * selected one. The selection stays there, so that no "s" starts another issue; it goes on only after an answer or a start.
  */
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { isNotEditingFocus, registerShortcut } from '../../lib/shortcuts/registry';
@@ -21,6 +24,8 @@ const DIALOG = '[role="dialog"], [role="alertdialog"]';
 const ROW = '[data-key-row]';
 
 const keyOf = (row: HTMLElement): string => row.dataset.keyRow ?? '';
+/** The box around a row that keeps its place. */
+const placeOf = (row: Element): Element | null => row.closest('[data-place]');
 const sectionOf = (row: Element): string => row.closest('section')?.id ?? '';
 const nothingHasFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 
@@ -34,7 +39,7 @@ interface HomeKeys {
 
 function createHomeKeys(container: HTMLElement): HomeKeys {
   /** The selected row; `answered` from before the last change, so that only a new answer moves on. */
-  let selected: { key: string; element: HTMLElement; answered: boolean } | null = null;
+  let selected: { key: string; element: HTMLElement; place: Element | null; answered: boolean; started: boolean } | null = null;
   /** The rows as they were before the last change. */
   let order: { key: string; section: string }[] = [];
   let tabbing = false;
@@ -53,7 +58,8 @@ function createHomeKeys(container: HTMLElement): HomeKeys {
   };
   const mark = (row: HTMLElement): void => {
     if (selected?.element !== row) unmark();
-    selected = { key: keyOf(row), element: row, answered: isAnswered(row) };
+    const started = selected?.key === keyOf(row) && selected.started;
+    selected = { key: keyOf(row), element: row, place: placeOf(row), answered: isAnswered(row), started };
     row.setAttribute('data-selected', '');
     row.setAttribute('tabindex', '-1');
     remember();
@@ -85,6 +91,13 @@ function createHomeKeys(container: HTMLElement): HomeKeys {
     return next ? now.get(next.key)! : null;
   };
 
+  /** The row that stands now where the selected one stood, unless that one was answered or started. */
+  const inPlaceOf = ({ key, place, started }: NonNullable<typeof selected>): HTMLElement | null => {
+    const row = place && container.contains(place) ? place.querySelector<HTMLElement>(ROW) : null;
+    if (!row || !isAnswered(row)) return row;
+    return started || order.find((before) => before.key === key)?.section === 'home-needs' ? null : row;
+  };
+
   const settle = (): void => {
     if (!selected) return;
     // A dialog over Home has the focus and gives it back itself.
@@ -96,6 +109,12 @@ function createHomeKeys(container: HTMLElement): HomeKeys {
       const active = document.activeElement;
       const lost = nothingHasFocus() || (row.contains(active) && active!.matches(':disabled, fieldset:disabled *'));
       if (lost && !covered) select(row);
+      return;
+    }
+    const instead = row ? null : inPlaceOf(selected);
+    if (instead) {
+      if (covered) mark(instead);
+      else select(instead);
       return;
     }
     // It went without an answer from here while the person was writing: the next letters must not press keys on another row.
@@ -113,6 +132,7 @@ function createHomeKeys(container: HTMLElement): HomeKeys {
     const block = blockAround(control);
     if (block && block !== document.activeElement && row.contains(block) && block.contains(document.activeElement)) focusForKeys(block);
     else if (block === null || block !== document.activeElement) select(row);
+    selected.started = control.dataset.key === 'start';
     control.click();
   };
   const move = (step: 1 | -1): void => {

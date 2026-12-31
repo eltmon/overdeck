@@ -410,6 +410,7 @@ Home and the issue drawer take the same keys. Each key presses the button that a
 
 - **Which question a key answers.** In the drawer, and in a row with several questions, it is the one that has the focus, else the first without an answer.
 - **The next row.** After an answer it is the next row of the same section without an answer, else the last such row before it, else none. A row whose issue has another question stays selected. When a question goes away while the person writes a reply to it, no row is selected, so the next letters press no key on another question.
+- **While Home holds its rows** ([PAN-8285](#rows-keep-their-places-while-a-page-reads-pan-8285)), the row with the focus counts as in use: the list stays held, and news waits behind **n changes · Show**. When another row of the same issue takes the place of the selected one, the selection stays there, for example when its question becomes known. After an answer or a start it goes to the next row, although the answered row keeps its place. A row of an issue that has left its group (`moved:<ID>`) takes only Enter. The keys reach only rows that are drawn; **Show** brings the others.
 - **A digit never sends** an answer that a click would send at once: it moves the focus to the choice, and Enter sends it. A held key does nothing again, except moving.
 - **A refused answer** comes back to its row with the reason and the text. The selection stays where the person is.
 - **A mouse click selects nothing.** Without a selected row, letters go to the message box, `?` too. No key merges.
