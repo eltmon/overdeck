@@ -610,6 +610,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/:id/abilities`
 - `/api/managed-bots/:id/chats`
 - `/api/managed-bots/:id/context`
+- `/api/managed-bots/:id/items`
 - `/api/managed-bots/:id/memory`
 - `/api/managed-bots/:id/requests`
 - `/api/managed-bots/abilities`
@@ -627,6 +628,10 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/managed-bots/files/:id`
 - `/api/managed-bots/find`
 - `/api/managed-bots/grants/:id/revoke`
+- `/api/managed-bots/items`
+- `/api/managed-bots/items/:id`
+- `/api/managed-bots/items/:id/change`
+- `/api/managed-bots/items/:id/state`
 - `/api/managed-bots/jobs/:id`
 - `/api/managed-bots/jobs/:id/stop`
 - `/api/managed-bots/memory/:id`
@@ -986,6 +991,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 
 #### `mcp_tool` values
 
+- `add_bot_item`
 - `add_order_book_epic`
 - `add_order_book_issues`
 - `add_skill_pack`
@@ -1049,6 +1055,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_pull_request`
 - `list_agents`
 - `list_bot_abilities`
+- `list_bot_items`
 - `list_bot_tasks`
 - `list_bots`
 - `list_conversations`
@@ -1095,6 +1102,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `task_wait`
 - `unarchive_conversation`
 - `unwatch_pull_request`
+- `update_bot_item`
 - `update_order_book`
 - `update_order_book_issue`
 - `update_scheduled`

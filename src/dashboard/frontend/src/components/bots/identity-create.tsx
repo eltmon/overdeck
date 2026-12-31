@@ -30,7 +30,10 @@ const CHOICE_CLASS = 'flex flex-col items-start rounded-lg border border-border 
 
 const tasksText = (count: number): string => `${count} task${count === 1 ? '' : 's'}`;
 
-function doneText(bot: ManagedBotEntry, action: ManagedBotAction): string {
+/** The states a bot has in this list. Its items have a page of their own (`items-board.tsx`). */
+type BotLineAction = Exclude<ManagedBotAction, 'items-off' | 'items-on'>;
+
+function doneText(bot: ManagedBotEntry, action: BotLineAction): string {
   switch (action) {
     case 'pause': return bot.inFlight === 0 ? `${bot.name} is paused. It has no task in flight.` : `${bot.name} is paused. ${tasksText(bot.inFlight)} in flight, handed to it before the pause.`;
     case 'resume': return `${bot.name} can take work again.`;
@@ -44,7 +47,7 @@ function BotLine({ bot, mayManage, busy, onEdit, onAction }: {
   mayManage: boolean;
   busy: boolean;
   onEdit: () => void;
-  onAction: (action: ManagedBotAction) => void;
+  onAction: (action: BotLineAction) => void;
 }) {
   const away = AVAILABILITY[bot.availability];
   const { harness, model, effort } = bot.runtime;
@@ -123,7 +126,7 @@ export function CreateManagedBotIdentity({ onConnect }: { onConnect: (() => void
     headingRef.current?.focus();
   };
 
-  async function act(bot: ManagedBotEntry, action: ManagedBotAction) {
+  async function act(bot: ManagedBotEntry, action: BotLineAction) {
     if (action === 'archive') {
       const inFlight = bot.inFlight === 0 ? '' : ` It still has ${tasksText(bot.inFlight)} in flight.`;
       const yes = await confirm({

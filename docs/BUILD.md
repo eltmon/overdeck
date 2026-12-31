@@ -532,6 +532,18 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 - **`deps.neverBundle: ["electron"]`** — Electron is provided by the runtime, never bundled
 - **`deps.alwaysBundle`**: `@overdeck/*` workspace packages (contracts etc.)
 
+### Windows installer
+
+electron-builder's NSIS template unpacks the app into `$PLUGINSDIR\7z-out` in Temp and then copies every file into the target folder. The app has more than 10,000 files, so that writes all of them twice, and Defender reads both copies. An update runs the old uninstaller first, so the target folder is empty then too, and the copy protects nothing (PAN-8227).
+
+`apps/desktop/build/installer.nsh`, which electron-builder includes by itself, replaces the macro `extractUsing7za` with the one in `build/extract-in-place.nsh`, which unpacks straight into the target folder:
+
+- `Nsis7z::Extract` reports no error. If the target folder then holds less than `ESTIMATED_SIZE`, the installer says that Overdeck could not be unpacked completely and ends with code 2, also with `/S`. A chosen folder that already holds other files can hide a loss. `AddFolderSize` in `installer.nsh` adds up the sizes from the folder listing. `GetSize` of `FileFunc.nsh` opens every file, so Defender reads all of them while the installer waits.
+- The replacement is included from `customCheckAppRunning`, the only hook between the definition of `extractUsing7za` and its use. The same macro skips the question whether Overdeck runs when the target folder has no `Overdeck.exe`, as in a fresh install. It takes three PowerShell starts. An update and the uninstaller ask as before.
+- If the replacement is not used, `customInstall` stops the build with `!error`, so an update of electron-builder cannot bring the copy back unnoticed.
+
+After an update of electron-builder, compare these with its `templates/nsis`: `extractUsing7za` and its caller in `include/extractAppPackage.nsh` and `include/installer.nsh`, and `CHECK_APP_RUNNING`, `_CHECK_APP_RUNNING` and the `!ifmacrondef customCheckAppRunning` block in `include/allowOnlyOneInstallerInstance.nsh`. The `packed-app` job of `.github/workflows/windows-conversation.yml` installs and then updates the app.
+
 ### macOS Signing and Notarization
 
 Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.

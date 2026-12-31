@@ -138,7 +138,7 @@ export const managedBotMessageMark = (id: string, attempt: number): string => `$
 
 /** The text as the agent gets it. It never begins with a slash, so it is never read as a command. */
 function handed(message: Pick<ManagedBotChatMessageRecord, 'id' | 'attempt' | 'author' | 'text'>): string {
-  return `[Message ${managedBotMessageMark(message.id, message.attempt + 1)} from ${message.author?.label ?? 'a person'}]\n\n${message.text}`;
+  return `[Message ${managedBotMessageMark(message.id, message.attempt + 1)} from ${message.author?.label ?? 'Overdeck'}]\n\n${message.text}`;
 }
 
 /** The end of what everybody in the chat can read already, as far as a new session is told. */
@@ -606,7 +606,8 @@ export function resumeManagedBotChats(
 
       if (action !== 'cancel' && action !== 'retry' && action !== 'steer' && action !== 'interrupt') return refusals.badRequest('action must be cancel, retry, steer, interrupt, seen, rename, close or reopen');
       const message = typeof input['message'] === 'string' ? getManagedBotChatMessage(input['message']) : null;
-      const isTheirs = message?.author && (isOwner || isSamePrincipal(message.author, caller.principal));
+      // What Overdeck writes for an item has no author (PAN-8190). It is for the owner of the chat.
+      const isTheirs = message?.from === 'person' && (isOwner || (message.author !== null && isSamePrincipal(message.author, caller.principal)));
       if (!message || message.chatId !== chatId || message.seq <= seen.afterSeq || !isTheirs) return chatAnswer(404, 'unknown-message', 'There is no such message.');
       // Taking back what one asked for stays possible without the right to ask for more.
       if ((action === 'retry' || action === 'steer') && !admission.rightsAt(caller, chat.botId).includes('request')) return refusals.notAllowed;

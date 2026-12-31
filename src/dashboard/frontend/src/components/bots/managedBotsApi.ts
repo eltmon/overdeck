@@ -29,7 +29,7 @@ export interface ManagedBotPreview {
 
 export type ManagedBotFailure = Omit<ManagedBotError, 'code'> & { code: string };
 export type ManagedBotAnswer<T> = { ok: true; value: T } | { ok: false; failure: ManagedBotFailure };
-export type ManagedBotAction = 'pause' | 'resume' | 'archive' | 'restore';
+export type ManagedBotAction = 'pause' | 'resume' | 'archive' | 'restore' | 'items-off' | 'items-on';
 
 export async function answerOf<T>(response: Response, key: string): Promise<ManagedBotAnswer<T>> {
   const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
