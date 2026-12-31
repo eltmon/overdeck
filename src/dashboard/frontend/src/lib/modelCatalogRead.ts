@@ -144,5 +144,7 @@ export function modelCatalogChanged(): void {
 
 /** The role, workhorse and plan pickers read the models through this query. */
 export function installModelCatalogRefresh(queryClient: QueryClient): () => void {
-  return onModelCatalogChange(() => { void queryClient.invalidateQueries({ queryKey: ['available-models'] }); });
+  const models = { queryKey: ['available-models'] };
+  // A first load that is under way would go on through the invalidation, and its answer can be from before the change.
+  return onModelCatalogChange(() => { void queryClient.cancelQueries(models).then(() => queryClient.invalidateQueries(models)); });
 }

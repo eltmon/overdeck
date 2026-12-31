@@ -113,7 +113,25 @@ describe('model catalog reads', () => {
     forgetModelCatalogReads();
     expect(queryFn).toHaveBeenCalledTimes(1);
     modelCatalogChanged();
-    expect(queryFn).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+    end();
+    stop();
+  });
+
+  it('drops the answer of a first [available-models] load from before the change', async () => {
+    const client = new QueryClient();
+    const stop = installModelCatalogRefresh(client);
+    const loads: Array<(models: string) => void> = [];
+    const queryFn = () => new Promise<string>((resolve) => { loads.push(resolve); });
+    const end = new QueryObserver(client, { queryKey: ['available-models'], queryFn, staleTime: 60_000 }).subscribe(() => {});
+    await vi.waitFor(() => expect(loads).toHaveLength(1));
+    modelCatalogChanged();
+    await vi.waitFor(() => expect(loads).toHaveLength(2));
+    loads[1]!('new');
+    await vi.waitFor(() => expect(client.getQueryData(['available-models'])).toBe('new'));
+    loads[0]!('old');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(client.getQueryData(['available-models'])).toBe('new');
     end();
     stop();
   });

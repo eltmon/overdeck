@@ -1120,6 +1120,23 @@ describe('chat ModelPicker while a gateway is still being asked (PAN-8267)', () 
     expect(lists).toHaveLength(3);
   });
 
+  it('keeps the list and the model in both pickers when a refresh fails', async () => {
+    function Shared() {
+      return <ModelSelect value={LATE} onChange={() => {}} groups={useAvailableModels().groups} label="Role model" />;
+    }
+    localStorage.setItem('conv-composer-model', LATE);
+    render(<><Composer /><Shared /></>);
+    await asked(1);
+    await lists[0]!.answer(Response.json(list(LATE)));
+    act(() => modelCatalogChanged());
+    await asked(2);
+    await lists[1]!.answer(new Response('no', { status: 500 }));
+    expect(screen.getAllByRole('button', { name: new RegExp(`Row ${LATE}`) })).toHaveLength(2);
+    expect(model()).toBe(LATE);
+    expect(useNewConversationDefaults.getState().model).toBe(LATE);
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
   it('selects the stored model once, also when a refresh overtakes the first load', async () => {
     localStorage.setItem('conv-composer-model', 'gpt-5.5');
     render(<Composer />);

@@ -328,6 +328,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
     /** The reselected model whose gateway had not answered yet. */
     let awaited: string | null = null;
     let loadedModels: PickerModel[] = [];
+    /** After a good list, a load that fails changes nothing. */
+    let hasList = false;
     const reselect = (modelId: string) => {
       latestRef.current.onChange(modelId, loadedModels.find((m) => m.id === modelId)?.effortLevels ?? []);
     };
@@ -381,6 +383,8 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
           setShowHarnessModelPermutations(settingsRes.value.experimental?.showHarnessModelPermutations === true);
           setProviderHarnessesLoaded(true);
         }
+        if (availRes.status === 'fulfilled') hasList = true;
+        else if (hasList) return;
         const newGroups: ModelGroup[] = [];
 
         for (const [prov, models] of Object.entries(avail)) {
@@ -457,7 +461,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
           if (mine === newest) setHarnessPolicy(policy.decisions);
         }
       } catch {
-        if (mine !== newest) return;
+        if (mine !== newest || hasList) return;
         syncKnownModels(FALLBACK_GROUPS);
         latestRef.current.onModelsRead?.();
       }
