@@ -7,6 +7,8 @@
  */
 import { extname } from 'node:path';
 
+import { attachmentMention } from '@overdeck/contracts';
+
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
@@ -23,7 +25,7 @@ export function transformMessageForHarness(message: string, harness: RuntimeName
 
   let userText = message;
   for (const path of attachmentPaths) {
-    userText = userText.split(`@${path}`).join('');
+    userText = userText.split(attachmentMention(path)).join('');
   }
   userText = userText.trim();
   const attachments = attachmentPaths.map((path) => `- ${path}`).join('\n');
@@ -47,7 +49,7 @@ export function partitionAttachmentsForModel(
 
   let outboundMessage = message;
   for (const p of imagePaths) {
-    outboundMessage = outboundMessage.split(`@${p}`).join('');
+    outboundMessage = outboundMessage.split(attachmentMention(p)).join('');
   }
   outboundMessage = outboundMessage.trim();
 

@@ -31,7 +31,7 @@
  * scope of work still in context — the summarized earlier work plus anything
  * new since — rather than only the most recent message.
  */
-import type { ChatMessage } from '@overdeck/contracts';
+import { isAttachmentLine, type ChatMessage } from '@overdeck/contracts';
 import { getProviderEnvForModel } from '../agents.js';
 import { recordBackgroundAiCost } from '../background-ai/cost.js';
 import type { BackgroundAiFeature } from '../background-ai/registry.js';
@@ -246,17 +246,15 @@ export function fallbackTranscriptTitle(transcript: string): string {
   return derivePromptTitle(source);
 }
 
-/** A composer attachment reference line (`@/path/to/file`, PAN-5000) — never part of the derived title. */
-const ATTACHMENT_REFERENCE_LINE = /^@(?:[A-Za-z]:)?[\\/]\S*$/;
-
 /**
- * Generate a deterministic title directly from a raw prompt string.
+ * Generate a deterministic title directly from a raw prompt string. A line that
+ * attaches a file is never part of it (PAN-5000).
  * Zero model calls; returns '' only for empty/whitespace-only input.
  */
 export function derivePromptTitle(prompt: string): string {
   const trimmed = prompt
     .split('\n')
-    .filter((line) => !ATTACHMENT_REFERENCE_LINE.test(line.trim()))
+    .filter((line) => !isAttachmentLine(line.trim()))
     .join('\n')
     .trim();
   if (!trimmed) return '';

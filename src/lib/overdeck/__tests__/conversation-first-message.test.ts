@@ -103,6 +103,16 @@ describe('prepareFirstMessage', () => {
     expect(existsSync(attachmentsDir(`draft-${DRAFT_ID}`))).toBe(false);
   });
 
+  it('quotes the moved paths when the home folder has a space (PAN-8238)', async () => {
+    home = join(home, 'Jörg Test');
+    process.env.OVERDECK_HOME = home;
+    const uploaded = await draftFile('a1.png');
+    const result = await prepare({ message: 'look', draftId: DRAFT_ID, attachments: [uploaded] });
+    expect(result).toMatchObject({ ok: true, message: `@"${join(attachmentsDir(CONV), 'a1.png')}"\nlook`, titleText: 'look' });
+    const asList = await prepare({ message: 'look', draftId: DRAFT_ID, attachments: [uploaded] }, { harness: 'codex' });
+    expect(asList).toMatchObject({ message: `Use the Read tool to inspect these attached files:\n- ${join(attachmentsDir(CONV), 'a1.png')}\n\nMessage:\nlook` });
+  });
+
   it('points draft paths named in the text at the moved files (PAN-6041)', async () => {
     const uploaded = await draftFile('shot.png');
     const result = await prepare({ message: `Apply this note.\n**Screenshot:** \`${uploaded}\``, draftId: DRAFT_ID, attachments: [uploaded] });

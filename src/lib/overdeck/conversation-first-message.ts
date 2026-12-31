@@ -19,6 +19,8 @@
 import { rename } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 
+import { attachmentMention } from '@overdeck/contracts';
+
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import {
   getConversationAttachmentDir,
@@ -99,7 +101,7 @@ export async function prepareFirstMessage(input: FirstMessageInput): Promise<Fir
   };
   if (!deliverFirstMessage) return { ok: true, message: '', titleText: '', moveDraft };
 
-  const composed = [movedPaths.map((path) => `@${path}`).join('\n'), movedText].filter(Boolean).join('\n');
+  const composed = [movedPaths.map(attachmentMention).join('\n'), movedText].filter(Boolean).join('\n');
   const partition = partitionAttachmentsForModel(composed, movedPaths, modelSupportsImages(model ?? ''));
   if (partition.droppedImageCount > 0 && !partition.outboundMessage && partition.effectiveAttachmentPaths.length === 0) {
     return refuse(422, `${model ?? 'This model'} can't read images. Switch to a vision-capable model to send images.`);

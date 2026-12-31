@@ -36,6 +36,7 @@ if (['config.yaml', 'projects.yaml', 'internal-token'].some((name) => existsSync
 mkdirSync(out, { recursive: true });
 
 const { QUESTION, startStandInApi } = await import('./stand-in-api.mjs');
+const { attachmentMention } = await import('../../packages/contracts/src/attachment-mentions.ts');
 const { HerdrApiClient } = await import('../../src/lib/terminal-backends/herdr-api.ts');
 const { readHerdrPaneText } = await import('../../src/lib/terminal-backends/herdr.ts');
 const { herdrSessionName } = await import('../../src/lib/terminal-backends/select.ts');
@@ -145,7 +146,7 @@ const reply = (words, ms = 90_000) => until(`the answer "mock-reply:${words}"`, 
 const say = (message) => request('POST', conversation('message'), { message });
 const row = async () => JSON.parse(await request('GET', '/api/conversations')).find((conv) => conv.name === name);
 /** The page can show this picture of the conversation. */
-async function showsPicture(path, bytes) {
+async function showsPicture({ path, bytes }) {
   const response = await ask('GET', conversation(`attachments/${basename(path)}`));
   const type = response.headers.get('content-type');
   if (response.status !== 200 || type !== 'image/png') throw new Error(`the picture came with ${response.status} and ${type}`);
@@ -188,10 +189,12 @@ async function keepEvidence() {
 
 const NOTE = 'Die Wörter stehen nur in dieser Datei.';
 const picture = { file: 'Bild für Jörg.png', type: 'image/png', bytes: png(120) };
+const secondPicture = { file: 'zweites Bild für Jörg.png', type: 'image/png', bytes: png(200) };
 const note = { file: 'Notiz für später.txt', type: 'text/plain', bytes: Buffer.from(`${NOTE}\n`) };
 
 const before = registry();
 const api = await startStandInApi();
+const reachedApi = ({ bytes }) => api.received.some(({ type, source }) => type === 'image' && source.data === bytes.toString('base64'));
 let windowWatch;
 let signInPane;
 try {
@@ -316,9 +319,9 @@ try {
   });
 
   await step('the agent could read both files, and the page shows the picture', async () => {
-    if (!api.received.some(({ type, source }) => type === 'image' && source.data === picture.bytes.toString('base64'))) throw new Error('the picture did not reach the API');
+    if (!reachedApi(picture)) throw new Error('the picture did not reach the API');
     if (!api.received.some(({ type, text: words }) => type === 'text' && words.includes(NOTE))) throw new Error('the words of the text file did not reach the API');
-    await showsPicture(picture.path, picture.bytes);
+    await showsPicture(picture);
   });
 
   await step('no tool opened a window', async () => {
@@ -336,9 +339,14 @@ try {
     return running.join(', ');
   });
 
-  await step('it answers a second message', async () => {
-    await say('second message');
+  await step('it answers a second message with another picture', async () => {
+    secondPicture.path = await upload(conversation('upload-image'), secondPicture);
+    const mention = attachmentMention(secondPicture.path);
+    await say(`${mention}\nsecond message`);
     await reply('second message');
+    if (!reachedApi(secondPicture)) throw new Error(`the picture did not reach the API with ${mention}`);
+    await showsPicture(secondPicture);
+    return mention;
   });
 
   await step('a command runs without a prompt, because the hook allows it', async () => {
@@ -387,7 +395,7 @@ try {
     await request('POST', conversation('stop'));
     await until('the end of claude.exe', 20_000, () => pidsOf('claude.exe').length === 0);
     // A stop deletes the attachments that no message names.
-    await showsPicture(picture.path, picture.bytes);
+    await showsPicture(picture);
   });
 
   await step('resume continues the same session', async () => {
