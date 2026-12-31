@@ -147,7 +147,7 @@ describe('one row for one delegation', () => {
     expect(only()).toMatchObject({
       direction: 'sent', route: 'local', state: 'running', outcome: null, parentId: 'agent-pan-1', issueId: 'PAN-1', workerId: 'agent-pan-1-worker-1',
       caller: { kind: 'agent', id: 'agent-pan-1', label: 'work' }, callerModel: 'big-model', target: { kind: 'local', id: 'pi/small-model', label: 'small-model' }, targetModel: 'small-model',
-      capabilities: ['read-only'], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 1, override: null, candidates: [{ id: 'env-here', label: 'laptop', reason: null }] },
+      capabilities: ['read-only'], selection: { kind: 'policy', rule: 'worker-role', ruleVersion: 2, override: null, candidates: [{ id: 'env-here', label: 'laptop', reason: null }] },
       summary: 'Fix the tests.', hasText: false, attempts: 1, decisions: [{ kind: 'admitted' }],
     });
 
@@ -383,7 +383,7 @@ describe('what is known and what is kept', () => {
     expect(full.hasText).toBe(true);
     expect(ledgerLog.textOf(full.id)).toBe(`${'a'.repeat(SUMMARY_MAX - 12)} [REDACTED_API_KEY] and then more`);
     expect(JSON.stringify(db.raw().prepare('SELECT * FROM delegation_log').all())).not.toContain('sk-ant');
-    expect([...ledgerLog.jsonl()].join('')).not.toContain('sk-ant');
+    expect(JSON.stringify([...ledgerLog.pages()])).not.toContain('sk-ant');
   });
 
   it('forgets a record and its text after the time the operator set', async () => {
@@ -391,12 +391,12 @@ describe('what is known and what is kept', () => {
     configure('delegation_log:\n  full_text: true\n  retention_days: 2\n');
     await delegate({ task: 'Old.' });
     const old = only();
-    expect([...ledgerLog.jsonl({ callerId: 'agent-pan-1' })]).toEqual([`${JSON.stringify(old)}\n`]);
+    expect([...ledgerLog.pages({ callerId: 'agent-pan-1' })]).toEqual([[old]]);
 
     vi.useFakeTimers({ now: Date.now() + 2 * DAY + 1_000 });
     expect(texts()).toBe(1);
     expect(ledgerLog.list({ fromMs: 0 })).toEqual([]);
-    expect([...ledgerLog.jsonl()]).toEqual([]);
+    expect([...ledgerLog.pages()]).toEqual([]);
     expect(ledgerLog.get(old.id)).toBeNull();
     expect(ledgerLog.textOf(old.id)).toBeNull();
 

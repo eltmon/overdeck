@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import type { DelegationCancelAnswer, DelegationLogOutcome, DelegationLogPage, DelegationLogRecord, DelegationLogSummary } from '@overdeck/contracts';
+import type { DelegationCancelAnswer, DelegationLogDetail, DelegationLogOutcome, DelegationLogPage, DelegationLogRecord, DelegationLogSummary } from '@overdeck/contracts';
 
 import { dashboardMutationJsonHeaders } from '../../../lib/wsTransport';
 
@@ -80,9 +80,31 @@ export function useLogSummary(filter: LogFilter) {
   });
 }
 
-/** The whole task; null when the log does not keep it. */
-export function useLogText(id: string, enabled: boolean) {
-  return useQuery({ ...POLITE, queryKey: [DELEGATION_LOG_KEY, 'text', id], queryFn: () => read<{ text: string | null }>(`${LOG}/${encodeURIComponent(id)}`), enabled });
+/** One delegation with what the list leaves out: the whole task, the exception and the review route. */
+export function useLogDetail(id: string | null) {
+  return useQuery({ ...POLITE, queryKey: [DELEGATION_LOG_KEY, 'detail', id], queryFn: () => read<DelegationLogDetail>(`${LOG}/${encodeURIComponent(id!)}`), enabled: id !== null });
+}
+
+const NEWEST_MS = 15_000;
+
+/** The newest delegation of a caller or of a worker (PAN-8208); null when there is none. A reader without access is not asked again. */
+export function useNewestDelegation(of: { callerId: string } | { workerId: string }, follow: boolean) {
+  return useQuery({
+    ...POLITE,
+    queryKey: [DELEGATION_LOG_KEY, 'newest', of],
+    queryFn: async () => (await read<DelegationLogPage>(`${LOG}?${new URLSearchParams({ ...of, limit: '1' })}`)).records[0] ?? null,
+    refetchInterval: ({ state: { error } }) => (follow && !(error instanceof LogError && (error.status === 401 || error.status === 403)) ? NEWEST_MS : false),
+  });
+}
+
+/** Allows one refused job. Throws an error with words for the person. */
+export async function allowDelegation(id: string, reason: string): Promise<void> {
+  const response = await fetch(`${LOG}/${encodeURIComponent(id)}/allow`, {
+    method: 'POST', credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify({ reason }),
+  }).catch(() => { throw new Error('This did not reach Overdeck. Nothing was allowed.'); });
+  if (response.ok) return;
+  const { error } = await response.json().catch(() => ({})) as { error?: string };
+  throw new Error(response.status === 403 ? 'Only the person who runs this Overdeck can allow this, in their own sign-in.' : error ?? 'Nothing was allowed. Try again.');
 }
 
 /** Cancels what the operator saw. The server decides; a refusal says how the delegation is now. */
@@ -132,6 +154,24 @@ function readFilter(): LogFilter {
   const params = new URLSearchParams(window.location.search);
   const days = params.get('days') as LogDays;
   return { days: LOG_DAYS.includes(days) ? days : '7', project: params.get('logProject') ?? '', caller: params.get('askedBy') ?? '' };
+}
+
+const openedInUrl = (): string | null => new URLSearchParams(window.location.search).get('delegation');
+
+/** The delegation that a link opens (`delegation=` in the URL), and how to close it. */
+export function useOpenedDelegation(): [string | null, () => void] {
+  const [id, setId] = useState(openedInUrl);
+  useEffect(() => {
+    const onPopState = () => setId(openedInUrl());
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+  return [id, () => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('delegation');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    setId(null);
+  }];
 }
 
 export function useLogFilter(): [LogFilter, (patch: Partial<LogFilter>) => void] {

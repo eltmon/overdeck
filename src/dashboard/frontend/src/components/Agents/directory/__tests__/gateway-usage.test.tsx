@@ -65,6 +65,12 @@ describe('the Agents Directory', () => {
       ] },
       isLoading: false, isError: false,
     });
+    // A worker's detail asks why it got the work (PAN-8208). This one has no delegation.
+    const asked = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) !== '/api/agent-directory/log?workerId=worker-a&limit=1') throw new Error(`Unexpected request: ${String(input)}`);
+      return Response.json({ records: [], nextCursor: null });
+    });
+    vi.stubGlobal('fetch', asked);
     withProviders(<AgentsDirectory />);
     const [first, second] = screen.getAllByRole('row');
     expect(first).toHaveTextContent('2.0K in · 300 out · $0.00 reported');
