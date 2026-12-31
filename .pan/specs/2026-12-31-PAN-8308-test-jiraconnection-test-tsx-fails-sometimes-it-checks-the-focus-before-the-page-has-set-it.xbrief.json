@@ -1,61 +1,71 @@
 {
   "xBRIEFInfo": {
     "version": "0.8",
-    "created": "2026-12-31T12:19:57.408Z",
-    "updated": "2026-12-31T12:20:10.610Z",
-    "author": "overdeck/auto-start",
-    "description": "Auto-synthesized minimal plan for PAN-8308: Test JiraConnection.test.tsx fails sometimes: it checks the focus before the page has set it",
-    "inspectionPolicy": "never"
+    "created": "2026-12-31T12:30:00Z",
+    "updated": "2026-12-31T12:23:12.512Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8308"
   },
   "plan": {
     "id": "pan-8308",
-    "title": "Test JiraConnection.test.tsx fails sometimes: it checks the focus before the page has set it",
+    "title": "Focus checks in frontend tests wait for the effect that sets the focus",
     "status": "running",
-    "uid": "cc5be676-e67f-41ef-8085-378a9e0ad313",
-    "author": "overdeck/auto-start",
-    "sequence": 3,
-    "created": "2026-12-31T12:19:57.408Z",
-    "updated": "2026-12-31T12:20:10.610Z",
-    "references": [
-      {
-        "uri": "https://github.com/eltmon/overdeck/issues/8308",
-        "label": "PAN-8308",
-        "type": "issue"
-      }
-    ],
-    "tags": [
-      "auto-start",
-      "inline-plan"
-    ],
-    "metadata": {
-      "canonicalFilename": "2026-12-31-PAN-8308-test-jiraconnection-test-tsx-fails-sometimes-it-checks-the-focus-before-the-page-has-set-it.xbrief.json"
-    },
+    "uid": "ca681e1c-58f2-48c5-aa6e-26a193c28ae9",
+    "created": "2026-12-31T12:30:00Z",
+    "updated": "2026-12-31T12:23:12.512Z",
     "narratives": {
-      "Problem": "`src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx` fails sometimes and turns a pull request red that does not touch Jira.\n\n## What was seen\n\nCI run 52960228573 (pull request #8303), part `test-frontend (1/3)`: \"sign_in works while the box is already open, and shows the link when the tab was blocked\" failed at `expect(link).toHaveFocus()` (line 428). The focus was still on `<body>`. The same file passed three times on a developer machine.\n\n## Cause\n\n`JiraConnection.tsx` line 583 sets the focus in an effect: `useEffect(() => link.current?.focus(), [url])`. React runs it after the link is in the page. `findByRole` can return between the two, and the test then checks the focus at once. For a person nothing is wrong: the focus arrives a moment later.\n\n## Wanted\n\n1. The checks of the focus right after a `findBy…` wait for it: `await waitFor(() => expect(link).toHaveFocus())`, as line 479 and 514 already do. This concerns lines 428 and 506; look at 354, 440 and 469 too.\n2. A short look at the other frontend tests with the same order (`findBy…`, then `toHaveFocus` at once, where the focus comes from an effect). Repair those that can fail the same way and name them in the pull request.\n3. 20 runs in a row of the changed files pass.\n\nOnly tests change. No longer timeouts, no quarantine.",
-      "Proposal": "Implement the issue directly from the tracker-provided title and body."
+      "Problem": "Focus set in a React effect arrives after the element is in the page. A test that checks toHaveFocus right after findBy or a waitFor on something else fails when the effect has not run yet (CI run 52960228573, JiraConnection.test.tsx line 428).",
+      "Proposal": "Wrap those checks in waitFor. In JiraConnection.test.tsx: lines 428, 440, 469 and 506. In chats-inbox.test.tsx: line 458 (DialogProvider focuses Cancel in an effect). Survey method: a temporary, uncommitted setup file that delays React's scheduler (setImmediate) by 40 ms, run over every frontend test file with a focus check after an async wait; 428, 440, 506 and chats-inbox 458 failed. Decisions: 469 did not fail (its updates render in the sync batch of the store update) but has the same order and the issue names it, so it waits too. Line 354 stays: the focus comes from the user's typing and the check says it is kept. Risk: none for product code.",
+      "NonGoals": "Product code, timeouts, quarantine. Other effect-timing races that are not focus checks."
     },
+    "edges": [],
     "items": [
       {
-        "id": "auto-start",
-        "title": "Implement issue",
+        "id": "focus-waits",
+        "title": "Wait for the focus in JiraConnection and chats-inbox tests",
         "status": "pending",
-        "priority": "medium",
-        "created": "2026-12-31T12:19:57.408Z",
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx (lines 428, 440, 469, 506) and src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx (line 458) replace the immediate toHaveFocus / activeElement check with await waitFor(() => expect(...).toHaveFocus()). No docs change: tests only."
+        },
         "metadata": {
           "difficulty": "simple",
+          "kind": "frontend",
           "issueLabel": "pan-8308",
           "requiresInspection": false,
-          "inspectionDepth": "fast"
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx src/dashboard/frontend/src/components/bots/__tests__/chats-inbox.test.tsx"
+          ],
+          "expected_outputs": [
+            "20 runs in a row report no failed test"
+          ],
+          "readiness": "ready"
         },
-        "narrative": {
-          "Action": "`src/dashboard/frontend/src/components/Settings/sections/JiraConnection.test.tsx` fails sometimes and turns a pull request red that does not touch Jira.\n\n## What was seen\n\nCI run 52960228573 (pull request #8303), part `test-frontend (1/3)`: \"sign_in works while the box is already open, and shows the link when the tab was blocked\" failed at `expect(link).toHaveFocus()` (line 428). The focus was still on `<body>`. The same file passed three times on a developer machine.\n\n## Cause\n\n`JiraConnection.tsx` line 583 sets the focus in an effect: `useEffect(() => link.current?.focus(), [url])`. React runs it after the link is in the page. `findByRole` can return between the two, and the test then checks the focus at once. For a person nothing is wrong: the focus arrives a moment later.\n\n## Wanted\n\n1. The checks of the focus right after a `findBy…` wait for it: `await waitFor(() => expect(link).toHaveFocus())`, as line 479 and 514 already do. This concerns lines 428 and 506; look at 354, 440 and 469 too.\n2. A short look at the other frontend tests with the same order (`findBy…`, then `toHaveFocus` at once, where the focus comes from an effect). Repair those that can fail the same way and name them in the pull request.\n3. 20 runs in a row of the changed files pass.\n\nOnly tests change. No longer timeouts, no quarantine."
-        },
-        "items": [
+        "subItems": [
           {
-            "id": "auto-start.ac1",
-            "title": "Issue's stated fix implemented with tests",
+            "id": "focus-waits.ac1",
+            "title": "Given React effects run late, the focus checks of JiraConnection.test.tsx after findBy or waitFor still pass",
             "status": "pending",
-            "created": "2026-12-31T12:19:57.408Z",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-waits.ac2",
+            "title": "Given React effects run late, the Cancel focus check of chats-inbox.test.tsx still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "focus-waits.ac3",
+            "title": "Given the two changed test files, vitest run 20 times in a row reports 20 passing runs, and the diff adds no timeout and no skip",
+            "status": "pending",
             "metadata": {
               "kind": "acceptance_criterion"
             }
@@ -63,7 +73,12 @@
         ]
       }
     ],
-    "edges": []
+    "metadata": {
+      "docsJustification": "Only test files change; no documented behavior, command or setting changes.",
+      "canonicalFilename": "2026-12-31-PAN-8308-focus-checks-in-frontend-tests-wait-for-the-effect-that-sets-the-focus.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
   },
   "status": "active"
 }
