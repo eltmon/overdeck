@@ -223,7 +223,8 @@ describe('AppChrome top bar (PAN-5292)', () => {
     renderChrome();
     expect(screen.getByTestId('topbar')).toBeInTheDocument();
     const brand = screen.getByTestId('topbar-brand');
-    expect(within(brand).getByText('Overdeck')).toHaveClass('max-lg:hidden');
+    // PAN-8332: and in a full bar at any width, from the first step.
+    expect(within(brand).getByText('Overdeck')).toHaveClass('max-lg:hidden', 'group-data-[out~=chip-words]/topbar:hidden');
     const search = screen.getByTestId('topbar-search');
     expect(search).toHaveClass('flex-1', 'basis-0', '@container/search', 'min-[900px]:min-w-[42px]');
     expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('hidden', 'min-[900px]:@[60px]/search:block');

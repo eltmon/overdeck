@@ -230,7 +230,8 @@ function BrandHome({ onGoHome }: { onGoHome: () => void }) {
       className="chrome-control flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
     >
       <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
-      <span className="font-display text-base font-semibold text-foreground max-lg:hidden">Overdeck</span>
+      {/* PAN-8332: only a name, so it is the first to go in a full bar; the mark stays. */}
+      <span className="font-display text-base font-semibold text-foreground max-lg:hidden group-data-[out~=chip-words]/topbar:hidden">Overdeck</span>
     </button>
   );
 }

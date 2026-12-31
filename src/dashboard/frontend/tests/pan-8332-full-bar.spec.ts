@@ -187,6 +187,46 @@ for (const [pointer, touch] of POINTERS) {
   });
 }
 
+/** The bar's own controls that show now; the health menu has copies with the same ids. */
+const shownInBar = async (page: Page) => {
+  const shown: string[] = [];
+  for (const testId of ['topbar-tts', 'topbar-theme', 'topbar-activity-feed']) {
+    if (await bar(page).getByTestId(testId).isVisible()) shown.push(testId);
+  }
+  return shown;
+};
+const wordmark = (page: Page) => page.getByTestId('topbar-brand').getByText('Overdeck');
+
+for (const [pointer, touch] of POINTERS) {
+  test(`the word Overdeck gives way in the first step and the logo stays, with ${pointer}`, async ({ browser }) => {
+    const { context, page } = await openBar(browser, EVERY_SIGN, { touch });
+    // The word shows from 1024 px in a bar with room, so a full bar must not lose buttons to it there.
+    await resize(page, 1023);
+    const narrower = { steps: await steps(page), shown: await shownInBar(page) };
+    await resize(page, 1024);
+    for (const width of [1024, 1280]) {
+      await resize(page, width);
+      expect(await steps(page), `steps at ${width} px`).toContain('chip-words');
+      await expect(wordmark(page), `the word at ${width} px`).toBeHidden();
+      await expect(page.getByTestId('topbar-brand').locator('svg'), `the logo at ${width} px`).toBeVisible();
+    }
+    await resize(page, 1024);
+    expect(await steps(page), 'a wider window takes no more steps').toBe(narrower.steps);
+    expect(await shownInBar(page), 'a wider window shows no fewer buttons').toEqual(narrower.shown);
+    await closeContextQuietly(context);
+  });
+
+  test(`a bar with room keeps the word Overdeck, with ${pointer}`, async ({ browser }) => {
+    const { context, page } = await openBar(browser, NO_SIGN, { touch });
+    for (const width of [1024, 1280]) {
+      await resize(page, width);
+      expect(await steps(page), `steps at ${width} px`).toBeNull();
+      await expect(wordmark(page), `the word at ${width} px`).toBeVisible();
+    }
+    await closeContextQuietly(context);
+  });
+}
+
 /** The health menu, and its section for what the bar does not show. */
 async function openHealthMenu(page: Page) {
   await page.getByTestId('system-health-pill').click();
@@ -268,6 +308,12 @@ if (SHOTS) {
         await resize(page, width);
         await bar(page).screenshot({ path: path.join(SHOTS, `full-bar-${width}-${theme}.png`) });
       }
+      // Where sound, light or dark and the activity feed went: the bar and the open health menu.
+      await resize(page, 640);
+      const { more } = await openHealthMenu(page);
+      for (const name of ['Sound', 'Light or dark', 'Activity feed']) await expect(more.getByText(name, { exact: true })).toBeVisible();
+      const box = (await more.boundingBox())!;
+      await page.screenshot({ path: path.join(SHOTS, `health-menu-640-${theme}.png`), clip: { x: 0, y: 0, width: 640, height: Math.ceil(box.y + box.height) + 12 } });
       await closeContextQuietly(context);
     }
   });

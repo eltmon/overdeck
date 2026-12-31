@@ -12,7 +12,7 @@ import { create } from 'zustand';
 
 /** The steps in their order; each adds to those before it. */
 export const BAR_STEPS = [
-  'chip-words', // the network notice is cut short, and "Low-cost mode" shows only its icons
+  'chip-words', // the word "Overdeck" goes, the network notice is cut short, and "Low-cost mode" shows only its icons
   'rate', // the token graph and rate leave the agents button
   'padding', // the buttons at the right and the gaps between them get tighter
   'quiet', // sound and theme move into the health menu
