@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:50:46.873Z",
+  "updated": "2026-12-31T21:50:47.508Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "gateway-form-saves.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T21:50:46.873Z"
+    },
+    "policy-batches": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8267",
+      "claimedAt": "2026-12-31T21:50:47.508Z"
     }
   }
 }
