@@ -1003,7 +1003,10 @@ door that does not exist; a real record read door would be a separate change.
     replaces the cache.
   - The client shows the loading skeleton until the first WS payload arrives, and falls
     back to HTTP `GET .../messages` only after `MESSAGES_HTTP_FALLBACK_MS` (1500 ms) pass
-    without one (`useMessagesHttpFallback`, PAN-4312). Resume, switch-model, and fork
+    without one (`useMessagesHttpFallback`, PAN-4312). An HTTP history read that passes the
+    20 s limit of `fetchWithTimeout` is sent once more while the skeleton stays
+    (`retryHistoryRead`, PAN-6128): the server still holds the read or its result. Only a
+    second timeout shows the error. Resume, switch-model, and fork
     completion re-read over HTTP with `queryClient.fetchQuery({ ..., staleTime: 0 })`
     rather than `invalidateQueries`, since `invalidateQueries` does not refetch a
     disabled query, and `fetchQuery` without `staleTime: 0` would return cached data

@@ -77,6 +77,7 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { capabilityRegistryRefresh } from './routes/agent-directory.js';
 import { managedBotChatResume, managedBotItemResume } from './routes/managed-bots.js';
 import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
@@ -636,6 +637,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopKeptStartService();
   managedBotChatResume.stop();
   managedBotItemResume.stop();
+  capabilityRegistryRefresh.stop();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -810,6 +812,7 @@ startKeptStartService();
 if (!isPeerDashboard) managedBotChatResume.start();
 // PAN-8190: wakes the bots for the items that wait.
 if (!isPeerDashboard) managedBotItemResume.start();
+if (!isPeerDashboard) capabilityRegistryRefresh.start(); // PAN-8207
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

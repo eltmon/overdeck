@@ -53,6 +53,7 @@ describe('teamMemberFence (PAN-630)', () => {
       'POST /api/team/projects/:projectKey/issues/:issueId/notes act',
       'POST /api/team/projects/:projectKey/issues/:issueId/subscription read',
       'POST /api/team/projects/:projectKey/presence read',
+      'GET /api/agent-directory/targets principal',
       'POST /api/managed-bots/:id/requests principal',
       'GET /api/managed-bots/jobs/:id principal',
       'POST /api/managed-bots/jobs/:id/stop principal',
