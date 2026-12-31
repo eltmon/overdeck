@@ -255,6 +255,53 @@ it('asks for a reason before it closes what still depends on something, and repe
   expect(new Set(posts.map(({ body }) => body.operationId)).size).toBe(1);
 });
 
+it('keeps what somebody writes when the item moves to another list', async () => {
+  items = [item('mbi_1', 'Sort the issues', { state: 'waiting' })];
+  show();
+  await more('Sort the issues');
+  fireEvent.click(screen.getByRole('button', { name: 'Write: Sort the issues' }));
+  const field = () => within(screen.getByRole('form', { name: 'Write about Sort the issues' })).getByRole('textbox') as HTMLTextAreaElement;
+  fireEvent.change(field(), { target: { value: 'Newest first' } });
+  items = [item('mbi_1', 'Sort the issues', { state: 'working', version: 2 })];
+  await poll();
+  await section('Working');
+  expect(field().value).toBe('Newest first');
+  expect(document.activeElement).toBe(field());
+  expect(field().selectionStart).toBe('Newest first'.length);
+});
+
+it('starts no second change while one is on its way', async () => {
+  items = [item('mbi_1', 'Sort the issues')];
+  show();
+  await more('Sort the issues');
+  fireEvent.click(screen.getByRole('button', { name: 'Write: Sort the issues' }));
+  const form = within(screen.getByRole('form', { name: 'Write about Sort the issues' }));
+  fireEvent.change(form.getByRole('textbox'), { target: { value: 'One' } });
+  fireEvent.click(form.getByRole('button', { name: 'Send to Ops' }));
+  fireEvent.change(form.getByRole('textbox'), { target: { value: 'Two' } });
+  fireEvent.click(form.getByRole('button', { name: 'Add as a comment' }));
+  expect(await screen.findByText('Ops gets it now.')).toBeTruthy();
+  expect(posts.map(({ body }) => body.text)).toEqual(['One']);
+});
+
+it('asks again who gets the item when the chosen bot cannot have it any more', async () => {
+  items = [item('mbi_1', 'Sort the issues')];
+  show();
+  await more('Sort the issues');
+  await screen.findByRole('checkbox', { name: 'Docs' });
+  fireEvent.click(screen.getByRole('button', { name: 'Hand over: Sort the issues' }));
+  bots[1] = { ...bots[1]!, status: 'paused' };
+  await poll();
+  const form = within(screen.getByRole('form'));
+  expect(await form.findByRole('option', { name: /^Choose again/ })).toBeTruthy();
+  fireEvent.click(form.getByRole('button', { name: 'Hand over' }));
+  expect(form.getByRole('alert').textContent).toBe('Choose who gets the item.');
+  expect(posts).toEqual([]);
+  fireEvent.change(form.getByRole('combobox'), { target: { value: 'operator' } });
+  fireEvent.click(form.getByRole('button', { name: 'Hand over' }));
+  expect(await screen.findByText('You have it now.')).toBeTruthy();
+});
+
 it('searches every part, and says why a change was refused', async () => {
   items = [item('mbi_1', 'Merge the fix', { pullRequest: PULL_REQUEST }), item('mbi_2', 'Write to Bo', { owner: { kind: 'member', id: 'org/bo', label: 'Bo\u202Egnp' }, issue: { id: 'PAN-12', state: null } })];
   show();
@@ -282,7 +329,7 @@ it('says when there is nothing, when it cannot load, and when the list may be ol
   await poll();
   down = true;
   await poll();
-  expect(screen.getByRole('alert').textContent).toContain('These items may be old.');
+  expect((await screen.findByRole('alert')).textContent).toContain('These items may be old.');
   expect(screen.getByText('Merge the fix')).toBeTruthy();
   cleanup();
   show();

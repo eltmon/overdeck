@@ -150,35 +150,66 @@ function History({ item }: { item: ManagedBotItem }) {
 }
 
 type FormKind = 'write' | 'assign' | 'done';
-type Run = (change: Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
+/** Makes the change, unless another one is still on its way. */
+type Run = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => Promise<boolean>;
 
-function ItemForm({ kind, item, bots, isOperator, onRun, onClose }: { kind: FormKind; item: ManagedBotItem; bots: readonly ManagedBotEntry[]; isOperator: boolean; onRun: Run; onClose: () => void }) {
-  const [text, setText] = useState('');
-  const [missing, setMissing] = useState(false);
+/** A form somebody has open, with what they wrote. */
+interface Draft {
+  kind: FormKind;
+  text: string;
+  /** The id of a bot, or `OPERATOR`. */
+  to: string;
+}
+const OPERATOR = 'operator';
+
+/** Who else can have the item. */
+const targetsOf = ({ assignee }: ManagedBotItem, bots: readonly ManagedBotEntry[], isOperator: boolean) => [
+  ...bots.filter((bot) => bot.status === 'active' && !(assignee.kind === 'bot' && assignee.id === bot.id)).map((bot) => ({ value: bot.id, name: bot.name })),
+  ...(assignee.kind === 'operator' ? [] : [{ value: OPERATOR, name: isOperator ? 'You' : 'The operator' }]),
+];
+
+interface FormProps {
+  draft: Draft;
+  item: ManagedBotItem;
+  bots: readonly ManagedBotEntry[];
+  isOperator: boolean;
+  onRun: Run;
+  onDraft: (draft: Draft) => void;
+  onClose: () => void;
+}
+
+function ItemForm({ draft, item, bots, isOperator, onRun, onDraft, onClose }: FormProps) {
+  const { kind, text, to } = draft;
+  const [missing, setMissing] = useState<string | null>(null);
   const { id, version, assignee } = item;
-  const targets = [
-    ...bots.filter((bot) => bot.status === 'active' && !(assignee.kind === 'bot' && assignee.id === bot.id)).map((bot) => ({ value: bot.id, name: bot.name })),
-    ...(assignee.kind === 'operator' ? [] : [{ value: '', name: isOperator ? 'You' : 'The operator' }]),
-  ];
-  const [to, setTo] = useState(targets[0]?.value ?? '');
+  const targets = targetsOf(item, bots, isOperator);
+  const isGone = kind === 'assign' && !targets.some(({ value }) => value === to);
+  const form = useRef<HTMLFormElement>(null);
+  // Also when the item moved to another list and the form was made again there, but never out of another field.
+  useEffect(() => {
+    if (document.activeElement?.matches('input, textarea, select')) return;
+    const field = form.current?.querySelector<HTMLTextAreaElement | HTMLSelectElement>('select, textarea');
+    field?.focus();
+    if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length);
+  }, []);
   const hintId = useId();
   const said = text.trim();
   const name = plain(item.title);
 
   const run = async (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => {
-    if (await onRun(change(), done)) onClose();
+    if (await onRun(change, done)) onClose();
   };
   /** A field that has to be filled in says so instead of a button that does nothing. */
-  const withText = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => (said === '' ? setMissing(true) : void run(change, done));
+  const withText = (change: () => Promise<ManagedBotAnswer<unknown>>, done: string) => (said === '' ? setMissing('Write something first.') : void run(change, done));
   const reply = () => withText(() => moveManagedBotItem(id, { action: 'reply', text: said }), `${assignee.kind === 'bot' ? assignee.name : 'The bot'} gets it now.`);
   const comment = () => withText(() => changeManagedBotItem(id, { action: 'comment', text: said }), 'Your comment is added. The bot was not told.');
   const submit = () => {
     if (kind === 'write') return assignee.kind === 'bot' ? reply() : comment();
     if (kind === 'done') return withText(() => moveManagedBotItem(id, { action: 'done', version, override: said }), `“${name}” is done.`);
     const target = targets.find(({ value }) => value === to);
-    if (!target) return;
-    const done = to === '' ? `${isOperator ? 'You have' : 'The operator has'} it now.` : `${target.name} has it now, with its links and comments.`;
-    void run(() => moveManagedBotItem(id, { action: 'assign', version, to: to === '' ? { kind: 'operator' } : { kind: 'bot', id: to }, ...(said === '' ? {} : { reason: said }) }), done);
+    if (!target) return setMissing('Choose who gets the item.');
+    const done = to === OPERATOR ? `${isOperator ? 'You have' : 'The operator has'} it now.` : `${target.name} has it now, with its links and comments.`;
+    void run(() => moveManagedBotItem(id, { action: 'assign', version, to: to === OPERATOR ? { kind: 'operator' } : { kind: 'bot', id: to }, ...(said === '' ? {} : { reason: said }) }), done);
   };
   const label = { write: 'Text', assign: 'What they should know (optional)', done: 'Why is it done although something is not over?' }[kind];
   const title = { write: `Write about ${name}`, assign: `Hand over ${name}`, done: `Mark ${name} done` }[kind];
@@ -190,6 +221,7 @@ function ItemForm({ kind, item, bots, isOperator, onRun, onClose }: { kind: Form
 
   return (
     <form
+      ref={form}
       aria-label={title}
       aria-describedby={hintId}
       className="mt-2 space-y-2 rounded-lg border border-border p-3"
@@ -198,23 +230,23 @@ function ItemForm({ kind, item, bots, isOperator, onRun, onClose }: { kind: Form
     >
       {kind === 'assign' && (
         <label className="block text-sm text-foreground">To
-          <select autoFocus className={`${formStyles.select} ${touchable} mt-1`} value={to} onChange={(event) => setTo(event.target.value)}>
+          <select className={`${formStyles.select} ${touchable} mt-1`} value={isGone ? '' : to} aria-invalid={isGone || undefined} onChange={(event) => { setMissing(null); onDraft({ ...draft, to: event.target.value }); }}>
+            {isGone && <option value="" disabled>Choose again: who you chose cannot have it now</option>}
             {targets.map(({ value, name: target }) => <option key={value} value={value}>{target}</option>)}
           </select>
         </label>
       )}
       <label className="block text-sm text-foreground">{label}
         <textarea
-          autoFocus={kind !== 'assign'}
           rows={3}
           maxLength={MANAGED_BOT_ITEM_TEXT_MAX}
-          aria-invalid={missing || undefined}
+          aria-invalid={(missing !== null && kind !== 'assign') || undefined}
           className={`${formStyles.textarea} mt-1`}
           value={text}
-          onChange={(event) => { setMissing(false); setText(event.target.value); }}
+          onChange={(event) => { setMissing(null); onDraft({ ...draft, text: event.target.value }); }}
         />
       </label>
-      {missing && <p role="alert" className="text-sm text-destructive">Write something first.</p>}
+      {missing && <p role="alert" className="text-sm text-destructive">{missing}</p>}
       <p id={hintId} className="text-xs text-muted-foreground">{hint}</p>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={PRIMARY}>{kind === 'write' ? (assignee.kind === 'bot' ? `Send to ${assignee.name}` : 'Add as a comment') : kind === 'assign' ? 'Hand over' : 'Mark done'}</button>
@@ -244,11 +276,13 @@ interface RowProps {
   /** Kept by the list: a row that moves to another state is made again there, and stays open. */
   isOpen: boolean;
   onToggle: () => void;
+  /** Kept there too, so that nothing somebody writes is lost with the move. */
+  draft: Draft | null;
+  onDraft: (draft: Draft | null) => void;
 }
 
-function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle }: RowProps) {
+function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle, draft, onDraft }: RowProps) {
   const confirm = useConfirm();
-  const [form, setForm] = useState<FormKind | null>(null);
   const more = useRef<HTMLButtonElement>(null);
   const moreId = useId();
   const { id, version, assignee, pullRequest, issue, chat, decision } = item;
@@ -262,9 +296,11 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
   const has = assignee.kind === 'bot' ? `${assignee.name} has it` : isOperator ? 'You have it' : 'The operator has it';
   const button = (label: string, run: () => void) => <button type="button" className={BUTTON} aria-label={`${label}: ${name}`} onClick={run}>{label}</button>;
 
+  const show = (kind: FormKind) => onDraft({ kind, text: '', to: targetsOf(item, bots, isOperator)[0]?.value ?? '' });
+
   function finish() {
-    if (item.dependencies.length > 0) return setForm('done');
-    void onRun(moveManagedBotItem(id, { action: 'done', version }), `“${name}” is done.`);
+    if (item.dependencies.length > 0) return show('done');
+    void onRun(() => moveManagedBotItem(id, { action: 'done', version }), `“${name}” is done.`);
   }
 
   async function cancel() {
@@ -274,7 +310,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
       message: `${assignee.kind === 'bot' ? `${assignee.name} is told to stop.` : 'The item is over.'}${stays} An approval that waits still has to be decided. You cannot open the item again.`,
       confirmLabel: 'Cancel the item', cancelLabel: 'Keep it', variant: 'destructive',
     });
-    if (yes) await onRun(moveManagedBotItem(id, { action: 'cancel', version }), `“${name}” is canceled.${stays}`);
+    if (yes) await onRun(() => moveManagedBotItem(id, { action: 'cancel', version }), `“${name}” is canceled.${stays}`);
   }
 
   return (
@@ -291,7 +327,7 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
       {!over && <Decision item={item} />}
       {live.length > 0 && <p data-testid="bot-item-dependencies" className="mt-1 break-words text-xs text-muted-foreground">Not over yet: {live.map(({ kind, ref, state }) => `${DEPENDENCY[kind]} ${plain(ref)}, ${kind === 'issue' && issue && issue.state !== null ? issueWord(issue) : plain(state)}`).join('; ')}</p>}
       {item.undelivered && <p className="mt-1 text-xs text-foreground">The bot has not been told the latest yet, {UNDELIVERED[item.undelivered] ?? `(${plain(item.undelivered)})`}. Overdeck tries again.</p>}
-      <button ref={more} type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`Details of ${name}`} onClick={() => { onToggle(); setForm(null); }}>{isOpen ? 'Less' : 'More'}</button>
+      <button ref={more} type="button" className={`${BUTTON} mt-2`} aria-expanded={isOpen} aria-controls={moreId} aria-label={`Details of ${name}`} onClick={() => { onToggle(); onDraft(null); }}>{isOpen ? 'Less' : 'More'}</button>
       {isOpen && (
         <div id={moreId} className="mt-2">
           <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
@@ -309,14 +345,14 @@ function ItemRow({ item, bots, isOperator, wordsOf, now, onRun, isOpen, onToggle
           </dl>
           {!over && (
             <div className="mt-3 flex flex-wrap gap-2">
-              {button('Write', () => setForm('write'))}
-              {button('Hand over', () => setForm('assign'))}
-              {assignee.kind === 'bot' && decision === null && item.state !== 'working' && button('Go on now', () => void onRun(moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`))}
+              {button('Write', () => show('write'))}
+              {button('Hand over', () => show('assign'))}
+              {assignee.kind === 'bot' && decision === null && item.state !== 'working' && button('Go on now', () => void onRun(() => moveManagedBotItem(id, { action: 'start', version }), `${assignee.name} goes on with it now.`))}
               {(isOperator || item.dependencies.length === 0) && button('Mark done', finish)}
               {button('Cancel item', () => void cancel())}
             </div>
           )}
-          {form && !over && <ItemForm key={form} kind={form} item={item} bots={bots} isOperator={isOperator} onRun={onRun} onClose={() => { setForm(null); more.current?.focus(); }} />}
+          {draft && !over && <ItemForm key={draft.kind} draft={draft} item={item} bots={bots} isOperator={isOperator} onRun={onRun} onDraft={onDraft} onClose={() => { onDraft(null); more.current?.focus(); }} />}
           <History item={item} />
         </div>
       )}
@@ -332,6 +368,7 @@ function useItems() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<ReadonlySet<string>>(new Set());
+  const [drafts, setDrafts] = useState<Readonly<Record<string, Draft | null>>>({});
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isBusy = useRef(false);
   const wordsOf = useWordsOf();
@@ -349,7 +386,7 @@ function useItems() {
     isBusy.current = true;
     setError(null);
     setNotice('');
-    const answer = await change;
+    const answer = await change();
     // Also after a refusal: often somebody else was first.
     await queryClient.invalidateQueries({ queryKey: MANAGED_BOT_ITEMS_QUERY_KEY });
     isBusy.current = false;
@@ -362,8 +399,14 @@ function useItems() {
     return answer.ok;
   };
   return {
-    items, notice, wordsOf, openIds,
-    toggle: (id: string) => setOpenIds((ids) => new Set(ids.has(id) ? [...ids].filter((other) => other !== id) : [...ids, id])),
+    items, notice, wordsOf,
+    /** What the list keeps for a row. */
+    kept: (id: string) => ({
+      isOpen: openIds.has(id),
+      onToggle: () => setOpenIds((ids) => new Set(ids.has(id) ? [...ids].filter((other) => other !== id) : [...ids, id])),
+      draft: drafts[id] ?? null,
+      onDraft: (draft: Draft | null) => setDrafts((all) => ({ ...all, [id]: draft })),
+    }),
     error, headingRef, setNotice, setError,
     run: ((change, done) => (isBusy.current ? Promise.resolve(false) : run(change, done))) as Run,
     bots: (directory.data?.bots ?? []).filter((bot): bot is ManagedBotEntry => bot.kind === 'managed'),
@@ -389,7 +432,7 @@ function Notices({ items, notice, error }: { items: ReturnType<typeof useManaged
 
 export function BoardManagedBotItems() {
   const queryClient = useQueryClient();
-  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, openIds, toggle } = useItems();
+  const { items, notice, error, headingRef, setNotice, setError, run, bots, isOperator, wordsOf, kept } = useItems();
   const now = useNow();
   const [search, setSearch] = useState('');
 
@@ -431,7 +474,7 @@ export function BoardManagedBotItems() {
           <section key={which} aria-label={title} className="mt-6">
             <h2 className="text-base font-medium text-foreground">{title} ({list.length})</h2>
             <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
-              {list.map((item) => <ItemRow key={item.id} item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} isOpen={openIds.has(item.id)} onToggle={() => toggle(item.id)} />)}
+              {list.map((item) => <ItemRow key={item.id} item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} {...kept(item.id)} />)}
             </ul>
           </section>
         );
@@ -485,7 +528,7 @@ export function ManagedBotItemsEntry() {
 
 /** What a bot handed to the operator, inside its row of "Needs you" on the phone. A question has a row of its own there. */
 export function HandedManagedBotItems({ botId }: { botId: string }) {
-  const { items, notice, error, headingRef, run, bots, isOperator, wordsOf, openIds, toggle } = useItems();
+  const { items, notice, error, headingRef, run, bots, isOperator, wordsOf, kept } = useItems();
   const now = useNow();
   const handed = (items.data ?? []).filter((item): item is ManagedBotItem => item.detail === 'full' && item.botId === botId && item.assignee.kind === 'operator' && !isOver(item) && item.decision === null);
   return (
@@ -494,7 +537,7 @@ export function HandedManagedBotItems({ botId }: { botId: string }) {
       <Notices items={items} notice={notice} error={error} />
       {items.isPending && <p className="mt-1 text-xs text-muted-foreground">Loading the items…</p>}
       <ul className="-mx-4 divide-y divide-border">
-        {handed.sort(byUrgency).map((item) => <ItemRow key={item.id} item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} isOpen={openIds.has(item.id)} onToggle={() => toggle(item.id)} />)}
+        {handed.sort(byUrgency).map((item) => <ItemRow key={item.id} item={item} bots={bots} isOperator={isOperator} wordsOf={wordsOf} now={now} onRun={run} {...kept(item.id)} />)}
       </ul>
     </div>
   );
