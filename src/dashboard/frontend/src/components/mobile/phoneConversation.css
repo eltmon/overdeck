@@ -20,6 +20,30 @@
   color: var(--muted-foreground);
 }
 
+/* Nothing is wider than the screen (PAN-8340): a wide table scrolls in itself. */
+.phone-conversation-panel [class*='chatMarkdown'] table {
+  max-width: 100%;
+}
+/* Else the columns get so narrow that a word breaks after each letter. Three columns fit without scrolling. */
+.phone-conversation-panel [class*='chatMarkdown'] :is(th, td) {
+  min-width: 100px;
+}
+/*
+ * "Subagents" in the "⋯" sheet opens the list of agents. The strip stays in the document, because the list
+ * measures the width it has through this button.
+ */
+.phone-conversation-panel button[aria-label='Show agents rail'] {
+  display: none;
+}
+/* iOS zooms the page into a field whose text is smaller than 16 px, and the page can stay zoomed. */
+.phone-conversation-panel :is([class*='composerEditable'], [class*='composerPlaceholder']) {
+  font-size: 16px;
+}
+/* The panel, and every sheet or dialog over it, such as Skills. */
+:is(.phone-conversation-panel, body:has(.phone-conversation) [role='dialog']) :is(input, textarea, select) {
+  font-size: max(16px, 1rem);
+}
+
 /* A long draft scrolls in its field, so that Send stays on a small screen. The desktop's limit is 200px. */
 .phone-conversation-panel [data-composer-editor] {
   max-height: clamp(100px, calc(var(--app-height, 100vh) * 0.2), 200px);

@@ -213,7 +213,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
       {(isError || conversation === undefined) && <PhoneBackHeader title={conversation?.title?.trim() || conversation?.name || 'Conversation'} onBack={onBack} />}
       {/* The bar of the conversation comes here, above the part that scrolls. */}
       <div ref={setSlot} className="contents" />
-      <div ref={panel} onFocus={showComposer} className="phone-conversation-panel min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom)]">
+      <div ref={panel} onFocus={showComposer} className="phone-conversation-panel min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
         {isLoading && !isError && conversation === undefined ? (
           <PhoneListState {...state} phase="loading" />
         ) : isError || conversation === undefined ? (

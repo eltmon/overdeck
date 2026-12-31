@@ -89,10 +89,12 @@ export function PhoneConversationHeader({ header, about, slot, onBack }: PhoneCo
                 aria-haspopup="dialog"
                 aria-expanded={open || aboutOpen}
                 onClick={() => setOpen(true)}
-                className={`${ICON_BUTTON} relative -mr-[12px]`}
+                className={`${ICON_BUTTON} -mr-[12px]`}
               >
-                <MoreHorizontal className="h-5 w-5" aria-hidden />
-                {fresh > 0 && <span className="phone-dot absolute right-[6px] top-[8px] bg-primary" data-testid="new-answer-dot" aria-hidden />}
+                <span className="relative inline-flex">
+                  <MoreHorizontal className="h-5 w-5" aria-hidden />
+                  {fresh > 0 && <span className="phone-dot absolute -right-0.5 -top-0.5 bg-primary" data-testid="new-answer-dot" aria-hidden />}
+                </span>
               </button>
             </>
           }
