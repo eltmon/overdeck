@@ -196,7 +196,7 @@ export function useAcceptanceIssues(
 
 /** The rows of a list: one read per project per 25 IDs, never one per row. Keys are upper-case issue IDs. */
 export function useAcceptanceRows(
-  rows: ReadonlyArray<{ issueId: string; projectKey: string | null }>,
+  rows: ReadonlyArray<{ issueId: string; projectKey: string | null | undefined }>,
 ): Map<string, AcceptanceIssueView> {
   const byProject = new Map<string, string[]>();
   for (const row of rows) {
