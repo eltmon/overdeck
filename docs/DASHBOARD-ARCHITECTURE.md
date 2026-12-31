@@ -569,12 +569,16 @@ touching the URL — `HomeSection`, `HomeRow`, `HomeSubgroup`, `ShowMore`,
   choice in `localStorage` (`overdeck:home-agents-and-cost`, `'1'` or absent) and
   removes the old key `overdeck:ui-mode`. `useHomeRowFacts` gives each row its
   `facts`, which `HomeRow` shows as two cells; while the choice is off, it asks
-  nothing from the server. The columns add cells, never rows or buttons.
+  nothing from the server. The columns add cells, never rows or buttons. The page
+  is at most 920 px wide with and without them and the button keeps its width, so a
+  second click at the same place undoes the first.
 - **One project:** `ProjectChoiceButton` (`components/frame/`, shared with Order
   books) writes `?project=` with `setWorkFilter`, the parameter that Work reads
   too. The line under Needs you counts what waits outside it, so a choice never
   hides that something needs the person. Until the projects are read, Home says
-  so in place of the sections.
+  so in place of the sections. `HomeComposer` starts in the shown project
+  (`shownProject`) until the person picks another one in it; showing a project
+  does not change the one that the composer remembers (`overdeck:talk-project`).
 
 Memory activity and the Feature registry are on the Knowledge page
 (`components/knowledge/MemoryActivitySection.tsx`, `FeatureRegistrySection.tsx`).

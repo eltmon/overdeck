@@ -264,12 +264,12 @@ test.describe('PAN-6168 Home composer toolbar row', () => {
     }
   });
 
-  test('plain at 1280x800 shows compact Send-mode and Thinking labels', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  test('plain at 760x800 shows compact Send-mode and Thinking labels', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 760, height: 800 } });
     try {
       const page = await context.newPage();
       const card = await openHome(page, 'plain');
-      await assertPreconditions(card, 1280);
+      await assertPreconditions(card, 760);
 
       const sendMode = card.getByTestId('home-composer-send-mode');
       const effort = card.getByTestId('home-composer-effort');

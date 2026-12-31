@@ -571,6 +571,54 @@ describe('HomeComposer', () => {
     });
   });
 
+  describe('the project that Home shows (PAN-8034)', () => {
+    const chip = () => screen.getByTestId('home-composer-project-slot').textContent;
+    /** Home with one project shown, or with all of them. */
+    function renderShowing(first?: string) {
+      const base = vi.mocked(fetch).getMockImplementation()!;
+      vi.mocked(fetch).mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input) === '/api/registered-projects') return Response.json(['overdeck', 'krux', 'okf'].map((key) => ({ key, path: `/p/${key}` })));
+        return base(input, init);
+      });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+      const page = (shown?: string) => <QueryClientProvider client={client}><HomeComposer shownProject={shown} /></QueryClientProvider>;
+      const view = render(page(first));
+      return (shown?: string) => view.rerender(page(shown));
+    }
+    const pick = async (key: string) => {
+      fireEvent.click(within(screen.getByTestId('home-composer-project-slot')).getAllByRole('button')[0]!);
+      fireEvent.click(await screen.findByRole('menuitem', { name: new RegExp(`^${key}`) }));
+    };
+
+    it('starts the conversation there, and keeps the remembered project', async () => {
+      localStorage.setItem('overdeck:talk-project', 'okf');
+      const show = renderShowing('krux');
+      await waitFor(() => expect(chip()).toContain('krux'));
+      typeText('hello');
+      pressEnter();
+      await waitFor(() => expect(conversationPosts()).toHaveLength(1));
+      expect(JSON.parse(String(conversationPosts()[0]![1]!.body)).projectKey).toBe('krux');
+      await waitFor(() => expect(assignMock).toHaveBeenCalled());
+      expect(localStorage.getItem('overdeck:talk-project')).toBe('okf');
+      show();
+      expect(chip()).toContain('okf');
+    });
+
+    it('gives way to a pick in the box until Home shows another project', async () => {
+      const show = renderShowing('krux');
+      await waitFor(() => expect(chip()).toContain('krux'));
+      await pick('okf');
+      expect(chip()).toContain('okf');
+      show('overdeck');
+      expect(chip()).toContain('overdeck');
+    });
+
+    it('takes the usual project when Home shows one that is not registered', async () => {
+      renderShowing('gone');
+      await waitFor(() => expect(chip()).toContain('overdeck'));
+    });
+  });
+
   // PAN-6034 WI-17: the skills list follows the project chip; picks become recents.
   describe('skills (FR-7, FR-12)', () => {
     it('scopes skills to the chosen project, or globally without one', async () => {

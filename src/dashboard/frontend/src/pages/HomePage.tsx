@@ -19,7 +19,6 @@ import { useQuery } from '@tanstack/react-query';
 import { useMoneyFormat } from '../lib/displayCurrency';
 import { useHomeColumns } from '../lib/homeColumns';
 import { selectLatestMemoryFailure, useDashboardStore } from '../lib/store';
-import { cn } from '../lib/utils';
 import { useHomeDerivations } from '../lib/simple/useHomeDerivations';
 import { selectActivePauses } from '../lib/selectors/activePauses';
 import { SIMPLE_STRINGS } from '../lib/simple/strings';
@@ -97,7 +96,8 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
 
   return (
     <div data-component="home-page" className="@container/home h-full w-full overflow-y-auto bg-background">
-      <div className={cn('mx-auto w-full px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10', columnsShown ? 'max-w-[920px]' : 'max-w-[760px]')}>
+      {/* One width with and without the agents and the cost, so that their button stays under the mouse. */}
+      <div className="mx-auto w-full max-w-[920px] px-4 pb-24 pt-6 @[640px]/home:px-6 @[640px]/home:pt-10">
         <HomeSheetHeader title={S.sheetTitle} tools={(
           <>
             {(registered.length > 1 || chosen) && (
@@ -129,7 +129,7 @@ export function HomePage({ onOpenSettings }: HomePageProps) {
           )}
         </HomeSheetHeader>
 
-        <div className="mt-[18px]"><HomeComposer /></div>
+        <div className="mt-[18px]"><HomeComposer shownProject={chosen?.key} /></div>
 
         {setup.valid && setup.showCard && <div className="mt-6"><GetSetUpCard onOpenSettings={onOpenSettings} /></div>}
 

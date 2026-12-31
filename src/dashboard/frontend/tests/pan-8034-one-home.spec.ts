@@ -167,6 +167,40 @@ test('the agents and the cost stay after a reload, and the keyboard takes them a
   await expect(columns(page, 'Hide')).toHaveAttribute('aria-pressed', 'true');
 });
 
+const KRUX: Project = { key: 'krux', name: 'krux', prefix: 'KRX' };
+
+for (const width of [1440, 1024, 768, 390]) {
+  test(`a second click at the same place takes the agents and the cost away, at ${width} px`, async ({ page }) => {
+    await open(page, { width, projects: [PROJECT, KRUX] });
+    await expect(home(page).getByRole('button', { name: 'Project shown on Home' })).toBeVisible();
+    const before = (await columns(page, 'Show').boundingBox())!;
+    // Near the right edge, where a narrower button would miss it.
+    const [x, y] = [before.x + before.width - 2, before.y + before.height / 2];
+    await page.mouse.click(x, y);
+    await expect(columns(page, 'Hide')).toBeVisible();
+    await expect(home(page).getByText('10.77')).toBeVisible();
+    expect(await columns(page, 'Hide').boundingBox()).toEqual(before);
+    await page.mouse.click(x, y);
+    await plainForm(page);
+    expect(await columns(page, 'Show').boundingBox()).toEqual(before);
+  });
+}
+
+test('the message box starts in the project that Home shows, until the person picks another one in it', async ({ page }) => {
+  await open(page, { projects: [PROJECT, KRUX], url: '/?project=krux' });
+  const box = home(page).getByTestId('home-composer-project-slot').getByRole('button').first();
+  await expect(box).toHaveText('In krux');
+  await expect(home(page).getByTestId('home-composer-hint')).toContainText('in krux');
+  await box.click();
+  await page.getByRole('menuitem', { name: /^overdeck/ }).click();
+  await expect(box).toHaveText('In overdeck');
+  await expect(home(page).getByRole('button', { name: 'Project shown on Home' })).toHaveText('krux');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await expect(box).toHaveText('In krux', SOON);
+  await home(page).getByRole('button', { name: 'Show all projects' }).click();
+  await expect(box).toHaveText('In overdeck');
+});
+
 test('with the agents and the cost each button sends its request once', async ({ page }) => {
   const sent = await open(page);
   await columns(page, 'Show').click();
@@ -292,7 +326,7 @@ for (const width of [1440, 390]) {
   for (const theme of ['light', 'dark'] as const) {
     test(`pictures at ${width} px, ${theme}`, async ({ page }) => {
       const other = { id: 'KRX-1', title: 'Draw the map in the colors of the theme', issue: { state: 'in_progress' }, derived: { state: 'working' }, agents: [{ ...agent(1), id: 'agent-krx-1', ...asksOnScreen }] } as unknown as SeededIssue;
-      await open(page, { width, theme, issues: [...ISSUES, other], projects: [PROJECT, { key: 'krux', name: 'krux', prefix: 'KRX' }] });
+      await open(page, { width, theme, issues: [...ISSUES, other], projects: [PROJECT, KRUX] });
       // Names a source that has not answered.
       await expect.poll(() => home(page).getByTestId('needs-you-gap').allInnerTexts(), SOON).toEqual([]);
       await expect(home(page).getByTestId('home-status-needs-you')).toHaveText('2need you');

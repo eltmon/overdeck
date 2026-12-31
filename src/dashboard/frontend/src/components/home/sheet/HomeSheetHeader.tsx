@@ -4,14 +4,28 @@
  */
 import type { ReactNode } from 'react';
 import { useHomeColumns } from '../../../lib/homeColumns';
+import { cn } from '../../../lib/utils';
 import { NotificationPauseButton } from '../NotificationPauseButton';
 import { RowButton } from './RowButton';
 
-/** PAN-8034: adds the agent and the cost to the rows, and remembers it. */
+/**
+ * PAN-8034: adds the agent and the cost to the rows, and remembers it. Both words lie in one cell, so the button is as
+ * wide with "Hide" as with "Show", and a second click at the same place undoes the first.
+ */
 export function HomeColumnsButton() {
   const shown = useHomeColumns((state) => state.shown);
   const setShown = useHomeColumns((state) => state.setShown);
-  return <RowButton variant="quiet" pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'} agents and cost</RowButton>;
+  return (
+    <RowButton variant="quiet" pressed={shown} onClick={() => setShown(!shown)}>
+      <span className="grid justify-items-center">
+        {[false, true].map((hide) => (
+          <span key={String(hide)} aria-hidden={hide !== shown || undefined} className={cn('col-start-1 row-start-1', hide !== shown && 'invisible')}>
+            {hide ? 'Hide' : 'Show'} agents and cost
+          </span>
+        ))}
+      </span>
+    </RowButton>
+  );
 }
 
 export function HomeSheetHeader({ title = 'How can I help you?', tools, children }: { title?: string; tools?: ReactNode; children?: ReactNode }) {

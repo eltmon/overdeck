@@ -94,7 +94,10 @@ function isOtherInputFocused(): boolean {
   return active instanceof HTMLElement && active.isContentEditable;
 }
 
-export function HomeComposer() {
+export function HomeComposer({ shownProject }: {
+  /** PAN-8034: the one project that Home shows. The box starts there until the person picks another project in it. */
+  shownProject?: string;
+}) {
   const editorRef = useRef<LexicalEditor | null>(null);
   // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
   const [draftId, setDraftId] = useState(() => crypto.randomUUID());
@@ -123,10 +126,12 @@ export function HomeComposer() {
     staleTime: 60_000,
   });
   const projects = projectsQuery.data ?? [];
-  // undefined = no explicit choice yet (fall back to the remembered/first
-  // project); null = the user explicitly chose "no project".
-  const [projectChoice, setProjectChoice] = useState<string | null | undefined>(undefined);
-  const projectKey = projectChoice === undefined ? initialProjectKey(projects) : (projectChoice ?? undefined);
+  // What the person picked in the box, and what Home showed then: a pick ends when Home shows another project.
+  // A pick without a key is "no project"; without a pick, the shown, the remembered or the first project counts.
+  const [pick, setPick] = useState<{ key?: string; shown?: string } | null>(null);
+  const picking = pick !== null && pick.shown === shownProject;
+  const followsHome = !picking && projects.some((p) => p.key === shownProject);
+  const projectKey = picking ? pick.key : followsHome ? shownProject : initialProjectKey(projects);
   const selectedProject = projectKey ? projects.find((p) => p.key === projectKey) : undefined;
   const selectedProjectLabel = projectKey ? (selectedProject?.name ?? projectKey) : undefined;
 
@@ -183,7 +188,8 @@ export function HomeComposer() {
       return conv;
     },
     onSuccess: (conv, params) => {
-      rememberProjectChoice(projectKey);
+      // Home showed this project; nobody picked it for the next message.
+      if (!followsHome) rememberProjectChoice(projectKey);
       // FR-2: a /pan command waits in the new conversation's composer and runs once its session is alive.
       if (params.command !== undefined) {
         saveDraft(conv.name, params.command);
@@ -404,7 +410,7 @@ export function HomeComposer() {
               <HomeComposerProjectChip
                 projects={projects}
                 value={projectKey}
-                onChange={(key) => setProjectChoice(key ?? null)}
+                onChange={(key) => setPick({ key, shown: shownProject })}
                 disabled={busy}
               />
             </div>
