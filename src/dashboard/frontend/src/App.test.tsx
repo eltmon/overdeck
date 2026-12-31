@@ -326,6 +326,9 @@ describe('conversation route helpers', () => {
   });
 
   it('maps the Order Book and restored Flywheel URLs to their tabs (PAN-3964)', () => {
+    window.history.replaceState(null, '', '/backlog/orders');
+    expect(getConversationRouteState()).toMatchObject({ tab: 'orders', convId: null });
+    // PAN-8038: the old address still names the tab before it is rewritten.
     window.history.replaceState(null, '', '/orders');
     expect(getConversationRouteState()).toMatchObject({ tab: 'orders', convId: null });
 

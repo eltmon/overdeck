@@ -20,7 +20,7 @@ export const TAB_TITLES: Record<Tab, string> = {
   kanban: 'Board',
   'command-deck': 'Command Deck',
   agents: 'Agents',
-  orders: 'Order books',
+  orders: 'Backlog',
   flywheel: 'Flywheel',
   backlog: 'Backlog',
   resources: 'Resources',

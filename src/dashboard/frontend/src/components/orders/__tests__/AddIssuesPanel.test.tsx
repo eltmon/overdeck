@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { issueStateWords } from '../../../lib/issueStateWords';
+import { registerDrawerHost } from '../../../lib/openIssue';
 import { useDashboardStore } from '../../../lib/store';
 import type { Issue } from '../../../types';
 import { AddIssuesPanel } from '../AddIssuesPanel';
@@ -65,6 +67,21 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('AddIssuesPanel', () => {
+  it('links the ID and the title to the issue and says its word, without adding it (PAN-8038)', async () => {
+    const unregister = registerDrawerHost();
+    useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } });
+    const fetchMock = stubFetch();
+    renderPanel(<AddIssuesPanel book={current} books={[current]} />);
+    const row = (await screen.findByText('First backlog issue')).closest('[data-candidate]') as HTMLElement;
+    const links = within(row).getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['First backlog issue', '/issues/PAN-6'], ['PAN-6', '/issues/PAN-6']]);
+    expect(row).toHaveTextContent(`PAN-6· ${issueStateWords({ derived: { issueId: 'PAN-6', state: 'backlog' }, issue: issue('PAN-6', 'First backlog issue'), standing: null, now: Date.now() }).text}· backlog #1`);
+    for (const link of links) fireEvent.click(link);
+    expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-6');
+    expect(fetchMock.mock.calls.filter((call) => (call as unknown as [unknown, RequestInit?])[1]?.method === 'POST')).toEqual([]);
+    unregister();
+  });
+
   it('asks for the home of an added ticket that has none (PAN-7807)', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input).includes('backlog-candidates')) return Response.json({ candidates: [{ issue: 'ACME-2', position: 1, why: 'next' }] });

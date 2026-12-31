@@ -186,7 +186,9 @@ describe('tickets repository (PAN-8091)', () => {
     await user.type(field, 'acme/typo');
     // Closing Options leaves the field, which finishes the value.
     await user.click(screen.getByRole('button', { name: 'Options' }));
-    expect(await screen.findByText(message)).toBeVisible();
+    // The text is in the closed section for a moment before the refusal opens Options.
+    const refusal = await screen.findByText(message);
+    await waitFor(() => expect(refusal).toBeVisible());
     expect(screen.getByRole('button', { name: 'Options' })).toHaveAttribute('aria-expanded', 'true');
     expect(field).toHaveAttribute('aria-invalid', 'true');
     expect(field).toHaveValue('acme/typo');
