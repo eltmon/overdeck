@@ -425,7 +425,7 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
       act(() => requestJiraSetup({ step: 'sign_in', site: null }));
       const link = await screen.findByRole('link', { name: 'Continue to Atlassian' });
       expect(link).toHaveAttribute('href', LINK);
-      expect(link).toHaveFocus();
+      await waitFor(() => expect(link).toHaveFocus());
       expect(screen.getByText(/The browser blocked the new tab/)).toBeInTheDocument();
     });
 
@@ -437,7 +437,7 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
       expect(tab.location.href).toBe('about:blank');
       await waitFor(() => expect(tokenForm().getByLabelText('Jira site')).toHaveValue(B));
       expect(tokenForm().open).toBe(true);
-      expect(tokenForm().getByLabelText('E-mail')).toHaveFocus();
+      await waitFor(() => expect(tokenForm().getByLabelText('E-mail')).toHaveFocus());
     });
 
     it('sign_in that is no longer offered sends no start', async () => {
@@ -466,7 +466,7 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
         renderPanel();
         await waitFor(() => expect(tokenForm().getByLabelText('Jira site')).toHaveValue(B));
         expect(tokenForm().open).toBe(true);
-        expect(tokenForm().getByLabelText('E-mail')).toHaveFocus();
+        await waitFor(() => expect(tokenForm().getByLabelText('E-mail')).toHaveFocus());
         cleanup();
       }
     });
@@ -503,7 +503,7 @@ describe('the Jira box offers a step in every state (PAN-8217)', () => {
       await signIn('available');
       const link = await screen.findByRole('link', { name: 'Continue to Atlassian' });
       expect(link).toHaveAttribute('href', LINK);
-      expect(link).toHaveFocus();
+      await waitFor(() => expect(link).toHaveFocus());
       expect(window.open).not.toHaveBeenCalled();
       expect(screen.queryByText(/The browser blocked/)).toBeNull();
       expect(tokenForm().getByLabelText('Jira site')).toHaveValue(B);
