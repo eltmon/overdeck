@@ -82,6 +82,18 @@ describe.each(['board', 'list'] as const)('FlywheelLaneBoard as %s (PAN-5283 FR-
     expect(within(screen.getByTestId('flywheel-lane-done')).getByTestId('flywheel-shipped-card-cccccccc')).toHaveTextContent('Fast-forwarded batch heads');
   });
 
+  it('gives each issue of a merge-train batch its own card, without a number (PAN-7629)', () => {
+    const status = boardStatus();
+    const batch = { ...status.shipped!.merges[0]!, sha: 'f'.repeat(40), prNumber: null, prUrl: null, deployed: true };
+    const merges = [{ ...batch, issueId: 'PAN-1' }, { ...batch, issueId: 'PAN-2' }];
+    render(<FlywheelLaneBoard layout={layout} status={{ ...status, shipped: { merges, events: [] } }} nowMs={NOW} />);
+    for (const issueId of ['PAN-1', 'PAN-2']) {
+      const card = screen.getByTestId(`flywheel-shipped-card-ffffffff-${issueId}`);
+      expect(card).toHaveTextContent('merge batch');
+      expect(card).not.toHaveTextContent('PR #');
+    }
+  });
+
   it('clicking a card navigates to the issue', () => {
     const onNavigateIssue = vi.fn();
     render(<FlywheelLaneBoard layout={layout} status={boardStatus()} nowMs={NOW} onNavigateIssue={onNavigateIssue} />);

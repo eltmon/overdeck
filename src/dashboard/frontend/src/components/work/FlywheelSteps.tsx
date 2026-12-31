@@ -38,7 +38,7 @@ export function FlywheelSteps({ layout, project, query, onOpenIssue }: {
   }
 
   const inFlight = status.inFlight.filter((row) => matchesWorkQuery([row.issueId, row.title, row.pr && `PR #${row.pr.number}`], query));
-  const merges = (status.shipped?.merges ?? []).filter((merge) => matchesWorkQuery([merge.issueId, merge.title ?? merge.subject, `PR #${merge.prNumber}`], query));
+  const merges = (status.shipped?.merges ?? []).filter((merge) => matchesWorkQuery([merge.issueId, merge.title ?? merge.subject, merge.prNumber === null ? 'merge batch' : `PR #${merge.prNumber}`], query));
   const nothingFits = query.trim() !== '' && inFlight.length + merges.length === 0;
 
   return (
