@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8348",
   "created": "2026-12-31T18:57:01.423Z",
-  "updated": "2026-12-31T19:06:42.275Z",
+  "updated": "2026-12-31T19:06:42.949Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "prepare.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T19:06:42.275Z"
+    },
+    "tool": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:06:42.949Z"
     }
   }
 }
