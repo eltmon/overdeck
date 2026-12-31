@@ -4,17 +4,17 @@
     "created": "2026-12-31T06:26:08Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-8277: pan up says that the dashboard is not healthy on a slow first start, although it runs",
-    "updated": "2026-12-31T06:26:28.740Z"
+    "updated": "2026-12-31T06:26:50.545Z"
   },
   "plan": {
     "id": "pan-8277",
     "title": "pan up says that the dashboard is not healthy on a slow first start, although it runs",
-    "status": "proposed",
+    "status": "running",
     "uid": "d4191bdb-3c7d-41d2-80ec-4cf0e1fd5147",
     "author": "agent:claude-opus-5-6",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-31T06:26:08Z",
-    "updated": "2026-12-31T06:26:28.740Z",
+    "updated": "2026-12-31T06:26:50.545Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8277",
@@ -427,5 +427,5 @@
     ],
     "edges": []
   },
-  "status": "proposed"
+  "status": "active"
 }
