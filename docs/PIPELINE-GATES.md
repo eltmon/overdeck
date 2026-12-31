@@ -1333,6 +1333,16 @@ same-prefix test check that failed with it (`test-…`, `test (…)`,
 its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
 re-run went green.
 
+A job that reaches its `timeout-minutes` ends `CANCELLED` too, so it gives no
+verdict on the code. After a red result, `test` says which job that was
+(`scripts/ci/cut-off-jobs.mjs`, PAN-8304): in its log, as an error annotation and
+in the summary of the run, for example
+`test-e2e-shard (3/6): cut off after 20 minutes, 340 of 347 tests had passed, no
+test had failed`. A job without a readable test total, such as `test-shard`, gets
+the sentence up to the minutes. The annotation of GitHub tells a limit from a
+newer push, so `test` says nothing about a job that a newer push cancelled. The
+step does not change the result of `test`.
+
 ### Verification survives a dashboard restart (PAN-4532)
 
 The worker outlives a dashboard restart, but the request-review continuation
