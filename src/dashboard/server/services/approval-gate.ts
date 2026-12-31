@@ -35,6 +35,9 @@
  * The gate remembers which tracker comment a message came from, also of one it refused for lack of room
  * (PAN-7937), so the prompts can hold back what the owner did not approve (`foreign-comments.ts`).
  *
+ * "Waits" and "approved" are one line in a service that can change it (`GateDoor.status`, PAN-8249). A repeated message
+ * is the same question there, so its line stays as it is. Every other text is a post of its own.
+ *
  * The log carries ids and outcomes only, never a text or a name. The timer (`approval-gate-boot.ts`)
  * ends what waited 7 days and deletes what ended 30 days ago.
  */
@@ -136,6 +139,8 @@ export interface GateDoor<P> {
   readonly name: DelegationProvider;
   /** Posts a fixed text where the writer wrote. */
   tell(payload: P, text: string): Promise<void>;
+  /** Shows how far the message is, in one line that is changed in place. Absent: `tell` posts each text. */
+  status?(payload: P, status: 'waits' | 'approved', text: string): Promise<void>;
   /** Is the writer still on the list? Asked freshly; throws when the list cannot be read. */
   allowed(payload: P): Promise<boolean>;
   /** The message as it is now, in the form the owner read it. */
@@ -272,11 +277,11 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
   const log = (id: string, outcome: string): void => deps.log(`[to-approve] ${id} ${outcome}`);
   const doorOf = (name: string): GateDoor<unknown> | null => doors.get(name as DelegationProvider) ?? null;
 
-  /** Posts to the writer. Nobody waits for it, and a failure changes nothing. */
-  function tell(id: string, door: string, payload: unknown, text: string): void {
+  /** Posts to the writer, or changes the line of `status`. Nobody waits for it, and a failure changes nothing. */
+  function tell(id: string, door: string, payload: unknown, text: string, status?: 'waits' | 'approved'): void {
     const target = doorOf(door);
     if (target === null) return log(id, 'writer_not_told');
-    const post = (async () => target.tell(payload, text))().catch(() => log(id, 'writer_not_told'));
+    const post = (async () => (status !== undefined && target.status !== undefined ? target.status(payload, status, text) : target.tell(payload, text)))().catch(() => log(id, 'writer_not_told'));
     posts.add(post);
     void post.finally(() => posts.delete(post));
   }
@@ -337,7 +342,9 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
       keepForeignComments(comments, repeated);
       log(repeated, 'repeated');
       changed();
-      tell(repeated, door, payload, WRITER_TEXT.waits(name));
+      // The line belongs to the message that asked first.
+      const first = registered.status === undefined ? undefined : getForeignMessage(repeated)?.payload;
+      tell(repeated, door, first ?? payload, WRITER_TEXT.waits(name), 'waits');
       return { waits: repeated };
     }
     const id = deps.newId();
@@ -379,7 +386,7 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     log(id, 'waits');
     loadFiles({ id, kind: 'message', door, payload });
     changed();
-    tell(id, door, payload, WRITER_TEXT.waits(name));
+    tell(id, door, payload, WRITER_TEXT.waits(name), 'waits');
     return { waits: id };
   }
 
@@ -645,7 +652,8 @@ export function makeApprovalGate(deps: ApprovalGateDeps) {
     // Else the delivery deletes them, which a tied conversation may take long for.
     if (!as.withFiles || result.nothingStarted !== undefined) forgetFiles(record);
     // Only now: a message that was not sent waits again, and its writer has heard nothing.
-    tell(id, record.door, payload, result.nothingStarted ?? WRITER_TEXT.approved(owner));
+    if (result.nothingStarted === undefined) tell(id, record.door, payload, WRITER_TEXT.approved(owner), 'approved');
+    else tell(id, record.door, payload, result.nothingStarted);
     return sent(record, result.nothingStarted);
   }
 

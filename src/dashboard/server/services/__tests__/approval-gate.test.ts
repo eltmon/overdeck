@@ -179,6 +179,48 @@ describe('who waits', () => {
   });
 });
 
+describe('one status line (PAN-8249)', () => {
+  const WAITS = "Your message waits for Ed's approval. No model has read it.";
+  const APPROVED = 'Ed approved your message. Overdeck works on it now.';
+  let status: ReturnType<typeof vi.fn<NonNullable<GateDoor<object>['status']>>>;
+  beforeEach(() => {
+    status = vi.fn(async () => {});
+    gate.register({ ...door, status });
+  });
+
+  it('shows "waits" and "approved" as the status of the message, and tells neither', async () => {
+    await gate.approve(OWNER, await waits(), { revision: 1 });
+    expect(await told()).toEqual([]);
+    expect(status.mock.calls).toEqual([[{ event: 1 }, 'waits', WAITS], [{ event: 1 }, 'approved', APPROVED]]);
+  });
+
+  it('shows a repeated message on the line of the one that asked first', async () => {
+    await waits({ text: 'again' });
+    await waits({ text: 'again' });
+    expect(await told()).toEqual([]);
+    expect(status.mock.calls.map(([payload, shown]) => [payload, shown])).toEqual([[{ event: 1 }, 'waits'], [{ event: 1 }, 'waits']]);
+  });
+
+  it('tells a decline, a full list and an approval that starts nothing as posts of their own', async () => {
+    await gate.decline(OWNER, await waits(), { revision: 1, reason: 'Not this week.' });
+    door.run.mockResolvedValueOnce({ ok: true, nothingStarted: 'PAN-1 is closed.' });
+    await gate.approve(OWNER, await waits(), { revision: 1 });
+    for (let i = 0; i < WAITING_PER_WRITER; i += 1) await waits();
+    await gate.admit(message());
+    expect(await told()).toEqual(['Ed declined your message. They wrote: "Not this week."', 'PAN-1 is closed.', 'You have 5 messages waiting for Ed. Wait until they have answered one.']);
+    expect(status.mock.calls.map(([, shown]) => shown)).not.toContain('approved');
+  });
+
+  it('tells both texts through a door without a status line', async () => {
+    gate.register(door);
+    await waits({ text: 'again' });
+    await gate.approve(OWNER, await waits({ text: 'again' }), { revision: 1 });
+    expect(await told()).toEqual([WAITS, WAITS, APPROVED]);
+    expect(door.tell.mock.calls.map(([payload]) => payload)).toEqual([{ event: 1 }, { event: 2 }, { event: 1 }]);
+    expect(status).not.toHaveBeenCalled();
+  });
+});
+
 describe('a decision', () => {
   it('runs the door once for two approvals at the same time', async () => {
     const id = await waits();

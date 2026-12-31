@@ -45,6 +45,8 @@ export interface HandlerDoor {
   written(command: DelegationCommand, context: IntegrationHandlerContext): Promise<WrittenMessage>;
   /** Posts a text of the gate where the command was written. */
   tell(command: DelegationCommand, text: string, context: IntegrationHandlerContext): Promise<void>;
+  /** Shows how far the command is, in one line that is changed in place (PAN-8249). Absent where the service cannot. */
+  status?(command: DelegationCommand, status: 'waits' | 'approved', text: string): Promise<void>;
   /** The tracker comments that hold the words (PAN-7937). Absent where the service is no tracker. */
   comments?(command: DelegationCommand): readonly ForeignCommentRef[];
   current(command: DelegationCommand, context: IntegrationHandlerContext): ReturnType<GateDoor<DelegationCommand>['current']>;
