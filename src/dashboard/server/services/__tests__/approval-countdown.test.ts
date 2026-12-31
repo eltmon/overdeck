@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../needs-you-state.js', () => ({ wakeNeedsYouWatch: vi.fn() }));
 vi.mock('../approval-gate-facts.js', () => ({ describeTarget: vi.fn((target: object) => target), othersCanWrite: vi.fn(async () => false) }));
 
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 import { claimForeignMessage, getForeignMessage, listForeignMessagePeople } from '../../../../lib/overdeck/foreign-message-records.js';
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { operatorAnsweredBetween, resetOperatorAnswers } from '../../../../lib/push/operator-answers.js';
@@ -92,6 +93,13 @@ const entry = async (id: string): Promise<ToApproveEntry | undefined> => (await 
 const switchOn = (id: string, seconds: unknown = 30, more: object = {}) => gate.switchOn(OWNER, id, { seconds, ...more });
 const told = (): string[] => door.tell.mock.calls.map(([, text]) => text);
 const ran = (): string[] => door.run.mock.calls.map(([, as]) => as.text);
+
+/** Lets the file that a message brought arrive. */
+async function loaded(): Promise<void> {
+  await eventually(() => expect(release).not.toBeNull());
+  release!();
+  await gate.idle();
+}
 
 /** Seconds go by with the clock of these gates running. */
 async function pass(seconds: number, gates: readonly ApprovalGate[] = [gate]): Promise<void> {
@@ -218,8 +226,7 @@ describe('at zero', () => {
     await pass(60);
     expect((await entry(id))?.automatic).toMatchObject({ rule: { seconds: 30 }, countdown: null });
     expect(door.run).not.toHaveBeenCalled();
-    release!();
-    await gate.idle();
+    await loaded();
     expect((await entry(id))?.automatic?.countdown).toEqual({ endsAt: new Date(T0 + 90_000).toISOString(), seconds: 30 });
     await pass(30);
     expect(door.run.mock.calls[0]?.[1]).toMatchObject({ withFiles: true });
@@ -559,8 +566,7 @@ describe('nobody was there', () => {
 
   it('files that are read again after a restart do not end a countdown, and nothing goes before they are there', async () => {
     const id = await waits({ fileRefs: [FILE] });
-    release!();
-    await gate.idle();
+    await loaded();
     switchOn(id, 60);
     gate = makeGate();
     await gate.tick();
