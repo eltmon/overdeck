@@ -27,6 +27,12 @@ describe('useHomeColumns', () => {
     expect((await load()).getState().shown).toBe(false);
   });
 
+  it.each(['simple', 'advanced'])('is off with the stored mode "%s" of the old Home, and removes that key', async (mode) => {
+    localStorage.setItem('overdeck:ui-mode', mode);
+    expect((await load()).getState().shown).toBe(false);
+    expect(localStorage.getItem('overdeck:ui-mode')).toBeNull();
+  });
+
   it('is off with a storage that throws, and still answers a press', async () => {
     const refuse = () => { throw new Error('denied'); };
     vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });

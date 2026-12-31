@@ -533,6 +533,38 @@ describe('HomePage', () => {
     expect(screen.getAllByTestId('home-paused-row')).toHaveLength(1);
   });
 
+  it('shows all of 40 waiting items, the stuck row first, five rows in work and three to merge (PAN-8034)', async () => {
+    overrideFetch({ '/api/disk-alert': { level: 'ok' } });
+    const ids = (from: number, count: number) => Array.from({ length: count }, (_, i) => `PAN-${from + i}`);
+    const [asking, working, ready] = [ids(100, 40), ids(200, 11), ids(300, 9)];
+    const agentOf = (id: string, over: Partial<AgentSnapshot> = {}) => makeAgent({ id: `agent-${id}`, issueId: id, ...over });
+    const agents = [
+      ...asking.map((id) => agentOf(id, {
+        pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'],
+        pendingAskUserQuestion: { toolUseId: `tu-${id}`, askedAt: new Date().toISOString(), questions: [{ question: `${id}?`, options: [] }] },
+      })),
+      ...working.map((id) => agentOf(id)),
+      agentOf('PAN-250', { status: 'stuck', pendingInputKinds: [] }),
+    ];
+    seedMany(
+      [...asking, ...working, 'PAN-250', ...ready].map((identifier) => makeIssue({ identifier, title: `Issue ${identifier}` })),
+      Object.fromEntries(agents.map((agent) => [agent.id, agent])),
+      Object.fromEntries([
+        ...working.map((issueId) => [issueId, derived('working', { issueId })] as const),
+        ...ready.map((issueId) => [issueId, derived('ready', { issueId, pr: OPEN_PR })] as const),
+      ]),
+      working.map((issue) => ({ ...workPane(), id: `pane-${issue}`, issue })),
+    );
+    renderWithProviders(<HomePage />);
+    await screen.findByTestId('home-setup-strip');
+    expect(screen.getAllByTestId('home-needs-you-row')).toHaveLength(40);
+    const titles = (section: string) => within(document.getElementById(section)!).getAllByRole('link', { name: /^Issue/ }).map((link) => link.textContent);
+    expect(titles('home-working')).toEqual(['Issue PAN-250', ...working.slice(0, 5).map((id) => `Issue ${id}`)]);
+    expect(titles('home-ready')).toHaveLength(3);
+    fireEvent.click(within(document.getElementById('home-ready')!).getByRole('button', { name: 'Show 6 more' }));
+    expect(titles('home-ready')).toHaveLength(9);
+  });
+
   it('says to everybody that the memory extraction fails, above the sections, with the way to Settings (PAN-8034)', () => {
     const onOpenSettings = vi.fn();
     seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });
