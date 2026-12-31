@@ -8,6 +8,10 @@
  * answers are shared by all joined readers, so do not change them.
  *
  * `modelCatalogChanged` also makes the pickers that are on the screen read again (PAN-8267).
+ *
+ * The model list does not wait for a slow custom gateway: its answer then has the header
+ * `x-overdeck-gateways-pending`, and one `?wait=gateways` read asks for the rest. When that
+ * read brings other gateway models, the pickers read again.
  */
 import type { QueryClient } from '@tanstack/react-query';
 
@@ -18,10 +22,10 @@ const TIMEOUT_MS = 60_000;
 
 const underWay = new Map<string, Promise<unknown>>();
 
-function read<T>(path: string): Promise<T> {
+function read<T>(path: string, answerOf: (res: Response) => Promise<T> = (res) => res.json() as Promise<T>): Promise<T> {
   const held = underWay.get(path);
   if (held) return held as Promise<T>;
-  const request = fetchWithTimeout(path, { timeoutMs: TIMEOUT_MS }).then((res) => res.json() as Promise<T>);
+  const request = fetchWithTimeout(path, { timeoutMs: TIMEOUT_MS }).then(answerOf);
   underWay.set(path, request);
   // Beside the chain, so that the readers get the answer as early as from a `fetch` of their own.
   const end = (): void => { if (underWay.get(path) === request) underWay.delete(path); };
@@ -29,7 +33,59 @@ function read<T>(path: string): Promise<T> {
   return request;
 }
 
-export const readAvailableModels = <T>(): Promise<T> => read<T>('/api/settings/available-models');
+const AVAILABLE_MODELS = '/api/settings/available-models';
+
+/** Rejects for an answer that is not OK. */
+export const readAvailableModels = <T>(): Promise<T> => read<T>(AVAILABLE_MODELS, (res) => {
+  const models = modelsOf<T>(res);
+  // A test double can have no headers. Before the readers get the answer, so that they see `gatewaysPending`;
+  // beside the chain, so that they do not get it later than without the header.
+  if ((res.headers as Headers | undefined)?.get('x-overdeck-gateways-pending') === '1') {
+    models.then((answer) => waitForGateways(gatewayRowsOf(answer)), () => {});
+  }
+  return models;
+});
+
+function modelsOf<T>(res: Response): Promise<T> {
+  if (res.ok === false) throw new Error('Failed to load the available models');
+  return res.json() as Promise<T>;
+}
+
+function gatewayRowsOf(models: unknown): ReadonlyArray<{ id: string }> {
+  return (models as { custom?: Array<{ id: string }> } | null)?.custom ?? [];
+}
+
+/** The gateway rows of each incomplete answer since the wait read began; null while no wait is under way. */
+let incomplete: Set<string> | null = null;
+const discoveryListeners = new Set<(gatewayModelIds: readonly string[]) => void>();
+
+/** True while the models of a gateway can still arrive. */
+export const gatewaysPending = (): boolean => incomplete !== null;
+
+/** Calls `listener` with all gateway model ids when the gateways have answered; with none when the read failed. Returns the unsubscribe function. */
+export function onGatewayDiscoveryEnd(listener: (gatewayModelIds: readonly string[]) => void): () => void {
+  discoveryListeners.add(listener);
+  return () => { discoveryListeners.delete(listener); };
+}
+
+/** Not in `underWay`: a settings autosave forgets those reads, and the late models would never appear. */
+function waitForGateways(rows: ReadonlyArray<{ id: string }>): void {
+  if (incomplete) {
+    incomplete.add(JSON.stringify(rows));
+    return;
+  }
+  incomplete = new Set([JSON.stringify(rows)]);
+  const end = (late: ReadonlyArray<{ id: string }> | null): void => {
+    const shown = [...incomplete ?? []];
+    incomplete = null;
+    const ids = (late ?? []).map((row) => row.id);
+    for (const listener of [...discoveryListeners]) listener(ids);
+    if (late && shown.some((known) => known !== JSON.stringify(late))) modelCatalogChanged();
+  };
+  fetchWithTimeout(`${AVAILABLE_MODELS}?wait=gateways`, { timeoutMs: TIMEOUT_MS })
+    .then((res) => modelsOf<unknown>(res))
+    .then((models) => end(gatewayRowsOf(models)), () => end(null));
+}
 
 export const readOpenRouterModels = <T>(): Promise<T> => read<T>('/api/settings/openrouter/models');
 

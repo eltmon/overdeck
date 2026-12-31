@@ -36,21 +36,39 @@ export interface CatalogGatewayDeps {
 /** A reason that is safe to show. */
 class DiscoveryError extends Error {}
 
-const cache = new Map<string, { at: number; answer: Promise<GatewayCatalog> }>();
+interface Discovery {
+  at: number;
+  answer: Promise<GatewayCatalog>;
+  /** `answer`, once it is there. */
+  settled?: GatewayCatalog;
+  /** What the discovery before this one gave, to show until this one ends. */
+  last?: GatewayCatalog;
+}
 
-/** After a saved gateway or key, the next reader asks again. */
+const cache = new Map<string, Discovery>();
+
+/** After a saved gateway or key, the next reader asks again. The last lists go too: they are of the old address or key. */
 export function forgetGatewayCatalogs(): void {
   cache.clear();
 }
 
 export function catalogGateway(gateway: GatewayConfig, deps: CatalogGatewayDeps = {}): Promise<GatewayCatalog> {
-  if (gateway.models.length > 0) return Promise.resolve({ source: 'configured', models: gateway.models, rejected: 0 });
+  return gateway.models.length > 0 ? Promise.resolve(configuredCatalog(gateway)) : discovery(gateway, deps).answer;
+}
+
+function configuredCatalog(gateway: GatewayConfig): GatewayCatalog {
+  return { source: 'configured', models: gateway.models, rejected: 0 };
+}
+
+/** The discovery of the last 60 seconds, or a new one. */
+function discovery(gateway: GatewayConfig, deps: CatalogGatewayDeps): Discovery {
   const cacheKey = JSON.stringify([gateway.name, gateway.baseUrl, gateway.keyRef, gateway.headers]);
   const held = cache.get(cacheKey);
-  if (held && Date.now() - held.at < CACHE_MS) return held.answer;
-  const answer = discover(gateway, deps);
-  cache.set(cacheKey, { at: Date.now(), answer });
-  return answer;
+  if (held && Date.now() - held.at < CACHE_MS) return held;
+  const started: Discovery = { at: Date.now(), answer: discover(gateway, deps), last: held?.settled ?? held?.last };
+  void started.answer.then((catalog) => { started.settled = catalog; });
+  cache.set(cacheKey, started);
+  return started;
 }
 
 async function discover(gateway: GatewayConfig, deps: CatalogGatewayDeps): Promise<GatewayCatalog> {
@@ -165,12 +183,36 @@ function pickerPrice(model: GatewayModelConfig): number | null {
     : (model.inputPricePer1M + model.outputPricePer1M) / 2;
 }
 
-/** The picker rows of every gateway. A gateway that does not answer has none and holds up no other. */
+/** Gateways with listed models first, so that a long discovered list never pushes out a chosen model. */
+function pickerOrder(gateways: NormalizedGateways): GatewayConfig[] {
+  return [...gateways.gateways.values()].sort((a, b) => Number(b.models.length > 0) - Number(a.models.length > 0));
+}
+
+/** The picker rows of every gateway, after each has answered. One that does not answer has none. */
 export async function gatewayPickerRows(gateways: NormalizedGateways, deps: CatalogGatewayDeps = {}): Promise<GatewayPickerRow[]> {
-  // Gateways with listed models first, so that a long discovered list never pushes out a chosen model.
-  const ordered = [...gateways.gateways.values()].sort((a, b) => Number(b.models.length > 0) - Number(a.models.length > 0));
-  const rows = await Promise.all(ordered.map(async (gateway) => {
-    const catalog = await catalogGateway(gateway, deps);
+  return pickerRows(await Promise.all(pickerOrder(gateways).map(async (gateway) => ({ gateway, catalog: await catalogGateway(gateway, deps) }))));
+}
+
+/** Asks every gateway that has no listed models and no fresh answer, without waiting for it. */
+export function startGatewayDiscoveries(gateways: NormalizedGateways, deps: CatalogGatewayDeps = {}): void {
+  for (const gateway of gateways.gateways.values()) void catalogGateway(gateway, deps);
+}
+
+/** The picker rows that are known now. `pending`: a gateway is still being asked, and its last known models stand in. */
+export function readyGatewayRows(gateways: NormalizedGateways, deps: CatalogGatewayDeps = {}): { rows: GatewayPickerRow[]; pending: boolean } {
+  let pending = false;
+  const ready = pickerOrder(gateways).flatMap((gateway) => {
+    if (gateway.models.length > 0) return [{ gateway, catalog: configuredCatalog(gateway) }];
+    const { settled, last } = discovery(gateway, deps);
+    if (!settled) pending = true;
+    const catalog = settled ?? last;
+    return catalog ? [{ gateway, catalog }] : [];
+  });
+  return { rows: pickerRows(ready), pending };
+}
+
+function pickerRows(catalogs: ReadonlyArray<{ gateway: GatewayConfig; catalog: GatewayCatalog }>): GatewayPickerRow[] {
+  const all = catalogs.flatMap(({ gateway, catalog }) => {
     if (catalog.error) console.warn(`[gateways] ${catalog.error}`);
     return catalog.models.map((model): GatewayPickerRow => ({
       id: gatewayModelId(gateway.name, model.id),
@@ -179,8 +221,7 @@ export async function gatewayPickerRows(gateways: NormalizedGateways, deps: Cata
       costPer1MTokens: pickerPrice(model),
       ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
     }));
-  }));
-  const all = rows.flat();
+  });
   if (all.length > MAX_PICKER_ROWS) {
     console.warn(`[gateways] the model pickers show ${MAX_PICKER_ROWS} of ${all.length} gateway models; list the wanted ones under models`);
   }

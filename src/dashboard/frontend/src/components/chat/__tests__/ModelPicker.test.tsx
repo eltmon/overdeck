@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FALLBACK_GROUPS, ModelPicker, loadStoredModel, onKnownModelsSync, type Harness } from '../ModelPicker';
-import { HARNESS_OPTIONS } from '../../shared/ModelPicker/ModelPicker';
+import { HARNESS_OPTIONS, invalidateAvailableModelsCache, ModelSelect, useAvailableModels } from '../../shared/ModelPicker/ModelPicker';
+import { useNewConversationDefaults } from '../../frame/deck/newConversationDefaults';
+import { modelCatalogChanged } from '../../../lib/modelCatalogRead';
 import { applyDefaultConversationModel } from '../defaultConversationModel';
 import { findModelDef } from '../../Settings/modelCatalog';
 import { MODEL_DEPRECATIONS } from '../../../../../../lib/model-deprecations.js';
@@ -1044,5 +1047,134 @@ describe('FALLBACK_GROUPS (PAN-8044)', () => {
     // A dated Anthropic id is the same model as its undated catalog entry.
     expect(ids.filter((id) => !findModelDef(id.replace(/-\d{8}$/, '')) && !id.startsWith('kimi-code/'))).toEqual([]);
     expect(ids.filter((id) => Object.hasOwn(MODEL_DEPRECATIONS, id))).toEqual([]);
+  });
+});
+
+describe('chat ModelPicker while a gateway is still being asked (PAN-8267)', () => {
+  const LATE = 'custom:acme/late';
+  const LIST = '/api/settings/available-models';
+  const list = (...custom: string[]) => ({
+    anthropic: [{ id: 'claude-sonnet-4-6', name: 'Claude Sonnet 4.6', costPer1MTokens: 15 }],
+    openai: [{ id: 'gpt-5.5', name: 'GPT-5.5', costPer1MTokens: 1 }],
+    custom: custom.map((id) => ({ id, name: `Row ${id}`, baseName: `Row ${id}`, costPer1MTokens: null })),
+  });
+  const incomplete = () => Response.json(list(), { headers: { 'x-overdeck-gateways-pending': '1' } });
+  /** The model list requests in their order; the other requests answer at once. */
+  let lists: Array<{ url: string; answer: (response: Response) => Promise<void> }>;
+  const wait = () => lists.find((request) => request.url.endsWith('?wait=gateways'))!;
+  const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const asked = async (count: number) => { await waitFor(() => expect(lists).toHaveLength(count)); };
+
+  beforeEach(() => {
+    localStorage.clear();
+    lists = [];
+    applyDefaultConversationModel('claude-sonnet-4-6');
+    installFetchMock();
+    const others = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('claude-auth')) return Promise.resolve(Response.json({}));
+      if (!url.startsWith(LIST)) return others(input, init);
+      return new Promise<Response>((resolve) => {
+        lists.push({ url, answer: async (response) => { resolve(response); await settle(); } });
+      });
+    }));
+    invalidateAvailableModelsCache();
+  });
+  afterEach(async () => {
+    // The wait is module state: end it, so that the next test starts without one.
+    for (const request of lists) await request.answer(Response.json(list()));
+    vi.unstubAllGlobals();
+  });
+
+  const picked = vi.fn();
+  function Composer({ initial = 'claude-sonnet-4-6' }: { initial?: string }) {
+    const [model, setModel] = useState(initial);
+    return (
+      <>
+        <output data-testid="model">{model}</output>
+        <ModelPicker value={model} onChange={(next, levels) => { picked(next, levels); setModel(next); }} />
+      </>
+    );
+  }
+  beforeEach(() => { picked.mockClear(); });
+  const model = () => screen.getByTestId('model').textContent;
+
+  it('shows the late rows in the chat picker and in a shared one, with one more request, and selects nothing again', async () => {
+    function Shared() {
+      return <ModelSelect value={LATE} onChange={() => {}} groups={useAvailableModels().groups} label="Role model" />;
+    }
+    localStorage.setItem('conv-composer-model', 'gpt-5.5');
+    render(<><Composer /><Shared /></>);
+    await asked(1);
+    await lists[0]!.answer(incomplete());
+    expect(picked.mock.calls).toEqual([['gpt-5.5', []]]);
+    await asked(2);
+    await wait().answer(Response.json(list(LATE)));
+    await asked(3);
+    await lists[2]!.answer(Response.json(list(LATE)));
+    expect(await screen.findByRole('button', { name: new RegExp(`^Row ${LATE}`) })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /GPT-5\.5/ }));
+    expect(screen.getAllByRole('button', { name: new RegExp(`Row ${LATE}`) })).toHaveLength(2);
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(lists).toHaveLength(3);
+  });
+
+  it('selects the stored model once, also when a refresh overtakes the first load', async () => {
+    localStorage.setItem('conv-composer-model', 'gpt-5.5');
+    render(<Composer />);
+    await asked(1);
+    act(() => modelCatalogChanged());
+    await asked(2);
+    await lists[1]!.answer(Response.json(list()));
+    expect(picked.mock.calls).toEqual([['gpt-5.5', []]]);
+    await lists[0]!.answer(Response.json(list(LATE)));
+    act(() => modelCatalogChanged());
+    await asked(3);
+    await lists[2]!.answer(Response.json(list()));
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a stored model that the gateway turns out to have', async () => {
+    localStorage.setItem('conv-composer-model', LATE);
+    render(<Composer />);
+    await asked(1);
+    await lists[0]!.answer(incomplete());
+    expect(model()).toBe(LATE);
+    expect(useNewConversationDefaults.getState().model).toBe(LATE);
+    await wait().answer(Response.json(list(LATE)));
+    // Before the pickers have read again.
+    expect(model()).toBe(LATE);
+    expect(useNewConversationDefaults.getState().model).toBe(LATE);
+    await asked(3);
+    await lists[2]!.answer(Response.json(list(LATE)));
+    expect(model()).toBe(LATE);
+    expect(useNewConversationDefaults.getState().model).toBe(LATE);
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes to the default once when the gateway does not have the stored model', async () => {
+    localStorage.setItem('conv-composer-model', LATE);
+    render(<Composer />);
+    await asked(1);
+    await lists[0]!.answer(incomplete());
+    expect(model()).toBe(LATE);
+    await wait().answer(Response.json(list()));
+    expect(picked.mock.calls.map(([id]) => id)).toEqual([LATE, 'claude-sonnet-4-6']);
+    expect(useNewConversationDefaults.getState().model).toBe('claude-sonnet-4-6');
+    expect(lists).toHaveLength(2);
+  });
+
+  it('leaves a model that the user picked meanwhile', async () => {
+    localStorage.setItem('conv-composer-model', LATE);
+    render(<Composer />);
+    await asked(1);
+    await lists[0]!.answer(incomplete());
+    await userEvent.click(screen.getByRole('button', { name: new RegExp(LATE) }));
+    await userEvent.click(screen.getByRole('button', { name: /GPT-5\.5/ }));
+    expect(model()).toBe('gpt-5.5');
+    await wait().answer(Response.json(list()));
+    expect(model()).toBe('gpt-5.5');
+    expect(picked.mock.calls.map(([id]) => id)).toEqual([LATE, 'gpt-5.5']);
   });
 });

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { EFFORT_LEVELS, type EffortLevel, settingsPlaceLabel } from '@overdeck/contracts';
 import { PROVIDER_BRANDS } from '../shared/branding';
 import { RetiredModelNotice, storedModelName } from '../shared/RetiredModelNotice';
+import { readAvailableModels } from '../../lib/modelCatalogRead';
 import { settingsPlaceProps } from './settingsPlace';
 import { settingModelId } from '../../../../../lib/model-retirements.js';
 
@@ -164,12 +165,6 @@ const ROLES: RoleDefinition[] = [
 async function fetchSettings(): Promise<SettingsResponse> {
   const res = await fetch('/api/settings');
   if (!res.ok) throw new Error('Failed to fetch settings');
-  return res.json();
-}
-
-async function fetchAvailableModels(): Promise<AvailableModelsResponse> {
-  const res = await fetch('/api/settings/available-models');
-  if (!res.ok) throw new Error('Failed to fetch available models');
   return res.json();
 }
 
@@ -420,7 +415,7 @@ export function RolesPanel() {
   });
   const availableModelsQuery = useQuery({
     queryKey: ['available-models'],
-    queryFn: fetchAvailableModels,
+    queryFn: () => readAvailableModels<AvailableModelsResponse>(),
     staleTime: 60000,
   });
   const claudeAuthQuery = useQuery({

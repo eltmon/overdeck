@@ -2,7 +2,7 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { forgetModelCatalogReads, installModelCatalogRefresh, modelCatalogChanged, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../modelCatalogRead';
+import { forgetModelCatalogReads, gatewaysPending, installModelCatalogRefresh, modelCatalogChanged, onGatewayDiscoveryEnd, onModelCatalogChange, readAvailableModels, readHarnessPolicy, readOpenRouterModels } from '../modelCatalogRead';
 
 describe('model catalog reads', () => {
   let answers: Array<{ url: string; resolve: (response: Response) => void; reject: (error: unknown) => void }>;
@@ -116,6 +116,63 @@ describe('model catalog reads', () => {
     expect(queryFn).toHaveBeenCalledTimes(2);
     end();
     stop();
+  });
+
+  describe('a list that is not complete yet', () => {
+    const LIST = '/api/settings/available-models';
+    const custom = (...ids: string[]) => ({ custom: ids.map((id) => ({ id })) });
+    const pending = (body: unknown) => Response.json(body, { headers: { 'x-overdeck-gateways-pending': '1' } });
+    let events: string[];
+    let stop: Array<() => void>;
+    beforeEach(() => {
+      events = [];
+      stop = [
+        onGatewayDiscoveryEnd((ids) => { events.push(`end ${ids.join()} ${gatewaysPending()}`); }),
+        onModelCatalogChange(() => { events.push('changed'); }),
+      ];
+    });
+    afterEach(() => { stop.forEach((end) => end()); });
+
+    it('starts one wait for all readers, and tells of other rows once', async () => {
+      const both = [readAvailableModels(), readAvailableModels()];
+      answers[0]!.resolve(pending(custom('custom:a/old')));
+      await Promise.all(both);
+      expect(gatewaysPending()).toBe(true);
+      // A settings autosave drops the reads, but not the wait, and the next incomplete list starts no second one.
+      forgetModelCatalogReads();
+      const next = readAvailableModels();
+      answers[2]!.resolve(pending(custom('custom:a/old')));
+      await next;
+      expect(answers.map((answer) => answer.url)).toEqual([LIST, `${LIST}?wait=gateways`, LIST]);
+      answers[1]!.resolve(Response.json(custom('custom:a/old', 'custom:a/new')));
+      await vi.waitFor(() => expect(events).toEqual(['end custom:a/old,custom:a/new false', 'changed']));
+      expect(gatewaysPending()).toBe(false);
+    });
+
+    it('tells of no change when the rows are the same, and of none after a failed wait', async () => {
+      const same = readAvailableModels();
+      answers[0]!.resolve(pending(custom('custom:a/m')));
+      await same;
+      answers[1]!.resolve(Response.json(custom('custom:a/m')));
+      await vi.waitFor(() => expect(events).toEqual(['end custom:a/m false']));
+
+      const failed = readAvailableModels();
+      answers[2]!.resolve(pending(custom('custom:a/m')));
+      await failed;
+      answers[3]!.resolve(new Response('no', { status: 500 }));
+      await vi.waitFor(() => expect(events).toEqual(['end custom:a/m false', 'end  false']));
+    });
+
+    it('starts no wait for a complete list, and rejects an answer that is not OK', async () => {
+      const complete = readAvailableModels();
+      answers[0]!.resolve(Response.json(custom()));
+      await complete;
+      expect(gatewaysPending()).toBe(false);
+      const refused = readAvailableModels();
+      answers[1]!.resolve(Response.json({ error: 'no' }, { status: 500 }));
+      await expect(refused).rejects.toThrow('Failed to load the available models');
+      expect(answers).toHaveLength(2);
+    });
   });
 
   it('rejects for everyone who joined, and reads again after it', async () => {
