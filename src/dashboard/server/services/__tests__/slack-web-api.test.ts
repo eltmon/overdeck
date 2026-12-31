@@ -13,6 +13,7 @@ import { IntegrationTokens, ProviderUnauthorizedError } from '../integration-tok
 import { gaveNoAnswer } from '../linear-command-run.js';
 import { createSlackWebApi, isSlackTransient, SLACK_ANSWER_MAX_CHARS, listSlackChannelMembers, listSlackChannels, listSlackMembers, loadSlackFile, SLACK_CALL_TIMEOUT_MS, SLACK_FILE_TIMEOUT_MS, SlackApiError } from '../slack-web-api.js';
 import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
+import { eventually } from '../../../../../tests/helpers/eventually.js';
 
 // Built at run time: push protection reads a literal token as a leak.
 const TOKEN_VALUE = ['xoxb', 'test', 'first'].join('-');
@@ -465,7 +466,7 @@ describe('postFiles (PAN-8250)', () => {
     answers.push(() => new Promise<Response>(() => undefined));
     const stop = new AbortController();
     const outcome = failure(postFiles(stop.signal));
-    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    await eventually(() => expect(sent).toHaveLength(2));
     stop.abort(new Error('too long'));
     expect(await outcome).toMatchObject({ message: 'too long' });
     expect(sent).toHaveLength(2);
