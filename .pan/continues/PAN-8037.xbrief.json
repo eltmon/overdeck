@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8037",
   "created": "2026-12-31T10:34:04.966Z",
-  "updated": "2026-12-31T10:37:00.868Z",
+  "updated": "2026-12-31T10:37:05.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "key-marks.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T10:37:00.868Z"
+    },
+    "home-keys": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8037",
+      "claimedAt": "2026-12-31T10:37:05.355Z"
     }
   }
 }
