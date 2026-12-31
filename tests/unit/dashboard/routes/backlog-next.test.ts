@@ -134,7 +134,9 @@ vi.mock('../../../../src/lib/backlog/sequence-io.js', async (importOriginal) => 
   };
 });
 
+import { setBlockerLandingSource } from '../../../../src/lib/orders/blocker-landing-source.js';
 import { backlogRouteLayer } from '../../../../src/dashboard/server/routes/backlog.js';
+import type { BlockerLanding } from '../../../../src/lib/orders/blocker-landing.js';
 import { _resetPickupInputCachesForTests } from '../../../../src/lib/backlog/pickup-input.js';
 
 function node(issue: string, rank: number): Record<string, unknown> {
@@ -209,6 +211,20 @@ const zoneCatalog = [{ id: 'z', title: 'Zone Z', paths: ['src/z/**'], source: 'o
 const inZone = [{ zone: 'z', source: 'operator', confidence: 1 }];
 const released = ['ready', 'released'];
 
+// No test asks a running dashboard for a landing.
+beforeEach(() => { setBlockerLandingSource(async () => new Map()); });
+afterEach(() => { setBlockerLandingSource(null); });
+
+describe('GET /api/backlog/blocker-landings (PAN-8314)', () => {
+  it.each(['pan-1,nope!', Array.from({ length: 201 }, (_, index) => `PAN-${index}`).join(',')])('refuses a bad list', async (issues) => {
+    expect((await request(`/api/backlog/blocker-landings?issues=${issues}`)).status).toBe(400);
+  });
+
+  it('has no entry for an issue it does not know', async () => {
+    expect(await request('/api/backlog/blocker-landings?issues=')).toEqual({ status: 200, body: { landings: {} } });
+  });
+});
+
 describe('GET /api/backlog/next (PAN-6395)', () => {
   let projectRoot: string;
   let cwdSpy: ReturnType<typeof vi.spyOn>;
@@ -249,6 +265,23 @@ describe('GET /api/backlog/next (PAN-6395)', () => {
       sentence: 'Not startable yet: PAN-1 must land first.',
       title: expect.any(String),
     }]);
+  });
+
+  it('starts the dependent once a green main has the merge of its blocker (PAN-8314)', async () => {
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2'], { edges: [{ from: 'PAN-1', to: 'PAN-2', type: 'unblocks', source: 'operator', confidence: 1 }] });
+    planned(projectRoot, 'PAN-1', 'PAN-2');
+    mkdirSync(join(projectRoot, 'workspaces', 'feature-pan-1'), { recursive: true });
+    mkdirSync(join(mocks.agentsDir, 'agent-pan-1'), { recursive: true });
+    mocks.issues = [issue('PAN-1', released), issue('PAN-2', released)];
+    const next = async (landing: BlockerLanding | null) => {
+      setBlockerLandingSource(async () => new Map(landing ? [['PAN-1', landing]] : []));
+      const { body } = await request('/api/backlog/next');
+      return { start: body.start.map((entry: { issue: string }) => entry.issue), waiting: body.waiting.map((entry: { sentence: string }) => entry.sentence) };
+    };
+
+    expect(await next(null)).toEqual({ start: [], waiting: ['Not startable yet: PAN-1 must land first.'] });
+    expect(await next({ state: 'main-checking' })).toEqual({ start: [], waiting: ['Not startable yet: PAN-1 is merged and main is being checked.'] });
+    expect(await next({ state: 'landed' })).toEqual({ start: ['PAN-2'], waiting: [] });
   });
 
   it('starts exactly one of two zone-mates', async () => {

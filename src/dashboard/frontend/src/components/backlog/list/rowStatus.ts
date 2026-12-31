@@ -6,6 +6,7 @@
 // This vocabulary sits beside `pickupStatus.ts` (the issue view's words) and
 // does not replace it. /backlog shows these words too (PAN-6396).
 
+import { blockerWord } from '../../../../../../lib/orders/blocker-landing.js';
 import type { PickupFacts } from '../pickupStatus';
 import type { SequenceWait } from '../sequence';
 import type { IssueStateWords } from '../../../lib/issueStateWords';
@@ -73,7 +74,7 @@ function waitReason(wait: BacklogWaitReason, wordsFor: (issueId: string) => stri
   // A parked or ruled-out blocker is named first: only the operator can move it.
   const stuck = wait.stalled?.[0];
   const first = stuck?.issue ?? wait.blockers[0] ?? 'another issue';
-  const word = stuck?.state === 'vetoed' ? 'ruled out' : wordsFor(first);
+  const word = stuck?.state === 'vetoed' ? 'ruled out' : (stuck ? null : blockerWord(wait.landings?.[first])) ?? wordsFor(first);
   const more = wait.blockers.length > 1 ? `, and ${wait.blockers.length - 1} more` : '';
   return `waits for ${first}${word ? ` (${word})` : ''}${more}`;
 }

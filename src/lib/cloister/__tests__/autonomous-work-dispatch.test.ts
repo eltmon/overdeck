@@ -263,6 +263,12 @@ describe('pickup constraints in the work-dispatch gate (PAN-6395)', () => {
     );
   });
 
+  it('says that main is red when the dependency is merged (PAN-8314)', () => {
+    const decision = decideAutonomousWorkDispatch(input({ constraint: { ...blocked, landings: { 'PAN-1': { state: 'main-red' } } } }));
+    expect(decision).toMatchObject({ allow: false, code: 'blocked-by-dependency' });
+    expect(decision.allow === false && decision.reason).toContain('PAN-1 is merged and main is red (hard dependency)');
+  });
+
   it('refuses a busy conflict zone and names the holder and the zone', () => {
     const decision = decideAutonomousWorkDispatch(input({ constraint: busy }));
     expect(decision).toMatchObject({ allow: false, code: 'zone-busy' });
