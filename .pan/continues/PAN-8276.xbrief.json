@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8276",
   "created": "2026-12-31T06:28:12.561Z",
-  "updated": "2026-12-31T06:41:21.894Z",
+  "updated": "2026-12-31T06:58:22.068Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "unfolded-room.ac1": {
       "status": "completed",
       "doneAt": "2026-12-31T06:41:21.894Z"
+    },
+    "design-compare": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8276",
+      "claimedAt": "2026-12-31T06:58:22.068Z"
     }
   }
 }
