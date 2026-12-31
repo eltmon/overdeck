@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8348",
   "created": "2026-12-31T18:57:01.423Z",
-  "updated": "2026-12-31T19:11:07.696Z",
+  "updated": "2026-12-31T19:11:13.244Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -156,9 +156,30 @@
       "doneAt": "2026-12-31T19:11:07.036Z"
     },
     "privacy-words": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8348",
-      "claimedAt": "2026-12-31T19:11:07.696Z"
+      "claimedAt": "2026-12-31T19:11:07.696Z",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
+    },
+    "privacy-words.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T19:11:13.244Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Asked the operator on 2026-12-31 with pan ask --careful (question q-4580a3ae); not answered yet. The five sentences and 'no release may contain this before the yes' are in https://github.com/eltmon/overdeck/issues/8352. docs/legal is unchanged in this branch."
+      }
     }
   }
 }
