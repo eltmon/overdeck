@@ -57,6 +57,7 @@ vi.mock('../../../../src/lib/orders/release-prereqs.js', async (importOriginal) 
 vi.mock('../../../../src/lib/lifecycle/archive-planning.js', () => ({
   findWorkspacePath: () => plan.workspace,
 }));
+vi.mock('../../../../src/cli/commands/done-open-questions.js', () => ({ openQuestionNotice: async () => null })); // PAN-8361: no test asks a real dashboard.
 vi.mock('../../../../src/cli/exit.js', () => ({ exitCli: release.exit }));
 
 const { runTaskClaim, runTaskDone, runTaskRead } = await import('../../../../src/cli/commands/task.js');
