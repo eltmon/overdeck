@@ -23,6 +23,7 @@ import {
 } from '../../lib/toApprove';
 import { TO_APPROVE_QUERY_KEY } from '../../lib/watchedFeedKeys';
 import { RowButton } from '../home/sheet/RowButton';
+import { AutomaticSummary } from './AutomaticApproval';
 import { ToApproveCard } from './ToApproveCard';
 
 const OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
@@ -33,7 +34,9 @@ const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = { sent: 'Sent'
 function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolean }) {
   const now = useNow(60_000);
   const answer = entry.kind === 'answer';
-  const outcome = (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status;
+  const outcome = entry.automaticAfter === undefined
+    ? (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status
+    : `Approved automatically after ${entry.automaticAfter} s`;
   const text = 'whitespace-pre-wrap break-words text-foreground';
   return (
     <li data-testid="to-approve-decided-row" data-entry-id={entry.id} className={`space-y-1 rounded-md border px-3 py-2 text-xs ${marked ? 'border-ring' : 'border-border'}`}>
@@ -81,6 +84,14 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
       setBusy((now) => new Set([...now].filter((id) => id !== entry.id)));
     }
   };
+  /** The entry goes on waiting, so what the owner typed stays. */
+  const adjust = async ({ id }: ToApproveEntry, run: () => Promise<Decision>): Promise<boolean> => {
+    setNotes(({ [id]: _old, ...rest }) => rest);
+    const result = await run();
+    if (!result.ok) setNotes((now) => ({ ...now, [id]: result.problem }));
+    await queryClient.invalidateQueries({ queryKey: TO_APPROVE_QUERY_KEY });
+    return result.ok;
+  };
   const approve = (chosen: readonly ToApproveEntry[]) => decide(chosen, (entry) => approveEntry(entry, useToApproveDrafts.getState().drafts[entry.id]));
 
   const ended = Object.entries(notes).filter(([id]) => !entries.some((entry) => entry.id === id));
@@ -99,6 +110,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
           <RowButton variant="primary" disabled={busy.size > 0} onClick={() => void approve(selected)}>{`Approve selected (${selected.length})`}</RowButton>
         </div>
       )}
+      <AutomaticSummary entries={entries} />
       {entries.length === 0
         ? <p className="px-1 py-2 text-xs text-muted-foreground">No message waits for you.</p>
         : entries.map((entry) => (
@@ -109,6 +121,8 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
             busy={busy.has(entry.id)}
             selectable={several}
             marked={entry.id === entryId}
+            paused={feed.paused}
+            onAdjust={adjust}
             onApprove={(one) => void approve([one])}
             onDecline={(one, reason) => void decide([one], (entry) => declineEntry(entry, reason))}
           />
