@@ -1,0 +1,871 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T18:56:05Z",
+    "author": "agent:claude-opus-5-6",
+    "description": "Prepared messages for connected chat places",
+    "updated": "2026-12-31T18:56:10.909Z"
+  },
+  "plan": {
+    "id": "pan-8348",
+    "title": "Connected chat space: a conversation can prepare a message by itself, for example to bring a promised file",
+    "status": "proposed",
+    "uid": "102f9a3f-94cf-4ee9-9039-8359a2c56b0a",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T18:56:05Z",
+    "updated": "2026-12-31T18:56:10.909Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8348",
+        "label": "PAN-8348",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "chat",
+      "google-chat",
+      "slack",
+      "to-approve",
+      "mcp"
+    ],
+    "narratives": {
+      "Problem": "A connected conversation can write to its Slack channel or Google Chat space only as the answer to a message, so a file that was promised for later never arrives by itself.",
+      "Proposal": "A new tool prepares a message with text and files for the connected place, and the approval gate keeps it as an entry that only the owner can send.",
+      "NonGoals": "- No message goes out without the Send of the owner, and no setting, flag or rule changes that\n- No message from issue agents, thread conversations or remote agents, and none to Linear, GitHub, Jira, direct messages or a place that is not connected to the caller\n- No line in the place when a message is prepared, replaced, declined or expired\n- No second loader, secret check or kind list for files\n- No news to the conversation about what the owner decided\n- No list of waiting messages for the conversation, and no tool to take one back\n- No limit on how often a message is replaced, and no scheduled sending\n- No change of an older page or phone app: it shows such an entry as an answer\n- No words of chat messages in the memory of a tie\n- No pan verb\n- No change under docs/legal and no Worker change in this branch"
+    },
+    "autoDecisions": [
+      {
+        "summary": "It is an entry of kind answer with a mark, not a new kind",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "The place hears nothing before Send",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "A replacement is a new entry and notifies again",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "A call is refused while the older message is being sent",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "A tie remembers the last 50 message ids with thread, writer and time, without words",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "With several connected places the conversation must choose",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Text over 10,000 characters is refused, not cut",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "A tie that ends leaves the waiting message to the owner",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "The conversation does not hear the decision",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "The tool is called prepare_chat_message",
+        "rationale": "PRD D-10"
+      },
+      {
+        "summary": "A notification has no Approve button",
+        "rationale": "PRD D-11"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "prepare-message",
+          "expected": "A conversation prepares a message for its connected place with a tool of its own, with text and files",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "with text and with files, by a tool of its own"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prepare",
+            "criterion": "prepare.ac1"
+          }
+        },
+        {
+          "id": "owner-sends",
+          "expected": "It waits in To approve with text, files and place, and goes out only after Send",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing goes out before the owner presses Send."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prepare",
+            "criterion": "prepare.ac1"
+          }
+        },
+        {
+          "id": "no-countdown",
+          "expected": "No countdown sends it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "No countdown applies to it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-prepared",
+            "criterion": "gate-prepared.ac4"
+          }
+        },
+        {
+          "id": "thread-or-new",
+          "expected": "It goes into an earlier message's thread or starts a new one, and the card says which",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The card says which."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac1"
+          }
+        },
+        {
+          "id": "same-checks",
+          "expected": "Files and secrets get the checks of PAN-8250",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Reuse that code; no second way."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prepare",
+            "criterion": "prepare.ac2"
+          }
+        },
+        {
+          "id": "one-waiting",
+          "expected": "One message waits for each conversation and place; a newer one replaces it and the card says so",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a newer one replaces it, and the card says so"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "card",
+            "criterion": "card.ac2"
+          }
+        },
+        {
+          "id": "agent-cannot-approve",
+          "expected": "No agent can approve it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An agent can never approve it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "gate-prepared",
+            "criterion": "gate-prepared.ac5"
+          }
+        },
+        {
+          "id": "no-place-refused",
+          "expected": "Without a connected place the tool refuses in plain words",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a conversation without a connected place gets a plain refusal"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prepare",
+            "criterion": "prepare.ac3"
+          }
+        },
+        {
+          "id": "prompt-names-tool",
+          "expected": "The text of a chat message names the tool to the conversation",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "names the tool, so that it does not write"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "tool",
+            "criterion": "tool.ac3"
+          }
+        },
+        {
+          "id": "privacy-words",
+          "expected": "The changed privacy sentences are proposed and wait for the operator",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "they wait for the operator's approval before a release holds this"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "privacy-words",
+            "criterion": "privacy-words.ac2"
+          }
+        },
+        {
+          "id": "docs-changelog",
+          "expected": "The docs and a changelog entry describe it",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "and a changelog entry"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "docs",
+            "criterion": "docs.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "One path from tool to gate to card: most files get one to ten lines (registrations, tests, docs), and no part is useful without the others.",
+      "integrationChecks": [
+        {
+          "interface": "keepPrepared",
+          "owner": "prepare",
+          "check": "chat-tie-approval.test.ts with the real gate and both providers: a prepared message with a file reaches the place only after Send, in its thread or as a new message"
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8348-connected-chat-space-a-conversation-can-prepare-a-message-by-itself-for-example-to-bring-a-promised-file.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "gate-prepared",
+        "title": "The approval gate keeps a prepared message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8348",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/to-approve.ts",
+            "packages/contracts/src/chat-files.ts",
+            "src/lib/overdeck/foreign-message-records.ts",
+            "src/dashboard/server/services/approval-kept-answers.ts",
+            "src/dashboard/server/services/approval-gate.ts",
+            "src/dashboard/server/services/approval-answer-files.ts",
+            "src/dashboard/server/services/chat-file-lines.ts",
+            "src/dashboard/server/services/__tests__/approval-gate.test.ts",
+            "src/dashboard/server/services/__tests__/approval-countdown.test.ts",
+            "src/lib/overdeck/__tests__/foreign-message-records.test.ts",
+            "packages/contracts/src/__tests__/chat-files.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/approval-gate.test.ts src/dashboard/server/services/__tests__/approval-countdown.test.ts src/lib/overdeck/__tests__/foreign-message-records.test.ts packages/contracts/src/__tests__/chat-files.test.ts"
+          ],
+          "expected_outputs": [
+            "4 named test file(s) pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-8",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "prepare",
+            "card"
+          ],
+          "interfaces": [
+            {
+              "name": "keepPrepared",
+              "expects": "returns 'waits', 'replaced', 'being-sent', 'off' or 'empty'; ToApproveEntry.prepared has to and optional replaced"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8348.md: move the kept answers out of the gate and add keepPrepared, its mark, the replacement and the silence toward the place."
+        },
+        "items": [
+          {
+            "id": "gate-prepared.ac1",
+            "title": "Given a prepared message with a text and a file, when the gate keeps it, then the feed returns one waiting entry with the text, the file and the place, and the door posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-prepared.ac2",
+            "title": "Given a waiting prepared message of a tie, when a newer one of the same tie is kept, then the older entry ends as withdrawn, its files are deleted, and the new entry returns prepared.replaced with the error of the last failed try; one of another tie still waits.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-prepared.ac3",
+            "title": "Given a prepared message whose Send is running, when a newer one of the same tie comes, then keepPrepared returns being-sent and creates no entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-prepared.ac4",
+            "title": "Given an automatic approval rule for the person who connected the service, when the clock passes its seconds, then the prepared message still waits; and when it is declined or ends after 7 days, the door posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gate-prepared.ac5",
+            "title": "When a credential that is not the one of a person sends an approval for a prepared message, the gate rejects it with 403 and posts nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "post-without-thread",
+        "title": "Slack and the stored command work without a thread",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/factory-bridge.ts",
+            "src/dashboard/server/services/slack-web-api.ts",
+            "src/dashboard/server/services/factory-slack.ts",
+            "src/dashboard/server/services/chat-tie-look.ts",
+            "src/dashboard/server/services/__tests__/slack-web-api.test.ts",
+            "src/dashboard/server/services/__tests__/factory-slack.test.ts",
+            "src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/slack-web-api.test.ts src/dashboard/server/services/__tests__/factory-slack.test.ts src/dashboard/server/services/__tests__/factory-google-chat.test.ts"
+          ],
+          "expected_outputs": [
+            "3 named test file(s) pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8348.md: let an answer and its files start a new message in Slack, and build the command of a prepared message."
+        },
+        "items": [
+          {
+            "id": "post-without-thread.ac1",
+            "title": "Given a command with thread null, when the Slack door posts a text and files, then neither request to Slack contains thread_ts, and with a thread both contain it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "post-without-thread.ac2",
+            "title": "Given a prepared command for Google Chat, when it has a thread, then the post goes into that thread, and with thread null it goes into the space.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "post-without-thread.ac3",
+            "title": "When the Google Chat door posts the same prepared text twice after a failed try, both posts produce the same post id; another prepared message with the same text produces another one.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remember-threads",
+        "title": "The tie remembers the threads of answered messages",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-ties.ts",
+            "src/dashboard/server/services/__tests__/chat-ties.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-ties.test.ts"
+          ],
+          "expected_outputs": [
+            "1 named test file(s) pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8348.md: keep id, thread, writer and time of the last 50 messages of a tie and find a message by its id."
+        },
+        "items": [
+          {
+            "id": "remember-threads.ac1",
+            "title": "Given a message that was answered and removed, when the store is read again from the disk, then earlier returns its tie, thread, writer and time, and the file contains no words of it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-threads.ac2",
+            "title": "Given 51 answered messages of a tie, when the first id is looked up, then earlier returns null, and the 50 newer ones are found.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remember-threads.ac3",
+            "title": "Given a message whose turn still runs, earlier returns it; given one that was not yet passed to the conversation, earlier returns null.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prepare",
+        "title": "A conversation prepares a message for its place",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8348",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/chat-answer-files.ts",
+            "src/dashboard/server/services/chat-prepared-messages.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts",
+            "src/dashboard/server/services/__tests__/chat-answer-files.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-approval.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/chat-prepared-messages.test.ts src/dashboard/server/services/__tests__/chat-answer-files.test.ts src/dashboard/server/services/__tests__/chat-tie-approval.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "expected_outputs": [
+            "4 named test file(s) pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "tool"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8348.md: add PreparedMessages with the choice of place and thread, the shared file check and the queue of calls."
+        },
+        "items": [
+          {
+            "id": "prepare.ac1",
+            "title": "Given a connected Slack channel or Google Chat space and the real gate, when the conversation prepares a text with a file, then the place receives nothing until the owner sends it, and after Send it receives the file first and then the text.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac2",
+            "title": "When a file is an access file, holds a secret, lies outside the allowed folders or has a kind the service refuses, prepare returns it as refused with the same reason as attach_chat_files, and a secret in the text does not reach the entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac3",
+            "title": "When the conversation has no connected place, prepare returns 409 no-connected-place with a sentence that says so; with several places and no choice it returns 409 choose-place with their names and ids.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac4",
+            "title": "Given the id of an earlier message of the place, when the prepared message is sent, then it appears in the thread of that message; an unknown id or one of another conversation returns 404 unknown-message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prepare.ac5",
+            "title": "When two calls of one conversation arrive together, one waiting entry remains, and the files of the other one are deleted.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tool",
+        "title": "The tool, its route and the prompt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/self-chat-messages.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "src/lib/mcp/tools-chat.ts",
+            "src/dashboard/server/services/chat-tie-text.ts",
+            "src/dashboard/server/services/chat-tie-runner.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/self-chat-messages.test.ts",
+            "tests/unit/lib/mcp/tools-chat.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/__tests__/link-fence.test.ts",
+            "src/dashboard/server/services/__tests__/chat-tie-runner.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/self-chat-messages.test.ts tests/unit/lib/mcp/tools-chat.test.ts tests/unit/lib/mcp/tool-annotations.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts src/dashboard/server/__tests__/link-fence.test.ts src/dashboard/server/services/__tests__/chat-tie-runner.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/contracts/telemetry-client-route.test.ts tests/unit/telemetry-docs.test.ts"
+          ],
+          "expected_outputs": [
+            "six named test files pass",
+            "the four registration tests pass, with the new tool and route in docs/TELEMETRY.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8348.md: add POST /api/self/chat-messages and prepare_chat_message, and name the tool in the text of a chat message."
+        },
+        "items": [
+          {
+            "id": "tool.ac1",
+            "title": "When a conversation calls prepare_chat_message with a text, the route returns 200 with status waits, the place, new or reply, and the note that the operator reads it first; the conversation comes from the token and not from the body.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool.ac2",
+            "title": "When the token belongs to an issue agent, the route returns 403 not-a-conversation; without a text and files it returns 400 bad-body, and with a text over 10,000 characters 400 too-long.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tool.ac3",
+            "title": "Given a conversation that has the tool, when a chat message is delivered to it, then the text contains prepare_chat_message with the id of that message and says not to ask people to write again; without the tool the text does not contain it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card",
+        "title": "The card, the list and the notification",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/toApprove/ToApproveCard.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveFiles.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveList.tsx",
+            "src/dashboard/frontend/src/components/toApprove/ToApproveIndicator.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileToApprove.tsx",
+            "src/dashboard/frontend/src/components/mobile/PhoneHome.tsx",
+            "src/lib/push/classify.ts",
+            "src/dashboard/frontend/tests/pan-7881-to-approve.spec.ts",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx",
+            "src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx",
+            "tests/unit/lib/push/classify.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/push/classify.test.ts",
+            "npx vitest run src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveCard.test.tsx src/dashboard/frontend/src/components/toApprove/__tests__/ToApproveList.test.tsx src/dashboard/frontend/src/components/mobile/__tests__/PhoneHome.test.tsx",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-7881-to-approve.spec.ts"
+          ],
+          "expected_outputs": [
+            "classify.test.ts passes",
+            "three frontend test files pass",
+            "pan-7881-to-approve.spec.ts passes with a prepared card"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8348.md: show where a prepared message goes and what it replaces, and offer no approval in a notification."
+        },
+        "items": [
+          {
+            "id": "card.ac1",
+            "title": "Given a prepared message, when its card renders, then it shows the conversation, the place, whether it starts a new message or whose thread it goes into, its files, and the buttons Send and Do not send; it shows no box for automatic approval.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac2",
+            "title": "Given one that took the place of an earlier message, when its card renders, then it shows that sentence and the error of the last try to send the earlier one; the earlier one shows under Decided as replaced by a newer message.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card.ac3",
+            "title": "When a prepared message without files and with a short text notifies, the notification returns the button Read and approve and no Approve.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs and the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/DASHBOARD-AUTH.md",
+            "configuration/slack.mdx",
+            "configuration/google-chat.mdx",
+            "configuration/to-approve.mdx",
+            "configuration/mcp.mdx",
+            "configuration/push-notifications.mdx",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-8348.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -l \"prepare_chat_message\" docs/CONNECT-SERVICE.md docs/DASHBOARD-AUTH.md configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the three files are listed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8348.md: describe prepared messages for users and developers and correct the sentences that become untrue."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "When a reader opens the Slack or Google Chat page, it shows that a connected conversation can prepare a message by itself, an example, and that nothing goes out before the owner sends it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "When the owner opens the To approve page, it shows that such a message never counts down, that a newer one replaces it, that the place hears nothing when it is not sent, and that the tool cannot approve.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "When a developer opens docs/DASHBOARD-AUTH.md, it shows the body, the answer and every refusal code of POST /api/self/chat-messages.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "When the changelog is folded, changelog.d/pan-8348.md produces an entry under New that names the feature and links the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "privacy-words",
+        "title": "The proposed words for the privacy policy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T18:56:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "decision",
+          "issueLabel": "pan-8348",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --stat origin/main -- docs/legal"
+          ],
+          "expected_outputs": [
+            "no output: docs/legal is unchanged"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-8 of .pan/drafts/PAN-8348.md: ask the operator for the changed sentences and open the issue that publishes them with the release."
+        },
+        "items": [
+          {
+            "id": "privacy-words.ac1",
+            "title": "Given the five proposed sentences of the PRD, when the operator is asked with pan ask --careful, then the result records their answer, or that it is still open.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "privacy-words.ac2",
+            "title": "Given that answer, when the item closes, then a new GitHub issue contains the words and says that no release may contain this before the yes, and docs/legal is unchanged in this branch.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gate-prepared",
+        "to": "prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "post-without-thread",
+        "to": "prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "remember-threads",
+        "to": "prepare",
+        "type": "blocks"
+      },
+      {
+        "from": "prepare",
+        "to": "tool",
+        "type": "blocks"
+      },
+      {
+        "from": "gate-prepared",
+        "to": "card",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
