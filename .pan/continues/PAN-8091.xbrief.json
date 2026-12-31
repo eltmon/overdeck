@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8091",
   "created": "2026-12-30T23:48:21.580Z",
-  "updated": "2026-12-31T00:07:26.213Z",
+  "updated": "2026-12-31T00:07:27.218Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,6 +152,11 @@
     "say-it-on-the-page.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T00:07:26.212Z"
+    },
+    "docs-and-limits": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8091",
+      "claimedAt": "2026-12-31T00:07:27.218Z"
     }
   }
 }
