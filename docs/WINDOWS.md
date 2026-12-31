@@ -179,7 +179,6 @@ stops a conversation, and none of it is repaired yet:
 - The dashboard cannot listen on `agent-api\dashboard.sock` and
   `sockets\github.sock` below `<OVERDECK_HOME>` (`EACCES`), because Node needs a
   named pipe on Windows. What that breaks for an agent's commands is not checked.
-- The memory patrol reads `/proc/meminfo`, so it watches nothing.
 - The clean-up after a stop calls `ps -eo`, which the `ps` of Git does not know.
   Closing the pane ends the agent all the same.
 - The app finds its own files through `/dist/` in its path. Started from
