@@ -3,19 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { runGhIssueTrailerHook } from '../../sync-sources/hooks/gh-issue-trailer-hook.ts';
-
-function payload(command: string, toolName = 'Bash'): string {
-  return JSON.stringify({ tool_name: toolName, tool_input: { command } });
-}
-
-function outputFor(command: string, env: Record<string, string | undefined>, toolName = 'Bash'): Record<string, any> {
-  return JSON.parse(runGhIssueTrailerHook(payload(command, toolName), env));
-}
-
-function updatedCommand(result: Record<string, any>): string {
-  return result.hookSpecificOutput.updatedInput.command;
-}
+import { rewriteGhIssueCreateCommand } from '../../sync-sources/hooks/gh-issue-trailer-hook.ts';
 
 describe('gh issue trailer hook', () => {
   const tempDirs: string[] = [];
@@ -44,8 +32,7 @@ describe('gh issue trailer hook', () => {
   it('appends trailers to gh issue create --body commands', () => {
     const { env } = makeHome();
 
-    const result = outputFor("gh issue create --title 'Bug' --body 'body text'", env);
-    const command = updatedCommand(result);
+    const command = rewriteGhIssueCreateCommand("gh issue create --title 'Bug' --body 'body text'", env)!;
 
     expect(command).toContain('Flywheel-Run-Id: RUN-777');
     expect(command).toContain('Flywheel-Filed-By: agent');
@@ -60,8 +47,7 @@ describe('gh issue trailer hook', () => {
     const bodyPath = join(bodyDir, 'body.md');
     writeFileSync(bodyPath, 'file body', 'utf-8');
 
-    const result = outputFor(`gh issue create --title Bug --body-file ${bodyPath}`, env);
-    const command = updatedCommand(result);
+    const command = rewriteGhIssueCreateCommand(`gh issue create --title Bug --body-file ${bodyPath}`, env)!;
     const tempBodyPath = command.match(/--body-file '([^']+)'/)?.[1];
 
     expect(tempBodyPath).toBeDefined();
@@ -73,8 +59,7 @@ describe('gh issue trailer hook', () => {
   it('appends trailers to stdin-based --body-file - pipelines', () => {
     const { env } = makeHome();
 
-    const result = outputFor("printf 'pipe body' | gh issue create --title Bug --body-file -", env);
-    const command = updatedCommand(result);
+    const command = rewriteGhIssueCreateCommand("printf 'pipe body' | gh issue create --title Bug --body-file -", env)!;
 
     expect(command).toContain("{ printf 'pipe body'; printf %s '");
     expect(command).toContain('Flywheel-Run-Id: RUN-777');
@@ -84,30 +69,20 @@ describe('gh issue trailer hook', () => {
   it('leaves existing Flywheel-Run-Id bodies unchanged', () => {
     const { env } = makeHome();
 
-    const result = runGhIssueTrailerHook(payload("gh issue create --title Bug --body 'body\nFlywheel-Run-Id: RUN-1'"), env);
-
-    expect(result).toBe('{}');
+    expect(rewriteGhIssueCreateCommand("gh issue create --title Bug --body 'body\nFlywheel-Run-Id: RUN-1'", env)).toBeNull();
   });
 
-  it.each([
-    ['Read', 'gh issue create --title Bug --body body'],
-    ['Bash', 'git status'],
-  ])('passes through %s %s without rewriting', (toolName, command) => {
-    const { env } = makeHome();
-
-    const result = runGhIssueTrailerHook(payload(command, toolName), env);
-
-    expect(result).toBe('{}');
+  it('leaves another command as it is', () => {
+    expect(rewriteGhIssueCreateCommand('git status', makeHome().env)).toBeNull();
   });
 
   it('uses operator filed-by for non-flywheel roles and omits unresolved issue ids', () => {
-    const result = outputFor("gh issue create --title Bug --body body", {
+    const command = rewriteGhIssueCreateCommand("gh issue create --title Bug --body body", {
       OVERDECK_FLYWHEEL_RUN_ID: 'RUN-777',
       OVERDECK_FLYWHEEL_AGENT_ROLE: 'work',
       OVERDECK_AGENT_ID: 'agent-pan-1487',
       OVERDECK_HOME: join(tmpdir(), 'missing-overdeck-home'),
-    });
-    const command = updatedCommand(result);
+    })!;
 
     expect(command).toContain('Flywheel-Filed-By: operator');
     expect(command).not.toContain('Flywheel-Discovered-In:');

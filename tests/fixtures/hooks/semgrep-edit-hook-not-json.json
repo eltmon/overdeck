@@ -1,0 +1,19 @@
+{
+  "program": "semgrep-edit-hook.js",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "agents/agent-pan-1/state.json": {
+      "role": "work"
+    },
+    "project/a.ts": "eval(x)\n"
+  },
+  "stdin": "not json",
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [],
+    "files": {}
+  }
+}

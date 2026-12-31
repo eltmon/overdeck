@@ -6,7 +6,7 @@
  * real (temp OVERDECK_HOME); the conversation doors are faked.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { createHmac } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

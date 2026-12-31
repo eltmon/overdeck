@@ -41,13 +41,16 @@ vi.mock("../../../../src/lib/semgrep/install.js", () => ({
   SEMGREP_VERSION: "1.180.0",
 }));
 
-import { exec } from "node:child_process";
+const ensureManagedToolMock = vi.hoisted(() => vi.fn());
+vi.mock("../../../../src/lib/managed-tools/install.js", () => ({
+  ensureManagedTool: ensureManagedToolMock,
+  managedToolUsable: (result: { status: string }) => result.status === "installed",
+}));
 
 import {
   detectLinuxPackageManager,
   ensureHostTools,
   getLinuxInstallCommand,
-  getLinuxManualInstallHint,
   isToolInstalled,
   installTool,
   INSTALLABLE_TOOLS,
@@ -88,25 +91,13 @@ describe("detectLinuxPackageManager", () => {
 
 describe("Linux package install commands", () => {
   it.each([
-    ["pacman", "sudo pacman -S --noconfirm jq"],
-    ["dnf", "sudo dnf install -y jq"],
-    ["zypper", "sudo zypper install -y jq"],
-    ["apk", "sudo apk add jq"],
-    ["apt-get", "sudo apt-get update && sudo apt-get install -y jq"],
-  ] as const)("builds the jq command for %s", (packageManager, expected) => {
-    expect(getLinuxInstallCommand("jq", packageManager)).toBe(expected);
-  });
-
-  it("uses the detected package-manager command in manual hints", () => {
-    expect(getLinuxManualInstallHint("jq", "pacman")).toBe(
-      "sudo pacman -S --noconfirm jq",
-    );
-  });
-
-  it("links to jq downloads when no supported package manager is available", () => {
-    expect(getLinuxManualInstallHint("jq", null)).toBe(
-      "jq — download from https://jqlang.github.io/jq/download/",
-    );
+    ["pacman", "sudo pacman -S --noconfirm bubblewrap"],
+    ["dnf", "sudo dnf install -y bubblewrap"],
+    ["zypper", "sudo zypper install -y bubblewrap"],
+    ["apk", "sudo apk add bubblewrap"],
+    ["apt-get", "sudo apt-get update && sudo apt-get install -y bubblewrap"],
+  ] as const)("builds the bubblewrap command for %s", (packageManager, expected) => {
+    expect(getLinuxInstallCommand("bubblewrap", packageManager)).toBe(expected);
   });
 });
 
@@ -174,28 +165,33 @@ describe("ensureHostTools (PAN-5169)", () => {
 
   afterEach(() => {
     execFileMock.mockImplementation(originalExecFileImpl!);
-    vi.mocked(exec).mockReset();
     vi.restoreAllMocks();
   });
 
-  it("warns and does not exit under the herdr backend when tmux is missing", async () => {
+  it("neither installs tmux nor exits under the herdr backend", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     await ensureHostTools({ backend: "herdr" });
     expect(exitSpy).not.toHaveBeenCalled();
-    const execCalls = vi.mocked(exec).mock.calls;
-    expect(execCalls.every(([command]) => !String(command).includes("tmux"))).toBe(true);
-    expect(logSpy.mock.calls.some(([msg]) => String(msg).includes("tmux not found — the Herdr terminal backend does not need it"))).toBe(true);
+    expect(ensureManagedToolMock).not.toHaveBeenCalled();
+  });
+
+  it("does nothing on Windows, whatever the backend (PAN-8131)", async () => {
+    execFileMock.mockClear();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    await ensureHostTools({ backend: "tmux", platform: "win32" });
+    await ensureHostTools({ backend: "herdr", platform: "win32" });
+    expect(execFileMock).not.toHaveBeenCalled();
+    expect(ensureManagedToolMock).not.toHaveBeenCalled();
+    expect(logSpy).not.toHaveBeenCalled();
   });
 
   it("exits 1 under the tmux backend when tmux is missing and the installer fails", async () => {
     const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
-    vi.mocked(exec).mockImplementation(
-      ((_cmd: string, _opts: unknown, cb: (err: Error | null) => void) => {
-        cb(new Error("install failed"));
-      }) as never,
-    );
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    ensureManagedToolMock.mockResolvedValue({ status: "failed", message: "HTTP 503" });
     await ensureHostTools({ backend: "tmux" });
     expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(String(errorSpy.mock.calls[0]?.[0])).toContain("HTTP 503");
   });
 });

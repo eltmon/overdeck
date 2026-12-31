@@ -27,6 +27,7 @@ const OWN_CHECKS = {
   lint: 'collects lint-group', 'lint-group': 'collected by lint',
   'bare-host-linux': 'the packed package on a bare host', 'bare-host-macos': 'the same on macOS',
   'bare-host-linux-spawner-canary': 'the smoke itself', 'bare-host-macos-known-bad': 'the smoke itself',
+  'clean-machine-linux': 'the first conversation on a clean machine',
   'npx-replace-linux': 'a replaced npx folder', 'clean-install': 'a fresh install and the whole build',
   'flake-lane': 'blocks nothing',
 };
@@ -178,7 +179,7 @@ describe('jobs that a pull request can skip', () => {
 });
 
 describe('a job whose setup failed at the network says so (PAN-7556)', () => {
-  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'okf-vendor-pin.yml', 'windows-smoke.yml'];
+  const PULL_REQUEST_WORKFLOWS = ['blood-delivery.yml', 'ci.yml', 'computer-use-macos.yml', 'computer-use-windows.yml', 'desktop-build.yml', 'gh-shim-macos.yml', 'hooks-windows.yml', 'okf-vendor-pin.yml', 'windows-conversation.yml', 'windows-smoke.yml', 'windows-terminal.yml'];
   const SETUP_ACTION = /^(actions\/(checkout|setup-[a-z]+|cache|download-artifact)@|oven-sh\/setup-bun@|dorny\/paths-filter@|\.\/\.github\/actions\/)/;
   const SETUP_RUN = /^(node \S*scripts\/ci\/install-deps\.mjs (bun|npm)|pip install [^\n]*)$/;
   const SETUP_NAMES = [COLLECTOR_STEP, 'Install tmux', 'Purge caches and install fresh', 'Download the pinned okf release', 'Install Claude Code'];
@@ -244,6 +245,57 @@ describe('a job whose setup failed at the network says so (PAN-7556)', () => {
     const later = Object.entries(jobs).flatMap(([name, { steps }]) => steps.slice(steps.findIndex((step) => step.name === SETUP_FAILED_STEP) + 1)
       .filter((step) => step.run && step.name !== COLLECTOR_STEP && /cancelled\(\)|always\(\)|failure\(\)/.test(step.if ?? '')).map((step) => [name, step.if]));
     expect(later).toEqual([['test-browser', "${{ !cancelled() && steps.browser.outcome != 'skipped' }}"]]);
+  });
+});
+
+describe('the Windows workflows start only for what they cover (PAN-8242)', () => {
+  const TRIAL = 'windows-conversation.yml';
+  const TERMINAL = 'windows-terminal.yml';
+  const WINDOWS = [TRIAL, 'windows-smoke.yml', TERMINAL];
+  interface Triggers { push?: { branches?: string[]; tags?: string[]; paths?: string[] }; pull_request?: { paths?: string[] } }
+  const read = (file: string) => parse(readFileSync(join(root, '.github/workflows', file), 'utf8')) as { on: Triggers; concurrency: { group: string; 'cancel-in-progress': string } };
+  const starts = (path: string) => WINDOWS.filter((file) => read(file).on.pull_request!.paths!.some((glob) => matchesGlob(path, glob)));
+
+  // A push filter compares the commits of the push, so a merge of `main` would
+  // count there; and GitHub ignores path filters for a tag.
+  it.each(WINDOWS)('no push of a feature branch or a tag starts %s', (file) => {
+    const { push } = read(file).on;
+    if (!push) return;
+    expect(push.branches).toEqual(['main']);
+    expect(push.tags).toBeUndefined();
+  });
+
+  it('the trial has the same paths on a pull request and on main', () => {
+    const { push, pull_request } = read(TRIAL).on;
+    expect(push!.paths).toEqual(pull_request!.paths);
+  });
+
+  it.each(WINDOWS)('every path of %s names a file of the repository', (file) => {
+    const { push, pull_request } = read(file).on;
+    const globs = [...new Set([...(push?.paths ?? []), ...(pull_request?.paths ?? [])])];
+    expect(globs.length).toBeGreaterThan(0);
+    // The fixed start of a glob first: `matchesGlob` on every file of the repository is slow.
+    const named = (glob: string) => tracked.some((path) => path.startsWith(glob.split('*')[0]!) && matchesGlob(path, glob));
+    expect(globs.filter((glob) => !named(glob))).toEqual([]);
+  });
+
+  it.each([
+    ['src/lib/overdeck/cost.ts', []],
+    ['src/lib/overdeck/conversation-row-timing.ts', []],
+    ['src/lib/launcher-pi-command.ts', []],
+    ['src/lib/launcher-git-guard-private-tickets.ts', []],
+    ['src/lib/terminal-backends/herdr.ts', [TERMINAL]],
+    ['apps/desktop/src/main.ts', [TRIAL]],
+    ['src/lib/managed-tools/pins.ts', [TRIAL]],
+  ])('a change of %s starts %j', (path, files) => {
+    expect(tracked).toContain(path);
+    expect(starts(path)).toEqual(files);
+  });
+
+  it.each(WINDOWS)('a newer push cancels only the run of a pull request: %s', (file) => {
+    const { group, 'cancel-in-progress': cancel } = read(file).concurrency;
+    expect(group).toContain('${{ github.event_name }}-${{ github.ref }}');
+    expect(cancel).toBe("${{ github.event_name == 'pull_request' }}");
   });
 });
 

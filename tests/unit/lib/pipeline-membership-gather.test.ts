@@ -1858,3 +1858,41 @@ describe('a prefix that two projects share (PAN-7807)', () => {
     }
   });
 });
+
+describe('tickets in one repository and code in another one (PAN-8020)', () => {
+  const split: ProjectConfig = { name: 'App', path: '/project', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' };
+  /** Issue 12 is open in the tickets repository and closed in the code repository; 13 is open in the code repository only. */
+  const bothHave12 = (pullRequestsIn: string): PipelineMembershipGatherDeps => ({
+    ...deps(),
+    listOpenIssues: vi.fn(async (_owner: string, repo: string) => (repo === 'tickets' ? [{ number: 12, labels: ['ready'] }] : [{ number: 13, labels: ['in-review'] }])),
+    listPhaseLabeledIssues: vi.fn(async (_owner: string, repo: string) => (repo === 'tickets' ? [] : [{ number: 12, labels: ['in-review'], state: 'closed' as const }])),
+    listOpenPullRequests: vi.fn(async (_owner: string, repo: string) => (repo === pullRequestsIn ? [{ headRefName: 'feature/abc-12' }] : [])),
+    listMergedPullRequestHeads: vi.fn(async () => []),
+    listSpecIssueIds: vi.fn(async () => []),
+    run: vi.fn(async (_command: string, args: string[], cwd: string) => (args[0] === 'rev-parse' ? cwd : '')),
+  }) as PipelineMembershipGatherDeps;
+
+  it('has the ticket with the state and labels of the tickets repository, and the pull request of the code repository', async () => {
+    const gathered = bothHave12('code');
+    expect(await gatherProjectLensSignals(split, gathered)).toEqual([
+      expect.objectContaining({ issueId: 'ABC-12', issueOpen: true, hasOpenPr: true, explicitlyReady: true, phaseLabel: null }),
+    ]);
+    expect(gathered.listMergedPullRequestHeads).toHaveBeenCalledWith('o', 'code', expect.arrayContaining(['feature/abc-12']));
+  });
+
+  it('takes no pull request from the tickets repository', async () => {
+    expect(await gatherProjectLensSignals(split, bothHave12('tickets'))).toEqual([expect.objectContaining({ issueId: 'ABC-12', hasOpenPr: false })]);
+  });
+
+  it('asks the tickets repository for the state of an issue it has not listed', async () => {
+    const gathered = { ...bothHave12('code'), listOpenIssues: vi.fn(async () => []), listIssueStates: vi.fn(async () => [{ number: 12, state: 'open' as const }]) } as PipelineMembershipGatherDeps;
+    expect(await gatherProjectLensSignals({ ...split, github_repo: 'o2/code', issues_repo: 'o2/tickets' }, gathered)).toEqual([expect.objectContaining({ issueId: 'ABC-12', issueOpen: true })]);
+    expect(vi.mocked(gathered.listIssueStates).mock.calls[0]!.slice(0, 2)).toEqual(['o2', 'tickets']);
+  });
+
+  it('reads nothing while issues_repo is wrong', async () => {
+    const gathered = bothHave12('code');
+    await expect(gatherProjectLensSignals({ ...split, issues_repo: 'nonsense' }, gathered)).rejects.toThrow('Invalid issues_repo for App: nonsense');
+    expect(gathered.listOpenIssues).not.toHaveBeenCalled();
+  });
+});

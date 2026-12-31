@@ -81,7 +81,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { findRevokedMemberRecord, scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
 import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';

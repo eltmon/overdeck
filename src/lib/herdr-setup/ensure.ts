@@ -22,6 +22,12 @@
  * and the integration installs: those run minutes-long subprocesses that
  * would outlive a killed parent.
  *
+ * On Windows the panes run Git Bash, so without Git for Windows no server is
+ * started, and the config is Overdeck's own file (`ensureOwnHerdrConfig`). Herdr's
+ * own updater and its manifest are not used there: a managed copy older than the
+ * pin is replaced by the pinned one, only while its server is stopped, and the
+ * user's own Herdr is left alone (PAN-8131).
+ *
  * Nothing here stops or restarts a running session server: that closes every
  * agent pane, so it is always the operator's call.
  */
@@ -36,18 +42,23 @@ import {
   type TerminalBackendConfig,
   type TerminalBackendSelection,
 } from '../terminal-backends/select.js';
+import { MANAGED_TOOLS } from '../managed-tools/pins.js';
+import { findGitBash, GIT_BASH_MISSING } from '../windows/git-bash.js';
 import {
-  compareSemver,
   ensureStableChannel,
   fetchLatestStableVersion,
   installHerdrBinary,
+  isManagedHerdr,
   readHerdrVersion,
   updateHerdrBinary,
 } from './binary.js';
+import { compareSemver } from '../semver-text.js';
 import {
   ensureHerdrConfig,
+  ensureOwnHerdrConfig,
   herdrConfigDisablesResume,
   herdrConfigPath,
+  HerdrConfigEditError,
   type EnsureHerdrConfigResult,
 } from './config.js';
 import {
@@ -67,11 +78,15 @@ export type EnsureHerdrMode = 'install' | 'sync' | 'up';
 export interface EnsureHerdrDeps {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly home?: string;
+  readonly platform?: NodeJS.Platform;
+  readonly findGitBash?: () => Promise<string | null>;
   readonly exec?: HerdrExec;
   readonly selection?: () => Promise<TerminalBackendSelection>;
   readonly probe?: () => Promise<HerdrAvailability>;
   readonly fetchLatest?: () => Promise<string | null>;
   readonly installBinary?: () => Promise<{ binary: string }>;
+  /** Windows: whether Overdeck unpacked this binary. */
+  readonly isManagedBinary?: (binary: string) => Promise<boolean>;
   readonly updateBinary?: (binary: string) => Promise<void>;
   readonly readVersion?: (binary: string) => Promise<string | null>;
   readonly readStatus?: (binary: string, session: string) => Promise<HerdrStatus | null>;
@@ -121,8 +136,10 @@ export interface EnsureHerdrRunReport {
     readonly restartNeeded?: boolean;
     /** `herdr status` did not answer: running or not is unknown. */
     readonly stateUnknown?: boolean;
-    /** The next step for the operator when the server is not running. */
+    /** The next step for the operator when the server is not running. Names `pan` commands, for the CLI and the log. */
     readonly hint?: string;
+    /** Set with `hint`: why it is not running and what to do, without a command, for a page (PAN-8103). */
+    readonly pageMessage?: string;
   };
   readonly integrations: {
     readonly installed: string[];
@@ -177,7 +194,8 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   const exec = deps.exec ?? defaultHerdrExec;
   const readVersion = deps.readVersion ?? ((binary: string) => readHerdrVersion(binary, exec));
   const readStatus = deps.readStatus ?? ((binary: string, session: string) => readHerdrStatus(binary, session, exec));
-  const configPath = herdrConfigPath({ homeDir: home, env });
+  const windows = (deps.platform ?? process.platform) === 'win32';
+  const configPath = herdrConfigPath({ homeDir: home, env, platform: deps.platform });
   const warnings: string[] = [];
 
   const probe = await (deps.probe ?? (() => probeHerdrAvailability({ homeDir: home })))();
@@ -201,7 +219,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       };
     }
     try {
-      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(exec, home)))()).binary;
+      binaryPath = (await (deps.installBinary ?? (() => installHerdrBinary(home)))()).binary;
       action = 'installed';
     } catch (error) {
       return {
@@ -223,7 +241,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   let channel: EnsureHerdrRunReport['channel'] = 'unchecked';
   if (mode !== 'up') {
     try {
-      channel = await (deps.ensureChannel ?? ((b: string, s: HerdrStatus | null) => ensureStableChannel(b, s, exec, home)))(
+      channel = windows ? 'unmanaged' : await (deps.ensureChannel ?? ((b: string, s: HerdrStatus | null) => ensureStableChannel(b, s, exec, home)))(
         binary,
         status,
       );
@@ -234,8 +252,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
 
   // ── binary update ─────────────────────────────────────────────────────────
   const light = mode === 'sync' && env.OVERDECK_HERDR_SYNC_LIGHT === '1';
-  if (action === 'present' && mode !== 'up' && !light) {
-    latest = await (deps.fetchLatest ?? (() => fetchLatestStableVersion()))();
+  const updatable = action === 'present' && mode !== 'up' && !light
+    && (!windows || await (deps.isManagedBinary ?? isManagedHerdr)(binary));
+  if (updatable) {
+    latest = windows ? MANAGED_TOOLS.herdr.version : await (deps.fetchLatest ?? (() => fetchLatestStableVersion()))();
     if (latest === null) {
       warnings.push('Could not read https://herdr.dev/latest.json; skipped the Herdr update check.');
     } else if (version && compareSemver(latest, version) > 0) {
@@ -247,9 +267,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
           `herdr ${latest} is available; this Overdeck home (session '${session}') leaves the shared herdr binary `
           + 'alone — update it from the default home (`pan sync` with OVERDECK_HOME unset)',
         );
-      } else if (mode === 'install' || serverRunning === false) {
+      } else if ((mode === 'install' && !windows) || serverRunning === false) {
+        const update = windows ? async () => { await installHerdrBinary(home); } : (b: string) => updateHerdrBinary(b, exec);
         try {
-          await (deps.updateBinary ?? ((b: string) => updateHerdrBinary(b, exec)))(binary);
+          await (deps.updateBinary ?? update)(binary);
           action = 'updated';
           version = (await readVersion(binary)) ?? latest;
           status = await readStatus(binary, session);
@@ -258,10 +279,10 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
         }
       } else {
         action = 'update-available';
-        warnings.push(
-          `herdr ${latest} is available; run \`herdr update\` and then \`systemctl --user restart ${unit}\` `
-          + 'at a quiet moment — restarting closes every agent pane',
-        );
+        warnings.push(windows
+          ? `herdr ${latest} is available; \`pan sync\` gets it when the Herdr server is stopped — stopping it closes every agent pane`
+          : `herdr ${latest} is available; run \`herdr update\` and then \`systemctl --user restart ${unit}\` `
+            + 'at a quiet moment — restarting closes every agent pane');
       }
     }
   }
@@ -270,9 +291,16 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   const serverRunningBefore = status?.server.running === true;
   // Unreadable status: a live socket file means a reload is worth trying.
   const reloadTarget = status === null ? probe.socketExists : serverRunningBefore;
+  const gitBash = windows ? await (deps.findGitBash ?? findGitBash)() : null;
+  const writeConfig = (input: { binary: string; session: string; serverRunning: boolean }): Promise<EnsureHerdrConfigResult> => {
+    if (!windows) return ensureHerdrConfig({ ...input, exec, path: configPath });
+    if (!gitBash) throw new Error(GIT_BASH_MISSING);
+    return ensureOwnHerdrConfig({ ...input, exec, path: configPath, gitBash });
+  };
   let config: EnsureHerdrRunReport['config'];
+  let configProblem = '';
   try {
-    const result = await (deps.ensureConfig ?? ((input) => ensureHerdrConfig({ ...input, exec, path: configPath })))({
+    const result = await (deps.ensureConfig ?? writeConfig)({
       binary,
       session,
       serverRunning: reloadTarget,
@@ -281,6 +309,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
     if (result.reloadWarning) warnings.push(result.reloadWarning);
   } catch (error) {
     config = { changed: false, path: configPath, error: errorMessage(error) };
+    configProblem = (error instanceof HerdrConfigEditError ? error.problem : errorMessage(error)).replace(/\.$/, '');
     warnings.push(`Herdr config not updated: ${errorMessage(error)}`);
   }
 
@@ -309,13 +338,18 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
   }
   const configHint = `Fix ${config.path} as the warning above says (it must set [session] resume_agents_on_restore = `
     + 'false), then re-run `pan up`; or set terminal.backend to tmux.';
-  if (unsafeToStart && stateUnknown) {
+  const pageReason = `because ${config.path} must set resume_agents_on_restore = false under [session]. `
+    + `${configProblem}. Then press Try again.`;
+  if (windows && !gitBash && !serverRunningBefore) {
+    server = { running: false, reason: GIT_BASH_MISSING };
+  } else if (unsafeToStart && stateUnknown) {
     server = {
       running: false,
       stateUnknown: true,
       reason: `\`herdr --session ${session} status\` did not answer, so whether the server runs is unknown; none was `
         + `started because ${config.path} does not set [session] resume_agents_on_restore = false (${config.error})`,
       hint: `Check with \`pan doctor\`. ${configHint}`,
+      pageMessage: `Herdr did not answer, so Overdeck does not know whether it runs. Overdeck did not start it, ${pageReason}`,
     };
   } else if (unsafeToStart) {
     server = {
@@ -323,6 +357,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
       reason: `not started — ${config.path} does not set [session] resume_agents_on_restore = false, and a server `
         + `started now would relaunch paused and stopped agents (${config.error})`,
       hint: `Agent launches will fail until then. ${configHint}`,
+      pageMessage: `Overdeck did not start Herdr, ${pageReason}`,
     };
   } else {
     try {
@@ -331,7 +366,7 @@ export async function ensureHerdr(options: EnsureHerdrOptions): Promise<EnsureHe
         session,
         socket: probe.socket,
         persistentUnit: herdrPersistentUnitWanted(session, env),
-        ...(env.HERDR_CONFIG_PATH?.trim() ? { configPathEnv: configPath } : {}),
+        ...(windows || env.HERDR_CONFIG_PATH?.trim() ? { configPathEnv: configPath } : {}),
       });
       server = result;
       if (warning) warnings.push(warning);

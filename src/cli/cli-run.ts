@@ -21,6 +21,7 @@
 import { registerCliExitFinalizer } from './exit.js';
 import { drainStdio } from './stdio.js';
 import { isCommanderExit } from './commander-exit.js';
+import { herdrCliHint } from './herdr-hint.js';
 import {
   markCliExitingForProcess,
   setAnalyticsClientTypeForProcess,
@@ -138,6 +139,8 @@ export async function runCli(deps: RunCliDeps): Promise<void> {
   try {
     await runCommand(deps);
   } catch (error) {
+    const hint = herdrCliHint(error instanceof Error ? error.message : String(error));
+    if (hint !== null) process.stderr.write(`${hint}\n`);
     // Node ends the process at once for a thrown error too (PAN-6907).
     await drain();
     // Help and usage errors send no telemetry, so they do not use exitCli.

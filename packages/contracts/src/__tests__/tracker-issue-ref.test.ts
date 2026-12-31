@@ -89,6 +89,16 @@ describe('resolveTrackerIssueId', () => {
     expect(resolveTrackerIssueId({ tracker: 'linear', identifier: 'XYZ-1' }, projects)).toBeNull();
   });
 
+  it('resolves only the tickets repository of a project whose code is in another one (PAN-8020)', () => {
+    const split: TrackerIssueProject = { linearTeam: 'ABC', githubRepo: 'o/code', issuesRepo: 'O/Tickets', tracker: 'github' };
+    const of = (repository: string, project = split) => resolveTrackerIssueId(parseTrackerIssueUrl(`https://github.com/${repository}/issues/12`)!, [project]);
+    expect(of('o/tickets')).toBe('ABC-12');
+    expect(of('o/code')).toBeNull();
+    expect(of('o/code', { ...split, issuesRepo: null })).toBe('ABC-12');
+    // The setting is wrong: nobody knows where the tickets are.
+    expect(of('o/code', { ...split, issuesRepo: '' })).toBeNull();
+  });
+
   it('ignores projects without an issue prefix and tolerates junk rows', () => {
     const ref = parseTrackerIssueUrl('https://github.com/eltmon/papers-please/issues/1')!;
     const projects = [

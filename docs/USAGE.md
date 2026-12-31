@@ -143,7 +143,7 @@ Overdeck supports multiple issue trackers:
 | **GitHub Issues** | Secondary tracker | `GITHUB_TOKEN` or `gh auth login` |
 | **GitLab Issues** | Secondary tracker | `glab auth login` |
 | **Rally** | Secondary tracker | `RALLY_API_KEY` in `.overdeck.env` |
-| **Jira** | Per-project tracker (`tracker: jira`) | Connect Jira in Settings → Tracker Keys when offered (Cloud), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env`, or Settings → Tracker Keys |
+| **Jira** | Per-project tracker (`tracker: jira`) | Settings → Tracker Keys → Connect Jira (Atlassian sign-in when offered, or an API token), or `JIRA_API_TOKEN`, `JIRA_EMAIL`, `JIRA_BASE_URL` in `.overdeck.env` |
 
 Secondary trackers sync issues to the dashboard alongside Linear issues, allowing unified project management.
 
@@ -177,7 +177,7 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gpt-6.2-sol` - Default OpenAI model
 - `gpt-6.1-terra` - Middle tier
 - `gpt-6-luna` - Fast and cost-effective
-- `gpt-6.3-astra` - Most capable OpenAI model (opt-in)
+- `gpt-6.3-astra` - Most capable OpenAI model; the expensive slot of the OpenAI preset
 - `gpt-5.6-sol`, `gpt-5.6-terra` - Previous generation; need an OpenAI API key
 
 **Google (Gemini)**
@@ -190,8 +190,8 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 - `gemini-3.1-pro-preview` - Previous flagship
 
 **Z.AI**
-- `glm-5.4` - Newest flagship model
-- `glm-5.3` - Default for the big and middle tier
+- `glm-5.4` - Default for the big and middle tier
+- `glm-5.3` - Previous flagship
 - `glm-5.3-flash` - Fast tier
 - `glm-5.3-flashx` - Fast tier, higher speed
 - `glm-5.2` - Previous flagship
@@ -784,7 +784,7 @@ The Overdeck desktop app wraps the dashboard in a native Electron window with sy
 
 ### Installation
 
-- **Linux**: Download the `.AppImage` from the releases page. `pan up` detects it automatically if placed at `~/.local/bin/overdeck` or in `~/Applications/`.
+- **Linux**: Download the `.AppImage` from the releases page. `pan up` detects it automatically when the AppImage, or a symlink to it, is at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck`, `/usr/local/bin/overdeck` or `/opt/overdeck/overdeck`, or is named `Overdeck*.AppImage` in `~/Applications/` (checked in that order). A script such as the `overdeck` CLI at those paths is skipped.
 - **macOS**: Open the `.dmg` and drag `Overdeck.app` to `/Applications/`. `pan up` launches it automatically.
 
 ### Key Features
@@ -800,22 +800,28 @@ The Overdeck desktop app wraps the dashboard in a native Electron window with sy
 ### Command palette conversation search
 
 Conversation results in the Cmd+K palette are one row per conversation, labelled by
-its title, with the best-matching excerpt and a hit count. Ranking is title matches
-first, then conversations matching in message text, then conversations matching
-only inside file paths, code blocks, or tool output. Archived conversations are
-included and marked **archived**. Title matching works even when conversation
+its title, with the best-matching excerpt and a hit count. The search covers the
+transcripts of every harness; a line above the results names each harness that is
+not fully indexed, with the reason. The order is: an exact title first, then matches
+in message text or title words before matches only in file paths or code, active
+before archived conversations, and those you started before those of agents. Archived
+conversations are marked **archived**. Title matching works even when conversation
 search indexing is off. Keyword and title matches still return when semantic search
 is slow or the embedding provider fails, and the palette shows
 "Search timed out after 10 s. Try again." if no answer arrives within 10 seconds.
-**Newest first** (on by default) asks the server for the most recently matching
-conversations (`sort=recent`); with it off, results rank by match strength.
+Open **Conversations** for **Started by** and **Sort by**. The server breaks ties by
+match strength for **Best match** (the default) and by latest matching activity for
+**Newest first** (`sort=recent`). A match loses half its strength every 30 days.
+**Name** sorts up to 50 local matches by title before showing the first 15.
+See [Which conversations are searched](../features/conversations.mdx#which-conversations-are-searched)
+for the folders each tool searches.
 See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
 
 ### `pan up` Electron Detection
 
 `pan up` checks for the desktop app before starting the server:
 
-1. Linux: `~/.local/bin/overdeck`, then `~/Applications/Overdeck*.AppImage`
+1. Linux, in this order: `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck`, `/usr/local/bin/overdeck`, `/opt/overdeck/overdeck`, then `~/Applications/Overdeck*.AppImage`. Each must be the app itself or a symlink to it (an ELF file); a script such as the `overdeck` CLI is skipped.
 2. macOS: `/Applications/Overdeck.app`
 3. Windows: `%LOCALAPPDATA%\Programs\Overdeck`
 

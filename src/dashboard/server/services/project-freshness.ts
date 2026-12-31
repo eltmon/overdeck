@@ -17,11 +17,12 @@ import type { GitHubReaderStatus } from '../../../lib/github-state/local-view.js
 import { openOrOwn } from '../../../lib/github-state/own-part.js';
 import { issueTrackerOf } from '../../../lib/project-tracker-type.js';
 import { listProjectsAsync, type ProjectConfig } from '../../../lib/projects.js';
+import { hasOwnTicketsRepository, ticketsRepositoryOf } from '../../../lib/projects/issues-repo.js';
 import { gitHubReaderStatus } from './github-state-service.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
 import { lacksGitHubRepository } from './project-repositories.js';
 import { sleepingProjects } from './project-sleep.js';
-import { projectPlan, readRepositoryDecisions, type RepositoryDecisions } from './repository-facts.js';
+import { codeRepositoriesIn, projectPlan, readRepositoryDecisions, type RepositoryDecisions } from './repository-facts.js';
 import { getGitHubConfig, getLinearApiKey, getRallyConfig } from './tracker-config.js';
 
 const SHARED_MS = 10_000;
@@ -88,7 +89,9 @@ function issuesOf(key: string, config: ProjectConfig, repositories: readonly str
   const tracker = issueTrackerOf(config);
   if (tracker === 'github') {
     const read = new Set(sources.github.map((name) => name.toLowerCase()));
-    const facts = repositories.filter((name) => read.has(name.toLowerCase())).map((name) => {
+    // PAN-8020: the issues of its code repository may be read too, for another project.
+    const own = hasOwnTicketsRepository(config) ? ticketsRepositoryOf(config) : null;
+    const facts = repositories.filter((name) => read.has(name.toLowerCase()) && (!own || name.toLowerCase() === `${own.owner}/${own.repo}`.toLowerCase())).map((name) => {
       const fact = deps.issuesChecked('github', name);
       // Between two reads the pulse says that no issue changed.
       return judge(name, { ...fact, failure: fact.failure ? { ...fact.failure, repository: name } : pulseFailure(name, fact.at, status) });
@@ -135,10 +138,11 @@ export async function lookAtProjects(nowMs: number, over: Partial<ProjectFreshne
   const projects = await Promise.all(registered.map(async ({ key, config }): Promise<ProjectFreshness> => {
     const repositories = [...decisions.projects.get(key) ?? []];
     const issues = issuesOf(key, config, repositories, sources, status, deps, judge);
-    const pullRequests = local && repositories.length > 0
-      ? together(repositories.map((repository) => judge(repository, pulseFact(repository, openOrOwn(local, repository), status)))) : null;
-    const ownOnly = repositories.filter((repository) => local?.ownPullRequests?.(repository));
-    const main = mainOf(repositories, local, status, judge);
+    const code = codeRepositoriesIn(decisions, key);
+    const pullRequests = local && code.length > 0
+      ? together(code.map((repository) => judge(repository, pulseFact(repository, openOrOwn(local, repository), status)))) : null;
+    const ownOnly = code.filter((repository) => local?.ownPullRequests?.(repository));
+    const main = mainOf(code, local, status, judge);
     const old = [issues, pullRequests, main].filter((judged) => judged !== null).filter(({ isOld }) => isOld);
     const tracker = issueTrackerOf(config);
     // Without a repository there is no fact to fail. Only naming GitHub as the tracker makes that a fault (PAN-7746).

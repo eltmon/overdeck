@@ -28,7 +28,7 @@ describe('usePlannedBacklogVisibility', () => {
   beforeEach(() => {
     vi.resetModules();
     stored = {};
-    global.localStorage = {
+    vi.stubGlobal('localStorage', {
       getItem: vi.fn((key: string) => stored[key] ?? null),
       setItem: vi.fn((key: string, value: string) => {
         stored[key] = value;
@@ -41,10 +41,11 @@ describe('usePlannedBacklogVisibility', () => {
       }),
       length: 0,
       key: vi.fn(() => null),
-    };
+    });
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 

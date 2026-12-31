@@ -55,6 +55,7 @@ const CASES: Record<string, Case[]> = {
   search_conversations: [{ args: { query: 'x' } }],
   read_conversation: [{ args: { conversation: CALLER_NAME } }],
   get_plan_usage: [{ args: {} }],
+  list_bots: [{ args: {} }],
   send_message: [{ args: { conversation: CALLER_NAME, message: 'hi' } }],
   start_conversation: [{ args: { message: 'hi' } }],
   start_worker: [{ args: { issueId: 'PAN-1', prompt: 'do it' } }],

@@ -8,6 +8,7 @@
  * the enrichment can never drift between them.
  */
 import { getAgentState, type Role } from '../../../lib/agents.js';
+import { issueReviewConfig } from '../../../lib/cloister/review-settings.js';
 import { computeModelOrigin, loadConfigSync, type ModelOriginData } from '../../../lib/config-yaml.js';
 
 /**
@@ -34,21 +35,22 @@ export function sessionTypeToModelRole(type: string): Role | null {
  * a weighted distribution. Scalar roles are left untouched (the client renders the
  * resolved model with no bars/hash). Reconstructs the spawn key from the agent's
  * persisted `modelSpawnKey` (exact) or, for pre-PAN-2053 agents, `${role}:${issueId}`.
- * Wrapped so a config/state error can never break the tree.
+ * A review node uses the config of the issue's project, which its reviewer ran on (PAN-8154).
+ * Wrapped per node so a config/state error can never break the tree or the other nodes.
  */
 export function enrichSessionsWithModelOrigin(
   sections: Array<{ type: string; sessionId: string; modelOrigin?: ModelOriginData }>,
   fallbackIssueId: string,
 ): void {
-  try {
-    const { config } = loadConfigSync();
-    for (const section of sections) {
-      const role = sessionTypeToModelRole(section.type);
-      if (!role) continue;
+  for (const section of sections) {
+    const role = sessionTypeToModelRole(section.type);
+    if (!role) continue;
+    try {
       const state = getAgentState(section.sessionId);
-      const spawnKey = state?.modelSpawnKey ?? `${role}:${state?.issueId ?? fallbackIssueId}`;
-      const origin = computeModelOrigin(role, spawnKey, config);
+      const issueId = state?.issueId ?? fallbackIssueId;
+      const spawnKey = state?.modelSpawnKey ?? `${role}:${issueId}`;
+      const origin = computeModelOrigin(role, spawnKey, role === 'review' ? issueReviewConfig(issueId) : loadConfigSync().config);
       if (origin) section.modelOrigin = origin;
-    }
-  } catch { /* config/state issues must never break the tree */ }
+    } catch { /* config/state issues must never break the tree */ }
+  }
 }

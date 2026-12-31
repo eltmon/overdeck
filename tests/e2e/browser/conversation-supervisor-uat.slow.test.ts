@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as TmuxModule from '../../../src/lib/tmux.js';
@@ -32,6 +32,7 @@ let workspace: string;
 let sessions: Map<string, SupervisorSession>;
 let tmuxSessions: Set<string>;
 let routeDispose: (() => Promise<void>) | undefined;
+let stopStartDriver: (() => void) | undefined;
 let originalOverdeckHome: string | undefined;
 let originalHome: string | undefined;
 let originalTrustedOrigins: string | undefined;
@@ -193,12 +194,16 @@ async function createSupervisorBackedTmuxSession(agentId: string): Promise<void>
   const fifoPath = join(fifoDir, `${agentId}.fifo`);
   rmSync(fifoPath, { force: true });
   await execFileAsync('mkfifo', [fifoPath]);
-  const script = [
+  // Overdeck knows Claude Code by the name of its process, and that it started by its prompt.
+  const program = join(fifoDir, agentId, 'claude');
+  mkdirSync(dirname(program), { recursive: true });
+  writeFileSync(program, [
+    '#!/usr/bin/env bash',
     `for i in $(seq 1 160); do printf 'scrollback-line-%03d\\n' "$i"; done`,
-    `printf 'Claude ready\\n'`,
+    `printf 'Claude ready\\n❯\\n'`,
     `while IFS= read -r line < ${shellQuote(fifoPath)}; do printf '%s\\n' "$line"; done`,
-  ].join('; ');
-  await Effect.runPromise(actualTmux.createSession(agentId, workspace, `bash -lc ${shellQuote(script)}`, {
+  ].join('\n'), { mode: 0o755 });
+  await Effect.runPromise(actualTmux.createSession(agentId, workspace, shellQuote(program), {
     env: { TERM: 'xterm-256color' },
     width: 80,
     height: 24,
@@ -391,6 +396,10 @@ async function startRealConversationRoutes(): Promise<void> {
   process.env.OVERDECK_TRUSTED_ORIGINS = baseUrl;
   const { _resetTrustedOriginsForTests } = await import('../../../src/dashboard/server/routes/origin-validation.js');
   _resetTrustedOriginsForTests();
+  // As at dashboard start-up: create only stores a conversation, and the start driver launches it (PAN-8169).
+  const { startKeptStartService, stopKeptStartService } = await import('../../../src/dashboard/server/services/kept-start-service.js');
+  startKeptStartService({ isPeer: false });
+  stopStartDriver = stopKeptStartService;
   // As at dashboard start-up: without the internal token the terminal socket answers 503.
   const { ensureInternalToken } = await import('../../../src/lib/internal-token.js');
   ensureInternalToken();
@@ -421,6 +430,9 @@ beforeEach(async () => {
   mkdirSync(binDir);
   for (const name of ['claude', 'codex']) writeFileSync(join(binDir, name), '#!/bin/sh\necho 99.0.0\n', { mode: 0o755 });
   process.env.PATH = `${binDir}:${originalPath}`;
+  // It also waits until Codex is signed in to ChatGPT.
+  mkdirSync(join(fakeHome, '.codex'));
+  writeFileSync(join(fakeHome, '.codex', 'auth.json'), JSON.stringify({ tokens: { access_token: 'uat', refresh_token: 'uat' } }));
 
   vi.doMock('../../../src/dashboard/server/event-store.js', () => ({
     getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
@@ -489,6 +501,7 @@ afterEach(async () => {
   await page?.close().catch(() => undefined);
   await context?.close().catch(() => undefined);
   await browser?.close().catch(() => undefined);
+  stopStartDriver?.();
   await new Promise<void>((resolve) => httpServer.close(() => resolve())).catch(() => undefined);
   await routeDispose?.().catch(() => undefined);
   await Promise.all(Array.from(sessions.values()).map((session) => closeBridge(session.bridge).catch(() => undefined)));

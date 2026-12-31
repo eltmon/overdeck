@@ -108,7 +108,7 @@ describe('Add-project folder step', () => {
     await user.type(screen.getByLabelText('Folder'), '/home/op/Projects/notes');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
-    expect(await screen.findByText(/This folder isn.t a Git repository/)).toBeInTheDocument();
+    expect(await screen.findByText(/This folder isn.t a Git repository/)).toHaveTextContent('Planning and conversations work here. Building needs a Git repository.');
     expect(screen.getByText('~/Projects/notes')).toBeInTheDocument();
     const addAsFolder = screen.getByRole('button', { name: 'Add as folder' });
     await waitFor(() => expect(addAsFolder).toBeEnabled());

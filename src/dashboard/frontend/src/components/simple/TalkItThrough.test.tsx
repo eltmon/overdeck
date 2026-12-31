@@ -58,7 +58,7 @@ describe('seedDiscussPrompt', () => {
 
 describe('Just filed (C-SIMPLE)', () => {
   beforeEach(() => {
-    useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+    useUiMode.setState({ mode: 'simple' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/settings/available-models') return Response.json({});

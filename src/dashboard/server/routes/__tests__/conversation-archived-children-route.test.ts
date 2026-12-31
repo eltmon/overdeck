@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 vi.mock('../../services/dashboard-poll-snapshots.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/dashboard-poll-snapshots.js')>()),

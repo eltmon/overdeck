@@ -1,0 +1,107 @@
+{
+  "version": "1",
+  "issueId": "PAN-8129",
+  "created": "2026-12-30T16:38:40.659Z",
+  "updated": "2026-12-30T16:45:15.263Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "first-start-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8129",
+      "claimedAt": "2026-12-30T16:38:40.659Z",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "first-start-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "first-start-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "first-start-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "first-start-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "first-start-dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:40:04.847Z"
+    },
+    "dashboard-windows-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8129",
+      "claimedAt": "2026-12-30T16:40:09.825Z",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "dashboard-windows-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "dashboard-windows-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "dashboard-windows-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "dashboard-windows-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "dashboard-windows-line.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:44:14.540Z"
+    },
+    "site-pull-request": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8129",
+      "claimedAt": "2026-12-30T16:44:15.422Z",
+      "doneAt": "2026-12-30T16:45:15.263Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/44 at 7b5e37558fb6d177b1da604100c1e75ae8531cd7"
+      }
+    },
+    "site-pull-request.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:45:15.263Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/44 at 7b5e37558fb6d177b1da604100c1e75ae8531cd7"
+      }
+    },
+    "site-pull-request.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:45:15.263Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/44 at 7b5e37558fb6d177b1da604100c1e75ae8531cd7"
+      }
+    },
+    "site-pull-request.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:45:15.263Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/44 at 7b5e37558fb6d177b1da604100c1e75ae8531cd7"
+      }
+    },
+    "site-pull-request.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:45:15.263Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck-landing/pull/44 at 7b5e37558fb6d177b1da604100c1e75ae8531cd7"
+      }
+    }
+  }
+}

@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { ensureAutoApproveHookReady } from '../../../../lib/agents/hook-readiness.js';
 import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-freshness.js';
@@ -220,7 +220,7 @@ const postPlanningMessageRoute = HttpRouter.add(
         const paneAlive = isRemote ? false : await plannerIsLive(sessionName);
 
         if (paneAlive) {
-          // PAN-6360 trigger 1: a planner still on the old Claude account moves first; a failed move delivers nothing.
+          // PAN-6360 trigger 1: a planner refused for the old Claude account moves first; a failed move delivers nothing.
           const accountMove = await ensureOnCurrentClaudeAccount(sessionName, 'composer');
           if (accountMove.outcome === 'failed') {
             return jsonResponse({ error: `Not delivered: moving the planner to the current Claude account failed: ${accountMove.error}` }, { status: 502 });

@@ -10,7 +10,7 @@
  *   PUT /api/agent-isolation/settings — body: a patch of enabled / allow_docker / allow_write
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   AgentIsolationConfigError,

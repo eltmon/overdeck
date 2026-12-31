@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { Effect, Layer } from 'effect';
-import { HttpServerResponse as HttpServerResponseModule } from 'effect/unstable/http';
+import { HttpServerResponse as HttpServerResponseModule } from 'effect/http';
 
 import { httpHandler } from '../http-handler.js';
 import { getCostsRollingHandler } from '../costs.js';

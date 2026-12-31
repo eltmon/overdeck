@@ -82,6 +82,29 @@ export class VaultOfflineError extends Error {
   }
 }
 
+/**
+ * Why a backend refused although it was reached. Only the hosted vault refuses (PAN-4297); its texts are
+ * in refusals.ts. `object-too-large` concerns one object; with any other code more writes fail as well.
+ */
+export type VaultRefusalCode =
+  | 'signed-out'
+  | 'access-ended'
+  | 'quota'
+  | 'machine-limit'
+  | 'ref-limit'
+  | 'request-limit'
+  | 'object-too-large'
+  | 'vault-gone';
+
+/** The backend refused. A retry at once does not help, so this is no VaultOfflineError. */
+export class VaultRefusedError extends Error {
+  override readonly name = 'VaultRefusedError';
+
+  constructor(readonly code: VaultRefusalCode, message: string) {
+    super(message);
+  }
+}
+
 /** Object ids are 40 lowercase hex chars (truncated HMAC-SHA256). */
 export const OBJECT_ID_PATTERN = /^[0-9a-f]{40}$/;
 

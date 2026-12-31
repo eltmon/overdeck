@@ -1,0 +1,206 @@
+{
+  "version": "1",
+  "issueId": "PAN-8130",
+  "created": "2026-12-30T16:46:17.264Z",
+  "updated": "2026-12-30T20:02:15.756Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T20:02Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T20:02:15.755Z"
+    }
+  ],
+  "items": {
+    "hook-program": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T16:46:17.264Z",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "hook-program.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:59:57.328Z"
+    },
+    "tool-result-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:00:23.663Z",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "tool-result-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:06:53.854Z"
+    },
+    "session-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:06:55.000Z",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "session-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:12:44.329Z"
+    },
+    "standalone-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:12:45.259Z",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "standalone-hooks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:20:27.107Z"
+    },
+    "switch-over": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:20:27.917Z",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "switch-over.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:39:37.234Z"
+    },
+    "no-jq": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:39:38.473Z",
+      "doneAt": "2026-12-30T17:45:15.940Z"
+    },
+    "windows-job": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8130",
+      "claimedAt": "2026-12-30T17:45:16.526Z",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "no-jq.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "no-jq.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:54:23.138Z"
+    },
+    "windows-job.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    },
+    "windows-job.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T18:22:47.324Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T20:02:15Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8130\n\n# Review — PAN-8130\n## Verdict: CHANGES REQUESTED — on a Mac with Homebrew's Node, every isolated Claude Code agent is refused at launch\n\n## Context\n- Run ID: agent-pan-8130-review-f68b8b36\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8130/.pan/review/agent-pan-8130-review-f68b8b36/context.json\n- Branch / workspace: feature/pan-8130, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8130 (PR #8176)\n- HEAD reviewed: f68b8b361d2c94611aff00b8397ab3790e9f0974\n- Base / prior cycle SHA: b1c6dfeacb77ed7591f6d0fe546fedb978340187 / none (first cycle)\n\n## Blocking Findings\n### [correctness] The new Node check for the write guard refuses Homebrew's Node, so isolated launches on macOS stop — `src/lib/agent-isolation/prerequisites.ts:104`\n- Severity: !\n- Classification / requirement scope: implementation defect, regression; in_pr_scope (FR-1/D-8 \"the guard\", and the goal that one set of Node hooks runs on Linux, macOS and Windows)\n- Trigger and changed-code connection: this PR adds `findGuardNode`. `checkIsolatedLaunch` (`src/lib/agent-isolation/launch.ts:93`) throws when it answers `refused`. It passes the real path of the Node through `untrustedReason`, which refuses any parent folder that a group other than the user's primary group can write (`prerequisites.ts:78`). Until now only `bwrap` and `socat` went through that rule, and only on Linux: at the base commit `findClaudeSandboxBinaries` returned before any check when `platform !== 'linux'`.\n  - Homebrew's installer creates `Cellar` with `u=rwx,g+rwx` and the group `admin`, for a user who is in that group (install.sh, `GROUP=\"admin\"`, `GROUP_CHMOD=\"g+rwx\"`, and `Cellar` in the list of folders it makes). The primary group of a macOS user is `staff`.\n  - `/opt/homebrew/bin/node` resolves to `/opt/homebrew/Cellar/node…/bin/node`, so the walk always meets that folder.\n  - No other Node is tried. `resolveHookNode` prefers the managed Node, but Overdeck installs that one only when the user has no good enough Node, and Homebrew's is good enough.\n  - `agents.isolation.enabled` is `true` by default (`AGENT_ISOLATION_DEFAULT_ENABLED`), and Overdeck's own hint for macOS is `brew install node@22` (`src/lib/system-prerequisites.ts:119`).\n- Expected / observed / impact: an isolated agent starts, as before this PR. Observed: `agent isolation: no usable Node.js for the write guard (…/Cellar is writable by other users); launch refused, or set agents.isolation.enabled: false …`. That stops work, plan, review, test, ship, strike, sequencer, knowledge and worker agents on Claude Code. The only way out that the message names is to turn isolation off. `pan doctor` does not help either: its new row is inside `if (platform === 'linux' …)` (`src/cli/commands/doctor-agent-isolation.ts:142` and `:155`), so on macOS it reports `Agent isolation: ok`.\n- Evidence:\n  - I ran the real `checkIsolatedLaunch` in a temporary home with `platform: 'darwin'` and default settings. With a Node under a `Cellar` folder of mode 775 and a secondary group: refused, with the message above. With the same layout, own group and mode 755: accepted.\n  - I ran the real `checkAgentIsolation` with an unusable Node. `linux` gives the row \"Write guard of isolated agents: error\"; `darwin` gives no such row.\n  - Homebrew's modes and group were read in its published `install.sh`.\n  - Limit: this ran on Linux with an injected platform. No Mac was used.\n  - The same rule also refuses a Node on Linux below a folder like `/usr/local` with the group `staff` and mode 2775, which older Debian systems have. There `pan doctor` does say so. Not reproduced.\n- Fix: let the guard accept such a Node. What the check must rule out is a Node that the agent itself can change, which is the test against `writableRoots`; a member of the macOS `admin` group is not the agent. For example, for the guard's Node refuse only a path under a writable root, one owned by another user, or a world-writable one; or accept the group `admin` on macOS. If a candidate is refused, try the next one (managed, own process, `PATH`) before the launch is refused. Move the doctor row out of the Linux branch. Add a test with `platform: 'darwin'` and a group-writable `Cellar`; the present darwin test uses a Node that passes.\n\n## Non-blocking Findings\n### [correctness] A short window at the switch in which a running session has entries for files that are gone — `src/lib/claude-hooks-provision.ts:129`\n- Severity: ?\n- Classification: specification concern. FR-4 asks for exactly this order, and the code follows it.\n- `retireOldHooks` deletes the old files right after the settings write. The plan says that a running session reads changed settings \"within a second\". A tool call of a running agent in that time finds no `auto-approve-hook` and can stop at a permission prompt. I did not reproduce it. Deleting the files on the next run would close the window.\n\n### [performance] The PreToolUse answer waits for the stored events — `sync-sources/hooks/events/pre-tool-use.ts:180`\n- Severity: ~\n- The decision is returned after `await emitEvents(…)`, which first sends the stored lines of `pending-events.jsonl` one by one, each with its own time limit. After a long dashboard outage with a slow answer, the allow or deny can come late. The plan says that the events \"are awaited\" (D-6). A limit on how many stored lines one hook sends would be enough.\n\n### [correctness] The entry of another Overdeck home counts as ours, also when that home is gone — `src/lib/retired-hooks-prune.ts:69`\n- Severity: ~\n- Classification: pre-existing. The old code also matched `overdeck/bin/<script>` of any home.\n- Reproduced with `applyOverdeckHookRegistrations`: a second home that migrates first owns the entries, the main home then adds nothing, and `isOverdeckHookRegistered` is true for it. If the second home is deleted later, `pan sync` in the main home repairs nothing. A check that the named program file exists would fix it.\n\n### [security] Permission events of a person's own session now carry the internal token\n- Severity: ?\n- Named by the author as a deviation. It goes to the local dashboard only and fits the documented trust model. No action needed.\n\n### [requirements] Small leftovers\n- Severity: ?\n- `docker/pan-workspace/Dockerfile:30`, `infra/.devcontainer-template/Dockerfile:8` and `docs/fly-provider.md:185` still install or list `jq`. The criterion covers `src`, `sync-sources`, `roles` and `scripts` only.\n- The comment in `src/lib/caveman/workspace.ts:82` is broken: \"The global the UserPromptSubmit and SessionStart hooks already do both\".\n\nCodeRabbit, the stub-UI scan and the author replies in the manifest are empty; Semgrep is `absent`.\n\n## Coverage\nAll 306 changed files are covered as listed here.\n\n| Files | Result |\n| --- | --- |\n| `sync-sources/hooks/**` (program, `lib/`, 11 events, guard, Codex hook, status line, cost recorder, build config) | Read in full and compared with the deleted bash hooks |\n| Deleted hooks and `src/lib/prereqs/jq.ts`, `install-jq.ts`, `doctor-jq.ts` | Read at the base commit; no caller is left |\n| `src/lib/{claude-hooks-registration,claude-hooks-provision,retired-hooks,retired-hooks-prune,hook-node,sync-hooks,statusline-sync}.ts` | Read in full |\n| `src/lib/agent-isolation/*`, `src/cli/commands/doctor-agent-isolation.ts` | Read; blocking finding |\n| Other `src/lib`, `src/cli`, `src/dashboard`, `packages/contracts`, `apps/desktop` changes | Diffs read; no blocker |\n| `scripts/**`, `.github/workflows/hooks-windows.yml` | Read; no blocker |\n| `roles/*.md`, prompts, skills | Diffs read: `hooks:` front matter and `jq` pipes removed, nothing else |\n| Tests and `tests/fixtures/hooks/*` | All fixtures run. The PreToolUse, registration, provisioning, readiness, guard, cost, fixture and process-count tests read; the other test files checked by name and by the runs below |\n| `*.md`, `*.mdx`, `changelog.d`, `.overdeck/context/codebase/*`, `CLAUDE.md` | Diffs read; they match the code |\n| `.pan/{drafts,specs,continues}` | Draft and continue file read as the requirement source |\n\nDimensions: correctness (one blocker), security (no reachable harm; the guard fails closed for a missing Node, a failing Node, a missing guard file, a bad policy and links), performance (one advisory), requirements (below; macOS is the gap).\n\n| # | Acceptance criterion (short) | State | Evidence |\n| --- | --- | --- | --- |\n| 1 | PreToolUse: one JSON with allow, trailer, other fields kept | met | fixtures, code |\n| 2 | AskUserQuestion denied in every session, never allowed | met | fixtures, code |\n| 3 | Agent token only, internal token never opened | met | fixture `agent-token`, code |\n| 4 | Stored events sent first and in order | met | fixtures `no-dashboard`, `stored-events` |\n| 5 | Bundle check: 150 KB, no package, no fetch | met | bundle built, no problem reported, 63,544 bytes |\n| 6 | Note as `additionalContext`, none when bare | met | fixtures |\n| 7 | One cost run in 10 s, complete | met | `cost-schedule.test.ts` passed |\n| 8 | Two cost runs: lock, each request once | met | `record-cost-event-hook.test.ts` passed |\n| 9 | Child session: cost, no activity event | met | `child-session.test.ts` passed |\n| 10 | Hook ends while the cost child waits | met | code trace (detached, no shared outputs); its test was read, not run |\n| 11 | UserPromptSubmit waits for answer or 4 s | met | fixture, code |\n| 12 | SessionStart: one JSON object; bare prints nothing | met | fixtures |\n| 13 | Stop and PermissionRequest print nothing, send raw payload | met | fixtures |\n| 14 | One retry message for a known API error in 5 minutes | met | code trace, `stop.test.ts` passed |\n| 15 | complete-planning with skipKill, at most 1 s | met | fixture `Stop-planning`, code |\n| 16 | Guard rejects outside, denied, links, no policy | met | `agent-isolation-guard.test.ts` passed |\n| 17 | Guard exits 2 without Node or guard file; `onFailure` | met | same test file |\n| 18 | `resolveHookNode` order, never Electron | met | `hook-node.test.ts` passed |\n| 19 | Status line equals the old one, only git started | met | 7 fixtures, comparison with `statusline.sh` |\n| 20 | `syncStatusline` keeps foreign and unreadable settings | met | `sync-statusline.test.ts` passed |\n| 21 | 19 old entries become 11, foreign hooks kept | met | registration test passed |\n| 22 | Failure keeps files; order of the switch | met | provisioning test passed |\n| 23 | Windows entry; Linux/macOS entry with a space and fallback | met | registration test passed |\n| 24 | No shell hook left; one Node per event | met | `hook-process-count.test.ts` passed |\n| 25 | Median under 50 ms, both numbers and load in the PR | met by the PR's numbers | PR: 48.2 ms new, 53.6 ms old, load 11.8. My run beside other jobs, load 8.2: 60.4 ms new, 64.4 ms old. New is faster both times; the absolute limit was not confirmed on a quiet computer |\n| 26 | No jq: provisioning and Auto launch work, no doctor row | met | code, `jq` modules gone |\n| 27 | `install.sh` without jq | met | diff read |\n| 28 | `composeProjectName` used by both routes | met | its test passed, code trace |\n| 29 | No jq in src, sync-sources, roles, scripts | met | search |\n| 30 | README and quickstart name no jq | met | diffs |\n| 31 | `hooks-windows` job | met | CI job passed on this PR head |\n| 32 | `--all` names a missing fixture | met | code of `withoutFixture`; nothing uncovered now |\n| 33 | Folder with a space, no bash or jq on PATH | met | workflow, CI job passed |\n| 34 | A changed answer fails with the difference | met | code of `difference` |\n\n## Verification\n- Built the four hook bundles into a temporary folder and ran every recorded input: 53 of 53 passed, no event or program without a fixture.\n- Thirty named test files in three runs, 387 of 387 tests passed (115, 136 and 136): registration, provisioning, retired hooks, hook Node, status-line sync, guard, lock, cost schedule, cost recorder, deleted sources; ten files of the hook events; process count, status line, compose name, notification, isolation prerequisites, hook readiness, bundle check, install script, CI workflow, question-hook contract.\n- Probes in the scratchpad: macOS launch check, doctor rows on macOS and Linux, two homes. Results are in the findings.\n- `scripts/measure-hook-time.mjs` with 50 rounds: numbers in criterion 25.\n- CI, looked at twice, never waited for: `hooks-windows`, `integrations` and one `terminal` run passed. `dist`, desktop (three systems), `packed-app`, the clean install and `mobile-android` were pending, so they are unverified.\n- `npm run lint:effect-diagnostics` was started once and still waited in this computer's shared queue when the verdict was given, so it is unverified here. The required `lint` check in CI runs it too.\n- Not run: the full test suite, the type-check (the verification gate runs it), and anything on a real Mac.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8130/.pan/review/agent-pan-8130-review-f68b8b36/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8130 -m \"Fixed review issues\"`"
+    }
+  ]
+}

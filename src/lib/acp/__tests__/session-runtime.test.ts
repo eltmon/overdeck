@@ -10,7 +10,8 @@ import * as Queue from "effect/Queue";
 import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import { ChildProcessSpawner } from "effect/unstable/process";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { ChildProcessSpawner } from "effect/process";
 import * as AcpAgent from "effect-acp/agent";
 import * as EffectAcpErrors from "effect-acp/errors";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ const runRuntime = <A>(
     }).pipe(
       Effect.provide(layer(runtimeOptions(env))),
       Effect.scoped,
-      Effect.provide(NodeServices.layer),
+      Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto]),
     ),
   );
 
@@ -214,7 +215,7 @@ describe("AcpSessionRuntime", () => {
           Effect.provide(layer(options)),
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         );
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+      }).pipe(Effect.scoped, Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
     );
 
     await replaySeen;
@@ -256,7 +257,7 @@ describe("AcpSessionRuntime", () => {
       Effect.gen(function* () {
         const runtime = yield* AcpSessionRuntime;
         yield* runtime.start();
-      }).pipe(Effect.provide(layer(options)), Effect.scoped, Effect.provide(NodeServices.layer)),
+      }).pipe(Effect.provide(layer(options)), Effect.scoped, Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
     );
 
     const started = logged.find((event) => event.method === method && event.status === "started");

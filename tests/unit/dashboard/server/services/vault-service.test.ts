@@ -43,7 +43,7 @@ const FAKE_VAULT: OpenVault = {
 };
 
 function offReport(): SyncReport {
-  return { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [] };
+  return { offline: false, settled: [], records: 0, skipped: 0, machines: [], retired: 0, unreadable: 0, errors: [], refused: null };
 }
 
 /** Captured at import, before `beforeEach` installs fake timers, so it always waits on the real clock. */

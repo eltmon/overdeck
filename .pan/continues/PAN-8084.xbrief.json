@@ -1,0 +1,31 @@
+{
+  "version": "1",
+  "issueId": "PAN-8084",
+  "created": "2026-12-30T17:35:16.269Z",
+  "updated": "2026-12-30T17:41:06.673Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "stack-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8084",
+      "claimedAt": "2026-12-30T17:35:16.269Z",
+      "doneAt": "2026-12-30T17:41:06.673Z"
+    },
+    "stack-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:06.673Z"
+    },
+    "stack-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:06.673Z"
+    },
+    "stack-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:06.673Z"
+    }
+  }
+}

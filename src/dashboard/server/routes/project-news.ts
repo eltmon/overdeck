@@ -12,7 +12,7 @@
  * Neither asks another host for anything, and neither counts as a page opening (`page-open.ts`).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { noteProjectSeen } from '../../../lib/overdeck/project-seen.js';
 import { listProjectsSync } from '../../../lib/projects.js';

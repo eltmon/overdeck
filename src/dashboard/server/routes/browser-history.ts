@@ -15,7 +15,7 @@
  * `frequent` orders by visit count, then recency.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { createSqliteClosedTabStore } from '../../../lib/browser/closed-tab-store.js';
 import { createSqliteFaviconStore } from '../../../lib/browser/favicon-store.js';

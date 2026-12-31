@@ -346,6 +346,9 @@ shares one primary group (such as `users`, gid 100) that lets the other members 
 `~/.overdeck`, and the directories above the binaries, at mode 755 or stricter there. So an Overdeck home inside a
 workspace or under `/tmp` refuses every isolated Claude Code launch.
 
+The write guard needs Node.js on every system. Overdeck takes the first Node.js that the agent cannot change; one from
+Homebrew is fine. If there is none, the launch is refused, and `pan doctor` reports **Write guard of isolated agents**.
+
 Without usable binaries an isolated Claude Code launch is **refused** before any pane starts, with a message
 like this one:
 

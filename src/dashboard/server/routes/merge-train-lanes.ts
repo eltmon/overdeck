@@ -5,7 +5,7 @@
  * so `merge-train.ts` stays wiring for its existing surface.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getProjectSync } from '../../../lib/projects.js';
 import { jsonResponse } from '../http-helpers.js';

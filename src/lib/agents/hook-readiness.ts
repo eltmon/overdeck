@@ -3,12 +3,31 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { provisionClaudeHooks } from '../claude-hooks-provision.js';
-import { isAutoApproveHookRegistered, type ClaudeSettings } from '../claude-hooks-registration.js';
+import { HOOK_PROGRAM, isOverdeckHookRegistered, type ClaudeSettings } from '../claude-hooks-registration.js';
 import { resolvePermissionMode } from '../claude-permissions.js';
 import type { ClaudePermissionMode } from '../config.js';
+import { NO_HOOK_NODE } from '../hook-node.js';
 import { BIN_DIR } from '../paths.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
 import type { RuntimeName } from '../runtimes/types.js';
+
+const defaultSettingsPath = (): string => join(homedir(), '.claude', 'settings.json');
+
+/** Register the hooks, and say in words for the operator why that failed. */
+async function provisionHooks(options: { settingsPath?: string; binDir?: string } = {}) {
+  const result = await provisionClaudeHooks(options);
+  if (result.ok) return { ...result, ok: true as const };
+  const reason = result.reason ?? 'unknown reason';
+  const error = reason === NO_HOOK_NODE ? NODE_MISSING_TEXT : hooksMissingText(options.settingsPath ?? defaultSettingsPath(), reason);
+  return { ok: false as const, reason, error };
+}
+
+/** The dashboard gets Node.js by itself (PAN-8103), and the next launch finds it in `tools/bin`. */
+const NODE_MISSING_TEXT = `Claude Code cannot start yet: ${NO_HOOK_NODE}. `
+  + 'Overdeck gets it by itself, and Home shows when setup is done.';
+
+const hooksMissingText = (settingsPath: string, reason: string): string =>
+  `Claude Code cannot start: Overdeck could not register its hooks in ${settingsPath} (${reason}).`;
 
 /**
  * Ensure Claude's global lifecycle hooks are registered before the process can
@@ -21,36 +40,33 @@ export async function ensureLifecycleHooksBeforeLaunch(
 ): Promise<void> {
   if (harness !== 'claude-code') return;
 
-  const result = await provisionClaudeHooks();
+  const result = await provisionHooks();
   if (!result.ok) {
-    const reason = result.reason ?? 'unknown provisioning failure';
-    logAgentLifecycle(agentId, `hook provisioning: failed harness=${harness} reason=${reason}`);
-    throw new Error(
-      `Claude Code lifecycle hooks are unavailable: ${reason}. `
-        + 'Run `pan up` to install host prerequisites, then `pan sync` and retry.',
-    );
+    logAgentLifecycle(agentId, `hook provisioning: failed harness=${harness} reason=${result.reason}`);
+    throw new Error(result.error);
   }
 
   logAgentLifecycle(
     agentId,
     `hook provisioning: ready harness=${harness} changed=${result.changed} `
-      + `binariesSynced=${result.binariesSynced} registered=${result.registered.length} pruned=${result.pruned.length}`,
+      + `binariesSynced=${result.binariesSynced} registered=${result.registered.length} pruned=${result.pruned.length} retired=${result.retired.length}`
+      + (result.warning ? ` warning=${result.warning}` : ''),
   );
 }
 
 async function isRegisteredOnDisk(settingsPath: string, binDir: string): Promise<boolean> {
-  if (!existsSync(join(binDir, 'auto-approve-hook'))) return false;
+  if (!existsSync(join(binDir, HOOK_PROGRAM))) return false;
   try {
     const settings = JSON.parse(await readFile(settingsPath, 'utf-8')) as ClaudeSettings;
-    return isAutoApproveHookRegistered(settings, binDir);
+    return isOverdeckHookRegistered(settings, 'PreToolUse', binDir);
   } catch {
     return false;
   }
 }
 
 /**
- * Under resolved mode 'auto', make sure Overdeck's PreToolUse auto-approve
- * hook is registered before a Claude Code launch — otherwise every tool call
+ * Under resolved mode 'auto', make sure Overdeck's PreToolUse hook, which
+ * approves the calls, is registered before a Claude Code launch — otherwise every tool call
  * prompts on a machine nobody is watching (PAN-5151). Under 'bypass' this is
  * a no-op.
  */
@@ -60,14 +76,11 @@ export async function ensureAutoApproveHookReady(
   const mode = opts.mode ?? resolvePermissionMode();
   if (mode !== 'auto') return;
   if (!opts.settingsPath && process.env.VITEST) return;
-  const settingsPath = opts.settingsPath ?? join(homedir(), '.claude', 'settings.json');
+  const settingsPath = opts.settingsPath ?? defaultSettingsPath();
   const binDir = opts.binDir ?? BIN_DIR;
   if (await isRegisteredOnDisk(settingsPath, binDir)) return;
-  const result = await provisionClaudeHooks({ settingsPath, binDir });
-  if (result.ok && await isRegisteredOnDisk(settingsPath, binDir)) return;
-  throw new Error(
-    `Claude Code permission mode is auto, but Overdeck's auto-approve hook is not registered in ${settingsPath}`
-      + `${result.ok ? '' : ` (${result.reason})`}. Without it every tool call prompts. `
-      + 'Run `pan sync` to register it (it needs jq), or set claude.permissionMode: bypass in Settings → Permissions.',
-  );
+  const result = await provisionHooks({ settingsPath, binDir });
+  if (!result.ok) throw new Error(result.error);
+  if (await isRegisteredOnDisk(settingsPath, binDir)) return;
+  throw new Error(hooksMissingText(settingsPath, 'the auto-approve hook is missing after the registration'));
 }

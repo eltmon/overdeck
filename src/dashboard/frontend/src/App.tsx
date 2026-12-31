@@ -17,8 +17,10 @@ import { DesktopWebviewHost } from './components/Stage/panes/browser/native/Desk
 import { useDesktopWebLinks } from './lib/desktopWebLinks';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, isKnownProjectKey } from './lib/lastProject';
+import { setIssueRepositories } from './lib/issueLinks';
 import { fetchRegisteredProjects } from './lib/registeredProjects';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
+import { IssueDrawerOpening } from './components/drawer/IssueDrawerOpening';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
 import { takeAddProjectReturnTo, useAddProjectDialog } from './components/project/new/addProjectDialogStore';
@@ -45,8 +47,8 @@ import {
   getConversationRouteState,
   getEpicRouteFromPath,
   getProjectCreatedNavigation,
+  getIssueAddress,
   getIssueIdFromPath,
-  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -58,7 +60,6 @@ import {
   IssueDrawer,
   PrdViewerHost,
   preloadCommandPalette,
-  SearchModal,
   SharedConversationRoute,
   ShortcutsSheet,
   StandaloneConversationPopoutRoute,
@@ -238,10 +239,9 @@ function DesktopApp() {
     usePanesStore.getState().ensureHome(project.key);
     requestLauncherFocusAfterCreate(target.tab, project.key);
   }, [queryClient, setConversationRoute, setSelectedProjectKey, commandDeckPathRef]);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
-  // Issue prefix of the deck's selected project, reported by CommandDeck — scopes
-  // the app-bar search to that project (PAN-1593).
+  // Issue prefix of the deck's selected project, reported by CommandDeck — offers
+  // the current project in the issue filter (PAN-1593).
   const [searchProjectPrefix, setSearchProjectPrefix] = useState<string | null>(null);
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   useEffect(() => preloadCommandPalette(), []); // PAN-7374: desktop only; popouts and the phone never open it.
@@ -314,37 +314,29 @@ function DesktopApp() {
     }
   }, [activeTab]);
 
-  // PAN-8027: the address of an issue opens the full page (`issueRouteSurface`), once its project is known.
-  const [issueAddress, setIssueAddress] = useState<string | null>(null);
+  // PAN-8027, PAN-8033: the address of an issue opens the full page in every mode, once its project is known.
+  // PAN-8168: it is there from the first render, so that the last surface does not show meanwhile.
+  const [issueAddress, setIssueAddress] = useState(getIssueAddress);
   const forgetIssueAddress = useCallback(() => setIssueAddress(null), []);
-  // PAN-1234: the last surface under the drawer of an issue without a project. The URL stays as it is.
+  // PAN-1234: the last surface under the drawer of an issue without a project, or of one whose project list does not
+  // come. The URL stays as it is.
   const showLastSurface = useCallback((): Tab => {
     // Initial load may resolve it from getTabFromPath, but popstate can arrive with any tab.
     const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
-    if (activeTab !== targetTab) setActiveTabState(targetTab);
+    setActiveTabState(targetTab);
     return targetTab;
-  }, [activeTab]);
+  }, []);
   const openIssueWithoutProject = useCallback((issueId: string) => {
     openIssueFromRoute(issueId, TAB_PATHS[showLastSurface()], window.location.pathname);
   }, [openIssueFromRoute, showLastSurface]);
-  const applyIssueRoute = useCallback(() => {
-    const issueId = getIssueIdFromPath();
-    if (!issueId) return;
-    // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
-    const drawerIsOpen = new URLSearchParams(window.location.search).has('issue');
-    const simple = useUiMode.getState().mode === 'simple';
-    if (drawerIsOpen ? simple : issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
-      if (activeTab !== 'home') setActiveTabState('home');
-      useUiMode.getState().openSimpleIssue(issueId);
-    } else if (drawerIsOpen) showLastSurface();
-    else setIssueAddress(issueId);
-  }, [activeTab, showLastSurface]);
-
-  // PAN-1234: handle direct navigation to /issues/:id on initial load and on
-  // browser back/forward.
+  // PAN-1234: handle direct navigation to /issues/:id on initial load and on browser back/forward.
+  // An address that also has ?issue= is a page with an open drawer: syncDrawerFromUrl opens the drawer.
+  const showPageUnderDrawer = useCallback(() => {
+    if (getIssueIdFromPath() && !getIssueAddress()) showLastSurface();
+  }, [showLastSurface]);
   useEffect(() => {
-    applyIssueRoute();
-  }, [applyIssueRoute]);
+    showPageUnderDrawer();
+  }, [showPageUnderDrawer]);
 
   // PAN-1990: open the Workspace view for a workspace-registry row, from the
   // Sidebar's Workspaces rail or the Cmd-K switcher.
@@ -387,9 +379,8 @@ function DesktopApp() {
       const subagentId = hit.subagentId ?? undefined;
       // A title-only hit (PAN-4358) has no byte offset to resolve — open the
       // conversation pane without a message target instead of 404ing.
-      const locator = conversationHitNeedsLocator(hit)
-        ? await fetchConversationMessageLocator(conversationName, hit.byteOffset, subagentId)
-        : null;
+      const found = conversationHitNeedsLocator(hit) ? await fetchConversationMessageLocator(conversationName, hit) : null;
+      const locator = found?.messageId ? found : null;
       const nonce = Date.now();
       if (locator) {
         setPendingConversationTarget({
@@ -412,6 +403,7 @@ function DesktopApp() {
         });
         usePanesStore.getState().updatePane(projectKey, paneId, locator
           ? {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: locator.messageId,
             targetMessageIndex: locator.messageIndex,
@@ -421,6 +413,7 @@ function DesktopApp() {
           // Clear a reused pane's stale target explicitly (PAN-4358 review
           // hardening) rather than leaving a prior target unconsumed.
           : {
+            unregisteredSession: hit.unregisteredSession,
             viewMode: 'conversation',
             targetMessageId: undefined,
             targetMessageIndex: undefined,
@@ -429,6 +422,7 @@ function DesktopApp() {
           });
       });
       openInDeck({ projectKey, conversationRouteKey: conversationName });
+      if (found && !locator) toast.message('Opened the conversation. The matching message is not in the part shown here.');
     } catch (err) {
       toast.error(describeConversationHitOpenFailure(hit, err));
     }
@@ -448,21 +442,21 @@ function DesktopApp() {
       setEpicRouteKey(getEpicRouteFromPath());
       useDashboardStore.getState().syncDrawerFromUrl();
       // This runs after syncDrawerFromUrl, so the address of an issue wins over it.
-      applyIssueRoute();
-      if (!getIssueIdFromPath()) useUiMode.getState().closeSimpleIssue(); // PAN-7978: Back from the simple issue page
+      setIssueAddress(getIssueAddress());
+      showPageUnderDrawer();
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [applyIssueRoute, restoreDeckRoute]);
+  }, [showPageUnderDrawer, restoreDeckRoute]);
 
   // App-level shortcuts go through the shortcut registry (PAN-5287).
   const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
   const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
-  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope });
+  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsPaletteOpen, setPaletteInitialScope });
   useShortcut({
     id: 'frame.activity-feed', keys: { mac: ']', other: ']' }, scope: 'not-editing',
     label: 'Toggle activity feed', group: 'General',
-    when: () => !isPaletteOpen && !isSearchOpen,
+    when: () => !isPaletteOpen,
     run: toggleSessionFeedSidebar,
   });
 
@@ -500,6 +494,7 @@ function DesktopApp() {
     queryFn: fetchRegisteredProjects,
     staleTime: 60_000,
   });
+  useEffect(() => { if (registeredProjectsLoaded) setIssueRepositories(registeredProjects); }, [registeredProjectsLoaded, registeredProjects]);
   // PAN-5335 WI-5: validate a storage-restored project selection exactly once,
   // as soon as the registered-projects list is in. Checks the captured
   // storage-derived key, not whatever is currently selected, and only acts on
@@ -544,7 +539,6 @@ function DesktopApp() {
 
       <div className="min-h-0 flex flex-1 overflow-hidden">
         <DeckNavigationProvider value={deckNavigation}>
-        {issueAddress && <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress} />}
         <PaneWindowInbox />
         <LeftColumn
           activeTab={activeTab}
@@ -563,6 +557,7 @@ function DesktopApp() {
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative min-w-0 flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
+          <IssueAddressRoute issueId={issueAddress} onNoProject={openIssueWithoutProject} onDone={forgetIssueAddress}>
           <ConversationLinkOpenerProvider>
           <AppRoutes
             activeTab={activeTab}
@@ -585,13 +580,14 @@ function DesktopApp() {
             onPendingConversationTargetConsumed={() => setPendingConversationTarget(null)}
             onProjectPrefixChange={setSearchProjectPrefix}
             onCockpitChange={onCockpitChange}
-            onSearchOpen={() => setIsSearchOpen(true)}
+            onSearchOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
             onTabChange={setActiveTab}
             onOpenIssue={openIssue}
             onSelectAgent={setSelectedAgent}
-            keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
+            keyboardShortcutsDisabled={isPaletteOpen}
           />
           </ConversationLinkOpenerProvider>
+          </IssueAddressRoute>
         </main>
         {isSessionFeedSidebarOpen && <RightColumn selectedProjectKey={selectedProjectKey} onClose={() => setSessionFeedSidebarOpen(false)} />}
         </div>
@@ -603,7 +599,7 @@ function DesktopApp() {
 
       {drawerOpen && (
         <DeckNavigationProvider value={deckNavigation}>
-          <Suspense fallback={null}><IssueDrawer /></Suspense>
+          <Suspense fallback={<IssueDrawerOpening />}><IssueDrawer /></Suspense>
         </DeckNavigationProvider>
       )}
       <XBriefViewerHost />
@@ -617,18 +613,6 @@ function DesktopApp() {
 
       <AppLiveStoreHost />
 
-      {/* Search Modal */}
-      {isSearchOpen && <Suspense fallback={null}>
-        <SearchModal
-          isOpen
-          onClose={() => setIsSearchOpen(false)}
-          onSelectIssue={openIssue}
-          cycleFilter="current"
-          includeCompletedFilter={false}
-          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
-        />
-      </Suspense>}
-
       {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
       <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
 
@@ -641,6 +625,7 @@ function DesktopApp() {
         <DeckNavigationProvider value={deckNavigation}>
         <CommandPaletteHost
           initialScope={paletteInitialScope}
+          projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
           onClose={() => setIsPaletteOpen(false)}
           onNavigate={(tab, issueId) => {
             if (issueId) openIssue(issueId);

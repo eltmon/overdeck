@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Option } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -348,6 +348,10 @@ const LINK_AGENT_ROUTE_CLASS: Record<string, LinkRouteClass> = {
   'POST /api/to-approve/notice-seen': 'refused',
   'POST /api/to-approve/:id/approve': 'refused',
   'POST /api/to-approve/:id/decline': 'refused',
+  'POST /api/to-approve/:id/automatic': 'refused',
+  'POST /api/to-approve/:id/hold': 'refused',
+  'POST /api/to-approve/:id/answer-first': 'refused',
+  'POST /api/to-approve/people': 'refused',
   'POST /api/agents/:id/message': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/tell': OWN_CONVERSATION_MESSAGE,
   'POST /api/agents/:id/send-now': OWN_CONVERSATION_MESSAGE,

@@ -1,9 +1,10 @@
 /**
- * A silent WebSocket reconnect re-issues the conversation stream (PAN-5767).
+ * A reconnect after a ping timeout re-issues the conversation stream (PAN-5767).
  *
- * Effect's socket protocol (`retryTransientErrors: true`) reconnects after a
- * ping timeout without failing in-flight requests. Before PAN-5767 every live
- * `subscribe()` stream sent on the old socket hung until a page reload.
+ * Up to Effect 4.0.0-beta.73 the socket protocol reconnected after a ping timeout
+ * without failing in-flight requests. Before PAN-5767 every live `subscribe()`
+ * stream sent on the old socket hung until a page reload. Since 4.2.2 the timeout
+ * fails them, so each stream resubscribes as after a server close (PAN-4551).
  *
  * Runs against an **isolated** dashboard (its own temp `OVERDECK_HOME`, never
  * the operator's live dashboard on :3011). `npm run build` first: the fixture
@@ -281,7 +282,7 @@ async function openConversation(page: Page): Promise<void> {
 
 async function dropConnectionOne(): Promise<number> {
   server.drop(1);
-  // The pinger times connection 1 out within 5-10 s; the reconnect follows ~0.5 s later.
+  // The page gives connection 1 up after BUSY_SERVER_GRACE_MS of silence; the reconnect follows ~0.5 s later.
   await server.connected(2);
   return server.openedAt.get(2)!;
 }
@@ -316,11 +317,12 @@ test('re-issues the conversation stream with resume after a ping timeout and ren
     }]);
     await expect(page.getByText('After the reconnect.')).toBeVisible({ timeout: 10_000 });
 
-    // The domain stream opted out: nothing re-issues it within the window.
-    await page.waitForTimeout(Math.max(0, opened + 5_000 - Date.now()));
-    const domainOnTwo = server.sent(2, WS_METHODS.subscribeDomainEvents)
-      .filter((request) => request.at - opened <= 5_000);
-    expect(domainOnTwo).toHaveLength(0);
+    // The timeout failed the domain stream too. It comes back once, and its first event brings
+    // one new snapshot, long before the 35 s staleness watchdog would (PAN-4551).
+    await server.untilSent(2, WS_METHODS.getSnapshot, 1);
+    expect(server.sent(2, WS_METHODS.getSnapshot)[0]!.at - opened).toBeLessThanOrEqual(15_000);
+    expect(server.sent(2, WS_METHODS.getSnapshot)).toHaveLength(1);
+    expect(server.sent(2, WS_METHODS.subscribeDomainEvents)).toHaveLength(1);
     expect(server.conn).toBe(2);
   } finally {
     await context.close();

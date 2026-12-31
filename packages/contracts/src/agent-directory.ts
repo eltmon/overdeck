@@ -56,6 +56,20 @@ export const DirectoryProviderError = Schema.Struct({
 })
 export type DirectoryProviderError = typeof DirectoryProviderError.Type
 
+/** What an amount rests on: the provider billed it, Overdeck computed it from configured prices, or nobody knows it (PAN-8204). */
+export const CostBasis = Schema.Literals(["reported", "estimated", "unknown"])
+export type CostBasis = typeof CostBasis.Type
+
+/** What an agent on a custom gateway used, from the cost ledger (PAN-8204). */
+export const DirectoryGatewayUsage = Schema.Struct({
+  /** Null when no reply reported tokens. `input` includes cached input. */
+  tokens: Schema.NullOr(Schema.Struct({ input: Schema.Number, output: Schema.Number })),
+  /** Null exactly when `basis` is `unknown`; a billed zero stays zero. */
+  costUsd: Schema.NullOr(Schema.Number),
+  basis: CostBasis,
+})
+export type DirectoryGatewayUsage = typeof DirectoryGatewayUsage.Type
+
 export const DirectoryEntry = Schema.Struct({
   id: Schema.String,
   kind: DirectoryEntryKind,
@@ -83,6 +97,8 @@ export const DirectoryEntry = Schema.Struct({
   startedAt: Schema.NullOr(Schema.String),
   lastActivityAt: Schema.NullOr(Schema.String),
   costUsd: Schema.NullOr(Schema.Number),
+  /** Entries whose model is behind a custom gateway only; `costUsd` then holds the same amount (PAN-8204). */
+  gatewayUsage: Schema.optional(DirectoryGatewayUsage),
   source: DirectoryEntrySource,
   transcript: Schema.NullOr(DirectoryTranscriptRef),
   /** The pause gate from state.json, native agents only (PAN-4197). */

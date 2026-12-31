@@ -46,13 +46,13 @@ Test the full specialist handoff pipeline: review-agent -> test-agent -> merge-a
 
 ```bash
 # Check dashboard is running
-curl -s http://localhost:3011/api/health | jq .
+curl -s http://localhost:3011/api/health
 
 # Check specialists are available
-curl -s http://localhost:3011/api/specialists | jq '.[].name'
+curl -s http://localhost:3011/api/specialists | node -e 'JSON.parse(require("fs").readFileSync(0)).forEach((s) => console.log(s.name))'
 
 # Verify all three exist
-curl -s http://localhost:3011/api/specialists | jq 'length' # Should be 3
+curl -s http://localhost:3011/api/specialists | node -p 'JSON.parse(require("fs").readFileSync(0)).length' # Should be 3
 ```
 
 ### Step 2: Create Test Issue and Workspace
@@ -93,7 +93,7 @@ git push -u origin "feature/pan-$ISSUE_NUM"
 # Trigger the approval - this kicks off review-agent
 RESULT=$(curl -s -X POST "http://localhost:3011/api/workspaces/PAN-$ISSUE_NUM/approve" \
   -H "Content-Type: application/json")
-echo "$RESULT" | jq .
+echo "$RESULT"
 
 # Should see: "pipeline": "running"
 ```
@@ -132,7 +132,7 @@ git fetch origin
 git log --oneline main -5 | grep -i "pan-$ISSUE_NUM" && echo "SUCCESS: Merge found!" || echo "PENDING: Merge not yet on main"
 
 # Check specialist states
-curl -s http://localhost:3011/api/specialists | jq '.[] | {name, state}'
+curl -s http://localhost:3011/api/specialists | node -e 'JSON.parse(require("fs").readFileSync(0)).forEach((s) => console.log(s.name, s.state))'
 ```
 
 ### Step 7: Cleanup

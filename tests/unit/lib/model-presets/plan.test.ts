@@ -14,6 +14,8 @@ import {
   type PresetPlanDeps,
 } from '../../../../src/lib/model-presets/plan.js';
 import type { AuthMode } from '../../../../src/lib/subscription-types.js';
+import { resolveCodexPolicyContext } from '../../../../src/lib/codex/policy-context.js';
+import type { HarnessUpdatePlan } from '../../../../src/lib/fleet/harness-update-plan.js';
 
 /** `null` means the provider has no credentials (a default parameter would swallow `undefined`). */
 function deps(authMode: AuthMode | null = 'subscription', configText = ''): PresetPlanDeps {
@@ -116,6 +118,33 @@ describe('planPresetApply', () => {
     const result = await planPresetApplyFromText(preset, '', denying);
     expect(result.blocked?.reason).toMatch(/^Workhorse: /);
     expect(result.rows.some((r) => r.status === 'change')).toBe(false);
+  });
+
+  // PAN-8148: gpt-6.3-astra needs a newer Codex CLI than the model it replaced.
+  describe('the OpenAI preset on a Codex CLI below the floor of its expensive model', () => {
+    const withOldCodex = (autoUpdate: boolean): PresetPlanDeps => ({
+      ...deps('subscription'),
+      resolveCodexContext: (harness, model, authMode) => resolveCodexPolicyContext(harness, model, authMode, {
+        resolveBinary: async () => '/usr/bin/codex',
+        readVersion: async () => '0.177.0',
+        listInstalls: async () => ['/usr/bin/codex'],
+        planFor: async () => ({ argv: ['npm', 'install', '-g', '@openai/codex'], command: 'npm install -g @openai/codex' }) as HarnessUpdatePlan,
+        autoUpdateEnabled: async () => autoUpdate,
+      }),
+    });
+
+    it('says which version it needs and how to update', async () => {
+      const result = await planPresetApplyFromText(getPreset('openai')!, '', withOldCodex(false));
+      expect(result.blocked?.reason).toMatch(/^Workhorse: expensive: gpt-6\.3-astra needs Codex CLI 0\.177\.1 or newer/);
+      expect(result.blocked?.reason).toContain('Update it with `npm install -g @openai/codex`');
+      expect(result.rows.some((r) => r.status === 'change')).toBe(false);
+    });
+
+    it('applies when Overdeck may update Codex at launch', async () => {
+      const result = await planPresetApplyFromText(getPreset('openai')!, '', withOldCodex(true));
+      expect(result.blocked).toBeUndefined();
+      expect(rowFor(result, 'workhorses.expensive')).toMatchObject({ status: 'change', after: 'gpt-6.3-astra' });
+    });
   });
 
   it('computes tier rows from difficulties and removes distributions', async () => {

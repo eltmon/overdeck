@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-8154",
+  "created": "2026-12-30T17:33:40.368Z",
+  "updated": "2026-12-30T17:44:22.225Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "project-config-loader": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8154",
+      "claimedAt": "2026-12-30T17:33:40.368Z",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "project-config-loader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "project-config-loader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "project-config-loader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "project-config-loader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "project-config-loader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:37:26.508Z"
+    },
+    "reviewer-settings": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "reviewer-settings.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:41:03.576Z"
+    },
+    "review-mode-and-stall": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8154",
+      "claimedAt": "2026-12-30T17:41:04.967Z",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    },
+    "review-mode-and-stall.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    },
+    "review-mode-and-stall.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    },
+    "review-mode-and-stall.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    },
+    "review-mode-and-stall.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    },
+    "review-mode-and-stall.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T17:44:22.224Z"
+    }
+  }
+}

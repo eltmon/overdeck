@@ -1,0 +1,95 @@
+{
+  "version": "1",
+  "issueId": "PAN-8099",
+  "created": "2026-12-30T16:47:12.294Z",
+  "updated": "2026-12-30T16:58:23.256Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "know-push-permission": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8099",
+      "claimedAt": "2026-12-30T16:47:12.294Z",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "know-push-permission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "know-push-permission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "know-push-permission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "know-push-permission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "know-push-permission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:49:49.444Z"
+    },
+    "quiet-news": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8099",
+      "claimedAt": "2026-12-30T16:49:54.577Z",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "quiet-news.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:54:35.435Z"
+    },
+    "read-less": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8099",
+      "claimedAt": "2026-12-30T16:54:36.466Z",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    },
+    "read-less.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    },
+    "read-less.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    },
+    "read-less.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    },
+    "read-less.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    },
+    "read-less.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T16:58:23.255Z"
+    }
+  }
+}

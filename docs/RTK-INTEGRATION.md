@@ -1,5 +1,7 @@
 # RTK integration
 
+> **Not in use since PAN-8130.** The `rtk` binary is still installed and the setting `agents.rtk.enabled` still exists, but no hook calls `rtk`. The wrapper ran only from the `hooks:` part of `roles/work.md`, which Claude Code has not read since 2.1.195 ([PAN-2087](https://github.com/eltmon/overdeck/issues/2087)), so Bash output was not compressed for some time before. The rest of this page is history.
+
 PAN-1407 pins RTK at `v0.41.0` (`rtk 0.41.0`) from `rtk-ai/rtk` GitHub releases.
 
 ## Release URL pattern

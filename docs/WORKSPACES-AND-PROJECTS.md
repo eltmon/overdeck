@@ -394,11 +394,16 @@ The dialog's steps: the start step ("Open a folder", "Clone from URL", "Create
 new project", plus "Repositories in ~/Projects" suggestions); clone and create
 forms, where a plain Enter submits once resolve has no findings; and the folder
 step, which reviews a chosen folder as a repository (with the snap notice), a
-plain folder (explained, then **Add as folder**), or a folder of repositories
+plain folder (explained, then **Add as folder**; see "A folder without Git" below), or a folder of repositories
 (the nested step). A suggestion's **Add** and the nested step's adds have no form
 of their own, so they use `resolveThenCreateProject`, which posts to the same two
 routes: `POST /api/projects/resolve`, then `POST /api/projects`. There is still
 one create core.
+
+**Tickets repository (PAN-8091).** The clone, folder and create forms have the field under **Options**, except for
+Jira. Its text reaches `resolve` on blur or Enter, not per key: each finished value is a GitHub read. `resolve` and
+`POST /api/projects` ask `proposeIssuesRepo`, and the intent carries `issuesRepo`, null when the value is the name of
+the code repository.
 
 **No-CI warning (PAN-6689).** `finishProjectSetup` checks each GitHub repo of
 the project — the project root for a single-repo project, each eligible
@@ -432,6 +437,39 @@ steps, and the route audit that every dialog path posts only to the create core)
 **Project vs. workspace.** A project is a repository. A workspace is a checkout
 of that repository on a specific branch. Register a project once, then create
 workspaces from it.
+
+## Tickets and code in two GitHub repositories (PAN-8020)
+
+`projects.<key>.issues_repo: owner/repo` names the repository of the tickets, and `github_repo` that of the code. Without it, or with the same value in both, there is one repository, as before. The setting for users is in [`configuration/issue-trackers.mdx`](../configuration/issue-trackers.mdx), "Issues and Code in Two GitHub Repositories".
+
+**One door sets it** (PAN-8091): `src/lib/projects/issues-repo-setup.ts`. `pan project issues-repo`, the project's settings (`GET` and `POST /api/projects/:key/issues-repo`) and the Add-project dialog call it, so they refuse the same values with the same texts. `issuesRepoRefusal` has each rule that needs no GitHub, `checkRepositories` reads both repositories (a good answer is kept for a minute, a refusal for 5 seconds), and `setIssuesRepo` writes. "Not found" and "no answer" both refuse. A public tickets repository is a warning. While `openWorkspacesOf` names a ticket, the setting is locked.
+
+**Two resolvers, and never a third** (`src/lib/tracker-utils.ts`):
+
+| You have an issue ID and want | Ask |
+| --- | --- |
+| The ticket: state, labels, comments, close, its link | `resolveGitHubIssue(id)` |
+| The code: branches, pull requests, checks, runs, merges | `resolveGitHubPullRequestRepo(id)` |
+
+With a project and no ID, ask `src/lib/projects/issues-repo.ts`: `ticketsRepositoryOf`, `codeRepositoryOf`, `isSplitProject`. New code never reads `github_repo` for an issue.
+
+- **`LifecycleContext.github` is the ticket.** A lifecycle step that needs a pull request, a check or a merge asks `codeRepositoryFor(ctx)` (`src/lib/lifecycle/code-repository.ts`). The context has no second field, because one of the places that build it would forget it, and the fallback would be the wrong repository.
+- **A wrong value fails closed.** `issues_repo` that is not `owner/repo`, or projects that share a prefix without the same tickets repository, resolve to no issue. `requireIssueHome` refuses the ticket and `issueResponsibility` answers "not ours". Nothing falls back to `github_repo` or to Linear.
+- **An old workspace stops its ticket.** Overdeck writes `.overdeck/tickets-repository` into each new workspace of a private ticket (`src/lib/projects/tickets-mark.ts`). A workspace without that mark, or with another repository in it, is older than the setting and its number meant another issue (`issuesRepoStop`). Remove that workspace, then start the ticket again.
+- **The plan stays on this computer** (PAN-8090). `planStaysOutOfGit` (`src/lib/projects/plan-place.ts`) puts the plan and its status into the local plan store ([XBRIEF.md](XBRIEF.md)), as for an operator-push project. Ways of working that need the plan in git (remote agents, `pan swarm`, inline plans, workspace migration) refuse (`splitWorkflowRefusal`).
+- **Every push of a ticket's branch is checked.** `ticketTextRefusal(issueId, dir, env)` (`src/lib/work/ticket-text-check.ts`) compares the commits that origin does not have with the ticket (`src/lib/projects/ticket-text.ts`): `pan task push`, `pan done`, `pan sync-main`, and the pushes of the review, the approve route, the feature branch and the merge. An unreadable ticket refuses. A new door that pushes such a branch calls it too, and its push sets `OVERDECK_PAN_GIT_OP=1` when it can run in the shell of an agent. The agents' `git push`, and their `gh` writes into the code repository, are refused in the shim (`src/lib/launcher-git-guard-private-tickets.ts`).
+- **One function per text.** Title and text of a pull request come from `buildPullRequestText` (`src/lib/pull-request-text.ts`), and a review on it from `publicReviewText` and `publicNotes` (`src/lib/cloister/public-review-text.ts`). A new text for a pull request goes through one of them.
+- **`pan task push` opens the pull request of a strike,** and of an issue on Deft's pipeline, because the agent may not write its text.
+- **No text for the code repository names the ticket's number or repository.** `#12` there is issue 12 of the code, and the name of a private repository is private. The reference line is `**Issue:** <ID>` (`src/lib/issue-pr-reference.ts`).
+- **`gh issue` without `--repo` is refused** in checkouts of split projects, for agents and conversations (`src/lib/launcher-git-guard-issues-repo.ts`). The launcher reads the projects once, so a session that runs already keeps what it had.
+
+## A folder without Git (PAN-8091)
+
+A **plain folder** is a registered project whose folder exists, has no `.git` entry, lists no `workspace.repos` and has no `workspace_command`. `src/lib/projects/plain-folder.ts` is the one rule; it never asks `git rev-parse`, which would find a repository around the folder. Users read about it in [`configuration/projects.mdx`](../configuration/projects.mdx), "A Folder Without Git".
+
+- **Planning works.** `spawn-planning-session.ts` makes `workspaces/feature-<id>` as a normal directory, and the prompt tells the planner where the project's files are and to run no git. `planning-promotion.ts` commits and pushes nothing. The plan stays in the `.pan/drafts` and `.pan/specs` of that directory, whatever `push_policy` says, and never goes to the local plan store.
+- **Building is refused** with the text of `plainFolderBuildRefusal`, before anything is written: `pan start`, `pan workspace create`, start-planning with `autoStart` or for a remote machine (409), `projectForStart` (the start in the dashboard), and `assertSpawnAdmitted` for the roles `work` and `strike`. A new door that starts a build asks it too. It is not in `assertTicketStartable`, because planning and messages pass through that.
+- **Later, with Git.** `workspaceNeedsSetup` is true for a directory that holds only `.pan` and `.overdeck`, so planning and `pan start` make the worktree around it. The plan files are then uncommitted, and planning again commits them.
 
 ## Renaming a project key (PAN-6230)
 
@@ -1734,7 +1772,7 @@ naming all three modes. The issue positionals still exist — they became
 
 `POST /api/memory/session/start` returns a rendered `briefing` — current status,
 a digest of recent observations, and pinned-doc titles — which
-`sync-sources/hooks/session-start-hook` emits as SessionStart
+`sync-sources/hooks/events/session-start.ts` emits as SessionStart
 `additionalContext`. Composition reads local files only: no LLM call and no FTS
 query, bounded by `SESSION_START_MEMORY_BUDGETS` in
 `src/lib/memory/session-briefing.ts` (a constant deliberately separate from the
@@ -1752,11 +1790,11 @@ A compaction keeps the system prompt, so the role and the rules survive by
 themselves. Two hooks add the rest, only in a session Overdeck launched
 (`OVERDECK_AGENT_ID` set) and never in a bare conversation:
 
-- `sync-sources/hooks/pre-compact-hook` prints instructions for the summary.
+- `sync-sources/hooks/events/pre-compact.ts` prints instructions for the summary.
   They ask for an "Open work" section: role, issue, task and next step, promises
   not yet kept, open questions and decisions, the background work still awaited,
   and in the Flywheel conversation the last `flywheel-tick:` line.
-- `sync-sources/hooks/session-start-hook`, on `source: compact`, adds these
+- `sync-sources/hooks/events/session-start.ts`, on `source: compact`, adds these
   lines after the post-compaction note and before the briefing: keep the
   promises the summary lists; the path of `planning-prompt.md` or
   `initial-prompt.md`; for a work agent, the `pan task next` and `pan task show`
@@ -2167,8 +2205,9 @@ merge queue, stops nothing.
 **Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
 entry after the newest `stack.restored`, with their distinct reasons (an entry
 without `reason` is a memory reclaim, `gate-starvation`). A `stack.evicted`
-entry (PAN-6752) closes every earlier open reclaim the same way, because the
-eviction removed the reclaimed containers. The restore door
+entry (PAN-6752) counts as open too, with the reason `evicted` (PAN-8174): that
+stack was stopped on purpose, and its next user gets it back. Only
+`stack.restored` closes. The restore door
 starts the whole union. Which trigger restores which reason:
 
 | Trigger | Restores |
@@ -2185,6 +2224,19 @@ The restore door starts a journaled container when its service is reclaimable
 recorded, so an idle-stopped `dev` restarts. It never reads the current
 idle-stop config, so changing the config never strands a stopped container.
 
+**A stack without containers is created again (PAN-8174).** The stop gives the
+network of an older stack back (see [below](#the-networks-of-workspace-stacks-pan-8174)),
+and that takes the containers away. When a container that the reclaim names is
+gone, the restore door runs `startWorkspaceStack` (`src/lib/workspace-manager/docker.ts`):
+the stack's own networks, then `docker compose up -d` without `--build` and
+without a profile. It connects the proxy again, starts the named containers that
+`up` left stopped and journals `stack.restored` with `recreated: true`. Only the default services start; the `ui` profile comes
+back through `--ui`, the app URL or the dashboard, as in the table. When the
+creation fails, the reclaim stays open and nothing is journaled, so the next
+user tries again. The restore door never evicts another stack. Until then a
+status read with `reclaimAware` (`pan status`, the workspace data) calls the
+missing stack no fault; the reads that gate a start stay strict.
+
 **Pins.** `pan workspace pin <issue>` writes
 `<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
 it. A pin holds the idle stop, the PAN-5623 memory reclaim, the old reaper
@@ -2192,13 +2244,52 @@ and bridge-pool eviction (PAN-6752). Pinning does not start a stopped stack.
 A pin says nothing about the folder: that is
 [`pan workspace keep`](#the-records-of-a-removed-folder-pan-7991).
 
+### The networks of workspace stacks (PAN-8174)
+
+Docker's own address pool has room for about 31 bridge networks on the whole
+host. A workspace stack does not need that pool. Before Overdeck runs
+`docker compose up` for a new stack, `prepareStackNetworks`
+(`src/lib/workspace/stack-subnets.ts`) creates the stack's plain networks with a
+/26 subnet (61 usable addresses) and the two labels by which Compose takes a
+network as its own. The subnet comes from these ranges, in this order:
+
+1. `10.213.0.0/16`
+2. `10.87.0.0/16`
+3. `172.16.0.0/16`
+
+A subnet that overlaps a host route, a host interface, a Docker network or one
+of Docker's pools is skipped. The default route and the two `/1` routes of a VPN
+that carries all traffic do not count. On Linux the main route table is read;
+elsewhere only the interfaces. A network that is external, that has settings of
+its own in the compose file or that exists already is left alone. Preparation
+never fails a start: when it cannot create a network, it logs a warning and
+Compose takes one from Docker's pool, as before. A stack that is started with the
+workspace's own script (`./dev all`) gets no preparation; its network comes from
+the pool until the stack is created again.
+
+**What counts as a pool network.** A bridge network uses Docker's pool when its
+IPv4 subnet lies in one of the pools: the ones in `daemon.json`, or that
+`docker info` reports when the file cannot be read, else
+`172.17.0.0/16` to `172.31.0.0/16` and `192.168.0.0/16`. The bridge-pool patrol,
+`pan doctor`, the refusal record, the release after a stop and the eviction
+below all count only these networks.
+
+**A stop gives a pool network back.** After the idle stop or the memory reclaim
+has stopped the last container of a stack, `releaseStoppedStackNetworks`
+(`src/lib/workspace/stack-network-release.ts`) runs inside the same stack lock.
+When the stack has a pool network and no container that runs, restarts or is
+paused, it runs `docker compose -p <project> down --remove-orphans` without
+`-v`, so volumes and their data stay, then disconnects the proxy and removes the
+networks. A stack on its own subnet keeps its network and its containers. An
+older stack therefore moves to its own subnet the next time somebody uses it. A
+release that fails is logged and does not change the result of the stop.
+
 ### Freeing a network for a new stack (PAN-6752)
 
-Every workspace stack owns one bridge network (`<project>_devnet`). The idle
-stop and the reaper use `docker stop`, which keeps that network, and
-`overdeck-traefik` stays attached to it, so stopped stacks hold Docker's
-bridge pool until Docker refuses new networks with "all predefined address
-pools have been fully subnetted".
+Older stacks hold a network from Docker's pool until they stop, and networks of
+other tools stay in it. When a stack could not get a subnet of its own and the
+pool is full, Docker refuses its network with "all predefined address pools have
+been fully subnetted".
 
 When `rebuildWorkspaceStack` (`src/lib/workspace/rebuild-stack.ts`; the spawn
 gate, `pan workspace rebuild`, verification and self-heal all use it) gets that
@@ -2209,11 +2300,13 @@ then runs `up` once more. A stack qualifies only when all of these hold:
 
 - it is a workspace stack of any project, named `<prefix>-feature-<issue>`;
   swarm slot stacks (`-slot-<n>`) and UAT stacks never qualify;
-- it owns a bridge network and has containers, none of them running,
+- it owns a pool network (see above) and has containers, none of them running,
   restarting or paused;
 - its issue resolves to an existing workspace whose own compose project it is,
   and that workspace is not pinned;
-- no live agent pane belongs to the issue, and the issue is not merging.
+- every live agent pane of the issue is `idle` or `done` (PAN-8174), and the
+  issue is not merging. A pane that is `working`, `blocked` or `unknown` keeps
+  the stack.
 
 Any fact that cannot be read means no eviction. The longest idle stack goes
 first: the one whose newest container `State.FinishedAt` is oldest. Eviction
@@ -2224,10 +2317,10 @@ stack is brought down per rebuild, and `up` runs again only when its network
 was removed.
 
 The evicted issue's journal gets a `stack.evicted` entry and the activity feed
-shows `stack-evicted: <ISSUE>`. Its next agent start rebuilds the stack;
-`pan workspace up <issue>` prints when and why it was brought down and names
-`pan workspace rebuild <issue>`; `pan workspace up --ui`, the browser wake and
-the dashboard start-app action recreate it. `pan workspace pin <issue>`
+shows `stack-evicted: <ISSUE>`. Its next user creates the stack again: an agent
+start, a verification, `pan workspace up <issue>`, the app URL or the dashboard
+start-app action. A turn of an agent alone does not, unless the stack was also
+stopped for memory. `pan workspace pin <issue>`
 protects one stack, and `OVERDECK_DISABLE_STACK_EVICTION=1` turns eviction off
 on the host. First-time workspace creation never evicts: when its `up` is
 refused, the issue's first work spawn rebuilds the stack, and that rebuild
@@ -2252,9 +2345,19 @@ workspace:
     idle_stop:
       minutes: 20                    # 0 disables it for the project
       services: [frontend, fe, dev]  # an empty list disables it
+    work_without_containers: false   # true: work starts on the host when the containers cannot be started
 ```
 
 `OVERDECK_DISABLE_STACK_IDLE_STOP=1` disables it everywhere.
+
+**Work without containers (PAN-8174).** `work_without_containers` is `false` by
+default, and only a literal `true` turns it on. Use it for a project whose code
+can be built and tested without its containers. The start still tries to bring
+the containers up. When that fails, the work agent starts on the host and the
+activity feed gets one `agent-spawn-host-fallback: <ISSUE>` entry. The start also
+does not wait for containers that are still starting. No host override is saved
+on the agent. A start that is held because the disk is almost full, or refused
+for a reason other than the containers, is still refused.
 
 **Waking from the app URL (PAN-5649).** A stopped frontend container drops
 its Traefik label router, so its `feature-<issue>.<domain>` host would answer

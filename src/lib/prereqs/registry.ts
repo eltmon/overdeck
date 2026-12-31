@@ -5,8 +5,7 @@
  */
 
 import { exec, execFile } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -14,8 +13,7 @@ import chalk from "chalk";
 import { Effect } from "effect";
 import { detectPlatform } from "../platform.js";
 import { loadConfigSync } from "../config-yaml.js";
-import { findExecutableOnPath } from "../pan-cli-shim.js";
-import { ensureJqInstalled, jqAvailable, jqUsable, probeJq } from "./jq.js";
+import { ensureManagedTool, managedToolUsable, type InstallableTool } from "../managed-tools/install.js";
 import { ensureSemgrepInstalled, managedSemgrepPath, readSemgrepVersion, SEMGREP_VERSION } from "../semgrep/install.js";
 import { hostTerminalBackendName } from "../terminal-backends/select.js";
 import type { TerminalBackendName } from "../terminal-backends/types.js";
@@ -29,7 +27,6 @@ export const PREREQ_REGISTRY = {
   spawnAgent: ["tmux"],
   openInteractiveTerminal: ["ttyd"],
   enableHttps: ["mkcert", "docker", "traefik"],
-  runClaudeCodeHooks: ["jq"],
   useClaudeCodeRoutedAgents: [],
   useOxAgents: ["ox"],
   useSemgrep: ["semgrep"],
@@ -41,9 +38,10 @@ export type PrereqTool = (typeof PREREQ_REGISTRY)[PrereqFeature][number];
 /** Tools that have built-in auto-install support in the registry. */
 export const INSTALLABLE_TOOLS: readonly PrereqTool[] = [
   "tmux",
+  "gh",
+  "glab",
   "ttyd",
   "mkcert",
-  "jq",
   "ox",
   "semgrep",
 ];
@@ -58,7 +56,6 @@ async function checkCommand(cmd: string, args: string[] = ["--version"]): Promis
 }
 
 export type LinuxPackageManager = "pacman" | "dnf" | "zypper" | "apk" | "apt-get";
-type LinuxPackageTool = "tmux" | "jq";
 type CommandAvailable = (command: string) => Promise<boolean>;
 
 const LINUX_PACKAGE_MANAGERS: readonly LinuxPackageManager[] = [
@@ -78,8 +75,9 @@ export async function detectLinuxPackageManager(
   return null;
 }
 
+/** Only bubblewrap still comes from the distribution: it needs an AppArmor profile that root owns. */
 export function getLinuxInstallCommand(
-  tool: LinuxPackageTool | "bubblewrap",
+  tool: "bubblewrap",
   packageManager: LinuxPackageManager,
 ): string {
   switch (packageManager) {
@@ -94,47 +92,6 @@ export function getLinuxInstallCommand(
     case "apt-get":
       return `sudo apt-get update && sudo apt-get install -y ${tool}`;
   }
-}
-
-export function getLinuxManualInstallHint(
-  tool: LinuxPackageTool,
-  packageManager: LinuxPackageManager | null,
-): string {
-  if (packageManager) return getLinuxInstallCommand(tool, packageManager);
-  const downloadUrl =
-    tool === "jq"
-      ? "https://jqlang.github.io/jq/download/"
-      : "https://github.com/tmux/tmux/wiki/Installing";
-  return `${tool} — download from ${downloadUrl}`;
-}
-
-async function installLinuxPackage(tool: LinuxPackageTool): Promise<void> {
-  const packageManager = await detectLinuxPackageManager();
-  if (!packageManager) {
-    throw new Error(
-      `No supported Linux package manager found. Install ${getLinuxManualInstallHint(tool, null)}`,
-    );
-  }
-  await execAsync(getLinuxInstallCommand(tool, packageManager), { timeout: 120000 });
-}
-
-/** PAN-5169: an uncached, spawn-free PATH check (PAN-5168 owns any shared host-tool lookup). */
-function brewOnPath(): boolean {
-  return findExecutableOnPath("brew", process.env.PATH) !== null;
-}
-
-function brewMissingError(tool: string): Error {
-  return new Error(`Homebrew (brew) is not on PATH, so ${tool} was not installed automatically`);
-}
-
-async function getManualInstallHint(tool: LinuxPackageTool): Promise<string> {
-  const plat = await Effect.runPromise(detectPlatform());
-  if (plat === "darwin") {
-    return brewOnPath()
-      ? `brew install ${tool}`
-      : `${getLinuxManualInstallHint(tool, null)}, or install Homebrew (https://brew.sh) and run: brew install ${tool}`;
-  }
-  return getLinuxManualInstallHint(tool, await detectLinuxPackageManager());
 }
 
 export async function isToolInstalled(tool: PrereqTool): Promise<boolean> {
@@ -168,7 +125,6 @@ export async function isToolInstalled(tool: PrereqTool): Promise<boolean> {
     // The managed binary is ~/.overdeck/bin/semgrep, not a PATH entry.
     return (await readSemgrepVersion(managedSemgrepPath())) === SEMGREP_VERSION;
   }
-  if (tool === "jq") return jqAvailable(await probeJq());
   return checkCommand(tool);
 }
 
@@ -183,13 +139,12 @@ export async function installTool(tool: PrereqTool): Promise<InstallResult> {
   try {
     switch (tool) {
       case "tmux":
-        return await installTmux();
+      case "gh":
+      case "glab":
       case "ttyd":
-        return await installTtyd();
+        return await installManaged(tool);
       case "mkcert":
         return await installMkcert();
-      case "jq":
-        return await installJq();
       case "ox":
         return await installOx();
       case "semgrep":
@@ -213,120 +168,41 @@ export async function installTool(tool: PrereqTool): Promise<InstallResult> {
 export interface EnsureHostToolsDeps {
   /** Test seam; production reads the host backend. */
   readonly backend?: TerminalBackendName;
+  readonly platform?: NodeJS.Platform;
 }
 
 /**
- * Boot-time host-tool step for `pan up`. tmux is required only under the tmux
- * backend: there a failed install exits the process. Under Herdr agents and
- * conversations don't need tmux, so a missing tmux only warns and no installer
- * runs (PAN-5169, matching `pan install` and `pan doctor`). jq is best-effort.
+ * Boot-time host-tool step for `pan up`. tmux is required only under the tmux backend: there a failed
+ * install exits the process. Under Herdr only plain terminals and sign-in need it, and the dashboard
+ * installs it when it starts (PAN-8103), so nothing is downloaded here. Windows
+ * does not use tmux (PAN-8131).
  */
 export async function ensureHostTools(deps: EnsureHostToolsDeps = {}): Promise<void> {
+  if ((deps.platform ?? process.platform) === "win32") return;
   const backend = deps.backend ?? (await hostTerminalBackendName());
-  const tools: Array<{ tool: LinuxPackageTool; label: string; fatal: boolean }> = [
-    { tool: "tmux", label: "tmux", fatal: backend === "tmux" },
-    { tool: "jq", label: "jq", fatal: false },
-  ];
-  for (const { tool, label, fatal } of tools) {
-    if (await isToolInstalled(tool)) continue;
-    if (tool === "tmux" && !fatal) {
-      console.log(chalk.yellow(
-        `  ⚠ tmux not found — the Herdr terminal backend does not need it; plain terminals in the dashboard do. Install manually: ${await getManualInstallHint("tmux")}`,
-      ));
-      continue;
-    }
-    console.log(chalk.yellow(`  ${label} not found. Installing...`));
-    const result = await installTool(tool);
-    if (result.success) {
-      console.log(chalk.green(`  ✓ ${result.message}`));
-      continue;
-    }
-    console.error(
-      fatal
-        ? chalk.red(`  ✗ Failed to install ${label}: ${result.message}`)
-        : chalk.yellow(`  ⚠ Failed to install ${label}: ${result.message}`),
-    );
-    // PAN-6656: the jq result message already carries its fix; only tmux needs this line.
-    if (tool === "tmux") {
-      const manual = await getManualInstallHint(tool);
-      console.error(chalk.dim(`  Install manually: ${manual}`));
-    }
-    if (fatal) process.exit(1);
+  if (backend !== "tmux" || (await isToolInstalled("tmux"))) return;
+  console.log(chalk.yellow("  tmux not found. Installing..."));
+  const result = await installTool("tmux");
+  if (result.success) {
+    console.log(chalk.green(`  ✓ ${result.message}`));
+    return;
   }
+  console.error(chalk.red(`  ✗ Failed to install tmux: ${result.message}`));
+  process.exit(1);
 }
 
 // ─── Per-tool installers ──────────────────────────────────────────────────────
 
-async function installTmux(): Promise<InstallResult> {
-  const plat = await Effect.runPromise(detectPlatform());
-  if (plat === "darwin") {
-    if (!brewOnPath()) throw brewMissingError("tmux");
-    await execAsync("brew install tmux", { timeout: 120000 });
-  } else {
-    await installLinuxPackage("tmux");
-  }
-  return { tool: "tmux", success: true, message: "tmux installed" };
-}
-
-async function installTtyd(): Promise<InstallResult> {
-  const plat = await Effect.runPromise(detectPlatform());
-  const binDir = join(homedir(), "bin");
-  mkdirSync(binDir, { recursive: true });
-  const ttydPath = join(binDir, "ttyd");
-
-  if (plat === "darwin" && brewOnPath()) {
-    try {
-      await execAsync("brew install ttyd", { timeout: 120000 });
-      return { tool: "ttyd", success: true, message: "ttyd installed via Homebrew" };
-    } catch {
-      // fall through to binary download
-    }
-  }
-
-  await execAsync(
-    `curl -sL "https://github.com/tsl0922/ttyd/releases/latest/download/ttyd.x86_64" -o "${ttydPath}" && chmod +x "${ttydPath}"`,
-    { timeout: 60000 }
-  );
-  return {
-    tool: "ttyd",
-    success: true,
-    message: `ttyd installed to ${ttydPath}`,
-  };
+async function installManaged(tool: PrereqTool & InstallableTool): Promise<InstallResult> {
+  const result = await ensureManagedTool(tool);
+  return { tool, success: managedToolUsable(result), message: result.message };
 }
 
 async function installMkcert(): Promise<InstallResult> {
-  const plat = await Effect.runPromise(detectPlatform());
-  if (plat === "darwin") {
-    if (!brewOnPath()) throw brewMissingError("mkcert");
-    await execAsync("brew install mkcert", { timeout: 120000 });
-    await execAsync("mkcert -install", { timeout: 30000 });
-    return {
-      tool: "mkcert",
-      success: true,
-      message: "mkcert installed via Homebrew and CA set up",
-    };
-  }
-
-  const binDir = join(homedir(), ".local", "bin");
-  mkdirSync(binDir, { recursive: true });
-  const mkcertPath = join(binDir, "mkcert");
-  const arch = process.arch === "x64" ? "amd64" : process.arch;
-
-  await execAsync(
-    `curl -sL "https://github.com/FiloSottile/mkcert/releases/latest/download/mkcert-v1.4.4-linux-${arch}" -o "${mkcertPath}" && chmod +x "${mkcertPath}"`,
-    { timeout: 60000 }
-  );
-  await execAsync("mkcert -install", { timeout: 30000 });
-  return {
-    tool: "mkcert",
-    success: true,
-    message: `mkcert installed to ${mkcertPath} and CA set up`,
-  };
-}
-
-async function installJq(): Promise<InstallResult> {
-  const outcome = await ensureJqInstalled();
-  return { tool: "jq", success: jqUsable(outcome), message: outcome.fix ? `${outcome.message} — ${outcome.fix}` : outcome.message };
+  const result = await ensureManagedTool("mkcert");
+  if (!managedToolUsable(result)) return { tool: "mkcert", success: false, message: result.message };
+  await execFileAsync(result.path, ["-install"], { timeout: 30_000 });
+  return { tool: "mkcert", success: true, message: `${result.message} Its CA is set up.` };
 }
 
 async function installOx(): Promise<InstallResult> {

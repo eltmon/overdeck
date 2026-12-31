@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeOverdeckDatabase, getOverdeckDatabase } from '../../../../src/lib/overdeck/infra.js';
 import {
-  changeProjects, listProjectFilters, listProjectPersonal, listProjectTags, noteProjectsUsed, projectTagOf, removeProjectFilter,
+  changeProjects, listProjectFilters, listProjectPersonal, listProjectTags, noteProjectsUsed, onProjectsStarred, projectTagOf, removeProjectFilter,
   saveProjectFilter, setProjectStar,
 } from '../../../../src/lib/overdeck/project-personal.js';
 
@@ -31,6 +31,23 @@ describe('project-personal', () => {
     setProjectStar('demo', true, NOW + 5_000);
     closeOverdeckDatabase();
     expect(listProjectPersonal()).toEqual([{ key: 'demo', starredAtMs: NOW, lastUsedAtMs: null, asleepAtMs: null }]);
+  });
+
+  it('tells of new stars, one or many, and of no unstar (PAN-8099)', () => {
+    const heard: string[][] = [];
+    const stop = onProjectsStarred((keys) => heard.push([...keys]));
+    setProjectStar('demo', true, NOW);
+    setProjectStar('demo', true, NOW + 1);
+    setProjectStar('demo', false, NOW + 2);
+    changeProjects(['a', 'b'], { kind: 'star' }, NOW);
+    changeProjects(['a', 'c'], { kind: 'star' }, NOW);
+    changeProjects(['a'], { kind: 'star' }, NOW);
+    changeProjects(['a'], { kind: 'unstar' }, NOW);
+    changeProjects(['a'], { kind: 'sleep' }, NOW);
+    expect(heard).toEqual([['demo'], ['a', 'b'], ['c']]);
+    stop();
+    setProjectStar('later', true, NOW);
+    expect(heard).toHaveLength(3);
   });
 
   it('unstars without touching the last use, and unstarring an unknown project stores nothing', () => {

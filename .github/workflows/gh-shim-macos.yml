@@ -1,0 +1,54 @@
+# PAN-8210: the generated agent `gh` wrapper runs under the system shell of macOS, Bash 3.2.
+#
+# That shell cuts a command substitution at the first unbalanced `)`, and only when the line runs,
+# so a newer Bash on Linux cannot prove the wrapper. The test titles in the log name the shell's version.
+#
+# Path-triggered; not part of ci.yml and not a required check. See docs/TESTING.md.
+name: gh-shim-macos
+
+on:
+  pull_request:
+    paths:
+      - src/lib/launcher-g*
+      - src/cli/commands/__tests__/fixgh-*
+      - .bun-version
+      - .github/workflows/gh-shim-macos.yml
+
+permissions:
+  contents: read
+
+env:
+  OVERDECK_TELEMETRY: '0'
+
+jobs:
+  gh-shim-macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 6
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+          GIT_HTTP_LOW_SPEED_TIME: 60
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install dependencies
+        run: node scripts/ci/install-deps.mjs bun
+
+      - name: 'setup failed: network'
+        if: ${{ failure() && env.SETUP_FAULT == '' }}
+        run: 'echo "::error title=Setup failed::setup failed: network, unless the error above names another cause. No test ran."'
+
+      # fixgh-regression.test.ts fails here when it is not 3.2.
+      - name: Name the system shell
+        run: /bin/bash --version
+
+      - name: Run the wrapper under the system shells
+        run: npx vitest run --reporter=verbose src/cli/commands/__tests__/fixgh-parse.test.ts src/cli/commands/__tests__/fixgh-regression.test.ts

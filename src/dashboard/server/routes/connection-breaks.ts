@@ -4,7 +4,7 @@
  * with the feeds of Needs you; the phone page at `/m` has none and asks here.
  */
 import { Effect } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { getConnectionBreakSnapshot } from '../services/connection-break.js';

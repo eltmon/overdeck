@@ -10,6 +10,7 @@ import {
   resolveProjectForIssue,
 } from '../overdeck/issue-projects.js';
 import type { ProjectConfig } from '../projects.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
 import { issueRunsTestsOnCi } from '../cloister/verification-tests-mode.js';
 import { checksOutcome } from './dod-checks-outcome.js';
@@ -63,6 +64,7 @@ import {
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { applyClosingPullRequest, applyFinishingMerge, readClosingPullRequest, type ClosingPullRequest } from './dod-closing-pr.js';
 import { gatheredRow, readGatheredLanding, settleGatheredMainVerify, type GatheredLanding } from './dod-gathered.js';
 import { checkPostMergeRow } from './dod-post-merge-row.js';
@@ -108,6 +110,8 @@ export interface MergedDodRowResult extends DodRowResult {
   mergeCommit?: string;
   evidence?: 'branch-containment';
   containedStrikeHead?: string;
+  /** PAN-8090: the merged pull request is the strike of a private ticket, which no closing word closes, so this gate judges it open. */
+  privateStrike?: true;
   closing?: ClosingPullRequest;
 }
 
@@ -120,6 +124,7 @@ interface MergedForgeArtifact {
 interface MergedRowDeps {
   verifyMerged: (ctx: LifecycleContext) => Promise<StepResult>;
   readPullRequest: (ctx: LifecycleContext, branchName: string) => Promise<{
+    headRefName?: string;
     number?: number;
     state?: string;
     mergedAt?: string;
@@ -176,7 +181,8 @@ interface MainVerifyRowDeps {
 
 export function configuredMainVerifyChecks(ctx: LifecycleContext): string[] {
   const project = resolveProjectForIssue(ctx.issueId) ?? getProjectConfigFromWorkspacePath(ctx.projectPath);
-  return resolveMainVerifyChecks(project, ctx.github ? `${ctx.github.owner}/${ctx.github.repo}` : undefined);
+  const code = codeRepositoryFor(ctx);
+  return resolveMainVerifyChecks(project, code ? `${code.owner}/${code.repo}` : undefined);
 }
 
 export async function readContainingDefaultBranchCommits(
@@ -201,12 +207,14 @@ export async function readContainingDefaultBranchCommits(
 
 export const defaultMainVerifyRowDeps: MainVerifyRowDeps = {
   readCheckRuns: async (ctx, commit) => {
-    if (!ctx.github) return { total: 0, names: [], successful: [], failed: [], pending: [] };
-    return fetchCommitCheckRuns(ctx.github.owner, ctx.github.repo, commit);
+    const code = codeRepositoryFor(ctx);
+    if (!code) return { total: 0, names: [], successful: [], failed: [], pending: [] };
+    return fetchCommitCheckRuns(code.owner, code.repo, commit);
   },
   readRequiredChecks: async ctx => {
-    if (!ctx.github) return configuredMainVerifyChecks(ctx);
-    return fetchRequiredStatusChecks(ctx.github.owner, ctx.github.repo, 'main', configuredMainVerifyChecks(ctx));
+    const code = codeRepositoryFor(ctx);
+    if (!code) return configuredMainVerifyChecks(ctx);
+    return fetchRequiredStatusChecks(code.owner, code.repo, 'main', configuredMainVerifyChecks(ctx));
   },
   readContainingDefaultBranchCommits,
   confirmMainProvenance: confirmMainPushProvenance,
@@ -642,6 +650,7 @@ export async function checkMergedRow(
       const pullRequest = await deps.readPullRequest(ctx, branchName);
       ownPullRequestAbsent = !pullRequest.number && !pullRequest.state;
       pullRequestState = pullRequest.state;
+      if (pullRequest.mergedAt && pullRequest.headRefName === `strike/${ctx.issueId.toLowerCase()}` && splitProjectOf(ctx.issueId)) merged.privateStrike = true;
       merged.mergedAt = pullRequest.mergedAt;
       merged.mergeCommit = typeof pullRequest.mergeCommit === 'string'
         ? pullRequest.mergeCommit
@@ -913,7 +922,7 @@ export async function evaluateDodGate(
   // row 4, not from a stored strikeLandingState.
   const readForgeMerge = deps.forgeMerge ?? readRepoLandingEvidence;
   const landing: LandingEvidence = {
-    strikeLanded: Boolean(merged.containedStrikeHead),
+    strikeLanded: Boolean(merged.containedStrikeHead) || merged.privateStrike === true,
     closing: merged.closing,
     // PAN-5209: a non-GitHub-tracked issue falls back to merged forge artifacts for rows 1/2.
     ...(ctx.github ? {} : { forgeMerge: memoizeOnce(() => readForgeMerge(ctx.issueId)) }),

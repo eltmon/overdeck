@@ -69,7 +69,8 @@ Settings API and shown in **Settings → Telemetry**.
 Vitest (`VITEST` set) and `NODE_ENV=test` still block telemetry unconditionally,
 as they did before automatic exclusions existed — a belt-and-braces check
 inside `AnalyticsService`, independent of `resolveTelemetryState()`. Every CI
-workflow (`ci.yml`, `windows-smoke.yml`) and every test harness that spawns a
+workflow (`ci.yml`, `windows-smoke.yml`, `windows-conversation.yml`,
+`windows-terminal.yml`) and every test harness that spawns a
 real server or CLI process additionally sets `OVERDECK_TELEMETRY=0` itself, so
 a CI run or test process never relies on the auto-exclusion alone.
 
@@ -596,6 +597,8 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/machines/work/projects`
 - `/api/machines/work/projects/:jobId`
 - `/api/machines/work/workers`
+- `/api/managed-bots`
+- `/api/managed-bots/find`
 - `/api/memory/inject`
 - `/api/memory/session/start`
 - `/api/memory/turn`
@@ -705,10 +708,14 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `/api/telemetry/client-config`
 - `/api/tickets/:key/work`
 - `/api/to-approve`
+- `/api/to-approve/:id/answer-first`
 - `/api/to-approve/:id/approve`
+- `/api/to-approve/:id/automatic`
 - `/api/to-approve/:id/decline`
 - `/api/to-approve/:id/files/:n`
+- `/api/to-approve/:id/hold`
 - `/api/to-approve/notice-seen`
+- `/api/to-approve/people`
 - `/api/ui/open`
 - `/api/usage-limit-hold`
 - `/api/usage-limit-hold/:id/auto-continue`
@@ -798,6 +805,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `linear-mcp-auth`
 - `linked-conversations`
 - `machines`
+- `managed-bots`
 - `mcp`
 - `mcp-oauth`
 - `memory`
@@ -999,6 +1007,7 @@ It rewrites the domain table and the lists. Edit the event table by hand.
 - `link_machine_wait`
 - `link_pull_request`
 - `list_bot_tasks`
+- `list_bots`
 - `list_conversations`
 - `list_machines`
 - `list_order_book_candidates`
@@ -1213,8 +1222,8 @@ ORDER BY installs DESC
 
 ## Hosted services
 
-The overdeck.ai account, directory and share Workers (`services/account`,
-`services/connect` and `services/share`) send no telemetry to PostHog. They keep
+The overdeck.ai account, directory, share and vault Workers (`services/account`,
+`services/connect`, `services/share` and `services/vault`) send no telemetry to PostHog. They keep
 only Cloudflare's own request metrics. The events above already measure the
 link, pairing and relay funnel from the machines. Both the account and
 directory Workers hold GitHub account ids and device ids by design, so any
@@ -1333,9 +1342,14 @@ in local stderr, while PostHog receives only the sanitized category. The bounded
 flush shares the two-second telemetry deadline, then the process exits nonzero.
 Frontend production builds generate hidden source maps: the
 JavaScript bundles contain no `sourceMappingURL` comments. The
-release workflow injects and uploads the exact CI-built bundle when
-`POSTHOG_CLI_API_KEY` is available, then removes the map files before npm
-publishing. A missing key prints a warning and does not block the release.
+release workflow injects and uploads the exact CI-built bundle with `hog` when
+`HOG_PERSONAL_API_KEY` is available, then removes the map files before npm
+publishing. A missing key prints a warning and does not block the release, and
+nothing is uploaded without the repository secrets `HOG_PERSONAL_API_KEY` and
+`HOG_PROJECT_ID`. Both `hog` commands set `--release-mode symbol-set`: the
+default, `event`, writes a release ID into each script, which the browser SDK
+would send with each exception. The commands and the key's scope are in
+[reference/posthog-agents.mdx](../reference/posthog-agents.mdx).
 
 ## Feature flags
 

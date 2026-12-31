@@ -1,6 +1,6 @@
 /** PAN-7962, PAN-8032: `POST /api/backlog/sequence/labels` says what it did, and the next read knows it. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ unparkIssue: vi.fn(), park: vi.fn(), ready: vi.fn(), release: vi.fn(), objection: vi.fn(), patchIssue: vi.fn(), refresh: vi.fn() }));

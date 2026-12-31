@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cwdRefusal, type CwdContainmentDeps } from '../cwd-containment.js';
+import { cwdRefusal, isAbsoluteCwd, type CwdContainmentDeps } from '../cwd-containment.js';
 
 let base: string;
 let home: string;
@@ -112,5 +112,15 @@ describe('cwdRefusal outside $HOME (PAN-6888)', () => {
         `Invalid cwd: ${outside} is outside your home directory and every registered project`,
       );
     }
+  });
+});
+
+describe('isAbsoluteCwd (PAN-531)', () => {
+  it('knows a drive on Windows only, and refuses a folder relative to a drive', () => {
+    expect(isAbsoluteCwd('C:\\Users\\me', 'win32')).toBe(true);
+    expect(isAbsoluteCwd('C:project', 'win32')).toBe(false);
+    expect(isAbsoluteCwd('project', 'win32')).toBe(false);
+    expect(isAbsoluteCwd('C:\\Users\\me', 'linux')).toBe(false);
+    expect(isAbsoluteCwd('/home/me', 'linux')).toBe(true);
   });
 });

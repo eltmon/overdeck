@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../../../../lib/deft/__tests__/fixtures/directive', import.meta.url));

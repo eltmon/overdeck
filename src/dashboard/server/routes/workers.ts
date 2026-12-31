@@ -23,7 +23,7 @@
  */
 import { isEffortLevel } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
 import { stopAgent } from '../../../lib/agents/termination.js';
@@ -40,7 +40,7 @@ import { httpHandler } from './http-handler.js';
 import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 
 /** The `pan worker run --harness` set (`src/cli/commands/worker.ts`). */
-const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
+const HARNESSES: readonly RuntimeName[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export type ParsedStartWorkerBody = { ok: true; value: StartWorkerOptions } | { ok: false; error: string };
 

@@ -620,11 +620,15 @@ An agent asks the operator a question and carries on
 
 `GET /api/to-approve`, `GET /api/to-approve/:id/files/:n` (a file that came
 with the message, PAN-7891), `POST /api/to-approve/:id/approve`, `POST
-/api/to-approve/:id/decline` and `POST /api/to-approve/notice-seen` need
+/api/to-approve/:id/decline`, `POST /api/to-approve/notice-seen` and the four
+routes of the countdown (PAN-8246: `POST /api/to-approve/:id/automatic`,
+`/:id/hold`, `/:id/answer-first` and `POST /api/to-approve/people`) need
 `approve`, the GETs too, and the handler accepts only a person's own credential:
 the root session, a paired device or a paired phone. Everything else is **403**
 `owner-only`: an approval hands a text of somebody else to a model, and every
-unisolated agent on this machine can read the internal token. The feed
+unisolated agent on this machine can read the internal token. Who may switch on
+a countdown decides about texts that nobody reads first, so those routes have the
+same rule, and the list of the people is only in the feed of the first GET. The feed
 `toApprove` of `GET /api/needs-you/feeds` follows the same rule. This is no
 boundary against a process of the server's OS user, which can read the database and the files that wait.
 

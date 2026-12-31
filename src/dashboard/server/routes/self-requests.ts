@@ -27,7 +27,7 @@
  * `unknown-request`.
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { hasLocalLink, localLinkRefusal, publicAddress } from '../../../lib/local-links.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -112,7 +112,11 @@ function requestLabel(caller: SelfCaller): string {
 /** The wait route's answer for a request view. */
 function secretWaitAnswer(view: AgentRequestView): Record<string, unknown> {
   if (view.status === 'pending') return { requestId: view.id, status: 'pending', next: next(view.id) };
-  if (view.status === 'delivered') return { requestId: view.id, status: 'delivered', file: view.result?.file };
+  if (view.status === 'delivered') {
+    return view.result?.file === undefined
+      ? { requestId: view.id, status: 'delivered', message: 'Stored as the key of the custom gateway. You get no file; start a run with the gateway model.' }
+      : { requestId: view.id, status: 'delivered', file: view.result.file };
+  }
   return { requestId: view.id, status: view.status };
 }
 

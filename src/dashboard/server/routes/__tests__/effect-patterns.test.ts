@@ -9,7 +9,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { Effect, Layer } from 'effect';
-import { HttpServerResponse as HttpServerResponseModule } from 'effect/unstable/http';
+import { HttpServerResponse as HttpServerResponseModule } from 'effect/http';
 
 type HttpServerResponse = HttpServerResponseModule.HttpServerResponse;
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';

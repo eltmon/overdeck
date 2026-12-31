@@ -19,7 +19,7 @@
  * cacheable, and no answer or log line carries the account's access token.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { claimMcpHostname, type McpHostnameResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';

@@ -1,6 +1,6 @@
 import { Effect } from 'effect';
 import { isAgentPane, paneAgentKey } from '@overdeck/contracts';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { getRunawaySnapshot } from '../../../../lib/cloister/runaway-process-patrol.js';

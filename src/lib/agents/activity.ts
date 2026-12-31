@@ -13,7 +13,7 @@ import {
   readLatestIndexedSessionId,
 } from '../session-history.js';
 
-/** Activity log entry (still written by heartbeat-hook as a forensic artifact). */
+/** Activity log entry (still written by the PostToolUse hook as a forensic artifact). */
 export interface ActivityEntry {
   ts: string;
   tool: string;

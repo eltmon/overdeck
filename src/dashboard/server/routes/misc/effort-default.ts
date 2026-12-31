@@ -9,7 +9,7 @@
  * malformed issue id is ignored, not rejected.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { resolveEffort } from '../../../../lib/agents/resolve-effort.js';
 import { normalizeHarness } from '../../../../lib/overdeck/conversations.js';

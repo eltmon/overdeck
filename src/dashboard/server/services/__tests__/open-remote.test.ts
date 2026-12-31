@@ -1,5 +1,5 @@
 /** PAN-4650 WI-20: Open in editor launches `code --remote ssh-remote+<host> <cwd>` with the cwd from the cache. */
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 import type { SharedConversationRow } from '@overdeck/contracts';
 

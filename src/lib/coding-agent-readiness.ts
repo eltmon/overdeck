@@ -106,7 +106,7 @@ async function piSignIn(ctx: SignInContext): Promise<SignInResult | null> {
   const provider = ctx.defaultProvider;
   if (provider === 'openai') {
     const ok = (await ctx.deps.piCodexAuth()).status === 'ok';
-    return { ok, detail: ok ? 'Signed in to OpenAI' : 'Not signed in to OpenAI', commands: ['pan pi-auth login'], hint: null };
+    return { ok, detail: ok ? 'Signed in to OpenAI' : 'Not signed in to OpenAI', commands: ['pi auth login openai-codex'], hint: null };
   }
   if (provider === 'ollama') {
     return { ok: true, detail: 'Local Ollama model, no sign-in needed', commands: [], hint: null };
@@ -182,6 +182,20 @@ export const CODING_AGENT_SETUP: readonly CodingAgentSetup[] = [
   },
   { harness: 'prime-agent', prerequisiteId: 'prime-agent', label: 'Prime Agent', shortLabel: 'Prime Agent' },
 ];
+
+/**
+ * Whether this harness is signed in for a model of `provider`; null when Overdeck cannot tell.
+ * Unlike the report above it names the conversation's own provider, not the default model's.
+ */
+export async function readCodingAgentSignIn(
+  harness: RuntimeName,
+  provider: string | null,
+  deps: Partial<CodingAgentDeps> = {},
+): Promise<SignInResult | null> {
+  const resolved: CodingAgentDeps = { ...defaultDeps, ...deps };
+  const setup = CODING_AGENT_SETUP.find((entry) => entry.harness === harness);
+  return await setup?.signIn?.({ deps: resolved, config: resolved.loadConfig(), force: false, isDefault: true, defaultProvider: provider }) ?? null;
+}
 
 /**
  * The default model and the harness it resolves to by provider precedence

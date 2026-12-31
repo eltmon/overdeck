@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const configMock = vi.hoisted(() => ({ loadConfigSync: vi.fn(() => ({ config: {} })) }));
 vi.mock('../config-yaml.js', () => ({ loadConfigSync: configMock.loadConfigSync }));
@@ -23,6 +23,7 @@ import {
   harnessPathExport,
   isWindowsInteropPath,
   listHarnessInstalls,
+  npmProgramPath,
   prepareHarnessLaunch,
   resolveExecutable,
   resolveExecutableDetailed,
@@ -236,6 +237,53 @@ describe('resolveExecutable', () => {
       accessExecutable: executableAccess(['/home/test/.kimi-code/bin/kimi']),
       runCommand,
     })).resolves.toBe('/home/test/.kimi-code/bin/kimi');
+  });
+});
+
+describe('on Windows (PAN-531)', () => {
+  const HOME = 'C:\\Users\\me';
+  const APPDATA = `${HOME}\\AppData\\Roaming`;
+  const NPM_PROGRAM = 'node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe';
+  beforeEach(() => { vi.stubEnv('APPDATA', APPDATA); });
+  afterEach(() => { vi.unstubAllEnvs(); });
+  const on = (platform: NodeJS.Platform, files: string[]) => ({
+    platform, home: HOME, cwd: HOME, pathValue: 'C:\\Program Files\\nodejs;D:\\tools', allowLoginShell: false,
+    accessExecutable: executableAccess(files), resolveRealPath: async (path: string) => path,
+    runCommand: vi.fn(async () => { throw new Error('npm is a .cmd'); }),
+  });
+
+  it.each(['D:\\tools\\claude.exe', `${HOME}\\.local\\bin\\claude.exe`])('finds %s', async (file) => {
+    await expect(resolveExecutable('claude', on('win32', [file]))).resolves.toBe(file);
+    await expect(listHarnessInstalls('claude-code', on('win32', [file]))).resolves.toEqual([file]);
+  });
+
+  it('does not take claude.cmd, nor the shell script of npm beside it', async () => {
+    const files = ['D:\\tools\\claude.cmd', 'D:\\tools\\claude'];
+    await expect(resolveExecutable('claude', on('win32', files))).resolves.toBeNull();
+    await expect(listHarnessInstalls('claude-code', on('win32', files))).resolves.toEqual([]);
+  });
+
+  it.each(['D:\\tools', `${APPDATA}\\npm`, `${HOME}\\.local`])('takes the program behind the claude.cmd in %s, without a call of npm (PAN-8132)', async (folder) => {
+    const program = `${folder}\\${NPM_PROGRAM}`;
+    const options = on('win32', [`${folder}\\claude.cmd`, program]);
+    await expect(resolveExecutable('claude', options)).resolves.toBe(program);
+    await expect(listHarnessInstalls('claude-code', options)).resolves.toEqual([program]);
+    expect(options.runCommand).not.toHaveBeenCalled();
+  });
+
+  it('goes on after a claude.cmd whose program is missing', async () => {
+    const files = ['D:\\tools\\claude.cmd', `${HOME}\\.local\\bin\\claude.exe`];
+    await expect(resolveExecutable('claude', on('win32', files))).resolves.toBe(files[1]);
+  });
+
+  it('knows the npm program of claude only', () => {
+    expect(npmProgramPath('C:\\npm', 'claude')).toBe(`C:\\npm\\${NPM_PROGRAM}`);
+    expect(npmProgramPath('C:\\npm', 'codex')).toBeNull();
+  });
+
+  it('writes the folder as one entry of the PATH of bash', async () => {
+    const launch = await prepareHarnessLaunch('claude-code', on('win32', [`${HOME}\\.local\\bin\\claude.exe`]));
+    expect(launch.pathExport).toBe(`export PATH='/c/Users/me/.local/bin':"$PATH"`);
   });
 });
 

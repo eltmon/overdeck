@@ -18,6 +18,7 @@ import { lstat, mkdir, readdir, realpath, rename, rm, stat, symlink, unlink } fr
 import { delimiter, dirname, isAbsolute, join, sep } from 'node:path';
 
 import { ensureSocatInstalled, resolveManagedSocat, type SocatDeps } from '../isolation-prereqs/socat.js';
+import { hookNodeCandidates } from '../hook-node.js';
 import { shellQuote } from '../shell-quote.js';
 
 export const CLAUDE_SANDBOX_PREREQUISITES = ['bwrap', 'socat'] as const;
@@ -30,6 +31,8 @@ export interface SandboxPrerequisiteDeps {
   platform?: NodeJS.Platform;
   /** The PATH searched for bwrap, and for socat when Overdeck's copy is unavailable. Defaults to `process.env.PATH`. */
   searchPath?: string;
+  /** The Nodes to try for the write guard, in order. Defaults to `hookNodeCandidates()`. */
+  hookNodes?: readonly string[];
   /** Seams for Overdeck's socat (home, pins, download). */
   socat?: SocatDeps;
 }
@@ -40,6 +43,8 @@ export interface ClaudeSandboxBinaries {
   /** Real paths of binaries taken from PATH; the launch links each into its `sandbox-bin`. */
   linked: Partial<Record<SandboxPrerequisite, string>>;
   missing: SandboxPrerequisite[];
+  /** The real path of the Node that runs the write guard (PAN-8130), or why there is none. */
+  guardNode: { path: string } | { refused: string };
   /** Why a binary that exists was not used, or why Overdeck's socat could not be installed. */
   notes: string[];
 }
@@ -96,6 +101,37 @@ async function usableOnPath(name: string, searchPath: string, writableRoots: rea
 }
 
 /**
+ * Why an isolated agent could change the Node at the real path `real`, and so switch the guard off, or null.
+ * Milder than `untrustedReason`: this Node also runs Overdeck itself, and good ones fail that rule. Homebrew
+ * makes its folders writable by the group `admin`, and an unpacked nodejs.org archive can belong to another
+ * uid. The agent is in neither place. On Windows the mode bits say nothing: every file looks writable there.
+ */
+async function guardNodeReason(real: string, writableRoots: readonly string[], platform: NodeJS.Platform): Promise<string | null> {
+  if (isUnder(real, writableRoots)) return `${real} is in a directory an isolated agent can write`;
+  if (platform === 'win32') return null;
+  for (let path = real; ; path = dirname(path)) {
+    const info = await stat(path).catch(() => null);
+    if (info === null) return `${path} cannot be read`;
+    const sticky = info.isDirectory() && (info.mode & 0o1000) !== 0;
+    if ((info.mode & 0o002) !== 0 && !sticky) return `${path} is writable by every user`;
+    if (path === dirname(path)) return null;
+  }
+}
+
+/** The first Node that the agent cannot change. Real paths are used, so that no link on the way counts. */
+async function findGuardNode(nodes: readonly string[], roots: readonly string[], platform: NodeJS.Platform): Promise<ClaudeSandboxBinaries['guardNode']> {
+  const refused = new Set<string>();
+  for (const node of nodes) {
+    const real = await realpath(node).catch(() => null);
+    if (real === null) continue;
+    const reason = await guardNodeReason(real, roots, platform);
+    if (reason === null) return { path: real };
+    refused.add(reason);
+  }
+  return { refused: [...refused].join('; ') || 'Node.js was not found' };
+}
+
+/**
  * The sandbox binaries a launch would use. `install: true` (a launch) installs Overdeck's socat
  * first when it is missing or does not match its pin; `pan doctor` only looks. `writableRoots` are
  * the directories the agent can write (its policy's `allowWrite`).
@@ -104,12 +140,13 @@ export async function findClaudeSandboxBinaries(
   options: { install: boolean; writableRoots: readonly string[] },
   deps: SandboxPrerequisiteDeps = {},
 ): Promise<ClaudeSandboxBinaries> {
-  const result: ClaudeSandboxBinaries = { managedSocatDir: null, linked: {}, missing: [], notes: [] };
+  const roots = await realWritableRoots(options.writableRoots);
   const platform = deps.platform ?? process.platform;
+  const guardNode = await findGuardNode(deps.hookNodes ?? hookNodeCandidates(), roots, platform);
+  const result: ClaudeSandboxBinaries = { managedSocatDir: null, linked: {}, missing: [], notes: [], guardNode };
   if (platform !== 'linux') return result;
   const socatDeps: SocatDeps = { platform, ...deps.socat };
   const searchPath = deps.searchPath ?? process.env.PATH ?? '';
-  const roots = await realWritableRoots(options.writableRoots);
 
   let managed = await resolveManagedSocat(socatDeps);
   if (managed === null && options.install) {

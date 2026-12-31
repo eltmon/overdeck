@@ -22,7 +22,7 @@ import {
   type Harness,
 } from '@overdeck/contracts';
 import { Effect, Layer, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { workspaceContextWithoutProjectLayer } from '../../../lib/context-layers/assemble.js';
 import { renderForHarness, validateTemplate } from '../../../lib/context-layers/harness.js';

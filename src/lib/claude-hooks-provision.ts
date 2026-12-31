@@ -1,38 +1,35 @@
 /**
- * Non-interactive Claude Code hook provisioning for machines that never run
- * the pan CLI — the desktop app (PAN-2595).
+ * Installs and registers Overdeck's Claude Code hooks without a question: for `pan sync`,
+ * `pan admin hooks install`, each Claude Code launch, and the boot of the desktop app, whose users
+ * never run the pan CLI (PAN-2595).
  *
- * Mirrors what `pan admin hooks install` does, minus everything interactive:
- * copy the shell hook scripts from sync-sources/hooks/ and the tsdown hook
- * bundles from <packageRoot>/dist/hooks/ (PAN-6079; a bundle that is not built
- * is skipped and its deployed copy left in place) into ~/.overdeck/bin/, then
- * delta-register them in ~/.claude/settings.json via the shared table
- * (src/lib/claude-hooks-registration.ts). Safe-settings guarantees hold
- * (PAN-1137): an unparseable settings.json is never overwritten — we skip
- * with a reason instead of process.exit — and every write is backed up and
- * atomic. Idempotent: a machine with everything registered results in no
- * write at all.
+ * The order keeps running sessions safe (PAN-8130): copy the files to <OVERDECK_HOME>/bin/, check
+ * that the hook program is there, write ~/.claude/settings.json, and only then delete the files of
+ * retired hooks. A step that fails leaves all later ones undone. An unparseable settings.json is
+ * never written (PAN-1137), each write is backed up and atomic, and without a change there is none.
  *
- * Never throws; returns a result the caller can log. Runs async probes only
- * (no execSync — this is server-boot-reachable code).
+ * Bundles come from <packageRoot>/dist/hooks/ (PAN-6079); one that is not built is skipped and its
+ * deployed copy stays. Never throws, and starts no program: the server calls this.
  */
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { copyFileAtomicSync } from './atomic-copy.js';
 import {
   applyOverdeckHookRegistrations,
+  HOOK_PROGRAM,
   HOOK_SCRIPT_NAMES,
   hookScriptSourcePath,
   isHookBundle,
   type ClaudeSettings,
 } from './claude-hooks-registration.js';
 import { atomicWriteJson, backupSettings, pruneBackups } from './claude-settings-file.js';
+import { listCandidateCheckouts } from './legacy-tldr-cleanup.js';
 import { BIN_DIR, BUILT_HOOKS_DIR, SYNC_SOURCES } from './paths.js';
-import { jqAvailable, probeJq, type JqState } from './prereqs/jq.js';
+import { retiredFilesIn, retireOldHooks } from './retired-hooks.js';
 
 export interface ProvisionClaudeHooksResult {
   ok: boolean;
@@ -41,105 +38,100 @@ export interface ProvisionClaudeHooksResult {
   /** Whether settings.json was written (false when already fully registered). */
   changed: boolean;
   binariesSynced: number;
+  /** Events that got an entry or another Node. */
   registered: string[];
+  /** `<event>:<file>` of the entries removed. */
   pruned: string[];
   /** Hook bundles not built in the bundles dir; skipped, deployed copies left in place (PAN-6079). */
   missingBundles: string[];
+  /** Files of retired hooks deleted from the bin folder. */
+  retired: string[];
+  /** Why files of retired hooks are still there; the new hooks work all the same. */
+  warning?: string;
 }
 
-export async function provisionClaudeHooks(
-  options: { settingsPath?: string; binDir?: string; bundlesDir?: string; jqProbe?: () => Promise<JqState> } = {},
-): Promise<ProvisionClaudeHooksResult> {
-  const none: Omit<ProvisionClaudeHooksResult, 'ok' | 'reason'> = {
-    changed: false,
-    binariesSynced: 0,
-    registered: [],
-    pruned: [],
-    missingBundles: [],
-  };
+export interface ProvisionClaudeHooksOptions {
+  settingsPath?: string;
+  binDir?: string;
+  bundlesDir?: string;
+  /** The checkouts whose `.claude` files can hold old entries. */
+  listCheckouts?: () => string[];
+  /** Look through the checkouts also when nothing old is left here (`pan sync`). */
+  sweep?: boolean;
+  /** Copy the files, but write no settings and delete nothing. */
+  dryRun?: boolean;
+}
+
+export async function provisionClaudeHooks(options: ProvisionClaudeHooksOptions = {}): Promise<ProvisionClaudeHooksResult> {
+  const result: ProvisionClaudeHooksResult = { ok: false, changed: false, binariesSynced: 0, registered: [], pruned: [], missingBundles: [], retired: [] };
+  const failed = (reason: string): ProvisionClaudeHooksResult => ({ ...result, reason });
 
   // Under a test runner the default settingsPath still resolves to the
   // developer's REAL ~/.claude/settings.json while binDir follows the test's
   // temp OVERDECK_HOME — provisioning would register hook commands under a
   // per-run mkdtemp dir into the live settings file, where they outlive the
-  // temp dir and fire "not found" hook errors on every matching tool call
-  // (observed: dozens of /tmp/pan-agent-role-* linear-mcp-auth-hook entries
-  // accumulated by agent-state-role.test.ts runs reaching the spawn path).
+  // temp dir and fire "not found" hook errors on every matching tool call.
   // Tests that exercise provisioning pass explicit settingsPath/binDir.
   if (!options.settingsPath && process.env.VITEST) {
-    return {
-      ok: true,
-      reason: 'test runner detected with default settingsPath — skipping real ~/.claude/settings.json provisioning',
-      ...none,
-    };
+    return { ...failed('test runner detected with default settingsPath — skipping real ~/.claude/settings.json provisioning'), ok: true };
   }
 
   const settingsPath = options.settingsPath ?? join(homedir(), '.claude', 'settings.json');
   const binDir = options.binDir ?? BIN_DIR;
+  const dirs = { sources: SYNC_SOURCES.hooks, bundles: options.bundlesDir ?? BUILT_HOOKS_DIR };
 
   try {
-    if (!existsSync(SYNC_SOURCES.hooks)) {
-      return { ok: false, reason: `hook sources not shipped in this install (${SYNC_SOURCES.hooks})`, ...none };
-    }
-    // The hook scripts are jq-dependent bash; without jq they fail silently on
-    // every tool call. Skip and let the setup checklist surface the gap. A
-    // working managed jq (PAN-6656) counts as available even off the process
-    // PATH, because every local agent/conversation launch prepends the shim dir.
-    if (!jqAvailable(await (options.jqProbe ?? (() => probeJq()))())) {
-      return { ok: false, reason: 'jq is not installed — hooks require it (see the setup checklist)', ...none };
-    }
-
-    // Copy the explicit script list (NOT syncHooksSync — its extension filter
-    // skips pan-hook-lib.sh, the shared library every hook sources).
+    if (!existsSync(dirs.sources)) return failed(`hook sources not shipped in this install (${dirs.sources})`);
     mkdirSync(binDir, { recursive: true });
-    let binariesSynced = 0;
-    const missingBundles: string[] = [];
-    const dirs = { sources: SYNC_SOURCES.hooks, bundles: options.bundlesDir ?? BUILT_HOOKS_DIR };
-    for (const scriptName of HOOK_SCRIPT_NAMES) {
-      const sourcePath = hookScriptSourcePath(scriptName, dirs);
-      if (!existsSync(sourcePath) && isHookBundle(scriptName)) {
-        missingBundles.push(scriptName);
-        continue;
+    for (const name of HOOK_SCRIPT_NAMES) {
+      const sourcePath = hookScriptSourcePath(name, dirs);
+      if (existsSync(sourcePath)) {
+        copyFileAtomicSync(sourcePath, join(binDir, name), 0o755);
+        result.binariesSynced++;
+      } else if (isHookBundle(name)) {
+        result.missingBundles.push(name);
+      } else {
+        return failed(`hook script missing from install: ${sourcePath}`);
       }
-      if (!existsSync(sourcePath)) {
-        return { ok: false, reason: `hook script missing from install: ${sourcePath}`, ...none };
-      }
-      copyFileAtomicSync(sourcePath, join(binDir, scriptName), 0o755);
-      binariesSynced++;
+    }
+    if (!existsSync(join(binDir, HOOK_PROGRAM))) {
+      return failed(`${HOOK_PROGRAM} is not built (${dirs.bundles}) — run npm run build`);
     }
 
-    // Read settings ourselves: parse failure means SKIP, never overwrite
-    // (PAN-1137). A missing file is a legitimate fresh install.
+    // A missing file is a legitimate fresh install; an unreadable one is never written (PAN-1137).
     let settings: ClaudeSettings = {};
     if (existsSync(settingsPath)) {
       try {
         settings = JSON.parse(await readFile(settingsPath, 'utf-8')) as ClaudeSettings;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        return {
-          ok: false,
-          reason: `${settingsPath} is not valid JSON (${msg}) — refusing to write; fix or restore a .pan-backup first`,
-          ...none,
-          binariesSynced,
-          missingBundles,
-        };
+        return failed(`${settingsPath} is not valid JSON (${msg}) — refusing to write; fix or restore a .pan-backup first`);
       }
     }
 
     const { added, removed } = applyOverdeckHookRegistrations(settings, binDir);
-
-    if (added.length === 0 && removed.length === 0) {
-      return { ok: true, changed: false, binariesSynced, registered: [], pruned: [], missingBundles };
+    result.registered = added;
+    result.pruned = removed;
+    if (options.dryRun) return { ...result, ok: true };
+    if (added.length > 0 || removed.length > 0) {
+      backupSettings(settingsPath);
+      atomicWriteJson(settingsPath, settings);
+      pruneBackups(settingsPath);
+      result.changed = true;
     }
-
-    backupSettings(settingsPath);
-    atomicWriteJson(settingsPath, settings);
-    pruneBackups(settingsPath);
-    return { ok: true, changed: true, binariesSynced, registered: added, pruned: removed, missingBundles };
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: msg, ...none };
+    return failed(err instanceof Error ? err.message : String(err));
   }
+
+  if (options.sweep || result.pruned.length > 0 || retiredFilesIn(binDir).length > 0) {
+    try {
+      const checkouts = (options.listCheckouts ?? listCandidateCheckouts)();
+      result.retired = retireOldHooks({ checkouts, binDir, mcpPath: join(dirname(settingsPath), 'mcp.json') }).deleted;
+    } catch (err) {
+      result.warning = `old hook files were left in ${binDir}: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  return { ...result, ok: true };
 }
 
 /**
@@ -154,10 +146,11 @@ export async function provisionClaudeHooksForDesktopBoot(): Promise<void> {
     if (result.missingBundles.length > 0) {
       console.warn(`[overdeck] Claude hook bundles not built in ${BUILT_HOOKS_DIR}: ${result.missingBundles.join(', ')}; left the deployed copies in place`);
     }
+    if (result.warning) console.warn(`[overdeck] Claude hooks: ${result.warning}`);
     if (!result.ok) {
       console.warn(`[overdeck] Claude hook provisioning skipped: ${result.reason}`);
     } else if (result.changed) {
-      console.log(`[overdeck] Claude hooks provisioned: ${result.binariesSynced} scripts, registered ${result.registered.length} hook(s)${result.pruned.length ? `, pruned ${result.pruned.length} stale` : ''}`);
+      console.log(`[overdeck] Claude hooks provisioned: ${result.binariesSynced} files, registered ${result.registered.length} hook(s)${result.pruned.length ? `, pruned ${result.pruned.length} stale` : ''}`);
     } else {
       console.log('[overdeck] Claude hooks already provisioned (no settings change)');
     }

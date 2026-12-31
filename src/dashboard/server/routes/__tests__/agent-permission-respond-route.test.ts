@@ -4,7 +4,7 @@
  */
 import type { ChannelPermissionRequestSnapshot, ResolvedChannelPermissionDecision } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ append: vi.fn(), deliver: vi.fn(), activity: vi.fn() }));

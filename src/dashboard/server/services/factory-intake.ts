@@ -142,7 +142,7 @@ function refusesFinally(decision: Decision): boolean {
 
 /** The door of one provider at the approval gate. It reads the install freshly, because the list may have changed while the message waited. */
 export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps: Pick<IntakeDeps, 'installs' | 'tokens' | 'now'>): GateDoor<DelegationCommand> {
-  const { comments, loadFile } = door;
+  const { comments, loadFile, status } = door;
   const contextOf = async ({ installationId }: DelegationCommand): Promise<IntegrationHandlerContext> => {
     const install = await deps.installs.get(provider, installationId);
     if (install === null) throw new Error('the service is not connected any more');
@@ -150,6 +150,7 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
   };
   return {
     name: provider,
+    account: ({ installationId }) => installationId,
     async allowed({ installationId, actorId }) {
       const install = await deps.installs.get(provider, installationId, { fresh: true });
       return install !== null && [install.installer, ...install.allowlist].some(({ id }) => id === actorId);
@@ -161,6 +162,8 @@ export function intakeDoor(provider: DelegationProvider, door: HandlerDoor, deps
       return asOutsideRequest(`a request from ${provider}`, () => door.approved(command, as, passed, context));
     },
     ...(comments === undefined ? {} : { comments }),
+    // Only where the service has it: else the gate would never use `tell`.
+    ...(status === undefined ? {} : { status }),
     ...(door.postAnswer === undefined ? {} : { postAnswer: async (command: DelegationCommand, text: string) => door.postAnswer?.(command, text, await contextOf(command)) }),
     ...(loadFile === undefined ? {} : { files: { key: ({ installationId, event }: DelegationCommand) => chatFileKey(provider, installationId, event.id), refs: chatFileRefs, load: loadFile } }),
   };

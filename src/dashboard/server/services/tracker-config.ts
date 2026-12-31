@@ -14,7 +14,9 @@
 import { existsSync } from 'fs';
 import { readFile } from 'fs/promises';
 import { loadConfigSync as loadYamlConfig } from '../../../lib/config-yaml.js';
+import { projectIssuePrefixes } from '../../../lib/project-tracker-type.js';
 import { loadProjectsConfigSync, getIssuePrefix } from '../../../lib/projects.js';
+import { hasOwnTicketsRepository, prefixTicketsProblem, ticketsRepositoryOf } from '../../../lib/projects/issues-repo.js';
 import { userAccess } from '../../../lib/user-access.js';
 
 interface GitHubRepoEntry { owner: string; repo: string; prefix?: string }
@@ -38,15 +40,22 @@ export async function initTrackerConfigCache(): Promise<void> {
 // ─── Repositories of projects.yaml (read at the time of use) ──────────────────
 
 interface RegisteredRepos {
-  /** Every project with a `github_repo`. */
+  /** The tickets repository of every project: `github_repo`, or `issues_repo` (PAN-8020). */
   tracked: GitHubRepoEntry[];
   /** PAN-6887: the ones polled beside GITHUB_REPOS; see `mergePrefixedRepos`. */
   prefixed: GitHubRepoEntry[];
+  /** PAN-8020: every `github_repo`, and those of them that hold the tickets too, or the tickets only. Lower case. */
+  code: ReadonlySet<string>;
+  tickets: ReadonlySet<string>;
+  /** The prefixes whose project sets `issues_repo`: an entry of GITHUB_REPOS does not count for them. */
+  ownTickets: ReadonlySet<string>;
 }
+
+const slugOf = ({ owner, repo }: GitHubRepoEntry): string => `${owner}/${repo}`.toLowerCase();
 
 /** The `projects` object the lists were derived from; a reloaded config is another one. */
 let derivedFrom: object | null = null;
-let registered: RegisteredRepos = { tracked: [], prefixed: [] };
+let registered: RegisteredRepos = { tracked: [], prefixed: [], code: new Set(), tickets: new Set(), ownTickets: new Set() };
 
 /**
  * PAN-7792: `pan project add` writes projects.yaml in the CLI process, so no event
@@ -60,17 +69,26 @@ function registeredRepos(): RegisteredRepos {
   try {
     const { projects } = loadProjectsConfigSync();
     if (projects === derivedFrom) return registered;
-    const tracked = Object.values(projects)
-      .flatMap((project) => {
-        if (!project.github_repo) return [];
-        const [owner, repo] = project.github_repo.split('/');
-        if (!owner || !repo) return [];
-        const entry: GitHubRepoEntry = { owner, repo, prefix: getIssuePrefix(project) ? getIssuePrefix(project) : undefined };
-        return [{ entry, jira: project.tracker === 'jira' }];
+    const code = new Set<string>();
+    const ownTickets = new Set<string>();
+    const tracked = Object.entries(projects)
+      .flatMap(([key, project]) => {
+        const [owner, repo] = project.github_repo?.split('/') ?? [];
+        const github = owner && repo ? { owner, repo } : null;
+        if (github) code.add(slugOf(github));
+        const isApart = hasOwnTicketsRepository(project);
+        if (isApart) for (const prefix of projectIssuePrefixes(key, project)) ownTickets.add(prefix);
+        const tickets = isApart ? ticketsRepositoryOf(project) : github;
+        const prefix = getIssuePrefix(project) || undefined;
+        if (!tickets || (prefix && prefixTicketsProblem(projects, prefix))) return [];
+        return [{ entry: { ...tickets, prefix }, jira: project.tracker === 'jira' }];
       });
     registered = {
       tracked: tracked.map(({ entry }) => entry),
       prefixed: tracked.filter(({ entry, jira }) => entry.prefix && !jira).map(({ entry }) => entry),
+      code,
+      tickets: new Set(tracked.map(({ entry }) => slugOf(entry))),
+      ownTickets,
     };
     derivedFrom = projects;
   } catch {
@@ -91,15 +109,26 @@ function envGitHubRepos(): GitHubRepoEntry[] {
 }
 
 /**
- * PAN-7792: the repositories whose GitHub webhooks the dashboard accepts, as
- * lower-case `owner/repo`: every GITHUB_REPOS entry and every `github_repo` in
- * projects.yaml, with or without a prefix, Jira or not, no token needed. The
- * poller's list in getGitHubConfig() is narrower because it reads every page.
+ * PAN-7792: what a repository is to the dashboard, which decides the GitHub
+ * webhooks it takes from it. Known are every GITHUB_REPOS entry and every
+ * repository in projects.yaml, with or without a prefix, Jira or not, no token
+ * needed. The poller's list in getGitHubConfig() is narrower because it reads
+ * every page.
+ *
+ * PAN-8020: `code` has the pull requests and checks, `tickets` the issues. Both
+ * are true unless `issues_repo` keeps the tickets apart; both are false for a
+ * repository that nothing names.
  */
-export function webhookRepositories(): ReadonlySet<string> {
-  return new Set(
-    [...envGitHubRepos(), ...registeredRepos().tracked].map(({ owner, repo }) => `${owner}/${repo}`.toLowerCase()),
-  );
+export function webhookRepositoryRole(fullName: string | undefined): { code: boolean; tickets: boolean } {
+  const name = fullName?.toLowerCase() ?? '';
+  const { code, tickets, ownTickets } = registeredRepos();
+  const isListed = envEntriesThatCount(ownTickets).some((entry) => slugOf(entry) === name);
+  return { code: isListed || code.has(name), tickets: isListed || tickets.has(name) };
+}
+
+/** PAN-8020: an old entry must not cancel `issues_repo` without a word. `parseGitHubRepos` has the same rule. */
+function envEntriesThatCount(ownTickets: ReadonlySet<string>): GitHubRepoEntry[] {
+  return envGitHubRepos().filter(({ prefix }) => !prefix || !ownTickets.has(prefix.toUpperCase()));
 }
 
 // GitHub configuration
@@ -239,9 +268,8 @@ export function getGitHubConfig(): GitHubConfig | null {
 
   // 4. Auto-derive repos from projects.yaml if none explicitly configured,
   // else poll the connected ones beside GITHUB_REPOS (PAN-6887)
-  const env = envGitHubRepos();
-  const { tracked, prefixed } = registeredRepos();
-  const repos = env.length === 0 ? [...tracked] : mergePrefixedRepos(env, prefixed);
+  const { tracked, prefixed, ownTickets } = registeredRepos();
+  const repos = envGitHubRepos().length === 0 ? [...tracked] : mergePrefixedRepos(envEntriesThatCount(ownTickets), prefixed);
 
   if (!token || repos.length === 0) return null;
   return { token, repos };

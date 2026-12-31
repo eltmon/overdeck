@@ -77,6 +77,7 @@ import { startPipelinePatrols, stopPipelinePatrols } from './services/pipeline-p
 import { startOutOfBandMergePatrol, stopOutOfBandMergePatrol } from './services/out-of-band-merge-patrol.js';
 import { wakePageStatus } from './services/page-status-wake.js';
 import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './services/scheduled-message-patrol.js';
+import { startKeptStartService, stopKeptStartService } from './services/kept-start-service.js';
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
 import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
@@ -97,7 +98,8 @@ import { primeWorkOwnership } from '../../lib/teams/work-ownership.js';
 import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-service.js';
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
-import { formatBootGateState, resolveBootGates } from '../../lib/boot-gates.js';
+import { formatBootGateState, hostsMachineLinks, isPeerDashboardProcess, resolveBootGates } from '../../lib/boot-gates.js';
+import { prependManagedToolsPath } from '../../lib/managed-tools/path.js';
 import { startDeaconChild, stopDeaconChild } from './services/deacon-supervisor.js';
 import { stopAllKnowledgeViewers } from './services/knowledge-viewer.js';
 import { existsSync } from 'node:fs';
@@ -113,7 +115,6 @@ import { startAnywhere } from './services/anywhere-boot.js';
 import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
 import { installDashboardExceptionHandlers, startServerBootTelemetry } from './telemetry.js';
-import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
 import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
 import { reconcileWorkspacesAtBoot, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
@@ -127,6 +128,7 @@ declare const Bun: unknown;
 // the desktop app, not just detached `pan up`.
 initDashboardLogFile();
 installDashboardExceptionHandlers(); // PAN-7249: after the log file, so what it catches is recorded
+prependManagedToolsPath(process.env); // PAN-8103: the tools Overdeck installed, for everything this process starts
 // Boot-timing anchor: performance.now() here is ms since process start, so this
 // first line's value is the cost of loading/evaluating the bundled module graph
 // (everything before the first statement runs). Combined with the per-line
@@ -136,14 +138,13 @@ console.log(`[boot-timing] module graph loaded at +${Math.round(performance.now(
 console.log(`[overdeck] Boot gates: ${formatBootGateState(resolveBootGates())}`);
 const networkBoot = startNetworkBoot({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7396: whether this link is to be spared
 startServerGitHubBudget({ isPeerDashboard: isPeerDashboardProcess() }); // PAN-7438: before anything can ask GitHub
-void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557: installs a missing Herdr; PAN-7052: starts one a reboot left dead
+void networkBoot.ready.then(() => startTerminalBackendBoot()); // PAN-3956: names the terminal backend once; PAN-6557, PAN-8103: installs what is missing; PAN-7052: starts one a reboot left dead
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
 await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
 const remoteAgentFolders = primeRemoteAgentFolders(); // PAN-7188: runs beside the start work; awaited before the server
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
-if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595
 if (process.env.OVERDECK_MODE === 'desktop') void networkBoot.ready.then(() => import('../../lib/browser/engine-installer.js')).then((m) => m.installBrowserEngineAtDesktopBoot()).catch((error: unknown) => console.warn('[browser] Could not start the browser engine install at boot', error)); // PAN-6336
 
 // Ensure the internal token exists before any in-process CLI sender resolves it (PAN-891).
@@ -626,6 +627,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopPipelinePatrols();
   stopOutOfBandMergePatrol();
   stopScheduledMessagePatrol();
+  stopKeptStartService();
   stopEventLoopMonitor();
   stopTranscriptPoller();
   stopCostReconcileService();
@@ -792,6 +794,9 @@ if (startOutOfBandMergePatrol()) {
 } else {
   console.log('[overdeck] Out-of-band merge patrol SKIPPED — peer dashboard spawns nothing');
 }
+
+// PAN-8169: starts conversations whose messages wait until they can start; a peer starts only its own.
+startKeptStartService();
 
 // PAN-4641: delivers operator messages queued until a usage limit resets.
 if (startScheduledMessagePatrol()) {

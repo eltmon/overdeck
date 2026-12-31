@@ -33,7 +33,7 @@ import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getProjectSync, listProjectsAsync } from '../../../lib/projects.js';
 import { getDefaultCwd } from '../../../lib/default-cwd.js';
@@ -282,6 +282,7 @@ const postProjectsRoute = HttpRouter.add(
       repos?: unknown;
       tracker?: unknown;
       jiraSite?: unknown;
+      issuesRepo?: unknown;
       staysLocal?: unknown;
       operationId?: unknown;
     };
@@ -308,6 +309,7 @@ const postProjectsRoute = HttpRouter.add(
       // PAN-5152: the Add-project dialog's issue-tracker choice.
       tracker: body.tracker === 'jira' ? 'jira' : undefined,
       jiraSite: typeof body.jiraSite === 'string' ? body.jiraSite : undefined,
+      issuesRepo: typeof body.issuesRepo === 'string' ? body.issuesRepo : undefined,
       staysLocal: body.staysLocal === true,
       repos:
         Array.isArray(body.repos) && body.repos.every((repo) => typeof repo === 'string')

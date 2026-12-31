@@ -24,10 +24,58 @@ import {
   parseWorktrees,
   type HygieneRunner,
 } from '../hygiene.js';
+import { OVERDECK_HOME } from '../paths.js';
+import { PROJECTS_CONFIG_FILE, saveProjectsConfig } from '../projects.js';
 
 const execFileAsync = promisify(execFile);
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+
+describe('a project whose tickets are in another repository (PAN-8020)', () => {
+  const project = (root: string, extra: object = {}) => {
+    mkdirSync(OVERDECK_HOME, { recursive: true });
+    saveProjectsConfig({ projects: { app: { name: 'App', path: root, issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets', ...extra } } });
+  };
+  afterEach(() => rmSync(PROJECTS_CONFIG_FILE, { force: true }));
+  const staleIn = async (root: string, asked: string[]) => {
+    const workspace = join(root, 'workspaces', 'feature-abc-12');
+    mkdirSync(workspace, { recursive: true });
+    const { workspaces } = await collectHygieneReport({ root, skip: ['prs', 'agents', 'disk'] }, {
+      async run(command, args) {
+        const line = `${command} ${args.join(' ')}`;
+        if (line.startsWith('gh issue')) { asked.push(line); return line.includes('--repo o/tickets') ? '[{"number":13}]' : '[{"number":12}]'; }
+        if (line.startsWith('git worktree list')) return `worktree ${root}\nbranch refs/heads/main\n\nworktree ${workspace}\nbranch refs/heads/feature/abc-12\n`;
+        return '';
+      },
+      agents: () => [], sessions: () => [],
+    });
+    return workspaces.stale;
+  };
+
+  it('does not call a worktree stale because an issue of the code repository with its number is closed', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hygiene-split-')); roots.push(root);
+    const asked: string[] = [];
+    project(root);
+    expect(await staleIn(root, asked)).toEqual([]);
+    expect(asked).toEqual(['gh issue list --repo o/tickets --state closed --limit 500 --json number']);
+  });
+
+  it('leaves the worktrees alone and asks nothing while issues_repo is not a repository', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hygiene-split-')); roots.push(root);
+    const asked: string[] = [];
+    project(root, { issues_repo: 'tickets' });
+    expect(await staleIn(root, asked)).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  it('asks as before when the tickets are with the code', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hygiene-one-')); roots.push(root);
+    const asked: string[] = [];
+    project(root, { issues_repo: undefined });
+    expect(await staleIn(root, asked)).toHaveLength(1);
+    expect(asked).toEqual(['gh issue list --state closed --limit 500 --json number']);
+  });
+});
 
 describe('hygiene finding logic', () => {
   it('parses duration thresholds', () => {

@@ -9,7 +9,7 @@ How Overdeck's TypeScript source is built into distributable artifacts.
 | `npm run build` | Full build: CLI + hook bundles (`dist/hooks/`) + dashboard (frontend + server); fails if a hook bundle is missing afterwards |
 | `npm run build:cli` | CLI via tsdown → `dist/cli/index.js`, `dist/index.js` |
 | `npm run build:contracts` | Contracts via tsdown → `packages/contracts/dist/` (ESM + CJS) |
-| `npm run build:scripts` | Hook bundles via tsdown → `dist/hooks/{record-cost-event,gh-issue-trailer-hook,semgrep-edit-hook}.js` (build output, not committed; see [Hook bundles](#hook-bundles-are-build-output)) |
+| `npm run build:scripts` | Hook bundles via tsdown → `dist/hooks/{overdeck-hook.cjs,record-cost-event.js,semgrep-edit-hook.js,statusline.cjs}` (build output, not committed; see [Hook bundles](#hook-bundles-are-build-output)) |
 | `npm run build:dashboard` | Dashboard frontend (Vite) + server (tsdown) |
 | `npm run build:dashboard:frontend` | React frontend → `dist/dashboard/public/` |
 | `npm run build:dashboard:server` | Effect server → `dist/dashboard/server.js` + copies prompt templates |
@@ -28,7 +28,15 @@ For the operator's own shell (agents already get the shim from the launcher), `p
 
 ## Shared hook scripts (~/.overdeck/bin)
 
-Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Claude Code session on the host runs its hook scripts from: `pan sync`; `pan install` (and `pan admin hooks install`); the launch-time provisioning that runs before every Claude Code agent launch and at desktop boot; and `scripts/postinstall.mjs` on `bun install`/`npm install`. Every writer replaces each script atomically — a temp file in the same directory, then a rename over the target — so a hook that runs during a write reads the whole old script or the whole new one, never a half-written file (PAN-6029). The three hook bundles come from `<packageRoot>/dist/hooks/` (`BUILT_HOOKS_DIR`); every other script comes from `sync-sources/hooks/`.
+Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Claude Code session on the host runs its hook scripts from: `pan sync`; `pan install` (and `pan admin hooks install`); the launch-time provisioning that runs before every Claude Code agent launch and at desktop boot; and `scripts/postinstall.mjs` on `bun install`/`npm install`. Every writer replaces each script atomically — a temp file in the same directory, then a rename over the target — so a hook that runs during a write reads the whole old script or the whole new one, never a half-written file (PAN-6029). The four hook bundles come from `<packageRoot>/dist/hooks/` (`BUILT_HOOKS_DIR`); the two other files, `agent-isolation-guard` and `codex-notify-hook`, come from `sync-sources/hooks/`.
+
+### One program for all Claude Code hooks
+
+`overdeck-hook.cjs` (`sync-sources/hooks/overdeck-hook.ts`, PAN-8130) answers every hook event of Claude Code. Its one argument is the event, and `sync-sources/hooks/events/` holds one file for each. `~/.claude/settings.json` has one entry for each of the 11 events, with the matcher `.*`. The entry names the Node that `resolveHookNode` (`src/lib/hook-node.ts`) found, and takes `node` from `PATH` when that file is gone; `pan doctor` then says so under Deployed Hooks. On Windows the entry names Node in `command` and the program in `args`, because there no shell runs it. The program needs no other program: no bash, no `jq`, no `curl`. Whatever goes wrong in it, it ends with exit 0 and prints nothing, so a broken hook never blocks a tool call.
+
+`provisionClaudeHooks` (`src/lib/claude-hooks-provision.ts`) moves an older installation over in an order that is safe while sessions run: copy the files, check that the program is there, write the settings once with a backup, remove the old entries from the settings files in the checkouts, and only then delete the old bash hooks (`RETIRED_SHELL_HOOKS`). Claude Code reads its settings again while it runs, so a session changes to the new entry at its next event. When a step fails, the old files stay, and the next `pan sync` or launch tries again.
+
+`node scripts/run-hook-fixtures.mjs` runs the built programs with recorded inputs, and `node scripts/measure-hook-time.mjs` measures the time that the hooks add to one Bash call.
 
 `scripts/postinstall.mjs` writes the shared hooks only from the primary checkout, a `pan reload` generation, a linked worktree on `main`, or an installed npm package. In a feature workspace (`workspaces/feature-*`), a `.swarm` worktree, or any other linked worktree not on `main`, it prints one `left ~/.overdeck/bin unchanged` line and writes nothing, so an unmerged branch's edited hook *scripts* (`sync-sources/hooks/*`) never replace the shared ones. This guard only covers which hook scripts land in `~/.overdeck/bin`: it does not sandbox the install itself. The verification gate's `bun install` still runs that branch's own `scripts/postinstall.mjs`, `package.json`, and other install-time code unsandboxed, so a branch that edits the installer, `package.json`, or a dependency's install script is not contained by this check. Sandboxing install-time code at the verification gate is tracked in [#6004](https://github.com/eltmon/overdeck/issues/6004).
 
@@ -40,7 +48,7 @@ Four writers copy hook scripts into `~/.overdeck/bin/`, the directory every Clau
 
 ### Packages built into dist
 
-`effect`, `@effect/platform-*` and `posthog-node` are `devDependencies`, and the build takes them into `dist` (PAN-7824). As `dependencies` they made npm print an `EBADENGINE` warning on Node 22.16 to 22.22.1, which we support: `effect` brings `ini`, `@effect/platform-node` brings `undici` 8, and `posthog-node` itself asks for more. Built in, only the parts we use are there, and neither `ini` nor `undici` 8 is among them. `BUILT_IN` in `scripts/bundled-packages.mjs` is the list for both bundler configs. The type declarations still refer to these packages; `dist/index.d.ts` is no supported API.
+`effect`, `@effect/platform-*` and `posthog-node` are `devDependencies`, and the build takes them into `dist` (PAN-7824). As `dependencies` they made npm print an `EBADENGINE` warning on Node 22.16 to 22.22.1, which we support: `@effect/platform-node` asks for Node 22.19 and brings `undici` 8, and `posthog-node` itself asks for more. Built in, only the parts we use are there, and `undici` 8 is not among them. `redis` is the required peer of `@effect/platform-node`, and Bun does not install peers by itself here (`bunfig.toml`), so it is a `devDependency` too (PAN-4551). Only the main file of `@effect/platform-node` and `NodeRedis` import it. Import its other modules by their own path, never the main file, and `redis` stays out of `dist`. `BUILT_IN` in `scripts/bundled-packages.mjs` is the list for both bundler configs. The type declarations still refer to these packages; `dist/index.d.ts` is no supported API.
 
 The bundler writes a `// node_modules/.bun/<name>@<version>/…` comment where the code of a file that it takes in starts (in `dist/dashboard` with `../` before it, and with `/` on Windows too). `scripts/bundled-packages.mjs` reads these lines, so the packed files say what they hold. It writes none for some files, such as a CommonJS package that it merges into its only importer, so a package that is built in only that way is missing from the list ([#8070](https://github.com/eltmon/overdeck/issues/8070)). Three checks use it:
 
@@ -48,11 +56,11 @@ The bundler writes a `// node_modules/.bun/<name>@<version>/…` comment where t
 - **Licences.** The build writes `dist/THIRD-PARTY-LICENSES.txt` with the licence text of each package that is built in. For a package without a licence file it takes the text from `licenses/<licence>.txt`, and it fails when that is not there either. The minified page (`dist/dashboard/public`) has no such lines and is not covered.
 - **Known flaws.** `scripts/bundle-audit.mjs`, part of the clean-install check: see [docs/RELEASING.md](RELEASING.md), "The clean install is refused".
 
-`scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect` or an `@effect/*` package in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
+`scripts/check-effect-versions.mjs` (`npm run lint:effect`) refuses `effect`, an `@effect/*` package or `redis` in `dependencies`, and `lint:dist-externals` refuses an import of them that is left in `dist`.
 
 ### Hook bundles are build output
 
-`record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the three bundles there, and the build fails if any of them is missing. `build:cli` empties `dist/`, and it also runs alone (`npm test` starts with it), so `scripts/kept-dist.mjs` moves what other steps put there aside and back: `dist/dashboard`, `dist/okf-viewer` and `dist/hooks`. A step that writes a folder of its own into `dist/` belongs on that list; without it a release packed a `dist/` without the bundles from 0.97.0 to 0.102.0 ([PAN-7828](https://github.com/eltmon/overdeck/issues/7828)). Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
+`overdeck-hook.cjs`, `record-cost-event.js`, `semgrep-edit-hook.js` and `statusline.cjs` are tsdown bundles of `sync-sources/hooks/*.ts`. Each inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path) and every npm package it uses, because it runs from `~/.overdeck/bin/`, where no `node_modules` exist. Since [PAN-6079](https://github.com/eltmon/overdeck/issues/6079) they are build output: `npm run build` runs `npm run build:scripts` after `build:cli`, which empties `dist/hooks/` and writes the four bundles there, and the build fails if any of them is missing. `build:cli` empties `dist/`, and it also runs alone (`npm test` starts with it), so `scripts/kept-dist.mjs` moves what other steps put there aside and back: `dist/dashboard`, `dist/okf-viewer` and `dist/hooks`. A step that writes a folder of its own into `dist/` belongs on that list; without it a release packed a `dist/` without the bundles from 0.97.0 to 0.102.0 ([PAN-7828](https://github.com/eltmon/overdeck/issues/7828)). Nothing under `sync-sources/hooks/` is generated or committed, and `.gitignore` ignores `sync-sources/hooks/*.js` and `*.d.ts`.
 
 The bundles live in `dist/hooks/` because `dist/` is already gitignored, already in the npm package's `files`, and already copied into the primary checkout on every `pan reload` activation. Every writer takes them from `BUILT_HOOKS_DIR`, never from `SYNC_SOURCES.hooks`: in a `pan reload` generation, sync sources point at the primary checkout, which is not built, while the generation's own `dist/hooks/` is the build of the code that is running.
 
@@ -63,11 +71,13 @@ The bundles live in `dist/hooks/` because `dist/` is already gitignored, already
 | `pan install` | same | same | same | n/a (desktop never runs it) | missing: warned, deployed copy kept |
 | `scripts/postinstall.mjs` | never copies bundles | same | `<pkg>/dist/hooks/` | n/a | never copies bundles |
 
-A bundle missing from `dist/hooks/` never fails a writer and never removes a deployed copy. `pan sync`, provisioning and `pan install` skip it, leave `~/.overdeck/bin/<name>` as it is, and report it; `pan doctor` warns about it under Deployed Hooks. This keeps an unbuilt checkout from deleting the live cost hook.
+A bundle missing from `dist/hooks/` never removes a deployed copy, and it fails a writer only when it is `overdeck-hook.cjs` and no copy of it is deployed: the settings must not name a file that does not exist. `pan sync`, provisioning and `pan install` skip it, leave `~/.overdeck/bin/<name>` as it is, and report it; `pan doctor` warns about it under Deployed Hooks. This keeps an unbuilt checkout from deleting the live cost hook.
 
 `npm run lint:hook-bundles` (`scripts/check-hook-bundles.mjs`, part of `npm run lint` and `npm run lint:changed`, and so of CI's lint job) builds the hooks into a temp directory. It fails when the build fails, emits no bundle, or a bundle keeps a package import (an ESM `import` or a CommonJS `require`/`__require` tsdown could not inline). It also fails when git tracks a `sync-sources/hooks/*.js` or `*.d.ts`: if a merge or `pan sync-main` brings a committed bundle back (for example by resolving a modify/delete conflict in its favour), `git rm` it.
 
 **Deploy order after PAN-6079 merges:** run `pan reload` before `pan sync`. A `pan` binary from before the merge, run against a checkout that has pulled the deletion, finds no bundles in `sync-sources/hooks/` and prunes them from the bin dir. The reconciler imports any cost rows the hook missed, and the first `pan reload` restores the bundles: provisioning recopies them before the next Claude Code launch, and so does the next `pan sync`.
+
+**Deploy order after PAN-8130 merges:** merge when no other approval runs, then run `pan reload --green`. Do it before anything pulls the primary checkout. The dashboard that still runs copies hooks from there with the old list; after a pull it finds no bash hooks and deletes the deployed ones, so running sessions ask for each tool and Claude Code launches are refused until the reload, which repairs all of it. An approval of another issue pulls the checkout too, so this order makes the window short and does not close it. npm and desktop installations are not affected.
 
 Why it exists: the committed cost hook bundle went stale for 2.5 months, so it never wrote Claude Code costs to `cost_events` ([PAN-5879](https://github.com/eltmon/overdeck/issues/5879)) and priced Fable 5.1 and 5.2 as Fable 5 ([PAN-5104](https://github.com/eltmon/overdeck/issues/5104)); the freshness check that followed then failed every later PR whenever two merges each rebuilt against their own base.
 
@@ -222,8 +232,7 @@ slow`, raise the time on that step only. The same test checks these values.
 request, and that checks out the repository or downloads an artifact, has a step
 named `setup failed: network` directly after its last setup step. Such a
 workflow has a `pull_request` trigger, or a `push` trigger that reaches feature
-branches: `windows-smoke.yml` runs on a push to any branch and has no
-`pull_request` trigger. The step runs only when a setup step failed, and
+branches. The step runs only when a setup step failed, and
 its error begins with `setup failed: network`. Overdeck runs such a job again
 once, when its log names a network error too
 ([PIPELINE-GATES.md](PIPELINE-GATES.md), "CI failure feedback"). Therefore:
@@ -277,6 +286,7 @@ test's `EXCEPTIONS`. These are the exceptions:
 | The pinned okf release | `pin` in `okf-vendor-pin.yml` | runs only when the vendored skill changes; tried again, and the next step compares every file with the repository |
 | npm 11 | `npm` in `release.yml` | npm tries again itself and checks the integrity hash |
 | Claude Code (npm) | `windows` in `windows-smoke.yml` | npm tries again itself and checks the integrity hash |
+| Herdr for Windows | `terminal` in `windows-terminal.yml` | runs only when the Windows path changes; tried again and checked by sha256 in the same step |
 | curl and xz (apt) | `wsl` in `computer-use-windows.yml` | apt tries again itself and checks signatures |
 | Node | `wsl` in `computer-use-windows.yml` | a fresh WSL home has no cache; tried again and checked against `SHASUMS256.txt` |
 | The packed `@overdeck/core` (npm) | `wsl` in `computer-use-windows.yml` | that install is what the job tests |
@@ -291,6 +301,50 @@ vendor's action, and are exceptions too:
 | npm packages and Herdr | `scripts/bare-host-smoke.sh`, `npx-replace-smoke.mjs` | that install is what the smokes test |
 | flyctl, buildx, the WSL image | `build-workspace-image.yml`, the WSL jobs | the vendor's action downloads them |
 | Alpine image | `socat-build.yml` | pinned by digest |
+
+## When the Windows and desktop workflows run
+
+A Windows or macOS runner is slow to get, and every runner that one of these
+holds is one that the required checks wait for.
+
+| Workflow | A pull request that changes its paths | A push to `main` that changes them | By hand |
+| --- | --- | --- | --- |
+| `windows-conversation.yml` (`installer`, `packed-app`) | yes | yes | yes |
+| `windows-terminal.yml` (`terminal`) | yes | no | yes |
+| `windows-smoke.yml` | yes | no | yes |
+| `desktop-build.yml` | yes | no | yes, and `release.yml` calls it |
+
+The paths stand in each file. [WINDOWS.md](WINDOWS.md#run-the-checks-on-a-branch)
+shows how to start the Windows trials by hand.
+
+**The rule.** A path filter belongs on `pull_request`, and on `push` only with
+`branches: [main]`. A `pull_request` filter compares the pull request with its
+base, so a merge of `main` into the branch changes nothing there. A `push` filter
+compares the commits of the push, so the same merge brings every file of `main`
+into it. A `push` trigger without `branches` also runs for every tag, because
+GitHub ignores path filters for a tag. `tests/unit/ci-workflow.test.ts` holds the
+rule for the three Windows workflows.
+
+**Minutes** (PAN-8242), measured on 2026-12-31 from the start and end of every
+job. "After" is a replay of the same runs under the new rules, not a measurement.
+
+| Workflow | Range | Before | After |
+| --- | --- | --- | --- |
+| `windows-conversation` and `windows-terminal` | the first 8 hours of the trial, to 2026-12-31 00:18 UTC | 79 runs, 1,577 min | 325 min, and 7 merges on `main` × 40 min |
+| the same | a week, projected from those 8 hours | about 15,600 min | about 3,200 min, and 16 merges on `main` × 40 min = 640 min |
+| `windows-smoke` | 7 days to 2026-12-31 00:20 UTC | 36 runs, 1,849 min | at most 15 runs, 677 min |
+| `desktop-build` | the same 7 days | 86 runs, 4,181 min | unchanged |
+
+The week of the trial is projected by the pull request runs of `ci.yml`: 101 in
+the 8 hours and 997 in the 7 days. Of the 1,577 minutes, 1,064 came from the
+`push` trigger on feature branches. The `windows-smoke` replay does not count a
+pull request that changes `.bun-version`, which now starts it too.
+
+`desktop-build.yml` has none of these mistakes, so it stays as it is: it took
+4,181 minutes in that week. It has no `push` trigger and one run per pull
+request, and each of its runs belonged to a branch that changed one of its paths,
+or was started by hand. `bun.lock` is in its list on purpose, so the minutes of
+that week come from dependency updates.
 
 ## Build Tools
 
@@ -327,7 +381,7 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - Note: TypeScript consumers still import from raw source (`./src/index.ts`) via the `exports` map. Only the CJS `require` path uses compiled output.
 
 **Hook bundles** — `sync-sources/hooks/tsdown.config.ts`
-- **Entry points**: `record-cost-event.ts`, `gh-issue-trailer-hook.ts`, `semgrep-edit-hook.ts` → `dist/hooks/*.js` (no `.d.ts`)
+- **Entry points**: `overdeck-hook.ts` and `statusline.ts` → `dist/hooks/*.cjs`, with their code cache; `record-cost-event.ts` and `semgrep-edit-hook.ts` → `dist/hooks/*.js` (no `.d.ts`). Each CommonJS entry has a configuration of its own, because one configuration for two would put the code they share into a third file
 - **Standalone**: every dependency is inlined (`deps.alwaysBundle`), and `@overdeck/contracts` is aliased to its source, because the bundles run from `~/.overdeck/bin/` with no `node_modules`
 - **Build output, CI-checked**: see [Hook bundles are build output](#hook-bundles-are-build-output)
 
@@ -465,6 +519,8 @@ The `apps/desktop` workspace builds the native Electron app using tsdown (for ma
 | `npm run dev` | Parallel: tsdown watch + Electron launcher |
 
 Run all commands from `apps/desktop/` (or use workspace syntax: `bun run --cwd apps/desktop ...`).
+
+`dist:win` first runs `scripts/check-shell-line-endings.mjs` over the files it packs. It fails when a shell file has CRLF line ends, because bash cannot run such a file. `.gitattributes` keeps `*.sh` and `sync-sources/` on LF in every checkout, also with `core.autocrlf=true`.
 
 Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manifest with the dashboard and agent protocol versions. The release workflow uploads those manifests, native packages, ZIP, and blockmaps together; missing manifests fail the packaging command before a release can be created.
 

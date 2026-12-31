@@ -19,7 +19,11 @@ const {
   emitActivityMock,
   emitTtsMock,
   exitCliMock,
+  loadProjectsMock,
+  octokitMock,
 } = vi.hoisted(() => ({
+  loadProjectsMock: vi.fn((): { projects: Record<string, object> } => ({ projects: {} })),
+  octokitMock: { listLabelsOnIssue: vi.fn(), setLabels: vi.fn(), createComment: vi.fn() },
   requestReviewMock: vi.fn(),
   resolveProjectMock: vi.fn(),
   findWorkspacePathMock: vi.fn(),
@@ -40,6 +44,13 @@ vi.mock('../../../src/cli/commands/request-review.js', () => ({
 }));
 vi.mock('../../../src/lib/projects.js', () => ({
   resolveProjectFromIssueSync: resolveProjectMock,
+  loadProjectsConfigSync: loadProjectsMock,
+  getIssuePrefix: (project: { issue_prefix?: string }) => project.issue_prefix,
+}));
+vi.mock('../../../src/lib/github-quota/octokit-meter.js', () => ({ createMeteredOctokit: () => ({ issues: octokitMock }) }));
+vi.mock('../../../src/lib/env-loader.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/env-loader.js')>()),
+  readOverdeckEnvText: () => 'GITHUB_TOKEN=t\nGITHUB_REPOS=eltmon/overdeck:PAN,eltmon/krux:KRUX\n',
 }));
 vi.mock('../../../src/lib/lifecycle/archive-planning.js', () => ({
   findWorkspacePath: findWorkspacePathMock,
@@ -124,7 +135,7 @@ vi.mock('child_process', async (importOriginal) => {
   return { ...actual, execFile };
 });
 
-import { doneCommand, startReviewPipeline } from '../../../src/cli/commands/done.js';
+import { doneCommand, startReviewPipeline, updateGitHubToInReview } from '../../../src/cli/commands/done.js';
 
 describe('pan done → review request (PAN-3917 W12)', () => {
   beforeEach(() => {
@@ -203,6 +214,44 @@ describe('pan done → review request (PAN-3917 W12)', () => {
 
     expect(output).toContain('Review not started (dashboard unreachable): run pan review request MIN-1');
     expect(exitCliMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('the ticket of pan done (PAN-8020)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    octokitMock.listLabelsOnIssue.mockResolvedValue({ data: [{ name: 'in-progress' }] });
+    loadProjectsMock.mockReturnValue({ projects: {} });
+  });
+
+  it('labels and comments in the repository of its own prefix', async () => {
+    expect(await updateGitHubToInReview('KRUX-5', 'done')).toBe(true);
+    const krux = expect.objectContaining({ owner: 'eltmon', repo: 'krux', issue_number: 5 });
+    expect(octokitMock.setLabels).toHaveBeenCalledWith(krux);
+    expect(octokitMock.createComment).toHaveBeenCalledWith(krux);
+  });
+
+  it('keeps its labels when GitHub does not answer the read of them: the write would replace them all', async () => {
+    octokitMock.listLabelsOnIssue.mockRejectedValueOnce(Object.assign(new Error('Bad Gateway'), { status: 502, response: {} }));
+    expect(await updateGitHubToInReview('KRUX-5', 'done')).toBe(false);
+    expect(octokitMock.setLabels).not.toHaveBeenCalled();
+    expect(octokitMock.createComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('is left alone when it is no GitHub issue', async () => {
+    expect(await updateGitHubToInReview('MIN-1', 'done')).toBe(false);
+    expect(octokitMock.setLabels).not.toHaveBeenCalled();
+  });
+
+  // Every path exists here, so the ticket has a workspace, and it has no mark of the tickets repository.
+  it('is refused with --force too when its workspace is older than issues_repo, before anything is pushed', async () => {
+    loadProjectsMock.mockReturnValue({ projects: { app: { name: 'App', path: '/project', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets' } } });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await doneCommand('ABC-12', { force: true });
+    expect(error.mock.calls.flat().join(' ')).toContain('its workspace is older than issues_repo of app');
+    expect(exitCliMock).toHaveBeenCalledWith(1);
+    for (const call of [execFileMock, forgeAdapterMock, requestReviewMock, octokitMock.setLabels]) expect(call).not.toHaveBeenCalled();
   });
 });
 

@@ -6,34 +6,6 @@ description: Overdeck work role — claims tasks, writes code, commits one item 
 # single model, defeating the per-role model configurability the dashboard exposes.
 permissionMode: default
 effort: high
-hooks:
-  PreToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/pre-tool-hook"
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/tmux-send-keys-guard"
-        - type: command
-          command: "$HOME/.overdeck/bin/gh-issue-trailer-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/rtk-bash-filter"
-  PostToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/heartbeat-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
-  Stop:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/stop-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
 ---
 
 # Overdeck Work Role
@@ -177,7 +149,7 @@ The three push-back shapes that require this signal: **self-abort** (the work ca
 
 ## Boundaries
 
-- Never `cd` outside the workspace; never history-rewrite (`rebase -i`, `commit --amend`, `reset --hard`).
+- Never `cd` outside the workspace; never history-rewrite (`rebase -i`, `commit --amend`, `reset --hard`). One exception: when `pan task push`, `pan done` or `pan sync-main` refuses commits because they hold text of a private ticket, run the `git reset --soft <commit>` it prints and commit again.
 - Fix root causes, not symptoms; no bandaids.
 - Never delete `.jsonl` Claude session files.
 - Never send destructive HTTP requests speculatively.

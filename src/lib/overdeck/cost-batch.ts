@@ -50,6 +50,7 @@ export interface CostEventRowSource {
   accountKey?: string | null;
   cacheWrite1h?: number | null;
   contextTokens?: number | null;
+  costBasis?: string | null;
 }
 
 /** The single cost_events field list. record()'s drizzle insert uses it too. */
@@ -73,6 +74,7 @@ export function toCostEventRow(e: CostEventRowSource) {
     accountKey: e.accountKey ?? null,
     cacheWrite1h: e.cacheWrite1h ?? null,
     contextTokens: e.contextTokens ?? null,
+    costBasis: e.costBasis ?? null,
   };
 }
 
@@ -97,6 +99,7 @@ const COST_EVENT_COLUMNS = {
   accountKey: 'account_key',
   cacheWrite1h: 'cache_write_1h',
   contextTokens: 'context_tokens',
+  costBasis: 'cost_basis',
 } as const satisfies Record<keyof CostEventRow, string>;
 
 const COST_EVENT_FIELDS = Object.keys(COST_EVENT_COLUMNS) as Array<keyof CostEventRow>;

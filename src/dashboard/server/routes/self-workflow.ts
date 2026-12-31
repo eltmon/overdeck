@@ -11,7 +11,7 @@
  * MAX_TASK_DONE_ITEMS); passing both is a 400 (PAN-5118).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { MAX_WORKER_REPORT_BYTES } from '../../../lib/agents/worker/report.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';

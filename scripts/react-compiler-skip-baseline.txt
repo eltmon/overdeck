@@ -28,7 +28,6 @@
 13 src/dashboard/frontend/src/components/GodView/confluence/useConfluenceData.ts
 1 src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.tsx
 4 src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts
-1 src/dashboard/frontend/src/components/KanbanBoard.tsx
 4 src/dashboard/frontend/src/components/LinearMcpAuthBanner.tsx
 1 src/dashboard/frontend/src/components/McpSignInCard.tsx
 1 src/dashboard/frontend/src/components/ResumableSessionDialog.tsx
@@ -123,7 +122,6 @@
 2 src/dashboard/frontend/src/components/resources/MachineRoom.tsx
 2 src/dashboard/frontend/src/components/resources/TeardownModal.tsx
 1 src/dashboard/frontend/src/components/shared/Modal.tsx
-1 src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx
 4 src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx
 3 src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx
 1 src/dashboard/frontend/src/components/workspace/WorkspaceView.tsx

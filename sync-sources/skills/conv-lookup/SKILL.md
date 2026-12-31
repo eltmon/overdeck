@@ -235,7 +235,7 @@ rebuilt from durable sources.
 When the user wants a voice/approach/regression diff between two conversations:
 
 1. Resolve both via `python3 scripts/conv-find.py --json <id>` to get `resolved_session_file`, `session_file_status`, and `model`.
-2. Extract readable text from each resolved session file (use `--summary`, or jq for full text).
+2. Extract readable text from each resolved session file (use `--summary`, or a short `node -e` script for full text).
 3. Present side-by-side labelled by model, so style differences are obvious.
 
 Typical use cases: "how did GPT-5.4 handle this vs Sonnet?", "compare conv 365 and 366", "why does the GPT version feel clunkier?".

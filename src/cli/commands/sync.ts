@@ -37,7 +37,7 @@ import { runMultiToolSync, resolveAlsoSyncTools } from '../../lib/multi-tool-syn
 import { ensurePlaywrightIsolation, ensureExcalidrawMcp } from '../../lib/claude-mcp.js';
 import { resolveProjectContextFile } from '../../lib/context-layers/layers.js';
 import { provisionClaudeHooks } from '../../lib/claude-hooks-provision.js';
-import { retireTldrHooks } from '../../lib/retired-hooks.js';
+import { RETIRED_SHELL_HOOKS } from '../../lib/retired-hooks-prune.js';
 import { repairWorkspaceMemoryHooks } from '../../lib/caveman/workspace.js';
 import { findLegacyTldrCheckouts, listCandidateCheckouts } from '../../lib/legacy-tldr-cleanup.js';
 import { provisionClaudePlugins } from '../../lib/claude-plugins-provision.js';
@@ -459,15 +459,6 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     ctxSpinner.info('Context layers already up to date');
   }
 
-  // PAN-4429: unregister the retired TLDR hooks from settings.json (global and
-  // checkout-local copies) BEFORE syncHooks' manifest prune deletes their
-  // scripts, so Claude Code never points at a missing hook.
-  const retired = await timeAsync('retire-tldr-hooks', () => retireTldrHooks({ listCheckouts: listCandidateCheckouts }));
-  if (retired.unregistered.length > 0) {
-    console.log(chalk.cyan(`Unregistered ${retired.unregistered.length} retired TLDR hook(s)`));
-  }
-  if (retired.warning) console.log(chalk.yellow(`  ${retired.warning}`));
-
   // PAN-7461: older workspaces ask for prompt memory a second time, next to the global hook.
   const repairedMemoryHooks = await timeAsync('repair-memory-hooks', () => repairWorkspaceMemoryHooks(listCandidateCheckouts()));
   if (repairedMemoryHooks.length > 0) {
@@ -480,9 +471,27 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
     ));
   }
 
+  // Registration is as important as copying the files, so every explicit sync repairs the whole
+  // table. It comes before syncHooks, whose prune deletes files without a source: Claude Code must
+  // never point at a missing hook (PAN-4429, PAN-8130).
+  const hooksPlan = planHooksSync();
+  const hookRegistrationSpinner = ora('Registering Claude Code hooks...').start();
+  const hookProvision = await timeAsync('register-claude-hooks', () => provisionClaudeHooks({ sweep: true }));
+  if (!hookProvision.ok) {
+    hookRegistrationSpinner.warn(`Claude Code hooks unavailable: ${hookProvision.reason}`);
+  } else if (hookProvision.changed) {
+    hookRegistrationSpinner.succeed(`Registered ${hookProvision.registered.length} Claude Code hook(s)`);
+  } else {
+    hookRegistrationSpinner.info('Claude Code hooks already registered');
+  }
+  if (hookProvision.retired.length > 0) {
+    console.log(chalk.cyan(`  Removed ${hookProvision.retired.length} file(s) of hooks that Overdeck no longer uses`));
+  }
+  if (hookProvision.warning) console.log(chalk.yellow(`  ${hookProvision.warning}`));
+
   // Sync hooks (bin scripts)
   const hooksSpinner = ora('Syncing hooks...').start();
-  const hooksResult = time('sync-hooks', () => syncHooks());
+  const hooksResult = time('sync-hooks', () => syncHooks({ plan: hooksPlan, keep: hookProvision.ok ? [] : RETIRED_SHELL_HOOKS }));
 
   if (hooksResult.errors.length > 0) {
     hooksSpinner.warn(`Synced ${hooksResult.synced.length} hooks, ${hooksResult.errors.length} errors`);
@@ -513,19 +522,6 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   }
   if (hooksResult.missingBundles.length > 0) {
     console.log(chalk.yellow(`  Hook bundles not built in ${hooksResult.bundlesDir}: ${hooksResult.missingBundles.join(', ')}. Run npm run build (or pan reload); the deployed copies were left in place.`));
-  }
-
-  // Registration is as important as copying the scripts. Repair the complete
-  // global hook table on every explicit sync so upgrades cannot leave an old
-  // heartbeat hook present while SessionStart is still missing.
-  const hookRegistrationSpinner = ora('Registering Claude Code hooks...').start();
-  const hookProvision = await timeAsync('register-claude-hooks', () => provisionClaudeHooks());
-  if (!hookProvision.ok) {
-    hookRegistrationSpinner.warn(`Claude Code hooks unavailable: ${hookProvision.reason}`);
-  } else if (hookProvision.changed) {
-    hookRegistrationSpinner.succeed(`Registered ${hookProvision.registered.length} Claude Code hook(s)`);
-  } else {
-    hookRegistrationSpinner.info('Claude Code hooks already registered');
   }
 
   // Bundled Claude Code plugins (sync-sources/plugins.json) install through
@@ -577,12 +573,6 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
 
   const projects = listProjectsSync();
 
-  // Check jq availability (required by statusline and specialists)
-  if (!checkCommand('jq')) {
-    console.log(chalk.yellow('\n  ⚠ jq not found — statusline and other features need it'));
-    console.log(chalk.dim('    Install without sudo: curl -fsSL https://overdeck.ai/install | sh\n'));
-  }
-
   if (!options.dryRun) {
     await timeAsync('sync-pan-shim', () => syncPanCliShimStep({ write: writePanCliShims, ensurePath: ensurePanOnShellPath, log: (line) => console.log(line) }));
   }
@@ -599,7 +589,7 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   } else if (statuslineResult.synced.length > 0) {
     statuslineSpinner.succeed(`Synced statusline to ${statuslineResult.synced.join(', ')}`);
   } else {
-    statuslineSpinner.info('No statusline script found (scripts/statusline.sh)');
+    statuslineSpinner.info('Status line is not built (dist/hooks/statusline.cjs); left as it is');
   }
 
   // Check and install mkcert if missing

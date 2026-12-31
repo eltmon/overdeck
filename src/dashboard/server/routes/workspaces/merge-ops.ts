@@ -17,7 +17,7 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { hostGitEnv } from '../../../../lib/git/folder-git.js';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
@@ -60,7 +60,7 @@ import { completePendingOperation, getPendingOperation, getWorkspaceInfoForIssue
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
 import { fetchAgain } from '../../../../lib/git/fetch-again.js';
-import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
+import { isBranchAlreadyRebased, pushApprovedBranch, pushApproveMain } from './merge-branch-git.js';
 import { operatorPushRefusal } from '../../../../lib/projects/push-policy.js';
 import { issueResponsibility } from '../../../../lib/projects/responsible.js';
 import { freshMergeArtifact } from './merge-artifact.js';
@@ -151,7 +151,7 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 }
 
 
-export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
+export { ensurePRExists } from './ensure-pr.js';
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
@@ -1500,17 +1500,10 @@ const postWorkspaceApproveRoute = HttpRouter.add(
           }
         } catch {}
 
-        // PAN-7128: only the operator pushes an operator-push branch.
-        if (!operatorPushRefusal(issueId)) {
-          try {
-            await execAsync(`git push origin ${branchName}`, {
-              cwd: workspacePath,
-              encoding: 'utf-8',
-              env: wsEnv,
-            });
-          } catch (pushErr: any) {
-            console.log(`Feature branch push note: ${pushErr.message}`);
-          }
+        const notPublished = await pushApprovedBranch(issueId, workspacePath, branchName, wsEnv);
+        if (notPublished) {
+          completePendingOperation(issueId, notPublished);
+          return jsonResponse({ error: notPublished }, { status: 400 });
         }
 
         // Concurrent-merge detection: warn if another push to main succeeded in the last 30s.

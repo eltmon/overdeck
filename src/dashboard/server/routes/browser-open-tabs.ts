@@ -7,7 +7,7 @@
  *                                again: one that is in use, or whose work is open again, is kept.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { ServerBrowser } from '../../../lib/browser/server-browser.js';
 import { jsonResponse } from '../http-helpers.js';

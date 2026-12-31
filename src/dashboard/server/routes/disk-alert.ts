@@ -3,7 +3,7 @@
  * free bytes, space holders), served from the disk-alert service's state.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { getDiskAlertSnapshot } from '../services/disk-alert-service.js';
 import { httpHandler } from './http-handler.js';

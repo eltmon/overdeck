@@ -16,7 +16,7 @@
  */
 import { parseNotificationPauseRequest } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { readNotificationPause, writeNotificationPause } from '../../../lib/notifications/pause.js';
 import { jsonResponse } from '../http-helpers.js';

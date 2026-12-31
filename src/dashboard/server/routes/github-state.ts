@@ -19,7 +19,7 @@
  * repository, because the reads run with the operator's GitHub rights.
  */
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { resolveProjectForRepo } from '../../../lib/ci/project-ci-observation.js';

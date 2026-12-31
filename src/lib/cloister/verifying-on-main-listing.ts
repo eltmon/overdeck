@@ -16,10 +16,11 @@ import type { GitHubQuotaCaller } from '@overdeck/contracts';
 
 import { isRepositoryDeferred } from '../github-state/deferred.js';
 import { KeptAnswers } from '../kept-answers.js';
+import { splitProjectOf } from '../projects/issues-repo.js';
 import { isRepositoryResting } from '../projects/resting.js';
 import { runPartialGraphql } from '../tracker/github-issue-batch.js';
 import { noAnswerBackoffMs } from '../tracker/missing-answer.js';
-import { parseGitHubRepos } from '../tracker-utils.js';
+import { parseGitHubRepos, resolveGitHubPullRequestRepo } from '../tracker-utils.js';
 import { UNKNOWN_CHANGES_WAIT_MS, type AutoCloseOutCandidate, type ClosedByMerge } from './closed-by-reference.js';
 import { issuesMark, KnowableSince, type RepositoryMark } from './repository-mark.js';
 
@@ -36,6 +37,8 @@ export interface VerifyingListingDeps {
   repos: () => ReadonlyArray<{ owner: string; repo: string; prefix: string }>;
   run: (query: string) => Promise<string>;
   changedAt: (repository: string) => RepositoryMark;
+  /** `owner/repo` in small letters of the code, for a ticket of a split project; else null. */
+  codeRepository: (issueId: string) => string | null;
   /** The last lists, also over a restart. */
   kept: Pick<KeptAnswers<ListedIssue[]>, 'get' | 'set'>;
 }
@@ -46,6 +49,10 @@ const defaultDeps: VerifyingListingDeps = {
   repos: parseGitHubRepos,
   run: (query) => runPartialGraphql(query, CALLER),
   changedAt: issuesMark,
+  codeRepository: (issueId) => {
+    const code = splitProjectOf(issueId) && resolveGitHubPullRequestRepo(issueId);
+    return code && `${code.owner}/${code.repo}`.toLowerCase();
+  },
   kept: new KeptAnswers<ListedIssue[]>('close-out-listings'),
 };
 
@@ -62,7 +69,7 @@ interface IssueNode { number: number; updatedAt?: string; labels: { nodes: Array
 interface ClosedNode extends IssueNode {
   closedAt: string;
   /** The last close. `closer` is empty for one by hand, and can be a commit. */
-  timelineItems: { nodes: Array<{ closer?: { number?: number; merged?: boolean } | null }> };
+  timelineItems: { nodes: Array<{ closer?: { number?: number; merged?: boolean; repository?: { nameWithOwner: string } } | null }> };
 }
 interface Response {
   data?: Record<string, { issues: { nodes: IssueNode[] }; closed?: { nodes: ClosedNode[] } } | null> | null;
@@ -73,8 +80,10 @@ const keptMark = (changedAt: string): string => `with-closed ${changedAt}`;
 
 const listed = (node: IssueNode): ListedIssue => ({ number: node.number, updatedAt: node.updatedAt, labels: node.labels?.nodes.map(({ name }) => name) ?? [] });
 
-function closedByMerge(node: ClosedNode): ListedIssue[] {
+/** PAN-8020: with the tickets in a repository of their own, only a pull request of the code repository counts. */
+function closedByMerge(node: ClosedNode, codeRepository: string | null): ListedIssue[] {
   const closer = node.timelineItems.nodes.at(-1)?.closer;
+  if (codeRepository !== null && closer?.repository?.nameWithOwner.toLowerCase() !== codeRepository) return [];
   return closer?.merged === true && closer.number !== undefined ? [{ ...listed(node), closed: { at: node.closedAt, by: closer.number } }] : [];
 }
 
@@ -131,13 +140,13 @@ export async function listVerifyingOnMainIssues(now: number, overrides: Partial<
       const asked = due.slice(offset, offset + REPOSITORIES_PER_REQUEST);
       const selections = asked.map(({ owner, repo }, index) => `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(repo)}) { issues(states: OPEN, labels: ["verifying-on-main"], first: 100) { nodes { number updatedAt labels(first: 50) { nodes { name } } } } `
         + `closed: issues(first: ${CLOSED_PAGE}, filterBy: { states: [CLOSED], labels: ["verifying-on-main"], since: ${JSON.stringify(since)} }, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { number updatedAt closedAt labels(first: 50) { nodes { name } } `
-        + 'timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { closer { ... on PullRequest { number merged } } } } } } } }');
+        + 'timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent { closer { ... on PullRequest { number merged repository { nameWithOwner } } } } } } } } }');
       const { data } = JSON.parse(await deps.run(`query { ${selections.join(' ')} rateLimit { cost remaining limit resetAt } }`)) as Response;
       if (!data) throw new Error('GitHub returned no issue lists');
-      for (const [index, { key, changedAt }] of asked.entries()) {
+      for (const [index, { key, prefix, changedAt }] of asked.entries()) {
         const answer = data[`r${index}`];
         // One renamed or unreadable repository must not hide the others, and what it held before is no longer proven.
-        const issues = answer ? [...answer.issues.nodes.map(listed), ...(answer.closed?.nodes ?? []).flatMap(closedByMerge)] : [];
+        const issues = answer ? [...answer.issues.nodes.map(listed), ...(answer.closed?.nodes ?? []).flatMap((node) => closedByMerge(node, deps.codeRepository(`${prefix}-${node.number}`)))] : [];
         listings.set(key, { listedAt: now, changedAt: answer ? changedAt ?? null : null, answered: Boolean(answer), issues });
         if (answer && typeof changedAt === 'string') deps.kept.set(key, keptMark(changedAt), issues);
       }

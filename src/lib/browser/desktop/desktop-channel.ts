@@ -45,7 +45,7 @@ export const DESKTOP_BROWSER_COMMANDS_FD_ENV = 'OVERDECK_DESKTOP_BROWSER_COMMAND
 /** How long `request(listCookies)` waits for the desktop's `cookieList`. */
 export const DESKTOP_COOKIE_LIST_TIMEOUT_MS = 5_000;
 
-export class DesktopChannelError extends Schema.TaggedErrorClass<DesktopChannelError>()('DesktopChannelError', {
+export class DesktopChannelError extends Schema.TaggedError<DesktopChannelError>()('DesktopChannelError', {
   message: Schema.String,
 }) {}
 

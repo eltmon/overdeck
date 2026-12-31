@@ -1,6 +1,6 @@
 /** PAN-7978: every work start through POST /api/agents leaves a record of how it went. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { DerivedIssueState } from '@overdeck/contracts';

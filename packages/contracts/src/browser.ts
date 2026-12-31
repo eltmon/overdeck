@@ -115,7 +115,7 @@ export const BROWSER_FAVICON_MAX_DATA_URL = 8_192
 
 const FaviconDataUrl = Schema.String.check(
   Schema.isMaxLength(BROWSER_FAVICON_MAX_DATA_URL),
-  Schema.isStartsWith("data:image/png;base64,"),
+  Schema.isStartingWith("data:image/png;base64,"),
 )
 
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */

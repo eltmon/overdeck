@@ -34,7 +34,7 @@
  * instead of after the owner's next heartbeat (PAN-4918 D-14, D-15).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { AccessTokenScope } from '../../lib/access-tokens.js';
 import {

@@ -1,0 +1,623 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:20:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-531: Windows: the desktop app brings everything it needs, and agents run",
+    "updated": "2026-12-30T16:12:24.056Z"
+  },
+  "plan": {
+    "id": "pan-531",
+    "title": "Windows: the desktop app brings everything it needs, and agents run",
+    "status": "running",
+    "uid": "849ce48f-9df7-4405-8f1b-3fd5de3206da",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 4,
+    "created": "2026-12-30T16:20:00Z",
+    "updated": "2026-12-30T16:12:24.056Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/531",
+        "label": "PAN-531",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "windows",
+      "desktop",
+      "herdr",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "On Windows no conversation can start, because Overdeck cannot reach or start Herdr, cannot find .exe programs, and types a bash launcher into PowerShell.",
+      "Proposal": "Make Git Bash the pane shell of an Overdeck-owned Herdr server, fix paths, pipe address and program lookup, and prove it in CI with the packed app and a stand-in agent.",
+      "NonGoals": "- No WSL2 support; the operator decided for native Windows\n- No download of Herdr, Git, Node, gh or CLIProxy by the app (#8131)\n- No change to the Claude Code hooks and no removal of jq (#8130)\n- No first-start notice and no change to README, quickstart, site or changelog (#8129)\n- No support for a Claude Code that npm installed, no sign-in, no question and answer (#8132)\n- No issue agents, worktrees or quality gates on Windows (#8133)\n- No linked Windows machine, no service or scheduled task (#8134)\n- No memory or CPU limits on Windows (#8135)\n- No tmux, agent sandbox or Docker stacks on Windows\n- No second launcher in PowerShell\n- No setting, environment switch or feature flag for the Windows behaviour\n- No change to the user's own Herdr config file on Windows, unless the fallback in WI-1 is needed\n- No change in behaviour on Linux or macOS"
+    },
+    "autoDecisions": [
+      {
+        "summary": "PAN-531 delivers the Windows groundwork and the CI proof; the rest of the request is in seven sibling issues (#8129 to #8135). Merging PAN-531 closes it before a real conversation runs on Windows.",
+        "rationale": "PRD \"The cut\": the whole request passes the limit of 25 files many times and rests on #8103, which is not merged"
+      },
+      {
+        "summary": "Git Bash is the pane shell on Windows",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "Overdeck's Herdr server gets its own config file on Windows",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Only .exe files count as programs on Windows; an npm-installed Claude Code waits for #8132",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "The CI job uses permission mode bypass until the hooks run on Windows",
+        "rationale": "PRD D-7"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "parts-in-order",
+          "expected": "Windows support comes in parts, each with its own pull request and worth something alone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A cut into parts, each with its own pull request, in an order in which each part is worth something alone:"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Done by this planning session: the sibling issues #8129 to #8135 are filed with their order; this plan builds the first technical part"
+          }
+        },
+        {
+          "id": "app-brings-tools",
+          "expected": "The app brings Herdr, Git and Node to a Windows computer",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The app brings Herdr, Git and Node (#8103 decides how)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8131; it extends the installer that #8103 builds and that is not on main yet"
+          }
+        },
+        {
+          "id": "hooks-one-set",
+          "expected": "One set of Node hooks runs on every system, without jq",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the hooks run as Node programs on every system (one set, no `jq`, no second copy for Windows)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8130; it changes every system and is worth something without Windows"
+          }
+        },
+        {
+          "id": "real-first-conversation",
+          "expected": "A Claude Code conversation starts, answers, asks and resumes on Windows",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a Claude Code conversation starts, answers, asks and resumes."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8132; it needs this issue, #8130 and #8131. This plan proves start, answer, stop and resume with a stand-in"
+          }
+        },
+        {
+          "id": "ci-packed-app",
+          "expected": "A Windows CI job starts the packed app and runs a first conversation with a stand-in agent",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "a `windows-latest` job that starts the packed app and runs a first conversation with a stand-in agent, from part 1 on."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "packed-app-conversation",
+            "criterion": "packed-app-conversation.ac2"
+          }
+        },
+        {
+          "id": "first-start-notice",
+          "expected": "The app says at its first start what works and what does not, and offers another machine",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the Windows app says at its first start what works and what does not, and offers \"Connect to a Machine…\"."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8129; it waits for nothing and ships before this issue"
+          }
+        },
+        {
+          "id": "same-text-everywhere",
+          "expected": "README and site say the same as the app",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "README and site say the same."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8129, together with the notice; the site is in the repository eltmon/overdeck-landing"
+          }
+        },
+        {
+          "id": "left-out-is-named",
+          "expected": "App and docs name the agent sandbox, Docker stacks and tmux as not there at first",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "What stays out at first, named in the app and in the docs: the sandbox for agents, Docker stacks, tmux."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8129: the notice and the docs name all three"
+          }
+        },
+        {
+          "id": "windows-toolchain-project",
+          "expected": "A project with a Windows toolchain goes from plan to merge",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "**A project with a Windows toolchain**, plan to merge"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8133 (the operator's part 2)"
+          }
+        },
+        {
+          "id": "one-more-machine",
+          "expected": "The Windows computer is a linked machine and its server is up after a restart without a sign-in",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The Windows computer linked to a dashboard elsewhere, agents started there from here (Overdeck Anywhere)"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8134 (the operator's part 3)"
+          }
+        },
+        {
+          "id": "good-neighbour",
+          "expected": "Agents make room for a program that must never stutter",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "agents make room for a program that must never stutter."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Sibling #8135 (the operator's part 4)"
+          }
+        }
+      ],
+      "integrationChecks": [
+        {
+          "interface": "terminal answers",
+          "owner": "herdr-on-windows",
+          "check": "The job terminal asks its first two questions through Overdeck's own modules and is green"
+        },
+        {
+          "interface": "stand-in agent",
+          "owner": "packed-app-conversation",
+          "check": "The job packed-app sends a message to the conversation and reads fake-reply:<text> back through the messages route"
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-531-windows-the-desktop-app-brings-everything-it-needs-and-agents-run.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "windows-terminal-proof",
+        "title": "Prove on a Windows runner how Overdeck reaches Herdr and starts an agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "spike",
+          "issueLabel": "pan-531",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "herdr-on-windows",
+            "packed-app-conversation"
+          ],
+          "files_scope": [
+            ".github/workflows/windows-conversation.yml",
+            "scripts/windows/stand-in-claude.ts",
+            "scripts/windows/terminal-probe.mjs",
+            "tests/unit/ci-workflow.test.ts",
+            "tests/unit/scripts/workflow-downloads.test.ts",
+            "docs/WINDOWS.md",
+            "docs/BUILD.md"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "ci-workflow.test.ts and workflow-downloads.test.ts pass with the new workflow in their lists",
+            "The job terminal of windows-conversation.yml is green on the feature branch and prints one answer for each question"
+          ],
+          "traces": [
+            "FR-6"
+          ],
+          "owns": [
+            "answer the seven questions about Herdr on Windows",
+            "build the stand-in agent"
+          ],
+          "interfaces": [
+            {
+              "name": "terminal answers",
+              "expects": "docs/WINDOWS.md names for each of the seven questions the way that works on windows-latest"
+            },
+            {
+              "name": "stand-in agent",
+              "expects": "claude.exe answers every line it reads with fake-reply:<text> and writes it into the transcript under %USERPROFILE%\\.claude\\projects"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-531.md: build the stand-in agent and the terminal job, run it on windows-latest and record the real answers."
+        },
+        "items": [
+          {
+            "id": "windows-terminal-proof.ac1",
+            "title": "When the workflow runs on windows-latest, the job `terminal` prints one line with a yes or no for each of the seven questions in WI-1, and fails when a question and its fallback both fail",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-terminal-proof.ac2",
+            "title": "Given the stand-in `claude.exe`, `--version` prints a Claude Code version, `--session-id` creates a transcript, and `--resume` with the same id continues that transcript with the new lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-terminal-proof.ac3",
+            "title": "docs/WINDOWS.md contains a table with the answer to each question and a link to the workflow run that produced it; no answer is taken from source reading alone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "windows-terminal-proof.ac4",
+            "title": "The Herdr download is retried, and the job fails when its sha256 differs from the one in WI-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "herdr-on-windows",
+        "title": "Overdeck finds, starts and reaches its own Herdr server on Windows",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-531",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/windows/git-bash.ts",
+            "src/lib/windows/__tests__/git-bash.test.ts",
+            "src/lib/terminal-backends/select.ts",
+            "src/lib/terminal-backends/herdr-api.ts",
+            "src/lib/herdr-setup/server-probe.ts",
+            "src/lib/herdr-setup/config.ts",
+            "src/lib/herdr-setup/ensure.ts",
+            "src/lib/herdr-setup/service.ts",
+            "tests/unit/lib/herdr-setup/windows.test.ts",
+            "tests/unit/lib/herdr-setup/ensure.test.ts",
+            "scripts/windows/terminal-probe.mjs"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/windows/__tests__/git-bash.test.ts tests/unit/lib/herdr-setup/windows.test.ts tests/unit/lib/herdr-setup/ensure.test.ts tests/unit/lib/herdr-setup/service.test.ts tests/unit/lib/herdr-setup/server-probe.test.ts tests/unit/lib/herdr-setup/config.test.ts tests/unit/lib/terminal-backends/herdr-api.test.ts tests/unit/lib/terminal-backends/herdr-search-dirs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "The eight named test files pass",
+            "typecheck completes without errors",
+            "The job terminal is green with the first two questions asked through Overdeck's modules"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "find Git Bash on Windows",
+            "start and reach the Herdr server on Windows"
+          ],
+          "interfaces": [
+            {
+              "name": "terminal answers",
+              "expects": "docs/WINDOWS.md names for each of the seven questions the way that works on windows-latest"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-531.md: add the Windows paths, pipe address, own config file and server start, corrected by the answers in docs/WINDOWS.md."
+        },
+        "items": [
+          {
+            "id": "herdr-on-windows.ac1",
+            "title": "Given platform win32, the socket path resolves below `%APPDATA%\\herdr\\sessions`, and both places that open a connection connect to `\\\\.\\pipe\\` plus that path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-on-windows.ac2",
+            "title": "When Overdeck starts its Herdr server on Windows, it writes `<OVERDECK_HOME>\\herdr\\config.toml` with `resume_agents_on_restore = false` and Git Bash as `default_shell`, passes it as `HERDR_CONFIG_PATH`, and preserves the user's own Herdr config file unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-on-windows.ac3",
+            "title": "Given `System32\\bash.exe` first on PATH, the Git Bash search returns the `bash.exe` of Git for Windows, and returns null when Git for Windows is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-on-windows.ac4",
+            "title": "Given no Git Bash, no Herdr server is started and the report shows \"Git for Windows is not installed: Overdeck starts agents in its Git Bash\"; given a marker file without a listening pipe, the probe returns `dead` and a server is started",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-on-windows.ac5",
+            "title": "Given platform linux or darwin, the socket path, the config file path, the connection address and the server's start command resolve to the same values as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "programs-and-path",
+        "title": "Overdeck finds .exe programs, and the launcher extends PATH correctly in Git Bash",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:20:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-531",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/windows/git-bash.ts",
+            "src/lib/windows/__tests__/git-bash.test.ts",
+            "src/lib/launcher-git-guard.ts",
+            "src/lib/pan-cli-shim.ts",
+            "src/lib/harness-binary.ts",
+            "src/lib/__tests__/harness-binary.test.ts",
+            "scripts/windows/terminal-probe.mjs"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/windows/__tests__/git-bash.test.ts src/lib/__tests__/harness-binary.test.ts src/lib/__tests__/launcher-guard-path-order.test.ts tests/unit/lib/pan-cli-shim.test.ts tests/unit/lib/launcher-git-guard-members.test.ts"
+          ],
+          "expected_outputs": [
+            "The five named test files pass",
+            "The job terminal is green and starts the stand-in through a launcher from generateLauncherScript"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "owns": [
+            "find harness programs by their .exe name",
+            "write PATH entries that Git Bash reads"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-531.md: convert the three PATH additions of the launcher for Git Bash and look for .exe files on Windows."
+        },
+        "items": [
+          {
+            "id": "programs-and-path.ac1",
+            "title": "Given platform win32, `bashPathEntry` returns `/c/a b/c` for `C:\\a b\\c`, and the three launcher lines that extend PATH contain that form",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "programs-and-path.ac2",
+            "title": "Given a folder with `claude.exe`, the lookup on win32 returns it; given only `claude.cmd`, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "programs-and-path.ac3",
+            "title": "Given platform linux or darwin, the three PATH lines and the program lookup produce the same output as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "programs-and-path.ac4",
+            "title": "When the job `terminal` runs on windows-latest, a launcher that `generateLauncherScript` produces starts the stand-in in a Herdr pane, and Herdr records it as a running agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "packed-app-conversation",
+        "title": "A Windows CI job runs a conversation in the packed app: start, answer, stop, resume",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-30T16:20:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "infra",
+          "issueLabel": "pan-531",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "files_scope": [
+            ".github/workflows/windows-conversation.yml",
+            "scripts/windows/first-conversation.mjs",
+            "src/lib/overdeck/cwd-containment.ts",
+            "src/lib/overdeck/conversation-create-input.ts",
+            "src/lib/overdeck/__tests__/cwd-containment.test.ts",
+            "docs/WINDOWS.md"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/cwd-containment.test.ts tests/unit/lib/overdeck/conversation-create-input.test.ts",
+            "npx vitest run tests/unit/ci-workflow.test.ts tests/unit/scripts/workflow-downloads.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "The job packed-app of windows-conversation.yml is green on the feature branch",
+            "ci-workflow.test.ts and workflow-downloads.test.ts pass",
+            "cwd-containment.test.ts and conversation-create-input.test.ts pass"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "owns": [
+            "run the packed app with a conversation in CI",
+            "accept a Windows folder for a conversation"
+          ],
+          "interfaces": [
+            {
+              "name": "stand-in agent",
+              "expects": "claude.exe answers every line it reads with fake-reply:<text> and writes it into the transcript under %USERPROFILE%\\.claude\\projects"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-531.md: accept Windows folders in the folder check, then start the packed Overdeck.exe on windows-latest and drive a stand-in conversation through its HTTP routes."
+        },
+        "items": [
+          {
+            "id": "packed-app-conversation.ac1",
+            "title": "When the job `packed-app` runs on windows-latest, it starts `Overdeck.exe` from the packed build and the health route returns success; when the app exits, the Herdr server still accepts connections",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-app-conversation.ac2",
+            "title": "Given a new conversation, the message route returns the stand-in's answer to the first and to the second message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-app-conversation.ac3",
+            "title": "When the conversation is stopped, no `claude.exe` process of it runs; when it is resumed, the next message is answered in the same session and the earlier messages are still returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-app-conversation.ac4",
+            "title": "Given platform win32, the folder check accepts a folder inside the home folder or a registered project, and refuses `..`, another drive, a network folder and `C:\\Users\\me2` for the home `C:\\Users\\me`; on linux and darwin it returns the same answers as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "packed-app-conversation.ac5",
+            "title": "When a step fails, the job exits with an error, prints the dashboard log, the Herdr log and the pane text, and stores them as an artifact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "windows-terminal-proof",
+        "to": "herdr-on-windows",
+        "type": "blocks"
+      },
+      {
+        "from": "herdr-on-windows",
+        "to": "programs-and-path",
+        "type": "blocks"
+      },
+      {
+        "from": "herdr-on-windows",
+        "to": "packed-app-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "programs-and-path",
+        "to": "packed-app-conversation",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

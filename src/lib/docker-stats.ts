@@ -4,8 +4,8 @@
  */
 
 import { Effect, Schedule, Duration, Stream } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { noteHostToolSpawnFailed, resolveHostTool } from './host-tools.js';
 import { execFileRead, spawnHelperPid } from './spawn-helper/client.js';

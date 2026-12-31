@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { getOverdeckHome } from '../paths.js';
 import { loadConfigNoMigration } from '../config-yaml.js';
+import { resolveHookNode } from '../hook-node.js';
 import { shellQuote } from '../shell-quote.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import {
@@ -125,11 +126,12 @@ export async function resolveSemgrepLaunchSettings(
     if (!eligible) return { hideSkill, claudeHooks: null };
 
     const home = deps.home ?? getOverdeckHome();
-    const q = shellQuote(join(home, 'bin', 'semgrep-edit-hook'));
+    const program = shellQuote(join(home, 'bin', 'semgrep-edit-hook.js'));
+    const node = shellQuote(resolveHookNode() ?? 'node');
     return {
       hideSkill,
       claudeHooks: {
-        PostToolUse: [{ matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command: `if [ -x ${q} ]; then ${q}; fi`, timeout: 40 }] }],
+        PostToolUse: [{ matcher: 'Edit|Write|MultiEdit', hooks: [{ type: 'command', command: `if [ -f ${program} ]; then ${node} ${program} 2>/dev/null || true; fi`, timeout: 40 }] }],
       },
     };
   } catch (error) {

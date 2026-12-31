@@ -29,7 +29,6 @@ function derivation(over: Partial<SimpleIssueDerivation> = {}): SimpleIssueDeriv
     issue: { identifier: 'PAN-1', title: 'Wire up analytics' },
     display: { state: 'needs-you', title: 'Needs you', sentence: 'It needs you.', primaryAction: null },
     primaryAgent: { id: 'agent-pan-1', issueId: 'PAN-1', status: 'running', role: 'work' },
-    pendingInputAgent: undefined,
     ...over,
   } as unknown as SimpleIssueDerivation;
 }
@@ -173,6 +172,24 @@ describe('NeedsYouRow', () => {
     expect(onOpenIssue).not.toHaveBeenCalled();
   });
 
+  it.each(['simple', 'advanced'] as const)('the title is a link only when a click on it opens the issue (%s, PAN-8072)', (variant) => {
+    const onOpenIssue = vi.fn();
+    const first = renderRow(<NeedsYouRow card={card()} variant={variant} onOpenIssue={onOpenIssue} />);
+    const link = screen.getByRole('link', { name: 'Wire up analytics' });
+    expect(link).toHaveAttribute('href', '/issues/PAN-1');
+    fireEvent.click(link);
+    expect(onOpenIssue).toHaveBeenCalledExactlyOnceWith('PAN-1');
+    first.unmount();
+
+    // The Flywheel names an issue, but its request opens the Flywheel page.
+    const open = vi.fn();
+    const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', open }), title: 'Merge PAN-1' });
+    renderRow(<NeedsYouRow card={c} variant={variant} onOpenIssue={onOpenIssue} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Merge PAN-1' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('link', { name: 'Merge PAN-1' })).toBeNull();
+  });
+
   it('a Flywheel item with a target shows it as a secondary link beside Open', () => {
     const open = vi.fn();
     const c = card({ derivation: undefined, item: item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, open, target: 'https://linear.app/x/issue/MIN-1' }), title: 'Connect the docs' });
@@ -208,7 +225,9 @@ describe('NeedsYouRow', () => {
     }]);
     const [c] = simpleNeedsYouCards([item({ key: `decision:${decision!.id}`, kind: 'decision', title: decision!.label, ask: 'To create the Slack app', issueId: 'PAN-6604', decision })], new Map());
     const { container } = renderRow(<NeedsYouRow card={c!} variant={variant} onOpenIssue={vi.fn()} />);
-    expect(screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Open api.slack.com', url]]);
+    // The number of the issue is a link too (PAN-8072); the sign-in has one.
+    const links = screen.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')]);
+    expect(links.filter(([, href]) => href !== '/issues/PAN-6604')).toEqual([['Open api.slack.com', url]]);
     expect(container.innerHTML).not.toContain('/m/browser');
     fetchMock.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Decline' }));

@@ -23,6 +23,7 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
+import { IssueAnchor } from '../../issue-link/IssueAnchor';
 import { IssueOpener } from '../../issue-link/IssueOpener';
 import { MergeTrainRequestError, NO_ANSWER_REASON, generationParam, postJson } from '../mergeTrainApi';
 import { promoteFailureCopy } from '../mergeTrainCopy';
@@ -282,17 +283,15 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
         <div className="flex flex-wrap gap-1.5">
           {gen.members.map((m) => (
             <span key={m.issueId} className="relative">
-              <button
-                type="button"
-                onClick={() => (live ? setMenuFor((v) => (v === m.issueId ? null : m.issueId)) : onNavigateIssue?.(m.issueId))}
+              <IssueAnchor
+                issueId={m.issueId}
+                onOpen={() => (live ? setMenuFor((v) => (v === m.issueId ? null : m.issueId)) : onNavigateIssue?.(m.issueId))}
                 aria-haspopup={live ? 'menu' : undefined}
                 aria-expanded={live ? menuFor === m.issueId : undefined}
                 title={m.title}
                 data-testid={`batch-member-${m.issueId}`}
-                className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-accent"
-              >
-                {m.issueId}
-              </button>
+                className="inline-block rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-accent"
+              />
               {live && menuFor === m.issueId && (
                 <span role="menu" className="absolute left-0 top-full z-10 mt-1 flex min-w-[9rem] flex-col rounded-md border border-border bg-popover p-1 shadow-floating">
                   {onNavigateIssue && (

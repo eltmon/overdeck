@@ -1,0 +1,268 @@
+{
+  "version": "1",
+  "issueId": "PAN-4551",
+  "created": "2026-12-29T15:40:41.176Z",
+  "updated": "2026-12-30T14:20:31.706Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T12:26Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-30T12:26:35.555Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T12:56Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-30T12:56:47.589Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T13:20Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-30T13:20:24.294Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T14:17Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-30T14:17:10.574Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T14:20Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-30T14:20:31.706Z"
+    }
+  ],
+  "items": {
+    "vitest-5": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-29T15:40:41.176Z",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "vitest-5.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "vitest-5.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "vitest-5.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "vitest-5.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "vitest-5.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:11.100Z"
+    },
+    "pin-behavior": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-29T16:11:12.151Z",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "pin-behavior.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-29T16:11:25.886Z"
+    },
+    "effect-422": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:14:51.532Z",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "effect-422.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "effect-422.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "effect-422.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "effect-422.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "effect-422.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:38.022Z"
+    },
+    "browser-sockets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:38.533Z",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "browser-sockets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:39.259Z"
+    },
+    "rpc-versions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:39.737Z",
+      "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "rpc-versions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "rpc-versions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "rpc-versions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "rpc-versions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:40.440Z"
+    },
+    "effect-acp-port": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:40.944Z",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "effect-acp-port.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "effect-acp-port.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "effect-acp-port.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "effect-acp-port.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "effect-acp-port.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:41.644Z"
+    },
+    "flaw-guards": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:42.126Z",
+      "doneAt": "2026-12-30T11:49:42.799Z"
+    },
+    "flaw-guards.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:42.799Z"
+    },
+    "flaw-guards.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:42.799Z"
+    },
+    "flaw-guards.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:42.799Z"
+    },
+    "flaw-guards.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T11:49:42.799Z"
+    },
+    "docs-record": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4551",
+      "claimedAt": "2026-12-30T11:49:43.373Z",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    },
+    "docs-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    },
+    "docs-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    },
+    "docs-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    },
+    "docs-record.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    },
+    "docs-record.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-30T13:56:07.636Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T12:26:35Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4551\n\nPull request: https://github.com/eltmon/overdeck/pull/8080 (head `26d57a3f`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163258556512/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52747985417/job/163258556512  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/lib/tracker/linear.test.ts\u001b[2m > \u001b[22mLinearTracker\u001b[2m > \u001b[22mlistIssues\u001b[2m > \u001b[22mshould return normalized issues from one inlined-relations request (no lazy loads, PAN-2880)\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { _id: 'Effect', op: 'Async' } to have property 'length'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/lib/tracker/linear.test.ts:\u001b[2m119:22\u001b[22m\u001b[39m\n    \u001b[90m117|\u001b[39m       \u001b[35mconst\u001b[39m issues \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m tracker\u001b[33m.\u001b[39m\u001b[34mlistIssues\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m118|\u001b[39m\n    \u001b[90m119|\u001b[39m       \u001b[34mexpect\u001b[39m(issues)\u001b[33m.\u001b[39m\u001b[34mtoHaveLength\u001b[39m(\u001b[34m1\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                      \u001b[31m^\u001b[39m\n    \u001b[90m120|\u001b[39m       \u001b[34mexpect\u001b[39m(issues[\u001b[34m0\u001b[39m])\u001b[33m.\u001b[39m\u001b[34mtoMatchObject\u001b[39m({\n    \u001b[90m121|\u001b[39m         id\u001b[33m:\u001b[39m \u001b[32m'issue-123'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/lib/tracker/linear.test.ts\u001b[2m > \u001b[22mLinearTracker\u001b[2m > \u001b[22mlistIssues\u001b[2m > \u001b[22mshould apply filters correctly\u001b[2m (initial run, 1st retry)\u001b[22m\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected \"vi.fn()\" to be called with arguments: [ StringContaining{…}, …(1) ]\u001b[90m\n\nNumber of calls: \u001b[1m0\u001b[22m\n\u001b[31m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/lib/tracker/linear.test.ts:\u001b[2m151:26\u001b[22m\u001b[39m\n    \u001b[90m149|\u001b[39m       })\u001b[33m;\u001b[39m\n    \u001b[90m150|\u001b[39m\n    \u001b[90m151|\u001b[39m       expect(rawRequest).toHaveBeenCalledWith(expect.stringContaining(…\n    \u001b[90m   |\u001b[39m                          \u001b[31m^\u001b[39m\n    \u001b[90m152|\u001b[39m         first\u001b[33m:\u001b[39m \u001b[34m25\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m153|\u001b[39m         after\u001b[33m:\u001b[39m \u001b[35mnull\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1266 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1268)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T12:56:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4551\n\nPull request: https://github.com/eltmon/overdeck/pull/8080 (head `371f0ab5`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163274581817/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52752688916/job/163274581817  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/cloister/__tests__/review-start-calls.test.ts\u001b[2m [ src/lib/cloister/__tests__/review-start-calls.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: Cannot find package 'src/dashboard/server/services/pr-tab-cache.js' imported from /home/runner/work/overdeck/overdeck/src/lib/cloister/__tests__/review-start-calls.test.ts\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/cloister/__tests__/review-start-calls.test.ts:\u001b[2m62:43\u001b[22m\u001b[39m\n    \u001b[90m 60|\u001b[39m const { __resetConflictGateProbeCacheForTests } = await import('../con…\n    \u001b[90m 61|\u001b[39m \u001b[35mconst\u001b[39m { resetPrFactsCache } \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[35mimport\u001b[39m(\u001b[32m'../pr-facts.js'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 62|\u001b[39m const { bumpIssuePrTabCacheGeneration } = await import('src/dashboard/…\n    \u001b[90m   |\u001b[39m                                           \u001b[31m^\u001b[39m\n    \u001b[90m 63|\u001b[39m const { buildReviewContext, repositoryOfCheckout } = await import('../…\n    \u001b[90m 64|\u001b[39m \u001b[35mconst\u001b[39m { appendPipelineEntry } \u001b[33m=\u001b[39m \u001b[35mawait\u001b[39m \u001b[35mimport\u001b[39m(\u001b[32m'../pipeline-journal.js'\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m1267 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (1269)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T13:20:24Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4551\n\nPull request: https://github.com/eltmon/overdeck/pull/8080 (head `b1e317eb`)\n\nSource: check_run:test-e2e-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163287464657/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52756510117/job/163287464657  \n```\n-action id=__2e135692-3f89-4880-aa2a-78f9955fc644.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/b49b99e3-6910-491f-8ba5-9264a3ab7960' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2512) (node)\nTerminate orphan process: pid (2525) (overdeck-spawn-helper)\nTerminate orphan process: pid (2652) (node)\nTerminate orphan process: pid (3244) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T14:17:10Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4551\n\nPull request: https://github.com/eltmon/overdeck/pull/8080 (head `a98cc675`)\n\nSource: check_run:test-e2e-shard (1/4)\n\n## Failing checks (1)\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163318041758/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52765531286/job/163318041758  \n```\n-action id=__cb6669b2-465c-4c41-b783-a0ed3aa6cce0.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f17f97a7-effb-4043-9319-344381e94de4' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2640) (node)\nTerminate orphan process: pid (2654) (overdeck-spawn-helper)\nTerminate orphan process: pid (2759) (node)\nTerminate orphan process: pid (3326) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-30T14:20:31Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4551\n\nPull request: https://github.com/eltmon/overdeck/pull/8080 (head `a98cc675`)\n\nSource: check_run:test-e2e-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-e2e-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163318041775/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52765531286/job/163318041775  \n```\n-action id=__06aee00b-bd02-456d-937b-d282284ca803.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/c707f9e9-ad29-4211-9907-989f43c0b60c' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2428) (node)\nTerminate orphan process: pid (2439) (overdeck-spawn-helper)\nTerminate orphan process: pid (2559) (node)\nTerminate orphan process: pid (3163) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n### test-e2e-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163318041758/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52765531286/job/163318041758  \n```\n-action id=__cb6669b2-465c-4c41-b783-a0ed3aa6cce0.__actions_cache;outcome=skipped;conclusion=skipped;duration_ms=0]\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/f17f97a7-effb-4043-9319-344381e94de4' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\nTerminate orphan process: pid (2640) (node)\nTerminate orphan process: pid (2654) (overdeck-spawn-helper)\nTerminate orphan process: pid (2759) (node)\nTerminate orphan process: pid (3326) (cliproxy)\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/cache@v4, actions/checkout@v4, actions/download-artifact@v4, actions/setup-node@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

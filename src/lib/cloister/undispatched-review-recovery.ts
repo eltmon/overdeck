@@ -40,6 +40,7 @@ import { owedReviewRequest } from './owed-review.js';
 import { lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { reviewBudgetHold } from './review-budget.js';
 import { thenRequestReview } from './review-dispatch-failure.js';
+import { reviewConfigError } from './review-settings.js';
 import { isVerificationWorkerActive } from './verification-worker-supervisor.js';
 import { readPrimaryHead8 } from './verified-head.js';
 import { heldAtStart } from '../network/start-hold.js';
@@ -217,6 +218,13 @@ export async function recoverUndispatchedReviews(now = Date.now(), tick?: Deacon
         console.warn(`[deacon-lite] ${message}`);
         emitActivityEntry({ source: 'review', level: 'warn', audience: 'feed', needsYou: true, message: thenRequestReview(message, issueId), issueId });
       }
+      continue;
+    }
+
+    // PAN-8154: resolveReviewMode throws on it, which would end this pass for every other issue.
+    const configError = reviewConfigError(issueId);
+    if (configError) {
+      logSkip(issueId, last.at, 'config', configError);
       continue;
     }
 

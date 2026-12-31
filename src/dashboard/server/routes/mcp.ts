@@ -39,7 +39,7 @@
 import { randomUUID } from 'node:crypto';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';

@@ -103,39 +103,17 @@ export const SIMPLE_STRINGS = {
     emptySheet: 'Work you start shows up here: what needs you first, then what is running, then what finished.',
   },
   issue: {
-    backToMyWork: '← My work',
-    composerPlaceholder: 'Say something to the agent… (steer it, correct it, ask why)',
-    composerWakes: 'It is not running right now. A message wakes it up.',
-    messageLabel: 'Message to the agent',
     readReport: 'Read the report',
-    notFoundTitle: "Can't find that task",
-    notFoundSub: 'It may have moved, or it was removed.',
-    loadingTitle: 'Loading…',
-    loadingSub: 'Overdeck is getting this task.',
-    noAnswerTitle: 'Overdeck does not answer',
-    noAnswerSub: 'This page fills in by itself when it answers again.',
-    backButton: 'Back to My work',
-    composerHint: 'Talking to it never interrupts the work — it reads you between tasks.',
-    whatHappened: 'What happened',
-    advancedDisclosure: 'Advanced — the machinery behind this task',
-    getHelp: 'Get help',
-    steps: ['Started', 'Writing code', 'Checking', 'Ready'] as const,
     // PAN-3090 — narrative feed.
-    feedTitle: "What it's doing",
-    waitingOnYou: 'waiting on you',
     taskStartedPrefix: 'Task started · told to ',
     rawPromptDisclosure: 'See the full instructions it was given',
     readMore: 'Read more',
     showLess: 'Show less',
-    pausedWaiting: 'Paused — waiting for your answer',
-    pausedToStart: 'Paused — waiting for you to start the work',
     sentToAgent: 'Sent to the agent',
     // PAN-3090 follow-up — a question with no written-out choices (detected
     // from the agent's screen rather than asked through a form) shows the
     // terminal tail so the operator can see what the decision actually is.
     screenExcerptLabel: "Here's what it's showing on its screen:",
-    liveLabel: 'live',
-    readyLiveRow: 'All checks passed — ready when you are',
     // PAN-7797 — the issue's tabs in Overdeck's browser.
     browserTabsTitle: 'Open browser tabs',
     browserTabLabel: 'Browser tab',
@@ -172,22 +150,21 @@ export const SIMPLE_STRINGS = {
     socatTodo: 'Install the sandbox network helper (socat)',
     memoryPrefix: 'Free memory: ',
     memoryLow: 'New agents may wait for memory to free up.',
-    runThis: 'Run this in a terminal, then re-check:',
-    // PAN-6557 — Set up installs what it can; a row that shows a command says why.
+    // PAN-8103 — every step has one button, and no step asks for a command.
+    install: 'Install',
+    signIn: 'Sign in',
+    openSettings: 'Open settings',
+    openPage: 'Open its page',
+    openDockerPage: "Open Docker's page",
+    toolsTodo: 'Get the tools Overdeck needs',
     installing: 'Installing…',
     installFailed: 'The install did not finish: ',
+    openFailed: 'The window did not open: ',
+    waitingOffline: 'No network. Overdeck tries again by itself.',
+    waitingLowData: 'This connection is metered. Overdeck continues by itself on another one.',
     tryAgain: 'Try again',
-    runInstead: 'You can also run this in a terminal, then re-check:',
-    reasonSignIn: 'You sign in with your own account, so Overdeck cannot do this step for you.',
-    reasonChooseAgent:
-      'Which coding agent to use is your choice, and each one needs your own account, so Overdeck does not pick one for you.',
-    reasonNeedsAdmin:
-      "This comes from your system's package manager, which needs an administrator password. The dashboard cannot ask for one.",
-    reasonNeedsHomebrew:
-      'Overdeck installs this with Homebrew, which is not available here. Installing Homebrew needs your password.',
-    reasonDockerDesktop: 'Docker Desktop has its own installer, and you accept its terms when you open it.',
+    asksForPassword: "This opens a window that asks for your computer's password.",
     reasonPlatform: 'Overdeck cannot install this on this operating system.',
-    reasonUnknown: 'Overdeck could not check whether it can install this itself.',
     // PAN-6033 — the quiet strip at the bottom of Home once setup passes.
     setUpDone: 'Set up',
     setUpAnywhere: 'Set up Anywhere',

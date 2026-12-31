@@ -58,7 +58,7 @@ vi.mock('../../../src/dashboard/server/services/tracker-config.js', () => ({
     token: 'test-token',
     repos: [{ owner: 'test-owner', repo: 'test-repo' }],
   }),
-  webhookRepositories: () => new Set(['test-owner/test-repo']),
+  webhookRepositoryRole: (name?: string) => ({ code: name?.toLowerCase() === 'test-owner/test-repo', tickets: name?.toLowerCase() === 'test-owner/test-repo' }),
 }));
 
 vi.mock('../../../src/lib/cloister/ci-failure-feedback.js', () => ({
@@ -78,6 +78,7 @@ vi.mock('../../../src/lib/cloister/merge-agent.js', () => ({
   postMergeLifecycle: (...args: Parameters<typeof mockPostMergeLifecycle>) => mockPostMergeLifecycle(...args),
 }));
 
+const splitProject = vi.hoisted(() => ({ issues_repo: undefined as string | undefined }));
 vi.mock('../../../src/lib/projects.js', () => ({
   listProjectsAsync: async () => [],
   resolveProjectFromIssueSync: (id: string) => (id.startsWith('ACME-') ? null : { projectKey: 'test-project', projectPath: '/tmp/test-project' }),
@@ -87,6 +88,7 @@ vi.mock('../../../src/lib/projects.js', () => ({
       name: 'Test Project',
       path: '/tmp/test-project',
       github_repo: 'test-owner/test-repo',
+      ...splitProject,
       workspace: { default_branch: 'main' },
     },
   }],
@@ -752,6 +754,16 @@ describe('handlePullRequest → review pipeline (PAN-3917 W12)', () => {
       await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(
         { repo: 'test-owner/test-repo', number: 7209, branch: 'feature/pan-7199-part-2', headSha: 'abc' }, { startReview },
       ));
+    });
+
+    it('is routed too when the tickets are in a repository of their own (PAN-8090)', async () => {
+      splitProject.issues_repo = 'test-owner/tickets';
+      try {
+        await outside('opened');
+        await eventually(() => expect(mockHandleOutsidePr).toHaveBeenCalledWith(expect.objectContaining({ number: 7209 }), { startReview }));
+      } finally {
+        splitProject.issues_repo = undefined;
+      }
     });
 
     it('is left alone as a draft, from a fork, after a push, and on the pipeline branch', async () => {

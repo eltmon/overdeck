@@ -1,0 +1,155 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:10:00Z",
+    "updated": "2026-12-30T17:03:06.263Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8148"
+  },
+  "plan": {
+    "id": "pan-8148",
+    "title": "Newer default models: GPT-6.3 Astra, GLM-5.4, Qwen4 Max, MiniMax M4 and M3.1 Flash",
+    "status": "running",
+    "uid": "5b0f3c2e-91d4-4f57-9a0b-2c7d8e6f1a34",
+    "created": "2026-12-30T17:10:00Z",
+    "updated": "2026-12-30T17:03:06.263Z",
+    "narratives": {
+      "Problem": "Five model defaults still name older models: the Z.ai, Alibaba and MiniMax tiers in src/lib/providers.ts and the expensive slot of the OpenAI preset in src/lib/model-presets/presets.ts. The operator decided on 2026-12-30 to move them.",
+      "Proposal": "Change only default values; no stored choice is migrated and no model is retired. OpenAI preset goes to version 3 so people who applied it are offered the diff. The MiniMax-only settings defaults (getMiniMaxDefaultsApi) follow the same decision: M4 expensive, M3.1 Flash mid and cheap. The Codex floor needs no new code: the preset plan already updates Codex through the launch gate, or blocks with the update command; a test proves it. qwen4-max keeps cached input priced as input, because Alibaba prints no number. Risk: CLIProxy does not serve gpt-6.3-astra, so a role with an explicit claude-code harness cannot run it.",
+      "NonGoals": "No migration of saved config. No price row for Nous Portal. No new harness policy."
+    },
+    "edges": [
+      {
+        "from": "new-defaults",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ],
+    "items": [
+      {
+        "id": "new-defaults",
+        "title": "Move the five defaults and prove the Codex floor behavior",
+        "status": "pending",
+        "narrative": {
+          "Action": "PRD WI-1: change the tier, preset, settings-default and connection-test values, with one test that names the five defaults."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8148",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/providers.ts",
+            "src/lib/model-presets/presets.ts",
+            "src/lib/settings-api.ts",
+            "src/dashboard/server/routes/settings.ts",
+            "src/lib/__tests__/default-models.test.ts",
+            "src/lib/__tests__/model-catalog-audit.test.ts",
+            "src/lib/__tests__/model-catalog-refresh-pan-4825.test.ts",
+            "src/lib/__tests__/model-places.test.ts",
+            "tests/lib/providers.test.ts",
+            "tests/lib/settings-api.test.ts",
+            "tests/dashboard/settings-minimax-defaults.test.ts",
+            "tests/unit/lib/model-presets/presets.test.ts",
+            "tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/default-models.test.ts src/lib/__tests__/model-places.test.ts tests/unit/lib/model-presets/plan.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "new-defaults.ac1",
+            "title": "One test names the five defaults and passes, and the places test from #8044 passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "new-defaults.ac2",
+            "title": "With Codex older than 0.177.1 the OpenAI preset either applies (auto update on) or is blocked with the version and the update command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Update the audit, the docs and the changelog",
+        "status": "pending",
+        "narrative": {
+          "Action": "PRD WI-2: move the five audit rows to Changed on 2026-12-30, record the Nous Portal and qwen4-max findings, update the docs and add changelog.d/pan-8148.md."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "documentation",
+          "issueLabel": "pan-8148",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MODEL-CONTEXT-AUDIT.md",
+            "configuration/model-presets.mdx",
+            "configuration/harnesses.mdx",
+            "docs/USAGE.md",
+            "src/lib/cost.ts",
+            "changelog.d/pan-8148.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/model-places.test.ts"
+          ],
+          "expected_outputs": [
+            "no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "docs.ac1",
+            "title": "The audit shows the five rows as changed on 2026-12-30, with what was read about Nous Portal and the qwen4-max cached price",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "The entry in changelog.d/pan-8148.md contains each changed default with its old and new model and the statement that a saved choice stays",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One operator decision changes five default values. The other files are the tests that pin those values and the docs that name them; no part ships alone.",
+      "canonicalFilename": "2026-12-30-PAN-8148-newer-default-models-gpt-6-3-astra-glm-5-4-qwen4-max-minimax-m4-and-m3-1-flash.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

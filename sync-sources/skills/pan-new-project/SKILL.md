@@ -143,7 +143,7 @@ Add `--dry-run` to either to print the resolved intent as JSON and write
 nothing — useful for confirming the destination and detected identity first:
 
 ```bash
-pan project clone acme/widget --dry-run | jq '{key, path, repoSlug, defaultBranch}'
+pan project clone acme/widget --dry-run
 ```
 
 Credentials are never echoed: the dry-run document redacts any userinfo in the

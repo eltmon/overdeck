@@ -120,12 +120,12 @@ describe('model presets', () => {
     }
   });
 
-  it('the OpenAI preset is v2 with GPT-6.2 Sol as the mid and conversation model (PAN-8044)', () => {
+  it('the OpenAI preset is v3 with GPT-6.2 Sol as the mid and conversation model (PAN-8044, PAN-8148)', () => {
     const preset = getPreset('openai')!;
-    expect(preset.version).toBe(2);
+    expect(preset.version).toBe(3);
     expect(setValue(preset, 'workhorses.mid')).toBe('gpt-6.2-sol');
     expect(setValue(preset, 'models.default_conversation_model')).toBe('gpt-6.2-sol');
-    expect(setValue(preset, 'workhorses.expensive')).toBe('gpt-6-astra');
+    expect(setValue(preset, 'workhorses.expensive')).toBe('gpt-6.3-astra');
   });
 
   it('no preset is a hardcoded fallback', () => {

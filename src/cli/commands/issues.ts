@@ -12,6 +12,7 @@ import { loadConfigSync } from '../../lib/config.js';
 import type { Issue, IssueTracker, TrackerType } from '../../lib/tracker/index.js';
 import { createJiraTrackerForProject, createTracker, TrackerConfig } from '../../lib/tracker/index.js';
 import { loadProjectsConfigSync } from '../../lib/projects.js';
+import { ticketsRepositoryOf } from '../../lib/projects/issues-repo.js';
 import { findJiraProjectsAsync } from '../../lib/tracker/tracker-projects.js';
 
 interface ListOptions {
@@ -63,17 +64,8 @@ function getTrackerConfig(trackerType: TrackerType): TrackerConfig | null {
     try {
       const { projects } = loadProjectsConfigSync();
       for (const [, project] of Object.entries(projects)) {
-        if (project.github_repo) {
-          const [owner, repo] = project.github_repo.split('/');
-          if (owner && repo) {
-            return {
-              type: 'github',
-              tokenEnv: 'GITHUB_TOKEN',
-              owner,
-              repo,
-            };
-          }
-        }
+        const tickets = ticketsRepositoryOf(project);
+        if (tickets) return { type: 'github', tokenEnv: 'GITHUB_TOKEN', ...tickets };
       }
     } catch { /* ignore */ }
   }
@@ -98,7 +90,7 @@ function getConfiguredTrackers(): TrackerType[] {
     try {
       const { projects } = loadProjectsConfigSync();
       for (const [, project] of Object.entries(projects)) {
-        if (project.github_repo && !trackers.includes('github')) trackers.push('github');
+        if (ticketsRepositoryOf(project) && !trackers.includes('github')) trackers.push('github');
         if (project.gitlab_repo && !trackers.includes('gitlab')) trackers.push('gitlab');
       }
     } catch { /* ignore */ }

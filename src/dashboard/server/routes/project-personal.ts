@@ -20,7 +20,7 @@ import {
   MAX_FILTER_NAME_LENGTH, PROJECT_FILTER_CONDITIONS, type ProjectChange, type ProjectFilterCondition, type SavedProjectFilter,
 } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import {
   changeProjects, listProjectFilters, listProjectPersonal, listProjectTags, noteProjectsUsed, projectTagOf, removeProjectFilter,

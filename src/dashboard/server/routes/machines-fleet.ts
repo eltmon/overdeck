@@ -16,7 +16,7 @@
  * arrives through a secure channel (no chained hops, FR-4 of PAN-4645).
  */
 import { Effect, Layer, Option, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 import {
   type FleetUpdateJob,
   FleetUpdateJobSchema,

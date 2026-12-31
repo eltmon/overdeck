@@ -1,20 +1,17 @@
 /**
  * Contract test for the PAN-1520 AskUserQuestion deny hook and its detector.
  *
- * Spawns the real hook script with a synthetic PreToolUse payload, asserts the
- * hook emits a deny verdict, and verifies that the agent-enrichment detector
+ * Gives the hook a synthetic PreToolUse payload, asserts that it emits a deny verdict, and verifies that the agent-enrichment detector
  * treats that verdict as a still-pending question.
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { spawn } from 'node:child_process'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { fileURLToPath } from 'node:url'
+import { preToolUse } from '../../sync-sources/hooks/events/pre-tool-use.js'
 import { getPendingQuestions } from '../../src/lib/agent-enrichment.js'
-
-const hookPath = join(fileURLToPath(import.meta.url), '..', '..', '..', 'sync-sources/hooks/ask-user-question-hook')
+import { hookBench, type HookBench } from '../scripts/support/hook-server.js'
 
 interface HookOutput {
   hookSpecificOutput?: {
@@ -42,32 +39,12 @@ const DEFAULT_PAYLOAD = {
   },
 }
 
-async function runHook(payload: unknown = DEFAULT_PAYLOAD): Promise<HookOutput> {
-  const stdin = JSON.stringify(payload)
+let bench: HookBench
+beforeEach(async () => { bench = await hookBench() })
+afterEach(() => bench.end())
 
-  return new Promise((resolve, reject) => {
-    const proc = spawn('bash', [hookPath], { stdio: ['pipe', 'pipe', 'pipe'] })
-    let stdout = ''
-    let stderr = ''
-    // A hook that exits before reading stdin makes this write EPIPE; the exit code is the answer.
-    proc.stdin.on('error', () => {})
-    proc.stdin.write(stdin)
-    proc.stdin.end()
-    proc.stdout.on('data', (chunk) => { stdout += chunk })
-    proc.stderr.on('data', (chunk) => { stderr += chunk })
-    proc.on('error', reject)
-    proc.on('close', (code) => {
-      if (code !== 0) {
-        reject(new Error(`hook exited ${code}: ${stderr || stdout}`))
-        return
-      }
-      try {
-        resolve(JSON.parse(stdout) as HookOutput)
-      } catch (err) {
-        reject(new Error(`failed to parse hook stdout: ${stdout}`))
-      }
-    })
-  })
+async function runHook(payload: unknown = DEFAULT_PAYLOAD): Promise<HookOutput> {
+  return JSON.parse((await preToolUse(await bench.context('PreToolUse', payload))) ?? '') as HookOutput
 }
 
 function writeJsonlSession(dir: string, lines: unknown[]): string {

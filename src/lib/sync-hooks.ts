@@ -14,7 +14,7 @@
  * deployed copy is never pruned: an unbuilt checkout must not delete the live
  * cost hook.
  */
-import { existsSync, mkdirSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 
 import { copyFileAtomicSync } from './atomic-copy.js';
@@ -25,7 +25,7 @@ import {
   setManifestEntry,
   writeManifest,
 } from './manifest.js';
-import { HOOK_BUNDLE_NAMES } from './claude-hooks-registration.js';
+import { HOOK_BUNDLE_NAMES, HOOK_SCRIPT_NAMES, hookScriptSourcePath } from './claude-hooks-registration.js';
 import { BIN_DIR, BUILT_HOOKS_DIR, SYNC_SOURCES } from './paths.js';
 
 /**
@@ -84,31 +84,23 @@ function hooksManifestPath(): string {
  * Plan hooks sync (checks what would be updated)
  */
 export function planHooksSync(bundlesDir: string = BUILT_HOOKS_DIR): HookItem[] {
-  const hooks: HookItem[] = [];
-
-  // Shell hook scripts (no extension) come from sync sources. Skip source files
-  // (.ts), shell helpers (.sh), other non-hook files (.mjs) and any stray .js:
-  // bundles come only from the build (PAN-6079).
-  if (existsSync(SYNC_SOURCES.hooks)) {
-    const scripts = readdirSync(SYNC_SOURCES.hooks, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && !entry.name.startsWith('.') && !entry.name.includes('.'));
-    for (const script of scripts) {
-      hooks.push(planHookItem(script.name, join(SYNC_SOURCES.hooks, script.name)));
-    }
-  }
-
-  for (const name of HOOK_BUNDLE_NAMES) {
-    const sourcePath = join(bundlesDir, name);
-    if (existsSync(sourcePath)) hooks.push(planHookItem(name, sourcePath));
-  }
-
-  return hooks;
+  // By the list, not by what the folder holds: a checkout from before PAN-8130 must not bring its
+  // shell hooks back.
+  return HOOK_SCRIPT_NAMES
+    .map((name) => ({ name, sourcePath: hookScriptSourcePath(name, { sources: SYNC_SOURCES.hooks, bundles: bundlesDir }) }))
+    .filter(({ sourcePath }) => existsSync(sourcePath))
+    .map(({ name, sourcePath }) => planHookItem(name, sourcePath));
 }
 
 /**
  * Sync hooks (copy scripts to ~/.overdeck/bin/)
+ *
+ * `plan` is the drift to report; `pan sync` makes it before `provisionClaudeHooks` copies the same
+ * files. `keep` names files that stay although their source is gone: the old hooks, as long as the
+ * settings could not be moved to the new ones (PAN-8130).
  */
-export function syncHooks(bundlesDir: string = BUILT_HOOKS_DIR): HooksSyncResult {
+export function syncHooks(options: { plan?: HookItem[]; keep?: readonly string[] } = {}): HooksSyncResult {
+  const bundlesDir = BUILT_HOOKS_DIR;
   const result: HooksSyncResult = {
     synced: [],
     errors: [],
@@ -126,7 +118,7 @@ export function syncHooks(bundlesDir: string = BUILT_HOOKS_DIR): HooksSyncResult
 
   const manifestPath = hooksManifestPath();
   const manifest = readManifest(manifestPath);
-  const plan = planHooksSync(bundlesDir);
+  const plan = options.plan ?? planHooksSync(bundlesDir);
 
   for (const hook of plan) {
     try {
@@ -147,7 +139,7 @@ export function syncHooks(bundlesDir: string = BUILT_HOOKS_DIR): HooksSyncResult
   // build means "not built", not "deleted" (PAN-6079).
   if (existsSync(SYNC_SOURCES.hooks)) {
     try {
-      const keep = new Set([...plan.map((hook) => hook.name), ...HOOK_BUNDLE_NAMES]);
+      const keep = new Set([...plan.map((hook) => hook.name), ...HOOK_BUNDLE_NAMES, ...(options.keep ?? [])]);
       const prune = pruneStaleManifestEntries(BIN_DIR, manifest, keep);
       result.pruned.push(...prune.pruned);
       result.keptModified.push(...prune.keptModified);

@@ -3,7 +3,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Effect } from 'effect';
-import { HttpServerResponse as HttpServerResponseModule } from 'effect/unstable/http';
+import { HttpServerResponse as HttpServerResponseModule } from 'effect/http';
 
 vi.mock('../../../../lib/costs/compute-cost.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/costs/compute-cost.js')>();

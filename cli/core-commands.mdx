@@ -24,15 +24,14 @@ pan install --check
 This command:
 - Installs ttyd (web terminal)
 - Installs and verifies Herdr, the default terminal backend (`--skip-herdr` on tmux-only hosts)
-- Installs jq when none is installed: a checksum-verified binary in `~/.overdeck/cli-bin`, which every agent launch puts on PATH (never sudo)
 - Writes the `pan`/`overdeck` shim and, when your shell doesn't already resolve it, adds `~/.overdeck/cli-bin` to the end of your shell's PATH by appending a line to its startup file — see [pan: command not found](/reference/troubleshooting#pan-command-not-found)
 - Installs the tools Overdeck needs for managed workspaces
 - Optionally sets up Traefik and mkcert for HTTPS
 - Creates necessary configuration directories
 - Offers to connect GitHub when the dashboard is running (`--skip-github` skips the question); it is optional and never fails the install
-- Installs the Claude Code heartbeat hooks only if jq is available (git hooks for registered projects come from `pan sync`)
+- Installs the Claude Code hooks (git hooks for registered projects come from `pan sync`)
 
-The prerequisite gate only fails on Node, git, and (under the tmux backend) tmux. Docker, ast-grep, jq, and (under Herdr) tmux print a yellow warning instead of failing, and installation continues. A **Coding agent** line reports which coding agent (Claude Code, Codex, Pi, OpenCode or another) is ready; it only warns, and `pan install` does not install one for you.
+The prerequisite gate only fails on Node, git, and (under the tmux backend) tmux. Docker, ast-grep, and (under Herdr) tmux print a yellow warning instead of failing, and installation continues. A **Coding agent** line reports which coding agent (Claude Code, Codex, Pi, OpenCode or another) is ready; it only warns, and `pan install` does not install one for you.
 
 ## pan sync
 
@@ -77,7 +76,6 @@ Checks:
 - Docker installation (an optional warning), its bridge-network pool and compose-label drift
 - tmux installation (a warning, not an error, when Herdr is the terminal backend)
 - Herdr terminal backend: binary, server and config (errors when Herdr is selected but unavailable)
-- jq: installed on PATH or in `~/.overdeck/cli-bin` (a warning when missing)
 - Claude Code and GitHub CLI login state (warnings; the Claude login is a note when another coding agent is ready)
 - GitHub CLI (an optional warning)
 - `GitHub App`: whether your own App is connected, and every permission or event it lacks, with the page that fixes it (fine without an App)

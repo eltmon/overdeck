@@ -6,14 +6,17 @@
  * - `GET /api/to-approve/:id/files/:n`: one file of a message that waits (PAN-7891). A picture may be shown; anything
  *   else is a download, whatever the service says of it, because somebody else sent it.
  * - `POST /api/to-approve/:id/approve` and `/decline`: the decision on the revision the owner read.
+ * - `POST /api/to-approve/:id/automatic`: the messages of its writer go on by themselves after a countdown (PAN-8246).
+ *   `/:id/hold` stops the countdown of this message only, and `/:id/answer-first` stores that box while it counts.
+ * - `POST /api/to-approve/people`: changes, removes or pauses the people of `automatic`. The list is in the feed.
  * - `POST /api/to-approve/notice-seen`: the one-time notice was read.
  *
- * All five take the scope `approve`, the GETs too, and the service refuses every credential that is not
+ * All of them take the scope `approve`, the GETs too, and the service refuses every credential that is not
  * a person's own: an agent token that holds `approve`, the internal token, a linked machine, a
  * connector and a team member.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { contentDisposition } from '../../../lib/http/download-headers.js';
 import { toWellFormedText } from '../../../lib/well-formed-text.js';
@@ -60,7 +63,7 @@ const write = (run: Write) => httpHandler(Effect.gen(function* () {
   return answered(yield* Effect.promise(async () => run(resolveRequestCredential(request), id, body)));
 }));
 
-export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'file' | 'approve' | 'decline' | 'noticeSeen'>) {
+export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'file' | 'approve' | 'decline' | 'switchOn' | 'hold' | 'setAnswerFirst' | 'changePeople' | 'noticeSeen'>) {
   return Layer.mergeAll(
     HttpRouter.add(
       'GET',
@@ -85,6 +88,10 @@ export function makeToApproveRouteLayer(gate: Pick<ApprovalGate, 'list' | 'file'
       })),
     ),
     HttpRouter.add('POST', '/api/to-approve/notice-seen', write((credential) => gate.noticeSeen(credential))),
+    HttpRouter.add('POST', '/api/to-approve/people', write((credential, _id, body) => gate.changePeople(credential, body))),
+    HttpRouter.add('POST', '/api/to-approve/:id/automatic', write((credential, id, body) => gate.switchOn(credential, id, body))),
+    HttpRouter.add('POST', '/api/to-approve/:id/hold', write((credential, id, body) => gate.hold(credential, id, body))),
+    HttpRouter.add('POST', '/api/to-approve/:id/answer-first', write((credential, id, body) => gate.setAnswerFirst(credential, id, body))),
     HttpRouter.add('POST', '/api/to-approve/:id/approve', write((credential, id, body) => gate.approve(credential, id, body))),
     HttpRouter.add('POST', '/api/to-approve/:id/decline', write((credential, id, body) => gate.decline(credential, id, body))),
   );

@@ -99,7 +99,7 @@ async function sendToWebhook(event: string, payload: Record<string, unknown>): P
  */
 async function whatPanStartAsks(): Promise<void> {
   const { Effect, Layer } = await import('effect');
-  const { HttpRouter } = await import('effect/unstable/http');
+  const { HttpRouter } = await import('effect/http');
   const { operatorLaneLayer } = await import('../../src/dashboard/server/operator-lane-layer.js');
   const { httpHandler } = await import('../../src/dashboard/server/routes/http-handler.js');
   const { jsonResponse } = await import('../../src/dashboard/server/http-helpers.js');

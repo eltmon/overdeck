@@ -26,6 +26,8 @@
  * PAN-7990: the answer to a mention that opens its thread is posted in the space when a tied conversation gives
  * it. Google folds the replies of a thread away, so nobody would see it there.
  *
+ * PAN-8249: "waits for approval" and "approved" are one line of the thread (`chat-status-line.ts`).
+ *
  * PAN-7895: the owner's first mention in a space offers it to them, so that they can allow its people.
  *
  * The request is read without the space's default project first, because the default must not decide
@@ -44,7 +46,9 @@ import { offerPlace } from '../../../lib/overdeck/chat-place-records.js';
 import { NO_MODEL, type Passed, type WrittenMessage } from './approval-gate.js';
 import { ChatDelegation, defaultChatDeps, type ChatAsk, type ChatDelegationDeps, type ChatPort } from './chat-delegation.js';
 import { hasLoadableFile } from './chat-files.js';
+import { everybodyAllowed } from './chat-place-people.js';
 import { approvedQuote, isQuoteAlone, parseProjectChoice, waitingQuote, type ChatRequest } from './chat-request.js';
+import { chatStatusLines, type ChatStatusLines } from './chat-status-line.js';
 import { emptyChatRecord, hasWork } from './chat-threads.js';
 import { defaultStopConversation, type DoorAnswer } from './delegation-conversations.js';
 import { githubProjectLookups, type GitHubProjectLookups } from './factory-github.js';
@@ -52,7 +56,7 @@ import { createGoogleChatApi, isGoogleChatOffline, isGoogleChatTransient, loadGo
 import { parseCardAnswer } from './google-chat-ask-card.js';
 import { createGoogleChatAsks, type GoogleChatAsks } from './google-chat-asks.js';
 import type { ChatTieRunner } from './chat-tie-runner.js';
-import { googleChatTiePort, startGoogleChatRelay } from './google-chat-relay.js';
+import { googleChatStatusPost, googleChatTiePort, startGoogleChatRelay } from './google-chat-relay.js';
 import { GOOGLE_CHAT_NAME, GOOGLE_CHAT_STOP_TEXT, GOOGLE_CHAT_TEXT, locateDirect, readGoogleChatRequest, type DirectPlace } from './google-chat-request.js';
 import { labelOf } from './google-chat-text.js';
 import { directRecordKey, GoogleChatThreadStore, spaceRecordKey, threadsWith, type GoogleChatThreadRecord } from './google-chat-threads.js';
@@ -72,9 +76,11 @@ const TO_AGENT_KEY = 'toAgent';
 
 export interface GoogleChatHandlerDeps extends ChatDelegationDeps<GoogleChatThreadRecord> {
   readonly store: Pick<GoogleChatThreadStore, 'get' | 'update' | 'find'>;
-  readonly api: Pick<GoogleChatApi, 'post' | 'file'>;
+  readonly api: Pick<GoogleChatApi, 'post' | 'updateText' | 'file'>;
   /** The answers to questions and permission requests on their cards (PAN-7719). */
   readonly asks: Pick<GoogleChatAsks, 'click' | 'hasOpenCard' | 'idle'>;
+  /** The one status line of a question (PAN-8249). */
+  readonly status: Pick<ChatStatusLines, 'show'>;
   config(): Promise<NormalizedIntegrationsConfig['googleChat']>;
   readonly github: GitHubProjectLookups;
   stopConversation(name: string): Promise<DoorAnswer>;
@@ -128,10 +134,16 @@ function askOf(command: DelegationCommand, passed: Passed | null): Ask | null {
   };
 }
 
+/** Where a post about the message goes: the last thread of its record, else its own. */
+async function threadOf(store: Pick<GoogleChatThreadStore, 'get'>, { key, thread }: Pick<Ask, 'key' | 'thread'>): Promise<string | null> {
+  return (await store.get(key))?.threads.at(-1) ?? thread;
+}
+
 function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandlerDeps, 'api' | 'store' | 'stopConversation'>): ChatPort<Ask, GoogleChatThreadRecord> {
   const patience = { patienceMs: POST_PATIENCE_MS };
-  const post: ChatPort<Ask, GoogleChatThreadRecord>['post'] = async ({ key, installationId, space, thread, direct }, { what, text, buttons }) => {
-    const to = { space, thread: (await store.get(key))?.threads.at(-1) ?? thread, viewer: null };
+  const post: ChatPort<Ask, GoogleChatThreadRecord>['post'] = async (ask, { what, text, buttons }) => {
+    const { key, installationId, space, direct } = ask;
+    const to = { space, thread: await threadOf(store, ask), viewer: null };
     if (buttons === undefined) return api.post(installationId, to, { key, what, markdown: text }, patience);
     const card = {
       title: text,
@@ -173,6 +185,7 @@ function googleChatPort({ api, store, stopConversation }: Pick<GoogleChatHandler
 function defaultDeps(): Omit<GoogleChatHandlerDeps, 'store' | 'api' | 'asks'> {
   return {
     ...defaultChatDeps(),
+    status: chatStatusLines,
     config: async () => (await loadConfigNoMigration()).config.integrations.googleChat,
     github: githubProjectLookups,
     stopConversation: defaultStopConversation,
@@ -313,6 +326,12 @@ export function createGoogleChatHandler(overrides: Partial<GoogleChatHandlerDeps
         const ask = askOf(command, null);
         if (ask !== null) await chat.tellWriter(ask, text);
       },
+      async status(command, status, text) {
+        const ask = askOf(command, null);
+        if (ask === null) return;
+        const how = googleChatStatusPost(deps.api, { ...ask, thread: await threadOf(store, ask) }, { patienceMs: POST_PATIENCE_MS });
+        await deps.status.show({ provider: 'google-chat', ...ask }, status, text, how);
+      },
       current: async () => 'unknown',
       async approved(command, as, passed) {
         const own = askOf(command, passed);
@@ -361,7 +380,7 @@ export function startGoogleChatDelegation({ directory, handlers, installs, chatT
   const store = new GoogleChatThreadStore();
   const api = createGoogleChatApi({ directory });
   const { asks, watch } = createGoogleChatAsks({ api, installs });
-  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace } });
+  const handler = createGoogleChatHandler({ store, api, asks, ties: chatTies?.ties, places: { offer: offerPlace, everybodyAllowed } });
   const unregister = handlers.register(handler);
   const relay = startGoogleChatRelay({ store, api, isStarting: handler.isStarting, asks: watch });
   const untie = chatTies?.register('google-chat', googleChatTiePort(api));

@@ -1,84 +1,100 @@
-#!/bin/bash
-# ~/.overdeck/bin/agent-isolation-guard  (PAN-5754 WI-5)
-#
-# PreToolUse hook on Edit, Write, MultiEdit and NotebookEdit for isolated agents.
-# Claude Code's sandbox covers Bash only; this hook keeps the file tools inside the
-# isolation policy's writable paths. The policy file (OVERDECK_ISOLATION_POLICY)
-# holds { "version": 1, "allowWrite": [...], "denyWrite": [...] }.
-#
-# Allow: the resolved target lies under an allowWrite root and under no denyWrite
-# root. The hook then prints nothing and exits 0.
-# Otherwise it prints a PreToolUse "deny" decision. It fails closed: a missing or
-# unreadable policy, a missing jq, or a payload without a target path all deny.
+#!/bin/sh
+':' //; command -v node >/dev/null 2>&1 && node "$0" "$@" && exit 0; echo 'The isolation guard could not run; it needs Node' >&2; exit 2
+//
+// ~/.overdeck/bin/agent-isolation-guard  (PAN-5754 WI-5, PAN-8130)
+//
+// PreToolUse hook on Edit, Write, MultiEdit and NotebookEdit for isolated agents. Claude Code's
+// sandbox covers Bash only; this hook keeps the file tools inside the isolation policy's writable
+// paths. The policy file (OVERDECK_ISOLATION_POLICY) holds
+// { "version": 1, "allowWrite": [...], "denyWrite": [...] }.
+//
+// It prints nothing for a target under an allowWrite root and under no denyWrite root, and a "deny"
+// for every other one. It fails closed: each error denies too.
+//
+// This file starts in two ways. New launches run it with Node. Agents that started before PAN-8130
+// run it by its path alone, so `sh` reads line 2, which starts Node; to Node, that line is a text
+// and a comment. Claude Code blocks the edit on exit code 2 only, so line 2 ends with 2 whenever
+// Node is missing or fails. The file is no bundle, because a checkout without a build needs it too.
+// It must use `import`: Node loads a file without extension as an ES module.
 
-set -u
+import { readFileSync, readlinkSync, realpathSync, writeSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 
-deny() {
-  local reason="$1"
-  if command -v jq >/dev/null 2>&1; then
-    jq -cn --arg reason "agent isolation: $reason" \
-      '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $reason}}'
-  else
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"agent isolation: %s"}}\n' "jq is not installed"
-  fi
-  exit 0
+const MAX_LINKS = 40;
+
+/**
+ * The real place of a path: every link on the way is followed, also one whose target does not
+ * exist yet, because a write would create it there. Names that do not exist are kept.
+ */
+function canonical(path, links = 0) {
+  try {
+    return realpathSync.native(path);
+  } catch (error) {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') throw error;
+  }
+  const parent = dirname(path);
+  if (parent === path) return path;
+  const here = join(canonical(parent, links), basename(path));
+  let target;
+  try {
+    target = readlinkSync(here);
+  } catch {
+    return here;
+  }
+  if (links === MAX_LINKS) throw new Error(`${path} has too many links`);
+  return canonical(resolve(dirname(here), target), links + 1);
 }
 
-INPUT=$(cat 2>/dev/null || true)
-
-command -v jq >/dev/null 2>&1 || deny "jq is not installed"
-
-POLICY="${OVERDECK_ISOLATION_POLICY:-}"
-[ -n "$POLICY" ] && [ -r "$POLICY" ] || deny "isolation policy file is missing or unreadable"
-jq -e '.version == 1 and (.allowWrite | type == "array") and (.denyWrite | type == "array")' "$POLICY" >/dev/null 2>&1 \
-  || deny "isolation policy file is invalid"
-
-# Read the path as Claude Code does before it writes (PAN-6288): strip what JavaScript's
-# trim() strips, then expand a leading "~" or "~/". "~user" stays a relative path.
-TARGET=$(printf '%s' "$INPUT" | jq -r '
-  def ws: "[\t\n\u000b\f\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+";
-  (.tool_input.file_path // .tool_input.notebook_path // empty) | gsub("\\A" + ws + "|" + ws + "\\z"; "")' 2>/dev/null)
-[ -n "$TARGET" ] || deny "the tool call names no file path"
-
-case "$TARGET" in
-  "~" | "~/"*)
-    [ -n "${HOME:-}" ] || deny "HOME is not set, so $TARGET cannot be resolved"
-    TARGET="$HOME${TARGET#"~"}"
-    ;;
-  /*) ;;
-  *)
-    CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
-    TARGET="${CWD:-$PWD}/$TARGET"
-    ;;
-esac
-
-# Canonicalize a path: every existing symlink on the way is resolved, so a link is
-# judged by its destination, and components that do not exist yet are kept.
-# GNU realpath -m does this; BSD realpath (macOS) has no -m, so fall back to node.
-canonical_path() {
-  realpath -m -- "$1" 2>/dev/null && return 0
-  node -e 'const fs=require("fs"),p=require("path");let x=p.resolve(process.argv[1]);const rest=[];for(;;){try{console.log(p.join(fs.realpathSync(x),...rest));break}catch{const d=p.dirname(x);if(d===x){console.log(p.resolve(process.argv[1]));break}rest.unshift(p.basename(x));x=d}}' "$1" 2>/dev/null
+function isUnder(path, root) {
+  return path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 }
 
-RESOLVED=$(canonical_path "$TARGET") && [ -n "$RESOLVED" ] || deny "$TARGET cannot be resolved"
-
-under() {
-  local path="$1" root="$2"
-  [ "$path" = "$root" ] || case "$path" in "$root"/*) return 0 ;; *) return 1 ;; esac
+function readPolicy(file) {
+  let policy;
+  try {
+    policy = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    throw new Error('isolation policy file is missing or unreadable');
+  }
+  const isList = (value) => Array.isArray(value) && value.every((entry) => typeof entry === 'string');
+  if (policy?.version !== 1 || !isList(policy.allowWrite) || !isList(policy.denyWrite)) throw new Error('isolation policy file is invalid');
+  return policy;
 }
 
-in_roots() {
-  local key="$1" root canonical
-  while IFS= read -r root; do
-    [ -n "$root" ] || continue
-    canonical=$(canonical_path "$root") || canonical="$root"
-    if under "$RESOLVED" "$canonical" || under "$RESOLVED" "$root"; then return 0; fi
-  done < <(jq -r --arg key "$key" '.[$key][]' "$POLICY" 2>/dev/null)
-  return 1
+/** Reads the path as Claude Code does before it writes (PAN-6288): trim, then "~" and "~/". "~user" stays a relative path. */
+function targetOf(payload) {
+  const named = payload.tool_input?.file_path ?? payload.tool_input?.notebook_path;
+  const path = typeof named === 'string' ? named.trim() : '';
+  if (!path) throw new Error('the tool call names no file path');
+  if (path !== '~' && !path.startsWith('~/')) return resolve(payload.cwd || process.cwd(), path);
+  const home = process.env.HOME || (process.platform === 'win32' ? homedir() : '');
+  if (!home) throw new Error(`HOME is not set, so ${path} cannot be resolved`);
+  return resolve(home + path.slice(1));
 }
 
-if in_roots denyWrite || ! in_roots allowWrite; then
-  deny "$RESOLVED is outside this agent's writable paths"
-fi
+async function check() {
+  const policy = readPolicy(process.env.OVERDECK_ISOLATION_POLICY ?? '');
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  const target = canonical(targetOf(JSON.parse(Buffer.concat(chunks).toString('utf8'))));
+  const isIn = (roots) => roots.filter(Boolean).some((root) => {
+    let real = root;
+    try {
+      real = canonical(resolve(root));
+    } catch {
+      // Compared as it is written.
+    }
+    return isUnder(target, real) || isUnder(target, resolve(root));
+  });
+  if (isIn(policy.denyWrite) || !isIn(policy.allowWrite)) throw new Error(`${target} is outside this agent's writable paths`);
+}
 
-exit 0
+try {
+  await check();
+} catch (error) {
+  writeSync(1, `${JSON.stringify({
+    hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `agent isolation: ${error.message}` },
+  })}\n`);
+}
+process.exit(0);

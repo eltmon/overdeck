@@ -1,17 +1,20 @@
 import { AlertTriangle, Check, Info, Loader2 } from 'lucide-react';
-import { CopyableCommand } from '../SetupChecklistBanner';
-import type { SetupInstallBlock, SetupInstallStatus, SetupInstallTarget } from './useSetupInstalls';
+import { openSettingsSection } from '../../lib/settingsSection';
+import { useSetupInstalls, type SetupInstallStatus, type SetupInstallTarget, type SetupInstallTargets } from './useSetupInstalls';
+import { useSetupTerminals, type SetupTerminal } from './useSetupTerminals';
 
 /**
- * SetUpRow (PAN-6557) — one row of the Get set up card.
+ * SetUpRow (PAN-6557, PAN-8103) — one setup step, in the Get set up card and in the setup banner.
  *
- * A row Overdeck can install runs the install on the server and shows its progress. A row it cannot
- * install shows the command, always with the reason: the row's own, or the one for the server's
- * block (no Homebrew, administrator password, operating system).
+ * A step has at most one button: it installs on the server and shows the progress, opens the window of
+ * a sign-in, opens an official page, or opens Settings. No step shows a command to copy.
  */
 
-const HOMEBREW_INSTALL_COMMAND =
-  '/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"';
+export type SetUpAction =
+  | { kind: 'install'; target: SetupInstallTarget; button: 'install' | 'setUp' }
+  | { kind: 'terminal'; terminal: SetupTerminal; button: 'signIn' | 'setUp' }
+  | { kind: 'page'; url: string; button: 'openPage' | 'openDockerPage' }
+  | { kind: 'settings'; section: string };
 
 export interface SetUpRowData {
   id: string;
@@ -19,68 +22,55 @@ export interface SetUpRowData {
   /** 'info': a neutral note (info icon), never a failure (PAN-6202 FR-7). */
   tone?: 'info';
   label: string;
-  commands: string[];
-  /** What Set up installs on the server; absent when Overdeck never does this step itself. */
-  install?: SetupInstallTarget;
-  /** Why Overdeck does not do this step itself, for a row without `install`. */
-  reason?: string;
+  /** What the user should know before pressing the button. */
+  note?: string;
+  action?: SetUpAction;
 }
 
 export interface SetUpRowStrings {
   setUp: string;
-  runThis: string;
+  install: string;
+  signIn: string;
+  openSettings: string;
+  openPage: string;
+  openDockerPage: string;
   installing: string;
   installFailed: string;
+  openFailed: string;
+  waitingOffline: string;
+  waitingLowData: string;
   tryAgain: string;
-  runInstead: string;
-  reasonNeedsAdmin: string;
-  reasonNeedsHomebrew: string;
   reasonPlatform: string;
-  reasonUnknown: string;
 }
 
-interface SetUpRowProps {
-  row: SetUpRowData;
-  strings: SetUpRowStrings;
-  /** The install target's status; null when the server did not say. */
-  status: SetupInstallStatus | null;
-  requestError: string | undefined;
-  expanded: boolean;
-  onToggle: () => void;
-  onInstall: (target: SetupInstallTarget) => void;
+/** The status of a target; the first start gets tmux together with the other tools. */
+function statusOf(targets: SetupInstallTargets | null, target: SetupInstallTarget): SetupInstallStatus | undefined {
+  const tools = targets?.tools?.job;
+  const inTools = target === 'tmux' && (tools?.state === 'running' || tools?.state === 'waiting') && tools.missing?.names.includes('tmux');
+  return inTools ? targets?.tools : targets?.[target];
 }
 
 type RowView =
-  | { kind: 'done' }
-  /** Set up starts the install. */
-  | { kind: 'install'; target: SetupInstallTarget }
+  | { kind: 'quiet'; message?: string }
   | { kind: 'running'; detail: string | null }
-  | { kind: 'failed'; target: SetupInstallTarget; message: string }
-  /** Set up expands the commands and the reason. */
-  | { kind: 'manual'; commands: string[]; reason: string | undefined };
+  | { kind: 'button'; label: string; message?: string; onClick: () => void }
+  | { kind: 'link'; label: string; url: string };
 
-function blockReason(block: SetupInstallBlock, strings: SetUpRowStrings): string {
-  if (block === 'needs-homebrew') return strings.reasonNeedsHomebrew;
-  return block === 'needs-admin' ? strings.reasonNeedsAdmin : strings.reasonPlatform;
-}
-
-function rowView({ row, strings, status, requestError }: SetUpRowProps): RowView {
-  const { install: target, commands } = row;
-  if (row.done) return { kind: 'done' };
-  if (!target) return { kind: 'manual', commands, reason: row.reason };
-  if (!status) return { kind: 'manual', commands, reason: strings.reasonUnknown };
-  const { block, job } = status;
-  if (job.state === 'running') return { kind: 'running', detail: job.detail };
-  if (block) {
-    return {
-      kind: 'manual',
-      commands: block === 'needs-homebrew' ? [HOMEBREW_INSTALL_COMMAND, ...commands] : commands,
-      reason: blockReason(block, strings),
-    };
-  }
-  if (requestError) return { kind: 'failed', target, message: requestError };
-  if (job.state === 'failed') return { kind: 'failed', target, message: job.message };
-  return { kind: 'install', target };
+function installView(
+  target: SetupInstallTarget,
+  label: string,
+  strings: SetUpRowStrings,
+  { targets, requestErrors, install }: ReturnType<typeof useSetupInstalls>,
+): RowView {
+  const status = statusOf(targets, target);
+  const job = status?.job;
+  const start = (message: string): RowView => ({ kind: 'button', label: strings.tryAgain, message, onClick: () => install(target) });
+  if (job?.state === 'running') return { kind: 'running', detail: job.detail };
+  if (status?.block) return { kind: 'quiet', message: strings.reasonPlatform };
+  if (requestErrors[target]) return start(strings.installFailed + requestErrors[target]);
+  if (job?.state === 'waiting') return start(job.reason === 'offline' ? strings.waitingOffline : strings.waitingLowData);
+  if (job?.state === 'failed') return start(strings.installFailed + job.message);
+  return { kind: 'button', label, onClick: () => install(target) };
 }
 
 function RowIcon({ row, running }: { row: SetUpRowData; running: boolean }) {
@@ -90,60 +80,44 @@ function RowIcon({ row, running }: { row: SetUpRowData; running: boolean }) {
   return <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" aria-label="to do" />;
 }
 
-function RowButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="px-2.5 py-1 text-xs font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 shrink-0"
-    >
-      {label}
-    </button>
-  );
-}
+const BUTTON = 'px-2.5 py-1 text-xs font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 shrink-0';
 
-function CommandList({ lead, commands }: { lead: string; commands: string[] }) {
-  return (
-    <>
-      <span className="text-xs text-muted-foreground">{lead}</span>
-      {commands.map((command) => (
-        <CopyableCommand key={command} command={command} />
-      ))}
-    </>
-  );
-}
+export function SetUpRow({ row, strings }: { row: SetUpRowData; strings: SetUpRowStrings }) {
+  const installs = useSetupInstalls();
+  const terminals = useSetupTerminals();
 
-export function SetUpRow(props: SetUpRowProps) {
-  const { row, strings, expanded, onToggle, onInstall } = props;
-  const view = rowView(props);
-  const detailClass = 'mt-2 ml-7 flex flex-col gap-1.5 min-w-0';
+  const viewOf = (action: SetUpAction): RowView => {
+    if (action.kind === 'install') return installView(action.target, strings[action.button], strings, installs);
+    if (action.kind === 'page') return { kind: 'link', label: strings[action.button], url: action.url };
+    if (action.kind === 'settings') {
+      return { kind: 'button', label: strings.openSettings, onClick: () => openSettingsSection(action.section) };
+    }
+    const error = terminals.errors[action.terminal];
+    return {
+      kind: 'button',
+      label: strings[action.button],
+      ...(error ? { message: strings.openFailed + error } : {}),
+      onClick: () => terminals.open(action.terminal, row.label),
+    };
+  };
+  const view: RowView = row.done || !row.action ? { kind: 'quiet' } : viewOf(row.action);
+  const message = 'message' in view ? view.message : undefined;
+  const lineClass = 'mt-1 ml-7 break-words text-xs';
 
   return (
     <div className="py-2" data-setup-row={row.id}>
       <div className="flex items-center gap-3 min-w-0">
         <RowIcon row={row} running={view.kind === 'running'} />
         <span className="flex-1 text-sm text-foreground min-w-0">{row.label}</span>
-        {view.kind === 'running' && (
-          <span className="text-xs text-muted-foreground shrink-0">{strings.installing}</span>
-        )}
-        {view.kind === 'install' && <RowButton label={strings.setUp} onClick={() => onInstall(view.target)} />}
-        {view.kind === 'failed' && <RowButton label={strings.tryAgain} onClick={() => onInstall(view.target)} />}
-        {view.kind === 'manual' && view.commands.length > 0 && <RowButton label={strings.setUp} onClick={onToggle} />}
+        {view.kind === 'running' && <span className="text-xs text-muted-foreground shrink-0">{strings.installing}</span>}
+        {view.kind === 'button' && <button type="button" onClick={view.onClick} className={BUTTON}>{view.label}</button>}
+        {view.kind === 'link' && <a href={view.url} target="_blank" rel="noreferrer" className={BUTTON}>{view.label}</a>}
       </div>
+      {row.note && !row.done && <div className={`${lineClass} text-muted-foreground`}>{row.note}</div>}
       {view.kind === 'running' && view.detail && (
         <div className="mt-1 ml-7 truncate font-mono text-xs text-muted-foreground" title={view.detail}>{view.detail}</div>
       )}
-      {view.kind === 'failed' && (
-        <div className={detailClass}>
-          <span className="break-words text-xs text-foreground">{strings.installFailed}{view.message}</span>
-          {row.commands.length > 0 && <CommandList lead={strings.runInstead} commands={row.commands} />}
-        </div>
-      )}
-      {view.kind === 'manual' && expanded && view.commands.length > 0 && (
-        <div className={detailClass}>
-          {view.reason && <span className="text-xs text-muted-foreground">{view.reason}</span>}
-          <CommandList lead={strings.runThis} commands={view.commands} />
-        </div>
-      )}
+      {message && <div role="status" className={`${lineClass} text-foreground`}>{message}</div>}
     </div>
   );
 }

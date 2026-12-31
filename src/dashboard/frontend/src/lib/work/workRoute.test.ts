@@ -5,18 +5,21 @@ import {
   LAST_WORK_URL_KEY,
   WORK_ROUTE_EVENT,
   bouncesWhenExperimentalOff,
+  clearWorkFilters,
   isWorkTab,
   lastWorkTab,
   matchesWorkQuery,
   normalizeLegacyWorkUrl,
   rememberWorkUrl,
   setWorkFilter,
+  useWorkFilters,
   useWorkRoute,
   workHrefWith,
   workLink,
   workUrlFor,
   workUrlForTab,
 } from './workRoute';
+import { NO_WORK_FILTERS } from './workFilters';
 
 function goTo(url: string): void {
   window.history.replaceState(null, '', url);
@@ -54,15 +57,32 @@ describe('Work route model (PAN-6510)', () => {
   });
 
   it('workUrlFor keeps only the shared Work parameters', () => {
-    expect(workUrlFor('list', '?project=a&q=fix&phase=ship&issue=PAN-2&tab=overview'))
+    expect(workUrlFor('list', '?project=a&q=fix&spend=FLYWHEEL&issue=PAN-2&tab=overview'))
       .toBe('/work/list?project=a&q=fix&issue=PAN-2&tab=overview');
     expect(workUrlFor('board', '?project=&q=')).toBe('/work/board');
+  });
+
+  it('PAN-8035: workUrlFor carries the filters to every Work tab, in their present form', () => {
+    const filters = 'show=canceled&phase=building&blocked=1&noPr=1&ready=1&closedOut=1&done=all&sort=open&group=label';
+    for (const view of ['board', 'list', 'loop', 'analytics', 'feedback'] as const) {
+      expect(workUrlFor(view, `?project=a&q=fix&${filters}`)).toBe(`/work/${view}?project=a&q=fix&${filters}`);
+    }
+    expect(workUrlFor('board', '?phase=ship&blocked')).toBe('/work/board?phase=review&blocked=1');
+    expect(workUrlFor('board', '?phase=nothing&sort=x')).toBe('/work/board');
   });
 
   describe('workUrlForTab', () => {
     it('carries the shared parameters of the current Work URL', () => {
       goTo('/work/board?project=a&phase=x&issue=PAN-3');
       expect(workUrlForTab('pipeline')).toBe('/work/list?project=a&issue=PAN-3');
+    });
+
+    it('PAN-8035: keeps the filters between the tabs, and restores none when a person enters Work from outside', () => {
+      goTo('/work/board?project=a&q=fix&phase=building&closedOut=1&show=canceled');
+      expect(workUrlForTab('pipeline')).toBe('/work/list?project=a&q=fix&show=canceled&phase=building&closedOut=1');
+      rememberWorkUrl('/work/board?project=a&q=fix&phase=building&closedOut=1&show=canceled');
+      goTo('/settings');
+      expect(workUrlForTab('kanban')).toBe('/work/board?project=a&q=fix');
     });
 
     it('restores only project and q of the last Work URL when entering from outside', () => {
@@ -111,6 +131,7 @@ describe('Work route model (PAN-6510)', () => {
   it('workLink sets project and issue when present', () => {
     expect(workLink('board', { project: 'overdeck', issue: 'PAN-9' })).toBe('/work/board?project=overdeck&issue=PAN-9');
     expect(workLink('board', { project: null })).toBe('/work/board');
+    expect(workLink('board', { show: 'flywheel' })).toBe('/work/board?show=flywheel');
   });
 
   it('PAN-6522: Feedback is a Work tab with its own path', () => {
@@ -146,6 +167,22 @@ describe('Work route model (PAN-6510)', () => {
       setWorkFilter({ query: '' });
       expect(window.location.search).toBe('?issue=PAN-1');
     });
+
+    it('PAN-8035: changes one filter, keeps the others and re-renders the reader', () => {
+      goTo('/work/list?project=a&phase=ready&issue=PAN-1');
+      const { result } = renderHook(() => useWorkFilters());
+      expect(result.current).toEqual({ ...NO_WORK_FILTERS, phase: 'not-started', ready: true });
+      act(() => setWorkFilter({ filters: { sort: 'open' } }));
+      expect(result.current).toEqual({ ...NO_WORK_FILTERS, phase: 'not-started', ready: true, sort: 'open' });
+      expect(window.location.search).toBe('?project=a&issue=PAN-1&phase=not-started&ready=1&sort=open');
+      expect(sessionStorage.getItem(LAST_WORK_URL_KEY)).toBe('/work/list?project=a&issue=PAN-1&phase=not-started&ready=1&sort=open');
+    });
+
+    it('PAN-8035: clearWorkFilters takes the project, the search and every filter away and keeps the open issue', () => {
+      goTo('/work/list?project=a&q=fix&show=canceled&phase=done&blocked=1&closedOut=1&done=all&sort=open&group=label&issue=PAN-1');
+      clearWorkFilters();
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/work/list?issue=PAN-1');
+    });
   });
 
   it('useWorkRoute re-renders on a filter change and on popstate', () => {
@@ -161,10 +198,10 @@ describe('Work route model (PAN-6510)', () => {
     expect(result.current).toEqual({ project: null, query: '' });
   });
 
-  it('workHrefWith keeps the filter and the spend list, and leaves out the drawer (PAN-7871)', () => {
-    const search = '?issue=PAN-1&tab=conversation&agent=agent-pan-1&spend=FLYWHEEL&q=fix&project=a&phase=ship';
-    expect(workHrefWith(search, {})).toBe('/work/analytics?project=a&q=fix&spend=FLYWHEEL');
-    expect(workHrefWith(search, { spend: null })).toBe('/work/analytics?project=a&q=fix');
+  it('workHrefWith keeps the filters and the spend list, and leaves out the drawer (PAN-7871, PAN-8035)', () => {
+    const search = '?issue=PAN-1&tab=conversation&agent=agent-pan-1&spend=FLYWHEEL&q=fix&project=a&phase=review';
+    expect(workHrefWith(search, {})).toBe('/work/analytics?project=a&q=fix&phase=review&spend=FLYWHEEL');
+    expect(workHrefWith(search, { spend: null })).toBe('/work/analytics?project=a&q=fix&phase=review');
     expect(workHrefWith('', { issue: 'PAN-2' })).toBe('/work/analytics?issue=PAN-2');
   });
 });

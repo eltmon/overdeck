@@ -20,7 +20,8 @@ const selectorMocks = vi.hoisted(() => ({
 }));
 
 // Home's status line reads the same selectors as the top bar (PAN-5292 FR-E8).
-vi.mock('../lib/selectors/needsYou', () => ({
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => selectorMocks.needsYou,
 }));
 vi.mock('../lib/selectors/agentsWorking', () => ({
@@ -79,13 +80,16 @@ function homeFetchStub(overrides: Record<string, unknown> = {}): typeof fetch {
   }) as unknown as typeof fetch;
 }
 
-function renderHomePage(props: Parameters<typeof HomePage>[0] = {}) {
-  const client = new QueryClient({
+function homeQueryClient() {
+  return new QueryClient({
     defaultOptions: {
       queries: { retry: false },
       mutations: { retry: false },
     },
   });
+}
+
+function renderHomePage(props: Parameters<typeof HomePage>[0] = {}, client = homeQueryClient()) {
 
   // HomePage's rows use useSimpleActions, whose useAlert needs a DialogProvider.
   return render(
@@ -268,6 +272,26 @@ describe('HomePage', () => {
     expect(alert.compareDocumentPosition(needs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByText('PR #9028')).toBeInTheDocument();
     expect(await screen.findByTestId('home-setup-strip')).toBeInTheDocument();
+  });
+
+  // PAN-8132: a Windows server has the same setup as every other one.
+  it.each([
+    ['the Set up strip on a Windows server whose setup passes', true],
+    ['the setup card on a Windows server whose setup fails', false],
+  ])('shows %s', (_name, found) => {
+    const report = {
+      ...PASSING_PREREQUISITES,
+      platform: 'win32',
+      checks: PASSING_PREREQUISITES.checks.map((check) => ({ ...check, found })),
+    };
+    vi.stubGlobal('fetch', homeFetchStub({ '/api/prerequisites': report }));
+    const client = homeQueryClient();
+    client.setQueryData(['prerequisites'], report);
+
+    renderHomePage({}, client);
+
+    expect(document.querySelector('[data-component="get-set-up-card"]') !== null).toBe(!found);
+    expect(screen.queryByTestId('home-setup-strip') !== null).toBe(found);
   });
 
   it('drops the tiles, the Activity Feed and the Knowledge Registry', () => {

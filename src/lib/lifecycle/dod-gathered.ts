@@ -21,6 +21,7 @@ import { readVerificationArtifact } from '../cloister/verification-artifact.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { getIssueWorkspacePath } from '../overdeck/issue-projects.js';
 import { readIssueMembersSync } from '../workspace-manager/issue-members.js';
+import { codeRepositoryFor } from './code-repository.js';
 import { dodRowResult, type DodRowResult } from './dod.js';
 import type { LifecycleContext } from './types.js';
 
@@ -93,7 +94,9 @@ async function requiresChecks(repo: string, branch: string): Promise<boolean> {
  * when GitHub fails to answer any of these, so an unread answer is never "no CI".
  */
 async function homeHasCi(ctx: LifecycleContext, targetBranch: string, refs: readonly string[]): Promise<boolean> {
-  const repo = `repos/${ctx.github!.owner}/${ctx.github!.repo}`;
+  const code = codeRepositoryFor(ctx);
+  if (!code) throw new Error('the repository of its pull requests is not known');
+  const repo = `repos/${code.owner}/${code.repo}`;
   const count = async (path: string): Promise<number> => {
     const { total_count: total } = await readJson(path);
     if (typeof total !== 'number') throw new Error(`${path} gave no total_count`);

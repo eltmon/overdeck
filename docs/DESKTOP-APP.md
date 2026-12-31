@@ -19,7 +19,7 @@ chmod +x Overdeck-*.AppImage
 
 Or place it in `~/Applications/` so `pan up` detects and launches it automatically.
 
-`pan up` also treats `~/.local/bin/overdeck` as the app, but that path is where `scripts/install.sh` puts the `overdeck` CLI itself, so detection there is wrong; see [#5557](https://github.com/eltmon/overdeck/issues/5557).
+On Linux, `pan up` also accepts the AppImage, or a symlink to it, at `~/.local/bin/overdeck`, `~/.local/share/applications/overdeck` or `/usr/local/bin/overdeck`. It ignores the `overdeck` command at those paths: a candidate counts only when it is an ELF file (`src/cli/desktop-app-path.ts`).
 
 ### macOS (DMG)
 
@@ -39,6 +39,23 @@ When you launch the desktop app:
 The embedded server behaves identically to `pan up` — same SQLite database, same WebSocket endpoints, same REST API. The desktop app sets `OVERDECK_MODE=desktop` and `OVERDECK_NO_BROWSER=1` to suppress the CLI's own browser-open behavior.
 
 When you have chosen another machine (see [Open another machine](#open-another-machine)), the app starts no embedded server. Its windows show that machine's dashboard, and the tray polls that machine instead.
+
+---
+
+## First start on Windows
+
+Not every part of Overdeck runs on Windows yet, so the first local start there says in a native dialog what does (PAN-8129, PAN-8132, `apps/desktop/src/windows-notice.ts`): conversations with Claude Code work; other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet. It offers **Connect to a Machine…**, which opens the connect window, or **Continue**, the default button. Linux, macOS and a boot that opens a chosen machine show no dialog.
+
+- **It belongs to the main window** and opens when that window first shows, not at `ready`. A dialog without a parent would end up behind the main window, and closing an early connect window would quit the app, because `window-all-closed` quits on Windows. The embedded server is started before, so the dialog cannot delay it.
+- **The mark `windowsNotice.revision`** in `desktop-settings.json` is saved before the dialog opens, so quitting with the dialog open does not bring it back. The dialog is due while the saved number is below `WINDOWS_NOTICE_REVISION`, so a text that everybody has to see once more raises that constant. Files from before PAN-8132 hold `seen` instead, which counts as 0.
+- **One dialog per run:** the auto-start question is skipped in the run that shows this dialog and its counter is left alone, so the next start asks it.
+- **Local or remote is decided once, at boot.** **Use This Computer** after a remote boot shows nothing in that run; the next local start shows the dialog.
+
+The dialog is modal and blocks the window. An automated run on Windows writes `{"windowsNotice":{"revision":2}}` to `desktop-settings.json` before it starts the app.
+
+**The tools that arrive.** Behind the dialog, the first start downloads what the computer does not have: Node.js, Git with its Git Bash, and then Herdr, about 117 MB together. Nothing needs administrator rights, no window opens, and PATH and the registry stay as they are. The files are in `%USERPROFILE%\.overdeck\tools` ([MANAGED-TOOLS.md](MANAGED-TOOLS.md), "On Windows"). CLIProxy comes later, with the first model that uses the ChatGPT sign-in.
+
+Tests: `apps/desktop/tests/windows-notice.test.ts`, `apps/desktop/tests/main-windows-notice.test.ts`.
 
 ---
 
@@ -129,6 +146,8 @@ If auto-start is not configured, Overdeck gently prompts you to enable it:
 - **Launches 2–5**: In-app toast notification with an "Enable" action button
 - **After launch 5** (or if dismissed): No more prompts
 
+On Windows, the run that shows the [first-start dialog](#first-start-on-windows) does not ask, so the first launch in this list is the second start of the app.
+
 You can reset the nag counter in **Settings → Desktop App → Auto-start → Reset reminder**.
 
 ---
@@ -205,7 +224,7 @@ The dashboard and terminal windows are hardened (`apps/desktop/src/window-securi
 - **Content security policy** (PAN-5759): the local dashboard's HTML documents get a `Content-Security-Policy` response header, added by `installDashboardCsp` in `window-security.ts` with the policy that `apps/desktop/src/csp-policy.ts` builds:
   `script-src 'self' <one 'sha256-…' per inline script> 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`.
   - The hashes are computed from the served `index.html` on every navigation, with `\r\n` and `\r` normalised to `\n` first, so a rebuilt page is picked up without a restart.
-  - The header is added only when the response's `ETag` equals the ETag of the file that was hashed (`servedFileEtag`: size and mtime, read through one file handle). So the hashes always describe the bytes in the response.
+  - The header is added only when the response's `ETag` equals the ETag of the file that was hashed (`servedFileEtag`: size and mtime, read through one file handle with `stat({ bigint: true })`, because Effect's server cuts the mtime to the millisecond and a plain `stat()` rounds it). So the hashes always describe the bytes in the response.
   - When the hashes can't be trusted, the response passes through without the header and the app logs one line the first time: `[desktop] content security policy skipped: index.html unreadable` or `[desktop] content security policy skipped: index.html changed since it was served`.
   - Scope: only main-frame `text/html` documents of the local embedded server, outside `/api`. Workers, subframes, assets, remote mode, development mode (`VITE_DEV_SERVER_URL`), the `overdeck://` fallback page and responses that already carry their own CSP get no header.
   - `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` (the `test-e2e-shard` CI jobs) applies the same builder to the built dashboard and fails on any violation. New main-thread or `blob:`-worker code that needs `eval` or `new Function` will break the desktop window, and that spec catches it. Workers loaded from a same-origin URL (Monaco's) are not covered by the policy. Its negative control also checks that a blocked `blob:` script neither runs nor makes the dashboard reload itself: no request polls `/` (asset recovery's first step) and a sentinel global is still set on the same document (PAN-6182).
@@ -389,6 +408,7 @@ apps/desktop/
 │   ├── main.ts          # Electron main process entry
 │   ├── preload.ts       # contextBridge IPC definitions
 │   ├── boot.ts          # Boot decision: embedded server or chosen machine
+│   ├── windows-notice.ts # Dialog of the first start on Windows
 │   ├── machine-url.ts   # Pairing-link parser + transport policy
 │   ├── machine-store.ts # Chosen-machine record, safeStorage-encrypted token
 │   ├── machine-client.ts # Pairing exchange, launch preflight, self-revoke

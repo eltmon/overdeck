@@ -21,6 +21,8 @@ import {
   parseHerdrConfigToml,
   planResumeAgentsOnRestore,
 } from '../../lib/herdr-setup/config.js';
+import { isOverdeckHookRegistered, type ClaudeSettings } from '../../lib/claude-hooks-registration.js';
+import { BIN_DIR } from '../../lib/paths.js';
 import { herdrInstallDir } from '../../lib/herdr-setup/binary.js';
 import {
   HERDR_INTEGRATION_BINARY,
@@ -261,11 +263,7 @@ function configRow(deps: HerdrDoctorDeps): CheckResult {
 export function hasOverdeckSessionStartHook(settingsText: string | null): boolean {
   if (!settingsText) return false;
   try {
-    const settings = JSON.parse(settingsText) as {
-      hooks?: { SessionStart?: Array<{ hooks?: Array<{ command?: string }> }> };
-    };
-    return (settings.hooks?.SessionStart ?? []).some((entry) =>
-      (entry.hooks ?? []).some((hook) => typeof hook.command === 'string' && /[/\\]session-start-hook$/.test(hook.command)));
+    return isOverdeckHookRegistered(JSON.parse(settingsText) as ClaudeSettings, 'SessionStart', BIN_DIR);
   } catch {
     return false;
   }

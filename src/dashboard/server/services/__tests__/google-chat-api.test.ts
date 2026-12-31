@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createGoogleChatApi, FILE_PIECE_TIMEOUT_MS, GoogleChatPostError, isGoogleChatOffline, isGoogleChatTransient, type GoogleChatApi } from '../google-chat-api.js';
 import { PART_MAX_BYTES, safeGoogleChatText } from '../google-chat-text.js';
 import type { IntegrationDirectoryPort } from '../integration-requests.js';
+import { LINE_BREAK_ANSWERS } from './fixtures/line-break-answers.js';
 
 type ChatFrame = Extract<MachineToDirectoryFrame, { type: 'integration-chat' }>;
 type PostCall = Extract<ChatFrame['call'], { op: 'post' }>;
@@ -123,6 +124,21 @@ describe('a post', () => {
   });
 });
 
+describe('the line breaks of an answer (PAN-8221)', () => {
+  it.each(LINE_BREAK_ANSWERS)('reach the frame for $name', async ({ answer, posted }) => {
+    expect(await settle(post('turn:1', answer))).toBeNull();
+    expect(calls().map(textOf)).toEqual([posted]);
+  });
+
+  it('count in the bytes of a part', async () => {
+    expect(await settle(post('turn:1', Array.from({ length: 1_500 }, () => 'ab').join('\n')))).toBeNull();
+    const texts = calls().map(textOf);
+    expect(texts.length).toBeGreaterThan(1);
+    for (const text of texts) expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PART_MAX_BYTES);
+    expect(texts[0]).toContain('ab  \nab');
+  });
+});
+
 describe('a card', () => {
   const card = { title: 'PAN-1 has a question', text: 'Which one?', buttons: [{ label: 'A', value: 'ask:1:0:0' }], input: null };
   const named = { key: 'ask:1', what: 'card', card };
@@ -166,6 +182,30 @@ describe('a card', () => {
     }
     answers = [refused('try_later', 2)];
     expect(await settle(api.postCard('42', TO, named))).toMatchObject({ reason: 'try_later' });
+  });
+});
+
+describe('a text that is changed later (PAN-8249)', () => {
+  it('carries the postId of its post, and is prepared as a post is', async () => {
+    answers = [POSTED, { ok: true, answer: { op: 'update' } }];
+    await settle(post('status', 'waits'));
+    expect(await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'first\nsecond' }))).toBeNull();
+    await settle(post('other', 'first\nsecond'));
+    const [first, second, third] = sent.map(({ frame }) => frame.call as PostCall);
+    expect(second).toEqual({ op: 'update', postId: first!.postId, space: 'AAAA', message: { kind: 'text', text: textOf(third!) } });
+  });
+
+  it('is one message, so only the first part of a long text', async () => {
+    answers = [{ ok: true, answer: { op: 'update' } }];
+    await settle(api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'word '.repeat(PART_MAX_BYTES / 3) }));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('waits for try_later within its patience', async () => {
+    answers = [refused('try_later', 2), refused('unknown_message')];
+    const work = api.updateText('42', 'AAAA', { key: KEY, what: 'status', markdown: 'b' }, { patienceMs: 30_000 });
+    expect(await settle(work)).toMatchObject({ reason: 'unknown_message' });
+    expect(sent.map(({ at }) => at)).toEqual([0, 2_000]);
   });
 });
 

@@ -4,7 +4,7 @@
  * have produced this peer). Decision table: .pan/drafts/PAN-6283.md D-6.
  */
 import { Option } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
+import { HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { _setManagedTraefikIdentityForTests } from '../../managed-traefik-identity.js';

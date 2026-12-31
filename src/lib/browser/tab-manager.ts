@@ -48,7 +48,7 @@ export const DEFAULT_PROFILE_ID = 'default';
 /** t3code UNATTACHED_FILL_VIEWPORT. */
 export const DEFAULT_TAB_VIEWPORT: BrowserViewportSize = { width: 1280, height: 800 };
 
-export class BrowserTabNotFoundError extends Schema.TaggedErrorClass<BrowserTabNotFoundError>()(
+export class BrowserTabNotFoundError extends Schema.TaggedError<BrowserTabNotFoundError>()(
   'BrowserTabNotFoundError',
   { tabId: Schema.String },
 ) {
@@ -58,13 +58,13 @@ export class BrowserTabNotFoundError extends Schema.TaggedErrorClass<BrowserTabN
 }
 
 /** Port of t3code's PreviewInvalidUrlError (contracts preview.ts). */
-export class BrowserInvalidUrlError extends Schema.TaggedErrorClass<BrowserInvalidUrlError>()(
+export class BrowserInvalidUrlError extends Schema.TaggedError<BrowserInvalidUrlError>()(
   'BrowserInvalidUrlError',
   {
     inputLength: Schema.Number,
     reason: Schema.Literals(['empty', 'parse', 'unsupported-protocol', 'unexpected']),
     protocol: Schema.optional(Schema.String),
-    cause: Schema.Defect,
+    cause: Schema.Defect(),
   },
 ) {
   override get message() {

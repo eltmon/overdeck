@@ -11,8 +11,8 @@
  * Overdeck's browser and the `pan` setup command.
  */
 import { Effect, FileSystem, Schema } from 'effect';
-import { ChildProcess } from 'effect/unstable/process';
-import { ChildProcessSpawner } from 'effect/unstable/process/ChildProcessSpawner';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 
 import { panCliInvocation } from '../pan-cli-invocation.js';
 import * as HostProcess from './host-process.js';
@@ -92,7 +92,7 @@ export const DEBIAN_PACKAGES: ReadonlyArray<ReadonlyArray<string>> = [
   ['libexpat1'],
 ];
 
-export class PreviewBrowserSandboxError extends Schema.TaggedErrorClass<PreviewBrowserSandboxError>()(
+export class PreviewBrowserSandboxError extends Schema.TaggedError<PreviewBrowserSandboxError>()(
   'PreviewBrowserSandboxError',
   { setupCommand: Schema.String },
 ) {
@@ -101,7 +101,7 @@ export class PreviewBrowserSandboxError extends Schema.TaggedErrorClass<PreviewB
   }
 }
 
-export class PreviewBrowserLibrariesError extends Schema.TaggedErrorClass<PreviewBrowserLibrariesError>()(
+export class PreviewBrowserLibrariesError extends Schema.TaggedError<PreviewBrowserLibrariesError>()(
   'PreviewBrowserLibrariesError',
   { setupCommand: Schema.String, libraries: Schema.Array(Schema.String) },
 ) {
@@ -111,7 +111,7 @@ export class PreviewBrowserLibrariesError extends Schema.TaggedErrorClass<Previe
 }
 
 /** Chrome will not start its sandbox as root (crbug.com/638180), which no host setup fixes. */
-export class PreviewBrowserRootError extends Schema.TaggedErrorClass<PreviewBrowserRootError>()(
+export class PreviewBrowserRootError extends Schema.TaggedError<PreviewBrowserRootError>()(
   'PreviewBrowserRootError',
   {},
 ) {

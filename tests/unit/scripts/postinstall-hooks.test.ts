@@ -45,8 +45,8 @@ function makeCheckout(rootDir: string, gitKind: GitKind): void {
 
   const hooksDir = join(rootDir, 'sync-sources', 'hooks');
   mkdirSync(hooksDir, { recursive: true });
-  writeFileSync(join(hooksDir, 'stop-hook'), '#!/bin/bash\necho stop\n');
-  writeFileSync(join(hooksDir, 'pan-hook-lib.sh'), '#!/bin/bash\necho lib\n');
+  writeFileSync(join(hooksDir, 'agent-isolation-guard'), '#!/bin/bash\necho stop\n');
+  writeFileSync(join(hooksDir, 'codex-notify-hook'), '#!/bin/bash\necho lib\n');
 
   if (gitKind === 'dir') {
     mkdirSync(join(rootDir, '.git'));
@@ -68,8 +68,8 @@ function runPostinstall(root: string, home: string) {
     encoding: 'utf-8',
     // USERPROFILE too: on Windows, Node's home-directory lookup reads that
     // variable, not HOME. Without it a Windows test run resolves BIN_DIR to
-    // the developer's real bin directory and replaces stop-hook and
-    // pan-hook-lib.sh there (CodeRabbit).
+    // the developer's real bin directory and replaces agent-isolation-guard and
+    // codex-notify-hook there (CodeRabbit).
     env: { ...process.env, HOME: home, USERPROFILE: home },
   });
 }
@@ -87,7 +87,7 @@ describe('postinstall.mjs — atomic hook writes', () => {
     const home = makeTempDir('pan-postinstall-home-');
     const binDir = join(home, '.overdeck', 'bin');
     mkdirSync(binDir, { recursive: true });
-    const targetPath = join(binDir, 'stop-hook');
+    const targetPath = join(binDir, 'agent-isolation-guard');
     writeFileSync(targetPath, 'sentinel-old-bytes');
     const oldInode = statSync(targetPath).ino;
     const fd = openSync(targetPath, 'r');
@@ -111,13 +111,13 @@ describe('postinstall.mjs — atomic hook writes', () => {
   });
 
   it('removes the temp file when the rename step itself fails (cleanup regression)', () => {
-    // copyFileSync and chmodSync both succeed for stop-hook here, so the
+    // copyFileSync and chmodSync both succeed for agent-isolation-guard here, so the
     // temp file exists on disk, and only renameSync fails: the target is
     // an existing non-empty directory (EISDIR). This exercises the catch
     // block's own rmSync(tmp, { force: true }) cleanup, not merely the
     // case where no temp file was ever created — removing that cleanup
     // line would leave the `.tmp-` entry behind and fail the assertion
-    // below. The other hook (pan-hook-lib.sh) is unaffected, demonstrating
+    // below. The other hook (codex-notify-hook) is unaffected, demonstrating
     // the per-hook try/catch still isolates the failure.
     const root = makeTempDir('pan-postinstall-checkout-');
     makeCheckout(root, 'dir');
@@ -125,7 +125,7 @@ describe('postinstall.mjs — atomic hook writes', () => {
     const home = makeTempDir('pan-postinstall-home-');
     const binDir = join(home, '.overdeck', 'bin');
     mkdirSync(binDir, { recursive: true });
-    const blockedTarget = join(binDir, 'stop-hook');
+    const blockedTarget = join(binDir, 'agent-isolation-guard');
     mkdirSync(blockedTarget);
     writeFileSync(join(blockedTarget, 'occupied.txt'), 'x');
 
@@ -134,7 +134,7 @@ describe('postinstall.mjs — atomic hook writes', () => {
     expect(result.status).toBe(0);
     expect(readdirSync(binDir).some((name) => name.includes('.tmp-'))).toBe(false);
     expect(statSync(blockedTarget).isDirectory()).toBe(true);
-    expect(readFileSync(join(binDir, 'pan-hook-lib.sh'), 'utf-8')).toBe('#!/bin/bash\necho lib\n');
+    expect(readFileSync(join(binDir, 'codex-notify-hook'), 'utf-8')).toBe('#!/bin/bash\necho lib\n');
   });
 
   it('imports no child_process module', () => {
@@ -151,7 +151,7 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     mkdirSync(join(home, '.overdeck'), { recursive: true });
     const binDir = join(home, '.overdeck', 'bin');
     mkdirSync(binDir, { recursive: true });
-    const stopHookPath = join(binDir, 'stop-hook');
+    const stopHookPath = join(binDir, 'agent-isolation-guard');
     writeFileSync(stopHookPath, 'sentinel-old-bytes');
     const oldInode = statSync(stopHookPath).ino;
 
@@ -161,7 +161,7 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     expect(result.stdout).toContain(`Overdeck: left ~/.overdeck/bin unchanged (${reason})${SKIP_LINE_SUFFIX}`);
     expect(readFileSync(stopHookPath, 'utf-8')).toBe('sentinel-old-bytes');
     expect(statSync(stopHookPath).ino).toBe(oldInode);
-    expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(false);
+    expect(existsSync(join(binDir, 'codex-notify-hook'))).toBe(false);
   }
 
   it('skips a feature workspace', () => {
@@ -193,15 +193,15 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     copyFileSync(join(REPO_ROOT, 'scripts', 'postinstall.mjs'), join(root, 'scripts', 'postinstall.mjs'));
     const hooksDir = join(root, 'sync-sources', 'hooks');
     mkdirSync(hooksDir, { recursive: true });
-    writeFileSync(join(hooksDir, 'stop-hook'), '#!/bin/bash\necho stop\n');
-    writeFileSync(join(hooksDir, 'pan-hook-lib.sh'), '#!/bin/bash\necho lib\n');
+    writeFileSync(join(hooksDir, 'agent-isolation-guard'), '#!/bin/bash\necho stop\n');
+    writeFileSync(join(hooksDir, 'codex-notify-hook'), '#!/bin/bash\necho lib\n');
     symlinkSync(join(root, 'does-not-exist'), join(root, '.git'));
 
     const home = makeTempDir('pan-postinstall-home-');
     mkdirSync(join(home, '.overdeck'), { recursive: true });
     const binDir = join(home, '.overdeck', 'bin');
     mkdirSync(binDir, { recursive: true });
-    const stopHookPath = join(binDir, 'stop-hook');
+    const stopHookPath = join(binDir, 'agent-isolation-guard');
     writeFileSync(stopHookPath, 'sentinel-old-bytes');
     const oldInode = statSync(stopHookPath).ino;
 
@@ -211,7 +211,7 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
     expect(result.stdout).toContain(`Overdeck: left ~/.overdeck/bin unchanged (its git metadata could not be read)${SKIP_LINE_SUFFIX}`);
     expect(readFileSync(stopHookPath, 'utf-8')).toBe('sentinel-old-bytes');
     expect(statSync(stopHookPath).ino).toBe(oldInode);
-    expect(existsSync(join(binDir, 'pan-hook-lib.sh'))).toBe(false);
+    expect(existsSync(join(binDir, 'codex-notify-hook'))).toBe(false);
   });
 
   it('leaves ~/.overdeck/bin absent when skipped and bin did not exist beforehand', () => {
@@ -240,7 +240,7 @@ describe('postinstall.mjs — checkout classification (D5)', () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).not.toContain('left ~/.overdeck/bin unchanged');
-    expect(readFileSync(join(home, '.overdeck', 'bin', 'stop-hook'), 'utf-8')).toBe('#!/bin/bash\necho stop\n');
+    expect(readFileSync(join(home, '.overdeck', 'bin', 'agent-isolation-guard'), 'utf-8')).toBe('#!/bin/bash\necho stop\n');
   }
 
   it('installs from the primary checkout', () => {
@@ -289,7 +289,7 @@ describe('postinstall.mjs — hook bundles (PAN-7828)', () => {
     makeCheckout(root, gitKind);
     if (bundles) {
       mkdirSync(join(root, 'dist', 'hooks'), { recursive: true });
-      writeFileSync(join(root, 'dist', 'hooks', 'record-cost-event.js'), 'new');
+      for (const name of ['record-cost-event.js', 'overdeck-hook.cjs']) writeFileSync(join(root, 'dist', 'hooks', name), 'new');
     }
     const home = makeTempDir('pan-postinstall-home-');
     const bin = join(home, '.overdeck', 'bin');
@@ -303,15 +303,16 @@ describe('postinstall.mjs — hook bundles (PAN-7828)', () => {
     const { status, bin, bundle } = setup('none', true);
     expect([status, bundle]).toEqual([0, 'new']);
     expect(statSync(join(bin, 'record-cost-event.js')).mode & 0o777).toBe(0o755);
+    expect(readFileSync(join(bin, 'overdeck-hook.cjs'), 'utf-8')).toBe('new');
   });
 
   it('an installed package without them copies the other hooks and leaves the old bundle', () => {
     const { status, bin, bundle } = setup('none', false);
-    expect([status, bundle, existsSync(join(bin, 'stop-hook'))]).toEqual([0, 'old', true]);
+    expect([status, bundle, existsSync(join(bin, 'agent-isolation-guard'))]).toEqual([0, 'old', true]);
   });
 
   it('a checkout never does: its dist can be older', () => {
     const { bin, bundle } = setup('dir', true);
-    expect([bundle, existsSync(join(bin, 'stop-hook'))]).toEqual(['old', true]);
+    expect([bundle, existsSync(join(bin, 'agent-isolation-guard'))]).toEqual(['old', true]);
   });
 });

@@ -1,0 +1,1066 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-29T21:35:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8020: GitHub issues in a private repository, code and pull requests in another one",
+    "updated": "2026-12-30T13:27:09.697Z"
+  },
+  "plan": {
+    "id": "pan-8020",
+    "title": "GitHub issues in a private repository, code and pull requests in another one",
+    "status": "running",
+    "uid": "d0d6a08e-44ea-445b-8c22-34a000251f5d",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-29T21:35:32Z",
+    "updated": "2026-12-30T13:27:09.697Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8020",
+        "label": "PAN-8020",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "github",
+      "tracker",
+      "projects",
+      "privacy"
+    ],
+    "narratives": {
+      "Problem": "One setting, github_repo, names both the repository of the tickets and the repository of the code, so tickets for public or client code cannot be kept in a private GitHub repository.",
+      "Proposal": "A second setting, issues_repo, moves every ticket read and write to the private repository while branches, pull requests, checks and merges stay in github_repo; starts on such tickets are refused until part 2 keeps their text out of the code repository.",
+      "NonGoals": "- No agent plans, builds, reviews or strikes a ticket of a split project in this part; part 2 removes the hold.\n- No pull request text, title, commit check, review comment or plan storage changes for split projects (part 2); only the reference line changes.\n- No setup in the dashboard or by a pan command, and no check of reachability or visibility (part 3).\n- No text or behavior for forks, for work without a pull request, or for folders without Git (part 3).\n- No tool that moves issues between repositories.\n- No flag, environment variable or option that turns the hold off.\n- No reading, closing, labelling or commenting of the code repository's own issues for a split project.\n- No tickets repository shared by several projects, and no shared GitHub prefix; doctor only reports the first.\n- No support for GitLab code with GitHub tickets; the combination is not tested.\n- No change to the line **Issue:** #n for Jira, Linear and Rally projects.\n- No raised file-size allowance and no third resolver beside the two that exist."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Cut into three pull requests; this issue is part 1: points 1, 4, 7, 9 and 10",
+        "rationale": "PRD, The cut. The ticket allows a cut with point 4 in the first part; all points together are 80 to 100 files."
+      },
+      {
+        "summary": "Between part 1 and part 2 every start on a split ticket is refused, instead of shipping routing and outgoing text together",
+        "rationale": "PRD, The cut and WI-2. Without the hold the first plan commit would publish the ticket's text."
+      },
+      {
+        "summary": "The setting is named issues_repo and is a sibling of github_repo",
+        "rationale": "PRD D-1."
+      },
+      {
+        "summary": "A wrong issues_repo resolves to no issue at all instead of falling back to github_repo",
+        "rationale": "PRD D-4. A fallback would write to the code repository's issue with the same number."
+      },
+      {
+        "summary": "The pull request names the ticket as PREFIX-n, never as #n, a URL or owner/repo#n",
+        "rationale": "PRD D-7. The last two publish the private repository's name."
+      },
+      {
+        "summary": "The code repository's own issue events are answered with 200 and ignored",
+        "rationale": "PRD WI-3. A 403 would show as a failed delivery in the App for every event."
+      },
+      {
+        "summary": "The feature workflow is pinned, so only the operator can start the work",
+        "rationale": "The ticket says that the operator sees the plan before anything is built."
+      },
+      {
+        "summary": "Parts 2 and 3 are proposed in the PRD and not filed as issues",
+        "rationale": "The operator decides on the cut first."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "tickets-in-second-repo",
+          "expected": "Issues, labels, comments, epics and links are read and written in the second repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Issues, labels, comments, epics and links are read and written there"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-setting",
+            "criterion": "issues-repo-setting.ac1"
+          }
+        },
+        {
+          "id": "code-stays",
+          "expected": "Branches, pull requests, checks and merges stay in github_repo.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "branches, pull requests, checks and merges stay in `github_repo`"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "code-side",
+            "criterion": "code-side.ac3"
+          }
+        },
+        {
+          "id": "unset-unchanged",
+          "expected": "A project without the setting behaves as before.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Without the setting everything stays as it is."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "issues-repo-setting",
+            "criterion": "issues-repo-setting.ac2"
+          }
+        },
+        {
+          "id": "right-ticket-closed",
+          "expected": "Overdeck closes the private ticket itself and never touches the code repository's issue with the same number.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Overdeck has to close the ticket in the private one itself, and must never touch the issue with the same number in the code repository."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "code-side",
+            "criterion": "code-side.ac1"
+          }
+        },
+        {
+          "id": "nothing-private-in-code",
+          "expected": "Nothing about the private side gets into the code repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Nothing about the private side gets into the code repository"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Part 2 of the proposed cut, which decides the title, text, commits, review comments and plans (PRD, Part 2). Until then the hold of this part (start-hold) lets no agent start and no pull request open, so nothing goes out."
+          }
+        },
+        {
+          "id": "plans-stay-home",
+          "expected": "Plans and notes are not in the code repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Plans and notes live with the tickets or on the computer, not in the code repository"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Part 2 of the proposed cut (PRD, Part 2): plans go to the local plan store. Until then the hold of this part lets no plan be made for such a ticket."
+          }
+        },
+        {
+          "id": "no-push-repo",
+          "expected": "Overdeck says what works for a fork and without a pull request.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Say what works and what does not."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Part 3 of the proposed cut. The PRD states what works and what does not; the user-facing text comes with the setup."
+          }
+        },
+        {
+          "id": "setup-check",
+          "expected": "Adding a project and its settings check that both repositories are reachable and the ticket one is private.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one check that both repositories can be reached and that the one for the tickets is private, with a warning if it is not"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Part 3 of the proposed cut. In this part the setting is a line in projects.yaml, and the documentation says that nothing checks the visibility yet."
+          }
+        },
+        {
+          "id": "app-rights",
+          "expected": "The documentation says which App rights are needed on which repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "which rights are needed on which of the two"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "split-docs",
+            "criterion": "split-docs.ac2"
+          }
+        },
+        {
+          "id": "no-git-folder",
+          "expected": "The page of a folder without Git says that building does not work there.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "planning and conversations work, building does not. Say so on the page."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "excluded",
+            "reason": "Part 3 of the proposed cut. Planning does not work in such a folder today, because it makes a worktree first, so the text needs a change of behavior with it (PRD, Part 3)."
+          }
+        },
+        {
+          "id": "moving-explained",
+          "expected": "The documentation says what is possible for issues that are in the code repository.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Say what is possible; do not build a mover unless it is small."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "split-docs",
+            "criterion": "split-docs.ac3"
+          }
+        },
+        {
+          "id": "three-pages",
+          "expected": "The three named pages describe the setting.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Documentation: `configuration/issue-trackers.mdx`, `configuration/projects.mdx`, `docs/WORKSPACES-AND-PROJECTS.md`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "split-docs",
+            "criterion": "split-docs.ac1"
+          }
+        }
+      ],
+      "workflow": {
+        "id": "feature",
+        "version": 1,
+        "digest": "sha256:b69df02addca831032aa6c9de099a9539a8561d32e57d51aa423b69331cc9c24",
+        "resolved": {
+          "id": "feature",
+          "version": 1,
+          "title": "Feature",
+          "source": "builtin",
+          "stages": [
+            {
+              "id": "design",
+              "title": "Design",
+              "kind": "plan-item",
+              "after": [],
+              "approval": "operator",
+              "mandatory": false
+            },
+            {
+              "id": "implement",
+              "title": "Implement",
+              "kind": "pipeline",
+              "after": [
+                "design"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "review",
+              "title": "Review",
+              "kind": "pipeline",
+              "after": [
+                "implement"
+              ],
+              "approval": null,
+              "mandatory": true
+            },
+            {
+              "id": "test",
+              "title": "Test",
+              "kind": "pipeline",
+              "after": [
+                "review"
+              ],
+              "approval": null,
+              "mandatory": true
+            }
+          ],
+          "approvals": [
+            {
+              "stage": "design",
+              "by": "operator"
+            }
+          ],
+          "operatorStartRequired": true,
+          "requiresOwner": false,
+          "budget": {},
+          "requiredScenarios": []
+        }
+      },
+      "sizeJustification": "This is already one of three parts. It is the routing of a ticket number to a repository, and its readers and writers cannot ship apart: a board that shows code issue 12 while a close goes to private issue 12 would be worse than today. Most files change by a few lines.",
+      "integrationChecks": [
+        {
+          "interface": "tickets and code repository",
+          "owner": "code-side",
+          "check": "With issue 12 in both repositories and a merged pull request in the code repository, the close-out reads the pull request from the code repository and closes issue 12 of the tickets repository only."
+        },
+        {
+          "interface": "webhook repository role",
+          "owner": "ticket-side",
+          "check": "A pull_request event on feature/abc-12 of the code repository updates the pull request state and starts no review; the same event of the tickets repository is ignored."
+        },
+        {
+          "interface": "registered project issuesRepo",
+          "owner": "dashboard-links",
+          "check": "A row of GET /api/registered-projects for a split project, passed to resolveTrackerIssueId, resolves the tickets repository's URL and not the code repository's."
+        }
+      ],
+      "canonicalFilename": "2026-12-29-PAN-8020-github-issues-in-a-private-repository-code-and-pull-requests-in-another-one.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "issues-repo-setting",
+        "title": "The issues_repo setting and the two resolvers",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/issues-repo.ts",
+            "src/lib/projects.ts",
+            "src/lib/workspace-config.ts",
+            "src/lib/project-registration.ts",
+            "src/lib/projects/create-perform.ts",
+            "src/lib/tracker-utils.ts",
+            "src/lib/project-tracker-type.ts",
+            "src/lib/projects/responsible.ts",
+            "src/lib/issue-home.ts",
+            "src/cli/commands/doctor-project-config.ts",
+            "src/cli/commands/doctor.ts",
+            "src/lib/projects/__tests__/issues-repo.test.ts",
+            "tests/lib/tracker-utils.test.ts",
+            "src/lib/__tests__/tracker-utils-github-repos.test.ts",
+            "tests/unit/cli/doctor-project-config.test.ts",
+            "src/lib/projects/__tests__/responsible.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/issues-repo.test.ts tests/lib/tracker-utils.test.ts src/lib/__tests__/tracker-utils-github-repos.test.ts tests/unit/cli/doctor-project-config.test.ts src/lib/projects/__tests__/responsible.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the five named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "acJustification": "Six criteria: the last two protect tickets from old ids and wrong values, which share the resolver's files and cannot be reverted alone.",
+          "foundationFor": [
+            "start-hold",
+            "ticket-side",
+            "code-side",
+            "direct-calls",
+            "dashboard-links"
+          ],
+          "stage": "design",
+          "owns": [
+            "decide which repository holds a ticket and which holds the code"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8020.md: add issues_repo, answer the ticket's repository and the code repository from the two existing resolvers, and fail closed on a wrong value."
+        },
+        "items": [
+          {
+            "id": "issues-repo-setting.ac1",
+            "title": "Given github_repo o/code and issues_repo o/tickets with prefix ABC, when ABC-12 is resolved, then resolveGitHubIssue returns o/tickets number 12 and resolveGitHubPullRequestRepo returns o/code, also with GITHUB_REPOS=o/code:ABC in the env file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-setting.ac2",
+            "title": "Given a project without issues_repo, or with the same value as github_repo, both resolvers, resolveTrackerType and isSplitProject return what they returned before the change",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-setting.ac3",
+            "title": "Given issues_repo without a slash, or two projects that share a prefix and have different tickets repositories, resolveGitHubIssue returns isGitHub false, resolveTrackerType returns github, requireIssueHome refuses with the problem, and closing the ticket or aborting its planning sends no call to GitHub, Linear, Rally or Jira",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-setting.ac4",
+            "title": "Given tracker jira, or tracker linear with status_owner tracker, issues_repo is ignored and the tickets still resolve to that tracker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-setting.ac5",
+            "title": "Given a split project that still has the workspace feature-abc-12, githubIssueWriteRefusal returns a reason for ABC-12, and the closed-issue reaper and the automatic close-out skip it, in the user's own home as well; ABC-13 without a workspace is written as usual",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "issues-repo-setting.ac6",
+            "title": "pan doctor prints one line per project for a malformed issues_repo, an ignored one, a tickets repository that two projects name, and a split project that has feature-<id> workspaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "start-hold",
+        "title": "No agent starts and no pull request opens for a split project's ticket",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/separate-tickets-hold.ts",
+            "src/lib/agents/workspace-stack-spawn-gate.ts",
+            "src/lib/workspace-manager/create.ts",
+            "src/lib/planning/spawn-planning-session.ts",
+            "src/lib/remote-workspace.ts",
+            "src/cli/commands/start.ts",
+            "src/cli/commands/workspace-create.ts",
+            "src/lib/overdeck/planning-sessions.ts",
+            "src/lib/agents/spawn-admission.ts",
+            "src/dashboard/server/routes/agents/lifecycle-restart.ts",
+            "src/dashboard/server/routes/workspaces/review-pipeline.ts",
+            "src/cli/commands/strike.ts",
+            "src/cli/commands/done.ts",
+            "src/lib/review-artifacts.ts",
+            "src/dashboard/server/routes/workspaces/ensure-pr.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/dashboard/server/services/explorer/edit-workspace.ts",
+            "src/dashboard/server/services/explorer/edit-workspace-pipeline.ts",
+            "src/lib/projects/__tests__/separate-tickets-hold.test.ts",
+            "tests/cli/commands/done-review-request.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/projects/__tests__/separate-tickets-hold.test.ts tests/cli/commands/done-review-request.test.ts"
+          ],
+          "expected_outputs": [
+            "separate-tickets-hold.test.ts passes with one case per door",
+            "done-review-request.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ],
+          "owns": [
+            "refuse starts and pull requests for split tickets"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            },
+            {
+              "name": "webhook repository role",
+              "expects": "webhookRepositoryRole(fullName) returns { code, tickets }; code events and startOwnPrReview need code, ticket events need tickets"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8020.md: refuse every start and pull request door with one neutral text before anything is written, and take the ticket's repository from the resolver in pan done."
+        },
+        "items": [
+          {
+            "id": "start-hold.ac1",
+            "title": "Given a ticket of a split project, pan start, the planning start, a restart, a review request, a strike, a remote start, createWorkspace and assertWorkspaceStackHealthyForSpawn (every role) each refuses with the hold text, and afterwards no worktree, branch, agent state or auto-start consent exists and the ticket's labels are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-hold.ac2",
+            "title": "Given such a ticket, pan done, createReviewArtifactsForIssue and ensure-pr refuse before any push or gh pr create, and Send through pipeline is shown as unavailable and creates no issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-hold.ac3",
+            "title": "The hold text contains neither the name of the tickets repository nor the ticket's title, and a person's pull request on feature/<id> of a split project receives no comment from Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-hold.ac4",
+            "title": "Given a project that is not split, or a conversation without an issue in a split project, the start proceeds and the hold returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-hold.ac5",
+            "title": "Given issue KRUX-5 and GITHUB_REPOS entries for PAN and KRUX, updateGitHubToInReview sends its label and comment to the KRUX repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-side",
+        "title": "Board, membership, stored GitHub state and webhooks by repository role",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/tracker-config.ts",
+            "src/dashboard/server/services/project-repositories.ts",
+            "src/dashboard/server/services/project-freshness.ts",
+            "src/dashboard/server/services/project-news.ts",
+            "src/dashboard/server/services/pr-state-freshness.ts",
+            "src/dashboard/server/services/details-plan.ts",
+            "src/dashboard/server/services/repository-facts.ts",
+            "src/dashboard/server/services/kept-answers-start.ts",
+            "src/dashboard/server/services/resource-warm-up.ts",
+            "src/dashboard/server/services/membership-tracker-trigger.ts",
+            "src/dashboard/server/services/pipeline-membership.ts",
+            "src/dashboard/server/routes/webhooks.ts",
+            "src/lib/webhook-handlers.ts",
+            "src/lib/pipeline-membership-gather.ts",
+            "src/cli/commands/doctor-github-delegation.ts",
+            "tests/dashboard/webhook-repositories.test.ts",
+            "tests/unit/dashboard/routes/webhooks.test.ts",
+            "tests/dashboard/tracker-config.test.ts",
+            "src/dashboard/server/services/__tests__/project-repositories.test.ts",
+            "src/dashboard/server/services/__tests__/pr-state-freshness.test.ts",
+            "tests/unit/lib/pipeline-membership-gather.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/dashboard/webhook-repositories.test.ts tests/unit/dashboard/routes/webhooks.test.ts tests/dashboard/tracker-config.test.ts src/dashboard/server/services/__tests__/project-repositories.test.ts src/dashboard/server/services/__tests__/pr-state-freshness.test.ts tests/unit/lib/pipeline-membership-gather.test.ts"
+          ],
+          "expected_outputs": [
+            "the six named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-5",
+            "NFR-2"
+          ],
+          "owns": [
+            "route each webhook event by repository role"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            },
+            {
+              "name": "webhook repository role",
+              "expects": "webhookRepositoryRole(fullName) returns { code, tickets }; code events and startOwnPrReview need code, ticket events need tickets"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8020.md: read tickets from the tickets repository and pull requests from the code repository in the poller, the gather, the GitHub state store and the webhooks."
+        },
+        "items": [
+          {
+            "id": "ticket-side.ac1",
+            "title": "Given issue 12 open in the tickets repository and closed in the code repository, the polled list and the membership gather return ABC-12 as open with the tickets repository's title and labels, and no row comes from the code repository's issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-side.ac2",
+            "title": "Given a pull request on feature/abc-12 in the code repository, the gather returns ABC-12 with an open pull request; the same branch name in the tickets repository returns none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-side.ac3",
+            "title": "Given a signed issues or issue_comment event for an issue of the code repository, or a pull_request, check or push event of the tickets repository, the webhook returns 200 with an ignored reason and changes no state; an unknown repository still returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-side.ac4",
+            "title": "Given a signed issues event of the tickets repository, the ticket row updates at once, and an issue_comment there reaches the delegation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-side.ac5",
+            "title": "Given a project without issues_repo, webhookRepositoryRole returns code and tickets true for github_repo, and every event is handled as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "code-side",
+        "title": "Merge and close-out ask the code repository and close the private ticket",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/code-repository.ts",
+            "src/lib/lifecycle/close-issue.ts",
+            "src/lib/lifecycle/close-out-gate.ts",
+            "src/lib/lifecycle/close-out-holds.ts",
+            "src/lib/lifecycle/dod-gate.ts",
+            "src/lib/lifecycle/dod-gathered.ts",
+            "src/lib/lifecycle/dod-main-provenance.ts",
+            "src/lib/lifecycle/dod-closing-pr.ts",
+            "src/lib/cloister/merge-verification.ts",
+            "src/lib/cloister/auto-merge-eligibility.ts",
+            "src/lib/cloister/closed-by-reference.ts",
+            "src/lib/cloister/verifying-on-main-listing.ts",
+            "src/lib/cloister/auto-close-out-deps.ts",
+            "src/lib/issue-pr-reference.ts",
+            "src/dashboard/server/routes/command-deck.ts",
+            "src/lib/overdeck/discussions.ts",
+            "src/cli/commands/task.ts",
+            "tests/unit/lib/lifecycle/close-issue.test.ts",
+            "tests/unit/lib/lifecycle/dod-closing-pr.test.ts",
+            "tests/unit/lib/lifecycle/dod-main-provenance.test.ts",
+            "src/lib/lifecycle/__tests__/close-out-facts.test.ts",
+            "tests/unit/lib/cloister/merge-verification.test.ts",
+            "src/lib/cloister/__tests__/auto-merge-eligibility.test.ts",
+            "src/lib/cloister/__tests__/closed-by-reference.test.ts",
+            "src/lib/__tests__/issue-pr-reference.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/close-issue.test.ts tests/unit/lib/lifecycle/dod-closing-pr.test.ts tests/unit/lib/lifecycle/dod-main-provenance.test.ts src/lib/lifecycle/__tests__/close-out-facts.test.ts tests/unit/lib/cloister/merge-verification.test.ts src/lib/cloister/__tests__/auto-merge-eligibility.test.ts src/lib/cloister/__tests__/closed-by-reference.test.ts src/lib/__tests__/issue-pr-reference.test.ts"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ],
+          "owns": [
+            "close the private ticket after a check in the code repository"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8020.md: add codeRepositoryFor and use it in every pull request and CI reader of the merge check and the close-out, and make the pull request reference line safe."
+        },
+        "items": [
+          {
+            "id": "code-side.ac1",
+            "title": "Given ABC-12 and a merged pull request in the code repository whose text has the line **Issue:** ABC-12, the close-out closes issue 12 of the tickets repository, and no gh call names an issue of the code repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-side.ac2",
+            "title": "Given an open unmerged pull request on feature/abc-12 in the code repository, closing ABC-12 fails with the refusal that names the pull request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-side.ac3",
+            "title": "Given a split project, merge verification, required checks, push runs, closing references and pan task block --on #44 each return the code repository's answer, and oneQuestionAnswers returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-side.ac4",
+            "title": "Given the label hold-for-uat on the private ticket, the auto-merge eligibility returns the label and blocks the merge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "code-side.ac5",
+            "title": "Given a split project, issueReferenceLine returns **Issue:** ABC-12 and a body with #12 is not accepted as this ticket's; for every other project the line and its reading stay as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "direct-calls",
+        "title": "Direct issue calls and gh in the checkout use the tickets repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/spawn-prep.ts",
+            "src/lib/cloister/issue-closed.ts",
+            "src/dashboard/server/services/red-main.ts",
+            "src/lib/hygiene.ts",
+            "src/lib/flywheel/substrate-issues.ts",
+            "src/lib/overdeck/conversation-retrospective.ts",
+            "src/cli/commands/issues.ts",
+            "src/cli/commands/admin/migrate-plan-home.ts",
+            "src/lib/launcher-git-guard-issues-repo.ts",
+            "src/lib/launcher-git-guard.ts",
+            "roles/flywheel.md",
+            "roles/retrospective.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "src/lib/__tests__/launcher-git-guard-issues-repo.test.ts",
+            "src/lib/agents/__tests__/spawn-prep-issues-repo.test.ts",
+            "src/dashboard/server/services/__tests__/red-main.test.ts",
+            "src/lib/__tests__/hygiene.test.ts",
+            "src/lib/overdeck/__tests__/conversation-retrospective.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-git-guard-issues-repo.test.ts src/lib/agents/__tests__/spawn-prep-issues-repo.test.ts src/dashboard/server/services/__tests__/red-main.test.ts src/lib/__tests__/hygiene.test.ts src/lib/overdeck/__tests__/conversation-retrospective.test.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-2"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8020.md: move the remaining direct issue reads and writes to the tickets repository, and refuse gh issue without a repository in a split checkout."
+        },
+        "items": [
+          {
+            "id": "direct-calls.ac1",
+            "title": "Given a split project, transitionIssueState sends its labels to the tickets repository, and recordFlakyTest creates, edits and reopens its issue there while the run links name the code repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "direct-calls.ac2",
+            "title": "Given issue 12 closed in the code repository and open in the tickets repository, pan hygiene does not list the worktree of ABC-12 as stale, and pan issues, the retrospective and the substrate list return only issues of the tickets repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "direct-calls.ac3",
+            "title": "Given a checkout of a split project, gh issue close 12 without --repo exits 1 and prints both --repo choices, in an agent shim and in a conversation shim, and the real gh is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "direct-calls.ac4",
+            "title": "Given --repo or -R, or a checkout that is not split, the shim passes gh issue commands through unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "direct-calls.ac5",
+            "title": "Every gh issue command that the Flywheel prompt, its skill and the retrospective prompt contains names the project's tickets repository with --repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-links",
+        "title": "Links and pasted URLs in the dashboard name the right repository",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/tracker-issue-ref.ts",
+            "src/dashboard/server/routes/misc/meta.ts",
+            "src/dashboard/frontend/src/lib/issueLinks.ts",
+            "src/dashboard/frontend/src/components/GodView/confluence/IssueRail.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/workspace/new/smartField.ts",
+            "src/dashboard/frontend/src/components/workspace/new/SmartWorkspaceField.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "packages/contracts/src/__tests__/tracker-issue-ref.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueLinks.test.ts",
+            "src/dashboard/frontend/src/components/workspace/new/__tests__/smartField.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/tracker-issue-ref.test.ts",
+            "npm --prefix src/dashboard/frontend test -- src/lib/__tests__/issueLinks.test.ts src/components/workspace/new/__tests__/smartField.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three named test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "tickets and code repository",
+              "expects": "resolveGitHubIssue answers issues_repo and resolveGitHubPullRequestRepo answers github_repo; isSplitProject is true only when both are set and differ, or issues_repo is malformed"
+            },
+            {
+              "name": "registered project issuesRepo",
+              "expects": "GET /api/registered-projects has issuesRepo as owner/repo for a split project and null otherwise"
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8020.md: give the frontend the tickets repository of each project and use it for issue links, pasted URLs and the pull request link."
+        },
+        "items": [
+          {
+            "id": "dashboard-links.ac1",
+            "title": "Given a split project, a link to issue 12 of the tickets repository resolves to ABC-12, and a link to issue 12 of the code repository returns null and opens GitHub",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-links.ac2",
+            "title": "Given ABC-12 without a stored URL, trackerIssueUrl returns the tickets repository's issue URL, and the create pull request link opens the compare page of the code repository",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-links.ac3",
+            "title": "Given a pasted issue or pull request URL of a split project's code repository, classifySmartInput returns a plain url without an issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-links.ac4",
+            "title": "GET /api/registered-projects returns issuesRepo for a split project and null for every other one, whose links stay as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "split-docs",
+        "title": "Documentation of the setting, the App rights, the limits and moving",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-29T21:35:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-8020",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/issue-trackers.mdx",
+            "configuration/projects.mdx",
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/github-app.mdx",
+            "docs/GITHUB-STATE.md",
+            "docs/EXTERNAL-EVENT-STREAM.md",
+            ".overdeck/context/codebase/concerns.md",
+            "changelog.d/pan-8020.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-7 of .pan/drafts/PAN-8020.md: describe issues_repo, what each repository needs, what does not work until part 2 and how a project can move its issues."
+        },
+        "items": [
+          {
+            "id": "split-docs.ac1",
+            "title": "configuration/issue-trackers.mdx, configuration/projects.mdx and docs/WORKSPACES-AND-PROJECTS.md each contains issues_repo with an example or its rule, which repository holds tickets and which holds code, and the statement that agents do not start on such tickets yet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-docs.ac2",
+            "title": "configuration/github-app.mdx contains the table of App rights and events for each of the two repositories and says that the App must be installed on both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-docs.ac3",
+            "title": "configuration/issue-trackers.mdx contains what is possible for existing issues: transfer only within one owner and not from private to public, new numbers, and a new issue_prefix set together with issues_repo",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "split-docs.ac4",
+            "title": "configuration/issue-trackers.mdx contains the warning that Overdeck does not check yet whether the tickets repository is private, and the line **Issue:** <ID> that a pull request opened by hand needs so that the close-out closes its ticket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "issues-repo-setting",
+        "to": "start-hold",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-repo-setting",
+        "to": "ticket-side",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-repo-setting",
+        "to": "code-side",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-repo-setting",
+        "to": "direct-calls",
+        "type": "blocks"
+      },
+      {
+        "from": "issues-repo-setting",
+        "to": "dashboard-links",
+        "type": "blocks"
+      },
+      {
+        "from": "start-hold",
+        "to": "ticket-side",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

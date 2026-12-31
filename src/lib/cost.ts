@@ -246,7 +246,8 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // Alibaba DashScope Qwen, Singapore (ap-southeast-1), verified 2026-11-02 against
   // alibabacloud.com/help/en/model-studio/model-pricing. The pi reconciler maps dashscope → custom.
   // qwen3.7-plus: ≤256K-input rate, shown as a limited-time 20% discount; 256K–1M input is $1.20/$4.80.
-  // qwen4-max (2026-12-29): the page names no cached rate, so cached input costs the input rate.
+  // qwen4-max: Alibaba prints no cached rate (read again 2026-12-30: only in the signed-in console),
+  // so cached input costs the input rate. See docs/MODEL-CONTEXT-AUDIT.md.
   { provider: 'custom', model: 'qwen4-max', inputPer1k: 0.0015, outputPer1k: 0.0045, cacheReadPer1k: 0.0015, currency: 'USD' },
   { provider: 'custom', model: 'qwen3.8-max', inputPer1k: 0.002, outputPer1k: 0.006, cacheReadPer1k: 0.00025, currency: 'USD' },
   { provider: 'custom', model: 'qwen3.8-flash', inputPer1k: 0.00015, outputPer1k: 0.00047, currency: 'USD' },

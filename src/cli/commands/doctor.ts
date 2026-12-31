@@ -2,8 +2,7 @@ import { exitCli } from '../exit.js';
 import chalk from 'chalk';
 import type { AgentStatus } from '@overdeck/contracts';
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
-import { exec, execSync } from 'child_process';
-import { promisify } from 'util';
+import { execSync } from 'child_process';
 import { getAgentSessionsSync, listSessionNamesSync } from '../../lib/tmux.js';
 import { listProjectsSync, type ProjectConfig } from '../../lib/projects.js';
 import { listPatrolBudgetRows } from '../../lib/cloister/patrol-budget.js';
@@ -34,7 +33,7 @@ import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
 import { checkAgentTmp } from './doctor-agent-tmp.js';
 import { checkTraefikPortBinding } from './doctor-traefik.js';
-import { checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from './doctor-project-config.js';
+import { checkIssuesRepos, checkProjectTrackerConfig, checkProjectTrackerConflict, checkStaleProjectTargets } from './doctor-project-config.js';
 import { checkJiraCredentials } from './doctor-jira.js';
 import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
@@ -59,10 +58,8 @@ import {
   assessBridgePoolPressure,
   bridgePoolLimitFromPools,
   DEFAULT_DOCKER_BRIDGE_POOL_LIMIT,
-  DOCKER_DAEMON_JSON_PATH,
   formatBridgePoolBreakdown,
-  LIST_BRIDGE_NETWORKS_COMMAND,
-  parseBridgeNetworkNames,
+  listPoolNetworkNames,
   readBridgePoolRefusal,
   readDockerDaemonPools,
   resolveBridgePoolLimit,
@@ -74,7 +71,6 @@ import { isRallyId } from '../../lib/issue-id-pattern.js';
 export { checkKimi };
 // Minimum supported omp harness version (PAN-1989); its lineage differs from pi and was baselined at 16.1.16.
 export const SUPPORTED_OMP_VERSION_MIN = '16.1.0';
-const execAsync = promisify(exec);
 
 function compareSemver(a: string, b: string): number {
   const pa = a.split('.').map((n) => parseInt(n, 10));
@@ -263,31 +259,22 @@ function checkComposeLabelDrift(): ComposeDriftEntry[] {
 }
 
 /**
- * PAN-2510 / PAN-3053 / PAN-6752: warn when host-wide bridge networks near the
- * pool limit (every bridge network uses a slot, whatever its name), or when
- * daemon.json lacks default-address-pools. A recorded pool refusal sets the
- * limit while valid. Advisory only — we never edit daemon.json.
+ * PAN-2510 / PAN-3053 / PAN-6752 / PAN-8174: warn when the bridge networks that
+ * use Docker's address pools near the pool limit. A network counts whatever its
+ * name is, but only when its subnet lies in a pool. A recorded pool refusal sets
+ * the limit while valid.
  */
-const DAEMON_JSON_PATH = DOCKER_DAEMON_JSON_PATH;
-
-const DEFAULT_ADDRESS_POOLS_SNIPPET = `{
-  "default-address-pools": [
-    { "base": "10.200.0.0/16", "size": 24 }
-  ]
-}`;
+const BRIDGE_POOL_FIX = 'New workspaces use their own address range and do not need this pool. '
+  + 'Older workspaces move over when their containers are created again. '
+  + 'Networks of other tools stay in the pool: remove those that you no longer use.';
 
 export async function checkDockerBridgeNetworkPool(): Promise<CheckResult[]> {
   if (!checkCommand('docker')) {
     return [];
   }
 
-  const [networkResult, pools, refusal] = await Promise.all([
-    execAsync(LIST_BRIDGE_NETWORKS_COMMAND).catch(() => ({ stdout: '' })),
-    readDockerDaemonPools(),
-    readBridgePoolRefusal(),
-  ]);
-
-  const names = parseBridgeNetworkNames(networkResult.stdout);
+  const [pools, refusal] = await Promise.all([readDockerDaemonPools(), readBridgePoolRefusal()]);
+  const names = await listPoolNetworkNames(pools).catch(() => []);
   const poolLimit = bridgePoolLimitFromPools(pools) ?? DEFAULT_DOCKER_BRIDGE_POOL_LIMIT;
   const { limit, refusal: learned } = resolveBridgePoolLimit({ poolLimit, refusal, observedTotal: names.length, nowMs: Date.now() });
   const pressure = assessBridgePoolPressure(names, limit);
@@ -295,37 +282,23 @@ export async function checkDockerBridgeNetworkPool(): Promise<CheckResult[]> {
   const detail = breakdown ? ` (${breakdown})` : '';
   const approx = learned ? '' : '~'; // a learned limit is measured, not estimated
   const refused = learned ? ` (Docker refused a new network at ${learned.total} bridges at ${learned.at})` : '';
-  const results: CheckResult[] = [];
 
   if (pressure.underPressure) {
-    results.push({
+    return [{
       name: 'Docker bridge network pool',
       status: pressure.exhausted ? 'error' : 'warn',
       message: pressure.exhausted
         ? `${pressure.total} bridge networks against a ${approx}${pressure.limit}-network pool${refused} — new workspace stacks cannot be created${detail}`
         : `${pressure.total} of ${approx}${pressure.limit} bridge network slots used, ${pressure.headroom} left${refused}${detail}`,
-      fix: `Remove orphaned workspace networks, or widen the pool by adding default-address-pools to ${DAEMON_JSON_PATH} and restarting Docker:\n${DEFAULT_ADDRESS_POOLS_SNIPPET}`,
-    });
+      fix: BRIDGE_POOL_FIX,
+    }];
   }
 
-  if (pools === null) {
-    results.push({
-      name: 'Docker default-address-pools',
-      status: 'warn',
-      message: `${DAEMON_JSON_PATH} does not declare default-address-pools`,
-      fix: `Add a wider pool to ${DAEMON_JSON_PATH} and restart Docker:\n${DEFAULT_ADDRESS_POOLS_SNIPPET}`,
-    });
-  }
-
-  if (results.length === 0) {
-    results.push({
-      name: 'Docker bridge network pool',
-      status: 'ok',
-      message: `${pressure.total} of ${approx}${pressure.limit} bridge network slots used${refused}${detail}`,
-    });
-  }
-
-  return results;
+  return [{
+    name: 'Docker bridge network pool',
+    status: 'ok',
+    message: `${pressure.total} of ${approx}${pressure.limit} bridge network slots used${refused}${detail}`,
+  }];
 }
 
 function countItems(path: string): number {
@@ -727,7 +700,6 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   }
 
   checks.push(checkHostTools()); // PAN-5168
-  for (const c of await (await import('./doctor-jq.js')).checkJq()) checks.push(c); // PAN-6656
 
   checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
@@ -833,7 +805,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(await checkClosedIssueOrphanAgentDirs(getCachedIssueRowsForDoctor()));
   checks.push(checkTrackerRateLimits());
-  checks.push(checkProjectTrackerConfig(), checkProjectTrackerConflict(), checkStaleProjectTargets());
+  checks.push(checkProjectTrackerConfig(), checkProjectTrackerConflict(), ...checkIssuesRepos(), checkStaleProjectTargets());
   checks.push(...(await checkJiraCredentials()));
   checks.push(checkStoppedListClassification({
     dashboardAgents: await getDashboardAgentRowsForDoctor(),

@@ -7,7 +7,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { resolveConversationAttachment } from '../services/conversation-attachments.js';
 import { jsonResponse } from '../http-helpers.js';
 import { validateOrigin } from './origin-validation.js';

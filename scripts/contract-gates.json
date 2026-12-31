@@ -91,12 +91,14 @@
       "description": "The hook bundles build and import no package that cannot resolve at ~/.overdeck/bin/ (scripts/check-hook-bundles.mjs)",
       "paths": [
         "sync-sources/hooks/*.ts",
+        "sync-sources/hooks/events/*.ts",
+        "sync-sources/hooks/lib/*.ts",
         "scripts/check-hook-bundles.mjs",
         "package.json",
         "bun.lock"
       ],
       "command": "export PATH=\"$HOME/.bun/bin:$PATH\" && bun install --frozen-lockfile && node scripts/check-hook-bundles.mjs",
-      "hint": "A hook bundle keeps a package import: bundle or alias it in sync-sources/hooks/tsdown.config.ts, then commit. The bundles themselves are build output in dist/hooks/; never commit them, and git rm any sync-sources/hooks/*.js or *.d.ts a merge brought back (PAN-6079). If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
+      "hint": "A hook bundle keeps a package import: bundle or alias it in sync-sources/hooks/tsdown.config.ts, then commit. overdeck-hook.cjs must also stay under 150 KB and call no fetch. The bundles themselves are build output in dist/hooks/; never commit them, and git rm any sync-sources/hooks/*.js or *.d.ts a merge brought back (PAN-6079). If bun install --frozen-lockfile fails, package.json and bun.lock disagree: run bun install and commit bun.lock."
     },
     {
       "id": "cli-help-stubs",
@@ -177,6 +179,7 @@
         "services/mcp-relay/src/gateway/flows.ts",
         "services/share/src/room-state.ts",
         "services/share/src/web-auth.ts",
+        "services/vault/src/schema.ts",
         "packages/contracts/src/connect.ts"
       ],
       "command": "npx vitest run tests/unit/docs/legal-pages.test.ts",

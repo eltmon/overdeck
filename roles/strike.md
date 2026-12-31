@@ -4,30 +4,6 @@ description: Overdeck strike role — drop in, implement, push the strike branch
 # No `model:` pin — Cloister resolves the model from config.yaml (roles.strike.model).
 permissionMode: default
 effort: high
-hooks:
-  PreToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/pre-tool-hook"
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/rtk-bash-filter"
-  PostToolUse:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/heartbeat-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
-  Stop:
-    - matcher: ".*"
-      hooks:
-        - type: command
-          command: "$HOME/.overdeck/bin/stop-hook"
-        - type: command
-          command: "$HOME/.overdeck/bin/permission-event-hook"
 ---
 
 # Overdeck Strike Role
@@ -74,6 +50,7 @@ If you discover mid-strike that the issue is broader than expected, **abort the 
    Closes #<n>
    EOF
    ```
+   For a private ticket (one in another repository than the code) the kickoff prompt has no such command, because step 6 opened the pull request; follow the prompt.
    Your kickoff prompt gives the exact command with the forge CLI (`gh pr create` on GitHub, `glab mr create` on GitLab), base branch, repo, and issue reference filled in; use that command. The body ends with `Closes #<n>` only for an issue tracked in GitHub Issues on the same repo. Pipeline PRs deliberately avoid closing keywords because close-out closes their issues; a strike never calls `pan done`, so the closing keyword is what closes its issue when the pull request merges. For an issue tracked anywhere else (Linear, GitLab, Rally), the body ends with `Issue: <id>`, which closes nothing.
 8. **Print the pull request URL as your final message, then stop.** The pull request is the completion handoff and replaces any Flywheel tell. Do not wait for a reply.
 

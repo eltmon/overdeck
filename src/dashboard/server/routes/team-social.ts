@@ -22,7 +22,7 @@
  * (`_setTeamSocialRouteDepsForTests`).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { NOTE_MAX_CHARS } from '../../../lib/teams/team-social.js';
 import { jsonResponse } from '../http-helpers.js';

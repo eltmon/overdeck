@@ -1,0 +1,29 @@
+{
+  "program": "agent-isolation-guard",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1",
+    "OVERDECK_ISOLATION_POLICY": "{{overdeckHome}}/policy.json"
+  },
+  "files": {},
+  "stdin": {
+    "session_id": "s1",
+    "hook_event_name": "PreToolUse",
+    "cwd": "{{overdeckHome}}",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "{{overdeckHome}}/work space/a.ts"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": {
+      "hookSpecificOutput": {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": "deny",
+        "permissionDecisionReason": "agent isolation: isolation policy file is missing or unreadable"
+      }
+    },
+    "requests": [],
+    "files": {}
+  }
+}

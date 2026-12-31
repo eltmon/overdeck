@@ -78,7 +78,7 @@ memory. Overdeck does three things:
   written to disk at once, so you can read it after a freeze and a hard reset:
 
   ```bash
-  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl | jq .
+  tail -n 1 ~/.overdeck/metrics/memory-pressure.jsonl
   ```
 
   A record holds process names and agent or conversation ids, never command-line

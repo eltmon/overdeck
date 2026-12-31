@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import {
   deliverAgentMessage,
@@ -23,6 +23,8 @@ import {
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { DEFT_ESCALATION_TOOL_ID_PREFIX, DEFT_MENU_TOOL_ID_PREFIX } from '../../../../lib/deft/pending.js';
 import { answerDeftEscalation, answerDeftMenu } from '../../../../lib/deft/pending-answer.js';
+import { resolveSessionFile } from '../../../../lib/overdeck/conversation-reads.js';
+import { getConversationByTmuxSession } from '../../../../lib/overdeck/conversations.js';
 import { guardSessionPermissionAnswer } from '../../../../lib/overdeck/session-permission-guard.js';
 import { noteOperatorAnswer } from '../../../../lib/push/operator-answers.js';
 import { noteGivenAnswer } from '../../../../lib/given-answers.js';
@@ -128,6 +130,12 @@ export const postAgentPaneChoiceRoute = HttpRouter.add(
   })),
 );
 
+/** The open questions of an agent, or of a conversation by its session name `conv-<name>`. */
+async function pendingQuestionsOfSession(id: string) {
+  const conv = id.startsWith('conv-') ? getConversationByTmuxSession(id) : null;
+  return conv ? getAgentPendingQuestions(id, await resolveSessionFile(conv)) : getAgentPendingQuestions(id);
+}
+
 // ─── Route: GET /api/agents/:id/pending-questions ────────────────────────────
 
 export const getAgentPendingQuestionsRoute = HttpRouter.add(
@@ -137,7 +145,7 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
 
-    const questions = yield* Effect.promise(() => getAgentPendingQuestions(id));
+    const questions = yield* Effect.promise(() => pendingQuestionsOfSession(id));
     return jsonResponse({ pending: questions.length > 0, questions });
   })),
 );
@@ -145,7 +153,7 @@ export const getAgentPendingQuestionsRoute = HttpRouter.add(
 // ─── Route: POST /api/agents/:id/answer-question (PAN-1520) ──────────────────
 //
 // Operator answer for an AskUserQuestion the agent is blocked on. The Phase 1
-// hook (sync-sources/hooks/ask-user-question-hook) denies the upstream tool
+// hook (sync-sources/hooks/events/pre-tool-use.ts) denies the upstream tool
 // call to prevent silent corruption (upstream returns option #1 under
 // --dangerously-skip-permissions), so by the time this endpoint is hit the
 // agent has restated the question as plain text and is waiting on a normal
@@ -173,7 +181,7 @@ export async function handlePostAgentAnswerQuestion(
   }
   const toolUseId = typeof body['toolUseId'] === 'string' ? body['toolUseId'] : undefined;
 
-  const pendingQuestions = await getAgentPendingQuestions(id);
+  const pendingQuestions = await pendingQuestionsOfSession(id);
   const matched = toolUseId ? pendingQuestions.find((q) => q.toolId === toolUseId) : undefined;
   const deftToolId = toolUseId?.startsWith(DEFT_ESCALATION_TOOL_ID_PREFIX) || toolUseId?.startsWith(DEFT_MENU_TOOL_ID_PREFIX);
   if (!matched && (isOperatorDecisionToolId(toolUseId) || deftToolId || (opts.exactToolUseId && toolUseId !== undefined))) {

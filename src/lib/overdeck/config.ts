@@ -14,7 +14,7 @@ export type ProjectKey = typeof ProjectKey.Type;
 export const IssueId = Schema.String.pipe(Schema.brand('IssueId'));
 export type IssueId = typeof IssueId.Type;
 
-export class ProjectNotFound extends Schema.TaggedErrorClass<ProjectNotFound>()(
+export class ProjectNotFound extends Schema.TaggedError<ProjectNotFound>()(
   'ProjectNotFound',
   { key: Schema.String },
 ) {}

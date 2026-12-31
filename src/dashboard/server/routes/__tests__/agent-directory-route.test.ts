@@ -1,6 +1,6 @@
 /** PAN-3920 W4 / PAN-4197 — `?windowHours=` and `?scope=` handling for GET /api/agent-directory. */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../services/agent-directory.js', async (importOriginal) => ({

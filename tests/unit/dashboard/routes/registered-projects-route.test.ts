@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 const projectsMocks = vi.hoisted(() => ({
@@ -85,6 +85,7 @@ describe('GET /api/registered-projects', () => {
           issuePrefixes: ['QUE'],
           membershipQueryable: true,
           githubRepo: 'owner/queryable',
+          issuesRepo: null,
           gitlabRepo: null,
           owner: null,
           tracker: 'github',
@@ -99,6 +100,7 @@ describe('GET /api/registered-projects', () => {
           issuePrefixes: ['UNQUERYABLE'],
           membershipQueryable: false,
           githubRepo: null,
+          issuesRepo: null,
           gitlabRepo: null,
           owner: null,
           tracker: null,
@@ -113,6 +115,7 @@ describe('GET /api/registered-projects', () => {
           issuePrefixes: ['LWR'],
           membershipQueryable: true,
           githubRepo: 'owner/lwr',
+          issuesRepo: null,
           gitlabRepo: null,
           owner: null,
           tracker: 'linear',
@@ -128,6 +131,7 @@ describe('GET /api/registered-projects', () => {
           issuePrefixes: ['GITLABOWNED'],
           membershipQueryable: false,
           githubRepo: null,
+          issuesRepo: null,
           gitlabRepo: 'eltmon/glo',
           owner: 'mindyournow',
           tracker: 'gitlab',

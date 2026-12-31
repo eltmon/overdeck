@@ -32,7 +32,6 @@ The script installs the `overdeck` command and its short alias `pan`. You need N
 
 - Installs `@overdeck/core` with npm into `~/.local`, so both commands land in `~/.local/bin`.
 - Adds `~/.local/bin` to your PATH in `~/.profile`, and in `~/.bashrc` or `~/.zshrc` if your shell is bash or zsh.
-- Installs `jq` into `~/.local/bin` if it is missing, after it checks the download's SHA-256 checksum.
 - Removes old Overdeck packages (`panopticon-cli`, `@panctl/cli` and `@overdeck/cli`) from `~/.local`, because they would shadow `pan`.
 
 Run the script again at any time to upgrade to the latest release. To install somewhere else, set `OVERDECK_INSTALL_PREFIX` before you run it. The script then leaves your shell profile alone, so add that prefix's `bin` directory to your PATH yourself.
@@ -47,19 +46,23 @@ Running `npx @overdeck/core` instead adds `~/.overdeck/cli-bin` (which holds `pa
 
 `overdeck up` starts the dashboard and opens it in your browser. `pan up` does the same thing. Add `--detach` to run it in the background, and stop it later with `overdeck down`. See [pan up](/cli/core-commands#pan-up) for every option.
 
-Overdeck uses Herdr to run agents. On a [standard macOS or Linux setup](/configuration/terminal-backend#when-the-dashboard-installs-herdr), the dashboard installs Herdr automatically at startup if it's missing. If **Get set up** on Home still says **Finish setup so agents can start**, click **Set up** on that row.
+At the first start, the dashboard gets the tools it needs by itself: Git, tmux (not on Windows) and [Herdr](/configuration/terminal-backend#when-the-dashboard-installs-herdr), the program that runs agents. It uses what your computer already has and downloads only what is missing. A line at the top of the page shows what is being installed. You need no sudo and no Homebrew.
 
 ### Requirements
 
-- **Node.js 22.16 or later** and **git** are required.
-- **A coding agent** — Claude Code, Codex, Pi, OpenCode or another supported CLI, installed and signed in — runs agents. You need at least one to start agents; without one, Home, projects, workspaces and plain terminals still work, and the **Get set up** card lists install commands. See [Harnesses](/configuration/harnesses).
-- **Herdr** is the default terminal backend. You can also install it with `overdeck install` before starting the dashboard.
-- **jq** runs the Claude Code hooks and statusline. If jq is not already installed, `overdeck install` installs a checksum-verified jq 1.8.1 binary into `~/.overdeck/cli-bin`, the directory every agent launch puts on PATH. It never uses sudo.
-- **socat** and **bubblewrap** are needed on Linux by the Claude Code sandbox that agent isolation uses. `overdeck install` and `overdeck sync` install socat into `~/.overdeck/bin/isolation` from a build Overdeck publishes, after checking it against a pinned checksum. bubblewrap must come from your distribution's package: when agent isolation is on, `overdeck install` in a terminal installs it with your package manager as its last step, and sudo asks for your password once. `overdeck sync`, and `overdeck install` without a terminal, never ask for a password: when bubblewrap is missing, they print the command to run, and while agent isolation is on, the **Get set up** card shows the same command. macOS needs neither.
-- **tmux** is needed only for plain terminals in the dashboard, and for agents when `terminal.backend: tmux`.
+- **Node.js 22.16 or later** is needed to run `npx` and `npm`. The [desktop app](/features/desktop-app) needs nothing installed first.
+- **Git, tmux and Herdr** are installed at the first start when they are missing, into `~/.overdeck/tools` and `~/.local/bin`. Every download is checked against a checksum that is part of Overdeck. Windows needs no tmux.
+- **A coding agent** — Claude Code, Codex, Pi, OpenCode or another supported CLI, installed and signed in — runs agents. You need at least one to start agents; without one, Home, projects, workspaces and plain terminals still work, and the **Get set up** card has an **Install** button for Claude Code, Codex, Pi and OpenCode. See [Harnesses](/configuration/harnesses).
+- **socat** and **bubblewrap** are needed on Linux by the Claude Code sandbox that agent isolation uses. `overdeck install` and `overdeck sync` install socat into `~/.overdeck/bin/isolation` from a build Overdeck publishes, after checking it against a pinned checksum. bubblewrap must come from your distribution's package: when agent isolation is on, `overdeck install` in a terminal installs it with your package manager as its last step, and sudo asks for your password once. `overdeck sync`, and `overdeck install` without a terminal, never ask for a password: when bubblewrap is missing, they print the command to run. While agent isolation is on, **Set up** on the **Get set up** card opens a window that installs it and asks for your password. macOS needs neither.
 - **Docker** and the **GitHub CLI** (`gh`) are optional. Without Docker, workspace containers are unavailable.
 
-On Home, **Set up** installs Herdr on macOS and Linux. With Homebrew available, it also installs tmux for plain terminals and the GitHub CLI. Each row shows progress and updates when the install finishes. If a row shows a command, it explains why you need to run it yourself. After a manual step, click **Re-check**.
+On Home, every step of the **Get set up** card has one button:
+
+- **Install** or **Set up** installs the tool and shows the progress. If it fails, the row says why and offers **Try again**.
+- **Sign in** opens a window with the tool's own sign-in. When you finish, the row turns done by itself.
+- **Open Docker's page** opens the official installer. Docker is optional.
+
+Without a network, a row says that Overdeck is waiting, and the install continues by itself when the network is back.
 
 The card stays at the top of Home while a required check fails, when no coding agent is installed, or after an install during this visit. Otherwise, look for the setup line at the bottom of Home. If tmux or Docker is missing, click **Set up** there to reopen the card.
 
@@ -97,7 +100,7 @@ To set up every tool at once, for example on a shared dev machine:
 
 ```bash
 npm install -g @overdeck/core
-overdeck install   # check prerequisites; install Herdr, jq, mkcert, ttyd, ast-grep and, on Linux, socat and bubblewrap
+overdeck install   # check prerequisites; install Herdr, mkcert, ttyd, ast-grep and, on Linux, socat and bubblewrap
 overdeck sync      # sync skills and render managed launch context
 overdeck up        # start the dashboard (and Traefik if enabled)
 ```
@@ -110,7 +113,7 @@ Prefer a standalone app? Download the latest release for your platform from [Git
 
 - **Linux**: `.AppImage`
 - **macOS**: `.dmg` for Apple silicon (arm64)
-- **Windows**: `.exe` installer
+- **Windows**: `.exe` installer. Conversations with Claude Code run on Windows. Other coding agents, the sandbox for agents, Docker stacks and tmux are not there yet.
 
 See [Desktop app](/features/desktop-app) for setup on each system, the tray, notifications and opening another machine.
 

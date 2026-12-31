@@ -1092,8 +1092,11 @@ already queued, without killing them:
   while gating health reads stay strict, and when no agent runs for the
   issue it lists the stack under a "Stacks Stopped To Free Memory" section
   instead of leaving it out of both that section and Broken Workspace Stacks.
-  To start one by hand: `docker start <names>` (the activity entry prints the
-  exact command).
+  A stack that held a network from Docker's pool gives it back with this stop
+  and loses its containers; the restore then creates the stack again (PAN-8174,
+  [The networks of workspace stacks](WORKSPACES-AND-PROJECTS.md#the-networks-of-workspace-stacks-pan-8174)).
+  To start one by hand: `docker start <names>`, or `pan workspace up <issue>`
+  when the network was given back (the activity entry prints the exact command).
 - **Under CPU pressure (PAN-5520, PAN-7382).** CPU contention slows a gate down
   but does not break it, so pressure limits how many gates run and never stops
   the queue. A gate is *short* when at least 3 of the last 5 runs of its
@@ -3086,6 +3089,10 @@ Four CI jobs in `.github/workflows/ci.yml` run `scripts/bare-host-smoke.sh`, whi
 
 None of them has `continue-on-error`. A failing one blocks merge through the merge gate's any-failing-check rule (`cloister/pr-facts.ts` marks the PR failed when a completed check concludes anything other than SUCCESS, NEUTRAL or SKIPPED). A job that its `if:` skips reports SKIPPED, which counts as passing, so the macOS filter never strands a PR. `main` has no GitHub branch protection; this rule is what makes the jobs required.
 
+### Clean-machine check (PAN-8103)
+
+`clean-machine-linux` runs `scripts/clean-machine-smoke.sh` on every PR and every CI-triggering push to `main`, in two containers without `git`, `jq`, `tmux`, `curl` and `sudo`. The `npx` case starts the packed `@overdeck/core` in `node:22-slim`; the `desktop` case starts the server as the desktop app does in `debian:12-slim`, where no `node` is on `PATH`. Overdeck must get its tools by itself ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Then the first conversation is created over HTTP, and its text must reach a fake `claude` that runs the registered `SessionStart` hooks. It blocks merge in the same way as the bare-host checks. Run it locally with a tarball from `npm pack`; it needs Docker.
+
 ## Conflict repair (PAN-4384)
 
 An approved PR that turns CONFLICTING with main fails the merge gate on
@@ -3933,9 +3940,10 @@ Auto-resume is intentionally suppressible:
   on a cooldown or attempts-exhausted refusal. Before PAN-6748 the route dropped
   it and every retry read "No Docker containers found". A rebuild that Docker
   refused for a full bridge network pool spends no attempt and starts no
-  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: free
-  a network by bringing down an idle workspace stack, or widen
-  `default-address-pools` in `/etc/docker/daemon.json`. Three such failures used
+  cooldown (`workspace-stack-spawn-gate.ts`), and its refusal adds the fix: stop
+  a workspace that you do not need. New stacks take a subnet of their own and do
+  not need the pool (PAN-8174), so this happens only when that subnet could not
+  be created. Three such failures used
   to spend the attempt cap until the dashboard restarted; now the first retry
   after a network frees rebuilds and starts the work agent. The gate reads the
   daemon's error rather than counting networks: Docker skips subnets that
@@ -3946,6 +3954,14 @@ Auto-resume is intentionally suppressible:
   or Docker still refuses. A rebuild failure after a stack was already brought
   down keeps its attempt and its cooldown, so retries cannot bring down stack
   after stack.
+- **Work without containers (PAN-8174):** with
+  `workspace.docker.work_without_containers: true` in the project's entry of
+  `projects.yaml`, a failed, cooled-down or exhausted rebuild does not refuse a
+  `work` start. The gate falls back to the host as it does for the other roles,
+  and the spawn route goes on instead of answering 422. The low-disk hold and
+  every refusal that the gate throws still refuse the start. See
+  [WORKSPACES-AND-PROJECTS.md](WORKSPACES-AND-PROJECTS.md#idle-workspace-containers-pan-5250),
+  "Configuration".
 - **The check after a rebuild reads a new container list (PAN-7059):** the
   stack health gate reads the shared `docker ps` snapshot, which the Docker
   collector refreshes every few seconds. After the spawn-time rebuild, the spawn
@@ -4532,7 +4548,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |
 | `stack.reclaimed` | `services/stack-reclaim-service.ts`, just before it stops a parked issue's containers for a starved gate queue (source `stack-reclaim`; `data.containers`, `containerIds`, `services`, `composeProject`, `memoryBytes`, `reason: 'gate-starvation'`, `episodeSince`, `head { gateName, issueId? }`) (PAN-5623) |
-| `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`) (PAN-5623) |
+| `stack.restored` | `workspace/stack-restore.ts` `restoreReclaimedStack`, after it starts the reclaimed containers again (source `stack-restore:<trigger>`; trigger `turn` from the reclaim service, `spawn` from `workspace-stack-spawn-gate.ts` and the spawn route, `verification` from `verification-runner.ts`; `data.containers`, `started`, `alreadyRunning`, `missing`, `refused`, `trigger`, `reclaimedAt`; `recreated: true` when the stack had no container left and was created again, PAN-8174) (PAN-5623) |
 | `workspace.adopted` | `cloister/pr-workspace-adoption.ts` `adoptPrWorkspace`, after it creates the pipeline workspace on an outside PR's head (`data.prNumber`, `headSha`, `repo`) |
 | `workspace.adoption-failed` | the same function and `preflightPrAdoption`, at the moment of every refusal once the owning project is known (PAN-5932), in the canonical workspace path, creating a metadata-only directory there when no workspace exists; also `cloister/pr-adoption-review.ts` when the review does not start after a successful adoption (`data.reason`, `detail`, `fix`) |
 | `members.adopted` | `workspace-manager/member-adopt.ts` `adoptIssueMemberPrs`, in the home workspace after it adopts existing PRs as members of a spanning issue (`data.members`: `key`, `prNumber`, `branch`, `headSha`); the out-of-band merge sweep accepts it where it otherwise needs `review.requested`, so PRs merged on their forges close the issue (PAN-6983) |
@@ -4993,7 +5009,7 @@ The dashboard's answer dialog renders the question and `--context` as
 markdown, in separate blocks: the question first, then the options, then the
 context under an "Agent's notes" label. The pending question carries the
 context as its own optional `context` field. The other answer surfaces (the
-simple issue page's question card and the phone Needs-you list) show the
+question card and the phone Needs-you list) show the
 context as plain text under the question; summary surfaces (the Needs-you
 strip, the decisions panel row, push previews) show the question only. A
 context line of the form `- **<option label>:** <text>` is shown under that
@@ -5946,6 +5962,20 @@ run 2, 4, 8 and 16 minutes apart, then every 20 minutes. Each one POSTs
 `guardrailAcknowledgedWarnings` (tight RAM, high agent count; PAN-4710), so a
 success spends the operator's auto-start consent exactly as the first attempt
 would have.
+
+When the workspace's containers refuse the second retry too (`skipReason:
+'stack-unhealthy'`), `retryOne` writes one row into Needs you: "Docker has no
+free network for this workspace, so the work has not started. Overdeck keeps
+trying.", or "Its containers did not come up, …" for another container fault
+(PAN-8174). The raw error is in the row's details. The `handoff.retried` entry
+carries `announced: true`, and later entries of the hand-off keep it, so there is
+one row and one notice. The retries go on. A started work agent or a stand-down
+takes the row out; a stand-down is journaled only once the row is out, so a failed
+delivery is tried again. Guardrail refusals (agent limit, memory) write no such row,
+because they clear by themselves. From the first refusal on, the ticket, the
+epic page and the Flywheel board say "Waits for room in Docker" when the error
+is a full pool (`waitsFor: 'docker-network'` on the derived `workStart`).
+
 The retried spawn runs on the operator's `pan start --model` from planning
 time (PAN-3022) — the retry carries no model of its own, so it reads the
 consent record's `workModel` and spends it along with the rest of the claim.
@@ -5985,6 +6015,9 @@ operator to run `pan start`. The give-up message names the deferral's own
 reason — "spawn guardrails still refused the work agent" for `'guardrails'`,
 "the workspace docker stack is still unhealthy" for `'stack-unhealthy'` —
 preferring the last retry's own recorded error when one is present (PAN-4399).
+After a container refusal it uses the texts of the Needs you row instead and
+ends with "Overdeck stopped trying. Start it again when there is room."
+(PAN-8174).
 
 ## Software factory pilot (PAN-6523)
 

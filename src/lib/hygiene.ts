@@ -12,6 +12,9 @@ import { listAgentStates } from './agents.js';
 import { deleteLocalBranch } from './git/branch-delete.js';
 import { runGh } from './github-quota/run-gh.js';
 import { listSessionsSync } from './tmux.js';
+import { findProjectByPath } from './projects.js';
+import { hasOwnTicketsRepository, ticketsNameOf } from './projects/issues-repo.js';
+import { isIssueOurs } from './projects/responsible.js';
 import { gitHubRepoForListing } from './overdeck/github-listing-repos.js';
 import { getOverdeckHome } from './paths.js';
 import { ownRepositoryRows } from './pr-head-repository.js';
@@ -126,9 +129,16 @@ function parseDiskAvailableGb(raw: string): number {
   return Math.round((availableKb / 1_048_576) * 10) / 10;
 }
 
-function issueNumberFromBranch(branch: string): number | null {
-  const match = branch.match(/^[^/]+\/[a-z]+-(\d+)/i);
-  return match ? Number(match[1]) : null;
+function issueFromBranch(branch: string): { id: string; number: number } | null {
+  const match = branch.match(/^[^/]+\/([a-z]+-(\d+))/i);
+  return match ? { id: match[1]!.toUpperCase(), number: Number(match[2]) } : null;
+}
+
+/** PAN-8020: the closed tickets are listed where the tickets are. Null when that repository is not known. */
+function closedIssuesArgs(root: string): string[] | null {
+  const project = findProjectByPath(root);
+  const tickets = project && hasOwnTicketsRepository(project) ? ticketsNameOf(project) : undefined;
+  return tickets === null ? null : ['issue', 'list', ...(tickets ? ['--repo', tickets] : []), '--state', 'closed', '--limit', '500', '--json', 'number'];
 }
 
 export async function collectHygieneReport(
@@ -193,15 +203,16 @@ export async function collectHygieneReport(
     await safely(runner, 'git', ['worktree', 'list', '--porcelain'], await worktreeAdminDir(root)),
   );
   const branchNames = new Set(branchRows.map((branch) => branch.name));
-  const closedRaw = empty('workspaces') ? '[]' : await safely(runner, 'gh', ['issue', 'list', '--state', 'closed', '--limit', '500', '--json', 'number'], root);
+  const closedArgs = empty('workspaces') ? null : closedIssuesArgs(root);
+  const closedRaw = closedArgs ? await safely(runner, 'gh', closedArgs, root) : '[]';
   let closedNumbers = new Set<number>();
   try { closedNumbers = new Set((JSON.parse(closedRaw || '[]') as Array<{ number: number }>).map((issue) => issue.number)); } catch { /* empty */ }
   const staleWorktreeRows = worktreeRows.filter((worktree) => {
     if (!worktree.branch?.startsWith('feature/') || isExternalReviewWorktree(worktree.path)) return false; // PAN-7003
-    const issueNumber = issueNumberFromBranch(worktree.branch);
-    const terminal = mergedBranches.has(worktree.branch) || (issueNumber !== null && closedNumbers.has(issueNumber));
+    const issue = issueFromBranch(worktree.branch);
+    const terminal = mergedBranches.has(worktree.branch) || (issue !== null && closedNumbers.has(issue.number));
     const oldEnough = (() => { try { return statSync(worktree.path).mtimeMs <= cutoff; } catch { return false; } })();
-    return terminal && (!branchNames.has(worktree.branch) || oldEnough);
+    return terminal && (!branchNames.has(worktree.branch) || oldEnough) && (issue === null || isIssueOurs(issue.id));
   });
 
   const diskPaths = [root, getOverdeckHome()];

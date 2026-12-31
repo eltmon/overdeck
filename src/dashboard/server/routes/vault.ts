@@ -22,7 +22,7 @@
  * response carries the recovery phrase and any generated passphrase.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import type { JoinSecret } from '../../../lib/vault/join-core.js';
 import type { SetupPassphrase } from '../../../lib/vault/setup-core.js';

@@ -24,7 +24,7 @@
  * cross-site page cannot send those headers (the PAN-2351 FR-9 rule).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import {

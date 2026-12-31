@@ -1,0 +1,26 @@
+{
+  "event": "SubagentStop",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "SubagentStop",
+    "agent_id": "a1",
+    "agent_transcript_path": "/work/session-1/subagents/agent-a1.jsonl"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [],
+    "files": {
+      "agents/agent-pan-1/activity.jsonl": null,
+      "agents/agent-pan-1/sessions.json": null
+    }
+  }
+}

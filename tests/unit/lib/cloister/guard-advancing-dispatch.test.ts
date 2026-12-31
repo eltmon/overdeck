@@ -34,6 +34,7 @@ vi.mock('../../../../src/lib/cloister/merge-verification.js', () => ({
 
 vi.mock('../../../../src/lib/projects.js', () => ({
   resolveProjectFromIssueSync: (...args: Parameters<typeof mockResolveProjectFromIssueSync>) => mockResolveProjectFromIssueSync(...args),
+  getProjectSync: () => null,
 }));
 
 vi.mock('../../../../src/lib/review-status.js', () => ({
@@ -46,6 +47,7 @@ vi.mock('../../../../src/lib/review-status.js', () => ({
 
 vi.mock('../../../../src/lib/config-yaml.js', () => ({
   loadConfigSync: vi.fn(() => ({ config: { roles: { review: { mode: 'quick' } } } })),
+  loadProjectConfigSync: vi.fn(() => ({ config: { roles: { review: { mode: 'quick' } } } })),
   resolveModel: (...args: Parameters<typeof mockResolveModel>) => mockResolveModel(...args),
 }));
 

@@ -16,7 +16,7 @@ import { jsonResponse } from "./http-helpers.js";
  */
 
 import { Effect, FileSystem, Layer, Option, Path } from 'effect';
-import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { FetchHttpClient, HttpRouter, HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { ServerConfig } from './config.js';
 import { markDashboardListening } from './dashboard-listening.js';
 import { deploymentCoherenceLayer } from './deployment-coherence-layer.js';
@@ -83,6 +83,7 @@ import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
 import { selfRequestsRouteLayer } from './routes/self-requests.js'
 import { botTasksRouteLayer } from './routes/bot-tasks.js'
+import { managedBotsRouteLayer } from './routes/managed-bots.js'
 import { selfPullRequestsRouteLayer } from './routes/self-pull-requests.js'
 import { githubStateRouteLayer } from './routes/github-state.js'
 import { selfMemoryRouteLayer } from './routes/self-memory.js'
@@ -141,6 +142,7 @@ import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
 import { directoryRouteLayer } from './routes/directory.js'
 import { anywhereIntegrationsRouteLayer } from './routes/anywhere-integrations.js'
+import { jiraTokenRouteLayer } from './routes/jira-token.js'
 import { chatPlacesRouteLayer } from './routes/chat-places.js'
 import { chatTiesRouteLayer } from './routes/chat-ties.js'
 import { accountRouteLayer } from './routes/account.js'
@@ -230,6 +232,7 @@ import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectsIssuesRepoRouteLayer } from './routes/projects-issues-repo.js';
 import { projectsStatusOwnerRouteLayer } from './routes/projects-status-owner.js';
 import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
@@ -518,8 +521,6 @@ const staticRouteLayer = HttpRouter.add(
 export const makeRoutesLayer = Layer.mergeAll(
   // PAN-7119 WI-8: first, so it wraps every other layer; names the cause of a 500 after the files changed.
   deploymentCoherenceLayer,
-  // PAN-7369: names the route of each request of the start for the [start-requests] log.
-  startRequestRouteLayer,
   // PAN-7186: gzip for what crosses a secure channel. Above the linked conversation proxy, whose answers it must pack too.
   channelCompressionLayer,
   // PAN-3762: global middleware; requires a credential for non-local /api and /events requests.
@@ -552,6 +553,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   selfWorkflowRouteLayer,
   selfRequestsRouteLayer,
   botTasksRouteLayer,
+  managedBotsRouteLayer, // PAN-8186
   selfPullRequestsRouteLayer,
   githubStateRouteLayer, // PAN-6698
   selfMemoryRouteLayer,
@@ -638,6 +640,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
   projectsStatusOwnerRouteLayer,
+  projectsIssuesRepoRouteLayer,
   projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,
@@ -738,6 +741,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetSettingsRouteLayer,
   directoryRouteLayer,
   anywhereIntegrationsRouteLayer,
+  jiraTokenRouteLayer,
   chatPlacesRouteLayer,
   chatTiesRouteLayer,
   accountRouteLayer,
@@ -756,6 +760,9 @@ export const makeRoutesLayer = Layer.mergeAll(
   mcpPublicRouteLayer,
   mcpRelayRouteLayer,
   staticRouteLayer,
+).pipe(
+  // PAN-7369: names the route of each request of the start for the [start-requests] log.
+  Layer.provide(startRequestRouteLayer),
 );
 
 // ─── Domain service layers (PAN-433: ReadModel replaces SnapshotService) ─────

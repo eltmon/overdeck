@@ -6,7 +6,7 @@
  * tie opens the way into a conversation, so no agent may make one. A peer dashboard changes nothing,
  * because the ties live in the memory of the main one.
  *
- * `GET` lists the ties with the conversation each one means now; it is empty while this machine is not
+ * `GET` lists the ties with the conversation each one means now and the messages that wait for it (PAN-8249); it is empty while this machine is not
  * signed in to overdeck.ai. `POST` makes one, on the installation's target machine. `conversation` is a name
  * or `conv/<id>`. The conversation the place has already keeps the tie with its waiting messages; another
  * one needs `replace` (D-14) and starts a new tie. `DELETE …/:id` ends one. Each thread whose messages went
@@ -18,7 +18,7 @@
  * Log lines carry the route and an error code only.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { GOOGLE_CHAT_SPACE_ID_RE, SLACK_CHANNEL_ID_RE } from '../../../lib/config-yaml/integrations.js';
@@ -27,6 +27,7 @@ import { resolveTiedConversation } from '../../../lib/overdeck/conversation-succ
 import { getConversationById, getConversationByName, isAgentConversationName, type LegacyConversation } from '../../../lib/overdeck/conversations.js';
 import { readTieAnswers, type TieAnswerRow } from '../services/chat-tie-resend.js';
 import { currentChatTies, type ChatTieRunner, type Resent } from '../services/chat-tie-runner.js';
+import { firstWords } from '../services/chat-tie-text.js';
 import type { ChatTie, ChatTieProvider, TiePlace } from '../services/chat-ties.js';
 import { currentDirectoryClient } from '../services/directory-client.js';
 import { listGoogleChatSpaces } from '../services/google-chat-lists.js';
@@ -34,6 +35,15 @@ import { currentIntegrationInstalls } from '../services/integration-installs.js'
 import { INTEGRATION_OFFLINE_MESSAGE } from '../services/integration-requests.js';
 import { INTEGRATION_NAME_MAX_CHARS, INTEGRATION_USER_ID_RE } from '../services/linear-agent-api.js';
 import { CONTROL_CHARS, errorAnswer, isRecord, json, onTargetMachine, parseJsonBody, refuse } from './anywhere-integrations.js';
+
+/** A message that waits for its turn. */
+export interface ChatTieWaiting {
+  /** When it came, as ISO text. */
+  readonly at: string;
+  readonly writer: string;
+  /** Its first words; empty for a message with nothing but files. */
+  readonly words: string;
+}
 
 export interface ChatTieRow extends TiePlace {
   readonly id: string;
@@ -44,6 +54,8 @@ export interface ChatTieRow extends TiePlace {
   readonly state: 'ok' | 'archived' | 'stopped' | 'gone';
   /** How many messages wait for their turn. */
   readonly waiting: number;
+  /** Those messages, oldest first. Nothing in the place says that they wait. */
+  readonly queue: readonly ChatTieWaiting[];
 }
 
 export interface ChatTiesResponse {
@@ -71,9 +83,9 @@ const DIRECT_MESSAGE = 'A direct message cannot be connected. Choose a channel o
 
 const titleOf = ({ title, name }: LegacyConversation): string => title ?? name;
 
-function rowOf(tie: ChatTie, waiting: number): ChatTieRow {
+function rowOf(tie: ChatTie, queue: readonly ChatTieWaiting[]): ChatTieRow {
   const { id, provider, installationId, place, placeLabel } = tie;
-  const row = { id, provider, installationId, place, placeLabel, waiting };
+  const row = { id, provider, installationId, place, placeLabel, waiting: queue.length, queue };
   const resolved = resolveTiedConversation(tie.conversation);
   if (resolved.kind !== 'ok') return { ...row, conversation: null, state: resolved.kind === 'archived' ? 'archived' : 'gone' };
   const { conversation } = resolved;
@@ -86,8 +98,11 @@ function rowOf(tie: ChatTie, waiting: number): ChatTieRow {
 
 async function rowsOf({ ties }: ChatTieRunner): Promise<readonly ChatTieRow[]> {
   const messages = await ties.messages();
-  const waiting = (tieId: string) => messages.filter(({ message }) => message.tieId === tieId && message.state === 'waiting').length;
-  return (await ties.all()).map((tie) => rowOf(tie, waiting(tie.id)));
+  const queue = (tieId: string): ChatTieWaiting[] =>
+    messages
+      .filter(({ message }) => message.tieId === tieId && message.state === 'waiting')
+      .map(({ message: { at, writer, text } }) => ({ at: new Date(at).toISOString(), writer: writer.name, words: firstWords(text) }));
+  return (await ties.all()).map((tie) => rowOf(tie, queue(tie.id)));
 }
 
 interface Wanted extends TiePlace {
@@ -159,7 +174,7 @@ async function connectAnswer(runner: ChatTieRunner, body: unknown): Promise<Http
     }
     // Not awaited: the tie has changed, and a slow provider is no reason to wait.
     if (result.replaced !== null) void runner.disconnected(result.replaced);
-    const row = (await rowsOf(runner)).find(({ id }) => id === result.tie.id) ?? rowOf(result.tie, 0);
+    const row = (await rowsOf(runner)).find(({ id }) => id === result.tie.id) ?? rowOf(result.tie, []);
     return json({ tie: row } satisfies ChatTieResponse);
   });
 }

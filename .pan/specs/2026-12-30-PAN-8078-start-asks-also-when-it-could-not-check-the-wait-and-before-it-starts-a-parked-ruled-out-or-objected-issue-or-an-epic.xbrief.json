@@ -1,0 +1,467 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:44:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8078: Start asks also when it could not check the wait, and before it starts a parked, ruled out or objected issue or an epic",
+    "updated": "2026-12-30T18:05:52.148Z"
+  },
+  "plan": {
+    "id": "pan-8078",
+    "title": "Start asks also when it could not check the wait, and before it starts a parked, ruled out or objected issue or an epic",
+    "status": "running",
+    "uid": "f2ce76f2-961d-4317-a5e9-baa13dbc4b1c",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T17:44:15Z",
+    "updated": "2026-12-30T18:05:52.148Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8078",
+        "label": "PAN-8078",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "start",
+      "backlog",
+      "issue-view"
+    ],
+    "narratives": {
+      "Problem": "Start starts a planned issue without a word when Overdeck could not check what it waits for, and without a question when the issue is parked, ruled out, objected to or an epic.",
+      "Proposal": "One dialog in the one Start asks once with every reason, says when the check failed and can try it again, while an epic loses its Start and the top of the issue shows Start work after 5 seconds without an answer.",
+      "NonGoals": "- No change to `pan start`, `pan plan`, POST /api/agents or the automatic work dispatch.\n- No question before Resume, Restart, Recover, Start again in a toast, or the start that the plan window sends.\n- No question in the places that open the plan window directly (Plan and start… in the Actions menu, the Board, the Backlog): planning starts no work.\n- No server read before the plan window of an unplanned issue; a veto that only the sequence knows is not named there.\n- Starting an issue does not remove its parked, vetoed or objection mark.\n- Plan again… in Plan ahead stays for an epic.\n- No change of the phone screens and no change of what Why it waits says.\n- No feature flag and no setting."
+    },
+    "autoDecisions": [
+      {
+        "summary": "An epic gets no Start at all instead of a question; a press that still arrives says why and sends nothing.",
+        "rationale": "The issue says so: \"an epic is a container and has no Start at all\". PRD D-6, D-7."
+      },
+      {
+        "summary": "Plan and start… disappears from an epic as well; pan plan and Plan again… stay.",
+        "rationale": "It is a Start by name, and Simple and the Backlog already offer none on an epic. PRD D-6."
+      },
+      {
+        "summary": "All reasons, waits and the failed check share one dialog; the parked confirm goes.",
+        "rationale": "Only so a parked issue that also waits is asked once. PRD D-1, D-2."
+      },
+      {
+        "summary": "The server says when it could not check the wait (constraintUnread).",
+        "rationale": "It answers null for an invalid sequence today, which looks like a free issue. PRD D-3."
+      },
+      {
+        "summary": "Try again starts at once when the new read finds nothing.",
+        "rationale": "The user already pressed Start; a second question would ask something new of an ordinary issue. PRD D-4."
+      },
+      {
+        "summary": "The 5 seconds are a time limit of the shared read, not a timer in the top.",
+        "rationale": "A late answer then cannot change the button under the pointer. PRD D-8."
+      },
+      {
+        "summary": "An unplanned held issue asks from what the page knows, without a read.",
+        "rationale": "An ordinary issue keeps its plan window without a delay. PRD D-5."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "Every Start goes through one function, so its new question reaches the stubs of about 13 existing test files that answer the read with an error; the production change is about 15 small files, and splitting it would leave main with a Start that asks in some places only.",
+      "expectedBehaviors": [
+        {
+          "id": "unread-wait-asks",
+          "expected": "When Overdeck cannot read what an issue waits for, or the read takes over 3 seconds, Start says so and offers Start anyway and Try again.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Say it: \"Overdeck could not check what this issue waits for\", with **Start anyway** and **Try again**."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-question",
+            "criterion": "start-question.ac1"
+          }
+        },
+        {
+          "id": "held-start-asks-once",
+          "expected": "A Start of a parked, ruled out or objected issue asks once and names the reason, in every place.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Every Start of such an issue asks once and names the reason, in every place"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-question",
+            "criterion": "start-question.ac3"
+          }
+        },
+        {
+          "id": "epic-has-no-start",
+          "expected": "No place offers a Start on an epic.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "an epic is a container and has no Start at all."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "no-start-on-epic",
+            "criterion": "no-start-on-epic.ac1"
+          }
+        },
+        {
+          "id": "ordinary-start-unchanged",
+          "expected": "A start of an ordinary issue asks nothing new.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "A start of an ordinary issue asks nothing new."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "start-question",
+            "criterion": "start-question.ac4"
+          }
+        },
+        {
+          "id": "top-button-after-five-seconds",
+          "expected": "When the pickup state never comes, Start work shows at the top after about 5 seconds.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "After about 5 seconds **Start work** should show there."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "top-after-five-seconds",
+            "criterion": "top-after-five-seconds.ac1"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-30-PAN-8078-start-asks-also-when-it-could-not-check-the-wait-and-before-it-starts-a-parked-ruled-out-or-objected-issue-or-an-epic.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "start-question",
+        "title": "Start asks once: held issues, waits and a check that failed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:44:15Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-8078",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "no-start-on-epic",
+            "top-after-five-seconds"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/backlog.ts",
+            "tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "src/dashboard/frontend/src/lib/issueStart.ts",
+            "src/dashboard/frontend/src/lib/issueStart.test.ts",
+            "src/dashboard/frontend/src/lib/startWaitStore.ts",
+            "src/dashboard/frontend/src/components/StartWaitDialogHost.tsx",
+            "src/dashboard/frontend/src/components/StartWaitDialogHost.test.tsx",
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/useStartIssue.test.tsx",
+            "src/dashboard/frontend/src/lib/loop/__tests__/useLoopStart.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/StartIssueDialog.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/HomeMessageBox.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StartAgentCta.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx",
+            "src/dashboard/frontend/src/components/activityFeed/__tests__/ActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "src/dashboard/frontend/tests/fixtures/simple-issue.ts",
+            "src/dashboard/frontend/tests/pan-8032-why-it-waits.spec.ts",
+            "src/dashboard/frontend/tests/pan-8031-small-panels.spec.ts",
+            "scripts/state-words-baseline.txt",
+            "docs/ISSUE-VIEW.md",
+            "docs/BACKLOG-SEQUENCING.md",
+            "features/backlog-sequencing.mdx",
+            "changelog.d/pan-8078.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/issueStart.test.ts src/components/StartWaitDialogHost.test.tsx src/lib/simple/useStartIssue.test.tsx src/lib/loop/__tests__/useLoopStart.test.tsx src/components/Stage/HomePane/StartIssueDialog.test.tsx src/components/Stage/HomePane/HomeMessageBox.test.tsx src/components/issue-view/StartAgentCta.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/simple/simple-pages.test.tsx src/components/loop/__tests__/LoopPage.test.tsx src/components/activityFeed/__tests__/ActivityFeed.test.tsx src/components/flywheel/__tests__/FlywheelNeedsYouCards.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx",
+            "npx vitest run tests/unit/dashboard/routes/backlog-issue-state.test.ts",
+            "npm run lint:state-words",
+            "npm run typecheck",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8032-why-it-waits.spec.ts tests/pan-7978-simple-issue-flows.spec.ts tests/pan-8025-start-and-merge.spec.ts tests/pan-8031-small-panels.spec.ts"
+          ],
+          "expected_outputs": [
+            "issueStart.test.ts passes with the tests named in WI-1",
+            "all listed Vitest files pass",
+            "backlog-issue-state.test.ts passes with the three sequence cases",
+            "lint:state-words and typecheck exit 0",
+            "the four Playwright specs pass"
+          ],
+          "acJustification": "The dialog, the server field, the browser check and the docs fail separately, so each has its own criterion; none of them can be reverted alone.",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8078.md: one dialog asks once before a planned issue starts when it is held back, waits, or could not be checked."
+        },
+        "items": [
+          {
+            "id": "start-question.ac1",
+            "title": "Given a planned issue whose issue-state request fails, returns an invalid body, has no answer after 3 seconds, or returns constraintUnread true, when Start is pressed, then no POST /api/agents is sent and the dialog renders \"Overdeck could not check what this issue waits for.\" with the buttons Cancel, Try again and Start anyway; Start anyway sends exactly one start.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac2",
+            "title": "Given that dialog while the first request still hangs, when Try again is pressed, then a second issue-state request is sent, and a free issue starts at once, a waiting or held issue shows its own question, and another failure shows the same dialog again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac3",
+            "title": "Given a parked, ruled out or objected issue, known from its row or only from the server, when Start work is pressed in the Actions menu, Rebuild & start in the Stack part of the drawer, or a start on Home, in the Loop, in the Start an issue dialog or on a Flywheel card, then exactly one dialog renders with the sentence of each reason, also when the issue waits for another one as well; Cancel sends nothing, and Start anyway sends one start and preserves the mark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac4",
+            "title": "Given a planned issue without a mark and with constraint null, when Start is pressed, then the start is sent without a dialog; given an unplanned issue without a mark, the plan window opens and no issue-state request is sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac5",
+            "title": "Given an invalid sequence.md, GET /api/backlog/issue-state returns constraintUnread true; given a valid or an absent one, it returns false.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac6",
+            "title": "Given a browser at 1440 and 390 px in an isolated profile, then the failed read, Try again and a parked start from the Actions menu produce the results of ac1 to ac3 without a horizontal scroll bar, in light and dark.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "start-question.ac7",
+            "title": "docs/ISSUE-VIEW.md, features/backlog-sequencing.mdx and docs/BACKLOG-SEQUENCING.md state when a start asks, what Try again does and what constraintUnread returns, and no longer state that a failed read starts the issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "no-start-on-epic",
+        "title": "An epic offers no Start in any place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:44:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8078",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/epicIssue.ts",
+            "src/dashboard/frontend/src/lib/issueStart.ts",
+            "src/dashboard/frontend/src/lib/issueStart.test.ts",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "src/dashboard/frontend/src/lib/__tests__/issueActions.menu-by-state.test.ts",
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/useIssueActions.ts",
+            "src/dashboard/frontend/src/components/IssueActionMenu/IssueActionMenu.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/AdvancedReadySection.tsx",
+            "src/dashboard/frontend/src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopPage.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueOptions.ts",
+            "src/dashboard/frontend/src/components/Stage/HomePane/startIssueOptions.test.ts",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/KanbanCards.tsx",
+            "src/dashboard/frontend/src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8078.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/issueActions.menu-by-state.test.ts src/lib/__tests__/simple-derive.test.ts src/components/IssueActionMenu/IssueActionMenu.test.tsx src/components/simple/SimpleReadySection.test.tsx src/components/home/advanced/__tests__/AdvancedReadySection.test.tsx src/components/loop/__tests__/LoopIssuesColumn.test.tsx src/components/loop/__tests__/LoopPage.test.tsx src/components/Stage/HomePane/startIssueOptions.test.ts src/components/KanbanBoard/cards/__tests__/KanbanCards.lazy-actions.test.tsx src/lib/issueStart.test.ts"
+          ],
+          "expected_outputs": [
+            "all ten named test files pass, each with a case for an epic"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8078.md: the action registry and the lists that draw their own button stop offering Start work and Plan and start… on an epic."
+        },
+        "items": [
+          {
+            "id": "no-start-on-epic.ac1",
+            "title": "Given an open epic (label epic or an [EPIC] title), with or without a plan of its own, then the Actions menu, the top of the issue, the Stack part and the activity feed render no enabled Start work, Rebuild & start or Plan and start…, and Close out stays off for an epic with a merged slice.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-start-on-epic.ac2",
+            "title": "Given an epic in Just filed on Home (Simple and Advanced), in the Loop or in the Board list, then its row renders without a start or plan button, and the key S in the Loop sends nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-start-on-epic.ac3",
+            "title": "Given an epic in the Start an issue dialog, then an empty search does not list it, and choosing it after a search opens the issue instead of starting or planning it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-start-on-epic.ac4",
+            "title": "Given a press on an old row or a Flywheel card of an epic, or an epic that only the server knows, then no POST is sent and the toast shows \"<ID> is an epic and is never started. Its child issues are built instead.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "no-start-on-epic.ac5",
+            "title": "Given an ordinary issue, then the same lists and the menu render Start work when it has a plan, and Plan and start… when it has none.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "top-after-five-seconds",
+        "title": "The top of the issue shows Start work when the pickup state never comes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T17:44:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8078",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/backlog/usePickupState.ts",
+            "src/dashboard/frontend/src/components/backlog/__tests__/usePickupState.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-8078.md"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/backlog/__tests__/usePickupState.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/lib/issueStart.test.ts"
+          ],
+          "expected_outputs": [
+            "the three test files pass, the time limits with fake timers"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8078.md: the read of the pickup state counts as failed after 5 seconds without an answer."
+        },
+        "items": [
+          {
+            "id": "top-after-five-seconds.ac1",
+            "title": "Given a planned issue whose issue-state request never gets an answer, then the place of the button stays empty at 4.9 seconds and a filled Start work renders after 5 seconds, without a reload.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-after-five-seconds.ac2",
+            "title": "Given an answer after 4 seconds, then the button follows the answer (for example Release for pickup) and Start work never renders before it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-after-five-seconds.ac3",
+            "title": "Given a request that passed 5 seconds, then it is aborted, its late answer changes nothing on the page, and the next read runs after 30 seconds and applies its answer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "top-after-five-seconds.ac4",
+            "title": "The next-step table of docs/ISSUE-VIEW.md states that the place stays empty for at most 5 seconds and then shows Start work.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "start-question",
+        "to": "no-start-on-epic",
+        "type": "blocks"
+      },
+      {
+        "from": "start-question",
+        "to": "top-after-five-seconds",
+        "type": "blocks"
+      },
+      {
+        "from": "no-start-on-epic",
+        "to": "top-after-five-seconds",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

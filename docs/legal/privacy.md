@@ -18,7 +18,7 @@ For help with the product, see [overdeck.ai/support](https://overdeck.ai/support
 
 Your code, conversations, agent transcripts, prompts and settings are kept on your computer. The overdeck.ai services do not store them in readable form. <!-- P7 -->
 
-What somebody else asks Overdeck to do in Slack, Google Chat, Linear, GitHub, Jira or Rally waits on your computer until you approve it. Only a request to stop does not wait. Before your approval the request starts nothing. An AI model can still see its words earlier: an agent that works on an issue can get the comments of that issue, and a request of your own can bring earlier or quoted messages with it. Your computer keeps the text, the name and id of the writer, the place, a quoted or shared message with the name of its writer, earlier messages of the thread, and the names of attached files. An answer that waits for your look is kept there in the same way. What you do not decide ends after 7 days. 30 days after its end your computer deletes the entry. A message that you approved also stays in the conversation or the agent's transcript that received it. The list is not stored on overdeck.ai. <!-- P167 -->
+What somebody else asks Overdeck to do in Slack, Google Chat, Linear, GitHub, Jira or Rally waits on your computer until you approve it. Only a request to stop does not wait. Before your approval the request starts nothing, and Overdeck gives its words to no AI model. When an agent starts on the same issue for another reason, Overdeck tells it only that a comment waits. After you decline a request, or change its words, Overdeck does not pass on the original words either. Four ways remain: an agent that works on an issue can read its comments itself, a request in the description of an issue is part of what an agent on that issue reads, a comment that has not reached your computer's list yet is treated like any other comment, and a request of your own can bring earlier or quoted messages with it. Your computer keeps the text, the name and id of the writer, the place, a quoted or shared message with the name of its writer, earlier messages of the thread, and the names of attached files. An answer that waits for your look is kept there in the same way. What you do not decide ends after 7 days. 30 days after its end your computer deletes the entry. Of a comment in Linear, GitHub, Jira or Rally it keeps the number, the issue and whether you approved it, so that its words stay held back. A message that you approved also stays in the conversation or the agent's transcript that received it. The list is not stored on overdeck.ai. <!-- P167 -->
 
 Some of it leaves your computer when you use a feature that sends it: a phone, a linked machine, a shared session, a connected service, or an assistant that you connect. The sections below say what happens then. <!-- P8 -->
 
@@ -240,11 +240,11 @@ To limit abuse, the shared address counts requests per IP address. These counts 
 
 ## Shared sessions
 
-**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. <!-- P84 -->
+**What we keep.** While a shared session is open: its code, the name of the conversation, project or workspace that is shared, and the GitHub id, login and picture address of the host, the people who joined or wait, and the people the host blocked, with the time they joined and what they may do. It also says whether the session may use the relay. <!-- P84 -->
 
 **What for.** To let the host decide who joins, and to connect the computers of the host and the viewers. <!-- P85 -->
 
-**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
+**How it is protected.** The content of the session goes between the computers of the host and the admitted viewers, encrypted. It does not pass through this service. If no direct connection is possible and the plan of the host includes the relay, a relay of Cloudflare passes on the encrypted data. <!-- P86 -->
 
 **How long.** The record is deleted when the session ends, or 5 minutes after the host is gone. <!-- P87 -->
 

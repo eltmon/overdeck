@@ -2,7 +2,7 @@
  * PAN-6058: plan-usage account action routes (switch, …).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageAccount, PlanUsageSnapshot } from '@overdeck/contracts';
 import type { PoolSnapshot } from '../../../lib/cliproxy-pool.js';

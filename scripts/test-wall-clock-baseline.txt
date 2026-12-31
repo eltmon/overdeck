@@ -54,7 +54,7 @@
 26 src/dashboard/server/routes/workspaces/__tests__/review-pipeline-route.test.ts
 3 src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts
 2 src/dashboard/server/services/__tests__/browser-bridge-client.test.ts
-3 src/dashboard/server/services/__tests__/claude-account-sessions.test.ts
+2 src/dashboard/server/services/__tests__/claude-account-sessions.test.ts
 3 src/dashboard/server/services/__tests__/claude-transcript-stream-fresh-process.test.ts
 1 src/dashboard/server/services/__tests__/claude-transcript-stream.test.ts
 1 src/dashboard/server/services/__tests__/codex-transcript-memory.test.ts
@@ -189,7 +189,6 @@
 3 tests/lib/memory/injection.test.ts
 1 tests/lib/memory/pending.test.ts
 5 tests/lib/memory/worker-pool.test.ts
-2 tests/scripts/pan-hook-lib-guards.test.ts
 1 tests/unit/cli/commands/swarm-wait.test.ts
 4 tests/unit/cli/mcp.test.ts
 1 tests/unit/cli/start-prep-progress.test.ts
@@ -205,7 +204,6 @@
 8 tests/unit/dashboard/routes/project-create-jobs.test.ts
 1 tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts
 1 tests/unit/dashboard/routes/resources-snapshot-cadence.test.ts
-1 tests/unit/dashboard/server-bind.test.ts
 1 tests/unit/dashboard/server-boot-telemetry.test.ts
 1 tests/unit/dashboard/server/routes/conversations-fork-pipeline.test.ts
 1 tests/unit/dashboard/server/services/conversation/background-tasks.test.ts

@@ -26,7 +26,7 @@
  * earlier active connector with the same `clientId`.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import {
   BOT_DEFAULT_SCOPES,

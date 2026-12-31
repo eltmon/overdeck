@@ -17,6 +17,7 @@ import { join } from 'node:path';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { packageRoot, getOverdeckHome } from '../paths.js';
 import { listProjectsAsync, getProjectSync, getIssuePrefix } from '../projects.js';
+import { hasOwnTicketsRepository, ticketsNameOf } from '../projects/issues-repo.js';
 import { runGh } from '../github-quota/run-gh.js';
 
 const RETROSPECTIVE_WINDOWS = {
@@ -30,6 +31,8 @@ export interface RetrospectiveProjectLine {
   key: string;
   path: string;
   githubRepo?: string;
+  /** The tickets, when they are not in `githubRepo` (PAN-8020). Null when `issues_repo` is not `owner/repo`. */
+  ticketsRepo?: string | null;
 }
 
 export function isRetrospectiveWindow(value: unknown): value is RetrospectiveWindow {
@@ -66,7 +69,7 @@ export function formatProjectLines(projects: RetrospectiveProjectLine[]): string
   return projects
     .map(
       (p) =>
-        `- ${p.key}: repo ${p.path}; github ${p.githubRepo ?? 'none'}`,
+        `- ${p.key}: repo ${p.path}; github ${p.githubRepo ?? 'none'}${p.ticketsRepo === undefined ? '' : `; tickets ${p.ticketsRepo ?? 'not known'}`}`,
     )
     .join('\n');
 }
@@ -106,6 +109,7 @@ async function collectRetrospectiveProjects(): Promise<RetrospectiveProjectLine[
     key,
     path: config.path,
     githubRepo: config.github_repo,
+    ...(hasOwnTicketsRepository(config) ? { ticketsRepo: ticketsNameOf(config) } : {}),
   }));
 }
 
@@ -453,13 +457,13 @@ function applyRenderedByteBudget(blocks: string[]): string {
 async function listRecordsThroughReadDoor(
   project: RetrospectiveProjectLine,
 ): Promise<RetrospectiveRecordListing> {
-  const repo = project.githubRepo;
+  const repo = project.ticketsRepo === undefined ? project.githubRepo : project.ticketsRepo;
   if (!repo) {
     return {
       records: [],
       failures: [{
         path: project.path,
-        message: 'project declares no github_repo, so its tracker could not be queried',
+        message: project.ticketsRepo === null ? 'issues_repo of the project is not owner/repo, so its tracker could not be queried' : 'project declares no github_repo, so its tracker could not be queried',
       }],
     };
   }

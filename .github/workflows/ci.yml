@@ -209,6 +209,42 @@ jobs:
             ${{ runner.temp }}/bare-host/*.log
           if-no-files-found: warn
 
+  # PAN-8103: the first conversation of a new user, in a container without git,
+  # jq, tmux, curl or sudo, and in the desktop case without Node.js. Overdeck
+  # must get its tools by itself. See scripts/clean-machine-smoke.sh. Blocking: no
+  # continue-on-error and no if.
+  clean-machine-linux:
+    runs-on: ubuntu-latest
+    needs: dist
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [npx, desktop]
+    steps:
+      - *checkout
+
+      - name: Use Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Pack the bare-host subject
+        uses: ./.github/actions/bare-host-subject
+
+      - *setup-failed
+
+      - name: Clean-machine smoke
+        run: bash scripts/clean-machine-smoke.sh --case ${{ matrix.case }} --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/clean-machine"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: clean-machine-linux-${{ matrix.case }}-logs
+          path: ${{ runner.temp }}/clean-machine/logs/*.log
+          if-no-files-found: warn
+
   # PAN-7119: replace the npx folder under a running dashboard. The dashboard
   # must keep working from its own dashboard copy, `serve` of another version
   # must leave it alone, `restart` must move it, and a dashboard started in
@@ -347,6 +383,10 @@ jobs:
         run: |
           sudo mdutil -a -i off || echo "::warning::mdutil could not turn off indexing"
           mdutil -a -s || true
+
+      # PAN-8103: Overdeck gives a Mac without the Command Line Tools this Git.
+      - name: The managed Git for macOS answers over HTTPS
+        run: npx --yes tsx@4 scripts/managed-git-check.mts
 
       - name: Bare-host smoke (macOS /bin/bash 3.2)
         run: /bin/bash scripts/bare-host-smoke.sh --tarball "$(ls "$RUNNER_TEMP"/subject/*.tgz)" --work-dir "$RUNNER_TEMP/bare-host"
@@ -1021,6 +1061,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/package"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/package"
           node scripts/package-files.mjs "$RUNNER_TEMP"/package/*.tgz
+
+      # PAN-4551: what a person does who tries Overdeck without installing it.
+      - name: The packed package runs through npx in an empty folder
+        run: |
+          expected="$(node -p "require('./package.json').version")"
+          mkdir -p "$RUNNER_TEMP/npx-empty"
+          cd "$RUNNER_TEMP/npx-empty"
+          printed="$(npx --yes --package "$(ls "$RUNNER_TEMP"/package/*.tgz)" pan --version)"
+          echo "$printed"
+          printf '%s\n' "$printed" | grep -qxF "$expected"
 
       # PAN-7803: only when the packages changed, so that an advisory of today does not turn other pull requests or
       # main red. Without an answer of `integrations` it does not run, and then `test` is red.

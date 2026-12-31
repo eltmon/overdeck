@@ -17,7 +17,7 @@
  * CodeRabbit review's inline findings are routed to the work agent (PAN-4773).
  */
 
-import { webhookRepositories } from '../dashboard/server/services/tracker-config.js';
+import { webhookRepositoryRole } from '../dashboard/server/services/tracker-config.js';
 import { recordCiTestGatePass, relayCiFailureFeedback } from './cloister/ci-failure-feedback.js';
 import { isCiTestCheckName, isCiTestRollupCheck } from './cloister/verification-tests-mode.js';
 import { getPrFacts } from './cloister/pr-facts.js';
@@ -132,9 +132,9 @@ function issueIdForPayloadPr(payload: WebhookPayload, pr: PayloadPr): string | n
 
 // ─── Repository authorization (defense-in-depth) ─────────────────────────────
 
+/** Whether a repository has the code of a project. One that has only its tickets (PAN-8020) sends no event that these handlers use. */
 export function isTrackedRepository(fullName: string | undefined): boolean {
-  if (!fullName) return false;
-  return webhookRepositories().has(fullName.toLowerCase());
+  return webhookRepositoryRole(fullName).code;
 }
 
 /**

@@ -194,3 +194,27 @@ describe('registerThisHome', () => {
     expect(readdirSync(self)).not.toContain('homes');
   });
 });
+
+describe('tickets in issues_repo (PAN-8020)', () => {
+  const split = (extra: Partial<ProjectConfig> = {}): void => saveProjectsConfig({
+    projects: { app: { name: 'App', path: join(root, 'app'), issue_prefix: 'APP', github_repo: 'acme/app', issues_repo: 'acme/tickets', ...extra } },
+  });
+
+  it('is not ours when the home of the user has only the tickets repository in common', () => {
+    split();
+    home(usersHome, { real: { path: '/elsewhere', github_repo: 'acme/other', issues_repo: 'Acme/Tickets' } });
+    expect(projectResponsibility('app').ours).toBe(false);
+  });
+
+  it.each([['this home', () => undefined], ['the home of the user', () => vi.stubEnv('OVERDECK_HOME', '')]])('asks both stops in %s', (_name, use) => {
+    use();
+    split({ issues_repo: 'tickets' });
+    expect(reasonOf(issueResponsibility('app-7'))).toContain('is not owner/repo');
+    split();
+    expect(issueResponsibility('APP-7')).toEqual({ ours: true });
+    mkdirSync(join(root, 'app', 'workspaces', 'feature-app-7', 'src'), { recursive: true });
+    expect(reasonOf(issueResponsibility('app-7'))).toContain('older than issues_repo');
+    expect(() => assertIssueOurs('APP-7', 'work')).toThrow('older than issues_repo');
+    expect(issueResponsibility('APP-8')).toEqual({ ours: true });
+  });
+});

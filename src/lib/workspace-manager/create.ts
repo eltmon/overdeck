@@ -38,6 +38,7 @@ import {
 } from './worktree-ops.js';
 import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
+import { prepareStackNetworks } from '../workspace/stack-subnets.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
 import { setupStepError } from './step-failure.js';
 import { writeWorkspaceEnvFile } from './workspace-env-file.js';
@@ -49,7 +50,9 @@ import {
 } from './setup-marker.js';
 import { recordWorkspaceSetupFiles } from '../workspaces/overdeck-written-paths.js';
 import { getProjectByPath, getWorkspaceForIssue } from '../workspaces/resolver.js';
+import { issuesRepoStop, markTicketsWorkspace } from '../projects/issues-repo.js';
 import { staysLocalUnsupported } from '../projects/stays-local.js';
+import { prepareTicketsWorkspace } from './tickets-workspace.js';
 import { createWorkspace as createWorkspaceRow, deleteWorkspace, upsertProjectFromConfig } from '../workspaces/writer.js';
 import { storeWorkspaceHome } from '../issue-home.js';
 import { listProjectsSync } from '../projects.js';
@@ -74,6 +77,8 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
   const { createMemberPlan } = await import('../orders/book-members.js');
   let members: { members: string[]; steps: string[] };
   try {
+    const stop = issuesRepoStop(options.featureName.toUpperCase()); // PAN-8020: an old workspace of another issue
+    if (stop) throw new Error(stop);
     members = await createMemberPlan(options.featureName.toUpperCase(), options.memberProjects);
     const unsupported = staysLocalUnsupported(options.featureName.toUpperCase(), members.members); // PAN-8021
     if (unsupported) throw new Error(unsupported);
@@ -239,7 +244,8 @@ async function createWorkspaceHoldingReservation(
   if (resumingSetup) {
     worktreeCreated = true;
     result.steps.push('Resuming unfinished workspace setup');
-  } else if (existsSync(workspacePath)) {
+  } else if (markTicketsWorkspace(workspacePath, issueId) || existsSync(workspacePath)) {
+    // PAN-8090: a private ticket's mark is written before the worktree, so a creation that stops halfway has it too.
     stagedMetadataPath = stagePreWorktreeMetadata(workspacePath);
     if (stagedMetadataPath) {
       result.steps.push('Staged pre-worktree .pan metadata');
@@ -363,6 +369,10 @@ async function createWorkspaceHoldingReservation(
     if (syncExclude.status === 'written') result.steps.push('Hid Overdeck sync output (.claude/) from git in this worktree');
     if (syncExclude.warning) result.steps.push(`Warning: could not hide Overdeck sync output from git: ${syncExclude.warning}`);
   }
+
+  // PAN-8090: a symlinked repository is the project's own checkout, which this workspace does not change.
+  const repoDirs = (workspaceConfig.repos ?? []).filter((repo) => repo.link_type !== 'symlink').map((repo) => join(workspacePath, repo.name));
+  await prepareTicketsWorkspace(issueId, workspacePath, repoDirs);
 
   progress('Creating git worktree', 'Worktree ready', 'complete');
 
@@ -733,6 +743,7 @@ async function createWorkspaceHoldingReservation(
           // Don't pass -p: the compose file's `name:` field is the authority.
           // Passing -p with a different value creates a second Docker project
           // on container restart, splitting services onto separate networks.
+          await prepareStackNetworks({ composeFile: composePath });
           await execAsync(`docker compose -f "${composePath}" up -d --build`, { cwd: dirname(composePath), timeout: 300000 });
           result.steps.push(`Started containers from ${basename(composePath)}`);
         } catch (error) {

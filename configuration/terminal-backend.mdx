@@ -50,9 +50,15 @@ When Herdr is selected but unavailable, the line is logged as an error that
 contains `UNAVAILABLE:`, the missing piece, and the fix (`pan install`, or set
 `terminal.backend: tmux`).
 
+## On Windows
+
+Windows has no tmux, so Herdr is the only backend there. The sign-in windows, the
+plain terminals and the **Run** command of a workspace are Herdr panes too; on
+macOS and Linux they are tmux sessions. Every pane runs Git Bash.
+
 ## When the dashboard installs Herdr
 
-On macOS and Linux, the dashboard makes one automatic install attempt per
+The dashboard makes one automatic install attempt per
 process at startup if all of these conditions hold.
 
 - You use the Herdr backend and the `herdr` binary is missing.
@@ -60,9 +66,14 @@ process at startup if all of these conditions hold.
 - This is the main dashboard, not a peer dashboard.
 - Neither `CI` nor `VITEST` is set to a nonempty value.
 
-You can follow progress on Home under **Get set up**. If Herdr is already
-installed but its session server is stopped, click **Set up** on the agents
-row to start it. This leaves any running session server alone.
+The same start gets Git, Node.js and, except on Windows, tmux when your computer has none that is
+good enough. A line at the top of the page shows the progress. Without a network,
+Overdeck waits and tries again by itself; on a metered connection, it waits until
+you click a button.
+
+If Herdr is already installed but its session server is stopped, click **Set up**
+on the agents row of **Get set up** on Home to start it. This leaves any running
+session server alone.
 
 After a computer restart, the Herdr session server may be gone while its old
 socket file is still there. The main dashboard of the default home starts the
@@ -74,9 +85,8 @@ left; it never starts a second server beside a slow one.
 
 Both commands run the same Herdr setup:
 
-- **Binary.** If `herdr` is missing, it is installed with the vendor installer
-  (`curl -fsSL https://herdr.dev/install.sh | sh`) into `~/.local/bin`. An
-  installer-managed binary is kept on the `stable` channel; a binary installed
+- **Binary.** If `herdr` is missing, Overdeck downloads a pinned Herdr release,
+  checks its checksum, and puts it into `~/.local/bin`. A binary in that folder is kept on the `stable` channel; a binary installed
   by Homebrew, mise or Nix is verified but never changed.
 - **Config.** `~/.config/herdr/config.toml` gets:
 

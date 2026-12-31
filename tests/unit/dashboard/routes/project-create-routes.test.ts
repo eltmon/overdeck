@@ -11,7 +11,7 @@
  */
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -656,6 +656,19 @@ describe('project-create routes', () => {
       expect(second.status).toBe(409);
       expect((second.body as any).code).toBe('conflict');
       expect(routeMocks.performProjectCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('passes the tickets repository to both resolves, and another one under the same id is a conflict (PAN-8091)', async () => {
+      const send = (path: string, issuesRepo: string) => {
+        routeMocks.resolveProjectCreateIntent.mockResolvedValue(makeResolvedIntent('clone', { issuesRepo }));
+        return requestProjectsRoute(path, { method: 'POST', body: JSON.stringify({ mode: 'clone', url: 'o/r', issuesRepo, operationId: 'op-tickets' }) });
+      };
+      routeMocks.performProjectCreate.mockReturnValue(new Promise(() => {}));
+
+      expect((await send('/api/projects/resolve', 'acme/tickets')).body).toMatchObject({ issuesRepo: 'acme/tickets' });
+      expect((await send('/api/projects', 'acme/tickets')).status).toBe(202);
+      expect((await send('/api/projects', 'acme/other')).status).toBe(409);
+      expect(routeMocks.resolveProjectCreateIntent.mock.calls.map(([input]) => input.issuesRepo)).toEqual(['acme/tickets', 'acme/tickets', 'acme/other']);
     });
 
     it('AC2.3: two different operations aimed at one directory cannot both run', async () => {

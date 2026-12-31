@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { layer as httpPlatformLayer } from '@effect/platform-node/NodeHttpPlatform';
 import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import { Effect, FileSystem, Layer } from 'effect';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { writeGzipCopies } from '../../frontend/compressAssets.js';
 import { acceptsGzip, keepFirstPageFiles, keptFileResponse, staticFileResponse } from '../static-file.js';

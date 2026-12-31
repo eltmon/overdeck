@@ -1,6 +1,6 @@
 /**
  * PAN-5684 — Simple Home renders a Flywheel needs-you item as the generic
- * item card and opens it through item.open(), never openSimpleIssue.
+ * item card and opens it through item.open().
  *
  * Kept out of simple-pages.test.tsx (PRD D11): two pre-existing, unrelated
  * failures in that file (also reproduced on origin/main) would otherwise keep
@@ -24,9 +24,6 @@ vi.mock('../../lib/selectors/needsYou', async (importOriginal) => {
   };
 });
 
-vi.mock('./SimpleActivityFeed', () => ({
-  SimpleActivityFeed: () => <div data-testid="simple-activity-feed" />,
-}));
 // Avoids ModelPicker's async model-catalog fetch (unrelated to this test) racing teardown.
 vi.mock('../home/HomeComposer', () => ({ HomeComposer: () => null }));
 vi.mock('../home/GetSetUpCard', () => ({
@@ -65,7 +62,7 @@ function renderWithProviders(ui: React.ReactElement) {
 
 describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
   beforeEach(() => {
-    useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+    useUiMode.setState({ mode: 'simple' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/settings/available-models') return Response.json({});
@@ -93,7 +90,7 @@ describe('SimpleHomePage — Flywheel needs-you item (PAN-5684)', () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders a Flywheel item as a generic card, and Open calls the item's open() (not openSimpleIssue)", () => {
+  it("renders a Flywheel item as a generic card, and Open calls the item's open()", () => {
     const openMock = vi.fn();
     needsYouItemsOverride = [
       { key: 'flywheel:decide-x', kind: 'flywheel', title: 'PAN-1', ask: 'decide X', open: openMock, issueId: 'PAN-1', target: 'https://example.com/x' },

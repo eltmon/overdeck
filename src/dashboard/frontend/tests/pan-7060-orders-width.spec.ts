@@ -152,7 +152,8 @@ function rowHoverProblems({ issue }: RowProblemsArgs): string[] {
   if (!card) return [`row for ${issue} has no lane card`];
   const cardBox = card.getBoundingClientRect();
   const idEl = [...row.querySelectorAll('a, button')].find((el) => el.textContent?.trim() === issue);
-  const titleEl = row.querySelector<HTMLElement>('button[title]');
+  // The link is as wide as its text; its parent is the room the title has.
+  const titleEl = row.querySelector('a[title]')?.parentElement;
   const statusEl = row.querySelector('.relative.ml-auto > span');
   if (!idEl || !titleEl || !statusEl) return [`row for ${issue} is missing its ID, title or status element`];
   const idBox = idEl.getBoundingClientRect();

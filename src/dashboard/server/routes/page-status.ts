@@ -6,7 +6,7 @@
  * `small=1` leaves out the large and the announced ones: a page asks for that first (PAN-7440).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { requiredScopeFor } from '../route-scopes.js';

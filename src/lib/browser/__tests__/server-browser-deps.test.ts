@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import type { SharedConversationRow } from '@overdeck/contracts';
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { browserRouteLayer } from '../../../dashboard/server/routes/browser.js';

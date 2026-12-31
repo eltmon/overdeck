@@ -13,6 +13,7 @@ import { keepFinishedPullRequests } from '../../../lib/overdeck/pr-listing-local
 import { keepMembershipAnswers, type MembershipRepository } from '../../../lib/pipeline-membership-local.js';
 import { tryResolveProjectTrackerType } from '../../../lib/project-tracker-type.js';
 import { getIssuePrefix, listProjectsSync } from '../../../lib/projects.js';
+import { hasOwnTicketsRepository, repositoryNamesOf, ticketsRepositoryOf } from '../../../lib/projects/issues-repo.js';
 import { detailsPlan } from './current-details-plan.js';
 import { changedAtOf, keepIssueMrUrls } from './issue-mr-url.js';
 import { keepLookedUpIssues } from './issue-title-fallback.js';
@@ -24,9 +25,15 @@ let ci: KeptAnswers<unknown> | null = null;
 
 /** The repositories a pipeline gather may ask GitHub about: it refuses a project without an issue prefix. */
 function membershipRepositories(): MembershipRepository[] {
-  return listProjectsSync().flatMap(({ config }) => (config.github_repo && getIssuePrefix(config)
-    ? [{ repository: config.github_repo, issues: tryResolveProjectTrackerType(config) === 'github' }]
-    : []));
+  return listProjectsSync().flatMap(({ config }) => {
+    if (!getIssuePrefix(config)) return [];
+    const isGitHub = tryResolveProjectTrackerType(config) === 'github';
+    // PAN-8020: two rows when the tickets are kept apart from the code.
+    const own = hasOwnTicketsRepository(config) ? ticketsRepositoryOf(config) : null;
+    return repositoryNamesOf(config).map((repository) => ({
+      repository, issues: isGitHub && (!hasOwnTicketsRepository(config) || repository === `${own?.owner}/${own?.repo}`),
+    }));
+  });
 }
 
 /** Before anything reads GitHub. */

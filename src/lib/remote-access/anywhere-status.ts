@@ -8,6 +8,8 @@
  * list. Each carries an `action` the UI maps to a button; a message never
  * tells the operator to run a `pan` command.
  */
+import type { DirectoryPlan } from '@overdeck/contracts';
+
 import type { TailscaleNextStep } from '../tailscale/state.js';
 import { readVaultConfig } from '../vault/config.js';
 import { openVaultContext } from '../vault/open.js';
@@ -55,7 +57,7 @@ export interface AnywhereStatus {
 
 export interface AnywhereDirectoryStatus {
   state: 'off' | 'connecting' | 'online' | 'refused';
-  plan: 'free' | 'tester' | null;
+  plan: DirectoryPlan | null;
   url: string | null;
   refusal: string | null;
 }

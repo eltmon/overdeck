@@ -286,7 +286,7 @@ export const AgentRuntimeSnapshot = Schema.Struct({
   lastMessageAt: Schema.optional(Schema.String),  // last user→agent message delivered
   // Last structured Claude Code Channels reply emitted by the work agent.
   channelReply: Schema.optional(AgentChannelReply),
-  // Lifecycle resolution signal emitted by work-agent-stop-hook. Values mirror
+  // Lifecycle resolution signal emitted by the Stop hook. Values mirror
   // AgentResolution so the enrichment poller can consume this as input.
   resolution: Schema.optional(AgentResolution),
   resolutionCount: Schema.optional(Schema.Number),

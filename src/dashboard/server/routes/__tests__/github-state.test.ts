@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { currentNetworkLane, isDeliberate } from '../../../../lib/network/network-call.js';
 import { setDeferred } from '../../../../lib/github-state/deferred.js';

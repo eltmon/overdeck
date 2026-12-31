@@ -1,8 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, Copy, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Tab } from './Header';
+import { FirstStartLine, firstStartText } from './home/FirstStartLine';
+import { SIMPLE_STRINGS } from '../lib/simple/strings';
+import { toolAction } from './home/setUpActions';
+import type { PrerequisiteCheck, PrerequisitesReport } from './home/setUpReport';
+import { SetUpRow } from './home/SetUpRow';
+import { useSetupInstalls } from './home/useSetupInstalls';
 
 /**
  * SetupChecklistBanner (PAN-774) — first-run host-tool checklist.
@@ -11,89 +17,38 @@ import type { Tab } from './Header';
  * no install flavor bundles. GET /api/prerequisites reports what the SERVER
  * sees on PATH — exactly what spawned sessions will see. The banner appears
  * only while a REQUIRED tool is missing; the expanded checklist also lists
- * optional integrations (gh, tasks, Docker, Codex) with copyable install
- * commands. This banner runs no install: Home's "Get set up" card installs
- * what needs no elevated rights (PAN-6557).
+ * optional integrations (gh, Docker, Codex). Each missing tool has one button,
+ * the same as on Home's "Get set up" card (PAN-8103, `SetUpRow`).
  *
  * Hidden on the Home tab (PAN-4282 D11) — Home shows the "Get set up" card
- * (GetSetUpCard) instead.
+ * (GetSetUpCard) instead. While the dashboard installs tools by itself, every
+ * page, Home included, shows FirstStartLine in its place (PAN-8103).
  */
-
-export interface PrerequisiteCheck {
-  id: string;
-  name: string;
-  required: boolean;
-  purpose: string;
-  found: boolean;
-  version: string | null;
-  install: { linux: string; mac: string; win: string };
-}
-
-export interface PrerequisitesReport {
-  platform: string;
-  allRequiredFound: boolean;
-  checks: PrerequisiteCheck[];
-}
 
 const DISMISS_KEY = 'overdeck-setup-checklist-dismissed';
 
-export function installHintFor(check: PrerequisiteCheck, platform: string): string {
-  if (platform === 'darwin') return check.install.mac;
-  if (platform === 'win32') return check.install.win;
-  return check.install.linux;
-}
-
-export function CopyableCommand({ command }: { command: string }) {
-  const copy = () => {
-    void navigator.clipboard.writeText(command).then(
-      () => toast.success('Copied'),
-      () => toast.error('Copy failed'),
-    );
-  };
+function ChecklistRow({ check }: { check: PrerequisiteCheck }) {
+  const label = [check.name, check.found && check.version, !check.required && '(optional)'].filter(Boolean).join(' ');
   return (
-    <span className="inline-flex items-center gap-1.5 min-w-0">
-      <code className="font-mono text-xs bg-card-2 border border-border rounded-sm px-1.5 py-0.5 truncate">
-        {command}
-      </code>
-      <button
-        onClick={copy}
-        className="p-1 rounded-sm text-muted-foreground hover:text-foreground hover:bg-card-2 shrink-0"
-        aria-label={`Copy install command for ${command}`}
-        title="Copy"
-      >
-        <Copy className="w-3.5 h-3.5" />
-      </button>
-    </span>
-  );
-}
-
-function ChecklistRow({ check, platform }: { check: PrerequisiteCheck; platform: string }) {
-  return (
-    <div className="flex items-center gap-3 py-1.5 min-w-0">
-      {check.found ? (
-        <Check className="w-4 h-4 text-muted-foreground shrink-0" aria-label="installed" />
-      ) : check.required ? (
-        <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" aria-label="missing — required" />
-      ) : (
-        <span className="w-4 h-4 text-muted-foreground text-center shrink-0" aria-label="missing — optional">·</span>
-      )}
-      <div className="flex-1 min-w-0">
-        <span className="text-sm font-medium text-foreground">{check.name}</span>
-        {!check.required && <span className="ml-2 text-xs text-muted-foreground">optional</span>}
-        <span className="ml-2 text-xs text-muted-foreground">{check.purpose}</span>
-      </div>
-      {check.found ? (
-        <span className="font-mono text-xs text-muted-foreground truncate max-w-48">{check.version}</span>
-      ) : (
-        <CopyableCommand command={installHintFor(check, platform)} />
-      )}
-    </div>
+    <SetUpRow
+      strings={SIMPLE_STRINGS.setup}
+      row={{
+        id: check.id,
+        done: check.found,
+        ...(check.required ? {} : { tone: 'info' as const }),
+        label,
+        note: check.purpose,
+        action: toolAction(check.id),
+      }}
+    />
   );
 }
 
 export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
   const [expanded, setExpanded] = useState(false);
   const [dismissedSet, setDismissedSet] = useState<string>(() => localStorage.getItem(DISMISS_KEY) ?? '');
+
+  const { targets } = useSetupInstalls();
 
   const queryClient = useQueryClient();
   const [isRechecking, setIsRechecking] = useState(false);
@@ -128,6 +83,8 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
   );
   const missingKey = missingRequired.map((check) => check.id).sort().join(',');
 
+  const firstStart = firstStartText(targets);
+  if (firstStart) return <FirstStartLine {...firstStart} />;
   if (!report || missingRequired.length === 0) return null;
   if (!expanded && dismissedSet === missingKey) return null;
   if (activeTab === 'home') return null;
@@ -179,7 +136,7 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
         <div className="px-4 pb-3">
           <div className="bg-card border border-border rounded-sm px-4 py-2 divide-y divide-border">
             {report.checks.map((check) => (
-              <ChecklistRow key={check.id} check={check} platform={report.platform} />
+              <ChecklistRow key={check.id} check={check} />
             ))}
           </div>
           <div className="mt-2 flex items-center gap-2">
@@ -198,9 +155,6 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
               <Copy className="w-3.5 h-3.5" />
               Copy diagnostics
             </button>
-            <span className="text-xs text-muted-foreground">
-              Run the commands in a terminal, then re-check. Install commands are for this machine ({report.platform === 'darwin' ? 'macOS' : report.platform === 'win32' ? 'Windows' : 'Linux'}).
-            </span>
           </div>
         </div>
       )}

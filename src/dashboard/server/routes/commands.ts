@@ -3,7 +3,7 @@ import {
   getHarnessBehavior,
 } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { resolvePolicy } from '../../../lib/composer-commands/policy.js';
 import { jsonResponse } from '../http-helpers.js';

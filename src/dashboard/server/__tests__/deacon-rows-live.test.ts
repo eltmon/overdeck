@@ -4,7 +4,7 @@
  * route writes and the projection folds, and the Deacon's, which initEventStore() opens in the test's home.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeFeed, type DomainEvent } from '@overdeck/contracts';
 

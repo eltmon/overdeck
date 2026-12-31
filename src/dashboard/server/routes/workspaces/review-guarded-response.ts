@@ -2,7 +2,7 @@
  * The HTTP answer of `POST /api/review/:issueId/request` for each outcome of
  * the guarded review request. Moved out of `review-pipeline.ts`.
  */
-import type { HttpServerResponse } from 'effect/unstable/http';
+import type { HttpServerResponse } from 'effect/http';
 
 import type { GuardedReviewRequestOutcome } from '../../../../lib/cloister/request-review-pipeline.js';
 import { MAX_AUTO_REQUEUE } from '../../../../lib/cloister/review-request-breaker.js';

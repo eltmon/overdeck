@@ -23,6 +23,7 @@ import { killSession, sessionExists, listSessionNames } from '../tmux.js';
 import type { LifecycleContext, StepResult, TeardownOptions } from './types.js';
 import { stepOk, stepSkipped, stepFailed } from './types.js';
 import { findAllWorkspacePaths, findWorkspacePath } from './archive-planning.js';
+import { checkTeardown } from './teardown-gate.js';
 import { getContainersReferencingWorkspacePath } from '../workspace-manager.js';
 import { DEVCONTAINER_DIRNAME } from '../workspace/devcontainer-renderer.js';
 import { pruneAgentStateDir } from '../agents/state-dir-removal.js';
@@ -810,30 +811,21 @@ export function teardownWorkspace(
 
     // 5-9: Workspace-specific cleanup
     if (workspacePath && existsSync(workspacePath)) {
-      // 4. PAN-6944: a spanning issue deletes nothing (workspace, workers, members,
-      // volumes) unless every member is merged and clean.
+      // 4 and 4b. The checks that keep the folder (teardown-gate.ts). The agents have ended by now.
       let members: IssueMemberRoot[] = [];
       if (shouldDeleteWorkspace) {
-        const gate = yield* Effect.promise(async () => (await import('../workspace-manager/member-teardown.js')).checkSpanningTeardown(ctx.issueId, workspacePath));
-        if (gate.kind === 'refused') {
-          results.push(stepFailed('teardown:members', `Kept the workspace and every member worktree: ${gate.reason}`));
+        const check = yield* Effect.promise(() => checkTeardown(ctx, workspacePath, { discardWork: opts.discardWork }));
+        members = check.members;
+        const { kept } = check;
+        if (kept) {
+          if (kept.kind === 'members') {
+            results.push(stepFailed('teardown:members', `Kept the workspace and every member worktree: ${kept.reason}`));
+          } else {
+            yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, kept.path, kept.reason));
+            results.push(stepSkipped('teardown:work-kept', [`Kept ${kept.path}: ${kept.reason}`]));
+          }
           shouldDeleteWorkspace = false;
           membersKept = true;
-        } else if (gate.kind === 'ready') {
-          members = gate.members;
-        }
-      }
-
-      // 4b. PAN-7304: a folder with unsaved work is never deleted by itself, whatever the ticket says.
-      if (shouldDeleteWorkspace && !opts.discardWork) {
-        for (const path of findAllWorkspacePaths(ctx.projectPath, issueLower)) {
-          const lost = yield* Effect.promise(() => workLostByRemoval(path, ctx.issueId.toUpperCase(), path.endsWith('-strike') ? 'judged' : { projectPath: ctx.projectPath }));
-          if (!lost) continue;
-          yield* Effect.promise(() => reportKeptWorkspace(ctx.issueId, path, lost));
-          results.push(stepSkipped('teardown:work-kept', [`Kept ${path}: ${lost}`]));
-          shouldDeleteWorkspace = false;
-          membersKept = true;
-          break;
         }
       }
 

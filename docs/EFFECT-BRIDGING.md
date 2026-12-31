@@ -20,9 +20,9 @@ yield* Effect.promise(() => autoRevertMerge(projectPath));
 
 ## Failure mode
 
-With `effect@4.0.0-beta.73`, `Effect.promise(() => anEffect)` calls `.then()`
+With `effect@4.2.2`, `Effect.promise(() => anEffect)` calls `.then()`
 on the thunk result. An Effect value is not thenable, so the fiber raises
-`TypeError: internalCall(...).then is not a function`; the route's HTTP handler
+`TypeError: evaluate(...).then is not a function`; the route's HTTP handler
 returns a 500 response and no statement after the broken `yield*` runs.
 
 Do not mistake this for a successful no-op. A direct `yield*` both executes the

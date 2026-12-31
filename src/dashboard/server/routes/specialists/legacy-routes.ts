@@ -4,10 +4,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { getAgentState, getAgentRuntimeState, messageAgent, transitionIssueToInProgress } from '../../../../lib/agents.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { publicNotes } from '../../../../lib/cloister/public-review-text.js';
 import { commentOnArtifact, parseArtifactRef } from '../../../../lib/forge.js';
 import { runGh } from '../../../../lib/github-quota/run-gh.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';
@@ -210,9 +211,10 @@ const postSpecialistsDoneRoute = HttpRouter.add(
         return jsonResponse({ error: `Pull request URL for ${normalizedIssueId} is not a recognized forge artifact` }, { status: 422 });
       }
       const heading = status === 'passed' ? 'Review passed' : 'Changes requested';
+      const shown = yield* Effect.promise(() => publicNotes(normalizedIssueId, notes));
       const posted = yield* commentOnArtifact(artifactRef.forge, {
         ...artifactRef,
-        body: `## ${heading}\n\n${notes ?? (status === 'passed' ? 'No blocking findings.' : 'See the review artifacts for details.')}`,
+        body: `## ${heading}\n\n${shown ?? (status === 'passed' ? 'No blocking findings.' : 'See the review artifacts for details.')}`,
       }).pipe(
         Effect.as(true),
         Effect.catch((error) => Effect.sync(() => {
@@ -350,7 +352,7 @@ const postSpecialistsDoneRoute = HttpRouter.add(
             const prMatch = prUrl.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
             if (prMatch) {
               const [, owner, repo, prNumber] = prMatch;
-              const commentBody = `## Merge Failed\n\n${notes || 'Merge could not be completed.'}\n\nThe issue has been moved back to In Progress. The work agent needs to resolve conflicts and resubmit.`;
+              const commentBody = `## Merge Failed\n\n${await publicNotes(normalizedIssueId, notes) || 'Merge could not be completed.'}\n\nThe issue has been moved back to In Progress. The work agent needs to resolve conflicts and resubmit.`;
               await runGh(
                 ['api', `repos/${owner}/${repo}/issues/${prNumber}/comments`, '--field', `body=${commentBody}`],
                 { caller: 'review', timeout: 0 },

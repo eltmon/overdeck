@@ -1,0 +1,98 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T17:40:00Z",
+    "updated": "2026-12-30T17:35:08.647Z",
+    "author": "agent:work",
+    "description": "Plan for PAN-8084"
+  },
+  "plan": {
+    "id": "pan-8084",
+    "title": "The folded \"Stack\" line in the Overview goes: \"Test stack\" says the same",
+    "status": "running",
+    "uid": "88841093-8fb9-400c-b688-4857c60429d3",
+    "created": "2026-12-30T17:40:00Z",
+    "updated": "2026-12-30T17:35:08.647Z",
+    "narratives": {
+      "Problem": "The Overview says the stack twice: StackDrawer in the Workspace part and UatEnvironmentPanel (Test stack), sometimes in different colours.",
+      "Proposal": "Move the extra service links and the Rebuild & start action (only reachable from StackDrawer) into Test stack, then delete StackDrawer. Git facts are already in Changes, Folder and the Workspace part; Update from main is in the Actions menu. Risk: links of a stopped or unbuilt stack are not offered, as for the API link today.",
+      "NonGoals": "The unmounted Stage cockpit cards (WorkspaceCard, OverviewTab), the Awaiting merge page and the server's service list."
+    },
+    "edges": [],
+    "items": [
+      {
+        "id": "stack-line",
+        "title": "Move the Stack line's links and action into Test stack and remove the line",
+        "status": "pending",
+        "narrative": {
+          "Action": "WI-1 of .pan/drafts/PAN-8084.md: add the other service links and Rebuild & start to UatEnvironmentPanel.tsx, remove StackDrawer and its styles, point the inventory entry at the panel, and update docs/ISSUE-VIEW.md, features/dashboard-views.mdx and changelog.d."
+        },
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-8084",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.test.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx",
+            "src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StackDrawer.tsx",
+            "src/dashboard/frontend/src/components/issue-view/StackDrawer.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/inventory.ts",
+            "src/dashboard/frontend/src/components/Stage/cockpit/agentsLane.module.css",
+            "docs/ISSUE-VIEW.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-8084.md",
+            ".pan/drafts/PAN-8084.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/CommandDeck/UatEnvironmentPanel.test.tsx"
+          ],
+          "expected_outputs": [
+            "UatEnvironmentPanel.test.tsx reports no failed test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "subItems": [
+          {
+            "id": "stack-line.ac1",
+            "title": "Given a workspace with a service that is neither the app nor the API, Test stack links it by name, and links no address twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-line.ac2",
+            "title": "Given a state that offers Rebuild & start, Test stack shows the button and a press sends one request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stack-line.ac3",
+            "title": "The Overview has no folded Stack line and the Workspace part no longer renders StackDrawer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-30-PAN-8084-the-folded-stack-line-in-the-overview-goes-test-stack-says-the-same.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "sequence": 1
+  },
+  "status": "active"
+}

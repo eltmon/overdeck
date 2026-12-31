@@ -8,7 +8,7 @@ import { Schema } from 'effect';
 import { BrowserEngineError, type BrowserEngineFailure } from './engine.js';
 import { BrowserInvalidUrlError, BrowserTabNotFoundError } from './tab-manager.js';
 
-export class BrowserOwnerNotFoundError extends Schema.TaggedErrorClass<BrowserOwnerNotFoundError>()(
+export class BrowserOwnerNotFoundError extends Schema.TaggedError<BrowserOwnerNotFoundError>()(
   'BrowserOwnerNotFoundError',
   { kind: Schema.String, ref: Schema.String, reason: Schema.Literals(['missing', 'invalid']) },
 ) {
@@ -19,7 +19,7 @@ export class BrowserOwnerNotFoundError extends Schema.TaggedErrorClass<BrowserOw
   }
 }
 
-export class BrowserTabLimitError extends Schema.TaggedErrorClass<BrowserTabLimitError>()('BrowserTabLimitError', {
+export class BrowserTabLimitError extends Schema.TaggedError<BrowserTabLimitError>()('BrowserTabLimitError', {
   maxTabs: Schema.Number,
 }) {
   override get message() {
@@ -27,7 +27,7 @@ export class BrowserTabLimitError extends Schema.TaggedErrorClass<BrowserTabLimi
   }
 }
 
-export class BrowserUnavailableError extends Schema.TaggedErrorClass<BrowserUnavailableError>()(
+export class BrowserUnavailableError extends Schema.TaggedError<BrowserUnavailableError>()(
   'BrowserUnavailableError',
   {
     reason: Schema.String,
@@ -51,7 +51,7 @@ export class BrowserUnavailableError extends Schema.TaggedErrorClass<BrowserUnav
 }
 
 /** PAN-6044: an explicit profile id that does not exist (route → 404 `profile_not_found`). */
-export class BrowserProfileNotFoundError extends Schema.TaggedErrorClass<BrowserProfileNotFoundError>()(
+export class BrowserProfileNotFoundError extends Schema.TaggedError<BrowserProfileNotFoundError>()(
   'BrowserProfileNotFoundError',
   { profileId: Schema.String },
 ) {
@@ -60,7 +60,7 @@ export class BrowserProfileNotFoundError extends Schema.TaggedErrorClass<Browser
   }
 }
 
-export class BrowserNoHistoryError extends Schema.TaggedErrorClass<BrowserNoHistoryError>()('BrowserNoHistoryError', {
+export class BrowserNoHistoryError extends Schema.TaggedError<BrowserNoHistoryError>()('BrowserNoHistoryError', {
   tabId: Schema.String,
   delta: Schema.Number,
 }) {
@@ -69,7 +69,7 @@ export class BrowserNoHistoryError extends Schema.TaggedErrorClass<BrowserNoHist
   }
 }
 
-export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperationError>()('BrowserOperationError', {
+export class BrowserOperationError extends Schema.TaggedError<BrowserOperationError>()('BrowserOperationError', {
   detail: Schema.String,
 }) {
   override get message() {
@@ -78,7 +78,7 @@ export class BrowserOperationError extends Schema.TaggedErrorClass<BrowserOperat
 }
 
 /** PAN-6044: no permission request with that id waits on the tab (route → 409). */
-export class BrowserRequestNotPendingError extends Schema.TaggedErrorClass<BrowserRequestNotPendingError>()(
+export class BrowserRequestNotPendingError extends Schema.TaggedError<BrowserRequestNotPendingError>()(
   'BrowserRequestNotPendingError',
   { tabId: Schema.String, requestId: Schema.String },
 ) {
@@ -92,7 +92,7 @@ export class BrowserRequestNotPendingError extends Schema.TaggedErrorClass<Brows
  * engine loss) and waits for a manual load. Attaching must not relaunch it, or a page that always
  * crashes would relaunch on every reconnect and its notice could never show.
  */
-export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNotLiveError>()('BrowserTabNotLiveError', {
+export class BrowserTabNotLiveError extends Schema.TaggedError<BrowserTabNotLiveError>()('BrowserTabNotLiveError', {
   snapshot: BrowserTabSnapshotSchema,
 }) {
   override get message() {
@@ -104,7 +104,7 @@ export class BrowserTabNotLiveError extends Schema.TaggedErrorClass<BrowserTabNo
  * PAN-6044: trusting a certificate is not available yet (operator decision 2026-12-05; see
  * certificate-trust.ts). Route → 409 `certificate_trust_unavailable`.
  */
-export class BrowserCertificateTrustUnavailableError extends Schema.TaggedErrorClass<BrowserCertificateTrustUnavailableError>()(
+export class BrowserCertificateTrustUnavailableError extends Schema.TaggedError<BrowserCertificateTrustUnavailableError>()(
   'BrowserCertificateTrustUnavailableError',
   { tabId: Schema.String },
 ) {
@@ -119,7 +119,7 @@ export class BrowserCertificateTrustUnavailableError extends Schema.TaggedErrorC
  * `same_partition` 400 (a reopen that changes neither profile nor host), `execution_host_gone` 409
  * (the tab browsed through a machine that is no longer linked, §5.8).
  */
-export class BrowserExecutionHostError extends Schema.TaggedErrorClass<BrowserExecutionHostError>()('BrowserExecutionHostError', {
+export class BrowserExecutionHostError extends Schema.TaggedError<BrowserExecutionHostError>()('BrowserExecutionHostError', {
   reason: Schema.Literals(['machine_not_found', 'machine_access_insufficient', 'execution_host_unsupported', 'same_partition', 'execution_host_gone']),
   detail: Schema.String,
 }) {
@@ -132,7 +132,7 @@ export class BrowserExecutionHostError extends Schema.TaggedErrorClass<BrowserEx
  * PAN-6050 FR-6: a render-mode switch the host cannot make: the tab already renders that way
  * (`same_render`, 400) or no desktop app is attached to render it natively (`desktop_unavailable`, 409).
  */
-export class BrowserRenderError extends Schema.TaggedErrorClass<BrowserRenderError>()('BrowserRenderError', {
+export class BrowserRenderError extends Schema.TaggedError<BrowserRenderError>()('BrowserRenderError', {
   reason: Schema.Literals(['same_render', 'desktop_unavailable']),
   detail: Schema.String,
 }) {

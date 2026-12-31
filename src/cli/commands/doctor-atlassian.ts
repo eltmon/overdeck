@@ -32,7 +32,7 @@ const REJECTED_TOKEN_FIX =
 const NOT_SIGNED_IN_MESSAGE =
   'Atlassian MCP not signed in: no Jira email and API token, so Claude Code agents use your /mcp sign-in and Codex agents get no atlassian server';
 const NOT_SIGNED_IN_FIX =
-  'Set JIRA_EMAIL and JIRA_API_TOKEN (Settings → Tracker Keys), or run claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp and sign in with /mcp.';
+  'Save your Jira e-mail and API token under Settings → Tracker Keys → Connect Jira, or run claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp and sign in with /mcp.';
 
 function anyOverrideTrue(prefix: string, overrides: Record<string, boolean>): boolean {
   return Object.entries(overrides).some(([key, value]) => value === true && key.startsWith(prefix));

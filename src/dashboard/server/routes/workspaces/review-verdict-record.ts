@@ -9,7 +9,7 @@
  * `admin` and no agent MCP token can call it.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { parseIssueId } from '../../../../lib/issue-id.js';
 import { recordReviewVerdict } from '../../../../lib/cloister/reviewed-heads-record.js';

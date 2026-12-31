@@ -3,7 +3,7 @@
  * refuse an operator-push issue before any machine, worktree or branch exists.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { Ora } from 'ora';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

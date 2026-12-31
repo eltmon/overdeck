@@ -1,10 +1,14 @@
 import { questionIssueIds } from '../agentQuestions';
 import { flywheelRowIssueIds, type NeedsYou, type NeedsYouItem } from '../selectors/needsYou';
 
-/** The Needs-you items of one issue, also a question and a Flywheel request that only name it (PAN-8026). */
+/**
+ * The Needs-you items of one issue, also a question and a Flywheel request that only name it (PAN-8026). A request of
+ * its agent, such as a sign-in, has the issue on the request and not on the item (PAN-8033).
+ */
 export function itemsOfIssue(items: readonly NeedsYouItem[], issueId: string): NeedsYouItem[] {
   const id = issueId.toUpperCase();
   return items.filter(({ issueId: own, decision, flywheel }) => own?.toUpperCase() === id
+    || decision?.agentRequest?.issueId?.toUpperCase() === id
     || (decision?.agentQuestion !== undefined && questionIssueIds(decision.agentQuestion).includes(id))
     || (flywheel !== undefined && flywheelRowIssueIds(flywheel).includes(id)));
 }

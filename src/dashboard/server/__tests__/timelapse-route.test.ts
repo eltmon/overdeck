@@ -1,5 +1,5 @@
 /** PAN-6669 WI-9, WI-10: the timelapse data and export routes (PRD D6, D7, D15). */
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { requiredScopeFor } from '../route-scopes.js';

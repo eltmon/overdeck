@@ -16,7 +16,6 @@ import { mkdir, readFile, rm } from 'fs/promises';
 import { dirname, join } from 'path';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
-import { loadConfigSync as loadYamlConfig, resolveModel } from '../config-yaml.js';
 import { formatTier1Summary, type ReviewContextManifest } from './review-context.js';
 import { reserveOneReviewer, reserveReviewLanes } from './review-budget.js';
 import { releaseUnlaunched } from './factory-limits-gate.js';
@@ -25,6 +24,7 @@ import { reviewResumeDecision } from './review-resume-decision.js';
 import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { appendPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
 import { deriveReviewRunHead8 } from './review-run-head.js';
+import { reviewConfigError, reviewerSettings } from './review-settings.js';
 import { AGENTS_DIR, packageRoot } from '../paths.js';
 import type { RuntimeName } from '../runtimes/types.js';
 
@@ -160,10 +160,10 @@ export async function spawnReviewSubRoleForIssue(opts: {
     const refused = await reserveOneReviewer(opts.issueId, opts.runId, opts.subRole, opts.model);
     if (refused) return refused;
     const { saveAgentState, spawnRun, getAgentState, getLatestSessionId, resumeAgent, stopAgent } = await import('../agents.js');
-    const cfg = loadYamlConfig().config;
     const outputPath = opts.outputPath ?? reviewerAgentOutputPath(opts.workspace, opts.runId, opts.subRole);
     const synthesisAgentId = opts.synthesisAgentId ?? `agent-${opts.issueId.toLowerCase()}-review`;
-    const model = opts.model ?? resolveModel('review', opts.subRole, cfg, opts.subRole ? undefined : `review:${opts.issueId}`);
+    const { model, effort, effortSource, warning } = reviewerSettings(opts);
+    if (warning) console.warn(`[review-agent] ${warning}`);
     const reviewerDir = join(AGENTS_DIR, reviewerAgentId(opts.issueId, opts.subRole));
 
     await mkdir(dirname(outputPath), { recursive: true });
@@ -199,7 +199,7 @@ export async function spawnReviewSubRoleForIssue(opts: {
     const reviewerAgent = reviewerAgentId(opts.issueId, opts.subRole);
     const savedReviewer = getAgentState(reviewerAgent);
     const canResumeReviewer = reviewResumeDecision({
-      requestedModel: opts.model ?? model,
+      requestedModel: model,
       requestedHarness: opts.harness,
       savedModel: savedReviewer?.model,
       savedHarness: savedReviewer?.harness,
@@ -248,6 +248,8 @@ export async function spawnReviewSubRoleForIssue(opts: {
       prompt,
       model,
       harness: opts.harness,
+      effort,
+      effortSource,
       // Persist every signal-routing field before tmux launch. A later
       // running-state cache write may contend, but the reviewer can still
       // finish and the Stop-hook can still deliver REVIEWER_READY.
@@ -521,6 +523,9 @@ export async function recoverMissingConvoyReviewers(
       allReported,
     };
   }
+
+  const configError = reviewConfigError(normalized);
+  if (configError) return { success: false, message: `Missing reviewers not started for ${normalized}: ${configError}` };
 
   // PAN-3917: the per-issue review-model override lived on the record and went
   // with it. Only an explicit `opts.model` overrides each sub-role's own

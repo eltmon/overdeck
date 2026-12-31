@@ -17,7 +17,7 @@
  */
 import type { ReviewReposResponse } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { listReviewBranches } from '../../../lib/diffs/branch-review.js';
 import {
   compareRefs,

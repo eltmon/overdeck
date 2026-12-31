@@ -2,7 +2,7 @@
  * PAN-5687: defense in depth for request input that names a path, behind the request gate.
  */
 import { Effect, Layer, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { describe, expect, it, vi } from 'vitest';
 
 import { normalizeAgentId } from '../../../../../src/lib/agents/identity.js';

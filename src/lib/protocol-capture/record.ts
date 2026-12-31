@@ -27,7 +27,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Scope from 'effect/Scope';
-import * as ChildProcessSpawner from 'effect/unstable/process/ChildProcessSpawner';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
 
 import { AcpHost } from '../acp/host.js';
 import { resolveAntigravityCredential } from '../antigravity-auth.js';
@@ -313,7 +314,7 @@ async function makeAcpCaptureRuntime(
         ...(options.resumeSessionId ? { resumeSessionId: options.resumeSessionId } : {}),
         ...(options.protocolLogging ? { protocolLogging: options.protocolLogging } : {}),
       });
-    }).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide(NodeServices.layer)),
+    }).pipe(Effect.provideService(Scope.Scope, scope), Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
   );
 }
 

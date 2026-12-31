@@ -1,15 +1,14 @@
 /**
  * What the agents did, in sentences: the issue's prompt as one line, their
  * messages, and their tool calls as quiet one-line actions (PAN-3090). "Latest"
- * on the Overview, "Short" on the Conversation tab and the Simple page read the
- * same messages and the same rows (PAN-8026).
+ * on the Overview and "Short" on the Conversation tab read the same messages and
+ * the same rows (PAN-8026).
  */
 import { useEffect, useRef, useState, type UIEvent } from 'react';
 import { Flag, MessageSquareText, Send, Wrench } from 'lucide-react';
 
 import { buildSimpleFeedEntries, type SimpleFeedEntry } from '../../lib/simple/feedEntries';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
-import type { NeedsYouReason, UserFacingState } from '../../lib/simple/userFacingState';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { cn } from '../../lib/utils';
 import { getPendingToolEntry, getPhaseLabel, getWorkingPhase } from '../../lib/workingPhase';
@@ -27,7 +26,7 @@ const NOTE = 'py-[8px] text-[12px] text-muted-foreground';
 const NO_MESSAGES: ChatMessage[] = [];
 const NO_WORK: WorkLogEntry[] = [];
 
-export function useWorkStory(conversation: Conversation, agentId: string | undefined, issueTitle: string) {
+function useWorkStory(conversation: Conversation, agentId: string | undefined, issueTitle: string) {
   const { data, failed } = useSessionMessages(conversation, agentId);
   const messages = data?.messages ?? NO_MESSAGES;
   const workLog = data?.workLog ?? NO_WORK;
@@ -36,7 +35,7 @@ export function useWorkStory(conversation: Conversation, agentId: string | undef
 }
 
 /** Props of a scroll box that stays at its newest entry while the reader is there. */
-export function useStickToEnd(count: number) {
+function useStickToEnd(count: number) {
   const ref = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   useEffect(() => {
@@ -83,7 +82,7 @@ export function WorkStory({ conversation, agentId, issueTitle, limit }: WorkStor
         ) : null}
         {older.error ? <p role="alert" className={NOTE}>{older.error}</p> : null}
         {note ? <p className={NOTE}>{note}</p> : entries.map((entry) => <FeedRow key={entry.id} entry={entry} />)}
-        <LiveRow state="working" running={conversation.sessionAlive && data !== undefined && (data.streaming || hasRunningTool(data))} messages={messages} workLog={workLog} />
+        <LiveRow running={conversation.sessionAlive && data !== undefined && (data.streaming || hasRunningTool(data))} messages={messages} workLog={workLog} />
       </div>
     </div>
   );
@@ -91,7 +90,7 @@ export function WorkStory({ conversation, agentId, issueTitle, limit }: WorkStor
 
 /* ── Rows ─────────────────────────────────────────────────────────────── */
 
-export function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
+function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
   const [expanded, setExpanded] = useState(false);
   const when = (
     <span className="mt-0.5 flex-none text-[11px] text-muted-foreground">{formatRelativeTime(entry.createdAt, new Date())}</span>
@@ -167,48 +166,14 @@ export function FeedRow({ entry }: { entry: SimpleFeedEntry }) {
   );
 }
 
-function LiveDot({ className }: { className: string }) {
-  return <span aria-hidden className="mt-[7px] flex w-4 flex-none justify-center"><span className={cn('h-1.5 w-1.5 rounded-full', className)} /></span>;
-}
-
-export function LiveRow({ state, needsYouReason, running, messages, workLog }: {
-  state: UserFacingState;
-  needsYouReason?: NeedsYouReason | null;
-  running: boolean;
-  messages: ChatMessage[];
-  workLog: WorkLogEntry[];
-}) {
-  if (state === 'needs-you') {
-    // Stuck or with problems: it asked nothing, and the card says what is wrong.
-    if (needsYouReason === 'stuck' || needsYouReason === 'problems') return null;
-    return (
-      <div className="flex gap-2.5 px-0.5 py-2.5">
-        <LiveDot className="bg-warning" />
-        <div className="flex-1 text-[13px] text-warning-foreground">
-          {needsYouReason === 'start-work' ? S.pausedToStart : S.pausedWaiting}
-        </div>
-        <span className="mt-0.5 flex-none text-[11px] text-muted-foreground">now</span>
-      </div>
-    );
-  }
-  if (running) {
-    const phase = getWorkingPhase(messages, workLog);
-    const label = getPhaseLabel(phase, getPendingToolEntry(workLog));
-    return (
-      <div className="flex gap-2.5 px-0.5 py-2.5">
-        <LiveDot className="bg-info" />
-        <div className="flex-1 text-[13px] text-info-foreground">{label}</div>
-        <span className="mt-0.5 flex-none text-[11px] text-muted-foreground">now</span>
-      </div>
-    );
-  }
-  if (state === 'ready') {
-    return (
-      <div className="flex gap-2.5 px-0.5 py-2.5">
-        <LiveDot className="bg-success" />
-        <div className="flex-1 text-[13px] text-success-foreground">{S.readyLiveRow}</div>
-      </div>
-    );
-  }
-  return null;
+function LiveRow({ running, messages, workLog }: { running: boolean; messages: ChatMessage[]; workLog: WorkLogEntry[] }) {
+  if (!running) return null;
+  const label = getPhaseLabel(getWorkingPhase(messages, workLog), getPendingToolEntry(workLog));
+  return (
+    <div className="flex gap-2.5 px-0.5 py-2.5">
+      <span aria-hidden className="mt-[7px] flex w-4 flex-none justify-center"><span className="h-1.5 w-1.5 rounded-full bg-info" /></span>
+      <div className="flex-1 text-[13px] text-info-foreground">{label}</div>
+      <span className="mt-0.5 flex-none text-[11px] text-muted-foreground">now</span>
+    </div>
+  );
 }

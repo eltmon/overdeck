@@ -17,7 +17,7 @@
  * this computer's Overdeck theme and nothing else. It is read only.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import { type PhoneAppearanceResponse, parsePhoneNotificationPreferences, type PhoneNotificationPreferences } from '@overdeck/contracts';
 import {

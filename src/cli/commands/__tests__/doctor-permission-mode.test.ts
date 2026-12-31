@@ -5,7 +5,7 @@ const BIN_DIR = '/home/op/.overdeck/bin';
 
 function registeredSettingsText(): string {
   return JSON.stringify({
-    hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `${BIN_DIR}/auto-approve-hook` }] }] },
+    hooks: { PreToolUse: [{ matcher: '.*', hooks: [{ type: 'command', command: `N='/n/node'; [ -x "$N" ] || N=node; exec "$N" '${BIN_DIR}/overdeck-hook.cjs' PreToolUse` }] }] },
   });
 }
 
@@ -40,7 +40,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
     expect(result.message).toContain('auto — auto-approve hook registered');
   });
 
-  it('returns error under auto with no auto-approve-hook entry in settings.json, naming pan sync', () => {
+  it('returns error under auto with no PreToolUse entry in settings.json, naming pan sync', () => {
     const result = checkClaudePermissionMode({
       mode: 'auto',
       settingsText: JSON.stringify({ hooks: {} }),
@@ -51,7 +51,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
 
     expect(result.status).toBe('error');
     expect(result.name).toBe('Claude Permission Mode');
-    expect(result.fix).toContain('pan sync');
+    expect(result.fix).toBe('Run: pan sync');
   });
 
   it('returns error under auto with unparseable settings JSON', () => {

@@ -19,7 +19,7 @@
  * `src/lib/triggers/setup.ts`, shared with `pan triggers`.
  */
 import { Effect, Layer, Result } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { resolveTriggerTarget, triggerFunnelBaseUrl, triggerFunnelCommand, TRIGGER_FUNNEL_PORT } from '../../../lib/triggers/setup.js';
 import {

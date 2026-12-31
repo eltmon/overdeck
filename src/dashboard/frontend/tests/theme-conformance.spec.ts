@@ -17,7 +17,7 @@ const BASE = process.env.OVERDECK_DASHBOARD_URL ?? 'http://localhost:3011';
 
 const SCREENS = [
   { name: 'simple-home', path: '/', mode: 'simple', marker: '[data-component="simple-home-page"]' },
-  { name: 'simple-issue', path: '/issues/PAN-2377', mode: 'simple', marker: '[data-component="simple-issue-page"]' },
+  { name: 'issue-address', path: '/issues/PAN-2377', mode: 'simple', marker: '[data-section="Header bar"]' },
   { name: 'board', path: '/board', mode: 'advanced', marker: '[data-testid^="issue-card-"]' },
   { name: 'drawer', path: '/work/board?issue=PAN-2377', mode: 'advanced', marker: '[data-component="issue-detail"]' },
   { name: 'cockpit', path: '/command-deck/overdeck/PAN-2377', mode: 'advanced', marker: '[data-section="Header bar"]' },

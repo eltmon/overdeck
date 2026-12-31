@@ -15,6 +15,8 @@ export interface ProjectNews {
   key: string
   /** `owner/name` of each GitHub repository of the project. */
   repositories: string[]
+  /** PAN-8099: the user cannot push to any of them. Absent (also from an older server) means it is their own. */
+  ofOthers?: boolean
   /** The default branch is red and Overdeck leaves it alone, because nobody works there: say nothing about it. */
   quietMain: boolean
   /** The look that the merges are counted from. Null: this person never looked. */

@@ -24,7 +24,7 @@
  */
 import type { BrowserIdentityMode, BrowserProfileBindingScope, BrowserProfileScope } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import {
   BrowserCertificateNotFoundError,

@@ -1,5 +1,5 @@
 import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { readFile, readdir, rm, stat } from 'node:fs/promises';
 
 import { httpHandler } from './http-handler.js';
@@ -827,10 +827,12 @@ const getBacklogIssueStateRoute = HttpRouter.add(
 
         const state = classifyIssue({ issue: issueId, gate } as unknown as Parameters<typeof classifyIssue>[0], lookups);
         // PAN-6395: the dependency or zone wait `pan start` warns about and the header chip shows.
-        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => null);
+        // PAN-8078: a check that failed is said, so that a start does not take it for "waits for nothing".
+        let constraintUnread = read.kind === 'invalid';
+        const constraint = await pickupConstraintForIssue(issueId, classifyRoot).catch(() => { constraintUnread = true; return null; });
         return jsonResponse({
           issueId, state, gate, planning, inSequence, rank, condition, autoPickupBacklog: isFlywheelAutoPickupBacklog(), activeBookMember,
-          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null,
+          constraint, constraintSentence: constraint ? describeWaitReason(constraint) : null, constraintUnread,
         });
       },
       catch: (err) => new Error(String(err)),

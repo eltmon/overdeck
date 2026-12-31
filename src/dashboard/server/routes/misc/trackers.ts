@@ -1,15 +1,16 @@
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { loadConfigSync as loadPanConfig } from '../../../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../../../lib/config-yaml.js';
 import { listProjectsSync } from '../../../../lib/projects.js';
 import { canonicalJiraSite, jiraBindingsSnapshot } from '../../../../lib/tracker/jira-bindings.js';
-import { type JiraCredentials, type JiraProjectConfig, selectJiraCredentials } from '../../../../lib/tracker/jira-config.js';
+import { isCloudJiraSite, type JiraCredentials, type JiraProjectConfig, selectJiraCredentials } from '../../../../lib/tracker/jira-config.js';
 import { realToken } from '../../../../lib/user-access.js';
 import { currentDirectoryClient } from '../../services/directory-client.js';
 import { currentIntegrationInstalls } from '../../services/integration-installs.js';
 import { currentJiraOAuthClient } from '../../services/jira-oauth.js';
+import { jiraSignInAvailability } from '../../services/jira-sign-in-availability.js';
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import {
   getLinearApiKey,
@@ -48,9 +49,17 @@ const postTrackersRefreshRoute = HttpRouter.add(
 
 /** PAN-6924: how one Jira site is reached, for the banner and Settings. */
 export interface JiraSiteStatus {
-  readonly site: string;
+  /** Null for Jira projects without a site anywhere. */
+  readonly site: string | null;
+  /** The configured address of `site`, with its path: what the token form needs for `https://host/jira`. */
+  readonly address: string | null;
   readonly state: 'connected' | 'needs_reconnect' | 'no_permission' | 'unavailable' | 'signed_out' | 'disconnected' | 'token' | 'missing';
   readonly message: string;
+  /**
+   * PAN-8217: the one step in Settings that works now: start the Jira sign-in, save an API token, or
+   * sign in to overdeck.ai. Null when the site works or Settings cannot help.
+   */
+  readonly repair: 'sign_in' | 'token' | 'account' | null;
 }
 
 const JIRA_SITE_MESSAGES: Readonly<Record<JiraSiteStatus['state'], string>> = {
@@ -61,19 +70,22 @@ const JIRA_SITE_MESSAGES: Readonly<Record<JiraSiteStatus['state'], string>> = {
   signed_out: 'This machine is signed out of overdeck.ai, which keeps the Jira sign-in',
   disconnected: 'Disconnected',
   token: 'Uses an API token',
-  missing: 'Not connected, and no API token is set',
+  missing: 'This site has no Jira sign-in or API token',
 };
+const NO_JIRA_SITE_MESSAGE = 'No Jira site is set up yet';
+const NO_JIRA_EMAIL_MESSAGE = 'The saved API token needs the e-mail address of its account';
 
 /** A site whose own credentials can work; a refused or failed last request does not make them missing. */
 const usableJiraState = (state: JiraSiteStatus['state']): boolean => !['disconnected', 'missing', 'needs_reconnect', 'signed_out'].includes(state);
 
 /**
  * One row per Jira site of the registered projects, from what this process already knows: the
- * bindings, the cached list of sign-ins and the last call with each grant. It makes no request, so the
- * 60 s poll costs nothing. A project with no site anywhere has no row.
+ * bindings, the cached list of sign-ins and the last call with each grant. It waits for no request, so
+ * the 60 s poll costs nothing; only a site that needs a repair asks whether overdeck.ai offers the
+ * sign-in, which can start a read in the background. The projects with no site anywhere share one row.
  */
 function jiraSiteRows(projects: ReadonlyArray<{ jira?: JiraProjectConfig }>, keys: { jira?: string; jiraEmail?: string; jiraBaseUrl?: string } | undefined): JiraSiteStatus[] {
-  const rows = new Map<string, JiraSiteStatus>();
+  const rows = new Map<string | null, JiraSiteStatus>();
   for (const { jira } of projects) {
     let named = jira?.site || keys?.jiraBaseUrl;
     let state: JiraSiteStatus['state'];
@@ -81,18 +93,34 @@ function jiraSiteRows(projects: ReadonlyArray<{ jira?: JiraProjectConfig }>, key
     try {
       const bindings = jiraBindingsSnapshot();
       named ||= bindings.defaultSite ?? undefined;
-      state = jiraStateOf(selectJiraCredentials({ site: named, deployment: jira?.deployment, keys: { token: keys?.jira, email: keys?.jiraEmail }, bindings }));
+      const credentials = selectJiraCredentials({ site: named, deployment: jira?.deployment, keys: { token: keys?.jira, email: keys?.jiraEmail }, bindings });
+      state = jiraStateOf(credentials);
+      if (!named) message = NO_JIRA_SITE_MESSAGE;
+      // `resolveJiraCredentials` refuses such a token.
+      else if (state === 'token' && !keys?.jiraEmail && isCloudJiraSite(named)) {
+        state = 'missing';
+        message = NO_JIRA_EMAIL_MESSAGE;
+      }
     } catch (error) {
       // The selector throws its tagged error for a disconnected site; anything else is an unreadable file.
       const disconnected = (error as { _tag?: unknown })._tag === 'TrackerAuthError';
       state = disconnected ? 'disconnected' : 'unavailable';
       if (!disconnected && error instanceof Error) message = error.message;
     }
-    if (!named) continue;
-    const site = canonicalJiraSite(named) ?? named;
-    if (!rows.has(site)) rows.set(site, { site, state, message: message ?? JIRA_SITE_MESSAGES[state] });
+    const site = named ? canonicalJiraSite(named) ?? named : null;
+    if (!rows.has(site)) rows.set(site, { site, address: named ?? null, state, message: message ?? JIRA_SITE_MESSAGES[state], repair: jiraRepairOf(state, site, jira?.deployment) });
   }
   return [...rows.values()];
+}
+
+/** PAN-8217 D-1. A token works for every site, so it is the answer whenever the sign-in is not known to work. */
+function jiraRepairOf(state: JiraSiteStatus['state'], site: string | null, deployment: JiraProjectConfig['deployment']): JiraSiteStatus['repair'] {
+  if (state === 'signed_out') return 'account';
+  if (state !== 'missing' && state !== 'needs_reconnect' && state !== 'disconnected') return null;
+  if (deployment === 'datacenter' || (site !== null && canonicalJiraSite(site) === null)) return 'token';
+  // Atlassian signs in to its own hosts only. A site that had a sign-in is Cloud, whatever its host is called.
+  if (state === 'missing' && site !== null && deployment === undefined && !isCloudJiraSite(site)) return 'token';
+  return jiraSignInAvailability(currentDirectoryClient()?.status().signedIn ?? false) === 'available' ? 'sign_in' : 'token';
 }
 
 function jiraStateOf(credentials: JiraCredentials | null): JiraSiteStatus['state'] {

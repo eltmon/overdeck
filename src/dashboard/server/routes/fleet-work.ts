@@ -46,7 +46,7 @@
  */
 import type { LoadSample } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, type HttpServerResponse } from 'effect/http';
 
 import type { AccessTokenScope } from '../../../lib/access-tokens.js';
 import { agentsRoot, allocateWorkerId, workerDir } from '../../../lib/agents/worker/ids.js';

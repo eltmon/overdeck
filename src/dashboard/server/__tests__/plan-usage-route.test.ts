@@ -2,7 +2,7 @@
  * PAN-6054: GET /api/plan-usage and POST /api/plan-usage/refresh.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlanUsageSnapshot } from '@overdeck/contracts';
 

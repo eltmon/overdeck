@@ -5,7 +5,7 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 import { parse as parseYaml } from 'yaml';
 import { loadConfigSync } from '../../src/lib/config-yaml.js';
-import { loadSettingsApi, saveSettingsApi, validateSettingsApi, getAvailableModelsApi, getMiniMaxDefaultsApi, getDefaultConversationModelApi, saveOpenRouterFavorites, getOpenRouterFavorites } from '../../src/lib/settings-api.js';
+import { loadSettingsApi, saveJiraToken, saveSettingsApi, validateSettingsApi, getAvailableModelsApi, getMiniMaxDefaultsApi, getDefaultConversationModelApi, saveOpenRouterFavorites, getOpenRouterFavorites } from '../../src/lib/settings-api.js';
 import type { ApiSettingsConfig } from '../../src/lib/settings-api.js';
 
 const makeTtsConfig = vi.hoisted(() => () => ({
@@ -483,13 +483,13 @@ describe('settings-api', () => {
       expect(settings.models.providers.kimi).toBe(false);
     });
 
-    it('should set all workhorse slots to minimax-m2.7-highspeed', () => {
+    it('should set the MiniMax workhorse slots to M4 and M3.1 Flash', () => {
       const settings = getMiniMaxDefaultsApi();
 
       expect(settings.workhorses).toEqual({
-        expensive: 'minimax-m2.7-highspeed',
-        mid: 'minimax-m2.7-highspeed',
-        cheap: 'minimax-m2.7-highspeed',
+        expensive: 'MiniMax-M4',
+        mid: 'MiniMax-M3.1-Flash',
+        cheap: 'MiniMax-M3.1-Flash',
       });
     });
 
@@ -1202,5 +1202,15 @@ describe('Jira tracker keys (PAN-5152)', () => {
     expect(readBack.tracker_keys).toMatchObject({ jira_email: 'dev@example.com', jira_base_url: 'https://acme.atlassian.net' });
     expect(readBack.tracker_keys).not.toHaveProperty('jiraEmail');
     expect(readBack.tracker_keys).not.toHaveProperty('jiraBaseUrl');
+  });
+
+  it('saveJiraToken writes only the given fields over a fresh read (PAN-8217)', async () => {
+    const { writeFile } = await import('fs/promises');
+    const base = loadConfigSync();
+    const stored = { ...base, config: { ...base.config, trackerKeys: { linear: 'linear-key', jira: 'old-value', jiraBaseUrl: 'https://acme.atlassian.net' } } };
+    vi.mocked(loadConfigSync).mockReturnValueOnce(stored).mockReturnValueOnce(stored);
+    await saveJiraToken({ jira: 'new-value', jira_email: 'dev@example.com' });
+    const written = parseYaml(vi.mocked(writeFile).mock.calls.at(-1)![1] as string);
+    expect(written.tracker_keys).toEqual({ linear: 'linear-key', jira: 'new-value', jira_email: 'dev@example.com', jira_base_url: 'https://acme.atlassian.net' });
   });
 });

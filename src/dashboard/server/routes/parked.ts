@@ -28,7 +28,7 @@
  * exists. Rows contain no secrets — this route is a GET and mutates nothing.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { isPaneStateLive, type DerivedIssueState } from '@overdeck/contracts';
 
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';

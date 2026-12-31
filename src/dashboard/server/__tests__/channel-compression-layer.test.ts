@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib';
 
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
 import { Effect, Exit, Layer, Scope, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { makeChannelCompressionLayer } from '../channel-compression-layer.js';

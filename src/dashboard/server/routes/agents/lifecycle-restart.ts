@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path';
 
 import { Cause, Data, Effect, Exit } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { resolveStaffing } from '../../../../lib/agents/staffing.js';
 import {
@@ -29,7 +29,7 @@ import {
 import { canUseHarness, GeminiHarnessError } from '../../../../lib/harness-policy.js';
 import { normalizeModelOverride, requireModelOverride } from '../../../../lib/model-validation.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
-import { requireIssueHome } from '../../../../lib/issue-home.js';
+import { requireStartableIssue } from '../../../../lib/issue-home.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { killSession } from '../../../../lib/tmux.js';
 import { listLiveAgentIds } from '../../../../lib/terminal-backends/inventory.js';
@@ -64,7 +64,7 @@ export const postAgentResumeRoute = HttpRouter.add(
     const origin = messageOriginForRequest(yield* HttpServerRequest.HttpServerRequest, message);
     if (!origin.ok) return origin.response;
     const agentIssue = getAgentState(id)?.issueId;
-    if (agentIssue) requireIssueHome(agentIssue);
+    if (agentIssue) requireStartableIssue(agentIssue);
     let resumeModel: string | undefined;
     try {
       resumeModel = normalizeModelOverride(model);
@@ -190,7 +190,7 @@ export const postAgentRecoverRoute = HttpRouter.add(
     if (!stateBeforeRecover) {
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
-    if (stateBeforeRecover.issueId) requireIssueHome(stateBeforeRecover.issueId);
+    if (stateBeforeRecover.issueId) requireStartableIssue(stateBeforeRecover.issueId);
     if (!force) {
       const pendingDecision = yield* Effect.promise(() => detectPendingOperatorDecision(id));
       if (pendingDecision) {
@@ -274,7 +274,7 @@ export const postAgentRestartRoute = HttpRouter.add(
     if (!agentState) {
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
-    if (agentState.issueId) requireIssueHome(agentState.issueId);
+    if (agentState.issueId) requireStartableIssue(agentState.issueId);
     if (!force) {
       const pendingDecision = yield* Effect.promise(() => detectPendingOperatorDecision(id));
       if (pendingDecision) {
@@ -467,7 +467,7 @@ export const postAgentRestartFreshRoute = HttpRouter.add(
       return jsonResponse({ error: `Agent ${id} not found` }, { status: 404 });
     }
     const issueId = agentState.issueId ?? id.replace(/^agent-/, '').toUpperCase();
-    const home = requireIssueHome(issueId); // PAN-7807: before the session is closed and its state is removed
+    const home = requireStartableIssue(issueId); // PAN-7807: before the session is closed and its state is removed
     const issueStage = getIssueStage(issueId);
     if (wantsSpawn && isTerminalIssueStage(issueStage)) {
       return jsonResponse({

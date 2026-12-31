@@ -11,7 +11,7 @@
 import { randomBytes } from 'node:crypto';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
@@ -115,13 +115,13 @@ const postConversationSearchReindexRoute = HttpRouter.add(
         const batch = conversationSearchActivity.beginBatch('full-reindex');
         try {
           const result = await fullReindexConversationSearch({ onProgress: (p) => batch.progress(p) });
-          // PAN-3771: feed reindex outcomes into the banner health state.
+          // PAN-3771: feed reindex outcomes into the search health state.
           const firstError = result.errors[0];
           if (firstError) {
             recordConversationSearchFailure(firstError.message);
             batch.recordError(firstError.message);
           } else if (!result.disabled) {
-            recordConversationSearchSuccess();
+            recordConversationSearchSuccess({ embedded: result.chunksIndexed > 0 });
           }
           return jsonResponse(result);
         } catch (error) {

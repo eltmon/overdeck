@@ -1,0 +1,25 @@
+{
+  "program": "codex-notify-hook",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "stdin": {
+    "type": "agent-turn-complete",
+    "thread-id": "thread-1",
+    "last-assistant-message": "The tests pass."
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [],
+    "files": {
+      "heartbeats/agent-pan-1.json": {
+        "timestamp": "{{any}}",
+        "tool_name": "agent-turn-complete",
+        "last_action": "The tests pass.",
+        "thread_id": "thread-1"
+      },
+      "agents/agent-pan-1/turn-completed": "{{any}}Z\n"
+    }
+  }
+}

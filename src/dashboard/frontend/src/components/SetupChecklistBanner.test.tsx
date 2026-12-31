@@ -9,10 +9,15 @@ vi.mock('sonner', () => ({
   toast: { success: toastSuccess, error: vi.fn() },
 }));
 
+// The jobs have their own tests; here none runs.
+vi.mock('./home/useSetupInstalls', () => ({ useSetupInstalls: () => ({ targets: null, requestErrors: {}, install: installMock }) }));
+const { installMock } = vi.hoisted(() => ({ installMock: vi.fn() }));
+
 describe('SetupChecklistBanner', () => {
   const originalClipboard = navigator.clipboard;
 
   beforeEach(() => {
+    installMock.mockClear();
     localStorage.clear();
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
@@ -66,6 +71,29 @@ describe('SetupChecklistBanner', () => {
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('safe diagnostics'));
     expect(fetchMock).toHaveBeenLastCalledWith('/api/diagnostics/setup');
     expect(toastSuccess).toHaveBeenCalledWith('Diagnostics copied');
+  });
+
+  it.each(['linux', 'win32'])('gives each missing tool on %s one button and shows no command (PAN-8103, PAN-8132)', async (platform) => {
+    const check = (id: string, name: string, required: boolean, command: string) =>
+      ({ id, name, required, purpose: 'What it is for', found: false, version: null, install: { linux: command, mac: command, win: command } });
+    const report = {
+      platform, allRequiredFound: false,
+      checks: [check('git', 'git', true, 'sudo apt install git'), check('herdr', 'Herdr', true, 'pan install'), check('gh', 'GitHub CLI', false, 'brew install gh'),
+        check('docker', 'Docker', false, 'https://docs.docker.com')],
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => report }));
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <SetupChecklistBanner />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Show checklist' }));
+    expect(screen.getByText(/missing required tools/)).toBeInTheDocument();
+    for (const button of screen.getAllByRole('button', { name: /^(?:Install|Set up)$/ })) fireEvent.click(button);
+    expect(installMock.mock.calls).toEqual([['tools'], ['herdr'], ['gh']]);
+    expect(screen.getByRole('link', { name: "Open Docker's page" })).toHaveAttribute('href', 'https://docs.docker.com/get-docker/');
+    expect(container.querySelector('code')).toBeNull();
+    expect(container.textContent).not.toMatch(/\b(?:pan|brew|sudo)\b/);
   });
 
   it('is hidden on the Home tab but shown on other tabs (PAN-4282 D11)', async () => {

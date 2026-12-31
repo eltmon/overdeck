@@ -1,0 +1,710 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-30T16:46:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8033: The Simple issue page goes; the address of an issue opens the full page for everybody",
+    "updated": "2026-12-30T16:48:37.781Z"
+  },
+  "plan": {
+    "id": "pan-8033",
+    "title": "The Simple issue page goes; the address of an issue opens the full page for everybody",
+    "status": "running",
+    "uid": "74b5f5b8-1a27-4478-8c95-766e247f70bb",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 5,
+    "created": "2026-12-30T16:46:30Z",
+    "updated": "2026-12-30T16:48:37.781Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8033",
+        "label": "PAN-8033",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "issue-view",
+      "dashboard",
+      "removal"
+    ],
+    "narratives": {
+      "Problem": "A browser that remembers the mode Simple gets a second, smaller issue page at the address of an issue. Since PAN-8026 the issue view has all of its functions, so the page is a copy that must be kept in step.",
+      "Proposal": "Prove each function of the page in the issue view, let the address open the full page in both modes, then delete the page and the code that only it used.",
+      "NonGoals": "- Phone screens (PAN-7941).\n- The two Homes, the switch in the header of Home, its setting and the stored mode (PAN-8034).\n- No change of the sections, titles, sentences or buttons of Home, the Board or the Loop.\n- No change of the \"Launch\" card on the full page.\n- A message to a stopped agent does not wake it; no change of the message box.\n- No new route, setting or feature flag.\n- No raised ratchet baseline or allowlist row.\n- No change to records: `docs/design/pan-8024/`, `docs/prds/`, `changelog.mdx`."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The switch on Home stays until #8034; for issues it ends here.",
+        "rationale": "PRD D-1. #8034 replaces both Homes and names the switch, the setting and the stored mode as its own work."
+      },
+      {
+        "summary": "The page behind a drawer in the mode Simple stays Home.",
+        "rationale": "PRD D-2."
+      },
+      {
+        "summary": "SimpleBrowserTabs moves to the issue view, HomeSwitch stays for Home, StartReport and SimpleTerminalExcerpt stay.",
+        "rationale": "PRD D-3. They have readers outside the page."
+      },
+      {
+        "summary": "\"Get help\" gets a proof and no code.",
+        "rationale": "PRD D-4. PAN-8026 added it."
+      },
+      {
+        "summary": "A message to an agent that has stopped starts a new conversation; Recover and Resume wake the agent.",
+        "rationale": "PRD D-5, as PAN-8026 D-9 decided."
+      },
+      {
+        "summary": "The \"Launch\" card on the full page stays.",
+        "rationale": "PRD D-6. PAN-8026 D-12 left the decision to this issue."
+      },
+      {
+        "summary": "Fields of the shared derivation that only the page read are removed; two fields that nobody read before stay and are named in the pull request.",
+        "rationale": "PRD D-7."
+      },
+      {
+        "summary": "The retired list scripts/frontend-test-subset.txt is not touched.",
+        "rationale": "PRD D-8."
+      },
+      {
+        "summary": "The deleted browser specs are replaced by one spec with the flows that no other spec has.",
+        "rationale": "PRD D-9."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "address-full-page",
+          "expected": "An issue address opens the full page in every mode that the browser remembers.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "`/issues/<ID>` opens the full page, whatever mode the browser remembers."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "address",
+            "criterion": "address.ac1"
+          }
+        },
+        {
+          "id": "get-help",
+          "expected": "\"Get help\" is in the Actions menu.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "\"Get help\" is in the Actions menu."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac5"
+          }
+        },
+        {
+          "id": "page-removed",
+          "expected": "The Simple issue page and the code that only it uses are gone.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The page, its styles and the code that only it uses are removed."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "remove-page",
+            "criterion": "remove-page.ac1"
+          }
+        },
+        {
+          "id": "next-step",
+          "expected": "Merge, start, get unstuck and fix the findings are the one button at the top of the drawer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The next step as one button: merge, start, get unstuck, fix the findings"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac1"
+          }
+        },
+        {
+          "id": "see-changes",
+          "expected": "The tab Changes shows what changed.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "See what changed"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac2"
+          }
+        },
+        {
+          "id": "answer-question",
+          "expected": "A card at the top answers a question and shows the end of the terminal when the question cannot be quoted.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Answer a question, with the piece of terminal when the question cannot be quoted"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac3"
+          }
+        },
+        {
+          "id": "write-to-agent",
+          "expected": "The full message box is at the bottom.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Message box at the bottom, now the full one"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac2"
+          }
+        },
+        {
+          "id": "work-told",
+          "expected": "\"Latest\" tells the work in sentences with the time and the browser pages, and \"Short\" tells the full story.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The work told in sentences, the usual time of a step, the browser pages of the agent"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac4"
+          }
+        },
+        {
+          "id": "who-talks",
+          "expected": "The tab Conversation names the work agent, the planner and the reviewer.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Show who is talking: work agent, planner, reviewer"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "prove-functions",
+            "criterion": "prove-functions.ac2"
+          }
+        },
+        {
+          "id": "switch-ends",
+          "expected": "No issue view has the switch between Simple and Advanced, and the mode does not change what an issue address opens. The switch of Home ends with #8034.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The switch between Simple and Advanced"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "address",
+            "criterion": "address.ac3"
+          }
+        },
+        {
+          "id": "wide-and-narrow",
+          "expected": "The result is checked in a real browser, wide and narrow, with pictures.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Checked in a real browser, wide and narrow, with the pictures looked at."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac4"
+          }
+        },
+        {
+          "id": "docs",
+          "expected": "The documents, the user pages and a changelog entry describe one issue view.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "the user pages about these views, and a changelog entry are updated in the same pull request."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "walk-and-docs",
+            "criterion": "walk-and-docs.ac5"
+          }
+        }
+      ],
+      "sizeJustification": "The issue forbids that a function gets lost, so the page can go only together with the proof of each function at its new place, and the documents must change in the same pull request. Half of the files are deleted, and most of the others are tests or comments that name the deleted page and change by a few lines. Split into sibling issues, the first one would leave dead code and tests of a page that nobody can open.",
+      "canonicalFilename": "2026-12-30-PAN-8033-the-simple-issue-page-goes-the-address-of-an-issue-opens-the-full-page-for-everybody.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "prove-functions",
+        "title": "A test finds each function of the Simple page in the issue view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:46:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/issueFunctions.noLoss.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/WorkStory.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueTopBand.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/drawer/issueFunctions.noLoss.test.tsx src/components/issue-view/WorkStory.test.tsx src/components/issue-view/IssueTopBand.test.tsx src/components/issue-view/IssueMessageDock.test.tsx"
+          ],
+          "expected_outputs": [
+            "the four named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8033.md: prove each function of the Simple page at its new place in the real drawer, before anything is removed."
+        },
+        "items": [
+          {
+            "id": "prove-functions.ac1",
+            "title": "Given a stuck issue and one with requested changes and a live agent, when \"Recover agent\" and \"Tell the agent to fix them\" are pressed at the top of the drawer, then each sends one request, to `/api/agents/agent-pan-1/recover` and to `/api/agents/agent-pan-1/tell`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prove-functions.ac2",
+            "title": "Given a merged issue with a pull request, a work agent, a planner and a reviewer, when the tabs open, then Changes shows the pull request as a link and Conversation names all three sessions.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prove-functions.ac3",
+            "title": "Given a question that cannot be quoted, then the card at the top of the drawer shows the last lines of the terminal; a sign-in of an agent, a Flywheel request that names two issues and one of the previous run each show as a card on the issues that they name and on no other.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prove-functions.ac4",
+            "title": "Given a working agent, then \"Latest\" shows its newest messages as sentences, how long it has run, the open browser tabs and \"The whole story\"; `WorkStory` without a limit renders the prompt as one line, tool calls as one-line actions and a failed one in the failure color.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prove-functions.ac5",
+            "title": "Given an issue on GitHub, when Actions opens, then \"Get help\" opens the address that `getHelpUrl` returns; and given a text typed for PAN-1, then the message box of PAN-2 is empty and PAN-1 shows the text again.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "address",
+        "title": "The address of an issue opens the full page in both modes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:46:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8033",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/routes.issueAddress.test.ts",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/components/simple/HomeSwitch.tsx",
+            "src/dashboard/frontend/src/components/simple/HomeSwitch.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/App.test.tsx src/App/routes.issueAddress.test.ts"
+          ],
+          "expected_outputs": [
+            "the two named test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "remove-page",
+            "walk-and-docs"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8033.md: remove the choice between two pages from the route, and the issue branch from HomeSwitch."
+        },
+        "items": [
+          {
+            "id": "address.ac1",
+            "title": "Given a browser that remembers the mode Simple, Advanced or none, when `/issues/PAN-1234` is loaded, then the address becomes `/command-deck/overdeck/PAN-1234`, the full page renders, and the history gets no additional entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address.ac2",
+            "title": "Given the mode Simple and Home on the screen, when Forward leads to `/issues/PAN-1234`, then the full page renders, and when Back is pressed, then Home renders.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address.ac3",
+            "title": "Given either mode, when an issue address with or without `?issue=`, `?tab=` or `?agent=` is opened, then no Simple issue page and no switch between Simple and Advanced renders on an issue.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "address.ac4",
+            "title": "Given an issue without a known project, then the address opens the drawer over the last surface and the URL stays; in the mode Simple that surface is Home.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "remove-page",
+        "title": "The Simple issue page and the files that only it uses are gone",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:46:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "refactor",
+          "issueLabel": "pan-8033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/simple/SimpleIssuePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleActivityFeed.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-issue-flywheel-asks.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-flywheel-asks.test.tsx",
+            "src/dashboard/frontend/src/components/simple/TalkItThrough.test.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleBrowserTabs.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueBrowserTabs.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueBrowserTabs.test.tsx",
+            "src/dashboard/frontend/src/components/issue-view/LatestWork.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueFlywheelAsks.tsx",
+            "src/dashboard/frontend/src/components/issue-view/IssueFlywheelAsks.test.tsx",
+            "src/dashboard/frontend/src/components/issue-times/sameWords.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/composerDrafts.ts",
+            "src/dashboard/frontend/src/lib/simple/useStartHold.ts",
+            "src/dashboard/frontend/src/lib/simple/uiMode.ts",
+            "src/dashboard/frontend/src/lib/__tests__/conformance-gates.test.ts",
+            "src/dashboard/frontend/src/App/__tests__/countAgreement.test.tsx",
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-states.spec.ts",
+            "src/dashboard/frontend/tests/pan-7978-simple-issue-flows.spec.ts",
+            "src/dashboard/frontend/tests/pan-8025-start-and-merge.spec.ts",
+            "src/dashboard/frontend/tests/usability-core-loop.spec.ts",
+            "src/dashboard/frontend/tests/theme-conformance.spec.ts",
+            "src/dashboard/frontend/tests/fixtures/simple-issue.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/issue-view/IssueBrowserTabs.test.tsx src/components/simple/simple-pages.test.tsx src/components/simple/simple-flywheel-asks.test.tsx src/components/simple/TalkItThrough.test.tsx src/components/issue-times/sameWords.test.tsx src/lib/__tests__/conformance-gates.test.ts src/App/__tests__/countAgreement.test.tsx src/App.test.tsx",
+            "npm run typecheck",
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8025-start-and-merge.spec.ts"
+          ],
+          "expected_outputs": [
+            "the eight named test files pass",
+            "typecheck ends without an error",
+            "the named browser spec passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8033.md: delete the page and its files, move the browser tabs to the issue view, and correct every test that named them."
+        },
+        "items": [
+          {
+            "id": "remove-page.ac1",
+            "title": "Given the repository, when `git grep` searches `src/dashboard/frontend` for `SimpleIssuePage`, `SimpleActivityFeed`, `IssueFlywheelAsks`, `simpleIssueId`, `issueRouteSurface`, `composerDrafts`, `useStartHold` or `simple-issue-page`, then it returns nothing.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-page.ac2",
+            "title": "Given an issue with an open browser tab, then \"Latest\" shows it with title and host, and a plain click opens it over the page; a pending sign-in shows in the top band and not there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-page.ac3",
+            "title": "Given Home in the mode Simple, then it renders the same sections, cards and buttons as before, and a click on an issue opens the drawer.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "remove-page.ac4",
+            "title": "Given the merge row of `pan-8025-start-and-merge.spec.ts`, when the address of a ready issue is opened in the mode Simple, then \"Merge to main\" of the top band asks first, sends one request after the answer, and says the reason of a refusal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prune-shared",
+        "title": "The shared derivation and parts keep only what Home, the Board, the Loop and the issue view read",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:46:30Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-8033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/simple/derive.ts",
+            "src/dashboard/frontend/src/lib/simple/userFacingState.ts",
+            "src/dashboard/frontend/src/lib/simple/phases.ts",
+            "src/dashboard/frontend/src/lib/simple/strings.ts",
+            "src/dashboard/frontend/src/lib/simple/feedEntries.ts",
+            "src/dashboard/frontend/src/lib/simple/startProblem.ts",
+            "src/dashboard/frontend/src/components/simple/parts.tsx",
+            "src/dashboard/frontend/src/components/simple/StartReport.tsx",
+            "src/dashboard/frontend/src/components/issue-view/WorkStory.tsx",
+            "src/dashboard/frontend/src/components/needsYou/QuestionCard.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/RowButton.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/simple-derive.test.ts",
+            "src/dashboard/frontend/src/lib/__tests__/simple-foundations.test.ts",
+            "scripts/manual-memo-baseline.txt",
+            "scripts/react-compiler-skip-baseline.txt",
+            "scripts/state-words-baseline.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-derive.test.ts src/lib/__tests__/simple-foundations.test.ts src/components/issue-view/WorkStory.test.tsx src/components/simple/simple-pages.test.tsx src/components/KanbanBoard/NeedsYouStrip.test.tsx src/lib/loop/__tests__/groups.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "typecheck ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8033.md: remove the fields, parameters, parts and strings that only the page read, and lower the three ratchet files."
+        },
+        "items": [
+          {
+            "id": "prune-shared.ac1",
+            "title": "Given each remaining row of the state table in `simple-derive.test.ts`, then `deriveSimpleIssue` returns the same title and the same `primaryAction` as before the change.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-shared.ac2",
+            "title": "Given a vetoed, an epic and a parked issue, then `deriveSimpleIssue` returns the reason of the first of these that applies, in this order, and a start that is recorded as running or failed still returns \"Getting ready\" or \"The start failed\" with its reason.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-shared.ac3",
+            "title": "Given the repository, when `git grep` searches the frontend for `StepsTrack`, `StatusCard`, `simpleStepIndex`, `secondaryActions`, `PageStart` or `startable`, then it returns no use of the pruned code.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prune-shared.ac4",
+            "title": "Given the three ratchet files, then the diff contains only removed or lowered rows, and the row of `SimpleIssuePage.tsx` exists in none of them.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "walk-and-docs",
+        "title": "A browser walk shows the full page for everybody, and the documents describe one issue view",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-30T16:46:30Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-8033",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-8033-issue-address.spec.ts",
+            "docs/ISSUE-VIEW.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md",
+            "docs/FLYWHEEL.md",
+            "features/dashboard-views.mdx",
+            "features/browser.mdx",
+            "changelog.d/pan-8033.md",
+            "docs/screenshots/pan-8033/*.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-8033-issue-address.spec.ts tests/pan-8025-start-and-merge.spec.ts tests/pan-8026-issue-top.spec.ts tests/pan-8027-issue-drawer.spec.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four named browser specs pass",
+            "lint:docs ends without an error"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8033.md: walk every function from an issue address in a real browser, keep the pictures, and correct the documents."
+        },
+        "items": [
+          {
+            "id": "walk-and-docs.ac1",
+            "title": "Given an isolated dashboard and a browser that stored the mode Simple, Advanced or none, when `/issues/PAN-1` is loaded at 1440 and at 390 px, then the full page shows its top band, no drawer is open, and Back does not return to `/issues/PAN-1`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac2",
+            "title": "Given the mode Simple, when each row of the PRD table \"Where each function goes\" is used by real presses from the full page at both widths, then each one opens or acts there, the message box sends its text, and each action sends its request once.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac3",
+            "title": "Given a start that a restart cut off, then its reason shows under the title after a reload and in a second tab; given a start that still runs, then Start is disabled after a reload; given an unreachable server, then the button of the band is disabled.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac4",
+            "title": "Given `docs/screenshots/pan-8033/`, then it shows the full page wide and narrow, light and dark, and no text is cut off or scrolls sideways.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "walk-and-docs.ac5",
+            "title": "Given `docs/ISSUE-VIEW.md` and `features/dashboard-views.mdx`, then their address tables show one row for a computer in every mode, no page describes a Simple issue page, the sections on Start and Merge remain, and `changelog.d/pan-8033.md` names the change under \"Improved\".",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "prove-functions",
+        "to": "remove-page",
+        "type": "blocks"
+      },
+      {
+        "from": "address",
+        "to": "remove-page",
+        "type": "blocks"
+      },
+      {
+        "from": "remove-page",
+        "to": "prune-shared",
+        "type": "blocks"
+      },
+      {
+        "from": "prune-shared",
+        "to": "walk-and-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

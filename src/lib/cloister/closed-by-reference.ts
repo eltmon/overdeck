@@ -24,7 +24,9 @@ import { existsSync } from 'node:fs';
 
 import { hasEpicLabel } from '../backlog/pickup.js';
 import { isRepositoryDeferred } from '../github-state/deferred.js';
+import { codeRepositoryOfPrefix } from '../projects/issues-repo.js';
 import { isRepositoryResting } from '../projects/resting.js';
+import { staysLocalRepository } from '../projects/stays-local.js';
 import { trackerGaveNoAnswer } from '../tracker/missing-answer.js';
 import { runGh } from '../github-quota/run-gh.js';
 import { branchNamesIssue } from '../issue-pr-reference.js';
@@ -102,6 +104,8 @@ export interface ClosedByReferenceDeps {
   repos: () => ReadonlyArray<{ owner: string; repo: string; prefix: string }>;
   gh: (args: string[]) => Promise<string>;
   hasWorkspace: (issueId: string) => boolean;
+  /** PAN-8020: `owner/repo` of the pull requests, when the tickets of this prefix are kept in another repository; else null. */
+  codeRepository?: (prefix: string) => string | null;
   /** Moves when an issue changes or a pull request merges. Null while that is not known yet; undefined when nobody will know. */
   changeMark: (repository: string) => RepositoryMark;
   /** The last answers, also over a restart (PAN-7419). */
@@ -114,6 +118,10 @@ const defaultDeps: ClosedByReferenceDeps = {
   hasWorkspace: (issueId) => {
     const path = getIssueWorkspacePath(issueId);
     return path !== null && existsSync(path);
+  },
+  codeRepository: (prefix) => {
+    const code = codeRepositoryOfPrefix(prefix);
+    return code && !staysLocalRepository(code) ? code : null;
   },
   kept: new KeptAnswers<Search>('close-out-searches'),
   changeMark: searchMark,
@@ -158,17 +166,21 @@ interface ChangedRepository {
  * The issues of each repository that can have become a candidate, or stopped being one, since its last look. Null for a
  * repository whose changes do not fit on a page: it is searched as a whole.
  */
-async function changedIssues(due: ReadonlyArray<{ slug: string; since: number }>, gh: ClosedByReferenceDeps['gh']): Promise<Array<IssueNode[] | null>> {
-  const aliases = due.map(({ slug, since }, index) => {
+async function changedIssues(due: ReadonlyArray<{ slug: string; code: string; since: number }>, gh: ClosedByReferenceDeps['gh']): Promise<Array<IssueNode[] | null>> {
+  const repository = (slug: string) => {
     const [owner, name] = slug.split('/');
-    return `r${index}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
+    return `repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)})`;
+  };
+  const aliases = due.map(({ slug, code, since }, index) => {
+    return `r${index}: ${repository(slug)} {
       issues(first: ${CHANGED_PAGE}, filterBy: { since: ${JSON.stringify(new Date(since).toISOString())} }, orderBy: { field: UPDATED_AT, direction: DESC }) { pageInfo { hasNextPage } nodes { ...I } }
-      merged: pullRequests(states: MERGED, first: ${MERGED_PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { updatedAt closingIssuesReferences(first: 10) { nodes { ...I } } } }
+    ${code === slug ? '' : `}\n    c${index}: ${repository(code)} {\n`}  merged: pullRequests(states: MERGED, first: ${MERGED_PAGE}, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { updatedAt closingIssuesReferences(first: 10) { nodes { ...I } } } }
     }`;
   });
   const answer = JSON.parse(await gh(['api', 'graphql', '-f', `query=query { ${aliases.join('\n')} } ${ISSUE_FRAGMENT}`]))?.data as Record<string, ChangedRepository | null> | undefined;
-  return due.map(({ slug, since }, index) => {
-    const { issues, merged } = answer?.[`r${index}`] ?? {};
+  return due.map(({ slug, code, since }, index) => {
+    const issues = answer?.[`r${index}`]?.issues;
+    const merged = answer?.[code === slug ? `r${index}` : `c${index}`]?.merged;
     if (!issues || !merged || issues.pageInfo.hasNextPage) return null;
     const oldest = merged.nodes.at(-1);
     if (merged.nodes.length === MERGED_PAGE && Date.parse(oldest!.updatedAt) >= since) return null;
@@ -182,13 +194,14 @@ export function hasWorkOfItsOwn(labels: readonly string[]): boolean {
   return hasEpicLabel([...labels]) || labels.some((label) => OWN_WORK_LABELS.has(label.toLowerCase()));
 }
 
-function isClosedByAnotherIssue(issue: IssueNode, prefix: string, slug: string): boolean {
+/** `code` is the repository whose pull requests count. */
+function isClosedByAnotherIssue(issue: IssueNode, prefix: string, code: string): boolean {
   if (issue.state !== 'OPEN') return false;
   const issueId = `${prefix}-${issue.number}`;
   const namesIssue = new RegExp(`(^|[^a-z0-9])${prefix}-\\d+`, 'i');
   if (hasWorkOfItsOwn(issue.labels.nodes.map(({ name }) => name.toLowerCase()))) return false;
   const merged = issue.closedByPullRequestsReferences.nodes
-    .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === slug.toLowerCase());
+    .filter((ref) => ref.state === 'MERGED' && ref.repository.nameWithOwner.toLowerCase() === code.toLowerCase());
   return merged.some((ref) => namesIssue.test(ref.headRefName ?? '')) && !merged.some((ref) => branchNamesIssue(ref.headRefName ?? '', issueId));
 }
 
@@ -205,13 +218,16 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   lastScanAt = now;
   const firstScan = firstScanAt ??= now;
   const deps: ClosedByReferenceDeps = { ...defaultDeps, ...overrides };
-  const repositories: Array<{ slug: string; prefix: string; mark: RepositoryMark }> = [];
+  const repositories: Array<{ slug: string; code: string; prefix: string; mark: RepositoryMark }> = [];
   const seen = new Set<string>();
   for (const { owner, repo, prefix } of deps.repos()) {
     const slug = `${owner}/${repo}`;
     if (seen.has(slug.toLowerCase())) continue;
     seen.add(slug.toLowerCase());
-    const mark = deps.changeMark(slug);
+    const code = deps.codeRepository?.(prefix) ?? slug;
+    // A merge in the code repository changes nothing in the one of the tickets.
+    const marks = code === slug ? [deps.changeMark(slug)] : [deps.changeMark(slug), deps.changeMark(code)];
+    const mark = marks.includes(null) ? null : marks.includes(undefined) ? undefined : marks.join(' ');
     const isDeferred = isRepositoryDeferred(slug);
     const since = knowableSince.at(slug, isDeferred, firstScan, now);
     if (!searches.has(slug)) {
@@ -223,7 +239,7 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
         continue;
       }
     }
-    repositories.push({ slug, prefix, mark });
+    repositories.push({ slug, code, prefix, mark });
   }
 
   const isDue = ({ slug, mark }: { slug: string; mark: RepositoryMark }): boolean => {
@@ -242,9 +258,9 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   };
 
   // One question for all that changed. Only the one that was searched as a whole the longest ago can be due for that again.
-  const changedOnes = repositories.flatMap(({ slug, prefix, mark }) => {
+  const changedOnes = repositories.flatMap(({ slug, code, prefix, mark }) => {
     const last = searches.get(slug);
-    return last?.mark && mark && isDue({ slug, mark }) ? [{ slug, prefix, mark, last, since: last.at - OVERLAP_MS }] : [];
+    return last?.mark && mark && isDue({ slug, mark }) ? [{ slug, code, prefix, mark, last, since: last.at - OVERLAP_MS }] : [];
   });
   const oldest = Math.min(...changedOnes.map(({ last }) => last.wholeAt));
   const whole = now - oldest >= WHOLE_SEARCH_MS ? changedOnes.find(({ last }) => last.wholeAt === oldest) : undefined;
@@ -252,12 +268,12 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   if (recent.length > 0) {
     try {
       const answers = await changedIssues(recent, deps.gh);
-      for (const [index, { slug, prefix, mark, last }] of recent.entries()) {
+      for (const [index, { slug, code, prefix, mark, last }] of recent.entries()) {
         const changed = answers[index];
         if (!changed) continue;
         const touched = new Map(changed.map((issue) => [`${prefix}-${issue.number}`, issue]));
         const found = [...last.found.filter(({ issueId }) => !touched.has(issueId)),
-          ...[...touched.values()].filter((issue) => isClosedByAnotherIssue(issue, prefix, slug)).map((issue) => candidateOf(issue, prefix))];
+          ...[...touched.values()].filter((issue) => isClosedByAnotherIssue(issue, prefix, code)).map((issue) => candidateOf(issue, prefix))];
         note(slug, { at: now, wholeAt: last.wholeAt, mark, found });
       }
     } catch (error) {
@@ -266,10 +282,10 @@ export async function listClosedByReferenceIssues(now: number, overrides: Partia
   }
 
   const candidates: AutoCloseOutCandidate[] = [];
-  for (const { slug, prefix, mark } of repositories) {
+  for (const { slug, code, prefix, mark } of repositories) {
     if (isDue({ slug, mark }) && !unreachable) {
       try {
-        const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, slug)).map((issue) => candidateOf(issue, prefix));
+        const found = (await openIssuesWithPullRequests(slug, deps)).filter((issue) => isClosedByAnotherIssue(issue, prefix, code)).map((issue) => candidateOf(issue, prefix));
         note(slug, { at: now, wholeAt: now, mark, found });
       } catch (error) {
         failed(slug, error);

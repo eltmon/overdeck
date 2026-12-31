@@ -201,3 +201,39 @@ describe('a prefix that several projects share (PAN-7807)', () => {
     expect(resolveGitHubIssue('ACME-3')).toEqual({ isGitHub: false });
   });
 });
+
+describe('tickets in issues_repo (PAN-8020)', () => {
+  const app = (extra: object = {}) => ({ name: 'app', path: '/p/app', issue_prefix: 'ABC', github_repo: 'o/code', issues_repo: 'o/tickets', ...extra });
+  const register = (projects: object) => mockLoadProjectsConfig.mockReturnValue({ projects } as never);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(existsSync).mockReturnValue(false);
+  });
+
+  it('answers the ticket and the code from different repositories, also against GITHUB_REPOS', () => {
+    register({ app: app() });
+    for (const env of [false, true]) {
+      vi.mocked(existsSync).mockReturnValue(env);
+      vi.mocked(readFileSync).mockReturnValue('GITHUB_REPOS=o/code:ABC,o/other:OTH\n');
+      expect(resolveGitHubIssue('ABC-12')).toEqual({ isGitHub: true, owner: 'o', repo: 'tickets', prefix: 'ABC', number: 12 });
+      expect(resolveGitHubPullRequestRepo('ABC-12')).toEqual({ owner: 'o', repo: 'code' });
+      expect(resolveGitHubIssue('OTH-1').isGitHub).toBe(env);
+    }
+  });
+
+  it('does not bring an entry of GITHUB_REPOS back for a wrong value', () => {
+    vi.mocked(existsSync).mockReturnValue(true);
+    vi.mocked(readFileSync).mockReturnValue('GITHUB_REPOS=o/code:ABC\n');
+    register({ app: app({ issues_repo: 'tickets' }) });
+    expect(resolveGitHubIssue('ABC-12')).toEqual({ isGitHub: false });
+    expect(resolveTrackerType('ABC-12')).toBe('github');
+  });
+
+  it('finds the pull requests of a shared prefix in the code repository of the home', () => {
+    register({ app: app(), web: app({ name: 'web', path: '/p/web', github_repo: 'o/web' }) });
+    vi.mocked(resolveProjectFromIssueSync).mockReturnValue({ projectKey: 'web', projectName: 'web', projectPath: '/p/web' });
+    expect(resolveGitHubIssue('ABC-12')).toMatchObject({ repo: 'tickets', number: 12 });
+    expect(resolveGitHubPullRequestRepo('ABC-12')).toEqual({ owner: 'o', repo: 'web' });
+  });
+});

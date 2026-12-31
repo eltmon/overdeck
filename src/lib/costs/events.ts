@@ -19,7 +19,7 @@ import {
 import { open } from 'fs/promises';
 import { join } from 'path';
 import { homedir } from 'os';
-import type { EffortLevel } from '@overdeck/contracts';
+import type { CostBasis, EffortLevel } from '@overdeck/contracts';
 import { insertCostEvent } from '../overdeck/cost-sync.js';
 import type { SqliteDatabase } from '../database/driver.js';
 import { appendToWal } from './wal.js';
@@ -59,6 +59,9 @@ export interface CostEvent {
 
   /** What the model received in the request's last step (PAN-7459); main Claude transcripts only. */
   contextTokens?: number;
+
+  /** What `cost` rests on, for a call through a custom gateway (PAN-8204); with `unknown`, `cost` is 0 and means nothing. */
+  costBasis?: CostBasis;
 
   /** This line only adds to requests recorded earlier and is not a request: the price of 1-hour cache writes (PAN-7459), or tokens of a later transcript line (PAN-7898). */
   correction?: 'cache-ttl' | 'late-usage';
@@ -198,7 +201,7 @@ export interface AppendCostEventOptions {
  * of events from concurrent processes is non-deterministic.
  *
  * This is acceptable because:
- * 1. Each agent runs in its own process with its own heartbeat-hook
+ * 1. Each agent runs in its own process with its own PostToolUse hook
  * 2. Event timestamps provide ordering
  * 3. Aggregation is commutative (order doesn't affect totals)
  */

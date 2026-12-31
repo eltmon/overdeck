@@ -25,6 +25,13 @@ describe('checkCoreCommands', () => {
     expect(tmux?.status).toBe('error');
   });
 
+  it('has no tmux row on Windows (PAN-8131)', () => {
+    for (const backend of ['herdr', 'tmux'] as const) {
+      const checks = checkCoreCommands({ backend, has: () => false, platform: 'win32' });
+      expect(checks.map((check) => check.name)).toEqual(['Git', 'Node.js']);
+    }
+  });
+
   it('reports git and Node.js as ok when present, with no Claude CLI row (PAN-6202)', () => {
     const checks = checkCoreCommands({ backend: 'herdr', has: () => true });
     expect(checks.find((c) => c.name === 'Git')).toMatchObject({ status: 'ok' });

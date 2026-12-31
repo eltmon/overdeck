@@ -177,7 +177,7 @@ terminal of every running reviewer stayed empty.
 On macOS and Linux, the dashboard installs a missing Herdr binary at startup when Herdr is
 selected and a non-root user runs the default home outside CI, Vitest and peer dashboards.
 `startTerminalBackendBoot` starts one background job per process through the same installer as
-Home's **Set up** button. Both use `ensureHerdr({ mode: 'sync' })`. If the binary exists
+Home's **Set up** button, after the job for Node.js, Git and tmux ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)). Both use `ensureHerdr({ mode: 'sync' })`. If the binary exists
 but its server is stopped, the button can start it. Only the default home can update an existing
 binary, and only if Herdr confirms the server is stopped. A stale click while the server is
 running or its status is unknown leaves the binary unchanged.
@@ -185,7 +185,7 @@ running or its status is unknown leaves the binary unchanged.
 **A dead session server (PAN-7052).** A socket file outlives its server: after a host reboot it is
 still on disk and refuses every connection. On a systemd host the unit starts the server again; macOS
 has no unit, so `startTerminalBackendBoot` starts it, under the same conditions as the binary install
-(`herdrAutoInstallAllowed`: default home, primary dashboard, not root, not CI or Vitest). It starts
+(`automaticInstallAllowed`: default home, primary dashboard, not root, not CI or Vitest). It starts
 nothing until `probeHerdrServer` (`src/lib/herdr-setup/server-probe.ts`) proves the server dead:
 
 | Connection to the session socket | `herdr --session <session> server` process of this user | State | A server is started |
@@ -205,13 +205,11 @@ fails, the dashboard logs the reason and the next step, the **Get set up** card 
 `pan sync` (`herdrFailureMessage`). Nothing falls back to tmux.
 
 `pan up` requires tmux only under the tmux backend. Under Herdr a missing tmux prints a warning
-and `pan up` keeps starting; it does not try to install tmux. On macOS, no installer runs
-`brew install` when `brew` is not on PATH; the manual hint names a download URL instead
-(PAN-5169).
+and `pan up` keeps starting; the dashboard gets tmux at its start (PAN-8103).
 
 | Piece | Where | Notes |
 | --- | --- | --- |
-| Binary | `~/.local/bin/herdr` | Vendor installer (`https://herdr.dev/install.sh`); stable channel. `pan install` updates when `https://herdr.dev/latest.json` is newer; `pan sync` only when no session server runs for this home. |
+| Binary | `~/.local/bin/herdr` | The release pinned in `src/lib/managed-tools/pins.ts`, checked by sha256; stable channel. `pan install` updates when `https://herdr.dev/latest.json` is newer; `pan sync` only when no session server runs for this home. |
 | Config | `~/.config/herdr/config.toml` | `[session] resume_agents_on_restore = false`, edited line by line, checked by `herdr config check`, reloaded with `server reload-config`. |
 | Session server | `<session>-herdr.service` (`overdeck-herdr.service` for the default home) | systemd user unit with `OOMPolicy=continue` and `ManagedOOMPreference=avoid`, else a detached `herdr --session <session> server` logging to `~/.overdeck/logs/herdr-<session>.log`. |
 | Integrations | pilot set `pi`, `omp`, `kimi` (≥ 0.14.0), `opencode` | Installed only when the harness binary resolves. `claude`, `codex`, `hermes` are never installed or removed. |

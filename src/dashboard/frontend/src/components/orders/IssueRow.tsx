@@ -1,16 +1,15 @@
 /**
  * One issue in an order-book lane (PAN-5597 WI-6): position, id, the full
  * title, one status tag, and only the notes that apply. Row actions show on
- * hover and on keyboard focus. A plain click on the ID or title opens the
- * issue drawer (PAN-6954); a modified or middle click on the ID opens the
- * tracker in a new tab.
+ * hover and on keyboard focus. The ID and the title are links to the issue
+ * (PAN-6954, PAN-8072).
  */
-import { useState, type DragEvent, type MouseEvent } from 'react';
+import { useState, type DragEvent } from 'react';
 import type { OrderBookItem } from '@overdeck/contracts';
 import { GripVertical } from 'lucide-react';
 
-import { trackerIssueUrl } from '../../lib/issueLinks';
 import { IssuePeek } from '../issue-detail/IssuePeek';
+import { IssueAnchor } from '../issue-link/IssueAnchor';
 import type { ItemStatus, ItemStatusTone } from './itemStatus';
 
 export const STATUS_TAG_CLASSES: Record<ItemStatusTone, string> = {
@@ -71,14 +70,7 @@ export function IssueRow({
   const [planAtPickup, setPlanAtPickup] = useState(false);
   const [saving, setSaving] = useState(false);
   const landed = status.kind === 'landed';
-  const url = trackerIssueUrl(item.issue);
   const open = () => onOpenIssue(item.issue);
-  const openFromLink = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.defaultPrevented || event.button !== 0
-      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    open();
-  };
 
   const openOptions = () => {
     setPrereqs(item.prereqs.join(', '));
@@ -113,12 +105,11 @@ export function IssueRow({
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 px-3 py-2 text-xs @[640px]/book-issues:flex-nowrap">
         {!readOnly && <GripVertical className="hidden h-3.5 w-3.5 shrink-0 cursor-grab text-faint-foreground @[640px]/book-issues:block" aria-hidden="true" />}
         <span className="hidden w-7 shrink-0 font-mono text-[11px] text-faint-foreground @[640px]/book-issues:inline">{item.lane}{item.order}</span>
-        <IssuePeek issueId={item.issue}>{url
-          ? <a href={url} target="_blank" rel="noreferrer" onClick={openFromLink} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</a>
-          : <button type="button" onClick={open} className="w-[4.75rem] shrink-0 text-left font-mono text-[11px] text-foreground hover:text-primary hover:underline">{item.issue}</button>}
+        <IssuePeek issueId={item.issue}>
+          <IssueAnchor issueId={item.issue} onOpen={open} className="w-[4.75rem] shrink-0 font-mono text-[11px] text-foreground hover:text-primary hover:underline" />
         </IssuePeek>
         <IssuePeek issueId={item.issue} className="order-1 min-w-0 basis-full @[640px]/book-issues:order-none @[640px]/book-issues:flex-1">
-          <button type="button" onClick={open} className={`block max-w-full cursor-pointer truncate text-left hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</button>
+          <IssueAnchor issueId={item.issue} onOpen={open} className={`block w-fit max-w-full truncate hover:underline ${landed ? 'text-muted-foreground' : 'text-foreground'}`} title={title ?? item.issue}>{title ?? item.issue}</IssueAnchor>
           {!landed && notes.length > 0 && <div className="truncate text-[11px] text-muted-foreground">{notes.join(' · ')}</div>}
         </IssuePeek>
         {/* PAN-7060: the actions hang from the status tag and are drawn over the title, so they

@@ -348,6 +348,16 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
    depends on hinges on it, the PR facts carry an `error` instead of reading
    the marker as untrusted, so the merge gate and the ready set hold on an
    unknown verdict rather than read it as "not approved" (PAN-6710).
+
+   **A cancelled check of an optional workflow does not block** (PAN-8242).
+   "Checks green" leaves out a `CANCELLED` or `STALE` check whose workflow run
+   holds no CI test job, such as a cancelled Windows trial: GitHub keeps that
+   check on the head, and what Overdeck requires is the run with the test job.
+   `pan pr wait`, the scheduler's listing and the merge gate share this rule
+   (`withoutAbandonedRuns` in `src/lib/ci/checks-rule.ts`). These still block:
+   a cancelled job of the run that holds the test job, a check that failed or
+   still runs in any workflow, and a cancelled check when the head has no test
+   job or the row does not name its run.
 4. **Human clicks the dashboard Merge button** (or `gh pr merge`), or the
    auto-merge executor merges a scheduled entry. Both go through
    `triggerMerge`, which re-reads readiness from the merge gate alone and
@@ -963,6 +973,7 @@ setting for it:
 | --- | --- |
 | Overdeck merges by itself (GitHub, not polyrepo, not held for UAT, `OVERDECK_DISABLE_AUTO_MERGE` unset) and no tracker owns the ticket status (`status_owner: tracker`, PAN-7108) | Everything below |
 | Any other project with a GitHub repository | One activity entry with the merges since the last green commit, from the dashboard's own CI record and the local git log. No GitHub read, no write, no hold, no message |
+| A project where the `gh` user cannot push to any repository (PAN-8099), also where Overdeck merges by itself | The patrol treats it as the row above, with or without a star, and clears the entries that it wrote there before. The hold stays: a merge that the GitHub App makes still waits for a green `main` |
 
 In a project of the first kind that names another tracker than GitHub, no
 flaky-test issue is opened; the activity feed names the test instead.
@@ -1469,11 +1480,13 @@ and logs each reap as a warning that completion missed it.
 Docker cleanup happens at merge time because orphaned networks from merged
 workspaces accumulate and eventually block new workspace creation ("all
 predefined address pools have been fully subnetted" — Docker's default pool
-supports ~31 bridge networks). NEVER remove this cleanup step.
+supports ~31 bridge networks). New stacks take a subnet outside that pool
+(PAN-8174, [The networks of workspace stacks](WORKSPACES-AND-PROJECTS.md#the-networks-of-workspace-stacks-pan-8174)),
+but older stacks and other tools still use it. NEVER remove this cleanup step.
 
 The daemon can refuse below that count: Docker skips pool subnets that overlap
 host routes, so on the dev host it refused at 30 bridges (PAN-6752). A refused
-rebuild records the bridge count in
+rebuild records the count of bridges in the pool in
 `~/.overdeck/cache/docker-bridge-pool-refusal.json`, and the bridge-pool patrol
 and `pan doctor` then use that count as the limit while the record is valid:
 younger than 7 days, taken under the same daemon.json pools, and not
@@ -1493,7 +1506,9 @@ its containers (PAN-3900). `docker compose down` alone leaks the network when
 shared infra (overdeck-traefik) is still attached or the compose files are
 gone, so `stopWorkspaceDocker` and `teardownWorkspaceDockerByName`
 ([`src/lib/workspace-manager/docker.ts`](../src/lib/workspace-manager/docker.ts))
-finish with `removeComposeProjectNetworks`: every network labeled with the
+finish with `removeComposeProjectNetworks`, the one function that removes a
+stack's networks; the release after a stop and the eviction call it too: every
+network labeled with the
 compose project (`_devnet`, `_default`, custom names) is freed (its own
 containers removed, foreign ones only disconnected) and removed. Paths that
 remove a worktree out of band tear the stack down by name first: swarm slot
@@ -1923,10 +1938,17 @@ and the activity feed names the workspace that was kept, and why.
 | `pan hygiene --fix-safe` | yes | yes |
 | Close-out, approve and close (`teardownWorkspace`) | an answer is enough | yes, also for the branches; close-out finishes and keeps the folder |
 | Clean-up of one workspace by hand (`cleanup-workspace`) | yes | yes; it answers with the reason |
-| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes |
+| "Remove workspace" in Test stack (`POST /api/workspaces/:issueId/reap`) | no: it is asked for | yes, before any agent ends and once more after |
 | Strike completion and its fallback patrol | no, the merged strike branch decides | yes; a commit must be on some branch |
 | Swarm slot clean-up (`deacon-swarm-gc.ts`) | no, the merged slot branch decides | yes; a commit must be on some branch |
 | An operator's reset, cancel, `pan wipe`, `pan workspace destroy` | no | no: it is asked for |
+
+**"Remove workspace" looks, ends the agents, looks once more, and then removes** (PAN-8085). The route first asks
+`whyRemovalIsRefused` (`src/lib/lifecycle/teardown-gate.ts`). A reason to keep the folder is answered with 409 and the
+whole text for the person: the reason, and what to do next. Nothing is ended and nothing is deleted. Without one,
+`teardownWorkspace` ends the agents and asks the same checks again (`checkTeardown`), so a file that an agent wrote
+while it ended keeps the folder; the removal then counts as failed and Activity has the reason. Approve, close and
+close-out have no first look: they end the agents of a finished issue also when its folder stays.
 
 **The folder of a finished ticket goes 3 days after the close (PAN-7991).** Most
 folders go right after the close. `removeFinishedFolders`

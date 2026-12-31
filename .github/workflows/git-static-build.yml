@@ -1,0 +1,261 @@
+name: git-static-build
+
+# PAN-8103: Overdeck's own static Git for Linux. A new user's machine may have no
+# git, and Overdeck installs one without sudo. The ready-made portable build
+# (desktop/dugite-native) needs the system's libcurl.so.4, so its HTTPS fails on a
+# clean Debian. The installer downloads an asset this workflow published and
+# refuses it unless its sha256 matches the value pinned in
+# src/lib/managed-tools/pins.ts. How to publish a new version: docs/MANAGED-TOOLS.md.
+#
+# Trust chain, end to end:
+# 1. The three upstream source tarballs are checked against the hashes below
+#    before anything is unpacked.
+# 2. The build runs in an Alpine image pinned by digest. git is linked statically
+#    with curl and mbedTLS. mbedTLS, not OpenSSL: it is also licensed
+#    GPL-2.0-or-later, so the binary may be distributed under git's GPL-2.0.
+# 3. No binary may need a shared library, and the archive must clone over HTTPS
+#    and add a worktree in a clean debian:12-slim, on both architectures.
+# 4. The release job attests build provenance for each archive, so
+#    `gh attestation verify git-static-linux-<arch>.tar.gz -R eltmon/overdeck`
+#    names this workflow and the commit it ran at.
+#
+# It runs only when a `git-static-v<version>-<build>` tag is pushed, and the tag
+# must name GIT_VERSION and GIT_BUILD. The release is a prerelease and never
+# Latest, and update checks pick releases by tag shape, so neither the CLI nor the
+# desktop updater can offer it (see socat-build.yml, which works the same way).
+
+on:
+  push:
+    tags:
+      - 'git-static-v*'
+
+permissions:
+  contents: read
+
+env:
+  GIT_VERSION: 2.56.1
+  # Raise it when the same git is built again, for example with a newer curl.
+  GIT_BUILD: 1
+  GIT_SHA256: f0b0bf89264b9bd2e1c640363e7529643989da76281600473c50745cd34a607f
+  CURL_VERSION: 8.24.0
+  CURL_SHA256: fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174
+  MBEDTLS_VERSION: 3.6.8
+  MBEDTLS_SHA256: bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
+  # Multi-arch index digests.
+  ALPINE_IMAGE: alpine:3.23@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2
+  DEBIAN_IMAGE: debian:12-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Check the tag names GIT_VERSION and GIT_BUILD
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF_NAME" != "git-static-v${GIT_VERSION}-${GIT_BUILD}" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match git-static-v${GIT_VERSION}-${GIT_BUILD}"
+            exit 1
+          fi
+
+      - name: Download and verify the upstream source tarballs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work/src
+          cd work/src
+          curl -fsSL --retry 3 -O "https://www.kernel.org/pub/software/scm/git/git-${GIT_VERSION}.tar.xz"
+          curl -fsSL --retry 3 -O "https://curl.se/download/curl-${CURL_VERSION}.tar.xz"
+          curl -fsSL --retry 3 -O "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-${MBEDTLS_VERSION}/mbedtls-${MBEDTLS_VERSION}.tar.bz2"
+          sha256sum -c - <<SUMS
+          ${GIT_SHA256}  git-${GIT_VERSION}.tar.xz
+          ${CURL_SHA256}  curl-${CURL_VERSION}.tar.xz
+          ${MBEDTLS_SHA256}  mbedtls-${MBEDTLS_VERSION}.tar.bz2
+          SUMS
+
+      - name: Build static git in Alpine
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -i -e ARCH -e GIT_VERSION -e CURL_VERSION -e MBEDTLS_VERSION \
+            -v "$PWD/work:/work" "$ALPINE_IMAGE" sh -eu <<'BUILD'
+          test "$(uname -m)" = "$ARCH"
+          apk add --no-cache build-base linux-headers tar xz bzip2 zlib-dev zlib-static
+          mkdir -p /build /deps
+          cd /build
+          for source in /work/src/*.tar.*; do tar xf "$source"; done
+
+          cd "/build/mbedtls-${MBEDTLS_VERSION}"
+          make -j"$(nproc)" lib
+          mkdir -p /deps/include /deps/lib
+          cp -r include/mbedtls include/psa /deps/include/
+          cp library/*.a /deps/lib/
+
+          cd "/build/curl-${CURL_VERSION}"
+          # libidn2 of Alpine defines `error`, which breaks the static link of git.
+          # The CA bundle comes from Overdeck's wrapper (GIT_SSL_CAINFO).
+          ./configure --prefix=/deps --with-mbedtls=/deps --with-zlib --disable-shared --enable-static \
+            --without-libpsl --without-libidn2 --without-brotli --without-zstd --without-nghttp2 \
+            --without-ca-bundle --without-ca-path --disable-ldap --disable-docs --disable-manual
+          make -j"$(nproc)"
+          make install >/dev/null
+
+          cd "/build/git-${GIT_VERSION}"
+          # NO_EXPAT leaves out only http-push, the WebDAV push that git replaced in 2010.
+          gitmake() {
+            make "$@" \
+              RUNTIME_PREFIX=YesPlease NO_RUST=1 NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 NO_TCLTK=1 NO_GETTEXT=1 \
+              NO_EXPAT=1 NO_REGEX=NeedsStartEnd NO_INSTALL_HARDLINKS=1 INSTALL_SYMLINKS=1 \
+              prefix=/ gitexecdir=libexec/git-core template_dir=share/git-core/templates sysconfdir=/etc \
+              CURL_CONFIG=/deps/bin/curl-config CURL_CFLAGS=-I/deps/include \
+              CURL_LDFLAGS="$(/deps/bin/curl-config --static-libs)" \
+              CFLAGS="-O2 -Wall" LDFLAGS=-static
+          }
+          gitmake -j"$(nproc)" all
+          gitmake install DESTDIR=/out
+
+          for part in "git-${GIT_VERSION}/COPYING" "curl-${CURL_VERSION}/COPYING" "mbedtls-${MBEDTLS_VERSION}/LICENSE"; do
+            name=${part%%-*}
+            mkdir -p "/out/share/licenses/$name"
+            cp "/build/$part" "/out/share/licenses/$name/"
+          done
+
+          # Fail closed: readelf must parse each binary, and no binary may have an
+          # ELF interpreter or a NEEDED library.
+          command -v readelf
+          checked=0
+          for file in $(find /out/bin /out/libexec -type f); do
+            [ "$(head -c 4 "$file" | tail -c 3)" = ELF ] || continue
+            strip "$file"
+            headers=$(readelf -lW "$file")
+            dynamic=$(readelf -dW "$file")
+            case "$headers" in *"Program Headers"*) ;; *) echo "readelf printed no program headers for $file" >&2; exit 1 ;; esac
+            case "$headers" in *INTERP*) echo "$file has an ELF interpreter" >&2; exit 1 ;; esac
+            case "$dynamic" in *NEEDED*) echo "$file needs a shared library" >&2; exit 1 ;; esac
+            checked=$((checked + 1))
+          done
+          test "$checked" -ge 2
+          test -x /out/libexec/git-core/git-remote-https
+
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='2020-01-01 00:00:00Z' \
+            -C /out -cf - bin libexec share | gzip -9n > "/work/git-static-linux-${ARCH}.tar.gz"
+          BUILD
+          sha256sum "work/git-static-linux-${ARCH}.tar.gz"
+          ls -l "work/git-static-linux-${ARCH}.tar.gz"
+
+      - name: Clone over HTTPS and add a worktree in a clean Debian
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The image has no git, no libcurl and no CA certificates. Overdeck's
+          # wrapper supplies the certificates, so the test mounts the runner's.
+          docker run --rm -i -e GIT_VERSION -e ARCHIVE="git-static-linux-${ARCH}.tar.gz" -u 1000:1000 -e HOME=/tmp \
+            -e GIT_SSL_CAINFO=/ca.pem -v /etc/ssl/certs/ca-certificates.crt:/ca.pem:ro \
+            -v "$PWD/work:/work:ro" "$DEBIAN_IMAGE" sh -eu <<'TEST'
+          if command -v git; then echo "the image already has a git" >&2; exit 1; fi
+          mkdir /tmp/git
+          tar -xzf "/work/$ARCHIVE" -C /tmp/git
+          git=/tmp/git/bin/git
+          test "$("$git" --version)" = "git version $GIT_VERSION"
+          test "$("$git" --exec-path)" = /tmp/git/libexec/git-core
+          "$git" clone --depth 1 https://github.com/jqlang/jq.git /tmp/clone
+          cd /tmp/clone
+          "$git" config user.name smoke
+          "$git" config user.email smoke@example.invalid
+          "$git" worktree add -b smoke /tmp/tree
+          cd /tmp/tree
+          echo smoke > smoke.txt
+          "$git" add smoke.txt
+          "$git" commit -q -m smoke
+          "$git" merge-tree --write-tree HEAD smoke
+          test "$("$git" branch --show-current)" = smoke
+          TEST
+
+      - name: Upload the archive
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: git-static-linux-${{ matrix.arch }}
+          path: work/git-static-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+      - name: Upload the verified source tarballs
+        if: matrix.arch == 'x86_64'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: git-static-source
+          path: work/src/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download the build outputs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Re-check the source tarballs and write SHA256SUMS
+        shell: bash
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          sha256sum -c - <<SUMS
+          ${GIT_SHA256}  git-${GIT_VERSION}.tar.xz
+          ${CURL_SHA256}  curl-${CURL_VERSION}.tar.xz
+          ${MBEDTLS_SHA256}  mbedtls-${MBEDTLS_VERSION}.tar.bz2
+          SUMS
+          sha256sum git-static-linux-x86_64.tar.gz git-static-linux-aarch64.tar.gz \
+            "git-${GIT_VERSION}.tar.xz" "curl-${CURL_VERSION}.tar.xz" "mbedtls-${MBEDTLS_VERSION}.tar.bz2" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/git-static-linux-x86_64.tar.gz
+            dist/git-static-linux-aarch64.tar.gz
+
+      - name: Publish the prerelease
+        shell: bash
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Static Git ${GIT_VERSION} for Linux, which Overdeck installs into its own folder on a computer without a Git (PAN-8103). Overdeck checks each archive against a sha256 pinned in its code.
+
+          Built by \`.github/workflows/git-static-build.yml\` at ${GITHUB_SHA} from the source tarballs attached here: git ${GIT_VERSION}, curl ${CURL_VERSION} and Mbed TLS ${MBEDTLS_VERSION}, statically linked against musl and zlib. Without Perl, Python, Tcl/Tk, gettext and WebDAV push.
+
+          Verify an archive with \`gh attestation verify git-static-linux-<arch>.tar.gz -R ${GITHUB_REPOSITORY}\`.
+
+          Git is free software under the GNU General Public License v2. curl is under the curl license, and Mbed TLS is used under its GPL-2.0-or-later option. The license texts are in \`share/licenses\` of each archive.
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --prerelease \
+            --latest=false \
+            --title "Git ${GIT_VERSION} for Linux (Overdeck build ${GIT_BUILD})" \
+            --notes-file notes.md \
+            git-static-linux-x86_64.tar.gz git-static-linux-aarch64.tar.gz \
+            "git-${GIT_VERSION}.tar.xz" "curl-${CURL_VERSION}.tar.xz" "mbedtls-${MBEDTLS_VERSION}.tar.bz2" SHA256SUMS

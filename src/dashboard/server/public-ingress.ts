@@ -21,7 +21,7 @@
  */
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import type { PublicIngress } from '../../lib/mcp/public-mcp.js';
 import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';

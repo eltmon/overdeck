@@ -138,10 +138,12 @@ Linear users delegate an issue to Overdeck, or mention it, and the work runs on 
 
 **A new place (PAN-7895).** The owner's first mention in a channel or space puts "People to allow" into "Needs you", and one line that only they see into the chat. `firstMention` in [`chat-delegation.ts`](../src/dashboard/server/services/chat-delegation.ts) does it before the message is handled, for a mention that the gate passed as the owner's own. It never delays or fails the mention; a failure is one log line, `place_not_offered`. The table `chat_places` in `overdeck.db` ([`chat-place-records.ts`](../src/lib/overdeck/chat-place-records.ts)) has one row per place: provider, connection, place id, its name and two times, and never a text or a person. So a place is offered once. One with a thread record of the last 30 days, or with a connected conversation, is stored as done without a notice.
 
+**Nobody left to allow (PAN-8220).** A place where everybody is the installer or allowed already needs no notice. `everybodyAllowed` in [`chat-place-people.ts`](../src/dashboard/server/services/chat-place-people.ts) reads the people of the place and compares. At the first mention, a yes stores the place as done, without its name and without the line in the chat. For an open notice, [`chat-places.ts`](../src/dashboard/server/services/chat-places.ts) starts the same check behind the feed read, once for each place and set of allowed people, and ends the notice on a yes; the next read leaves it out. Neither the mention nor the feed waits for the check. In doubt the notice stays: after a failed read, for a cut-off or an empty list, and for a connection that is unknown or that another machine serves.
+
 | Route | What it does |
 | --- | --- |
-| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone |
-| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it once the list has shown the people of the place, and for **Not now** |
+| `GET /api/anywhere/chat-places` | The open notices, without those whose connection is gone. It may start the check that ends a notice where everybody is allowed |
+| `POST /api/anywhere/chat-places/done` | Body `{ provider, workspaceId, place }`; ends one. The page calls it after **Add people**, for **Close** when nobody is left, once the list in Settings has shown the people of the place, and for **Not now** |
 
 Both are root only ([DASHBOARD-AUTH.md](DASHBOARD-AUTH.md)). The owner is not told when somebody who is not allowed asks: the Worker refuses that person by itself and tells no machine.
 
@@ -354,9 +356,10 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 | `chat-tie-look.ts` | The command with which the gate posts the answer to the owner's own message later (PAN-8023) |
 | `chat-tie-resend.ts` | The last 20 answers of a tied conversation, to send one again (PAN-7990) |
 | `chat-tie-turn.ts` | Whether anything else spoke to the model in that turn, read from the transcript itself |
+| `chat-status-line.ts` | The one status line of a question: post it, change it, and what is kept of it (PAN-8249). The approval gate and the runner share it |
 | `chat-tie-text.ts` | Every line a place can get, the line that names a question, and the message that the conversation gets |
 
-[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
+[`chat-ties.ts`](../src/dashboard/server/routes/chat-ties.ts) in `routes/` serves `GET` and `POST /api/anywhere/chat-ties`, `DELETE …/:id`, and `GET` and `POST …/:id/answers`. All are admin-only without a `route-scopes.ts` row, so no agent token can tie a conversation. Each row has `queue`: the waiting messages, oldest first, with writer, first words and time (PAN-8249). The line above the message box and `pan integrations connections` show them, because the place hears nothing of the waiting. A second tie on a place answers `409 place_tied` unless the body has `replace: true`.
 
 **Who may write.** The approval gate decides (PAN-7881, [DASHBOARD-ARCHITECTURE.md](DASHBOARD-ARCHITECTURE.md)), as it does in every other place. The tied conversation is one more destination (`tie`) of `ChatDelegation.plan`, so the card in "To approve" names it. `approved()` hands the text that the owner let through to `ChatTies.enqueue`, with the id of the entry. When 20 messages wait already, the entry waits again with that reason. An approved message goes only where its card said: one that came before the place was tied keeps its project, and one whose card named another conversation is not sent. No earlier message of the thread is passed on, because other people may have written it. The text that the owner quotes is passed on, because the owner chose it (PAN-8023). A quote of anybody else goes only when the card showed it.
 
@@ -372,12 +375,20 @@ The operator can tie a Slack channel or a Google Chat space (a **place**) to one
 
 **Record file.** `${OVERDECK_HOME}/integrations/chat-ties.json` (mode 0600) holds the ties and their open messages, at most 20 waiting for each tie. A message goes through `waiting`, `sending`, `sent` and `answered`, and is removed after its post. Its text is emptied as soon as it is delivered. `asked`, the first words of a Google Chat question that opened its thread, stays until the end is posted. So does `quoted`, the quoted text with its writer; it is cut to its first words when the message is delivered. `quote: true` says that there was a quote that could not be passed on. One that a restart cut off in `sending`, or whose text may stand unsent in the composer (PAN-8045), is never sent twice: its id in the transcript makes it `sent`, and without it after 5 minutes the thread hears "Overdeck could not confirm that your message arrived. Mention it again if no answer comes." A message waits for a free conversation for at most a day; then its thread hears that no answer came.
 
+**One status line for a question (PAN-8249).** "Waits for approval", "goes on in 30 seconds" (PAN-8246), "approved" or "went on automatically", "waits for its operator" and "still working" are one post that is changed in place, because a change notifies nobody. Every other line, and the answer, is a post of its own. This holds for all of Slack and Google Chat, also for a direct message and for a place without a connected conversation. Linear, GitHub, Jira and Rally have no such line.
+
+- **Key.** A question is the message that asked: `provider|installationId|eventId`. The gate knows the event id as `ChatAsk.eventId` and the runner as `TiedMessage.eventId`, so the line goes from one to the other. A repeated message that waits already is the same question.
+- **Order.** `waits` and `countsDown`, which replace each other, then `approved`, then `needsOperator` and `stillWorking`, which replace each other too. The same status or an earlier one does nothing, so a late "approved" never replaces "still working". Only `countsDown` is shown again, because a new countdown can have another time. A message that went on automatically has the status `approved` with its own text.
+- **Record.** `${OVERDECK_HOME}/integrations/chat-status-lines.json` (mode 0600) holds `{ status, ref, at }` for each key, without a text or a name. `ref` finds the post again: the `ts` in Slack (`chat.update`), a fixed word in Google Chat, whose post id follows from the event id. A write drops records older than 10 days.
+- **Restart.** The record is written before the post, with `ref: null`. A restart before the `ref` is known leaves the line as it is, so nothing is posted twice.
+- **Refused.** A change that the service refuses posts nothing and ends the line, because a person may have deleted it. When the first post is refused, or a try fails 20 times, the runner writes the status to `told` and emits one activity warning. A message whose `told` has `needsOperator` or `stillWorking`, also from before the update, gets no status any more.
+
 **Files.** The record keeps the refs of a waiting message, and the runner loads the [files](#files-of-a-message-pan-7891) when the conversation can take it. Slack's documentation does not list `files` for `app_mention`, though its SDK type does; without it the number is 0 and no notice comes.
 
 **Worked example.** The channel `#web` (`C1`) is tied to the conversation `otter`, and Ada installed the app.
 
-1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would make it a `waiting` message, as in step 2.
-2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the thread gets the introduction and "The conversation is busy. Your message waits for its turn."
+1. Bo, who is on the allowlist, writes `@Overdeck is the deploy safe?`. The gate keeps it, and the thread gets "Your message waits for Ada's approval. No model has read it." Ada declines it, so `otter` never sees it. An approval would change that line to "Ada approved your message. Overdeck works on it now." and make the message a `waiting` one, as in step 2.
+2. Ada writes `@Overdeck why is CI red?` with a picture. `enqueue` stores a message in `waiting`. `otter` works on something else, so the message waits. The thread gets the introduction, because it is the first message of the tie, and nothing about the waiting (PAN-8249).
 3. The turn of `otter` ends. The runner writes `sending`, delivers the text with the message's id, writes `sent`. The picture went along, so the thread hears nothing of it.
 4. The turn ends with "A test is flaky." The runner stores that as `answered`, posts it in the thread and removes the message.
 
@@ -388,7 +399,7 @@ Google Chat folds the replies of a thread away, so an answer there is easy to mi
 - **An opening question** is a mention in a space that is no reply. Every message of a space has a thread, so the thread does not tell. The decoder reads Google's `threadReply` and sets `opensThread: true` in `replyTo`. The Google handler then passes the writer's words as `asked`, and `enqueue` keeps the first 80 characters without markup.
 - **With `asked`, the end is posted with `thread: null`**, as a new message of the space. The end is the answer, or the closing line when there is none. It begins with `Bo asked: "why is CI red?"`. When the message quoted another one, it begins with that one instead: `Bo quoted: "When does the export run?"`, or `Bo quoted Mia: …` when the writer is known. A long answer is up to 5 messages, in order.
 - **Without `asked`, everything stays in the thread.** That holds for a question inside a thread, for Slack, and for messages stored before the update.
-- **The lines before the end always stay in the thread:** the introduction, busy, still working, files and approval.
+- **The lines before the end always stay in the thread:** the introduction, still working, files and approval. A message that waits for its turn gets no line (PAN-8249).
 - **A quote that could not be passed on is said in the end itself** (PAN-8023), between the first line and the answer or closing line, also in a thread, in Slack and in a held answer. It stands above the answer, because Slack cuts a long text at its end. A message that never reached the conversation gets no such line.
 - **A held answer** already contains the line, so the owner reads what will be posted. The line shows the writer's own words, never the owner's edit. `postAnswer` in `factory-google-chat.ts` posts it in the space when `asked` is there, the space still has a tie, and the thread has no work of its own. Otherwise it goes into the thread.
 
@@ -786,7 +797,18 @@ A thread with a conversation and a running issue stops both, with one text each.
 
 Posts go to the last thread that the record knows. In a direct message the two click answers are normal posts.
 
-**How it posts.** Every post is an `integration-chat` frame ("Posting for a machine" above). Its `postId` is the first 32 hex characters of SHA-256 over `<record key>\n<what>`, where `<what>` names the post, for example `pr:<run id>:9`. So a post that is sent again, also after a restart, appears once. An answer loses its secrets (`redactSensitiveText`) and its power to notify people: a zero-width space follows the `<` of `<users/…>` and `<chat-…>`. It is cut into parts of at most 4,000 bytes, at most 5, at an empty line, a line end or a space where there is one; a code block that is cut is closed, and opened again in the next part. The later parts have `-2`, `-3` … after the `postId` and are 1.1 seconds apart, because Google takes one write per second and space. An answer that does not fit ends with "The full answer is in the Overdeck dashboard on this machine."
+**How it posts.** Every post is an `integration-chat` frame ("Posting for a machine" above). Its `postId` is the first 32 hex characters of SHA-256 over `<record key>\n<what>`, where `<what>` names the post, for example `pr:<run id>:9`. So a post that is sent again, also after a restart, appears once. An answer loses its secrets (`redactSensitiveText`) and its power to notify people: a zero-width space follows the `<` of `<users/…>` and `<chat-…>`. Before it is cut, each single line break that must stay gets two spaces before it (see "Line breaks of an answer" below), so these count in a part's bytes. It is cut into parts of at most 4,000 bytes, at most 5, at an empty line, a line end or a space where there is one; a code block that is cut is closed, and opened again in the next part. The later parts have `-2`, `-3` … after the `postId` and are 1.1 seconds apart, because Google takes one write per second and space. An answer that does not fit ends with "The full answer is in the Overdeck dashboard on this machine."
+
+**Line breaks of an answer (PAN-8221).** Answers leave as Markdown, where one newline inside a paragraph is only a space. `keepLineBreaks` (`src/dashboard/server/services/answer-line-breaks.ts`) writes a kept break as two spaces before the newline, which is CommonMark's hard break. It runs at the last door to three services: the Google Chat post before it is cut, Slack's `markdown_text` within its 12,000 characters (the breaks further down stay plain when there is no room), and the `body` of every Linear agent activity. The stored and shown texts stay as they are. A *run* is a prose line, or the first line of a list item, plus the prose lines directly below it. All breaks of a run stay unless the whole run is hard-wrapped, which needs all of this, with lengths of the trimmed lines without their `>` marks:
+
+1. The longest line has at most 120 characters.
+2. Every line but the last has at least 60 characters.
+3. After every line but the last, the first word of the next line would not have fit: `length + 1 + first word > longest line`.
+4. At least one line but the last does not end a sentence (`.`, `!`, `?`, `:` or `;`, also before a closing quote, bracket, `*`, `_` or a backtick).
+
+Empty lines, fenced code, code indented by four spaces after an empty line, tables, `#` headings, rules and the `===` or `---` line under a title are never changed. GitHub and Jira need no mark: they keep every newline of a comment.
+
+That two spaces break a line is **not confirmed in the real Google Chat** (F9). To confirm it: connect a new conversation to a space with nobody else in it, let it answer with the same two lines four times (a plain newline, two spaces, a backslash and an empty line between them), compare the text in `pan integrations send-answer <space> --json` with what you asked for, send it, and note which of the four show two lines. Details: [GOOGLE-CHAT-LIVE-CHECK.md](GOOGLE-CHAT-LIVE-CHECK.md#the-open-facts).
 
 **The relay.** It is Slack's: every 10 seconds, one pass at a time, over the records with live work. A pass does nothing with the opt-in off or while the overdeck.ai directory is offline. Losing the directory during a pass ends it and counts as no failed try. After `try_later`, a timeout or `upstream_unavailable` an answer is sent again on the next pass, 20 times at most; the handler instead waits for `try_later` itself, up to 30 seconds. Any other error is final. Each pass first handles the [questions and permission requests](#google-chat-questions-and-permissions-pan-7719). While a conversation waits for a person, its question is not posted as its answer, and the wait does not count toward the 30 minutes.
 
@@ -919,12 +941,11 @@ A person lets Overdeck use one Jira Cloud site as them, through one Overdeck-own
 | --- | --- |
 | `POST /api/anywhere/integrations/jira/activate` | Makes a grant from a fresh install list the one its site uses; 409 when the site changed since the caller looked |
 | `DELETE /api/anywhere/integrations/jira/:workspaceId` | Uninstalls, then writes the disconnected marker for the site that used the grant |
-| `POST /api/anywhere/integrations/jira/use-token` | Forgets the site, so its API token is used again; leaves the grant |
 | `POST /api/anywhere/integrations/jira/request` | One allowlisted Jira call for the CLI and this machine's other processes. Internal token only; never a browser, an agent token or a linked machine |
 
 [jira-oauth.ts](../src/dashboard/server/services/jira-oauth.ts) makes the calls in the primary dashboard: `https://api.atlassian.com/ex/jira/<cloudId>/rest/api/3/…`, no redirects, 30 s. It checks the binding, the grant and the signed-in device before and after it gets a token, renews once on a 401, and never repeats a write whose answer was lost. Every other process goes through the request route ([jira-dashboard-transport.ts](../src/lib/tracker/jira-dashboard-transport.ts)), and [jira-request.ts](../src/lib/tracker/jira-request.ts) lists the calls that are allowed. `GET /api/anywhere/integrations` returns `jiraSignIn` from this Worker's `/healthz`; until it is `available`, Settings keeps the token rows as they were. `JiraOAuthClient.personName` (PAN-6978) asks Jira for the name of this machine's own active grant at use time, so overdeck.ai keeps no name at rest; it caches the answer in memory only, for ten minutes.
 
-**Pausing and rollback.** Set `JIRA_INSTALLS_PAUSED` to any value: new sign-ins get a paused page, `integration-install-start` answers `integration_not_configured` and `/healthz` reports `jira: false`. A sign-in already at Atlassian may finish, and token, status and uninstall keep working. Do not remove the Jira secrets to roll back: every connected site would stop, although it could still be disconnected. `tests/integration/services/connect/miniflare-jira.test.ts` runs the whole sequence on real workerd.
+**Pausing and rollback.** Set `JIRA_INSTALLS_PAUSED` to any value: new sign-ins get a paused page, `integration-install-start` answers `integration_not_configured` and `/healthz` reports `jira: false`. A sign-in already at Atlassian may finish, and token, status and uninstall keep working. A person then sees "overdeck.ai does not offer the Jira sign-in at the moment. Use an API token." in Settings → Tracker Keys → Connect Jira, with the token form below it, and the line at the top of the dashboard offers **Add an API token** (PAN-8217). A machine reads `/healthz` at most every 10 minutes, so its pages can follow that much later; a refused start corrects them at once. Do not remove the Jira secrets to roll back: every connected site would stop, although it could still be disconnected. `tests/integration/services/connect/miniflare-jira.test.ts` runs the whole sequence on real workerd.
 
 ## Endpoints
 
@@ -973,7 +994,7 @@ The directory plan comes from the account service's entitlement when a device to
 | Plan | From the entitlement | Relay (`planAllowsRelay`) | Webhook inbox (`planAllowsInbox`) |
 | --- | --- | --- | --- |
 | `free` | `plan: 'free'` | no | no |
-| `tester` | `plan: 'tester'` (invited testers and the owner) | yes | yes |
+| `tester` | `plan: 'tester'` (accounts on the operator's list and the owner) | yes | yes |
 | `anywhere` | `plan: 'anywhere'`, `relay: false` (a paying subscriber, PAN-4294) | no | yes |
 | `anywhere_relay` | `plan: 'anywhere'`, `relay: true` (the relay add-on) | yes | yes |
 
@@ -983,7 +1004,7 @@ Any other plan answers 503 `account_service_outdated`.
 
 ## Limits
 
-- **Machines:** a `free` account holds at most 3 (`hello` for a fourth environment id → `error machine_limit` "The free account includes 3 machines", close 4009). `tester`, `anywhere` and `anywhere_relay` have no limit. When a subscription lapses the plan becomes `free`: machines already registered keep their rows, and only new machines past 3 are refused.
+- **Machines:** a `free` account holds at most 3 (`hello` for a fourth environment id → `error machine_limit` with `FREE_MACHINE_LIMIT_MESSAGE`, close 4009). `tester`, `anywhere` and `anywhere_relay` have no limit. When a subscription lapses the plan becomes `free`: machines already registered keep their rows, and only new machines past 3 are refused.
 - **Phones (clients):** at most 5 per account on every plan (`hello-client` for a sixth `clientId` → `error client_limit` "This account already has 5 phones. Sign out in the app on one of them, or revoke one on your account page: account.overdeck.ai/account", close 4013). Phones never count against the machine limit. One socket per phone (a newer one closes the older with 4011); `forget-client` deletes the phone and closes with 4012.
 - **Connectors (clients):** at most 10 per account on every plan (`hello-client` with `platform: node` for an eleventh `clientId` → `error client_limit` "This account already has 10 Overdeck connectors. Revoke one on your account page: account.overdeck.ai/account", close 4013). Connectors never count against the machine or phone limit.
 - **Sockets:** one per machine; a newer socket for the same machine closes the older with 4011. `forget` removes only the sending machine and closes it with 4012; a `forget` naming another machine gets a `bad_frame` error and changes nothing (PAN-5888). The account page's **Remove** removes another machine. `ping`/`pong` is a runtime auto-response, so an idle socket never wakes the object.
@@ -991,6 +1012,7 @@ Any other plan answers 503 `account_service_outdated`.
 - **Relay:** 50 GB (`RELAY_MONTHLY_CAP_BYTES`) per account per UTC calendar month; each `relay-usage` report (from a machine or a phone) broadcasts the month's `relay-status` to every machine and phone, the report that reaches the cap broadcasts `relay-status { stopped: true }`, and later credential requests answer `relay_cap_reached`.
 - **Inbox:** bodies up to 256 KiB, 200 pending events per inbox, 64 MiB of sealed bytes per account, 120 events per minute per inbox (`INBOX_LIMIT`), 24-hour hold.
 - **Connects:** 30 directory upgrades per minute per device (`CONNECT_LIMIT`).
+- **Messages (PAN-8155):** 1,500 directory messages per minute per device (`FRAME_LIMIT`, key `device:<deviceId>`). Over it the socket closes with 1008 `too many messages`, and the client reconnects on its backoff. The check runs beside the message and never delays it, so messages keep their order.
 - **Push:** 30 pushes per account per UTC minute (`rate_limited` after that).
 - **Prefs relay (PAN-5022):** boxes up to 2,048 characters (`PREFS_BOX_MAX_CHARS`), 60 `prefs-store` frames per account per UTC minute (`PREFS_STORE_RATE_PER_MINUTE`, meta row `prefs_window`; `rate_limited` after that), one held row per phone and machine with no time limit.
 - **Live Activity:** 60 pushes per account per UTC minute (`ACTIVITY_PUSH_RATE_PER_MINUTE`), counted apart from alert pushes; a push over the limit is logged `rate_limited` and skipped.
@@ -1009,6 +1031,7 @@ Any other plan answers 503 `account_service_outdated`.
 | `DIRECTORY` | Durable Object binding | `AccountDirectory`, migration `v1` (`new_sqlite_classes`). |
 | `ACCOUNT` | service binding | `overdeck-account`, entrypoint `AccountRpc`. |
 | `INBOX_LIMIT`, `CONNECT_LIMIT` | rate limits | namespaces `1101` (120 / 60 s) and `1102` (30 / 60 s). |
+| `FRAME_LIMIT` | rate limit | namespace `1104` (1,500 / 60 s), keyed by `device:<deviceId>` (PAN-8155). |
 | `INSTALLS` | Durable Object binding | `IntegrationInstall`, migration `v2` (`new_sqlite_classes`); one per Linear or Slack workspace (PAN-6140, PAN-6141), one per Jira sign-in (PAN-6924), and one per Google Chat connection and route (PAN-7672). |
 | `INTEGRATION_LIMIT` | rate limit | namespace `1103` (120 / 60 s), keyed by the Linear webhook's `organizationId`, or by `slack:<team>` and `slack-thread:<team>` for Slack (PAN-6141), or by `google-chat:<person id>` for events (PAN-7672) and `google-chat-call:<person id>` for a machine's calls (PAN-7717). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `LINEAR_WEBHOOK_SECRET` | secrets | The Linear OAuth app's client id and secret and its webhook signing secret. |

@@ -113,6 +113,9 @@ export interface EmbeddingsDbHandle {
    */
   upsertChunk(chunk: ChunkInsert): number;
 
+  /** The stored text of one chunk, or null. */
+  getChunkText(sessionId: string, byteOffset: number): string | null;
+
   /**
    * Upsert an embedding vector for a given chunk rowid.
    * Must be called after upsertChunk with the returned rowid. When the bit table
@@ -415,6 +418,7 @@ interface Stmts {
   upsertChunk: SqliteStatement;
   deleteEmbeddingByRowid: SqliteStatement;
   upsertEmbedding: SqliteStatement;
+  getChunkText: SqliteStatement;
   getCursor: SqliteStatement;
   setCursor: SqliteStatement;
   deleteChunksBySession: SqliteStatement;
@@ -470,6 +474,9 @@ function prepareStmts(db: SqliteDatabase): Stmts {
     `),
     upsertEmbedding: db.prepare(`
       INSERT INTO chunks_vec(rowid, embedding) VALUES (CAST(? AS INTEGER), ?)
+    `),
+    getChunkText: db.prepare(`
+      SELECT text FROM chunks WHERE session_id = ? AND byte_offset = ?
     `),
     getCursor: db.prepare(`
       SELECT byte_offset FROM file_cursors WHERE file_path = ?
@@ -551,6 +558,7 @@ export function openEmbeddingsDb(
     dimensions,
     upsertChunk: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
     upsertEmbedding: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
+    getChunkText: () => null,
     getCursor: () => 0,
     setCursor: () => {},
     searchBm25: () => { throw new Error(`EmbeddingsDb unavailable: ${reason}`); },
@@ -683,6 +691,11 @@ export function openEmbeddingsDb(
       }
     },
 
+    getChunkText(sessionId: string, byteOffset: number): string | null {
+      const row = stmts.getChunkText.get(sessionId, byteOffset) as { text: string } | undefined;
+      return row?.text ?? null;
+    },
+
     getCursor(filePath: string): number {
       const row = stmts.getCursor.get(filePath) as { byte_offset: number } | undefined;
       return row?.byte_offset ?? 0;
@@ -693,14 +706,23 @@ export function openEmbeddingsDb(
     },
 
     searchBm25(query: string, limit: number, order: ChunkSearchOrder = 'relevance'): ChunkSearchRow[] {
-      const orderBy = order === 'recent' ? 'c.ts DESC, c.rowid DESC' : 'bm25(chunks_fts) ASC';
-      const rows = db.prepare(`
+      // SQLite takes the other columns from the row that holds the max(), so each session gives its newest match (PAN-2649).
+      const rows = db.prepare(order === 'recent' ? `
+        SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, max(c.ts) AS ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
+               0 AS score
+        FROM chunks_fts
+        JOIN chunks c ON c.rowid = chunks_fts.rowid
+        WHERE chunks_fts MATCH ? AND c.origin IS NOT 'injected'
+        GROUP BY c.session_id
+        ORDER BY max(c.ts) DESC, c.rowid DESC
+        LIMIT ?
+      ` : `
         SELECT c.rowid, c.session_id, c.project_id, c.parent_session_id, c.role, c.ts, c.origin, c.byte_offset, c.char_length, c.text, c.token_count, c.indexed_at,
                bm25(chunks_fts) AS score
         FROM chunks_fts
         JOIN chunks c ON c.rowid = chunks_fts.rowid
         WHERE chunks_fts MATCH ?
-        ORDER BY ${orderBy}
+        ORDER BY bm25(chunks_fts) ASC
         LIMIT ?
       `).all(query, limit) as DbChunkSearchRow[];
       return rows.map(mapSearchRow);

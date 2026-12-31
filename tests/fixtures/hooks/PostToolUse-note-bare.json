@@ -1,0 +1,61 @@
+{
+  "event": "PostToolUse",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1",
+    "OVERDECK_BARE_CONTEXT": "1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "responses": {
+    "/api/hooks/permission-event": {
+      "body": {
+        "ok": true,
+        "note": "This call waited 2 h for permission."
+      }
+    }
+  },
+  "stdin": {
+    "session_id": "",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/a/b.ts"
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "activity",
+          "activity": "working",
+          "tool": "Read",
+          "toolDescription": "b.ts",
+          "hookName": "PostToolUse",
+          "timestamp": "{{timestamp}}"
+        }
+      },
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "PostToolUse",
+          "tool_name": "Read",
+          "tool_input": {
+            "file_path": "/a/b.ts"
+          }
+        }
+      }
+    ],
+    "files": {}
+  }
+}

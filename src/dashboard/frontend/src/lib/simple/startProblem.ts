@@ -7,7 +7,7 @@ export interface StartProblem {
 }
 
 const NOT_ANSWERED: StartProblem = { text: 'Overdeck did not answer.', todo: 'Check that it is running, then start again.' };
-/** The issue's page is the simple page, the drawer or the issue tab: each of them shows the report. */
+/** The issue's page is the drawer or the issue tab: each of them shows the report. */
 const READ_REPORT = "Start again. If it fails again, read the report on the issue's page.";
 const UNKNOWN: StartProblem = { text: 'Something went wrong while starting.', todo: READ_REPORT };
 
@@ -27,7 +27,11 @@ export class StartFailure extends Error {
 /** The first match wins. */
 const PROBLEMS: ReadonlyArray<[RegExp, StartProblem]> = [
   [/uncommitted changes/i, { text: 'There are unsaved changes from earlier work.', todo: "Commit or discard them in the issue's folder, then start again." }],
+  // Before the containers: the server's text for a full network pool says both.
+  [/fully subnetted/i, { text: 'Docker has no free network for this task.', todo: 'Stop the containers of a task that no agent works on, then start again.' }],
   [/is not healthy|did not become healthy/i, { text: "The task's containers did not come up.", todo: 'Start again in a minute.' }],
+  // PAN-8091: the refusal of `plainFolderBuildRefusal`.
+  [/building needs a git repository/i, { text: 'This project is a folder without Git.', todo: 'Make the folder a Git repository with a first commit, then start again. You can plan the issue now.' }],
   [/creation failed|create workspace/i, { text: 'Overdeck could not prepare the code.', todo: READ_REPORT }],
   [/authentication|re-authenticate/i, { text: 'The coding agent is not signed in.', todo: 'Sign in under Settings, then start again.' }],
   [/overdeck restarted/i, { text: 'Overdeck restarted during the start.', todo: 'Start again.' }],

@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Context, Effect, Exit, Layer, Scope } from 'effect';
-import { HttpRouter, HttpServer } from 'effect/unstable/http';
-import { RpcGroup, RpcSerialization, RpcServer } from 'effect/unstable/rpc';
+import { HttpRouter, HttpServer } from 'effect/http';
+import { RpcGroup, RpcSerialization, RpcServer } from 'effect/rpc';
 import { GetSnapshotRpc, WS_METHODS } from '@overdeck/contracts';
 import { WebSocket as WsClient } from 'ws';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -128,7 +128,7 @@ async function bootSnapshotServer(agentCount: number): Promise<SnapshotServer> {
   const app = HttpRouter.serve(rpcRouteLayer, { disableLogger: true }).pipe(Layer.provideMerge(serverLayer));
   const builtContext = await Effect.runPromise(Layer.build(app).pipe(Effect.provideService(Scope.Scope, scope)));
   const address = Context.get(builtContext, HttpServer.HttpServer).address;
-  if (address._tag !== 'TcpAddress') throw new Error('expected a TCP address');
+  if (!('port' in address)) throw new Error('expected a TCP address');
 
   return {
     port: address.port,

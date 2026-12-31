@@ -97,3 +97,13 @@ pan restart
 ```
 
 Every part then asks GitHub itself, which makes many more requests. Remove the setting to go back.
+
+## What the browser pane connects to
+
+After a start with a blank tab, the Chromium of the [browser pane](/configuration/browser) opens at most one kind of connection by itself. If your computer uses a public DNS service that Chromium knows, such as Google's or Cloudflare's, Chromium uses the encrypted service of the same provider.
+
+All other connections come from the pages that you or an agent open, and from extensions. An extension can ask Google for push messages itself.
+
+- Web push is off, so a site cannot send you messages through Google.
+- Chromium downloads no Safe Browsing lists, so it shows no warning page for a dangerous site.
+- With `browser.engine: external`, your own Chrome can open more connections, and a Chrome before version 161 contacts Google's push service.

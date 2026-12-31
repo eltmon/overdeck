@@ -1,5 +1,5 @@
 /**
- * How a pull request's text refers to its issue (PAN-7259). A leaf module.
+ * How a pull request's text refers to its issue (PAN-7259).
  *
  * Overdeck's own pull requests carry a non-closing line on purpose: a closing
  * keyword hands close authority to GitHub, which races the pipeline's
@@ -8,10 +8,14 @@
  */
 import { extractNumber } from './issue-id.js';
 import { isRallyId, RALLY_ID } from './issue-id-pattern.js';
+import { splitProjectOf } from './projects/issues-repo.js';
 
-/** The line that opens the body of every pull request Overdeck opens for an issue's plan. A Rally id stays whole: US100 and DE100 share the number. */
+/** A Rally id stays whole, because US100 and DE100 share the number. So does one of a ticket that is not in the repository of the code, where `#12` is something else (PAN-8020). */
+const staysWhole = (issueId: string): boolean => isRallyId(issueId) || splitProjectOf(issueId) !== null;
+
+/** The line that opens the body of every pull request Overdeck opens for an issue's plan. */
 export function issueReferenceLine(issueId: string): string {
-  if (isRallyId(issueId)) return `**Issue:** ${issueId.toUpperCase()}`;
+  if (staysWhole(issueId)) return `**Issue:** ${issueId.toUpperCase()}`;
   return `**Issue:** #${extractNumber(issueId) ?? issueId}`;
 }
 
@@ -26,7 +30,7 @@ const PART_OF = new RegExp(`(?:^|[.!?:;)]\\s+)(?:[-*>]\\s+)?(?:\\*\\*)?part(?:\\
 export function saysPartOfIssue(body: string, issueId: string): boolean {
   const number = extractNumber(issueId);
   if (number === null) return false;
-  const id = isRallyId(issueId) ? new RegExp(`\\b${issueId}\\b`, 'i') : new RegExp(`(?:#|\\b${issueId.replace(/\d+$/, '')})${number}(?!\\d)`, 'i');
+  const id = staysWhole(issueId) ? new RegExp(`\\b${issueId}\\b`, 'i') : new RegExp(`(?:#|\\b${issueId.replace(/\d+$/, '')})${number}(?!\\d)`, 'i');
   return [...body.matchAll(PART_OF)].some((match) => id.test(match[1] ?? ''));
 }
 

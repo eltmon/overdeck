@@ -283,7 +283,7 @@ describe('top bar and Simple Home counts agree (PAN-5371)', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
-    useUiMode.setState({ mode: 'simple', simpleIssueId: null });
+    useUiMode.setState({ mode: 'simple' });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       return url in ROUTES_5371 ? Response.json(ROUTES_5371[url]) : new Response('not found', { status: 404 });
@@ -566,7 +566,7 @@ describe.each([
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(NOW));
-    useUiMode.setState({ mode, simpleIssueId: null });
+    useUiMode.setState({ mode });
     useNeedsYouPush.setState({ gaps: { waiting: [{ key: 'zed', name: 'Zed' }], failed: [], old: [], unreadable: [] } });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);

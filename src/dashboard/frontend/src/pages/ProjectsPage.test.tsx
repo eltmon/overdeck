@@ -235,6 +235,23 @@ describe('the page Projects (PAN-7684)', () => {
     expect(rows()).toEqual(['merged']);
   });
 
+  it('counts no failing main and no new merges of a project of others, unless it has a star (PAN-8099)', async () => {
+    server.stars = ['starred'];
+    news = ['own', 'theirs', 'starred'].map((key) => ({
+      key, repositories: [`them/${key}`], ...(key === 'own' ? {} : { ofOthers: true }), quietMain: false, since: { lookedAtMs: 1, seenToMs: 1 }, seenToMs: NOW,
+      merges: { count: 2, atLeast: false, knownFromMs: null, href: null }, reviews: { count: 0, href: null }, unread: [],
+    }));
+    const failed = (key: string) => ({ repo: `them/${key}`, branch: 'main', headSha: 'a', suites: { 1: { status: 'completed', conclusion: 'failure' } } }) as unknown as ProjectCiSnapshot;
+    useDashboardStore.setState({ ciByProjectKey: { own: failed('own'), theirs: failed('theirs'), starred: failed('starred') } });
+    show([project('own'), project('theirs'), project('starred')]);
+    expect(await row('own').findByText('main fails')).toBeInTheDocument();
+    expect(row('theirs').queryByText('main fails')).toBeNull();
+    press(/^Main failing/);
+    expect(rows().sort()).toEqual(['own', 'starred']);
+    press(/^New since/);
+    expect(rows().sort()).toEqual(['own', 'starred']);
+  });
+
   it('keeps the order while the pointer is in the table, and opens a project by its name', () => {
     const page = show([project('a'), project('b')]);
     expect(rows()).toEqual(['a', 'b']);

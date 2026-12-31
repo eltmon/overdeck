@@ -5,7 +5,7 @@
  * The service (services/conversation-rewind.ts) owns every decision.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { jsonResponse } from '../http-helpers.js';
 import { getRewindOptions, performRewind } from '../services/conversation-rewind.js';
 import { validateOrigin } from './origin-validation.js';

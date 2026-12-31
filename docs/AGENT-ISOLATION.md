@@ -160,8 +160,12 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   before). Files that git tracks and unchanged template files are the project's; in doubt a file stays and `pan doctor`
   names it. Setup must therefore refresh the copies before it writes `.caveman-variant` again.
 - **Write guard.** `sync-sources/hooks/agent-isolation-guard` (installed by `pan sync`): Edit/Write/MultiEdit/
-  NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path
-  (`realpath -m`, or a node fallback where BSD `realpath` has no `-m`). It fails closed. The hook trims the
+  NotebookEdit allowed only under an `allowWrite` root and no `denyWrite` root, judged by the canonical path.
+  It is a Node program without a build step (PAN-8130). The launch names the Node that runs it: the first one of
+  `hookNodeCandidates()` that the agent cannot change (`findGuardNode` in `agent-isolation/prerequisites.ts`), so none
+  under an `allowWrite` root and none that every user can write. That rule is milder than `untrustedReason` below:
+  Homebrew's folders are writable by the group `admin`, and an agent is not in it. Without such a Node the launch is
+  refused, and `pan doctor` says so on every system. The guard fails closed: its first line refuses the call when Node is missing or ends with an error. The hook trims the
   path (the characters JavaScript's `String.prototype.trim` strips) and expands a leading `~` or `~/` to
   `$HOME` itself, before it resolves the path (PAN-6288) — it does not rely on Claude Code to have done
   either first.
@@ -193,8 +197,8 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
   token when isolated, else the internal-token header) and `dashboardFetch` (agent socket first; on
   `ENOENT`/`ECONNREFUSED`/`EPERM` the sandbox proxy from `HTTP_PROXY` (`sandboxProxyRoute`, an absolute-URL request
   with the proxy's credentials), else TCP; never the internal token). Inside the Claude Code sandbox the socket
-  call always fails, because `socket(AF_UNIX)` is denied. Hooks run outside the sandbox and use `PAN_AUTH_HEADER`
-  from `pan-hook-lib.sh` over the socket.
+  call always fails, because `socket(AF_UNIX)` is denied. Hooks run outside the sandbox and send
+  their request over the socket too (`sync-sources/hooks/lib/http.ts`).
 - **Agent socket.** `installAgentApiSocket` (`src/dashboard/server/agent-api-socket.ts`) serves the HTTP app on
   `<home>/agent-api/dashboard.sock`. A Unix-socket request has no peer address, so it passes the gate only with a
   credential.
@@ -585,7 +589,8 @@ acts in the operator's own Chrome, which is outside the sandbox. `chromeHelperRe
 Agent panes and the Flywheel refuse writes of the operator grant labels (`GRANT_LABEL_DENY_SH`); agent panes of every
 role except `ship` also refuse merges, releases and deletes (`GH_DESTRUCTIVE_DENY_SH`). Both read the command from
 `_overdeck_gh_cmd` and `_overdeck_gh_sub` (`GH_SUBCOMMAND_SH` in `src/lib/launcher-gh-shim-limits.ts`), never from `$1`
-and `$2`. The parser follows `gh`: before the subcommand, any `--flag` or `-f` without `=` takes the next word, so
+and `$2`. No `case` may stand inline in a `$( )`, because Bash 3.2 on macOS cannot run it
+([agent-fleets/fixgh.md](agent-fleets/fixgh.md)). The parser follows `gh`: before the subcommand, any `--flag` or `-f` without `=` takes the next word, so
 `gh -R o/r pr merge 5` and `gh -t x pr merge 5` are both `pr merge`. A new deny must use those two variables too.
 
 | Same action by another route | What the shim does |

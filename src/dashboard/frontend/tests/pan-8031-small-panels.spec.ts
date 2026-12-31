@@ -15,7 +15,7 @@ import { expect, test, type Locator, type Page, type Route } from '@playwright/t
 import { findOrb, pressOrb, pressOrbBehindDrawer } from './fixtures/god-view.js';
 import { startIsolatedDashboard, type IsolatedDashboard } from './fixtures/isolated-dashboard.js';
 import { seedIssuePlaces, titleOf, usageHome } from './fixtures/issue-places.js';
-import { minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
+import { freePickupRoute, minutesAgo, type SeededIssue } from './fixtures/simple-issue.js';
 
 const PICTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../docs/screenshots/pan-8031');
 const LONG = 'Remember the last open project of every window, also after a restart of the computer and after a new name of the project';
@@ -72,6 +72,7 @@ async function open(page: Page, address: string, { width, theme }: Look, { issue
   // age that is made a moment after this line at its whole number. Timers and frames run on.
   await page.clock.setFixedTime(Date.now() + 30_000);
   await seedIssuePlaces(page, { theme, issues, leftColumn });
+  await freePickupRoute(page);
   const files = [{ path: 'src/lib/projects/last-open.ts', additions: 24, deletions: 3 }, { path: 'src/lib/projects/last-open.test.ts', additions: 31, deletions: 0 }];
   const pr = { number: 901, title: titleOf('PAN-101'), url: 'https://github.com/acme/overdeck/pull/901', state: 'OPEN', isDraft: false, baseRefName: 'main', headRefName: 'feature/pan-101', author: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), reviewDecision: null, reviewRequests: [], statusCheckRollup: [], additions: 55, deletions: 3, files };
   await page.route('**/api/issues/PAN-101/pr', (route) => route.fulfill({ json: { issueId: 'PAN-101', pr } }));
@@ -178,7 +179,7 @@ for (const look of LOOKS) {
 
   test(`Test stack, running, at ${at}: each action sends its request once`, async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: dashboard.baseUrl });
-    const { sent } = await open(page, drawerAt('overview'), look);
+    const { sent, answer } = await open(page, drawerAt('overview'), look);
     const part = drawer(page).getByTestId('drawer-details-test-stack');
     await reach(part.getByRole('heading', { name: 'Test stack' }), 'scroll');
     await expect(part.getByRole('link', { name: APP.replace('https://', '') })).toHaveAttribute('href', APP);
@@ -211,9 +212,23 @@ for (const look of LOOKS) {
     expect(sent).toHaveLength(3);
     expect(question).toContain('/home/dev/overdeck/workspaces/feature-pan-101 and its containers are deleted');
     expect(question).toContain('Running now: Work agent.');
+    // Accepted, and the server finds unsaved work (PAN-8085): its whole text stays on the screen until it is closed.
+    const refusal = 'Kept the workspace: uncommitted changes in /home/dev/overdeck/workspaces/feature-pan-101: src/lib/projects/last-open.ts. '
+      + 'No agent was stopped and nothing was deleted. Commit and push the work, or ask the agent to do it. Move or delete the files you do not need. '
+      + 'Then choose Remove workspace again. To delete the folder with everything in it, stop the agents and run `pan workspace destroy PAN-101`; that also deletes the local branch.';
+    answer.now = (route) => route.fulfill({ status: 409, json: { error: refusal } });
     page.once('dialog', (dialog) => void dialog.accept());
     await press('reap');
     expect(sent.map((one) => one.url)).toEqual([...wanted, 'POST /api/workspaces/PAN-101/reap']);
+    const refused = page.locator('[data-sonner-toast]').filter({ hasText: 'The workspace of PAN-101 was not removed' });
+    await expect(refused).toContainText('src/lib/projects/last-open.ts');
+    await expect(refused).toBeInViewport({ ratio: 1 });
+    await fits(refused);
+    // A long path breaks into lines: no part of the text runs out of the toast.
+    expect(await refused.evaluate((toast) => [...toast.querySelectorAll('[data-title], [data-description]')].filter((node) => node.scrollWidth > node.clientWidth + 1).length)).toBe(0);
+    await picture(page, 'test-stack-not-removed', look);
+    await refused.getByRole('button', { name: 'Close toast' }).click();
+    await expect(refused).toHaveCount(0);
   });
 
   test(`Changes, Conversation and the header at ${at}`, async ({ page }) => {
@@ -351,7 +366,7 @@ for (const theme of ['light', 'dark'] as const) {
     await agent.click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
-    await row.getByText('PAN-101', { exact: true }).click({ button: 'right' });
+    await row.getByText(LONG).first().click({ button: 'right' });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
     await page.keyboard.press('Escape');
     await row.getByRole('button', { name: 'Full page' }).click();

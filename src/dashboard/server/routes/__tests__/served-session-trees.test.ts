@@ -1,6 +1,6 @@
 /** PAN-7515: a route records what it answered only when that is the whole answer; a part would hide a change from every other page. */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const served = vi.hoisted(() => vi.fn());

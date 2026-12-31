@@ -160,7 +160,7 @@ describe('Pi sign-in', () => {
     expect(pi.ready).toBe(true);
   });
 
-  it('Pi as default for an OpenAI model uses the Pi Codex auth and offers pan pi-auth login', async () => {
+  it('Pi as default for an OpenAI model uses the Pi Codex auth and offers the login of Pi', async () => {
     const report = await checkCodingAgents({}, deps({
       installed: ['pi'],
       model: 'gpt-5.5',
@@ -169,7 +169,7 @@ describe('Pi sign-in', () => {
     }));
     const pi = agent(report.agents, 'pi');
     expect(pi.signIn).toBe('missing');
-    expect(pi.signInCommands).toEqual(['pan pi-auth login']);
+    expect(pi.signInCommands).toEqual(['pi auth login openai-codex']);
   });
 });
 

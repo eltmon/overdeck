@@ -157,7 +157,7 @@ describe('November 2026 Gemini, Qwen and GLM refresh (PAN-4827)', () => {
   });
 
   it('sets the DashScope tiers to the live ids', () => {
-    expect(PROVIDERS.dashscope.tierModels).toEqual({ opus: 'qwen3.8-max', sonnet: 'qwen3.7-plus', haiku: 'qwen3.8-flash' });
+    expect(PROVIDERS.dashscope.tierModels).toEqual({ opus: 'qwen4-max', sonnet: 'qwen3.7-plus', haiku: 'qwen3.8-flash' });
     expect(PROVIDERS.dashscope.haikuModel).toBe('qwen3.8-flash');
   });
 

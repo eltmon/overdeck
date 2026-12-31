@@ -4,7 +4,7 @@
  * with config.yaml held in memory.
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { writeFileSync } from 'node:fs';
 import { parse, stringify } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -287,13 +287,16 @@ describe('settings secret masking (PAN-5695)', () => {
 
     it('keeps references through the theme and token-mint writers, which skip the PUT route', async () => {
       useDisk({ api_keys: { openai: '$PAN5738_OPENAI_KEY', openrouter: OPENROUTER }, tracker_keys: { github: '$PAN5738_GH_TOKEN' } });
-      const { saveDesignLanguage, saveRequireTokenMint } = await import('../../../src/lib/settings-api.js');
+      const { saveDesignLanguage, saveJiraToken, saveRequireTokenMint } = await import('../../../src/lib/settings-api.js');
       await saveDesignLanguage('ledger');
       expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
       expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
       await saveRequireTokenMint();
       expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
       expect(storedTrackerKeys().github).toBe('$PAN5738_GH_TOKEN');
+      await saveJiraToken({ jira_email: 'dev@example.com' });
+      expect(storedApiKeys().openai).toBe('$PAN5738_OPENAI_KEY');
+      expect(storedTrackerKeys()).toEqual({ github: '$PAN5738_GH_TOKEN', jira_email: 'dev@example.com' });
       expect(JSON.stringify(disk.yaml)).not.toContain(REF_VALUE);
     });
 

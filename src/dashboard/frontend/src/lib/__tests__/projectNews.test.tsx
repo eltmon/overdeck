@@ -1,13 +1,14 @@
 /** PAN-7685 WI-3: the texts, the rule for a failing default branch, the two reads, and when a look is sent. */
 import { useRef } from 'react';
-import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import type { ProjectCiSnapshot, ProjectNews } from '@overdeck/contracts';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setTabHidden } from '../../test-utils/tabVisibility';
 import { createOpenReporter, forgetInput } from '../openProjects';
-import { newsParts, useFailingMains, useOneProjectNews, useProjectNews, useReportLook, type NewsPart } from '../projectNews';
+import { newsParts, useFailingMains, useListNews, useOneProjectNews, useProjectNews, useQuietNews, useReportLook, type NewsPart } from '../projectNews';
+import { PROJECT_PERSONAL_QUERY_KEY } from '../projectPersonal';
 import { useDashboardStore } from '../store';
 
 const HOUR = 60 * 60_000;
@@ -74,6 +75,61 @@ describe('newsParts', () => {
     expect(kinds('list')).toEqual([['reviews', 'r'], ['main', RED.href], ['merges', 'm'], ['gap', null]]);
     expect(kinds('page')).toEqual([['merges', 'm'], ['main', RED.href], ['reviews', 'r'], ['gap', null]]);
     for (const guess of [merges({ atLeast: true }), merges({ atLeast: true, knownFromMs: NOW - HOUR })]) expect(texts({ merges: guess }).page.join()).not.toContain('Nothing');
+  });
+});
+
+describe('a project of others (PAN-8099)', () => {
+  const said = { merges: merges({ count: 2 }), reviews: { count: 1, href: 'r' }, repositories: ['them/app'] };
+  const all = {
+    page: ['2 merges since you were here 3h ago', 'main is failing', '1 pull request to review'],
+    list: ['1 pull request to review', 'main is failing', '2 merges since you were here'],
+  };
+  const quiet = { page: ['Repository of them', ...all.page], list: ['1 pull request to review'] };
+
+  const wrapper = (stars: string[]) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } } });
+    client.setQueryData(PROJECT_PERSONAL_QUERY_KEY, { stars, lastUsed: {}, open: [] });
+    return { client, Wrapper: ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it.each<[string, boolean | undefined, string[], typeof all]>([
+    ['own', undefined, [], all],
+    ['of others', true, [], quiet],
+    ['of others and starred', true, ['od'], all],
+    ['not known', false, [], all],
+  ])('%s', (_, ofOthers, stars, expected) => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })));
+    const { Wrapper } = wrapper(stars);
+    const shown = news({ ...said, ...(ofOthers === undefined ? {} : { ofOthers }) });
+    const { result } = renderHook(() => useQuietNews(ofOthers === true), { wrapper: Wrapper });
+    const textsOf = (place: 'list' | 'page') => newsParts(shown, RED, NOW, place, result.current(shown)).map((part) => part.text);
+    expect({ page: textsOf('page'), list: textsOf('list') }).toEqual(expected);
+  });
+
+  it('names the owner with a link for one repository, and only the owners for several', () => {
+    const [one] = newsParts(news({ ...said, ofOthers: true }), null, NOW, 'page', true);
+    expect(one).toEqual({ kind: 'gap', text: 'Repository of them', href: 'https://github.com/them/app', title: expect.stringMatching(/^You cannot push here/) });
+    const [several] = newsParts(news({ repositories: ['acme/a', 'vercel/b', 'acme/c'], ofOthers: true }), null, NOW, 'page', true);
+    expect(several).toMatchObject({ text: 'Repositories of acme, vercel', href: null });
+  });
+
+  it('takes no failure from an old entry of the patrol', () => {
+    useDashboardStore.setState({ activityFeedByKey: {
+      'entry:red-main:them/app:7:again': { kind: 'entry', key: 'entry:red-main:them/app:7:again', message: 'It failed twice.', link: 'https://x/red', at: '2026-12-28T00:00:00.000Z' },
+    } as never });
+    const { result } = renderHook(() => useFailingMains());
+    expect(result.current(news({ repositories: ['them/app'] }))).not.toBeNull();
+    expect(result.current(news({ repositories: ['them/app'], ofOthers: true }))).toBeNull();
+  });
+
+  it('says in a list at once what a new star changes', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ asOf: NOW, projects: [news({ ...said, ofOthers: true })] })));
+    const { client, Wrapper } = wrapper([]);
+    const { result } = renderHook(() => useListNews(true), { wrapper: Wrapper });
+    await waitFor(() => expect(result.current('od').map((part) => part.text)).toEqual(quiet.list));
+    act(() => { client.setQueryData(PROJECT_PERSONAL_QUERY_KEY, { stars: ['od'], lastUsed: {}, open: [] }); });
+    await waitFor(() => expect(result.current('od').map((part) => part.text)).toEqual(['1 pull request to review', '2 merges since you were here']));
   });
 });
 

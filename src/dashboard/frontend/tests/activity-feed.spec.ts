@@ -199,7 +199,7 @@ const badgeSitsOnTitleLine = (page: Page, scope: string) => page.locator(`${scop
   await document.fonts.ready; // the title wraps by its web font (PAN-7031)
   const title = row.querySelector('[data-testid="feed-row-title"]')!.getBoundingClientRect();
   const badge = row.querySelector('[data-testid="feed-badge"]')!.getBoundingClientRect();
-  const id = row.querySelector('button span span')!.getBoundingClientRect();
+  const id = row.querySelector('a span span')!.getBoundingClientRect();
   return { badgeBesideId: badge.top < id.bottom && badge.bottom > id.top, titleLines: Math.round(title.height / 20), titleBelowId: title.top >= id.bottom - 4 };
 });
 

@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 const TEST_HOME = join(tmpdir(), `lane-views-remote-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 process.env.OVERDECK_HOME = TEST_HOME;

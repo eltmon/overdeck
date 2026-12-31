@@ -1,0 +1,38 @@
+{
+  "program": "statusline.cjs",
+  "files": {
+    "cache/plan-usage/claude-native.json": {
+      "limits": [
+        {
+          "kind": "session",
+          "percent": 35,
+          "resets_at": "soon"
+        },
+        {
+          "kind": "weekly_all",
+          "percent": 150.5,
+          "resets_at": 1234567890123
+        }
+      ]
+    }
+  },
+  "stdin": {
+    "cost": {
+      "total_lines_removed": 7
+    },
+    "context_window": {
+      "used_percentage": 99.5,
+      "current_usage": {
+        "input_tokens": 999999,
+        "output_tokens": 1000
+      },
+      "context_window_size": 200000
+    }
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "\n\u001b[2mctx\u001b[0m \u001b[31m100%\u001b[0m  \u001b[37m1000.0k\u001b[0m/\u001b[2m200.0k\u001b[0m  \u001b[2mout\u001b[0m 1.0k  \u001b[2mcost\u001b[0m \u001b[33m$0.0000\u001b[0m  \u001b[32m+0\u001b[0m/\u001b[31m-7\u001b[0m\n\u001b[2m5h\u001b[0m \u001b[32m35%\u001b[0m  \u001b[2m7d\u001b[0m \u001b[31m150%\u001b[0m\n",
+    "requests": [],
+    "files": {}
+  }
+}

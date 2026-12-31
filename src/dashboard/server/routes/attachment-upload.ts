@@ -7,8 +7,8 @@
  * uploaded file's temp path with its `filename` and `mimeType` fields.
  */
 import { Effect } from 'effect';
-import { HttpServerRequest } from 'effect/unstable/http';
-import * as Multipart from 'effect/unstable/http/Multipart';
+import { HttpServerRequest } from 'effect/http';
+import * as Multipart from 'effect/http/Multipart';
 import { jsonResponse } from '../http-helpers.js';
 import {
   checkConversationUploadRateLimit,

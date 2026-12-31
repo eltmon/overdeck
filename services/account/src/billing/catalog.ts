@@ -25,22 +25,36 @@ export interface Product {
   founding: boolean;
   label: string;
   priceText: string;
+  /** The same price in cents, for the Creem product (scripts/anywhere/creem-setup.ts). */
+  priceCents: number;
 }
 
 export const PRODUCTS: Record<ProductKey, Product> = {
-  anywhere_monthly: { interval: 'month', relay: false, founding: false, label: 'Anywhere, monthly', priceText: '$10 a month' },
-  anywhere_monthly_relay: { interval: 'month', relay: true, founding: false, label: 'Anywhere with the relay, monthly', priceText: '$13 a month with the relay' },
-  anywhere_annual: { interval: 'year', relay: false, founding: false, label: 'Anywhere, annual', priceText: '$96 a year' },
-  anywhere_annual_relay: { interval: 'year', relay: true, founding: false, label: 'Anywhere with the relay, annual', priceText: '$126 a year with the relay' },
-  founding_annual: { interval: 'year', relay: false, founding: true, label: 'Anywhere, founding price', priceText: '$60 a year (founding price)' },
+  anywhere_monthly: { interval: 'month', relay: false, founding: false, label: 'Anywhere, monthly', priceText: '$10 a month', priceCents: 1000 },
+  anywhere_monthly_relay: { interval: 'month', relay: true, founding: false, label: 'Anywhere with the relay, monthly', priceText: '$13 a month with the relay', priceCents: 1300 },
+  anywhere_annual: { interval: 'year', relay: false, founding: false, label: 'Anywhere, annual', priceText: '$96 a year', priceCents: 9600 },
+  anywhere_annual_relay: { interval: 'year', relay: true, founding: false, label: 'Anywhere with the relay, annual', priceText: '$126 a year with the relay', priceCents: 12600 },
+  founding_annual: { interval: 'year', relay: false, founding: true, label: 'Anywhere, founding price', priceText: '$60 a year (founding price)', priceCents: 6000 },
   founding_annual_relay: {
     interval: 'year',
     relay: true,
     founding: true,
     label: 'Anywhere with the relay, founding price',
     priceText: '$90 a year with the relay (founding price)',
+    priceCents: 9000,
   },
 };
+
+/** Creem adds the tax on top of the price (PAN-8156 D-8). */
+export const TAX_MODE = 'exclusive';
+export const TAX_CATEGORY = 'saas';
+
+/** What the buyer reads before the payment: on the account page and as the product description on Creem's checkout (PAN-8156 FR-5). */
+export const PLAN_TODAY_TEXT =
+  'You get today: unlimited machines and the webhook inbox. The relay, with 50 GB of traffic a month, is an add-on.';
+export const PLAN_NOT_YET_TEXT =
+  'Not available yet: the 100 GB hosted vault and hosted agents. The vault will be part of this plan at no extra charge. Hosted agents will be billed separately. Neither has a date.';
+export const TAX_TEXT = 'Creem adds tax at checkout where it applies.';
 
 /** The founding price ends at this many founding subscribers (or at FOUNDING_ENDS_AT, whichever comes first). */
 export const FOUNDING_LIMIT = 500;

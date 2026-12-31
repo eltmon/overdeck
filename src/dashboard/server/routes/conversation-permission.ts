@@ -6,7 +6,7 @@
  * than an hour until the body confirms its start time (PAN-7057).
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { handleConversationPermissionAnswer } from '../../../lib/overdeck/conversation-permission.js';
 import { jsonResponse } from '../http-helpers.js';
 import { permissionAnswerPathOf } from '../permission-answer-path.js';

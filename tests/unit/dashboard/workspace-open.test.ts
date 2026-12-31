@@ -4,7 +4,7 @@
  * execution path for either.
  */
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceRow } from '../../../src/lib/workspaces/types.js';
 
@@ -235,7 +235,7 @@ describe('openInEditor template handling (D-6)', () => {
         return Effect.succeed(0);
       },
     };
-    const { ChildProcessSpawner } = await import('effect/unstable/process/ChildProcessSpawner');
+    const { ChildProcessSpawner } = await import('effect/process/ChildProcessSpawner');
     // The route suite above mocks src/lib/browser.js, so reach for the real one.
     const { openInEditor: realOpenInEditor } =
       await vi.importActual<typeof import('../../../src/lib/browser.js')>('../../../src/lib/browser.js');
@@ -277,7 +277,7 @@ describe('openInEditor template handling (D-6)', () => {
   it('rejects a quoted template with an explanatory error instead of passing quotes through', async () => {
     const { openInEditor: realOpenInEditor } =
       await vi.importActual<typeof import('../../../src/lib/browser.js')>('../../../src/lib/browser.js');
-    const { ChildProcessSpawner } = await import('effect/unstable/process/ChildProcessSpawner');
+    const { ChildProcessSpawner } = await import('effect/process/ChildProcessSpawner');
     const spawn = vi.fn(() => Effect.succeed(0));
 
     await expect(Effect.runPromise(

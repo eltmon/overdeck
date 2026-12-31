@@ -59,7 +59,8 @@ vi.mock('../lib/simple/derive', () => ({
   deriveSimpleIssue: vi.fn(),
 }));
 
-vi.mock('../lib/selectors/needsYou', () => ({
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
   useNeedsYouItems: vi.fn(() => []),
 }));
 
@@ -156,7 +157,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
     const emptyDerivation = {
       issue: mockIssue,
       primaryAgent: undefined,
-      pendingInputAgent: undefined,
       display: { sentence: '' },
       agentStuck: false,
       reviewStuck: false,
@@ -274,7 +274,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       const mockAgentDerivation = {
         issue: mockIssue,
         primaryAgent: mockAgent,
-        pendingInputAgent: mockAgent,
         display: { sentence: 'Agent question' },
         agentStuck: false,
         reviewStuck: false,
@@ -338,11 +337,11 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       vi.unstubAllGlobals();
     });
 
-    it("AC-1: routes the answer to the subject's agent, not the derivation's pendingInputAgent, when two agents wait on one issue (review PAN-5413)", async () => {
+    it("AC-1: routes the answer to the subject's agent, not the derivation's primaryAgent, when two agents wait on one issue (review PAN-5413)", async () => {
       const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
       vi.stubGlobal('fetch', fetchMock);
 
-      // deriveSimpleIssue picked agent-work as pendingInputAgent, but the
+      // deriveSimpleIssue picked agent-work as primaryAgent, but the
       // selector's item is the question asked by a different agent on the
       // same issue, agent-worker.
       const otherAgent = {
@@ -355,7 +354,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       const mockAgentDerivation = {
         issue: mockIssue,
         primaryAgent: otherAgent,
-        pendingInputAgent: otherAgent,
         display: { sentence: 'Agent question' },
         agentStuck: false,
         reviewStuck: false,
@@ -526,7 +524,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       const convSimpleDerivation = {
         issue: mockIssue,
         primaryAgent: undefined,
-        pendingInputAgent: undefined,
         display: { sentence: '' },
         agentStuck: false,
         reviewStuck: false,
@@ -604,7 +601,6 @@ describe('FR-7: Conversation-only pending input surfaces', () => {
       const mockAgentDerivation = {
         issue: mockIssue,
         primaryAgent: mockAgent,
-        pendingInputAgent: mockAgent,
         display: { sentence: 'Agent waiting' },
         agentStuck: false,
         reviewStuck: false,

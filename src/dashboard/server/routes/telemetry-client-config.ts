@@ -3,7 +3,7 @@
  * setting for the phone app (read:state).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 import { telemetryClientConfig } from '../../../lib/settings-api-telemetry.js';
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';

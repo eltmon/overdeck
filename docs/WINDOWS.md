@@ -1,0 +1,236 @@
+# Overdeck on Windows
+
+What is proved on native Windows, by which run, and what is still missing.
+WSL2 is not the subject: inside WSL2 Overdeck runs as on Linux.
+
+## How Overdeck reaches Herdr
+
+The job `terminal` in `.github/workflows/windows-terminal.yml` starts a real
+Herdr 0.9.5 server on `windows-latest` and asks it nine questions through
+Overdeck's own Herdr modules. The first seven answers below come from
+[run 52795817773](https://github.com/eltmon/overdeck/actions/runs/52795817773) of
+2026-12-30. No fallback of the plan was needed.
+[Run 52798314722](https://github.com/eltmon/overdeck/actions/runs/52798314722)
+gave the same answers with a server that `ensureHerdr` started. Questions 8 and 9
+were added with #8132, and
+[run 52828598749](https://github.com/eltmon/overdeck/actions/runs/52828598749)
+answers all nine.
+
+| # | Question | Answer | The way that works |
+| --- | --- | --- | --- |
+| 1 | Does Node connect to Herdr's pipe and get an answer to `ping`? | yes | The address is `\\.\pipe\` followed by the whole socket path, with backslashes: `\\.\pipe\C:\Users\<user>\AppData\Roaming\herdr\sessions\<session>\herdr.sock` |
+| 2 | Does `default_shell` from a file in `HERDR_CONFIG_PATH` start Git Bash? | yes | `default_shell = "C:\\Program Files\\Git\\bin\\bash.exe"` under `[terminal]`. The pane has `MSYSTEM` set and finds `/usr/bin/bash`, although the server's own environment has neither |
+| 3 | Does Herdr detect the stand-in as `claude` when a bash script starts it after `set -m`? | yes | The launch command stays `bash '<launcher>'`, and the launcher keeps `set -m`, as on Linux |
+| 4 | Does `pane.read` return the `❯` of the stand-in? | yes | As it is, without `chcp.com 65001` |
+| 5 | Does the server live on after the process that started it ends? | yes | Node's `spawn` with `detached: true` and `windowsHide: true`. The probe kills the starter, and the server still answers |
+| 6 | Do `terminal session observe` and `control` print the frames that `herdr-stream.ts` reads? | yes | Unchanged: a snapshot first, and input typed 1 s after the attach came back 4 of 4 times. Input typed at once did not always: see below |
+| 7 | Does closing the pane end the stand-in? | yes | `pane.close`, without `taskkill` |
+| 8 | Does the argument `/review` reach the agent unchanged, and is every path of the launch a Windows path? | yes | The launcher sets `MSYS2_ARG_CONV_EXCL` for the start of the agent, so Git Bash does not turn `/review` into `C:/Program Files/Git/review` |
+| 9 | Does a Git Bash below the agent convert paths as usual again? | yes | `--settings` sets `MSYS2_ARG_CONV_EXCL` to an empty value for the commands of the agent. With `*` it would stay off for them too |
+
+The same run also showed:
+
+- The file `herdr.sock` is only a marker. Node reports `ENOENT` for a pipe
+  without a server, so `ENOENT` means that no server runs.
+- Herdr removes the marker file when it stops in order. After a crash it can
+  stay, so do not take the file as proof of a server. With a file left behind,
+  `probeHerdrServer` answers `dead`, and `ensureHerdr` starts a new server.
+- **Input can get lost while a pane is resized.** An attach with `control`
+  resizes the pane. Input typed in that moment came back 3 of 4 times here, and
+  not at all the one time it was tried in
+  [run 52794766338](https://github.com/eltmon/overdeck/actions/runs/52794766338).
+  That fits a resize that drops input, but the cause is not proved. Overdeck
+  also resizes a new pane just before it types the launch command
+  (`openAgentTab`). All six launches with the settings above (two in each of
+  three runs) arrived. If a launch on Windows ever ends with "herdr detected no
+  agent", look here first.
+- A message that Overdeck submits reaches the stand-in, and `--resume`
+  continues the same transcript.
+
+## What Overdeck does with Herdr on Windows
+
+- **Git Bash.** `findGitBash` (`src/lib/windows/git-bash.ts`) looks at
+  `CLAUDE_CODE_GIT_BASH_PATH`, then at each `git.exe` on `PATH`, then in the two
+  install folders. It accepts a folder by the same rule as Herdr, so it never
+  returns the `bash.exe` of WSL. On a computer without Git, the app brings its
+  own ([MANAGED-TOOLS.md](MANAGED-TOOLS.md)), and Herdr waits for it.
+- **The config file.** Overdeck's server reads
+  `<OVERDECK_HOME>\herdr\config.toml`, which Overdeck writes whole
+  (`ensureOwnHerdrConfig`). The user's own Herdr file stays as it is, because it
+  also decides the shell of the user's own sessions. `HERDR_CONFIG_PATH` of the
+  user does not count for Overdeck's server.
+- **The address.** `herdrSocketPath()` is the path of the marker file, and
+  `herdrEndpoint(path)` is the pipe to connect to.
+- **Is there a server?** A pipe that does not exist means no. The process list
+  is not asked, because the `ps` of Git lists only its own processes.
+
+## Programs and PATH
+
+- Only a `.exe` counts as a program (`src/lib/executable-search.ts`), because Node
+  starts a `.cmd` only through a shell. A Claude Code installed with npm has
+  only `claude.cmd` on `PATH`, so Overdeck takes the `claude.exe` of the package
+  behind it (`npmProgramPath`). The npm packages of the other coding agents bring
+  no `.exe`, so the app does not offer to install them on Windows.
+- A coding agent counts as installed when it starts with `--version`
+  (`src/lib/program-starts.ts`), before a conversation and after an install. A
+  file at its place proves nothing: npm first puts a text file of about 1 kB at
+  `claude.exe`, and Windows has no exec bit. A program that gives no answer within
+  20 s counts as installed, because Defender can slow a first start down.
+- The launcher is a bash script, and bash splits `PATH` at the colon of `C:`
+  too. `bashPathEntry` writes a folder as `/c/Users/...` in the three lines that
+  extend `PATH`. Every other path in the launcher stays a Windows path.
+
+## A conversation in the packed app
+
+The job `installer` in `.github/workflows/windows-conversation.yml` builds
+`Setup.exe`. The job `packed-app` installs it on a
+computer without Git, Node.js, Herdr and Claude Code, and runs twice: as the
+user of the runner, and as a new standard user named `Jörg Test`. Claude Code is
+the real one, in the mode `auto` that a new user has. Only the API behind it is a
+stand-in (`scripts/windows/stand-in-api.mjs`), because no job can sign in.
+Microsoft Defender is on. If a runner refuses to turn it on, the job prints the
+warning "Without Defender".
+
+The script presses no button. It uses the routes behind the buttons, in this
+order:
+
+1. The app starts, and its health route answers.
+2. A picture and a text file are uploaded, and a message with both is sent at
+   once, without a project. Both names have a space and an umlaut. The
+   conversation keeps the message and says what Overdeck installs (PAN-8169). The
+   app gets Git, Node.js and Herdr by itself and names each with its size. The
+   Claude Code hooks are registered with that Node.js, and `herdr.exe` does not
+   carry the mark of a file from the internet.
+3. Claude Code installs by itself too, because a message needs it. The script then
+   ends the app, removes Claude Code and starts the app. When Claude Code installs
+   again, the script ends npm and the app while npm's text file still stands at
+   `claude.exe`. After one more start of the app, the conversation says that Claude
+   Code installs, and it does. The script fails if three cuts come too late.
+4. The conversation waits for the sign-in. The sign-in route opens a terminal
+   that shows the address of Claude's login. The script puts a gateway token into
+   `~/.claude/settings.json` instead, and the kept message is answered once. The
+   stand-in API got the exact bytes of the picture and the words of the text file,
+   and the page can show the picture.
+5. A second message with another picture is answered, and that picture arrives
+   too. A command of the agent runs without a prompt, through the real hook. A
+   question of the agent is pending in the dashboard, is answered there, and the
+   agent gets the answer. A second question is read and answered through the agent
+   route.
+6. Stop ends the agent and keeps the picture. Resume continues the same transcript.
+7. No tool opened a window. CLIProxy is not on the disk, because no model needed
+   it. The registry has no key of Git for Windows, and `PATH` is as before. No
+   page and no log says that something is missing.
+8. The app ends. Herdr and the agent live on. The script asks the window to
+   close first and kills the app when a dialog waits in front of it.
+
+All steps passed for both users in
+[run 52889027394](https://github.com/eltmon/overdeck/actions/runs/52889027394) of
+2026-12-31. The install was cut off while `claude.exe` had 1078 bytes, and
+`claude.exe --version` could not be started.
+
+Before attachments were repaired (#8238), the upload of the first message failed
+for both users with `500 {"error":"Invalid attachment path"}`, in
+[run 52868979587](https://github.com/eltmon/overdeck/actions/runs/52868979587) of
+2026-12-31.
+
+Create and resume accept a folder only inside the home folder or a registered
+project. On Windows that check ignores case and refuses another drive and a
+network folder (`isWithin` in `src/lib/projects/path-containment.ts`). The checks
+of attachments and of changed files use the same function.
+
+## What is missing
+
+Conversations with Claude Code run. The notice that the app shows at its first
+start says so, and it names the parts that are not there yet
+(`apps/desktop/src/windows-notice.ts`): other coding agents, the sandbox for
+agents, Docker stacks and tmux.
+
+These parts have an issue:
+
+| Issue | What is missing on Windows |
+| --- | --- |
+| [#8133](https://github.com/eltmon/overdeck/issues/8133) | A project with a Windows toolchain, from plan to merge |
+| [#8134](https://github.com/eltmon/overdeck/issues/8134) | The Windows computer as a linked machine |
+| [#8135](https://github.com/eltmon/overdeck/issues/8135) | Agents that make room for other programs |
+
+No job signs in to a real account, so the way from the login page back to Claude
+Code is not proved.
+
+The log of the packed app also names code that still expects Unix. None of it
+stops a conversation, and none of it is repaired yet:
+
+- The dashboard cannot listen on `agent-api\dashboard.sock` and
+  `sockets\github.sock` below `<OVERDECK_HOME>` (`EACCES`), because Node needs a
+  named pipe on Windows. What that breaks for an agent's commands is not checked.
+- The memory patrol reads `/proc/meminfo`, so it watches nothing.
+- The clean-up after a stop calls `ps -eo`, which the `ps` of Git does not know.
+  Closing the pane ends the agent all the same.
+- The app finds its own files through `/dist/` in its path. Started from
+  `apps/desktop/dist/win-unpacked`, it finds neither its CLI nor its database
+  worker, so move that folder elsewhere before you start it.
+
+## The stand-in for Claude Code
+
+`scripts/windows/stand-in-claude.ts` is compiled to one `claude.exe` with
+`bun build --compile`. It behaves like Claude Code as far as Overdeck looks:
+
+- `--version` prints a Claude Code version; any other subcommand exits 0.
+- `--session-id <id>` creates `%USERPROFILE%\.claude\projects\<folder>\<id>.jsonl`,
+  and `--resume <id>` continues it.
+- Each line it reads gets the answer `fake-reply:<text>`, on the screen and in
+  the transcript.
+- With `STAND_IN_LOG=<file>` it appends its pid and its arguments to that file.
+
+Only the job `terminal` uses it. It proves the way to an agent, not Claude Code
+itself. The job `packed-app` runs the real one.
+
+## Run the checks on a branch
+
+Two workflows cover Windows. Each starts only when a file of its path list
+changed; the list stands in the workflow, with the step or question of each file.
+
+| Workflow | Jobs | A pull request | A push to `main` | By hand |
+| --- | --- | --- | --- | --- |
+| `windows-conversation.yml` | `installer`, `packed-app` | yes | yes | yes |
+| `windows-terminal.yml` | `terminal` | yes | no | yes |
+
+A push to a branch starts neither, so a merge of `main` into a branch starts
+nothing. To try a branch without a pull request, start a workflow by hand:
+
+```bash
+gh workflow run windows-conversation.yml --ref <branch>
+gh workflow run windows-terminal.yml --ref <branch>
+```
+
+A newer push to a pull request cancels its older run. A run on `main` goes on.
+The installer takes about 20 minutes to build and 5 to 7 minutes to install.
+
+The installer does not wait for the approval of the review. The event
+`pull_request_review` has no path filter, and a trial that appears only after the
+approval either comes after the merge or holds it like a new required check.
+
+`packed-app` prints one line for each step, with the seconds since its start. At
+the first step that fails it prints `FAILED` with the reason, then the text of
+every pane, the Herdr log and the log of the app and its dashboard. The artifacts
+`packed-app-0` (the user of the runner) and `packed-app-1` (`Jörg Test`) hold the
+same files, the launcher and `windows.jsonl`, which lists each visible window.
+
+`terminal` prints one line for each question, writes the table to the job summary, and
+uploads the server log as `terminal-probe`. It is red when a question fails and
+its fallback fails too. The first five questions have no fallback any more: the
+probe starts the server with `ensureHerdr`, as `pan up` does, and the stand-in
+with a launcher from `generateLauncherScript`, as a conversation does. So its
+answers are those of Overdeck's own modules. It also checks that a marker file
+left by a crash does not stop a new start.
+
+The probe removes `MSYSTEM`, `SHELL` and Git's own tool folders from its
+environment first. The desktop app has none of them, and a probe that hands them
+on would prove too much.
+
+The probe also runs on Linux and macOS, to work on the probe itself. There it
+uses a throwaway home and its own Herdr session:
+
+```bash
+bun build --compile --outfile <folder>/claude scripts/windows/stand-in-claude.ts
+node --import tsx scripts/windows/terminal-probe.mjs "$(command -v herdr)" <folder>/claude <output folder>
+```

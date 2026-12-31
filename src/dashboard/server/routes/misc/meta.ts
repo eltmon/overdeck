@@ -7,12 +7,14 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import type { IssueDataService } from '../../services/issue-data-service.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { getIssuePrefix, listProjectsSync, type ProjectConfig } from '../../../../lib/projects.js';
+import { hasOwnTicketsRepository, ticketsNameOf } from '../../../../lib/projects/issues-repo.js';
 import { projectStaysLocal } from '../../../../lib/projects/stays-local.js';
+import { isPlainFolderProject } from '../../../../lib/projects/plain-folder.js';
 import { issueTrackerOf, membershipIssuePrefixes, projectIssuePrefixes, trackerConflict, trackerConflictSentence, tryResolveProjectTrackerType } from '../../../../lib/project-tracker-type.js';
 import { jiraSiteOf } from '../../../../lib/tracker/jira-config.js';
 import { restartDashboardDetached } from '../../services/dashboard-restart.js';
@@ -132,6 +134,7 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   issuePrefixes: projectIssuePrefixes(p.key, p.config), // PAN-6887
   membershipQueryable: membershipIssuePrefixes(p.config).length > 0,
   githubRepo: p.config.github_repo || null,
+  issuesRepo: hasOwnTicketsRepository(p.config) ? ticketsNameOf(p.config) ?? '' : null, // PAN-8020: '' when the setting is wrong
   gitlabRepo: p.config.gitlab_repo || null, // PAN-5161
   owner: p.config.owner?.trim() || null, // PAN-5161
   tracker: tryResolveProjectTrackerType(p.config),
@@ -139,6 +142,7 @@ export const registeredProjectRows = () => listProjectsSync().map(p => ({
   linearProject: (p.config as { linear_project?: string }).linear_project || null,
   ...trackerConflictOf(p.key, p.config), // PAN-7293
   ...(projectStaysLocal(p.config) ? { staysLocal: true } : {}), // PAN-8021
+  ...(isPlainFolderProject(p.config) ? { plainFolder: true } : {}), // PAN-8091
 }));
 
 const getRegisteredProjectsRoute = HttpRouter.add(

@@ -5,7 +5,7 @@
  * USD (NFR-1: no outbound request while display.currency is USD).
  */
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { readDisplayConfig } from '../../../lib/currency/display-config.js';
 import { ensureFreshRates } from '../../../lib/currency/exchange-rates.js';

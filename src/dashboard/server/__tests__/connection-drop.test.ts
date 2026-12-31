@@ -14,7 +14,7 @@ import { join } from 'node:path';
 
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer';
 import { Effect, Exit, Scope } from 'effect';
-import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { atPath, onUpgrade } from '../upgrade-dispatcher.js';

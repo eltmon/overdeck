@@ -22,7 +22,7 @@ import type { Duplex } from 'node:stream';
 import { join } from 'node:path';
 
 import { Effect } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { loadConfigSync } from '../../../lib/config.js';
 import { parseIssueId } from '../../../lib/issue-id.js';

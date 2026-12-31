@@ -17,7 +17,7 @@ import { duplexPair } from 'node:stream';
 
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
 import type { DirectoryMachine } from '@overdeck/contracts';
-import { HttpServerResponse } from 'effect/unstable/http';
+import { HttpServerResponse } from 'effect/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/lib/activity-logger.js', () => ({ emitActivityEntry: vi.fn() }));

@@ -7,7 +7,7 @@
  */
 import type { IssueWorkspaceResponse } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
-import { HttpRouter } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/http';
 
 import { getWorkspaceForIssue } from '../../../lib/workspaces/resolver.js';
 import type { WorkspaceRow } from '../../../lib/workspaces/types.js';

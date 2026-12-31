@@ -33,7 +33,7 @@ import { promisify } from 'node:util';
 import { createInFlightGuard } from '../../../lib/cloister/in-flight-guard.js';
 
 import { Duration, Effect, Layer, Option, Stream } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 import type { IssuePipelineMembership } from '@overdeck/contracts';
 
 import { getProjectSync, loadProjectsConfigSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
@@ -191,7 +191,7 @@ const getIssuesRoute = HttpRouter.add(
     const cycle = searchParams.get('cycle') ?? undefined;
     const includeCompleted = searchParams.get('includeCompleted') === 'true';
     // PAN-6485: list rows carry a 512-character description prefix unless the
-    // caller asks for full bodies (SearchModal Deep search).
+    // caller asks for full bodies (the Search descriptions option in Issues).
     const includeDescriptionsParam = searchParams.get('includeDescriptions');
     const includeDescriptions = includeDescriptionsParam === '1' || includeDescriptionsParam === 'true';
 

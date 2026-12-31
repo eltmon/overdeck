@@ -21,13 +21,14 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 
 import { getForgeAdapter } from './forge.js';
-import { extractPrefix } from './issue-id.js';
+import { extractPrefix, parseIssueId } from './issue-id.js';
 import { forgetStoredHome, homeWorkspacePath, issueMembersDir, listNames, missingHomeText, readStoredHome } from './issue-home-record.js';
 import { issueProjectPath } from './issue-project-path.js';
 import { getIssueDraftPath } from './pan-dir/drafts.js';
 import { findSpecByIssue } from './pan-dir/specs.js';
 import { resolveConfiguredRepos, type ResolvedProjectRepo } from './project-repos.js';
 import { getIssuePrefix, getProjectSync, listProjectsSync, projectsForPrefix, resolveProjectFromIssueSync, type ProjectConfig, type ResolvedProject } from './projects.js';
+import { issuesRepoStop, issueTicketsProblem } from './projects/issues-repo.js';
 import {
   IssueHomeMissingError,
   normalizeRepoPath,
@@ -75,11 +76,32 @@ export function issueHomeStatus(issueId: string): IssueHomeStatus {
   };
 }
 
-/** The ticket's home, or null when no project claims its prefix. Throws `IssueHomeMissingError` when it has none. */
+/**
+ * The ticket's home, or null when no project claims its prefix. Throws `IssueHomeMissingError` when it has none,
+ * and when `issues_repo` is wrong (PAN-8020): a caller would take "no GitHub issue" for a ticket of another tracker.
+ */
 export function requireIssueHome(issueId: string): ResolvedProject | null {
+  const problem = issueTicketsProblem(issueId);
+  if (problem) throw new IssueHomeMissingError(issueId, problem);
   const status = issueHomeStatus(issueId);
   if (status.kind === 'missing') throw new IssueHomeMissingError(issueId, status.message);
   return status.kind === 'home' ? status.project : null;
+}
+
+/**
+ * Refuses a private ticket whose workspace is older than `issues_repo` (PAN-8090): its number means another issue now.
+ * An id that is no issue (a conversation, the Flywheel) passes.
+ */
+export function assertTicketStartable(issueId: string): void {
+  const stop = parseIssueId(issueId ?? '') ? issuesRepoStop(issueId) : null;
+  if (stop) throw new IssueHomeMissingError(issueId, stop);
+}
+
+/** `requireIssueHome` for a door that starts something, before its first write. */
+export function requireStartableIssue(issueId: string): ResolvedProject | null {
+  const home = requireIssueHome(issueId);
+  assertTicketStartable(issueId);
+  return home;
 }
 
 /**

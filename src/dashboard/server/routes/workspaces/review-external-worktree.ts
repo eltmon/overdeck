@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs';
 
-import type { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import type { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { requestReviewPipeline } from '../../../../lib/cloister/request-review-pipeline.js';
 import { resolveProjectFromIssueSync } from '../../../../lib/projects.js';

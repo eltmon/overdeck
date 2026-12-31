@@ -10,11 +10,12 @@ import { join } from 'path';
 import { GROK_BUILD_MODELS, type ModelId, type GrokModel } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { getPiFamilyProfile } from './runtimes/pi-family.js';
+import { gatewayProviderId, isGatewayModel, parseGatewayModel } from './fleet/gateway-model-id.js';
 import { getOpenAICompatibleProxyBaseUrl } from './openai-compatible-proxy.js';
 import { MODEL_DEPRECATIONS } from './model-capabilities.js';
 import { launchModelId } from './model-retirements.js';
 
-export type ProviderName = 'anthropic' | 'kimi' | 'openai' | 'google' | 'minimax' | 'zai' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama';
+export type ProviderName = 'anthropic' | 'kimi' | 'openai' | 'google' | 'minimax' | 'zai' | 'mimo' | 'openrouter' | 'nous' | 'dashscope' | 'xai' | 'groq' | 'cerebras' | 'mistral' | 'quantumllama' | 'meta' | 'opencode' | 'opencode-go' | 'grok' | 'ollama' | 'custom';
 
 /**
  * Provider configuration
@@ -174,8 +175,8 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     baseUrl: 'https://api.minimax.io/anthropic',
     authType: 'static',
     models: ['minimax-m2.7', 'minimax-m2.7-highspeed', 'MiniMax-M3', 'MiniMax-M3.1-Flash', 'MiniMax-M4', 'MiniMax-M4-Highspeed'],
-    haikuModel: 'minimax-m2.7-highspeed',
-    tierModels: { opus: 'MiniMax-M3', sonnet: 'minimax-m2.7', haiku: 'minimax-m2.7-highspeed' },
+    haikuModel: 'MiniMax-M3.1-Flash',
+    tierModels: { opus: 'MiniMax-M4', sonnet: 'MiniMax-M3.1-Flash', haiku: 'MiniMax-M3.1-Flash' },
     tested: true,
     description: 'Route directly to MiniMax Anthropic-compatible endpoint using MINIMAX_API_KEY.',
   },
@@ -189,7 +190,7 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     authType: 'static',
     models: ['glm-5.4', 'glm-5.3', 'glm-5.3-flash', 'glm-5.3-flashx', 'glm-5.2', 'glm-5.1'],
     haikuModel: 'glm-5.3-flash',
-    tierModels: { opus: 'glm-5.3', sonnet: 'glm-5.3', haiku: 'glm-5.3-flash' },
+    tierModels: { opus: 'glm-5.4', sonnet: 'glm-5.4', haiku: 'glm-5.3-flash' },
     tested: true,
     description: 'Route directly to Z.AI Anthropic-compatible endpoint using ZHIPU_API_KEY.',
   },
@@ -247,7 +248,7 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     authType: 'static',
     models: ['qwen3.7-plus', 'qwen3.8-flash', 'qwen3.7-max', 'qwen3.8-max', 'qwen4-max'],
     haikuModel: 'qwen3.8-flash',
-    tierModels: { opus: 'qwen3.8-max', sonnet: 'qwen3.7-plus', haiku: 'qwen3.8-flash' },
+    tierModels: { opus: 'qwen4-max', sonnet: 'qwen3.7-plus', haiku: 'qwen3.8-flash' },
     tested: false,
     description: "Route Alibaba DashScope Qwen models through Overdeck's local Anthropic-compatible adapter using DASHSCOPE_API_KEY against the Singapore intl endpoint (ap-southeast-1).",
   },
@@ -329,6 +330,17 @@ export const PROVIDERS: Record<ProviderName, ProviderConfig> = {
     models: [],
     tested: true,
     description: 'Local models served by Ollama (>= 0.14, Anthropic Messages API) on the claude-code harness. Model ids are ollama:<tag>.',
+  },
+  custom: {
+    name: 'custom',
+    displayName: 'Custom gateway',
+    compatibility: 'direct',
+    defaultHarness: 'pi',
+    authType: 'static',
+    // Dynamic: the models of each models.providers.custom entry, addressed as custom:<name>/<model id>.
+    models: [],
+    tested: true,
+    description: 'Named OpenAI-compatible gateways from models.providers.custom (PAN-8204). Model ids are custom:<name>/<model id>.',
   },
 };
 
@@ -450,6 +462,7 @@ export function getProviderForModel(modelId: ModelId | string): ProviderConfig {
   // First, before every other branch: an Ollama tag can contain '/' (hf.co/... pulls)
   // and would otherwise be read as an OpenRouter id by the slash catch-all below.
   if (modelId.startsWith('ollama:')) return PROVIDERS.ollama;
+  if (isGatewayModel(modelId)) return PROVIDERS.custom;
   if (PROVIDERS.meta.models.includes(modelId)) return PROVIDERS.meta;
   // OpenRouter model IDs always contain '/' (e.g. 'qwen/qwen3.6-plus:free'),
   // except for explicitly supported slash-delimited providers such as Nous Portal.
@@ -779,6 +792,8 @@ export function qualifyPiModel(modelId: string, harness?: string): string {
   // segment that pi and omp would read as the provider (verified: bare
   // `openai/gpt-oss-20b` binds groq on both, PAN-5212), so every id gets its
   // pi provider in front.
+  const gateway = parseGatewayModel(modelId);
+  if (gateway) return `${gatewayProviderId(gateway.gateway)}/${gateway.modelId}`;
   const piProvider = piFamilyProviderForModel(modelId, harness);
   return piProvider ? `${piProvider}/${modelId}` : modelId;
 }

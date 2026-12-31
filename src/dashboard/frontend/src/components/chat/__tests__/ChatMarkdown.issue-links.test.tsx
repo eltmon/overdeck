@@ -220,6 +220,29 @@ describe.each([false, true])('ChatMarkdown issue numbers (PAN-8027, useStreamdow
     expect(screen.getByRole('link', { name: 'LEX-7' }).querySelector('code')).not.toBeNull();
   });
 
+  it('opens the tracker page of the issue in the drawer, but its tab when the link names one (PAN-8072)', async () => {
+    const drawer = useDashboardStore.getState().drawer;
+    useDashboardStore.setState({
+      drawer: { issueId: 'LEX-7', tab: 'plan' },
+      issuesRaw: [{ identifier: 'LEX-7', title: 'Seven', url: 'https://linear.app/lexerra/issue/LEX-7' }],
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    renderIn(<ChatMarkdown useStreamdown={useStreamdown} text="Look at LEX-7, [its files](/issues/LEX-7?tab=files) and MIN-9." />);
+
+    expect(fireEvent.click(await screen.findByRole('link', { name: 'LEX-7' }))).toBe(false);
+    expect(window.open).toHaveBeenCalledExactlyOnceWith('https://linear.app/lexerra/issue/LEX-7', '_blank', 'noopener,noreferrer');
+    expect(openIssueMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('link', { name: 'its files' }));
+    expect(openIssueMock).toHaveBeenLastCalledWith('LEX-7', 'files', undefined, undefined);
+
+    // Nobody knows the tracker address of this one.
+    useDashboardStore.setState({ drawer: { issueId: 'MIN-9', tab: 'plan' } });
+    fireEvent.click(screen.getByRole('link', { name: 'MIN-9' }));
+    expect(openIssueMock).toHaveBeenLastCalledWith('MIN-9', undefined, undefined, undefined);
+    expect(window.open).toHaveBeenCalledOnce();
+    useDashboardStore.setState({ drawer });
+  });
+
   it('links the numbers of a message that was shown before the project list came', async () => {
     let answer!: (response: Response) => void;
     fetchMock.mockImplementation(() => new Promise<Response>((resolve) => { answer = resolve; }));

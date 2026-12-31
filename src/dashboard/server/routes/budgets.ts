@@ -18,7 +18,7 @@
  */
 import { budgetResumeNextStep } from '@overdeck/contracts';
 import { Effect, Layer, Option } from 'effect';
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { appendBudgetAudit, type BudgetAuditAdd } from '../../../lib/cloister/budget-audit.js';
 import { listReservations } from '../../../lib/cloister/budget-reservations.js';

@@ -1,0 +1,58 @@
+{
+  "event": "PostToolUseFailure",
+  "env": {
+    "OVERDECK_AGENT_ID": "agent-pan-1"
+  },
+  "files": {
+    "internal-token": "internal-token-1\n"
+  },
+  "stdin": {
+    "session_id": "session-1",
+    "transcript_path": "/work/session-1.jsonl",
+    "cwd": "/work",
+    "hook_event_name": "PostToolUseFailure",
+    "tool_name": "mcp__linear__get_issue",
+    "tool_input": {},
+    "error": "MCP error 401: Unauthorized"
+  },
+  "expect": {
+    "exit": 0,
+    "stdout": "",
+    "requests": [
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "hook_fired",
+          "hookName": "PostToolUseFailure",
+          "tool": "mcp__linear__get_issue"
+        }
+      },
+      {
+        "path": "/api/agents/agent-pan-1/heartbeat",
+        "auth": "internal internal-token-1",
+        "body": {
+          "kind": "linear_mcp_auth_required",
+          "authUrl": null
+        }
+      },
+      {
+        "path": "/api/hooks/permission-event",
+        "auth": "internal internal-token-1",
+        "body": {
+          "session_id": "session-1",
+          "transcript_path": "/work/session-1.jsonl",
+          "cwd": "/work",
+          "hook_event_name": "PostToolUseFailure",
+          "tool_name": "mcp__linear__get_issue",
+          "tool_input": {},
+          "error": "MCP error 401: Unauthorized"
+        }
+      }
+    ],
+    "files": {
+      "agents/agent-pan-1/linear-mcp-auth-pending": "",
+      "agents/agent-pan-1/activity.jsonl": null
+    }
+  }
+}

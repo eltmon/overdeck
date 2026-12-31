@@ -22,7 +22,6 @@ const KNOWN_GAPS = [
   'browser uncheck', 'browser focus', 'browser clear', 'browser hover', 'browser scrollintoview', 'browser highlight',
   'notifications status', 'notifications resume',
   'test run', 'test list',
-  'release sourcemaps',
   'compliance status',
   'registry list', 'registry show',
   'admin migrate-config',

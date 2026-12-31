@@ -6,7 +6,7 @@ import { join, isAbsolute, sep, resolve, normalize, dirname, relative } from 'no
 import { homedir } from 'node:os';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { httpHandler } from './http-handler.js';
 import { postProjectRenameRoute } from './project-rename.js';
@@ -910,6 +910,7 @@ const postProjectsResolveRoute = HttpRouter.add(
       repos?: unknown;
       tracker?: unknown;
       jiraSite?: unknown;
+      issuesRepo?: unknown;
     };
 
     // Validate mode
@@ -933,6 +934,7 @@ const postProjectsResolveRoute = HttpRouter.add(
       // PAN-5152: the Add-project dialog's issue-tracker choice.
       tracker: body.tracker === 'jira' ? 'jira' : undefined,
       jiraSite: typeof body.jiraSite === 'string' ? body.jiraSite : undefined,
+      issuesRepo: typeof body.issuesRepo === 'string' ? body.issuesRepo : undefined,
       repos:
         Array.isArray(body.repos) && body.repos.every((repo) => typeof repo === 'string')
           ? (body.repos as string[])

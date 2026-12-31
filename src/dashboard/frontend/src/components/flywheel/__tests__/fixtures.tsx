@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
+import { pickupStateAnswer } from '../../../test-utils/pickupStateAnswer';
 
 export const NOW = Date.parse('2026-09-23T10:00:00.000Z');
 
@@ -104,11 +105,11 @@ export function renderWithQuery(ui: ReactElement) {
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response> | undefined;
 
-/** Route fetch by URL; unmatched URLs answer `{}` so stray reads never throw. */
+/** Route fetch by URL; unmatched URLs answer `{}` so stray reads never throw, and no issue waits for another one. */
 export function stubFetch(handler: Handler) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    return (await handler(url, init)) ?? Response.json({});
+    return (await handler(url, init)) ?? (url.startsWith('/api/backlog/issue-state') ? pickupStateAnswer() : Response.json({}));
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;

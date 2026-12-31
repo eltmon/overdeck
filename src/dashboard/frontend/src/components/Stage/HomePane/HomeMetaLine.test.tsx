@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { act, cleanup, fireEvent, render as rtlRender, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { redMainEntryId, type FeedEntryRow, type ProjectCiSnapshot, type RedMainEntryName } from '@overdeck/contracts'
 import { formatStamp } from '../../../lib/restartRecoveryCopy'
@@ -194,6 +194,33 @@ describe('HomeMetaLine (PAN-6898)', () => {
       show(redRow('again'))
       render(<HomeMetaLine projectKey={PROJECT_KEY} repo={repo} branch="main" />)
       expect(await screen.findByRole('link', { name: 'main red (7408b51)' })).toBeInTheDocument()
+    })
+  })
+
+  it.each([
+    ['of others', true, [], { tone: false, text: 'CI failing' }],
+    ['of others with a star', true, [PROJECT_KEY], { tone: true, text: 'CI failing' }],
+    ['own', false, [], { tone: true, text: 'main red, nobody repairs it' }],
+  ])('says a failed CI of a project %s by whether the user can repair it (PAN-8099)', async (_name, ofOthers, stars, expected) => {
+    useDashboardStore.setState({
+      ciByProjectKey: { [PROJECT_KEY]: ciRecord({ 1: { status: 'completed', conclusion: 'failure', htmlUrl: 'https://x/run' } as Suite }) },
+    })
+    // What the patrol wrote before it left repositories of others alone.
+    const key = `entry:${redMainEntryId('eltmon/overdeck', 77, 'again')}`
+    useDashboardStore.setState({ activityFeedByKey: { [key]: {
+      kind: 'entry', key, family: 'other', source: 'cloister', level: 'info', message: 'overdeck: main is red',
+      details: null, at: '2026-12-24T06:00:00.000Z', since: '2026-12-24T06:00:00.000Z', needsYou: false, link: 'https://x/red',
+    } satisfies FeedEntryRow } })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/registered-projects/personal') return Response.json({ stars, lastUsed: {}, open: [] })
+      if (url.startsWith('/api/registered-projects/news')) return Response.json({ asOf: 1, projects: [{ key: PROJECT_KEY, ...(ofOthers ? { ofOthers } : {}) }] })
+      return new Response('not found', { status: 404 })
+    }))
+    render(<HomeMetaLine projectKey={PROJECT_KEY} branch="main" />)
+    await waitFor(() => {
+      const chip = screen.getByRole('link')
+      expect(chip).toHaveTextContent(expected.text)
+      expect(chip.classList.contains(styles.toneBad!)).toBe(expected.tone)
     })
   })
 

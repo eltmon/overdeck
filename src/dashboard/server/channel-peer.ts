@@ -8,7 +8,7 @@
  */
 import type { IncomingMessage } from 'node:http';
 
-import type { HttpServerRequest } from 'effect/unstable/http';
+import type { HttpServerRequest } from 'effect/http';
 
 import { type ChannelMarker, isChannelSocket } from '../../lib/anywhere/channel/channel-socket.js';
 

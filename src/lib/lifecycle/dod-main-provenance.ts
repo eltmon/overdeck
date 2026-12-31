@@ -7,6 +7,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { runGh, type GhExecFn } from '../github-quota/run-gh.js';
+import { codeRepositoryFor } from './code-repository.js';
 import type { LifecycleContext } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -33,7 +34,10 @@ export const defaultMainProvenanceDeps: MainProvenanceDeps = {
       { cwd: ctx.projectPath, encoding: 'utf-8', timeout: 10000, maxBuffer: 8 * 1024 * 1024 });
     return stdout.split('\n').map(line => line.trim()).filter(Boolean);
   },
-  countMainPushRuns: async (ctx, sha) => (ctx.github ? countMainPushRuns(ctx.github.owner, ctx.github.repo, sha) : 0),
+  countMainPushRuns: async (ctx, sha) => {
+    const code = codeRepositoryFor(ctx);
+    return code ? countMainPushRuns(code.owner, code.repo, sha) : 0;
+  },
 };
 
 export async function confirmMainPushProvenance(

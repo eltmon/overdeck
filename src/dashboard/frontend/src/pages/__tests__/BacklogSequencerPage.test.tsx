@@ -260,7 +260,7 @@ describe('Backlog page: what is running, while the server warms up', () => {
 describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
   const filter = () => screen.getByLabelText('Filter issues by id or title');
   const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-  const inRow = (issueId: string) => async (part: string) => row(issueId).querySelector<HTMLElement>(`[data-cell="${part}"]`)!;
+  const inRow = (issueId: string) => async (part: string) => row(issueId).querySelector<HTMLElement>(`[data-cell="${part}"] a`)!;
   /** The number is a part of the title line of a box. */
   const inBox = (box: HTMLElement, issueId: string, part: string) => {
     const number = within(box).getByText(issueId);
@@ -270,7 +270,7 @@ describe('Backlog page: a click opens the drawer (PAN-8032)', () => {
     press('Forecast');
     fireEvent.click(await screen.findByRole('button', { name: shape }));
     const place = shape === 'Waves' ? screen.getByRole('region', { name: 'Wave 1' }) : screen.getByTestId('forecast-lanes');
-    return inBox(within(place).getByRole('button'), 'A-4', part);
+    return inBox(within(place).getByRole('link'), 'A-4', part);
   };
   const inMap = async (part: string) => {
     act(() => navigateToBacklogMap('demo', 'A-2'));

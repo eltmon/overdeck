@@ -1,6 +1,6 @@
 /**
- * Terminal routes (PAN-1545 / PAN-1561) — ad-hoc tmux sessions for the
- * terminal drawer and the standalone terminal view.
+ * Terminal routes (PAN-1545 / PAN-1561) — ad-hoc tmux sessions (Herdr panes on
+ * Windows) for the terminal drawer and the standalone terminal view.
  *
  *   POST   /api/terminals          — create a fresh tmux session, returns
  *                                    { sessionName, cwd, commandSent? }. An
@@ -19,13 +19,14 @@
 
 import { existsSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { isAbsolute } from 'node:path';
 
-import { Data, Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/http';
 
 import { jsonResponse } from '../http-helpers.js';
 import { httpHandler } from './http-handler.js';
-import { createSession, killSession, sessionExists, tmuxExecAsync, exactPaneTarget } from '../../../lib/tmux.js';
+import { closeDashboardTerminal, openDashboardTerminal, typeIntoDashboardTerminal } from '../../../lib/terminal-backends/dashboard-terminal.js';
 import { getDefaultCwd } from '../../../lib/default-cwd.js';
 import { validateOrigin } from './origin-validation.js';
 import { rejectUnauthorizedDashboardRequest } from './dashboard-auth.js';
@@ -46,7 +47,7 @@ function rejectUnauthorized(request: HttpServerRequest.HttpServerRequest) {
 /** Resolve a safe working directory: a caller cwd only if it's an existing dir,
  * otherwise the dashboard default (~/Projects or $HOME). */
 function resolveCwd(raw: unknown): string {
-  if (typeof raw === 'string' && raw.startsWith('/')) {
+  if (typeof raw === 'string' && isAbsolute(raw)) {
     try {
       if (existsSync(raw) && statSync(raw).isDirectory()) return raw;
     } catch {
@@ -75,23 +76,6 @@ function validateCommand(raw: unknown): CommandValidation {
   return { ok: true, command: trimmed };
 }
 
-class SendLiteralLineError extends Data.TaggedError('SendLiteralLineError')<{
-  readonly cause: unknown;
-}> {}
-
-/** Type one literal line into a fresh shell and press Enter (the shell reads
- * it from pty typeahead once it starts). Local on purpose: tmux.ts is at its
- * allowlisted ceiling. */
-function sendLiteralLine(sessionName: string, text: string) {
-  return Effect.tryPromise({
-    try: async () => {
-      await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(sessionName), '-l', text]);
-      await tmuxExecAsync(['send-keys', '-t', exactPaneTarget(sessionName), 'Enter']);
-    },
-    catch: (cause) => new SendLiteralLineError({ cause }),
-  });
-}
-
 const postTerminalRoute = HttpRouter.add(
   'POST',
   '/api/terminals',
@@ -111,19 +95,14 @@ const postTerminalRoute = HttpRouter.add(
 
       const sessionName = generateTerminalSessionName();
 
-      yield* createSession(sessionName, cwd, undefined, {
-        env: { PATH: process.env.PATH || '' },
-      });
+      yield* Effect.promise(() => openDashboardTerminal({ name: sessionName, cwd, env: { PATH: process.env.PATH || '' } }));
 
       const { command } = commandValidation;
       if (!command) {
         return jsonResponse({ sessionName, cwd });
       }
 
-      const commandSent = yield* Effect.match(sendLiteralLine(sessionName, command), {
-        onFailure: () => false,
-        onSuccess: () => true,
-      });
+      const commandSent = yield* Effect.promise(() => typeIntoDashboardTerminal(sessionName, command).then(() => true, () => false));
       return jsonResponse({ sessionName, cwd, commandSent });
     }),
   ),
@@ -147,11 +126,8 @@ const deleteTerminalRoute = HttpRouter.add(
       // remembered name. A run process that crashed on its own left the
       // workspace band unable to stop OR restart it, because its stop step
       // failed forever (PAN-3331 review cycle 2).
-      if (!(yield* sessionExists(name))) {
-        return jsonResponse({ ok: true, alreadyStopped: true });
-      }
-      yield* killSession(name);
-      return jsonResponse({ ok: true });
+      const closed = yield* Effect.promise(() => closeDashboardTerminal(name));
+      return jsonResponse(closed ? { ok: true } : { ok: true, alreadyStopped: true });
     }),
   ),
 );

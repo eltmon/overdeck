@@ -56,15 +56,6 @@ async function runFail<A, E>(eff: Effect.Effect<A, E, never>): Promise<unknown> 
  * (auto-runs the Effect, throws the cause on failure). Keeps the legacy test
  * shape `await tracker.X(...)` working unchanged.
  */
-function isEffectValue(v: unknown): boolean {
-  if (!v || typeof v !== 'object') return false;
-  // Effect 4.x exposes a single internal key `~effect/Effect/args`. Detect by
-  // checking for any key in that namespace.
-  for (const key of Object.getOwnPropertyNames(v)) {
-    if (key.startsWith('~effect/Effect/')) return true;
-  }
-  return false;
-}
 function wrap(t: RallyTracker): any {
   const handler: ProxyHandler<RallyTracker> = {
     get(target, prop) {
@@ -72,7 +63,7 @@ function wrap(t: RallyTracker): any {
       if (typeof value !== 'function') return value;
       return (...args: any[]) => {
         const result = value.apply(target, args);
-        if (isEffectValue(result)) {
+        if (Effect.isEffect(result)) {
           return Effect.runPromise(result as any).catch((err) => {
             // Effect.runPromise wraps the cause in a FiberFailure — unwrap to
             // the original tagged error class instance for `.rejects.toThrow`.

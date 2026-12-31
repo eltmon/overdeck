@@ -4,7 +4,7 @@
  * (the router's own matcher with the router's default config, built from the scope table): for every target the gate does not
  * refuse, the gate never judges it by a weaker scope than the row the router would run.
  */
-import { make as makeFindMyWay } from 'effect/unstable/http/FindMyWay';
+import { make as makeFindMyWay } from 'effect/http/FindMyWay';
 import { describe, expect, it } from 'vitest';
 
 import { scopeSatisfies } from '../../../lib/access-tokens.js';

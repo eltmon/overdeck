@@ -5,14 +5,14 @@ import type { TrackerType } from './tracker/interface.js';
 
 /**
  * PAN-4264: the project's tracker, or null when projects.yaml gives no way to
- * resolve one (no `tracker`, `rally_project`, `github_repo`, `issue_prefix` or
- * `gitlab_repo`). Membership refresh skips such projects instead of failing
+ * resolve one (no `tracker`, `rally_project`, `github_repo`, `issues_repo`,
+ * `issue_prefix` or `gitlab_repo`). Membership refresh skips such projects instead of failing
  * on every refresh.
  */
 export function tryResolveProjectTrackerType(project: ProjectConfig): TrackerType | null {
   if (project.tracker) return project.tracker;
   if (project.rally_project) return 'rally';
-  if (project.github_repo) return 'github';
+  if (project.github_repo || project.issues_repo) return 'github';
   if (getIssuePrefix(project)) return 'linear';
   if (project.gitlab_repo) return 'gitlab';
   return null;
@@ -81,8 +81,9 @@ export function ticketTrackerOutsideGitHub(project: ProjectConfig): WorkflowTrac
  */
 export function trackerConflict(project: ProjectConfig): { tracker: 'linear' | 'rally'; repo: string } | null {
   const named = namedWorkflowTracker(project);
-  if (!project.github_repo || named === null || named === 'jira' || ticketTrackerOutsideGitHub(project)) return null;
-  return { tracker: named, repo: project.github_repo };
+  const repo = project.issues_repo || project.github_repo;
+  if (!repo || named === null || named === 'jira' || ticketTrackerOutsideGitHub(project)) return null;
+  return { tracker: named, repo };
 }
 
 /** The contradiction and both ways out, in one sentence. */
@@ -93,7 +94,7 @@ export function trackerConflictSentence(key: string, conflict: { tracker: 'linea
 
 /** Where the issues of a project are read, or null for a tracker that has no list here. */
 export function issueTrackerOf(config: ProjectConfig): 'github' | 'linear' | 'rally' | 'jira' | null {
-  const tracker = config.github_repo && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
+  const tracker = (config.github_repo || config.issues_repo) && ticketTrackerOutsideGitHub(config) === null ? 'github' : tryResolveProjectTrackerType(config);
   return tracker === 'github' || tracker === 'linear' || tracker === 'rally' || tracker === 'jira' ? tracker : null;
 }
 
