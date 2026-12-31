@@ -29,7 +29,11 @@ import { ToApproveCard } from './ToApproveCard';
 const OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
   sent: 'Approved', declined: 'Declined', withdrawn: 'Deleted by the writer', expired: 'Not answered within 7 days',
 };
-const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = { sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days' };
+const ANSWER_OUTCOMES: Partial<Record<ToApproveStatus, string>> = {
+  sent: 'Sent', declined: 'Not sent', expired: 'Not answered within 7 days',
+  // Only a message that a conversation prepared can end like this (PAN-8348).
+  withdrawn: 'Replaced by a newer message',
+};
 
 function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolean }) {
   const now = useNow(60_000);
@@ -37,12 +41,13 @@ function DecidedRow({ entry, marked }: { entry: ToApproveDecided; marked: boolea
   const outcome = entry.automaticAfter === undefined
     ? (answer ? ANSWER_OUTCOMES : OUTCOMES)[entry.status] ?? entry.status
     : `Approved automatically after ${entry.automaticAfter} s`;
+  const who = entry.prepared ? 'Message from your conversation' : answer ? `Answer to ${writerOf(entry)}` : writerOf(entry);
   const text = 'whitespace-pre-wrap break-words text-foreground';
   return (
     <li data-testid="to-approve-decided-row" data-entry-id={entry.id} className={`space-y-1 rounded-md border px-3 py-2 text-xs ${marked ? 'border-ring' : 'border-border'}`}>
       <p className="break-words text-muted-foreground">
         <span className="font-medium text-foreground">{outcome}</span>
-        {` · ${answer ? 'Answer to ' : ''}${writerOf(entry)} · ${SERVICE_LABELS[entry.service]} · ${entry.placeLabel} · ${formatRelativeTime(entry.endedAt, now)}`}
+        {` · ${who} · ${SERVICE_LABELS[entry.service]} · ${entry.placeLabel} · ${formatRelativeTime(entry.endedAt, now)}`}
       </p>
       <div className="max-h-40 overflow-y-auto overscroll-contain">
         {entry.editedText !== null && <p className="text-muted-foreground">{answer ? 'Overdeck wrote' : `${writerOf(entry)} wrote`}</p>}
@@ -102,7 +107,7 @@ export function ToApproveList({ feed, entryId = null }: { feed: ToApproveFeed; e
 
   return (
     <div className="space-y-2">
-      {!feed.noticeSeen && (
+      {feed.othersCanWrite && !feed.noticeSeen && (
         <div data-testid="to-approve-notice" className="space-y-2 rounded-md border border-border bg-card px-3 py-2.5 max-sm:[&_button]:min-h-touch">
           <p className="text-[13px] text-foreground">{TO_APPROVE_NOTICE}</p>
           <RowButton onClick={() => void markNoticeSeen(queryClient)}>Got it</RowButton>

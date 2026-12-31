@@ -63,9 +63,9 @@ export function postedName(name: string): string {
   return name.replace(/[<>*_`~[\]@|]/g, " ").replace(/\s+/g, " ").trim().slice(0, POSTED_NAME_CHARS).trim() || UNNAMED_FILE
 }
 
-/** The last line of an answer whose files do not come. The card in "To approve" shows the same line before the press. */
-export function notSentLine(names: readonly string[]): string {
-  return `Not sent with this answer: ${names.map(postedName).join(", ")}.`
+/** The last line of an answer, or of a prepared message (PAN-8348), whose files do not come. The card in "To approve" shows the same line before the press. */
+export function notSentLine(names: readonly string[], what: "answer" | "message" = "answer"): string {
+  return `Not sent with this ${what}: ${names.map(postedName).join(", ")}.`
 }
 
 /** What a message says about its files. `files` counts all of them; `fileRefs` holds at most CHAT_FILE_LIMITS.files. */

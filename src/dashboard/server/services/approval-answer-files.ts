@@ -133,7 +133,7 @@ export function makeAnswerFileSender(deps: AnswerFileSenderDeps) {
       }
     }
     try {
-      await door.postText(withNotSent(as.text, missing()));
+      await door.postText(withNotSent(as.text, missing(), record.context.prepared ? 'message' : 'answer'));
     } catch (error) {
       if (arrived.size > 0) deps.log(record.id, 'text_not_sent');
       return arrived.size > 0 && missing().length === 0 ? 'The files arrived, but the text did not. Press Send to send the text.' : `Not sent: ${messageOf(error)}`;

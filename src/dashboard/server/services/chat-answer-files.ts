@@ -10,6 +10,8 @@
  * - For Google Chat only a text file is kept that one message can bring unchanged (`google-chat-file-text.ts`).
  * - Calls for one message run one after the other. `take` ends them: the runner asks for the set when it has
  *   the answer, and a call after that gets 409.
+ * - `copy` loads the files of a message that a conversation prepares by itself too (`chat-prepared-messages.ts`,
+ *   PAN-8348), so there is one check of what may go out.
  *
  * Nothing here logs. A path or a name appears only in the answer to the conversation.
  */
@@ -27,6 +29,7 @@ import { listProjectsAsync, resolveProjectKeyForCwdAsync } from '../../../lib/pr
 import { readFileInside } from '../../../lib/read-inside.js';
 import { encodeClaudeProjectDir } from '../../../lib/runtimes/storage/claude-code.js';
 import { findSecretMatches } from '../../../lib/secret-redaction.js';
+import type { KeptAnswer } from './approval-answer-files.js';
 import { NO_CHAT_FILES, type ChatFileLoader, type ChatFiles, type ChatFileSet } from './chat-files.js';
 import { lookCommand } from './chat-tie-look.js';
 import { answerFileKey, type ChatTie, type ChatTieProvider, type ChatTies, type TiedMessage } from './chat-ties.js';
@@ -52,6 +55,9 @@ export type AttachResult =
   | { readonly ok: true; readonly set: ChatFileSet; readonly folders: readonly string[] }
   | { readonly ok: false; readonly status: 404 | 409; readonly code: string; readonly error: string };
 
+/** What `copy` kept, or why the place takes no files. */
+export type CopyResult = Extract<AttachResult, { ok: true }> | { readonly ok: false; readonly error: string };
+
 const UNKNOWN: AttachResult = { ok: false, status: 404, code: 'unknown-message', error: 'No chat message with this id waits for an answer of this conversation.' };
 const ANSWERED: AttachResult = {
   ok: false, status: 409, code: 'answer-made', error: 'The answer to this message was already made. Files can come only with a later answer.',
@@ -67,7 +73,7 @@ export class AnswerFiles {
 
   /** Why the answer cannot have files; null when it can. */
   refusal(message: TiedMessage, tie: ChatTie): string | null {
-    if (this.deps.placeRefuses(tie.provider, tie.place)) return `${tie.provider === 'slack' ? 'Slack' : 'Google Chat'} refused files in this place, so this answer cannot have any.`;
+    if (this.deps.placeRefuses(tie.provider, tie.place)) return `${refusedBy(tie)}, so this answer cannot have any.`;
     // No door can answer the owner's message without a thread, so nothing could wait for a yes.
     return message.entryId === undefined && lookCommand(message, tie) === null ? 'This answer cannot have files.' : null;
   }
@@ -100,6 +106,16 @@ export class AnswerFiles {
     if ((await this.take(tie, message)) !== null) await this.deps.files.forget(answerFileKey(tie, message.id));
   }
 
+  /** Loads these files as the set `key`, in the place of what it had. Who asks has to forget the set. */
+  async copy(key: string, tie: ChatTie, conversation: string, paths: readonly string[]): Promise<CopyResult> {
+    const { files } = this.deps;
+    if (this.deps.placeRefuses(tie.provider, tie.place)) return { ok: false, error: `${refusedBy(tie)}, so this message cannot have any.` };
+    const { cwd, folders } = await this.deps.folders(conversation);
+    await files.forget(key);
+    const set = paths.length > 0 ? await files.load(key, refsOf(paths, cwd), loaderFor(tie.provider, folders)) : NO_CHAT_FILES;
+    return { ok: true, set, folders };
+  }
+
   private async replace(conversation: string, messageId: string, paths: readonly string[], isLate: boolean): Promise<AttachResult> {
     const { ties, files } = this.deps;
     const job = await this.find(messageId);
@@ -110,11 +126,11 @@ export class AnswerFiles {
     const refusal = this.refusal(message, tie);
     if (refusal !== null) return { ok: false, status: 409, code: 'no-files-here', error: refusal };
 
-    const { cwd, folders } = await this.deps.folders(conversation);
     const key = answerFileKey(tie, messageId);
-    await files.forget(key);
+    const copied = await this.copy(key, tie, conversation, paths);
+    if (!copied.ok) return { ok: false, status: 409, code: 'no-files-here', error: copied.error };
+    const { set, folders } = copied;
     const attached = paths.length > 0 ? true : undefined;
-    const set = attached ? await files.load(key, refsOf(paths, cwd), loaderFor(tie.provider, folders)) : NO_CHAT_FILES;
     // `sending` may have become `sent` meanwhile.
     for (let state = message.state; ; ) {
       if ((await ties.change({ id: messageId, state }, { attached })) !== null) return { ok: true, set, folders };
@@ -129,6 +145,14 @@ export class AnswerFiles {
   private async find(messageId: string) {
     return (await this.deps.ties.messages()).find(({ message }) => message.id === messageId);
   }
+}
+
+const refusedBy = ({ provider }: ChatTie): string => `${provider === 'slack' ? 'Slack' : 'Google Chat'} refused files in this place`;
+
+/** What the approval gate keeps of a set. */
+export function keptFiles(key: string, { kept, left }: ChatFileSet): NonNullable<KeptAnswer['files']> {
+  const names = kept.map(({ name }) => name);
+  return { key, names: [...names, ...left.map(({ name }) => name)], kept: names };
 }
 
 function isOpen({ state }: Pick<TiedMessage, 'state'>): boolean {

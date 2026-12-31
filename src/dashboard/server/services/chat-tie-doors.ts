@@ -30,7 +30,7 @@ export interface TieDoors {
   menuOpen(conversation: TieConversation): Promise<boolean>;
   /** Its last turn ended on a usage limit that holds `now`, or that is `over`; else null. */
   usageLimit(conversation: TieConversation): Promise<'now' | 'over' | null>;
-  /** It has the tool that names files for an answer (PAN-8250). */
+  /** It has the tools of a connected chat: files for an answer (PAN-8250), and a later message (PAN-8348). */
   canAttach(conversation: Pick<TieConversation, 'name' | 'harness'>): Promise<boolean>;
   resume(name: string): Promise<DoorAnswer>;
   deliver(name: string, message: string): Promise<DoorAnswer>;

@@ -52,4 +52,5 @@ it("chatFileWhyText has words for every reason", () => {
 
 it("notSentLine names the files, and no name formats the line or calls a person (PAN-8250)", () => {
   expect(notSentLine(["fix.patch", "*a*_b_ <users/all>.md", "``"])).toBe("Not sent with this answer: fix.patch, a b users/all .md, a file.")
+  expect(notSentLine(["fix.patch"], "message")).toBe("Not sent with this message: fix.patch.")
 })

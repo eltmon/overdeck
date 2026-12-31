@@ -1,4 +1,4 @@
-/** PAN-8250 WI-2: attach_chat_files hands the message id and the paths to the self route. */
+/** PAN-8250 WI-2 and PAN-8348 WI-5: the chat tools hand what the conversation says to their self routes. */
 import { describe, expect, it } from 'vitest';
 
 import { CHAT_TOOLS } from '../../../../src/lib/mcp/tools-chat.js';
@@ -26,6 +26,39 @@ describe('MCP tool: attach_chat_files (PAN-8250)', () => {
     const api = fakeApi({});
     const client = await connectClient(api, ['tell'], true, CHAT_TOOLS);
     for (const args of [{ files: [] }, { message: 'id-1' }, { message: 'id-1', files: 'a.md' }, { message: 'id-1', files: [1] }]) expect((await callTool(client, 'attach_chat_files', args)).isError).toBe(true);
+    expect(api.calls).toEqual([]);
+  });
+});
+
+describe('MCP tool: prepare_chat_message (PAN-8348)', () => {
+  const PREPARE = 'POST /api/self/chat-messages';
+
+  it('posts the text, the files, the earlier message and the place, and passes the answer on', async () => {
+    const json = { status: 'waits', place: '#launch', service: 'Slack', thread: 'new', replaced: false, note: 'Do not write that it was sent.' };
+    const api = fakeApi({ [PREPARE]: { status: 200, json } });
+    const client = await connectClient(api, ['tell'], true, CHAT_TOOLS);
+    expect(resultJson(await callTool(client, 'prepare_chat_message', { text: 'The budget.', files: ['budget.csv'], reply_to: 'id-1', place: '#launch' }))).toEqual(json);
+    await callTool(client, 'prepare_chat_message', { text: 'The budget.' });
+    await callTool(client, 'prepare_chat_message', { files: ['budget.csv'] });
+    expect(api.calls.map(({ body }) => body)).toEqual([
+      { text: 'The budget.', files: ['budget.csv'], replyTo: 'id-1', place: '#launch' },
+      { text: 'The budget.', files: [] },
+      { files: ['budget.csv'] },
+    ]);
+  });
+
+  it('shows the sentence of a refusal', async () => {
+    const api = fakeApi({ [PREPARE]: { status: 409, json: { error: 'This conversation is not connected.', code: 'no-connected-place' } } });
+    const result = await callTool(await connectClient(api, ['tell'], true, CHAT_TOOLS), 'prepare_chat_message', { text: 'Hi' });
+    expect([result.isError, resultText(result)]).toEqual([true, 'HTTP 409: This conversation is not connected.']);
+  });
+
+  it('asks for a text or files before it sends anything', async () => {
+    const api = fakeApi({});
+    const client = await connectClient(api, ['tell'], true, CHAT_TOOLS);
+    for (const args of [{}, { text: ' ' }, { files: [] }, { text: 7 }, { text: 'a', files: 'a.md' }, { files: [1] }, { text: 'a', reply_to: 7 }, { text: 'a', place: 7 }]) {
+      expect((await callTool(client, 'prepare_chat_message', args)).isError, JSON.stringify(args)).toBe(true);
+    }
     expect(api.calls).toEqual([]);
   });
 });
