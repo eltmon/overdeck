@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8304",
   "created": "2026-12-31T11:52:09.778Z",
-  "updated": "2026-12-31T12:32:37.136Z",
+  "updated": "2026-12-31T13:13:07.743Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -68,9 +68,30 @@
       "doneAt": "2026-12-31T12:32:35.914Z"
     },
     "times-in-pr": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8304",
-      "claimedAt": "2026-12-31T12:32:37.136Z"
+      "claimedAt": "2026-12-31T12:32:37.136Z",
+      "doneAt": "2026-12-31T13:13:07.743Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/pull/8306 - six parts: medians of two attempts of run 52965263939 are 10.5 to 11.4 minutes"
+      }
+    },
+    "times-in-pr.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:13:07.743Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/pull/8306 - six parts: medians of two attempts of run 52965263939 are 10.5 to 11.4 minutes"
+      }
+    },
+    "times-in-pr.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T13:13:07.743Z",
+      "evidence": {
+        "kind": "result",
+        "text": "https://github.com/eltmon/overdeck/pull/8306 - six parts: medians of two attempts of run 52965263939 are 10.5 to 11.4 minutes"
+      }
     }
   },
   "feedback": [
