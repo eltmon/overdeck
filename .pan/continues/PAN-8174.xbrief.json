@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8174",
   "created": "2026-12-31T02:07:27.845Z",
-  "updated": "2026-12-31T02:28:50.809Z",
+  "updated": "2026-12-31T02:28:51.831Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -134,6 +134,11 @@
     "waiting-start-seen.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T02:28:50.809Z"
+    },
+    "start-without-containers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8174",
+      "claimedAt": "2026-12-31T02:28:51.831Z"
     }
   }
 }
