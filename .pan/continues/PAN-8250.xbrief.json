@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8250",
   "created": "2026-12-31T01:24:25.958Z",
-  "updated": "2026-12-31T01:49:33.183Z",
+  "updated": "2026-12-31T01:53:31.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -91,6 +91,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-8250",
       "claimedAt": "2026-12-31T01:49:33.182Z"
+    },
+    "slack-send": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8250",
+      "claimedAt": "2026-12-31T01:53:31.969Z"
     }
   }
 }
