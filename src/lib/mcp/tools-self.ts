@@ -409,7 +409,7 @@ const askOperator: OverdeckTool = {
 const resolveQuestion: OverdeckTool = {
   name: 'resolve_question',
   title: 'Close a question',
-  description: 'Close a question you asked with ask_operator, because it was answered in the chat or no longer matters. Its card disappears.',
+  description: 'Close a question you asked with ask_operator, or with Codex\'s own request_user_input_async, because it was answered in the chat or no longer matters. Its card disappears. pan ask list shows the ids of your open questions.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: { type: 'object', properties: { questionId: QUESTION_ID }, required: ['questionId'] },

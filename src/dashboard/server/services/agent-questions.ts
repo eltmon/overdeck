@@ -23,6 +23,10 @@
  * the item (`answerManagedBotItemQuestion`), which tells the bot that has it now. So such a question can be answered after the
  * agent that asked is gone.
  *
+ * PAN-8359: a question with `source` `codex` came from Codex's own tool, through the Codex host. Nobody waits for its answer,
+ * so an ended conversation is started again first, and the answer then goes in as a normal message. An archived conversation
+ * stays ended: its questions are not listed until it is back.
+ *
  * A listed row holds nothing that changes by itself (no ages), so a reader can
  * compare two answers to see whether anything changed.
  */
@@ -52,6 +56,7 @@ import {
 import { answerManagedBotItemQuestion, type ManagedBotItemActor, managedBotItemOfDecision } from '../../../lib/overdeck/managed-bot-item-records.js';
 import { hasLocalLink, localLinkRefusal } from '../../../lib/local-links.js';
 import { getConversationByName, isManagedBotConversationName } from '../../../lib/overdeck/conversations.js';
+import { noteOperatorAnswer } from '../../../lib/push/operator-answers.js';
 import { senderFromEnv } from '../../../lib/terminal-backends/prompt-guard.js';
 import { captureTranscriptUserRecordSnapshot, probeTranscriptSince } from '../../../lib/transcript-landing.js';
 import type { DashboardCredential } from '../routes/dashboard-auth.js';
@@ -79,6 +84,7 @@ export interface AskerFacts {
   /** What the operator knows the asker as: a conversation title, or the agent id. */
   label: string;
   ended: boolean;
+  archived: boolean;
 }
 
 export type QuestionDelivery = { ok: true; receipt: AgentQuestionReceipt | null } | {
@@ -95,6 +101,8 @@ export interface AgentQuestionDeps {
   isAgent(id: string): boolean;
   /** Null when the agent or conversation does not exist. */
   asker(asker: QuestionAsker): Promise<AskerFacts | null>;
+  /** Starts a stopped conversation again. Null when it runs, else why it does not. */
+  resume(name: string): Promise<string | null>;
   /** Sends as the person `credential` belongs to. */
   deliver(asker: QuestionAsker, message: string, credential: DashboardCredential): Promise<QuestionDelivery>;
   /** True when the asker's transcript shows `message` after the receipt's offset. */
@@ -173,6 +181,11 @@ export function parseAsk(body: Readonly<Record<string, unknown>>): ParsedAsk | s
   return { title, context, choices, recommended, careful: body['careful'] === true, link, allowFreeAnswer: body['allowFreeAnswer'] !== false };
 }
 
+/** An answer to Codex's own question may start the conversation again; one to `pan ask` never does. */
+function mayResume(question: Pick<AgentQuestionRecord, 'source' | 'askerKind'>, facts: AskerFacts | null): boolean {
+  return question.source === 'codex' && question.askerKind === 'conversation' && facts !== null && !facts.archived;
+}
+
 export function makeAgentQuestionService(deps: AgentQuestionDeps) {
   /** The questions this process is delivering an answer to right now. */
   const delivering = new Set<string>();
@@ -243,12 +256,17 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     const questions = await Promise.all(listLiveAgentQuestions().filter(mine).map(async (q) => {
       if (await settleSent(q)) return null;
       const asker = await factsOf({ kind: q.askerKind, id: q.askerId });
+      if (q.source === 'codex' && asker?.archived) return null;
+      const isEnded = (asker?.ended ?? true) && managedBotItemOfDecision(q.id) === null;
+      const answerResumes = isEnded && mayResume(q, asker);
       return {
         id: q.id,
         askerKind: q.askerKind,
         askerId: q.askerId,
         askerLabel: asker?.label ?? q.askerId,
-        askerEnded: (asker?.ended ?? true) && managedBotItemOfDecision(q.id) === null,
+        askerEnded: isEnded && !answerResumes,
+        ...(answerResumes ? { answerResumes } : {}),
+        ...(q.source === 'codex' ? { source: q.source } : {}),
         issueId: q.issueId,
         title: q.title,
         context: q.context,
@@ -282,21 +300,27 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
     const asker = { kind: question.askerKind, id: question.askerId };
     const facts = await deps.asker(asker);
     const isOver = facts === null || facts.ended;
+    // The push history reads this when the question's card is gone.
+    const noteAnswer = () => { if (question.source === 'codex') noteOperatorAnswer(`auq:${id}`, deps.now()); };
     if (isOver || (asker.kind === 'conversation' && isManagedBotConversationName(asker.id))) {
       switch (answerManagedBotItemQuestion(id, picked, `${answerMessage(question, picked)}\n\nGo on with the item.`, OPERATOR, deps.now())) {
-        case 'answered': return { status: 200, body: { id, status: 'received' } };
+        case 'answered': noteAnswer(); return { status: 200, body: { id, status: 'received' } };
         case 'taken': return ALREADY_ANSWERED;
         case null: break;
       }
     }
-    if (isOver) return refuse(409, 'asker-ended', 'The conversation that asked has ended, so nothing was sent. Resume it, or dismiss the question.');
+    const resumes = mayResume(question, facts);
+    if (isOver && !resumes) return refuse(409, 'asker-ended', 'The conversation that asked has ended, so nothing was sent. Resume it, or dismiss the question.');
     if (!claimAgentQuestion(id, picked, deps.now())) {
       return ALREADY_ANSWERED;
     }
     delivering.add(id);
     let delivery: QuestionDelivery;
     try {
-      delivery = await deps.deliver(asker, answerMessage(question, picked), credential);
+      const stopped = resumes ? await deps.resume(asker.id) : null;
+      delivery = stopped === null
+        ? await deps.deliver(asker, answerMessage(question, picked), credential)
+        : { ok: false, error: `the conversation did not start again: ${stopped}` };
     } catch (error) {
       delivery = { ok: false, error: error instanceof Error ? error.message : String(error) };
     }
@@ -306,6 +330,7 @@ export function makeAgentQuestionService(deps: AgentQuestionDeps) {
       reopenAgentQuestion(id, reason);
       return { status: 502, body: { error: delivery.error, code: 'delivery-failed', reason } };
     }
+    noteAnswer();
     if (delivery.receipt === null) markAgentQuestionReceived(id, deps.now());
     else markAgentQuestionSent(id, delivery.receipt);
     return { status: 200, body: { id, status: delivery.receipt === null ? 'received' : 'sent' } };
@@ -347,11 +372,49 @@ export async function liveAsker(asker: QuestionAsker): Promise<AskerFacts | null
   if (asker.kind === 'conversation') {
     const conversation = getConversationByName(asker.id);
     if (conversation === null) return null;
-    return { issueId: conversation.issueId, label: conversation.title || conversation.name, ended: conversation.status === 'ended' };
+    return { issueId: conversation.issueId, label: conversation.title || conversation.name, ended: conversation.status === 'ended', archived: conversation.archivedAt !== null };
   }
   const state = getAgentState(asker.id);
   if (state === null) return null;
-  return { issueId: state.issueId || null, label: asker.id, ended: isConfirmedDead(await isAlive(asker.id)) };
+  return { issueId: state.issueId || null, label: asker.id, ended: isConfirmedDead(await isAlive(asker.id)), archived: false };
+}
+
+export interface ResumeDeps {
+  harnessAlive(tmuxSession: string): Promise<boolean>;
+  resume(name: string): Promise<{ status: number; body: unknown }>;
+}
+
+/** Loaded late, as the message door is: they bring a large part of the server. */
+async function liveResumeDeps(): Promise<ResumeDeps> {
+  const [{ conversationHarnessAlive }, { handleConversationResume }, { resolveSessionFile }, { decodeDoorResponse }] = await Promise.all([
+    import('../../../lib/overdeck/conversation-liveness.js'),
+    import('../../../lib/overdeck/conversation-runtime.js'),
+    import('../../../lib/overdeck/conversation-reads.js'),
+    import('../../../lib/overdeck/scheduled-message-delivery.js'),
+  ]);
+  return {
+    harnessAlive: conversationHarnessAlive,
+    resume: async (name) => decodeDoorResponse(await handleConversationResume(name, {}, { resolveSessionFile })),
+  };
+}
+
+/**
+ * Starts a conversation again when it is stopped. The status alone does not tell: after a restart of
+ * the computer it still says `active`, and no process runs. Null when it runs, else why it does not.
+ */
+export async function resumeStoppedConversation(name: string, deps?: ResumeDeps): Promise<string | null> {
+  const conversation = getConversationByName(name);
+  if (conversation === null) return 'it no longer exists.';
+  try {
+    const live = deps ?? await liveResumeDeps();
+    if (conversation.status !== 'ended' && await live.harnessAlive(conversation.tmuxSession)) return null;
+    const { status, body } = await live.resume(name);
+    if (status >= 200 && status < 300) return null;
+    const error = (body as { error?: unknown } | null)?.error;
+    return typeof error === 'string' ? error : `HTTP ${status}`;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 async function liveDeliver(asker: QuestionAsker, message: string, credential: DashboardCredential): Promise<QuestionDelivery> {
@@ -406,6 +469,7 @@ export const agentQuestions: AgentQuestionService = makeAgentQuestionService({
   newId: () => `q-${randomBytes(4).toString('hex')}`,
   isAgent: (id) => getAgentState(normalizeAgentId(id)) !== null,
   asker: liveAsker,
+  resume: (name) => resumeStoppedConversation(name),
   deliver: liveDeliver,
   landed: answerLanded,
 });
