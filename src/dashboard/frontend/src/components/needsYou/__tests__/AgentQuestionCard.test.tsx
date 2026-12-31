@@ -155,7 +155,7 @@ describe('a question from Codex\'s own tool (PAN-8359)', () => {
   it('shows the text field and Dismiss, and no empty group, when there are no choices', () => {
     wrap(<AgentQuestionCard question={codex({ choices: [], recommended: null })} startOpen />);
     expect(screen.queryByRole('group')).toBeNull();
-    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your answer')).toHaveAttribute('placeholder', 'Type your answer');
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
   });
 

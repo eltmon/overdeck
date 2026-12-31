@@ -130,7 +130,7 @@ export function AgentQuestionAnswer({ question, inDialog }: { question: AgentQue
               if (event.key !== 'Escape' && event.key !== 'Tab') event.stopPropagation();
               if (event.key === 'Enter' && free) void post('answer', free);
             }}
-            placeholder="Or type your own answer"
+            placeholder={question.choices.length > 0 ? 'Or type your own answer' : 'Type your answer'}
             className={inDialog ? cn(form.input, 'max-sm:min-h-touch') : cn('h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-foreground placeholder:text-muted-foreground max-sm:h-touch', FOCUS_RING)}
           />
           {inDialog ? (
