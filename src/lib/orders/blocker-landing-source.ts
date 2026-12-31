@@ -6,6 +6,7 @@
  * It must not import `resolver.ts` or `release-prereqs.ts`: both read landings here.
  */
 import { parseIssueId } from '../issue-id.js';
+import { withRequestLimit } from '../time-limit.js';
 import type { BlockerLanding } from './blocker-landing.js';
 
 export type BlockerLandingSource = (issueIds: readonly string[]) => Promise<ReadonlyMap<string, BlockerLanding>>;
@@ -29,23 +30,14 @@ function parseLanding(value: unknown): BlockerLanding | null {
 }
 
 async function askDashboard(ids: readonly string[]): Promise<Array<[string, BlockerLanding]>> {
-  const abort = new AbortController();
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error('the dashboard did not answer in time'));
-      abort.abort();
-    }, LANDING_REQUEST_TIMEOUT_MS);
-  });
-  const ask = async (): Promise<unknown> => {
-    // Lazy: the dashboard, which never asks itself, does not need the client.
-    const { dashboardFetch } = await import('../dashboard-client/agent-credential.js');
-    const response = await dashboardFetch(`/api/backlog/blocker-landings?issues=${ids.map(encodeURIComponent).join(',')}`, { signal: abort.signal });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.json();
-  };
   try {
-    const { landings } = await Promise.race([ask(), late]) as { landings?: unknown };
+    const { landings } = await withRequestLimit('Read of the blocker landings', LANDING_REQUEST_TIMEOUT_MS, async (signal) => {
+      // Lazy: the dashboard, which never asks itself, does not need the client.
+      const { dashboardFetch } = await import('../dashboard-client/agent-credential.js');
+      const response = await dashboardFetch(`/api/backlog/blocker-landings?issues=${ids.map(encodeURIComponent).join(',')}`, { signal });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return await response.json() as { landings?: unknown };
+    });
     if (typeof landings !== 'object' || landings === null) return [];
     return Object.entries(landings).flatMap(([id, value]): Array<[string, BlockerLanding]> => {
       const landing = parseLanding(value);
@@ -53,8 +45,6 @@ async function askDashboard(ids: readonly string[]): Promise<Array<[string, Bloc
     });
   } catch {
     return [];
-  } finally {
-    clearTimeout(timer);
   }
 }
 
