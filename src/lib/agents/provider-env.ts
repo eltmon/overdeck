@@ -9,6 +9,8 @@ import { validateProviderHealth } from '../provider-health.js';
 import { getProviderEnv, getProviderForModel } from '../providers.js';
 import { GEMINI_ANTIGRAVITY_ONLY_REASON } from '../antigravity-models.js';
 import { GeminiHarnessError, googleHarnessRefusal } from '../harness-policy.js';
+import { launchGateway } from '../fleet/gateway-launch.js';
+import { isGatewayModel } from '../fleet/gateway-model-id.js';
 import { getOllamaLaunchEnv } from './ollama-launch-env.js';
 import { CLIPROXY_GPT56_CONTEXT_WINDOW, CLIPROXY_GPT56_LONG_CONTEXT_WINDOW, GPT56_LONG_CONTEXT_VARIANTS, OPENROUTER_MODEL_CONTEXT_WINDOWS, hasModelCapability, getModelCapability, resolveModelId } from '../model-capabilities.js';
 import type { Role } from './agent-state.js';
@@ -42,6 +44,11 @@ export class ChatGptSignInMissingError extends Error {
 export async function getProviderEnvForModel(model: string, harness?: RuntimeName): Promise<Record<string, string>> {
   const provider = getProviderForModel(model);
   if (provider.name === 'anthropic') return {};
+  // PAN-8204: checked here, exported by getProviderExportsForModel; a caller without a harness means Claude Code.
+  if (provider.name === 'custom') {
+    await launchGateway(model, harness ?? 'claude-code');
+    return {};
+  }
   // Muse owns login/API credentials; keep them out of Claude's environment.
   if (provider.name === 'meta' && harness === 'muse') return {};
   // agy owns its credential; the ACP host resolves it before launch (PAN-5587 D5, PAN-6434).
@@ -211,9 +218,11 @@ export function providerExportLine(key: string, value: string): string {
 
 export async function getProviderExportsForModel(model: string, harness?: RuntimeName): Promise<string> {
   const envVars = await getProviderEnvForModel(model, harness);
-  const unsetLines = PROVIDER_ENV_KEYS.map(key => `unset ${key}`);
+  const gatewayEnv = isGatewayModel(model) ? (await launchGateway(model, harness ?? 'claude-code')).env : {};
+  // PAN-8204: a gateway key of the dashboard's own environment reaches no agent that did not choose that gateway.
+  const unsetLines = [...PROVIDER_ENV_KEYS.map(key => `unset ${key}`), 'unset "${!GATEWAY_@}"'];
   const contextPolicy = getClaudeCodeContextPolicyForModel(model);
-  const exportLines = Object.entries(envVars).map(([k, v]) => providerExportLine(k, v));
+  const exportLines = Object.entries({ ...envVars, ...gatewayEnv }).map(([k, v]) => providerExportLine(k, v));
   if (contextPolicy.maxContextTokens !== undefined) {
     exportLines.push(`export CLAUDE_CODE_MAX_CONTEXT_TOKENS="${contextPolicy.maxContextTokens}"`);
   }

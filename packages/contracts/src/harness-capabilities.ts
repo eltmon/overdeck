@@ -114,6 +114,11 @@ export interface HarnessCapabilities {
    */
   readonly servedModelProviders: readonly string[] | null
   /**
+   * PAN-8204: a launch can give this harness the base URL of an OpenAI-compatible (chat completions)
+   * gateway, its key in a variable, and a model id that holds slashes.
+   */
+  readonly customGateway: boolean
+  /**
    * PAN-5754 D-14: how an isolated agent on this harness is kept from the operator credential.
    * os-sandbox = Overdeck runs every command in the harness's OS sandbox under its isolation policy;
    * write-sandbox = writes are confined but operator secrets stay readable; harness-default = the
@@ -169,6 +174,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "startupMenuStallSignal",
   "planAccountRoute",
   "servedModelProviders",
+  "customGateway",
   "agentIsolation",
   "tokenReporting",
   "supportsBackgroundTasks",
@@ -206,6 +212,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: true,
   planAccountRoute: "by-model",
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "os-sandbox",
   tokenReporting: "per-request",
   supportsBackgroundTasks: true,
@@ -243,6 +250,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: true,
   agentIsolation: "none",
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
@@ -297,6 +305,7 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: "codex-native",
   servedModelProviders: ["openai"],
+  customGateway: false,
   agentIsolation: "write-sandbox",
   tokenReporting: "swept",
   supportsBackgroundTasks: false,
@@ -334,6 +343,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
@@ -373,6 +383,7 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
@@ -410,6 +421,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
@@ -465,6 +477,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "harness-default",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,
@@ -502,6 +515,7 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   startupMenuStallSignal: false,
   planAccountRoute: null,
   servedModelProviders: null,
+  customGateway: false,
   agentIsolation: "none",
   tokenReporting: "not-live",
   supportsBackgroundTasks: false,

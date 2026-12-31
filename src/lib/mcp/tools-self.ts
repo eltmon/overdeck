@@ -191,7 +191,7 @@ const requestSecret: OverdeckTool = {
   name: 'request_secret',
   title: 'Request secret',
   description:
-    'Ask the operator for a secret (an API key or password). The operator types it into the Overdeck dashboard; the value never passes through this conversation. name is an environment-variable-style name such as OPENAI_API_KEY; prompt (at most 300 characters) says what it is for. Give the public address of the page that shows or creates the secret as url: the operator gets a button that opens it in their own browser. Then call next (secret_wait). Never ask for a secret in chat and never put one in a tool argument.',
+    'Ask the operator for a secret (an API key or password). The operator types it into the Overdeck dashboard; the value never passes through this conversation. name is an environment-variable-style name such as OPENAI_API_KEY; prompt (at most 300 characters) says what it is for. Give the public address of the page that shows or creates the secret as url: the operator gets a button that opens it in their own browser. Then call next (secret_wait). The keyRef of a custom gateway (GATEWAY_<NAME>_KEY) as name stores that gateway\'s key; you get no file. Never ask for a secret in chat and never put one in a tool argument.',
   scope: 'tell',
   audience: 'agent',
   inputSchema: {
