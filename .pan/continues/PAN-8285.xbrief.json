@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8285",
   "created": "2026-12-31T10:00:59.020Z",
-  "updated": "2026-12-31T10:43:51.031Z",
+  "updated": "2026-12-31T10:43:51.851Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -104,6 +104,11 @@
     "project-home-hold.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T10:43:51.031Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8285",
+      "claimedAt": "2026-12-31T10:43:51.850Z"
     }
   }
 }
