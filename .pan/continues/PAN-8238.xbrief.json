@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8238",
   "created": "2026-12-31T00:14:40.117Z",
-  "updated": "2026-12-31T00:38:55.917Z",
+  "updated": "2026-12-31T00:39:05.769Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -35,6 +35,11 @@
     "windows-proof-steps.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T00:38:55.917Z"
+    },
+    "inside-folder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8238",
+      "claimedAt": "2026-12-31T00:39:05.769Z"
     }
   }
 }
