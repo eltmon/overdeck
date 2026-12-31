@@ -12,6 +12,8 @@
 import type { GitHubRestRequest, GitHubRestResult } from '../../github-quota/github-rest.js';
 import { networkCall } from '../../network/network-call.js';
 
+/** GraphQL and REST name the same check suite of a check run, as GitHub does. */
+const CHECK_SUITE = 1;
 export interface SimulatedCheck { id: number; name: string; status: string; conclusion: string | null }
 export interface SimulatedStatus { context: string; state: 'success' | 'failure' | 'pending'; targetUrl?: string }
 export interface SimulatedPr {
@@ -163,7 +165,7 @@ export class SimulatedGitHub {
       }
       const rows = [
         ...(found.checks[sha] ?? []).map(({ id, name, status, conclusion }) => ({
-          __typename: 'CheckRun', databaseId: id, name, status: status.toUpperCase(), conclusion: conclusion?.toUpperCase() ?? null, startedAt: null, completedAt: null, checkSuite: { databaseId: 1 },
+          __typename: 'CheckRun', databaseId: id, name, status: status.toUpperCase(), conclusion: conclusion?.toUpperCase() ?? null, startedAt: null, completedAt: null, checkSuite: { databaseId: CHECK_SUITE },
         })),
         ...(found.statuses?.[sha] ?? []).map(({ context, state, targetUrl }) => ({ __typename: 'StatusContext', context, state: state.toUpperCase(), targetUrl: targetUrl ?? null, createdAt: DEFAULT_TIME })),
       ];
@@ -346,7 +348,7 @@ export class SimulatedGitHub {
     const url = new URL(path, 'https://api.github.com/');
     if (!repository || repository.unreadable !== null) return null;
     const commit = /\/commits\/([^/]+)\/(check-runs|status)$/.exec(url.pathname);
-    if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: repository.checks[commit[1]!] ?? [] }, nextPath: null };
+    if (commit) return { body: commit[2] === 'status' ? { statuses: (repository.statuses?.[commit[1]!] ?? []).map(({ targetUrl, ...status }) => ({ ...status, target_url: targetUrl ?? null })) } : { check_runs: (repository.checks[commit[1]!] ?? []).map((run) => ({ ...run, check_suite: { id: CHECK_SUITE } })) }, nextPath: null };
     if (url.pathname.includes('/actions/')) {
       const [sha, ofCi] = [url.searchParams.get('head_sha'), url.pathname.includes('/workflows/ci.yml/')];
       return { body: { workflow_runs: (repository.runs ?? []).filter((run) => (sha === null || run.head_sha === sha) && (!ofCi || run.path === '.github/workflows/ci.yml')) }, nextPath: null };
