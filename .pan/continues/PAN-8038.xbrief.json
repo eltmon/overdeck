@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-8038",
   "created": "2026-12-31T07:10:19.628Z",
-  "updated": "2026-12-31T07:29:11.176Z",
+  "updated": "2026-12-31T07:46:44.035Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-31T07:46Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-31T07:46:44.035Z"
+    }
+  ],
   "items": {
     "backlog-part": {
       "status": "completed",
@@ -101,5 +107,14 @@
       "status": "completed",
       "doneAt": "2026-12-31T07:29:11.176Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-31T07:46:44Z",
+      "markdownBody": "# CI Failure Feedback for PAN-8038\n\nPull request: https://github.com/eltmon/overdeck/pull/8287 (head `2fee9523`)\n\nSource: check_run:test-frontend (2/3)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-frontend (2/3)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/163853975222/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/52924764678/job/163853975222  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx\u001b[2m > \u001b[22mtickets repository (PAN-8091)\u001b[2m > \u001b[22mopens Options with the refusal under the field and keeps the add button disabled\n\u001b[31m\u001b[1mError\u001b[22m: \u001b[2mexpect(\u001b[22m\u001b[31melement\u001b[31m\u001b[2m).toBeVisible()\u001b[22m\n\nReceived element is not visible:\n  \u001b[31m<p\n  class=\"text-sm text-danger\"\n/>\u001b[31m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/components/project/new/__tests__/AddProjectCloneCreate.test.tsx:\u001b[2m189:46\u001b[22m\u001b[39m\n    \u001b[90m187|\u001b[39m     \u001b[90m// Closing Options leaves the field, which finishes the value.\u001b[39m\n    \u001b[90m188|\u001b[39m     \u001b[35mawait\u001b[39m user\u001b[33m.\u001b[39m\u001b[34mclick\u001b[39m(screen\u001b[33m.\u001b[39m\u001b[34mgetByRole\u001b[39m(\u001b[32m'button'\u001b[39m\u001b[33m,\u001b[39m { name\u001b[33m:\u001b[39m \u001b[32m'Options'\u001b[39m }))\u001b[33m;\u001b[39m\n    \u001b[90m189|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[35mawait\u001b[39m screen\u001b[33m.\u001b[39m\u001b[34mfindByText\u001b[39m(message))\u001b[33m.\u001b[39m\u001b[34mtoBeVisible\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                                              \u001b[31m^\u001b[39m\n    \u001b[90m190|\u001b[39m     expect(screen.getByRole('button', { name: 'Options' })).toHaveAttr…\n    \u001b[90m191|\u001b[39m     \u001b[34mexpect\u001b[39m(field)\u001b[33m.\u001b[39m\u001b[34mtoHaveAttribute\u001b[39m(\u001b[32m'aria-invalid'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'true'\u001b[39m)\u001b[33m;\u001b[39m\n\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m541 passed\u001b[39m\u001b[22m\u001b[90m (542)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
