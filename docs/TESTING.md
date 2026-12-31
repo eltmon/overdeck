@@ -746,6 +746,7 @@ More ready signals (PAN-7031):
 - For UI that a page timer removes, drive the page's clock: `page.clock.install()` before `goto`, then `page.clock.runFor(ms)`.
 - To compare positions, read them together with `boxesInOneFrame` (`tests/fixtures/one-frame-boxes.ts`). A notice above the top bar can still come between two `boundingBox()` calls and move everything below it. The connection state moves nothing (PAN-7212); wait for it with `connectionSign` (`tests/fixtures/connection-sign.ts`).
 - A seeded conversation with no transcript stays on "Discovering conversation"; seed a transcript and wait for its text.
+- A press that opens Settings starts the load of its code file and its settings, which can take longer than 5 s on a busy runner. Wait with `nextResponse` for the read of the section, not for its text (PAN-8286). To look for such a delay locally (Linux), limit the run to one processor with `taskset -c 0`.
 
 After a send, assert the answer's status with its body as the message (`expect(res.status(), await res.text()).toBe(201)`), so a refusal names itself.
 
