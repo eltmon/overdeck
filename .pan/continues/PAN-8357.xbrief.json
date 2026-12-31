@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8357",
   "created": "2026-12-31T20:14:28.204Z",
-  "updated": "2026-12-31T20:20:55.808Z",
+  "updated": "2026-12-31T20:30:21.793Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,9 +62,38 @@
       "doneAt": "2026-12-31T20:20:55.172Z"
     },
     "live-proof": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8357",
-      "claimedAt": "2026-12-31T20:20:55.807Z"
+      "claimedAt": "2026-12-31T20:20:55.807Z",
+      "doneAt": "2026-12-31T20:30:21.793Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8357/.pan/drafts/PAN-8357-live-checkpoint.md"
+      }
+    },
+    "live-proof.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:30:21.793Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8357/.pan/drafts/PAN-8357-live-checkpoint.md"
+      }
+    },
+    "live-proof.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:30:21.793Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8357/.pan/drafts/PAN-8357-live-checkpoint.md"
+      }
+    },
+    "live-proof.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T20:30:21.793Z",
+      "evidence": {
+        "kind": "file",
+        "path": "/home/eltmon/Projects/overdeck/workspaces/feature-pan-8357/.pan/drafts/PAN-8357-live-checkpoint.md"
+      }
     }
   }
 }
