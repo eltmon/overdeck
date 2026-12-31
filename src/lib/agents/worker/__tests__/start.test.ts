@@ -324,7 +324,8 @@ describe('startWorker with chrome: true (PAN-7838)', () => {
     expect(d.createItemWorktree).not.toHaveBeenCalled();
     const spawned = spawnRun.mock.calls[0]![2];
     expect(spawned).toMatchObject({ harness: 'claude-code', model: 'model-of-the-role', gitGuardMode: 'read-only' });
-    expect(spawned.prompt).toBe(`${options.prompt}\n\n${chromeHelperRules()}\n\n${reportFooter(started.id)}`);
+    expect(spawned.prompt.startsWith(`${options.prompt}\n\n`)).toBe(true);
+    expect(spawned.prompt.endsWith(`\n\n${chromeHelperRules()}\n\n${reportFooter(started.id)}`)).toBe(true);
   });
 
   it('refuses before it takes an id', async () => {

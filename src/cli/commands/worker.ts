@@ -669,7 +669,7 @@ export function registerWorkerCommands(program: Command, deps: () => WorkerCliDe
     .option('--fresh-context', 'With --a2a: start a new conversation with the agent')
     .option('--capability <tags>', 'Comma-separated capabilities that the agent must have, all of them (pan agents list shows them); refused when nobody has them')
     .option('--target <id>', 'Give the brief to this agent, by its id from pan agents list')
-    .option('--task-type <kind>', 'The kind of work in a word or two, such as review; a preference of the operator can depend on it')
+    .option('--task-type <kind>', 'The kind of work in a word or two, such as review; the fleet policy can say what it needs and who gets it')
     .addHelpText('after', '\nCodex workers: in the Workspace and Auto-review permission modes, a writable worker can commit when its directory is a linked git worktree (the default) or inside one. In a standalone repository those modes keep .git read-only, so the commit needs an approval or fails. Full access has no such limits. If a Codex turn ends with an error, the worker records a failed report (exit 4) and stops.')
     .action(async (options: WorkerRunOptions) => exitCli(await workerRunCommand(options, deps())));
 

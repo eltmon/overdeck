@@ -22,8 +22,9 @@
  *
  * - `GET /api/agent-directory/targets?capability=&host=&available=1` (`read:state`, also a teammate): the targets this caller may see, with
  *   every `capability` that is given. It never says that others exist.
- * - `GET /api/agent-directory/match?capability=&taskType=` (PAN-8208, `read:state`): who of them would get work that needs these
- *   capabilities now, and why. It starts nothing. A refusal answers 200 with `ok: false`.
+ * - `GET /api/agent-directory/match?capability=&taskType=&projectKey=` (PAN-8208, `read:state`): who of them would get work that needs these
+ *   capabilities now, and why. It starts nothing. A refusal answers 200 with `ok: false`. It uses the fleet policy (PAN-8209): that of
+ *   the agent's own issue, or of `projectKey`, or the operator's. An error in it that concerns the work answers 409 `policy-invalid`.
  * - `POST /api/agent-directory/targets/edit` `{ id, revision, tags?, description? }`: the operator's own tags; 409 with the
  *   revision it has now when somebody was faster.
  * - `GET /api/agent-directory/targets/history?id=`: who changed what. Like the edit, it needs admin and the operator's own sign-in.
@@ -49,6 +50,8 @@ import { type DelegationAccess, queryLog } from '../../../lib/fleet/log-query.js
 import { type DelegationFilter, LIST_MAX } from '../../../lib/fleet/log-ledger.js';
 import { allowException, ExceptionError, exceptionOf, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
 import { requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { applyPolicy, policyRefusalResponse } from '../../../lib/fleet/policy-apply.js';
+import { type PolicyScope, scopeOfIssue, scopeOfProject } from '../../../lib/fleet/policy-load.js';
 import { catalogTags, normalizeTag, requireEditor, type TagEditor, TagError } from '../../../lib/fleet/tags-catalog.js';
 import { type ImportDeps, importTags, RegistryError, startRegistryRefresh } from '../../../lib/fleet/tags-import.js';
 
@@ -62,6 +65,7 @@ import {
 } from '../services/agent-directory.js';
 import { buildTargetDirectory, type TargetDirectory } from '../services/agent-directory-targets.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { selfCallerFromCredential } from '../self-caller.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
 import { tokenActor } from './workers.js';
@@ -126,6 +130,13 @@ export function delegationAccessOf(credential: DashboardCredential | null): Dele
   const callerId = tokenActor(credential);
   if (callerId !== null) return { callerId };
   return credentialScopes(credential).includes('admin') ? 'all' : null;
+}
+
+/** Whose fleet policy a preview uses. An agent cannot choose another one than that of its issue. */
+function policyScopeOf(credential: DashboardCredential | null, query: URLSearchParams): PolicyScope {
+  const self = selfCallerFromCredential(credential);
+  if (self.ok && self.caller.issueId !== null) return scopeOfIssue(self.caller.issueId);
+  return scopeOfProject(query.get('projectKey'));
 }
 
 const NO_ACCESS = { code: 'not-allowed', error: 'The delegation log is private. Ask the person who runs this Overdeck.' } as const;
@@ -285,10 +296,14 @@ export function makeTargetRouteLayer(directory: TargetDirectory) {
       const credential = resolveRequestCredential(request);
       return yield* Effect.promise(async () => {
         try {
-          const { target, ...match } = await directory.match(credential, { tags: requiredTags(query.getAll('capability')), taskType, refuses: refusesAtWorkerDoor() });
+          const tags = requiredTags(query.getAll('capability'));
+          const policy = await applyPolicy({ issueId: null, scope: policyScopeOf(credential, query), task: taskType }, { directory: directory.policyTargets });
+          const { target, ...match } = await directory.match(credential, { tags: [...new Set([...tags, ...policy.requires])].sort(), taskType, refuses: refusesAtWorkerDoor() }, policy.match);
           return answer({ ...match, target: target && { id: target.id, kind: target.kind, name: target.name, hostLabel: target.hostLabel } });
         } catch (error) {
           if (error instanceof TagError) return answer({ code: error.code, error: error.message }, 400);
+          const refusal = policyRefusalResponse(error);
+          if (refusal) return answer(refusal.body, refusal.status);
           throw error;
         }
       });

@@ -18,7 +18,8 @@
  *
  * With `capabilities`, `target` or `taskType` (PAN-8208) the work goes to whoever has all the capabilities,
  * a local worker or an external agent: `startMatchedWorker`, which `POST /api/self/workers` and
- * `POST /api/fleet/workers` call too. Every other door refuses the three fields, so none ignores them.
+ * `POST /api/fleet/workers` call too. It takes one snapshot of the fleet policy (PAN-8209) for the match, the brief and the
+ * log; an error in the policy that concerns the work answers 409 `policy-invalid`. Every other door refuses the three fields, so none ignores them.
  *
  * PAN-4651 D-4651-4: two owner routes let a linked machine follow a worker it
  * delegated here. `GET /api/workers/:id/status?after=<seq>` (`read:state`)
@@ -46,7 +47,8 @@ import { isClientRun, stopClientRun } from '../../../lib/fleet/client-send.js';
 import { ledgerLog } from '../../../lib/fleet/log-ledger.js';
 import { openDelegation, recordAnswer } from '../../../lib/fleet/log-open.js';
 import { guardMatch, MatchRefusedError, refusesAtWorkerDoor } from '../../../lib/fleet/match-guard.js';
-import { type MatchPolicy, requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { requiredTags } from '../../../lib/fleet/match-resolve.js';
+import { applyPolicy, FleetPolicyError, type PolicyJob, policyRefusalResponse, type PolicySnapshot } from '../../../lib/fleet/policy-apply.js';
 import { normalizeTag, TagError } from '../../../lib/fleet/tags-catalog.js';
 import type { RuntimeName } from '../../../lib/runtimes/types.js';
 import { jsonResponse } from '../http-helpers.js';
@@ -95,6 +97,7 @@ export function parseStartWorkerBody(body: unknown): ParsedStartWorkerBody {
 export type StartWorkerRouteResult =
   | { status: 200; body: { id: string; cwd: string; branch: string | null } }
   | { status: 400; body: { error: string } }
+  | NonNullable<ReturnType<typeof policyRefusalResponse>>
   | BudgetRefusalResponse;
 
 /** Validate and start one worker; `start` is injectable for tests. */
@@ -118,7 +121,7 @@ export async function startWorkerFromBody(
     });
     return { status: 200, body: { id, cwd, branch } };
   } catch (error: unknown) {
-    const refusal = budgetRefusalResponse(error);
+    const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
     if (refusal) return refusal;
     return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
   }
@@ -144,7 +147,7 @@ export interface MatchedWorkerDeps {
   caller?: SelfCallerDeps;
   /** What the credential may see now. */
   targets?: (credential: DashboardCredential | null) => Promise<readonly DelegationTarget[]>;
-  policy?: () => MatchPolicy;
+  policy?: (job: PolicyJob) => Promise<PolicySnapshot>;
   start?: (options: StartWorkerOptions) => Promise<{ id: string }>;
   startA2a?: typeof handleA2aWorkerStart;
 }
@@ -204,30 +207,39 @@ export async function startMatchedWorker(
   const delegationId = openedAs !== undefined ? openedAs : await openDelegation({ ...request, inputs: matchInputs(body) });
   return recordAnswer(delegationId, async (): Promise<SelfRouteResult> => {
     if (!ownIssue) return { status: 403, body: { code: 'not-your-issue', error: 'An agent asks for work only for its own issue.' } };
-    const targets = deps.targets ?? buildTargetDirectory().list;
+    const directory = buildTargetDirectory();
+    const targets = deps.targets ?? directory.list;
+    let policy: PolicySnapshot;
+    try {
+      policy = await (deps.policy ?? ((job) => applyPolicy(job, { directory: directory.policyTargets })))({ issueId: worker.issueId, task: kind });
+    } catch (error) {
+      if (!(error instanceof FleetPolicyError)) throw error;
+      return { status: 409, body: { code: error.code, error: error.message, delegationId } };
+    }
+    const needed = [...new Set([...tags, ...policy.requires])].sort();
     const guarded = await guardMatch({
       delegationId,
       seenBy: tokenActor(credential),
-      match: { tags, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(LOCAL_OPTIONS.filter((field) => given(worker[field])), freshContext) },
+      match: { tags: needed, taskType: kind, targetId: named, refuses: refusesAtWorkerDoor(LOCAL_OPTIONS.filter((field) => given(worker[field])), freshContext) },
       job: { ...request, by: tokenActor(credential) ?? credential?.kind ?? null, effort: worker.effort, name: worker.name, freshContext },
-    }, { targets: () => targets(credential), policy: deps.policy });
+    }, { targets: () => targets(credential), policy: () => policy.match });
     if (!guarded.ok) {
       const { code, error, missing, target: refused } = guarded.refusal;
       return { status: code === 'nothing-asked' ? 400 : code === 'unknown-target' ? 404 : 409, body: { code, error, missing, target: refused && { id: refused.id, name: refused.name }, delegationId } };
     }
     const { choice, confirm } = guarded;
-    const matched = { target: { id: choice.target.id, name: choice.target.name }, capabilities: choice.tags, rule: choice.rule, reason: choice.reason, delegationId };
+    const matched = { target: { id: choice.target.id, name: choice.target.name }, capabilities: choice.tags, rule: choice.rule, reason: choice.reason, policyVersion: policy.revision, delegationId };
     if (choice.target.kind === 'a2a') {
       const agent = choice.target.id.slice('a2a/'.length);
-      const sent = await (deps.startA2a ?? handleA2aWorkerStart)(credential, { a2a: agent, prompt: worker.prompt, issueId: worker.issueId, parentId, freshContext, ...(worker.name === undefined ? {} : { name: worker.name }) }, {}, delegationId, confirm);
+      const sent = await (deps.startA2a ?? handleA2aWorkerStart)(credential, { a2a: agent, prompt: worker.prompt, issueId: worker.issueId, parentId, freshContext, ...(worker.name === undefined ? {} : { name: worker.name }) }, {}, delegationId, confirm, policy);
       return sent.status === 200 ? { status: 200, body: { ...sent.body as Record<string, unknown>, ...matched } } : { status: sent.status, body: { ...sent.body as Record<string, unknown>, delegationId } };
     }
     try {
-      const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm });
+      const { id } = await (deps.start ?? startWorker)({ ...worker, parentId: parentId as string | null, delegationId, confirm, policy });
       emitActivityEntry({ source: 'dashboard', level: 'info', audience: 'timeline', message: `Started worker ${id} for ${worker.issueId}`, issueId: worker.issueId, details: JSON.stringify({ workerId: id }) });
       return { status: 200, body: { id, remote: false, message: 'started on this computer', ...matched } };
     } catch (error) {
-      const refusal = budgetRefusalResponse(error);
+      const refusal = budgetRefusalResponse(error) ?? policyRefusalResponse(error);
       if (refusal) return { status: refusal.status, body: { ...refusal.body } };
       if (error instanceof MatchRefusedError) return { status: 409, body: { code: error.code, error: error.message, delegationId } };
       return { status: 400, body: { error: error instanceof Error ? error.message : String(error) } };
