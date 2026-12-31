@@ -180,7 +180,6 @@
 7 src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx
 2 src/dashboard/frontend/src/components/issue-view/useIssueView.ts
 3 src/dashboard/frontend/src/components/knowledge/KnowledgePage.tsx
-2 src/dashboard/frontend/src/components/merge-train/MergePolicySection.tsx
 1 src/dashboard/frontend/src/components/mobile/LogoSting.tsx
 1 src/dashboard/frontend/src/components/mobile/MobileApp.tsx
 1 src/dashboard/frontend/src/components/mobile/MobileChrome.tsx

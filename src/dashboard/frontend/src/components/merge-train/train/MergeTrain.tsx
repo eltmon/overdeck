@@ -4,7 +4,8 @@
  * - `all-projects` (Flywheel rail, Awaiting Merge): project filter chips
  *   (persisted under `merge-train.projectFilter`), one `ProjectTrainCard`
  *   per shown project with something on its train, and a footer naming the
- *   enabled projects with nothing to merge.
+ *   enabled projects with nothing to merge. With `projectFilter` the page
+ *   around it has the filter: no chips, and nothing stored (PAN-8036).
  * - `project` (project home): that project's card only, wrapped in
  *   `id="merge-train"` so the project settings link can scroll to it.
  *
@@ -34,6 +35,8 @@ export const MERGE_TRAIN_PROJECT_FILTER_KEY = 'merge-train.projectFilter';
 export interface MergeTrainProps {
   placement: 'all-projects' | 'project';
   projectKey?: string;
+  /** 'all-projects' only: the project that the page shows, null for all. Given, it takes the place of the chips. */
+  projectFilter?: string | null;
   /** Poll while on screen (default true). */
   active?: boolean;
   onNavigateIssue?: (issueId: string) => void;
@@ -74,7 +77,7 @@ export function isIdleProject(project: BoardProject): boolean {
 
 const CHIP = 'rounded-md border px-2 py-0.5 text-[11px]';
 
-export function MergeTrain({ placement, projectKey, active = true, onNavigateIssue, onOpenProject }: MergeTrainProps) {
+export function MergeTrain({ placement, projectKey, projectFilter, active = true, onNavigateIssue, onOpenProject }: MergeTrainProps) {
   const scoped = placement === 'project' ? projectKey : undefined;
   const { data: board, isLoading, isError } = useMergeTrainBoard({ projectKey: scoped, active });
   const backendUnavailable = useMergeBackendUnavailable(active);
@@ -84,20 +87,21 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
     </p>
   );
   const runs = useMergeRuns(active && boardHasMerging(board));
-  const [selected, setSelected] = useState<string[] | null>(() => (placement === 'all-projects' ? readStoredFilter() : null));
+  const ownFilter = placement === 'all-projects' && projectFilter === undefined;
+  const [selected, setSelected] = useState<string[] | null>(() => (ownFilter ? readStoredFilter() : null));
   const projects = board?.projects ?? [];
   const masterEnabled = board?.masterEnabled ?? true;
 
   // Drop filter entries for projects that no longer exist.
   useEffect(() => {
-    if (placement !== 'all-projects' || selected === null || projects.length === 0) return;
+    if (!ownFilter || selected === null || projects.length === 0) return;
     const known = new Set(projects.map((p) => p.projectKey));
     const pruned = selected.filter((k) => known.has(k));
     if (pruned.length === selected.length) return;
     const next = pruned.length === 0 ? null : pruned;
     setSelected(next);
     writeStoredFilter(next);
-  }, [placement, projects, selected]);
+  }, [ownFilter, projects, selected]);
 
   if (placement === 'project') {
     const project = projects.find((p) => p.projectKey === projectKey) ?? projects[0];
@@ -111,7 +115,7 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
     );
   }
 
-  const isSelected = (key: string) => selected === null || selected.includes(key);
+  const isSelected = (key: string) => (ownFilter ? selected === null || selected.includes(key) : !projectFilter || key === projectFilter);
   // With "All projects" active a chip narrows to that project; afterwards
   // chips add or remove projects, and none or every project means all again.
   const toggle = (key: string) => {
@@ -130,7 +134,7 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
   return (
     <div data-testid="merge-train" className="space-y-3">
       {backendNote}
-      {projects.length > 1 && (
+      {ownFilter && projects.length > 1 && (
         <div className="flex flex-wrap items-center gap-1.5" data-testid="merge-train-project-filter">
           <span className="text-[11px] text-muted-foreground">{FILTER_LABEL}</span>
           <button
@@ -160,7 +164,7 @@ export function MergeTrain({ placement, projectKey, active = true, onNavigateIss
 
       {projects.length === 0 ? (
         <p className="text-[12px] text-muted-foreground">{isLoading ? LOADING_LINE : isError ? LOAD_FAILED_LINE : NO_PROJECTS_LINE}</p>
-      ) : shown.length === 0 ? (
+      ) : ownFilter && shown.length === 0 ? (
         <p className="text-[12px] text-muted-foreground">{ALL_FILTERED_LINE}</p>
       ) : cards.length === 0 ? (
         <p className="text-[12px] text-muted-foreground">{NOTHING_TO_MERGE_LINE}</p>

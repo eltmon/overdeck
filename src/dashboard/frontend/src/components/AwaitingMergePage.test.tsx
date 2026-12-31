@@ -292,6 +292,8 @@ function renderPage(
       return Response.json({ ...config, ...patch });
     }
     if (method === 'GET' && url === '/api/merge-train/board') return Response.json(MERGE_TRAIN_BOARD);
+    // "Merge policy" names the project and the words of an issue from the lists that the main layout shares (PAN-8036).
+    if (method === 'GET' && (url === '/api/registered-projects' || url === '/api/conversations' || url.startsWith('/api/issues/resource-allocated'))) return Response.json([]);
     if (method === 'GET' && url === '/api/merge-train/merge-backend') return Response.json({ available: true, mode: 'gh-cli', detail: 'ok' });
     return undefined;
   });

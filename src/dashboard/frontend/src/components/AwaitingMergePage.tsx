@@ -17,7 +17,6 @@ import { useBusyText } from '../lib/useBusyText';
 import { useDashboardStore, selectAwaitingMerge, selectBlockedFromMerge, selectOpenMergeRequests, selectIssues } from '../lib/store';
 import { useConfirm } from './DialogProvider';
 import { AutoMergeToggle } from './AutoMergeToggle';
-import { navigateToIssue } from './AgentPillPopoverRow';
 import { IssueOpener } from './issue-link/IssueOpener';
 import { TrackerButton } from './issue-link/TrackerButton';
 import { MergePolicySection } from './merge-train/MergePolicySection';
@@ -94,7 +93,7 @@ export function AwaitingMergePage({ onOpenProject }: { onOpenProject?: (deckKey:
 
         <MergeTrainSection onOpenProject={onOpenProject} />
 
-        <MergePolicySection onNavigateIssue={navigateToIssue} />
+        <MergePolicySection />
 
         {sortedAwaiting.length === 0 ? (
           <EmptyState />

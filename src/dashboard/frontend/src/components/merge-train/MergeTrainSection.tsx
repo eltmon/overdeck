@@ -13,8 +13,19 @@ import { useMergeTrainConfig, useMergeTrainConfigMutation } from './config';
  * The toggle here is the GLOBAL default. `merge_train_enabled` is the payload
  * key on /api/merge-train/config; the server writes merge_train.enabled.
  * A project can override the global default in its cockpit settings.
+ *
+ * PAN-8036: in Work the page has the project and the search. The project
+ * narrows the train. The search does not, because a hidden member of a batch
+ * would still merge, and a line says so.
  */
-export function MergeTrainSection({ onOpenProject }: { onOpenProject?: (deckKey: string) => void } = {}) {
+export interface MergeTrainSectionProps {
+  onOpenProject?: (deckKey: string) => void;
+  /** The project of the page, null for all. Omitted: the train has its own chips. */
+  project?: string | null;
+  query?: string;
+}
+
+export function MergeTrainSection({ onOpenProject, project, query = '' }: MergeTrainSectionProps) {
   const { data: config } = useMergeTrainConfig();
   const configMutation = useMergeTrainConfigMutation();
   const enabled = config?.merge_train_enabled ?? false;
@@ -50,7 +61,13 @@ export function MergeTrainSection({ onOpenProject }: { onOpenProject?: (deckKey:
           {enabled ? 'On' : 'Off'}
         </button>
       </div>
-      <MergeTrain placement="all-projects" active onNavigateIssue={navigateToIssue} onOpenProject={onOpenProject} />
+      {configMutation.isError ? (
+        <p role="alert" className="mb-2 text-xs text-destructive">
+          The merge train was not changed: {configMutation.error instanceof TypeError ? 'Overdeck did not answer.' : configMutation.error.message}
+        </p>
+      ) : null}
+      {query.trim() ? <p className="mb-2 text-xs text-muted-foreground">The search does not narrow the merge train.</p> : null}
+      <MergeTrain placement="all-projects" projectFilter={project} active onNavigateIssue={navigateToIssue} onOpenProject={onOpenProject} />
     </section>
   );
 }

@@ -5,67 +5,53 @@
  * live auto/hold summary. PAN-3917: rows come from the derived issue state —
  * an issue is in flight once it is working, in review, or ready — and the
  * routing key is read by the shared AutoMergeToggle from
- * /api/merge-train/auto-merge.
+ * /api/merge-train/auto-merge. PAN-8036: the project and the search of Work
+ * narrow the rows, and the counts follow.
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ChevronDown, ChevronRight, Zap } from 'lucide-react';
 import { compareIssueIds } from '@overdeck/contracts';
 import { isIssueInFlight } from '../../lib/pipeline-state';
+import { useProjectResolver } from '../../lib/selectors/projectOf';
 import { useDashboardStore } from '../../lib/store';
-import type { DerivedIssueState } from '../../types';
+import { matchesWorkQuery } from '../../lib/work/workRoute';
 import { AutoMergeToggle, useAutoMergePolicyMap } from '../AutoMergeToggle';
-import { IssueNameLink, IssueOpener } from '../issue-link/IssueOpener';
+import { IssueOpener } from '../issue-link/IssueOpener';
+import { IssueStateLine, type IssueStateLineProps } from '../issue-times/IssueStateLine';
+import { useStandingOf } from '../issue-times/useWordsOf';
 
-const PHASE_LABEL: Partial<Record<DerivedIssueState['state'], string>> = {
-  working: 'working',
-  'in-review': 'in review',
-  'changes-requested': 'changes requested',
-  ready: 'ready to merge',
-};
-
-function PolicyRow({ issue, title, onNavigateIssue }: {
-  issue: DerivedIssueState;
-  title?: string;
-  onNavigateIssue?: (issueId: string) => void;
-}) {
+function PolicyRow({ issueId, title, standing }: { issueId: string; title?: string; standing: IssueStateLineProps['standing'] }) {
   return (
-    <li className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
-      <IssueNameLink
-        issueId={issue.issueId}
-        onOpen={onNavigateIssue && (() => onNavigateIssue(issue.issueId))}
-        className="w-20 shrink-0 font-mono text-xs text-primary"
-      />
-      <span className="flex min-w-0 flex-1 flex-col leading-tight">
-        <IssueOpener issueId={issue.issueId} title={title} className="truncate text-xs text-foreground">
-          {title ?? PHASE_LABEL[issue.state] ?? issue.state}
-        </IssueOpener>
-        <span className="truncate text-[11px] text-muted-foreground">{PHASE_LABEL[issue.state] ?? issue.state}</span>
+    <li data-issue-id={issueId} className="flex items-center gap-2.5 rounded-md px-2 py-1 hover:bg-accent/40">
+      <span className="w-20 shrink-0">
+        <IssueOpener issueId={issueId} title={title} className="font-mono text-xs text-primary" />
       </span>
-      <AutoMergeToggle issueId={issue.issueId} variant="segmented" compact />
+      <span className="flex min-w-0 flex-1 flex-col leading-tight">
+        <IssueOpener issueId={issueId} title={title} className="truncate text-xs text-foreground">{title ?? issueId}</IssueOpener>
+        <IssueStateLine issueId={issueId} standing={standing} className="text-[11px]" />
+      </span>
+      <AutoMergeToggle issueId={issueId} variant="segmented" compact />
     </li>
   );
 }
 
-export function MergePolicySection({ onNavigateIssue }: { onNavigateIssue?: (issueId: string) => void }) {
+export function MergePolicySection({ project, query = '' }: { project?: string | null; query?: string }) {
   const byId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const issuesRaw = useDashboardStore((s) => s.issuesRaw);
   const policy = useAutoMergePolicyMap();
+  const resolver = useProjectResolver();
+  const standingOf = useStandingOf();
   const [collapsed, setCollapsed] = useState(false);
 
-  const titleById = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const it of (issuesRaw as Array<{ identifier?: string; title?: string }> | undefined) ?? []) {
-      if (it?.identifier && it?.title) map.set(it.identifier.toUpperCase(), it.title);
-    }
-    return map;
-  }, [issuesRaw]);
-
-  const rows = useMemo(
-    () => Object.values(byId)
-      .filter(isIssueInFlight)
-      .sort((a, b) => compareIssueIds(a.issueId, b.issueId)),
-    [byId],
-  );
+  const titleById = new Map<string, string>();
+  for (const it of (issuesRaw as Array<{ identifier?: string; title?: string }> | undefined) ?? []) {
+    if (it?.identifier && it?.title) titleById.set(it.identifier.toUpperCase(), it.title);
+  }
+  const rows = Object.values(byId)
+    .filter(isIssueInFlight)
+    .filter(({ issueId }) => (!project || resolver.issue(issueId) === project)
+      && matchesWorkQuery([issueId, titleById.get(issueId.toUpperCase())], query))
+    .sort((a, b) => compareIssueIds(a.issueId, b.issueId));
 
   if (rows.length === 0) return null;
 
@@ -88,9 +74,9 @@ export function MergePolicySection({ onNavigateIssue }: { onNavigateIssue?: (iss
           {rows.map((issue) => (
             <PolicyRow
               key={issue.issueId}
-              issue={issue}
-              {...(titleById.get(issue.issueId.toUpperCase()) ? { title: titleById.get(issue.issueId.toUpperCase())! } : {})}
-              {...(onNavigateIssue ? { onNavigateIssue } : {})}
+              issueId={issue.issueId}
+              title={titleById.get(issue.issueId.toUpperCase())}
+              standing={standingOf(issue.issueId)}
             />
           ))}
         </ul>
