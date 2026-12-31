@@ -31,6 +31,37 @@ describe('push classifier (PAN-2354)', () => {
     expect(approve({ kind: 'answer', text: 'Yes.', mixed: true })).toBe('read');
   });
 
+  describe('a message that goes on by itself (PAN-8246)', () => {
+    const START = '2026-11-01T09:00:00.000Z';
+    const END = '2026-11-01T09:00:30.000Z';
+    const counting = { rule: { id: 'p-1', seconds: 30 }, countdown: { endsAt: END, seconds: 30 }, stopped: null } as const;
+    const failed = { ...counting, countdown: null, stopped: 'failed' } as const;
+    const shown = (more: Partial<ToApproveEntry>, includePreview: boolean) => toNotification(pendingItemFromToApprove({ ...entry, ...more }), { includePreview, now: NOW });
+
+    it('names the time in every text, and can be stopped', () => {
+      expect(shown({ automatic: counting }, false)).toMatchObject({
+        tag: 'msg:m-1', title: 'Approval · a message', publicTitle: 'Approval · a message goes on in 30 seconds', body: 'A message goes on in 30 seconds unless you stop it.', approve: 'read', wait: { id: 'm-1', revision: 2 },
+      });
+      expect(shown({ automatic: counting }, true)).toMatchObject({ body: 'Goes on in 30 seconds: Mia, Google Chat, Team: please answer', approve: { id: 'm-1', revision: 2 }, wait: { id: 'm-1', revision: 2 } });
+      expect(shown({ automatic: counting, files: 1 }, true)).toMatchObject({ approve: 'read', wait: { id: 'm-1', revision: 2 } });
+      expect(shown({ automatic: { ...counting, countdown: { endsAt: END, seconds: 120 } } }, false).body).toBe('A message goes on in 2 minutes unless you stop it.');
+    });
+
+    it('was asked when its countdown started, and every countdown is news', () => {
+      expect(pendingItemFromToApprove({ ...entry, automatic: counting })).toMatchObject({ askedAt: START, wave: END });
+      expect(pendingItemFromToApprove({ ...entry, automatic: { ...counting, countdown: null, stopped: 'owner' } })).not.toHaveProperty('wave');
+      expect(pendingItemFromToApprove(entry)).not.toHaveProperty('wave');
+    });
+
+    it('says that it did not go on, and has to be read then', () => {
+      expect(pendingItemFromToApprove({ ...entry, automatic: failed })).toMatchObject({ askedAt: NOW, wave: 'failed' });
+      expect(shown({ automatic: failed }, false).body).toBe('A message did not go on. It waits for your approval.');
+      const preview = shown({ automatic: failed }, true);
+      expect(preview).toMatchObject({ publicTitle: 'Approval · a message did not go on', body: 'Did not go on: Mia, Google Chat, Team: please answer', approve: 'read' });
+      expect(preview).not.toHaveProperty('wait');
+    });
+  });
+
   it('turns an agent AUQ into a question keyed auq:<id> with a subject url', () => {
     const { subject, items } = pendingItemsFromEnrichment({
       agentId: 'agent-pan-1',

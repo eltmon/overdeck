@@ -19,6 +19,7 @@ import { allowOnceTarget } from '../../../lib/simple/needsYouCards';
 import { FIX_FINDINGS_MESSAGE, SIMPLE_STRINGS } from '../../../lib/simple/strings';
 import { useSimpleActions } from '../../../lib/simple/useSimpleActions';
 import { useStartIssue } from '../../../lib/simple/useStartIssue';
+import { issueOpenedBy } from '../../../lib/selectors/needsYou';
 import { targetHostLabel } from '../../../lib/needsYouTarget';
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest';
 import { AgentQuestionCard } from '../../needsYou/AgentQuestionCard';
@@ -56,12 +57,14 @@ export function NeedsYouRow({
 
   // PAN-6014: a permission prompt is answered in the session's conversation
   // view (its terminal for an agent); the issue page can't answer it.
+  const opensIssuePage = derivation && !subject?.permissionView;
   const open = () => {
-    if (derivation && !subject?.permissionView) onOpenIssue(derivation.issue.identifier);
+    if (opensIssuePage) onOpenIssue(derivation.issue.identifier);
     else item.open();
   };
 
   const issueId = derivation?.issue.identifier ?? item.issueId;
+  const linkIssueId = (opensIssuePage ? issueId : issueOpenedBy(item)) ?? null;
   // The row shows the id on its own.
   const title = derivation?.issue.title ?? (issueId && card.title.startsWith(`${issueId} — `) ? card.title.slice(issueId.length + 3) : card.title);
   const { start, pending: starting, problem: startProblem } = useStartIssue(issueId ?? '');
@@ -169,6 +172,7 @@ export function NeedsYouRow({
         title={title}
         onOpen={open}
         peekIssueId={issueId}
+        linkIssueId={linkIssueId}
         sub={(
           <>
             {lead && <span className={tone === 'stuck' ? 'text-state-stuck' : 'text-state-needs-you'}>{lead}</span>}
@@ -195,6 +199,7 @@ export function NeedsYouRow({
       title={title}
       onOpen={open}
       peekIssueId={issueId}
+      linkIssueId={linkIssueId}
       body={body}
       actions={rowActions}
     >

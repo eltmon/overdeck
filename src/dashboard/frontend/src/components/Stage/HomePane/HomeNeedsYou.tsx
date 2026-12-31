@@ -5,7 +5,7 @@ import { AcceptRecommendations, AgentQuestionCard } from '../../needsYou/AgentQu
 import { FlywheelRequest } from '../../needsYou/FlywheelRequest'
 import { NeedsYouRowActions } from '../../needsYou/NeedsYouRowActions'
 import { IssuePeek } from '../../issue-detail/IssuePeek'
-import { IssueButton } from '../../issue-link/IssueOpener'
+import { IssueNameLink } from '../../issue-link/IssueOpener'
 import styles from './home.module.css'
 
 const TAG: Record<NeedsYouKind, string> = {
@@ -65,10 +65,10 @@ export const HomeNeedsYou = forwardRef<HTMLElement, HomeNeedsYouProps>(function 
               >
                 {item.issueId ? (
                   <>
-                    <IssueButton issueId={item.issueId} className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`} />
-                    <IssueButton issueId={item.issueId} title={item.title} className={`${styles.needsTitleButton} text-[13px] text-foreground`}>
+                    <IssueNameLink issueId={item.issueId} className={`${styles.needsId} truncate font-mono text-[12px] text-muted-foreground`} />
+                    <IssueNameLink issueId={item.issueId} title={item.title} className={`${styles.needsTitleButton} text-[13px] text-foreground`}>
                       <span className={styles.needsTitle}>{item.title}</span>
-                    </IssueButton>
+                    </IssueNameLink>
                   </>
                 ) : (
                   <>

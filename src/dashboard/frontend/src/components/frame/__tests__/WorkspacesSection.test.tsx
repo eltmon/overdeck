@@ -183,6 +183,7 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
     ]);
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-9')).toHaveTextContent('In review');
     expect(screen.getByTestId('sidebar-ticket-signal-ws-pan-1')).toHaveTextContent('In review');
+    expect(screen.getByTestId('sidebar-ticket-workspace-ws-pan-9')).toHaveAttribute('href', '/issues/PAN-9');
     fireEvent.click(screen.getByTestId('sidebar-ticket-workspace-ws-pan-9'));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-9');
     expect(onSelectWorkspace).not.toHaveBeenCalled();
@@ -207,6 +208,8 @@ describe('WorkspacesSection (PAN-5293 F-D9)', () => {
 
     // PAN-8027: an archived ticket opens its drawer, a workspace without an issue its view.
     const unregister = registerDrawerHost();
+    expect(screen.getByTestId('sidebar-workspace-ws-archived-2')).toHaveAttribute('href', '/issues/PAN-5');
+    expect(screen.getByTestId('sidebar-workspace-ws-archived-1').tagName).toBe('BUTTON');
     fireEvent.click(screen.getByTestId('sidebar-workspace-ws-archived-2'));
     expect(useDashboardStore.getState().drawer.issueId).toBe('PAN-5');
     act(() => useDashboardStore.getState().closeIssue());

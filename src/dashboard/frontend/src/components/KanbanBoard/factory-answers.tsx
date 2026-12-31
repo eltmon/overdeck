@@ -11,7 +11,7 @@
 import type { KeyboardEvent } from 'react';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import type { Decision } from '../../lib/useDecisions';
-import { IssueOpener } from '../issue-link/IssueOpener';
+import { IssueNameLink, IssueOpener } from '../issue-link/IssueOpener';
 import { DecisionAnswer, queueItemKind, type LoopQueueItemKind } from '../needsYou/DecisionAnswer';
 
 const WORD: Record<Exclude<LoopQueueItemKind, 'open'>, string> = {
@@ -60,13 +60,7 @@ export function BoardDecision({ item, decisions, onOpenIssue }: BoardDecisionPro
         {issueId ? (
           <>
             <span aria-hidden>·</span>
-            <button
-              type="button"
-              onClick={() => onOpenIssue(issueId)}
-              className="font-mono-ui text-[11px] text-body-foreground hover:underline hover:underline-offset-[3px]"
-            >
-              {issueId}
-            </button>
+            <IssueNameLink issueId={issueId} onOpen={() => onOpenIssue(issueId)} className="font-mono-ui text-[11px] text-body-foreground hover:underline-offset-[3px]" />
           </>
         ) : null}
       </div>

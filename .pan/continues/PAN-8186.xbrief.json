@@ -1,0 +1,84 @@
+{
+  "version": "1",
+  "issueId": "PAN-8186",
+  "created": "2026-12-30T22:35:50.914Z",
+  "updated": "2026-12-30T23:50:53.876Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-30T23:50Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-30T23:50:53.876Z"
+    }
+  ],
+  "items": {
+    "profiles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T22:35:50.914Z",
+      "doneAt": "2026-12-30T22:50:29.079Z"
+    },
+    "profiles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:50:29.079Z"
+    },
+    "profiles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:50:29.079Z"
+    },
+    "directory": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T22:50:29.845Z",
+      "doneAt": "2026-12-30T22:53:39.198Z"
+    },
+    "directory.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:53:39.198Z"
+    },
+    "directory.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T22:53:39.198Z"
+    },
+    "create": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T22:53:40.079Z",
+      "doneAt": "2026-12-30T23:19:24.767Z"
+    },
+    "create.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:19:24.767Z"
+    },
+    "create.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:19:24.767Z"
+    },
+    "guide": {
+      "status": "completed",
+      "claimedBy": "agent-pan-8186",
+      "claimedAt": "2026-12-30T23:19:25.547Z",
+      "doneAt": "2026-12-30T23:19:32.064Z"
+    },
+    "guide.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:19:32.064Z"
+    },
+    "guide.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-30T23:19:32.064Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-30T23:50:53Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-8186\n\n# Review — PAN-8186\n## Verdict: CHANGES REQUESTED — editing a bot's model in the form shows one harness under \"What will be saved\" and stores another\n## Context\n- Run ID: agent-pan-8186-review-5d825591\n- Manifest: .pan/review/agent-pan-8186-review-5d825591/context.json\n- Branch / workspace: feature/pan-8186, /home/eltmon/Projects/overdeck/workspaces/feature-pan-8186 (PR #8236)\n- HEAD reviewed: 5d825591098770ba8dd0bd274718ae596128ea9f\n- Base / prior cycle SHA: b52026507a2 / none (first cycle)\n\n## Blocking Findings\n### [correctness] A model change in the edit form saves a different harness than the preview shows — `src/dashboard/frontend/src/components/bots/ManagedBotForm.tsx:260`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-3: \"Preview the exact computer, harness, model, effort, project scopes and access before saving.\"\n- Trigger and changed-code connection: Edit a bot that runs Claude Code with a Claude model, pick an OpenAI model, change nothing else, save.\n  1. Line 260 sets `harness: row?.harness`. Most catalog rows carry no harness, so the form's harness becomes `undefined`.\n  2. The preview request (`asked`, line 131) leaves the harness out. The server's preview is a create preview, so it answers the default harness of the new model's provider: Codex. Line 146 makes the Harness control show Codex too.\n  3. `changesOf` (line 66) puts `harness: undefined` in the changes and JSON drops it. The PATCH carries only the model.\n  4. `identity-profiles.ts:312` then uses `harness ?? current.runtime.harness`, so the bot keeps Claude Code.\n- Expected / observed / impact: The saved harness must be the one shown. Observed: the form shows Codex twice and the database stores `claude-code` with `gpt-5.5`. The stored runtime is what the bot will later run with. Choosing Codex in the Harness control does not help, because line 267 ignores a pick equal to the shown value. When the kept harness cannot run the model, the save is refused for a harness the form does not show.\n- Evidence (runtime, scratch probes outside the repo):\n  - Real form component, fake server whose default harness follows the provider: preview text `Harness Codex, Model gpt-5.5`; Harness control `Codex`; PATCH body `{\"changes\":{\"model\":\"gpt-5.5\"},\"revision\":1,...}`.\n  - Real profile service with its default dependencies and a linked host: preview `{\"harness\":\"codex\",\"model\":\"gpt-5.5\"}`; the model-only edit stored `{\"harness\":\"claude-code\",\"model\":\"gpt-5.5\"}`.\n  - `canUseHarness('claude-code', 'gpt-5.5', 'subscription')` is allowed, so with a ChatGPT sign-in neither HarnessSelect's automatic fallback nor the server check stops it on this computer.\n  - Limit: the two halves were run separately, not in one browser session. A harness the policy blocks (Gemini on Claude Code) is corrected by HarnessSelect once the policy has loaded.\n- Fix: Make the preview and the save resolve the same thing. For example, when the model changed and the form has no harness, send the harness the current preview resolved (and wait for that preview), or let the edit resolve the default harness for a changed model and use that rule in an edit-aware preview. Keep a model-only `pan bot edit --model` consistent with the documented rule \"Changes only what you name\", or change that text. Add a form test that changes only the model to another provider and compares the preview's harness with the PATCH and the saved row.\n\n## Non-blocking Findings\n### [requirements] Harness and model errors do not get focus or `aria-invalid` — `ManagedBotForm.tsx:257-269`\n- Severity: ~. The error text shows with `role=\"alert\"`, so the criterion holds. The two pickers get no `invalid(...)` attributes, so the focus effect finds nothing for these fields. They also stay clickable while a save runs.\n\n### [security] The credential check covers name and purpose only — `identity-profiles.ts:190`\n- Severity: ~. `SKILL_ID` accepts letters, digits and underscores, so a pasted token of that shape could be stored as a skill name and shown to every reader. Only the operator can write it. Running `findSecretMatches` on skill entries closes it.\n\n### Stub UI findings from the manifest: not stubs\n- `saving` (ManagedBotForm.tsx:101) is set around the request. `showArchived` (identity-create.tsx:103) is toggled by the Show archived button.\n\n### Notes\n- `list_bots` shows managed profiles, purpose text included, to every `read:state` token and to connected bots. This is documented, and FR-2 asks for it.\n- The directory runs two small queries per managed bot every 5 s while the page is open. The task count uses the `bot_tasks_bot_status` index. No material cost at expected sizes.\n\n## Coverage\nAll 45 files in the manifest were considered.\n\n| Files | Result |\n| --- | --- |\n| `packages/contracts/src/managed-bots.ts`, `index.ts` | Reviewed; handle rule and id patterns fit their callers |\n| `src/lib/overdeck/managed-bot-records.ts` | Reviewed; replay, revision check, handle check and write share one transaction |\n| `services/managed-bots/identity-profiles.ts` | Reviewed; blocker (server half), skill secret note |\n| `services/managed-bots/identity-directory.ts`, `routes/managed-bots.ts`, `route-scopes.ts`, `server.ts` | Reviewed; root credentials only for writes, checked twice |\n| `services/bot-tasks.ts`, `bot-task-records.ts` | Reviewed; connected bot still wins, managed match consulted only after a 404 |\n| `project-key-rename.ts`, `agents/worker/model.ts` | Reviewed; local grants follow a rename, `unfit` export keeps its behavior |\n| `src/lib/mcp/tools-bot-tasks.ts` | Reviewed; read-only tool, hidden from isolated agents |\n| `src/cli/commands/bot.ts`, `bot-managed.ts`, `bot-shared.ts` | Reviewed |\n| `ManagedBotForm.tsx`, `identity-create.tsx`, `managedBotsApi.ts`, `BotAvatar.tsx`, `BotsPage.tsx` | Reviewed; blocker (form half), focus note |\n| Generated files and telemetry: `composer-commands.generated.ts`, `command-group-help-stubs.generated.ts`, `telemetry.ts`, `docs/TELEMETRY.md` | Diff reviewed; entries match the new verbs, routes and tool |\n| Tests: `identity-profiles`, `identity-directory`, `identity-create`, `BotsPage`, `pan-8186-managed-bots.spec`, `isolated-mcp-tools`, `tool-annotations`, `tools-lanes`, `visibility`, `no-loss-matrix`, `project-key-rename` | Reviewed; no test changes only the model in an edit |\n| Docs: `configuration/bots.mdx`, `configuration/mcp.mdx`, `cli/bot.mdx`, `docs/managed-bots/identity.md`, `changelog.d/pan-8186.md` | Reviewed |\n| `docs/design/managed-bots-create-mockup.html` | Skimmed the first 20 lines only; static mockup, not shipped |\n| `.pan/drafts`, `.pan/specs`, `.pan/continues` | Draft read in full, spec and continue in part; used as the requirements |\n\nDimensions: correctness (one blocker), security (no blocker), performance (no blocker), requirements and UX (FR-3 preview not met for edits).\n\n| Criterion | Status | Evidence |\n| --- | --- | --- |\n| 1 Distinct ids; rename keeps id and grants after reopen | Met | `identity-profiles.test.ts`, real database file |\n| 2 Specific conflicts; archive ends dispatch, keeps history and clients | Met | Same file |\n| 3 Same ids for browser, CLI, MCP; reader cannot write; offline shows unavailable | Met | `identity-directory.test.ts` |\n| 4 `pan bot tell` unchanged; ambiguous name lists candidates | Met | Same file, plus the bot task suites |\n| 5 Cancel writes nothing; saved bot shows host and runtime after reload | Met for create | `identity-create.test.tsx`; the edit preview fails FR-3, see the blocker |\n| 6 Field error; keyboard pause and restore, no client revoked | Met in component tests | Key presses are exercised only in the Playwright spec, not run here |\n| 7 `configuration/bots.mdx` example, prerequisites, refusal, recovery | Met | Read |\n| 8 `identity.md` names modules, tests, requester and approver; `lint:docs` exits 0 | Met | Read; `lint:docs` exit 0 |\n\n## Verification\n- Root Vitest, 7 named files (profiles, directory, key rename, MCP, isolated tools): 137 passed.\n- Frontend Vitest, `identity-create` and `BotsPage`: 21 passed.\n- Root Vitest, bot task and `pan bot tell` suites: 95 passed in 9 files.\n- `npm run lint:changed`: exit 0. `npm run lint:docs`: exit 0.\n- Scratch probes for the blocker: described above. Probe output files were removed from `/dev/shm`; no tracked file changed.\n- Unverified: `npm run typecheck` and `npm run lint:effect-diagnostics` (not run here; verification of this commit was in its typecheck gate when I looked), the Playwright spec, and rendering in a browser. CI `dist` and `integrations` were pending and no test job was listed.\n- CodeRabbit skipped this PR; the manifest has no CodeRabbit or Semgrep findings.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-8186/.pan/review/agent-pan-8186-review-5d825591/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-8186 -m \"Fixed review issues\"`"
+    }
+  ]
+}

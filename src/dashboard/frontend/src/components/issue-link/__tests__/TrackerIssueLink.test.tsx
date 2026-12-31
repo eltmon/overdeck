@@ -107,6 +107,17 @@ describe('TrackerIssueLink', () => {
     expect(rowClick).not.toHaveBeenCalled();
   });
 
+  it('opens the address of the issue whose full page shows, also with an ID in another case (PAN-8072)', () => {
+    window.history.replaceState(null, '', '/command-deck/overdeck/pan-8020');
+    renderLink();
+    expect(click()).toBe(true);
+    expect(openIssue).not.toHaveBeenCalled();
+    useDashboardStore.setState({ drawer: { issueId: 'PAN-1', tab: 'plan' } });
+    expect(click()).toBe(false);
+    expect(openIssue).toHaveBeenCalledOnce();
+    window.history.replaceState(null, '', '/');
+  });
+
   it('gives the click to the caller while the projects are not read', () => {
     const onClick = vi.fn();
     renderLink({ onClick }, { projects: null });

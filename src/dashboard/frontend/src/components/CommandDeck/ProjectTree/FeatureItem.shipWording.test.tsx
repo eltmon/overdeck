@@ -195,8 +195,7 @@ describe('FeatureItem ship-row wording (PAN-6349)', () => {
       return container;
     };
     const menuOf = (container: HTMLElement) => {
-      // The menu belongs to the button with the issue's title, not to the fold arrow before it.
-      const row = [...container.querySelectorAll('[data-section="Feature (issue) row"] button')].find((button) => button.textContent?.includes('PAN-1'));
+      const row = container.querySelector('[data-section="Feature (issue) row"] a[href="/issues/PAN-1"]');
       fireEvent.contextMenu(row!);
       const items = screen.getAllByRole('menuitem').map((item) => item.textContent);
       cleanup();

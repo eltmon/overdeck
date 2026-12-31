@@ -26,6 +26,21 @@ export function decided(overrides: Partial<ToApproveDecided> = {}): ToApproveDec
 
 export const feedOf = (...entries: ToApproveEntry[]): ToApproveFeed => ({ entries, decided: [], othersCanWrite: true, noticeSeen: true });
 
+/** An entry that counts, for `seconds` from now on (PAN-8246). */
+export function counting(seconds = 30, overrides: Partial<ToApproveEntry> = {}): ToApproveEntry {
+  return entry({ automatic: { rule: { id: 'p-1', seconds: 30 }, countdown: { endsAt: new Date(Date.now() + seconds * 1_000).toISOString(), seconds }, stopped: null }, ...overrides });
+}
+export const NO_RULE = { rule: null, countdown: null, stopped: null } as const;
+
+/** What the machine changes about an entry that goes on waiting. */
+function adjusted(entry: ToApproveEntry, verb: string, body: Record<string, unknown>): ToApproveEntry {
+  const automatic = entry.automatic ?? NO_RULE;
+  if (verb === 'answer-first') return { ...entry, answerFirst: body['answerFirst'] as boolean };
+  if (verb === 'hold') return { ...entry, automatic: { ...automatic, countdown: null, stopped: 'owner' } };
+  const seconds = body['seconds'] as number;
+  return { ...entry, answerFirst: (body['answerFirst'] as boolean | undefined) ?? entry.answerFirst, automatic: { rule: { id: 'p-1', seconds }, countdown: { endsAt: new Date(Date.now() + seconds * 1_000).toISOString(), seconds }, stopped: null } };
+}
+
 /** A machine that answers with `state.feed` and records every decision; `answer` may refuse one. `files` are the bytes by path. */
 export function machine(feed: ToApproveFeed, answer: (path: string, body: Record<string, unknown>) => Response | undefined = () => undefined, files: Record<string, string> = {}) {
   const state = { feed };
@@ -41,7 +56,10 @@ export function machine(feed: ToApproveFeed, answer: (path: string, body: Record
     const refused = answer(path, body);
     if (refused) return refused;
     if (path.endsWith('/notice-seen')) state.feed = { ...state.feed, noticeSeen: true };
-    else state.feed = { ...state.feed, entries: state.feed.entries.filter(({ id }) => !path.includes(`/${id}/`)) };
+    else if (path.endsWith('/people')) state.feed = { ...state.feed, entries: state.feed.entries.map((entry) => ({ ...entry, automatic: NO_RULE })) };
+    else if (/\/(automatic|hold|answer-first)$/.test(path)) {
+      state.feed = { ...state.feed, entries: state.feed.entries.map((entry) => (path.includes(`/${entry.id}/`) ? adjusted(entry, path.split('/').at(-1)!, body) : entry)) };
+    } else state.feed = { ...state.feed, entries: state.feed.entries.filter(({ id }) => !path.includes(`/${id}/`)) };
     return Response.json({ status: 'sent', nothingStarted: null });
   }));
   return { state, sent };

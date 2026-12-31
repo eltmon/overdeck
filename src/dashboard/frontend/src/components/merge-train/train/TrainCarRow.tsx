@@ -17,7 +17,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
 import { IssuePeek } from '../../issue-detail/IssuePeek';
-import { IssueButton } from '../../issue-link/IssueOpener';
+import { IssueNameLink } from '../../issue-link/IssueOpener';
 import { AutoMergeToggle } from '../../AutoMergeToggle';
 import { postJson } from '../mergeTrainApi';
 import type { ManualMergeReason, TrainCar } from './boardTypes';
@@ -142,8 +142,8 @@ export function TrainCarRow({ car, order, projectKey, projectName, run, mergeEna
           </button>
           <span className="w-4 shrink-0 text-right font-mono text-[11px] text-muted-foreground">{order}</span>
           <IssuePeek issueId={car.issueId}>
-            <IssueButton issueId={car.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
-            <IssueButton issueId={car.issueId} title={car.title} className="min-w-0 truncate text-[12px] text-foreground">{car.title}</IssueButton>
+            <IssueNameLink issueId={car.issueId} className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground" />
+            <IssueNameLink issueId={car.issueId} title={car.title} className="min-w-0 truncate text-[12px] text-foreground">{car.title}</IssueNameLink>
           </IssuePeek>
         </div>
         <CarStatusPill car={shown} waitsFor={waitsFor} />

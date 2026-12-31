@@ -29,6 +29,8 @@ export interface NeedsYouNotification {
    * all that the owner approves, so a browser may approve it at once; `read` only opens the entry.
    */
   approve?: { id: string; revision: number } | 'read';
+  /** PAN-8246: the message goes on by itself, and this button stops that. Web Push only. */
+  wait?: { id: string; revision: number };
 }
 
 export type ProviderSendOutcome =

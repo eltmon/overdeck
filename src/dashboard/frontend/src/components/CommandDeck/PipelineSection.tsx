@@ -67,6 +67,8 @@ export interface PipelineSectionProps {
   onOpenIssue: (issueId: string) => void;
   /** Opens the Start an issue dialog from the empty line. */
   onStartIssue?: () => void;
+  /** The hover card on the number and the title of each row (PAN-8072). */
+  peek?: boolean;
 }
 
 interface LaneRow {
@@ -93,6 +95,7 @@ export function PipelineSection({
   nodeById,
   onOpenIssue,
   onStartIssue,
+  peek,
 }: PipelineSectionProps) {
   const { formatCost } = useMoneyFormat();
   const now = useNow(60_000).getTime();
@@ -217,6 +220,7 @@ export function PipelineSection({
                     }}
                     onOpen={onOpenIssue}
                     onContextMenuOpen={setMenuIssueId}
+                    peek={peek}
                   />
                 );
               })}
