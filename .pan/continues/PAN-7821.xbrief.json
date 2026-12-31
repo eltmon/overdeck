@@ -2,12 +2,28 @@
   "version": "1",
   "issueId": "PAN-7821",
   "created": "2026-12-30T07:46:34.341Z",
-  "updated": "2026-12-30T08:08:29.782Z",
+  "updated": "2026-12-31T21:41:45.082Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T19:44:03.464Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T19:44:34.074Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5-6",
+      "timestamp": "2026-12-31T21:41:45.081Z"
+    }
+  ],
   "items": {
     "electron-45": {
       "status": "completed",
@@ -43,5 +59,6 @@
       "status": "completed",
       "doneAt": "2026-12-30T08:08:29.781Z"
     }
-  }
+  },
+  "agentModel": "claude-sonnet-5-6"
 }
