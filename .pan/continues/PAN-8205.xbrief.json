@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8205",
   "created": "2026-12-31T07:34:29.673Z",
-  "updated": "2026-12-31T07:44:14.691Z",
+  "updated": "2026-12-31T07:44:15.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -22,6 +22,11 @@
     "register.ac2": {
       "status": "completed",
       "doneAt": "2026-12-31T07:44:14.691Z"
+    },
+    "send": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8205",
+      "claimedAt": "2026-12-31T07:44:15.269Z"
     }
   }
 }
