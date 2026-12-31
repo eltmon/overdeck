@@ -6,8 +6,12 @@ vi.mock('../../../src/lib/overdeck/cost.js', () => ({
 vi.mock('../../../src/lib/costs/reconciler.js', () => ({
   collectPiCostEvents: vi.fn(),
 }));
+vi.mock('../../../src/lib/costs/ohmypi-collector.js', () => ({
+  collectOhmypiCostEvents: vi.fn(),
+}));
 
 import { collectCodexCostEvents } from '../../../src/lib/overdeck/cost.js';
+import { collectOhmypiCostEvents } from '../../../src/lib/costs/ohmypi-collector.js';
 import { collectPiCostEvents } from '../../../src/lib/costs/reconciler.js';
 import { runDashboardDbJob, workerLane } from '../../../src/dashboard/server/services/dashboard-db-task.js';
 
@@ -18,6 +22,9 @@ describe('cost reconcile worker job', () => {
     });
     vi.mocked(collectPiCostEvents).mockReset().mockResolvedValue({
       events: [], verdicts: [], stats: { scanned: 2, cacheSkipped: 1, sessionsWithData: 0 }, errors: [],
+    });
+    vi.mocked(collectOhmypiCostEvents).mockReset().mockResolvedValue({
+      events: [], verdicts: [], stats: { scanned: 5, cacheSkipped: 4 }, skipped: [], errors: [],
     });
   });
 
@@ -46,6 +53,18 @@ describe('cost reconcile worker job', () => {
     const options = vi.mocked(collectPiCostEvents).mock.calls[0]![0] as Record<string, unknown>;
     expect(options).toMatchObject({ maxEvents: 250, maxVerdicts: 100, agentIds: ['agent-pan-1'] });
     expect(options).not.toHaveProperty('source');
+  });
+
+  it('dispatches the ohmypi collector with its options', async () => {
+    const result = await runDashboardDbJob('costReconcileSweep', { source: 'ohmypi', maxEvents: 250, maxVerdicts: 100, agentIds: ['conv-a'] });
+
+    expect(result).toMatchObject({ stats: { scanned: 5, cacheSkipped: 4 } });
+    expect(collectOhmypiCostEvents).toHaveBeenCalledOnce();
+    const options = vi.mocked(collectOhmypiCostEvents).mock.calls[0]![0] as Record<string, unknown>;
+    expect(options).toMatchObject({ maxEvents: 250, maxVerdicts: 100, agentIds: ['conv-a'] });
+    expect(options).not.toHaveProperty('source');
+    expect(collectCodexCostEvents).not.toHaveBeenCalled();
+    expect(collectPiCostEvents).not.toHaveBeenCalled();
   });
 
   it('forwards agentIds, maxEvents and maxVerdicts to the codex collector', async () => {
