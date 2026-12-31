@@ -269,6 +269,7 @@ Every table of the hosted services and the blocks that describe it. A new table 
 | `inboxes` | Account Durable Object, `services/connect/src/inbox.ts` | P72 |
 | `inbox_events` | Account Durable Object, `services/connect/src/inbox.ts` | P25, P32 |
 | `integration_installs` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P36, P48, P62, P143 |
+| `integration_removals` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P130 |
 | `integration_states` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44, P156 |
 | `integration_state_owners` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P44, P156 |
 | `integration_events` | Account Durable Object, `services/connect/src/integrations/account-store.ts` | P38, P50, P147 |
