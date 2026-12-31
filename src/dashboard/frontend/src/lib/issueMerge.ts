@@ -4,11 +4,15 @@
  *
  * A merge that the Flywheel, auto-merge or the merge train does by itself does not pass here, and asks nothing.
  */
+import type { DerivedIssueState } from '@overdeck/contracts';
 import { MutationObserver, useIsMutating, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useConfirm } from '../components/DialogProvider';
+import { derivedForIssue } from './pipeline-state';
+import { pullRequestNames } from './pullRequestNames';
 import { refreshDashboardState } from './refresh-dashboard-state';
 import { recoveryFromBody, StartBlockHandoff, useResumeRecovery } from './resumeRecovery';
+import { useDashboardStore } from './store';
 import { capture, captureException } from './telemetry';
 import { dashboardMutationJsonHeaders } from './wsTransport';
 
@@ -47,15 +51,36 @@ async function sendMerge(issueId: string): Promise<string | undefined> {
   throw new Error(body?.error ?? body?.message ?? plain ?? `Overdeck answered with ${response.status}.`);
 }
 
+const CHECKED_ONCE_MORE = 'Overdeck checks the review and the tests once more, then merges.';
+
+/** The texts of the question. An issue with several open pull requests names each of them (PAN-8036). */
+export function mergeQuestion(issueId: string, derived: DerivedIssueState | undefined): { title: string; message: string; confirmLabel: string } {
+  const urls = derived?.pr?.openPrUrls ?? [];
+  const count = Math.max(urls.length, (derived?.requiredCount ?? 0) - (derived?.landedCount ?? 0));
+  if (count < 2) {
+    return {
+      title: `Merge ${issueId} to main?`,
+      message: `${CHECKED_ONCE_MORE} This cannot be taken back with one click.`,
+      confirmLabel: 'Merge to main',
+    };
+  }
+  const unread = count - urls.length;
+  const lines = pullRequestNames(urls).map((name) => `• ${name}`);
+  if (urls.length === 0) lines.push(`• ${unread} pull requests that Overdeck could not read`);
+  else if (unread > 0) lines.push(`• ${unread} more that Overdeck could not read`);
+  return {
+    title: `Merge the ${count} pull requests of ${issueId}?`,
+    message: `This merges:\n${lines.join('\n')}\n\n${CHECKED_ONCE_MORE} It stops at the first one that does not merge. What is merged cannot be taken back with one click.`,
+    confirmLabel: `Merge ${count} pull requests`,
+  };
+}
+
 /** Asks, and sends the merge after the confirmation. Never rejects. */
 export async function requestIssueMerge({ queryClient, confirm }: MergeDeps, issueId: string): Promise<MergeOutcome> {
   const isRunning = () => queryClient.isMutating({ mutationKey: mergeIssueKey(issueId), exact: true }) > 0;
   if (isRunning()) return 'running';
-  const yes = await confirm({
-    title: `Merge ${issueId} to main?`,
-    message: 'Overdeck checks the review and the tests once more, then merges. This cannot be taken back with one click.',
-    confirmLabel: 'Merge to main',
-  });
+  const derived = derivedForIssue(useDashboardStore.getState().derivedIssueStateByIssueId, { identifier: issueId });
+  const yes = await confirm(mergeQuestion(issueId, derived));
   if (!yes) return 'declined';
   if (isRunning()) return 'running';
 

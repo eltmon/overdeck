@@ -1,8 +1,10 @@
 /** PAN-8025: the one merge question: it asks first, sends one request, and says what came of it. */
+import type { DerivedIssueState } from '@overdeck/contracts';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mergeIssueKey, requestIssueMerge } from './issueMerge';
+import { mergeIssueKey, mergeQuestion, requestIssueMerge } from './issueMerge';
 import { useResumeRecovery } from './resumeRecovery';
+import { useDashboardStore } from './store';
 
 type ToastData = { id?: string; description?: string; duration?: number; closeButton?: boolean };
 const toasts = vi.hoisted(() => new Map<string, { kind: string; text: string; data: ToastData }>());
@@ -18,6 +20,15 @@ vi.mock('./refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async
 const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
 const confirm = vi.fn(async (_options: { title: string; message: string; confirmLabel?: string }) => true);
 let deps: { queryClient: QueryClient; confirm: typeof confirm };
+const API = 'https://github.com/acme/api/pull/12';
+const WEB = 'https://github.com/acme/web/pull/7';
+/** The derived state of PAN-1 with these open pull requests. */
+function derivedWith(openPrUrls: string[] | undefined, counts: Pick<DerivedIssueState, 'landedCount' | 'requiredCount'> = {}): DerivedIssueState {
+  return {
+    issueId: 'PAN-1', state: 'ready', attention: [], ...counts,
+    pr: { url: API, number: 12, reviewState: 'approved', checks: 'green', mergeable: true, ...(openPrUrls ? { openPrUrls } : {}) },
+  } as unknown as DerivedIssueState;
+}
 const message = () => toasts.get('merge-PAN-1');
 
 beforeEach(() => {
@@ -28,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   deps = { queryClient: new QueryClient(), confirm };
   useResumeRecovery.getState().closeRecovery();
+  useDashboardStore.setState({ derivedIssueStateByIssueId: {} });
 });
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -50,6 +62,23 @@ describe('requestIssueMerge', () => {
     })]]);
     expect(message()).toMatchObject({ kind: 'success', text: 'The merge of PAN-1 has started.' });
     expect(telemetry.capture).toHaveBeenCalledWith('issue_merged', { merge_kind: 'pipeline' });
+  });
+
+  it('names every open pull request before anything is sent', async () => {
+    useDashboardStore.setState({ derivedIssueStateByIssueId: { 'PAN-1': derivedWith([API, WEB], { landedCount: 0, requiredCount: 2 }) } });
+    let answer: (yes: boolean) => void = () => {};
+    confirm.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const done = requestIssueMerge(deps, 'PAN-1');
+    expect(confirm).toHaveBeenCalledWith({
+      title: 'Merge the 2 pull requests of PAN-1?',
+      message: 'This merges:\n• api #12\n• web #7\n\nOverdeck checks the review and the tests once more, then merges. '
+        + 'It stops at the first one that does not merge. What is merged cannot be taken back with one click.',
+      confirmLabel: 'Merge 2 pull requests',
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+    answer(true);
+    expect(await done).toBe('started');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('Cancel sends nothing and says nothing', async () => {
@@ -98,5 +127,34 @@ describe('requestIssueMerge', () => {
     finish(Response.json({ success: true }));
     expect(await first).toBe('started');
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('mergeQuestion', () => {
+  const ONE = {
+    title: 'Merge PAN-1 to main?',
+    message: 'Overdeck checks the review and the tests once more, then merges. This cannot be taken back with one click.',
+    confirmLabel: 'Merge to main',
+  };
+
+  it.each<[string, DerivedIssueState | undefined]>([
+    ['nothing is known of the issue', undefined],
+    ['it has one pull request', derivedWith(undefined)],
+    ['one of two is left', derivedWith(undefined, { landedCount: 1, requiredCount: 2 })],
+  ])('stays as it was when %s', (_name, derived) => {
+    expect(mergeQuestion('PAN-1', derived)).toEqual(ONE);
+  });
+
+  it('counts a pull request that could not be read', () => {
+    const question = mergeQuestion('PAN-1', derivedWith([API, WEB], { landedCount: 1, requiredCount: 4 }));
+    expect(question).toMatchObject({ title: 'Merge the 3 pull requests of PAN-1?', confirmLabel: 'Merge 3 pull requests' });
+    expect(question.message).toContain('This merges:\n• api #12\n• web #7\n• 1 more that Overdeck could not read\n\n');
+  });
+
+  it('names none when the addresses are not known', () => {
+    const question = mergeQuestion('PAN-1', derivedWith(undefined, { landedCount: 0, requiredCount: 2 }));
+    expect(question.title).toBe('Merge the 2 pull requests of PAN-1?');
+    expect(question.message).toContain('This merges:\n• 2 pull requests that Overdeck could not read\n\n');
+    expect(question.message).not.toContain('#12');
   });
 });
