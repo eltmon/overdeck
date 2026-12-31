@@ -406,6 +406,24 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      the review) refuses with 409 and the remedy below, ends the run `failed`,
      pushes nothing and sends nothing to the work agent. A pushed branch that
      moved after the gate passed, or that cannot be fetched, refuses too.
+   - Sets planning notes aside before that check (PAN-8279, `setNotesAside` in
+     [`workspace-notes.ts`](../src/dashboard/server/routes/workspaces/workspace-notes.ts)),
+     for a manual and an automatic merge. Planning notes are the files under
+     `.pan/` that need no review, such as a continue file or a draft:
+     everything there except `.pan/skills/`, `.pan/skill-overrides/`,
+     `.pan/context/`, symbolic links and submodules (`pathsNeedingReview`).
+     When every commit that the workspace has on top of the PR head changes
+     only such files, the door moves the workspace branch back to the PR head,
+     leaves the files on disk as uncommitted planning files, and merges the
+     head of the PR. It pushes none of those commits. Before it returns, and
+     before the post-merge clean-up, it commits the notes again: the same
+     commits, or one new commit when the door moved the branch. If that fails,
+     it logs why and keeps the commits at
+     `refs/overdeck/planning-notes/<issue>/<sha>`. Each commit is judged by
+     itself, so a code edit and its revert refuse as before, and so do a merge
+     of the target, a merge or rebase in progress, and a workspace behind the
+     PR. `.overdeck/memory/` files are not notes either: an unpushed fact
+     exists only in the workspace.
    - Merges a mergeable GitHub PR directly when its checks are complete, also
      when GitHub calls it `unstable` or `blocked` (PAN-7238). It is not brought
      up to date for that: its checks ran on an older `main`, and `main`'s own
@@ -498,7 +516,8 @@ close are in [AGENT-ISOLATION.md](AGENT-ISOLATION.md#what-the-gh-shim-refuses-an
      verification runs in the workspace. A workspace HEAD that is not the PR
      head (on the clean-direct path), or not the commit the rebase or
      `.planning/` strip left on the PR, refuses with 409 before anything is
-     verified. The workspace is then ahead of or behind the PR head (after
+     verified. The workspace is then ahead of the PR head by more than planning
+     notes, which the door sets aside (PAN-8279), or behind it (after
      `pan sync-main`, which never pushes, it is ahead): push the workspace,
      which needs a new review, or reset it to the PR head, then retry. For an
      automatic merge the target is the approved head, or the server's rebase
