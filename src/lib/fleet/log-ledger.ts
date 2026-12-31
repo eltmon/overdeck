@@ -463,7 +463,13 @@ async function settle(look: (workerId: string) => Promise<{ report: Report | nul
   }));
 }
 
-export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, jsonl, textOf, settle };
+/** The messages of outside callers that were taken and have no end here yet (`serve-receive.ts` knows how they went). */
+function receivedOverA2a(): string[] {
+  return delegationDatabase().prepare("SELECT worker_id FROM delegation_log WHERE direction = 'received' AND route = 'a2a' AND state = 'running'")
+    .all<{ worker_id: string }>().map(({ worker_id: id }) => id);
+}
+
+export const ledgerLog = { open, place, admit, launched, refuse, reported, ended, cancel, get, list, pages, jsonl, textOf, settle, receivedOverA2a };
 export type LedgerLog = typeof ledgerLog;
 
 /** Somebody canceled the delegation before it started. */

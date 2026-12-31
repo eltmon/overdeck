@@ -664,6 +664,12 @@ An agent asks the operator a question and carries on
   it in `from`. Every other credential is **403** `not-an-agent-token`.
 - `GET /api/questions` needs `read:conversations`. An agent token, isolated or
   not, gets only its own questions.
+- `GET /api/needs-you`, and with it the MCP tool `list_pending_input`, lists
+  every open question for every caller of that route, also when the asker has
+  ended (PAN-8361). An agent token gets the title, the asker (`askedBy`,
+  `askerEnded`), the issue, the project and the time. It never gets the
+  background, the choices, the link or the answer: the dashboard has those. `GET
+  /api/needs-you/feeds` leaves the questions out for such a token.
 - `POST /api/questions/:id/answer` and `/dismiss` need `approve`, and the
   handler accepts only a person's own credential: the root session, a paired
   device or a paired phone. Everything else is **403** `operator-only`. An

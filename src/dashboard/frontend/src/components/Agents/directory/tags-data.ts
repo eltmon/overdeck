@@ -18,7 +18,7 @@ export class TagsError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${DIRECTORY}${path}`, init);
@@ -30,11 +30,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   throw new TagsError(response.status, body?.code ?? null, body?.error ?? 'Overdeck could not do this. Try again.');
 }
 
-const change = async <T>(method: 'POST' | 'DELETE', path: string, body: unknown = {}): Promise<T> =>
+export const change = async <T>(method: 'POST' | 'DELETE', path: string, body: unknown = {}): Promise<T> =>
   call<T>(path, { method, credentials: 'include', headers: await dashboardMutationJsonHeaders(), body: JSON.stringify(body) });
 
 // Without a connection a request fails at once and says so, and the next interval asks again.
-const POLITE = { retry: false, networkMode: 'always', refetchIntervalInBackground: false } as const;
+export const POLITE = { retry: false, networkMode: 'always', refetchIntervalInBackground: false } as const;
 
 export const useTargets = () => useQuery({ ...POLITE, queryKey: [TARGETS_KEY, 'list'], queryFn: () => call<DelegationTargetsResponse>('/targets'), refetchInterval: 30_000 });
 
