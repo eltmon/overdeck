@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8348",
   "created": "2026-12-31T18:57:01.423Z",
-  "updated": "2026-12-31T19:09:23.928Z",
+  "updated": "2026-12-31T19:09:24.553Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -114,6 +114,11 @@
     "tool.ac3": {
       "status": "completed",
       "doneAt": "2026-12-31T19:09:23.928Z"
+    },
+    "card": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8348",
+      "claimedAt": "2026-12-31T19:09:24.553Z"
     }
   }
 }
