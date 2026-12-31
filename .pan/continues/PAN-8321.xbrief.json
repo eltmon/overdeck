@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8321",
   "created": "2026-12-31T14:54:23.414Z",
-  "updated": "2026-12-31T15:10:57.467Z",
+  "updated": "2026-12-31T15:10:58.493Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,6 +108,11 @@
     "acp-host-windows.ac4": {
       "status": "completed",
       "doneAt": "2026-12-31T15:10:57.467Z"
+    },
+    "google-trial": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8321",
+      "claimedAt": "2026-12-31T15:10:58.493Z"
     }
   }
 }
