@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8332",
   "created": "2026-12-31T18:09:55.209Z",
-  "updated": "2026-12-31T18:30:42.571Z",
+  "updated": "2026-12-31T23:19:37.393Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -76,9 +76,30 @@
       "doneAt": "2026-12-31T18:30:41.583Z"
     },
     "operator-sees-pictures": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8332",
-      "claimedAt": "2026-12-31T18:30:42.570Z"
+      "claimedAt": "2026-12-31T18:30:42.570Z",
+      "doneAt": "2026-12-31T23:19:37.393Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-0f232abe through the dashboard at 2026-12-31T23:19Z: \"Good as it is\". The question linked six pictures (full bar at 640 and 780 px and the open health menu at 640 px, light and dark) and said what gives way first. It was asked again after the Flywheel had the word Overdeck give way in the first step; that change was made and shown before the answer."
+      }
+    },
+    "operator-sees-pictures.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:19:37.393Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-0f232abe through the dashboard at 2026-12-31T23:19Z: \"Good as it is\". The question linked six pictures (full bar at 640 and 780 px and the open health menu at 640 px, light and dark) and said what gives way first. It was asked again after the Flywheel had the word Overdeck give way in the first step; that change was made and shown before the answer."
+      }
+    },
+    "operator-sees-pictures.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T23:19:37.393Z",
+      "evidence": {
+        "kind": "result",
+        "text": "Operator answered od-0f232abe through the dashboard at 2026-12-31T23:19Z: \"Good as it is\". The question linked six pictures (full bar at 640 and 780 px and the open health menu at 640 px, light and dark) and said what gives way first. It was asked again after the Flywheel had the word Overdeck give way in the first step; that change was made and shown before the answer."
+      }
     }
   }
 }
