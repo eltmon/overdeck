@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8267",
   "created": "2026-12-31T21:48:13.691Z",
-  "updated": "2026-12-31T21:50:47.508Z",
+  "updated": "2026-12-31T21:51:35.237Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,26 @@
       "doneAt": "2026-12-31T21:50:46.873Z"
     },
     "policy-batches": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8267",
-      "claimedAt": "2026-12-31T21:50:47.508Z"
+      "claimedAt": "2026-12-31T21:50:47.508Z",
+      "doneAt": "2026-12-31T21:51:35.237Z"
+    },
+    "policy-batches.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:51:35.237Z"
+    },
+    "policy-batches.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:51:35.237Z"
+    },
+    "policy-batches.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:51:35.237Z"
+    },
+    "policy-batches.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T21:51:35.237Z"
     }
   }
 }
