@@ -1,0 +1,649 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T20:46:18.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8361: An open question disappears from Needs you when the agent that asked it is finished",
+    "updated": "2026-12-31T20:50:34.806Z"
+  },
+  "plan": {
+    "id": "pan-8361",
+    "title": "An open question disappears from Needs you when the agent that asked it is finished",
+    "status": "proposed",
+    "uid": "94efbb30-bb88-4993-991b-790f16219750",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T20:46:18.000Z",
+    "updated": "2026-12-31T20:50:34.806Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8361",
+        "label": "PAN-8361",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "needs-you",
+      "agent-questions",
+      "mcp",
+      "pan-done"
+    ],
+    "narratives": {
+      "Problem": "Agents never see open questions in the Needs you list, and the operator's card for a question of an ended agent takes no answer.",
+      "Proposal": "List every open question for agents as text, send an answer to the woken asker, else to the issue and the Flywheel, and let pan done name open questions first.",
+      "NonGoals": "- No change to blocking questions (`pan ask <issue>`, kept in the pipeline journal of the workspace)\n- An agent token gets no background, choices, link or answer of another agent's question, on any route\n- No agent token, isolated agent or internal token may answer or dismiss a question\n- pan done does not refuse because of an open question\n- An answer never starts a stopped Flywheel, and never wakes an agent whose issue is merged or closed\n- No push notification for these questions, and no questions of linked machines\n- No feature flag, environment variable or config setting for any of this"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Agent tokens see title and asker of every open question, not its content",
+        "rationale": "PRD D-1"
+      },
+      {
+        "summary": "An agent of a merged or closed issue is not woken; its answer becomes a comment",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "The Flywheel gets the answer only when the asker was not woken",
+        "rationale": "PRD D-3: the request names the comment and the Flywheel together as the other way"
+      },
+      {
+        "summary": "The comment leaves out the background, and the card says that others can read it",
+        "rationale": "PRD D-5"
+      },
+      {
+        "summary": "pan done prints a notice and goes on",
+        "rationale": "PRD D-6"
+      },
+      {
+        "summary": "Questions of managed bots keep their present rule",
+        "rationale": "PRD D-7"
+      },
+      {
+        "summary": "Blocking pan ask questions are out of scope",
+        "rationale": "The request names agent_questions, and the agent of a blocking question waits for the answer instead of ending"
+      },
+      {
+        "summary": "The work stays one issue although it is above the size limit of the plan lint",
+        "rationale": "PRD WI-3 to WI-5 depend on each other for what they tell the user; see sizeJustification"
+      },
+      {
+        "summary": "The Flywheel gets the answer only when it is alive at that moment",
+        "rationale": "PRD D-8"
+      },
+      {
+        "summary": "An answer that an ended asker never read opens the question again instead of being sent on",
+        "rationale": "PRD D-9"
+      },
+      {
+        "summary": "Secrets are removed from the comment before it is posted",
+        "rationale": "PRD D-10"
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "question-stays",
+          "expected": "An open question stays in Needs you until it is answered or taken back, also when the asker, its workspace or its issue is gone",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "also when the asking agent has ended, its workspace is gone or its issue is closed"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "list-questions",
+            "criterion": "list-questions.ac1"
+          }
+        },
+        {
+          "id": "list-has-it",
+          "expected": "list_pending_input has the question in items",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "no longer has it"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "list-questions",
+            "criterion": "list-questions.ac1"
+          }
+        },
+        {
+          "id": "card-says-who",
+          "expected": "The card says who asked and that the asker has ended",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "The card then says who asked and that the asker has ended."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-card",
+            "criterion": "answer-card.ac1"
+          }
+        },
+        {
+          "id": "answer-wakes",
+          "expected": "The answer goes to the agent when it can still be woken",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "to the agent if it can still be woken"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-route",
+            "criterion": "answer-route.ac1"
+          }
+        },
+        {
+          "id": "answer-to-issue",
+          "expected": "Otherwise the answer is a comment on the issue that the question names, and goes to the Flywheel when it runs",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "otherwise as a comment on the issue that the question names, and to the Flywheel when it runs"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-route",
+            "criterion": "answer-route.ac2"
+          }
+        },
+        {
+          "id": "never-dropped",
+          "expected": "An answer that reaches nobody leaves the question open with the reason",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "It is never dropped silently."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "answer-route",
+            "criterion": "answer-route.ac3"
+          }
+        },
+        {
+          "id": "done-tells",
+          "expected": "pan done tells an agent about its open questions first",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "An agent that ends with an open question is told so before `pan done`."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "done-notice",
+            "criterion": "done-notice.ac1"
+          }
+        },
+        {
+          "id": "cause-and-count",
+          "expected": "The cause, since when, and the number of hidden questions are known",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "First find out where the list leaves it out, and since when."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "count-questions",
+            "criterion": "count-questions.ac1"
+          }
+        }
+      ],
+      "sizeJustification": "About 1100 changed lines. Of the 31 files, 10 are tests, 7 are docs, skill or changelog, and 14 are production files with small edits or new and short. The items close one gap: the list shows the question, the answer route makes it answerable, the card offers it, and the pan done notice tells the agent what happens to it. Separate issues would ship a notice or a card that promises a route that does not exist yet.",
+      "integrationChecks": [
+        {
+          "interface": "AgentQuestion.answerRoute",
+          "owner": "answer-card",
+          "check": "Render the card with a question as the list() of answer-route returns it for an agent whose issue is merged, click a choice, and see the sentence for a comment and one answer sent."
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8361-an-open-question-disappears-from-needs-you-when-the-agent-that-asked-it-is-finished.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "list-questions",
+        "title": "list_pending_input lists every open question, also of an ended agent",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/needs-you-access.ts",
+            "src/dashboard/server/routes/needs-you.ts",
+            "src/lib/mcp/tools-approve.ts",
+            "src/dashboard/server/services/__tests__/needs-you-list.test.ts",
+            "src/dashboard/server/__tests__/needs-you-route.test.ts",
+            "configuration/mcp.mdx",
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/needs-you-list.test.ts src/dashboard/server/__tests__/needs-you-route.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "needs-you-list.test.ts and needs-you-route.test.ts pass with the new PAN-8361 cases",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8361.md: let the text-only list of GET /api/needs-you carry open questions for agent tokens."
+        },
+        "items": [
+          {
+            "id": "list-questions.ac1",
+            "title": "Given an open question whose asker has ended, has no state any more or whose issue is closed, when a caller with an agent token reads GET /api/needs-you, then items returns one entry `decision:<question id>` with the title, askedBy and askerEnded: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-questions.ac2",
+            "title": "No entry that a caller with an agent token gets from GET /api/needs-you contains any question's background, choices, link or answer, also when one issue has several questions; a caller that may read the questions feed still gets the background as `ask`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-questions.ac3",
+            "title": "Given a caller with an agent token, GET /api/needs-you/feeds, with and without list=1, returns no questions feed and no list item with decision.agentQuestion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-questions.ac4",
+            "title": "Given an open question that a Flywheel line names by its ID, GET /api/needs-you returns the question's entry and not the Flywheel line, so the question appears once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-questions.ac5",
+            "title": "configuration/mcp.mdx and docs/DASHBOARD-AUTH.md state that list_pending_input shows open questions with title and asker only, and that the dashboard has the choices",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "comment-door",
+        "title": "Overdeck comments on an issue of any supported tracker through one door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tracker/issue-comment.ts",
+            "src/lib/tracker/issue-tracker.ts",
+            "src/dashboard/server/services/issue-title-fallback.ts",
+            "src/lib/tracker/__tests__/issue-comment.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/tracker/__tests__/issue-comment.test.ts $(git ls-files 'src/dashboard/server/**/issue-title-fallback*.test.ts')",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "issue-comment.test.ts and the issue-title-fallback tests pass",
+            "lint:circular exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8361.md: add issueCommentRefusal and commentOnIssue."
+        },
+        "items": [
+          {
+            "id": "comment-door.ac1",
+            "title": "Given an issue that another dashboard owns, a gathered ticket or a GitLab issue, commentOnIssue returns ok: false with the reason and calls no tracker; for a GitHub issue that githubIssueWrite refuses it does the same",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comment-door.ac2",
+            "title": "Given an issue Overdeck may write to, commentOnIssue sends one comment through that issue's tracker and returns ok: true; a secret in the text is replaced before it is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "comment-door.ac3",
+            "title": "Given a tracker that does not answer within 15 s, loses the connection or answers with a 5xx, commentOnIssue returns ok: false with uncertain: true and never rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-route",
+        "title": "An answer to an ended asker wakes it, or becomes a comment on the issue and reaches the Flywheel",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/agent-question-route.ts",
+            "src/dashboard/server/services/agent-questions.ts",
+            "src/lib/overdeck/agent-question-records.ts",
+            "packages/contracts/src/needs-you-decisions.ts",
+            "src/dashboard/server/services/__tests__/agent-question-route.test.ts",
+            "src/dashboard/server/services/__tests__/agent-questions.test.ts",
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-question-route.test.ts src/dashboard/server/services/__tests__/agent-questions.test.ts src/dashboard/server/services/__tests__/agent-questions-delivery.test.ts src/dashboard/server/__tests__/agent-questions-routes.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the four test files pass, with a case for each rule of D-2 and each place of D-3",
+            "typecheck exits 0 with the new optional field",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ],
+          "interfaces": [
+            {
+              "name": "AgentQuestion.answerRoute",
+              "expects": "An AgentQuestion with askerEnded: true carries answerRoute { wakes: boolean, issueId: string | null, flywheel: boolean }; it is absent on a live asker and on older servers, and absent means that nobody can take an answer."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-3 of .pan/drafts/PAN-8361.md: work out answerRoute and send the answer of an ended asker on by D-2 to D-9."
+        },
+        "items": [
+          {
+            "id": "answer-route.ac1",
+            "title": "Given an ended asker that D-2 says can be woken, when the operator answers, then the asker is resumed and receives the answer, the question becomes received, and no comment is posted; when the wake fails, throws or only queues mail, the comment is posted instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-route.ac2",
+            "title": "Given an ended agent whose issue is merged, closed or of unknown state, or whose workspace is gone, when the operator answers, then the asker is not resumed, the issue the question names gets one comment with question, answer, effect and asker but without the background, and a running Flywheel receives the answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-route.ac3",
+            "title": "Given that no place took the answer, or no issue can take a comment (not ours, gathered, GitLab) and the Flywheel does not run, then the question stays open or opens again with the reason, and is never marked received",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-route.ac4",
+            "title": "Given an answer in status sent whose asker ended before its transcript showed it, when questions are listed, then the question opens again and its lastError names the answer that was not read",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "answer-card",
+        "title": "The card of an ended asker says where the answer goes, and takes it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/needsYou/AgentQuestionCard.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/AgentQuestionCard.test.tsx",
+            "src/dashboard/frontend/src/lib/agentQuestions.ts",
+            "features/issue-pipeline.mdx",
+            "changelog.d/pan-8361.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/needsYou/__tests__/AgentQuestionCard.test.tsx src/lib/__tests__/agentQuestions.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "AgentQuestionCard.test.tsx passes with one case per row of the card table",
+            "lint:docs exits 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-6"
+          ],
+          "interfaces": [
+            {
+              "name": "AgentQuestion.answerRoute",
+              "expects": "An AgentQuestion with askerEnded: true carries answerRoute { wakes: boolean, issueId: string | null, flywheel: boolean }; it is absent on a live asker and on older servers, and absent means that nobody can take an answer."
+            }
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-4 of .pan/drafts/PAN-8361.md: show the question of an ended asker with its choices and the place its answer goes to."
+        },
+        "items": [
+          {
+            "id": "answer-card.ac1",
+            "title": "The card of an open question whose asker has ended shows who asked, that the asker has ended, the background, the choices and Dismiss, and a click on a choice sends that answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-card.ac2",
+            "title": "For each route the card shows the sentence of the PRD table; when the route has no place or answerRoute is absent, it shows `Nobody can take an answer now.` with Dismiss and without choices or a text field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-card.ac3",
+            "title": "Accept recommendations sends no answer to a question whose asker has ended",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "answer-card.ac4",
+            "title": "The \"Needs you and pan ask\" section of features/issue-pipeline.mdx shows that the answer to an ended asker wakes it or becomes a comment on the issue, and changelog.d/pan-8361.md shows one Fixed entry that names the list, the answer and the pan done notice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "done-notice",
+        "title": "pan done names the agent's open questions before it does anything",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/done-open-questions.ts",
+            "src/cli/commands/done.ts",
+            "src/cli/commands/__tests__/done-open-questions.test.ts",
+            "src/cli/commands/__tests__/done-check-order.test.ts",
+            "cli/pipeline-commands.mdx",
+            "sync-sources/skills/pan-done/SKILL.md",
+            "src/cli/commands/__tests__/done-operator-push.test.ts",
+            "src/cli/commands/__tests__/done-stays-local.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/done-open-questions.test.ts src/cli/commands/__tests__/done-check-order.test.ts src/cli/commands/__tests__/done-operator-push.test.ts src/cli/commands/__tests__/done-stays-local.test.ts",
+            "npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "the four done test files pass, and none of them asks the real dashboard",
+            "lint:skills exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-5 of .pan/drafts/PAN-8361.md: print the open questions of the agent as the first output of pan done."
+        },
+        "items": [
+          {
+            "id": "done-notice.ac1",
+            "title": "Given an open question that this agent asked, or that an agent asked for this issue, when pan done runs, then it prints the question's ID and title and `pan ask resolve` before the first check, and goes on with the same exit code as without the question",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-notice.ac2",
+            "title": "Given only questions that are answered or that another issue's agent asked, or a dashboard that does not answer within 5 s, answers an error or sends an unreadable body, then pan done prints no notice and goes on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "done-notice.ac3",
+            "title": "The pan ask section of cli/pipeline-commands.mdx and the pan-done skill show that pan done prints open questions first, and that it returns no error because of them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "count-questions",
+        "title": "Count the open questions that the list does not show",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-31T20:46:18.000Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "research",
+          "issueLabel": "pan-8361",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "sqlite3 \"file:$HOME/.overdeck/overdeck.db?mode=ro\" \"select id, asker_id, issue_id from agent_questions where status in ('open','sending','sent')\""
+          ],
+          "expected_outputs": [
+            "the list of open question IDs, to compare with items of list_pending_input"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-6 of .pan/drafts/PAN-8361.md: compare the open rows with the list, and close this item with pan task done ... --result \"<text>\"."
+        },
+        "items": [
+          {
+            "id": "count-questions.ac1",
+            "title": "The recorded result states how many questions are open, how many of them list_pending_input shows as entries of their own or only as a Flywheel line, and the ID of each one that is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "count-questions.ac2",
+            "title": "The recorded result states the cause and since when (PAN-7283, #7296, 2026-12-24) and which dashboard build answered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "comment-door",
+        "to": "answer-route",
+        "type": "blocks"
+      },
+      {
+        "from": "answer-route",
+        "to": "answer-card",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
