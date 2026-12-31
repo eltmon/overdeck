@@ -16,6 +16,7 @@ import {
 } from './app-server-transport.js';
 import { compareVersions } from './model-floors.js';
 import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
+import { ACTIVE_WRITER_RETRY_MS, ACTIVE_WRITER_WAIT_MS } from './thread-open-limits.js';
 import type { CodexThreadPermissions } from './thread-permissions.js';
 
 // Re-exported so existing callers of these pure pieces need no import
@@ -36,9 +37,6 @@ export const MINIMUM_NATIVE_ENDPOINT_CODEX_VERSION = '0.153.4';
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
 const VERSION_TIMEOUT_MS = 4_000;
-/** How long a resume waits for another process to let go of the thread, and how often it asks. */
-const ACTIVE_WRITER_WAIT_MS = 10_000;
-const ACTIVE_WRITER_RETRY_MS = 500;
 
 export interface AppServerMessage {
   id?: number | string;
@@ -266,9 +264,11 @@ export class CodexAppServerManager extends EventEmitter {
   /**
    * Resume `threadId`. `strict` never substitutes a fresh thread: the native
    * terminal must attach to the conversation's own thread or not at all.
+   * `waitUntil` is when waiting for another process ends, for a caller that
+   * has waited already.
    */
-  async resumeThread(threadId: string, options: ThreadOptions, resumeOptions: { strict?: boolean } = {}): Promise<unknown> {
-    const waitUntil = Date.now() + ACTIVE_WRITER_WAIT_MS;
+  async resumeThread(threadId: string, options: ThreadOptions, resumeOptions: { strict?: boolean; waitUntil?: number } = {}): Promise<unknown> {
+    const waitUntil = resumeOptions.waitUntil ?? Date.now() + ACTIVE_WRITER_WAIT_MS;
     for (;;) {
       try {
         const result = await this.request('thread/resume', { ...this.buildThreadParams(options), threadId });
