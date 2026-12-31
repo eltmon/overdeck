@@ -210,7 +210,7 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
   (PAN-7369). `/m`, `/popout`, `/terminal`, `/review` and `?terminal=` get no prefetch.
   A prefetch that failed before the session was there is sent again after the mint.
   Then follow three more reads (PAN-7440): `GET /api/page-status?small=1` and
-  `GET /api/needs-you/feeds`, which carry the answers of 23 routes, and the settings. The
+  `GET /api/needs-you/feeds`, which carry the small statuses and the needs-you feeds, and the settings. The
   first read of each small status waits for its part of a bundle (`lib/bootAnswers.ts`), and
   a reader that mounts meanwhile joins it. On a first visit there is no session cookie, and a
   read that leaves before the mint has answered is refused and sent again. So both bundles
@@ -549,7 +549,28 @@ every value visible, sweeps 760 down to 360px, and checks the overflow menu,
 long values, a long catalog model name and the NFR-5 trigger-menu
 regression.
 
-**Home sheet** (PAN-6033, PAN-8034): Home is one page, `pages/HomePage.tsx`, with
+**First screen** (PAN-8315): on a new Overdeck, Home asks one thing, `components/home/simple/SimpleHome.tsx`.
+The server decides it for all pages (`src/lib/overdeck/home-view.ts`, `GET` and `PUT /api/home-view`):
+
+- **The rule:** a stored choice wins. Without one the view is `simple` only while there is no project, no
+  stored tracker and no conversation from outside the simple view. The tokens of the shell and a `gh`
+  sign-in do not count. A fact that cannot be read counts as present, so work is never hidden.
+- **The mark:** a conversation that the first screen starts sends `homeView: 'simple'` and gets
+  `conversations.began_in_simple_view = 1`, so the first message does not end the view. Every other one
+  keeps 0. `answered` in the same answer means that some conversation has tokens; the desktop app asks its
+  own questions only after that ([DESKTOP-APP.md](DESKTOP-APP.md#nag-flow)).
+- **The first paint:** the server writes `data-home-view="simple"` on `<html>` of `index.html`, so no frame
+  flashes. Later changes come with the page status `homeView`. `useHomeView()` (`lib/homeView.ts`) reads the
+  pushed answer, then the attribute, else `everything`.
+- **The frame:** while the view is simple and Home is open, `frameHeld` in `App.tsx` leaves out the top bar, both
+  columns, the palette and the shortcuts sheet, and `useAppShortcuts({ held })` registers no key. Every
+  other address keeps the frame.
+- **The parts:** the box is `HomeComposer` with its `plain` prop. `callForHelp.ts` decides whether a sentence
+  asks Overdeck itself for help; in doubt it is a wish for the AI. `HelpAnswer.tsx` shows the steps of
+  `helpSteps.ts`, and `simpleTrouble.ts` has the one line for what stops everything. The words there
+  never name a command, and no raw error shows.
+
+**Home sheet** (PAN-6033, PAN-8034): the full Home is one page, `pages/HomePage.tsx`, with
 one order — heading and status line, composer, Get set up while a required check
 fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
 `MemoryFailureAlert`, what changed in the projects, then Needs you, Ready when you
@@ -1885,10 +1906,10 @@ The dashboard store is a Zustand 5 store, so a `useDashboardStore(selector)` cal
   - **Every surface shows the same item.** They read `useNeedsYouItems()` and render `NeedsYouRowActions` (`components/needsYou/`) beside their Open button: Retry start, Open conversation, Start agent, and one button per question when several agents ask about one issue.
   - **The phone** (`MobileNeedsYou`) lists what waits on linked machines apart, under **On other machines**. The number above its first group is what the Live Activity counts for this machine.
   - **Other readers.** `GET /api/needs-you` has the list as `items`, with text and ids only, and `itemsMissing`; `?items=0` leaves both out.
-- **The small status answers are pushed too (PAN-7177).** `services/page-status.ts` watches 14 answers that every page shows and that rarely change: disk alert, sound control, notification pause, stranded sessions, Deacon pause, Linear and Codex sign-in, Deft issues, CLIProxy, sync, trackers, harness updates, deploy staleness and the workspace list. `GET /api/page-status` answers with all of them, and `components/PageStatusSync.tsx` (mounted beside `NeedsYouSync`) writes them into their readers' query keys.
+- **The small status answers are pushed too (PAN-7177).** `services/page-status.ts` watches 16 answers that every page shows and that rarely change: disk alert, sound control, notification pause, stranded sessions, Deacon pause, Linear and Codex sign-in, Deft issues, CLIProxy, sync, trackers, harness updates, deploy staleness, the network, what Home shows (`homeView`, PAN-8315) and the workspace list. `GET /api/page-status` answers with all of them, and `components/PageStatusSync.tsx` (mounted beside `NeedsYouSync`) writes them into their readers' query keys.
   - **Only for a visible page.** The server checks while a client holds the `pan.subscribePageStatus` stream, which carries the revision of the last change. A page holds it while its tab is visible, and reads once when the tab is shown. A hidden tab costs the server nothing here; it asks for the notification pause itself, once a minute, because its desktop notifications obey it. The page opens the stream only after the route has answered: the phone app can be newer than its server, and a server that does not know a method ends every stream on the socket.
   - **A set of its own.** Some of these sources are slow. In the needs-you set, one that does not answer would bring all of those polls back. Here a reader polls only when its own status is missing: it takes its options from `usePageStatusPolling('<name>', ms)` (`lib/pageStatusPush.ts`).
-  - **Pace and change rule.** These rules are for the 14 small answers. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). All 14 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
+  - **Pace and change rule.** These rules are for all of them. `everyMs` is at least the interval the page polled at while all was well. Stranded sessions, Codex sign-in and the workspace list cost the main thread 58 to 85 ms per read, so they are read once a minute, and the list also at most 10 s after an event that can change it (`WORKSPACE_LIST_EVENTS`). The 14 of PAN-7177 together cost about 0.3 s a minute; the budget is 0.5 s. A reader that polled faster during a problem still does (a blocked Linear sign-in, CLIProxy down). `changeKey` leaves out what moves on every read, such as `checkedAt`, free space without an alert, and the sound daemon's queue and video memory; without it, every check would send an event. A view that shows such a number keeps its own poll while it is open (the sound menu).
   - **Age.** The answer gives each status's age. A page takes one when it was read later than what the page holds, so an older shared answer never undoes a click. Two answers of the server are ordered by `revision` instead: one with a higher revision replaces a held one, whatever its age (PAN-8290). The age decides only against what the page read or set itself, because it is not exact enough to order two answers: the first bundle of a page has the time of its arrival, and `askedAt - age` can be seconds too early when the server waited for a slow source before it answered. The page keeps the revision beside the cached data (`lib/pageStatusRevision.ts`). The workspace list is `large`: the answer gives only the time since it changed, and the page then reads the list's own route.
   - **The first look (PAN-7515).** The server first looks at a source when a page comes, often after that page has read the source's own route. So the route of a `large` answer records what it served (`servedPageAnswer`, `services/page-status-wake.ts`), and the first look compares with that. The same answer is no change, and the page does not read it again. Without a record the first look counts as a change, as before.
   - **Access.** Each status follows its own route's row in `route-scopes.ts`.
