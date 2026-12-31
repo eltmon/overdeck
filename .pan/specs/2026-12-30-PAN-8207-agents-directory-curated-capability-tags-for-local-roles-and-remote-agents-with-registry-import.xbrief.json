@@ -2,18 +2,18 @@
   "xBRIEFInfo": {
     "version": "0.8",
     "created": "2026-12-30T21:43:41.000Z",
-    "updated": "2026-12-30T21:44:03.965Z",
+    "updated": "2026-12-31T17:46:21.249Z",
     "author": "overdeck",
     "description": "Plan for PAN-8207: Agents Directory: curated capability tags for local roles and remote agents, with registry import"
   },
   "plan": {
     "id": "pan-8207",
     "title": "Agents Directory: curated capability tags for local roles and remote agents, with registry import",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T21:43:41.000Z",
-    "updated": "2026-12-30T21:44:03.965Z",
+    "updated": "2026-12-31T17:46:21.249Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8207",
@@ -331,5 +331,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
