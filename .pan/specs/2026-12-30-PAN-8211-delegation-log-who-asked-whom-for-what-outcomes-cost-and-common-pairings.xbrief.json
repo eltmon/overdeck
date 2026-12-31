@@ -2,18 +2,18 @@
   "xBRIEFInfo": {
     "version": "0.8",
     "created": "2026-12-30T21:43:41.000Z",
-    "updated": "2026-12-30T21:44:19.186Z",
+    "updated": "2026-12-31T10:47:34.334Z",
     "author": "overdeck",
     "description": "Plan for PAN-8211: Delegation log: who asked whom for what, outcomes, cost and common pairings"
   },
   "plan": {
     "id": "pan-8211",
     "title": "Delegation log: who asked whom for what, outcomes, cost and common pairings",
-    "status": "proposed",
+    "status": "running",
     "author": "agent:codex",
-    "sequence": 2,
+    "sequence": 4,
     "created": "2026-12-30T21:43:41.000Z",
-    "updated": "2026-12-30T21:44:19.186Z",
+    "updated": "2026-12-31T10:47:34.334Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/8211",
@@ -327,5 +327,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
