@@ -170,6 +170,18 @@ test('a long title gives way before the search box', async ({ page }) => {
   }
 });
 
+test('on a phone the agents button leaves the search icon free beside To approve', async ({ page }) => {
+  const entries = Array.from({ length: 12 }, (_, i) => ({ id: `m-${i}`, files: [] }));
+  await page.route('**/api/to-approve', (route) => route.fulfill({ json: { entries, decided: [], othersCanWrite: true, noticeSeen: true } }));
+  await openFullBar(page);
+  await expect(page.getByTestId('to-approve-indicator')).toBeVisible({ timeout: 30_000 });
+  await resize(page, 390);
+  const icon = (await page.getByTestId('topbar-search').locator('svg').boundingBox())!;
+  const agents = (await page.getByTestId('agents-menu-trigger').boundingBox())!;
+  // The bar is full here, and the button has always taken the last 3 px of the icon's 16 px box.
+  expect(icon.x + icon.width - agents.x, 'px of the search icon under the agents button').toBeLessThanOrEqual(3);
+});
+
 test('below 900 px the version is in Help, and Help has it in a wide window too', async ({ page }) => {
   await openFullBar(page);
   const inHelp = page.getByTestId('left-column-version');

@@ -229,7 +229,7 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('hidden', 'min-[900px]:@[60px]/search:block');
     expect(within(search).getByText(paletteKeycap())).toHaveClass('hidden', 'min-[900px]:@[170px]/search:block');
     const middle = search.parentElement!;
-    expect(middle).toHaveClass('@container/middle', 'min-[900px]:min-w-[54px]');
+    expect(middle).toHaveClass('@container/middle', 'min-w-[10px]', 'min-[900px]:min-w-[54px]');
     expect(screen.getByTestId('mock-crumb').parentElement).toBe(middle);
   });
 

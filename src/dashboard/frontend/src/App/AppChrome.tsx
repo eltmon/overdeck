@@ -148,8 +148,9 @@ export function AppChrome({
         </div>
         {/* PAN-8327: a size container decides whether the crumb or the search box gives way. It has no
             width of its own, so its minimum widths keep both clear of the signs on the right: the search
-            box's icon (42 px) and the gap before it (54 = 42 + 12, 38 = 26 + 12). */}
-        <div className="@container/middle flex min-w-0 flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px]">
+            box's icon (42 px) and the gap before it (54 = 42 + 12, 38 = 26 + 12). Below 640 px it is the
+            search box's padding and border (10 px), or the agents button covers the icon. */}
+        <div className="@container/middle flex min-w-[10px] flex-1 items-center gap-2 sm:min-w-[26px] sm:gap-3 md:min-w-[38px] min-[900px]:min-w-[54px]">
           <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} epicKey={epicKey} />
 
           <button
