@@ -1,0 +1,294 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-31T20:26:39Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-8358: A message to a running conversation can restart its session: the check says it is dead while it is alive",
+    "updated": "2026-12-31T20:48:22.770Z"
+  },
+  "plan": {
+    "id": "pan-8358",
+    "title": "A message to a running conversation can restart its session: the check says it is dead while it is alive",
+    "status": "proposed",
+    "uid": "64516b51-ca62-424d-a52e-53e12d8fda15",
+    "author": "agent:claude-opus-5-6",
+    "sequence": 2,
+    "created": "2026-12-31T20:26:39Z",
+    "updated": "2026-12-31T20:48:22.770Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/8358",
+        "label": "PAN-8358",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "liveness",
+      "tmux",
+      "flaky-test"
+    ],
+    "narratives": {
+      "Problem": "The browser test for conversations turned main red because its stand-in for Claude Code runs under the process name `bash`, which Overdeck never counts as a harness; apart from that, one failed tmux call makes a living tmux conversation read as dead, and a message then restarts it. The Codex test of the same file is red in about one of five runs under load, because it stops the conversation before its start has finished.",
+      "Proposal": "The stand-in gets the process name of the real program and a test that sends during the start, and a look without a clear answer from tmux or ps reads as alive.",
+      "NonGoals": "- No skip, no longer time limit, no retry and no quarantine for the browser test.\n- No change to how Herdr answers are read: a Herdr outage already reads as alive, and no wrong answer was seen in 1,932 reads.\n- No change to `conversationSessionAlive`, `listPaneValues`, `sessionExists` or their callers.\n- No third value in the result of `conversationHarnessAlive`, and no delay before a restart.\n- No repair of the conversation list when one failed look shows an ended row, whose tmux session is still open, as active until the next poll (PRD D-3).\n- No guard against two resumes of the same conversation at the same time.\n- No change to `paneTreeHasHarnessProcess` or its list of shell names.\n- No change to the start driver, its 500 ms poll or the way a kept message is sent.\n- No change to Resume of a conversation that was stopped during its start: it repeats the start (PAN-8169)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Repair the browser test and the product, as two independent items.",
+        "rationale": "PRD D-1: the test caused this red run, and the product fault was shown separately on a live session."
+      },
+      {
+        "summary": "A look without a clear answer reads as alive; the check stays a boolean.",
+        "rationale": "PRD D-2"
+      },
+      {
+        "summary": "Repair isHarnessProcessAlive itself, so that pan strike and the lifecycle poller get the same rule.",
+        "rationale": "PRD D-3"
+      },
+      {
+        "summary": "On a Herdr host, a tmux that answers neither the list nor has-session reads as dead, as today.",
+        "rationale": "PRD D-4"
+      },
+      {
+        "summary": "\"Under load\" means four busy loops on the same four cores the test runs on.",
+        "rationale": "A CI runner has four cores, and the operator's computer keeps the others. A trial of WI-1 passed 15 of 15 runs this way in 5.5 minutes."
+      },
+      {
+        "summary": "The Codex test of the same file is repaired as well.",
+        "rationale": "It was red in 5 of 24 runs under load, so 15 green runs in a row are not possible without it."
+      }
+    ],
+    "metadata": {
+      "expectedBehaviors": [
+        {
+          "id": "cause-proven",
+          "expected": "The cause of the red run is shown with proof.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "Find the cause with proof, not with a guess"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-stand-in",
+            "criterion": "browser-stand-in.ac1"
+          }
+        },
+        {
+          "id": "failed-look-is-no-death",
+          "expected": "A running conversation keeps its session when one look at it fails or comes back empty.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "one failed or empty look is no proof of death"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "failed-look",
+            "criterion": "failed-look.ac1"
+          }
+        },
+        {
+          "id": "browser-test-repaired",
+          "expected": "The browser test passes for the right reason, without a skip, a longer time limit or a third try.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "repair the test. No skip, no longer time limit, no third try."
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-stand-in",
+            "criterion": "browser-stand-in.ac3"
+          }
+        },
+        {
+          "id": "fifteen-green",
+          "expected": "The browser test file passes 15 times in a row under load.",
+          "basis": "explicit",
+          "source": {
+            "type": "request",
+            "quote": "this file 15 times in a row under load, all green"
+          },
+          "foundBy": "planner",
+          "decision": {
+            "type": "covered",
+            "item": "browser-stand-in",
+            "criterion": "browser-stand-in.ac4"
+          }
+        }
+      ],
+      "canonicalFilename": "2026-12-31-PAN-8358-a-message-to-a-running-conversation-can-restart-its-session-the-check-says-it-is-dead-while-it-is-alive.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "browser-stand-in",
+        "title": "The stand-in for Claude Code in the browser test counts as a living harness, and both tests of the file wait for the right state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:26:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-8358",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/e2e/browser/conversation-supervisor-uat.slow.test.ts",
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "mkdir -p /dev/shm/pan-8358 && VITEST_INCLUDE_SLOW=1 TMPDIR=/dev/shm/pan-8358 npx vitest run --configLoader runner --maxWorkers=1 --silent=false tests/e2e/browser/conversation-supervisor-uat.slow.test.ts",
+            "bash -c 'unset CI; mkdir -p /dev/shm/pan-8358; for n in 1 2 3 4; do timeout 7200 taskset -c 0-3 sh -c \"while :; do :; done\" & done; trap \"kill \\$(jobs -p)\" EXIT; for i in $(seq 15); do [ $(jobs -r | wc -l) -eq 4 ] || exit 1; taskset -c 0-3 env VITEST_INCLUDE_SLOW=1 TMPDIR=/dev/shm/pan-8358 npx vitest run --configLoader runner --maxWorkers=1 --silent=false tests/e2e/browser/conversation-supervisor-uat.slow.test.ts > /dev/shm/pan-8358/run-$i.log 2>&1 || exit 1; done; ! grep -l SESSION-LOST /dev/shm/pan-8358/run-*.log'",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the browser test file passes with 3 tests",
+            "15 runs in a row exit 0 with 3 passed each, beside four busy loops on the same four cores, and no log contains SESSION-LOST",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-1 of .pan/drafts/PAN-8358.md: write the new test and see it red with the old first line of the stand-in, then correct the stand-in and add the rule to docs/TESTING.md. Run the loop of 15 in the background (about 5 minutes); a red run starts the count again after its cause is found."
+        },
+        "items": [
+          {
+            "id": "browser-stand-in.ac1",
+            "title": "Given the stand-in with `#!/usr/bin/env bash` as on main and the check of `conversationHarnessAlive` in `expectSupervisorBackedSession` left out, when `delivers a message that is sent while Claude Code still starts, in the same session` runs, then it fails and its log shows `SESSION-LOST`; given the corrected stand-in, the same test passes. The commit message records both runs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-stand-in.ac2",
+            "title": "Given a message that is sent before the stand-in shows its prompt, when the prompt appears, then the pane shows the message and `#{pane_pid}` of the session is the same as before the message was sent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-stand-in.ac3",
+            "title": "Given a stand-in whose process is not recognized as a harness, when any test of the file waits in `expectSupervisorBackedSession`, then that wait fails the test, because the real `conversationHarnessAlive` returns false for the session. The Codex test presses Stop only when `awaitingStart` of the conversation is null, and its launcher contains `--resume`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-stand-in.ac4",
+            "title": "When the whole file runs 15 times in a row under load with the loop in verify_commands and `CI` unset, then every run exits 0, no log contains `SESSION-LOST`, and the diff of the file contains no skip, no retry and no time limit above 45 s.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-stand-in.ac5",
+            "title": "docs/TESTING.md, section `Real-process fixtures`, shows that a script that stands in for a harness starts with `#!/bin/bash` and gives the reason: with `#!/usr/bin/env bash` the process is named `bash`, which Overdeck counts as the launcher shell.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "failed-look",
+        "title": "A look at a conversation that gets no clear answer from tmux or ps does not count as its death",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-31T20:26:39Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-8358",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/tmux.ts",
+            "src/lib/tmux-session-answer.ts",
+            "src/lib/agents/tmux-session-query.ts",
+            "src/lib/tmux-sessions.ts",
+            "src/lib/overdeck/conversation-liveness.ts",
+            "tests/lib/tmux-harness-liveness.test.ts",
+            "src/lib/overdeck/__tests__/conversation-liveness.test.ts",
+            "src/lib/overdeck/__tests__/conversation-failed-look.test.ts",
+            "src/lib/__tests__/tmux-session-snapshot.test.ts",
+            "docs/TERMINAL-BACKENDS.md",
+            "changelog.d/pan-8358.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "verify_commands": [
+            "npx vitest run tests/lib/tmux-harness-liveness.test.ts src/lib/overdeck/__tests__/conversation-liveness.test.ts src/lib/overdeck/__tests__/conversation-failed-look.test.ts src/lib/__tests__/tmux-session-snapshot.test.ts tests/unit/lib/agents/tmux-session-query.test.ts src/lib/overdeck/__tests__/conversation-runtime-claude-early-exit.test.ts",
+            "npm run lint:circular",
+            "npm run lint:liveness",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "the six named test files pass",
+            "lint:circular reports no new cycle",
+            "lint:liveness passes with an unchanged baseline",
+            "lint:docs exits 0"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow WI-2 of .pan/drafts/PAN-8358.md: write conversation-failed-look.test.ts first and see it red, then make isHarnessProcessAlive and the check for older tmux conversations on a Herdr host treat a failed or empty look as no answer."
+        },
+        "items": [
+          {
+            "id": "failed-look.ac1",
+            "title": "Given a conversation whose session lives, when one `tmux list-panes` fails during `handleConversationResume`, then the answer contains `reattached: true` and no session is created or closed; on the code of main the same test fails.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-look.ac2",
+            "title": "Given a queued message for a conversation whose session lives, when one `tmux list-panes` fails during `deliverScheduledHeadNow`, then the message is delivered once and the session is not resumed; given that tmux says `can't find session`, then the conversation is resumed as before.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-look.ac3",
+            "title": "`isHarnessProcessAlive` returns true when tmux fails without a clear answer (spawn error `EAGAIN`, killed child, `server exited unexpectedly`), lists no pane pid, or `ps` fails or returns a blank table; it returns false for `can't find session`, `no current target`, `no server running on`, `No such file or directory` and a missing tmux program (`ENOENT`), and for a pane with only `bash` and `sleep`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-look.ac4",
+            "title": "Given a Herdr host where Herdr answers `absent` and `tmux list-sessions` fails without a clear answer, then `conversationHarnessAlive` returns true when `has-session` says that the session exists and its harness runs, and returns false when `has-session` fails as well. When the list was read and lacks the name, or no tmux server runs, it returns false without a further tmux call.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "failed-look.ac5",
+            "title": "docs/TERMINAL-BACKENDS.md, section `Conversation liveness`, shows which tmux and ps answers count as a death and that every other failure reads as alive, and changelog.d/pan-8358.md contains the text of WI-2 under `#### Fixed`.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": []
+  },
+  "status": "proposed"
+}
