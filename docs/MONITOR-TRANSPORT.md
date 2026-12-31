@@ -108,6 +108,13 @@ One line in the prompt gives their number and the command that prints them:
 the review round before. It is held without a line, because the parent would count
 a lane as finished. The reports are on disk.
 
+**No second copy.** `messageAgent` asks the saved mail before it sends a keyed
+message, also directly after a resume or an account move. A key in `read/` is
+answered as `deduplicated`. A key in `sending/` is answered as not delivered
+while the agent lives, so the caller tries again. When a message reaches the agent live,
+its saved copies (the same key or the same text) move to `read/`. A text without a
+key is never refused as a repeat: a person may send "continue" twice.
+
 **Not covered.** `restartAgent`, `pan recover` without `--compact` and a fresh
 start begin with their own prompt; the files wait for the next resume. Nothing
 resumes a conversation with its mail, so `pan tell` promises no delivery there.

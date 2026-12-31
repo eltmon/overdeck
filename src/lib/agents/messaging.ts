@@ -1,4 +1,3 @@
-import { createHash } from 'crypto';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { Effect } from 'effect';
@@ -52,6 +51,7 @@ import {
 import { inferMessageOrigin, runWithMessageOrigin } from './message-origin.js';
 import { agentMailDir, formatMailFileContent } from './monitor-transport.js';
 import { getAgentRuntimeStateSync } from './runtime-state.js';
+import { keyedMailStem, retireSavedCopies, savedMailState } from './saved-mail.js';
 import {
   claudeSystemPromptFiles,
   getCodexLauncherFields,
@@ -130,7 +130,7 @@ function queueAgentMail(
   // Keyed messages get a deterministic filename so a crash-replayed send
   // overwrites the same durable file instead of stacking a second copy.
   const filename = dedupKey !== undefined
-    ? `dedup-${createHash('sha256').update(dedupKey).digest('hex').slice(0, 24)}${suffix}`
+    ? `${keyedMailStem(dedupKey)}${suffix}`
     : `${now.toISOString().replace(/[:.]/g, '-')}${suffix}`;
   // Every `queued` file gets the provenance header (PAN-3015, PAN-8371).
   // Receipts keep the legacy `# Message\n\n<body>` shape.
@@ -196,6 +196,19 @@ function senderRefused(normalizedId: string, reason: string): MessageDeliveryOut
 }
 
 /**
+ * PAN-8371: the outcome for a key that a resume already took along from the
+ * saved mail, or null when the message must be sent.
+ */
+async function answerFromSavedMail(normalizedId: string, dedupKey: string): Promise<MessageDeliveryOutcome | null> {
+  const state = await savedMailState(normalizedId, dedupKey);
+  if (state === 'none') return null;
+  logAgentLifecycle(normalizedId, `messageAgent: a resume already took this key along (${state})`);
+  return state === 'delivered'
+    ? { delivered: true, queuedToMail: false, deduplicated: true, reason: 'deduplicated' }
+    : { delivered: false, queuedToMail: true, savedForResume: true, reason: 'the message went in with the resume; the agent has not answered yet' };
+}
+
+/**
  * PAN-4292: why a steer to this target must be refused, or undefined when it
  * may proceed. A steer interrupts a running Claude Code turn, so it needs the
  * send-now harness and a live, local, running agent; anything else is refused
@@ -236,7 +249,9 @@ async function steerRefusalReason(
  * auto-continue prompt, and the keyed message then goes through the keyed
  * delivery door, where the crash-independent component — the new session's
  * supervisor key set or the tmux session's two-phase markers — enforces
- * at-most-once across the whole replay window.
+ * at-most-once across the whole replay window. An earlier copy that was SAVED
+ * under the key may ride it: its proof is in the session file (PAN-8371), so
+ * the saved mail is asked before the key is sent.
  */
 async function resumeThenDeliverKeyed(
   normalizedId: string,
@@ -252,6 +267,8 @@ async function resumeThenDeliverKeyed(
   if (!result.success) {
     throw new Error(`Failed to auto-resume agent: ${result.error}`);
   }
+  const answered = await answerFromSavedMail(normalizedId, dedupKey);
+  if (answered) return answered;
   const delivery = await deliverAgentMessage(
     normalizedId,
     message,
@@ -275,7 +292,9 @@ export async function messageAgent(
   opts: MessageAgentRedriveOptions = {},
 ): Promise<MessageDeliveryOutcome> {
   // PAN-7204: a stopped agent gets the message from `resumeAgent`, which does not know the sender.
-  return runWithMessageOrigin(inferMessageOrigin(caller, opts), () => messageAgentNow(agentId, message, caller, opts));
+  const outcome = await runWithMessageOrigin(inferMessageOrigin(caller, opts), () => messageAgentNow(agentId, message, caller, opts));
+  if (outcome.delivered) await retireSavedCopies(normalizeAgentId(agentId), message, opts.dedupKey);
+  return outcome;
 }
 
 async function messageAgentNow(
@@ -298,6 +317,13 @@ async function messageAgentNow(
   if (opts.sender) {
     const refusal = promptAuthorityRefusal(tokensFromLaunchMetadata(agentState), opts.sender);
     if (refusal) return senderRefused(normalizedId, refusal);
+  }
+
+  if (opts.dedupKey !== undefined) {
+    const answered = await answerFromSavedMail(normalizedId, opts.dedupKey);
+    // Without an answer this holds only for a live agent. Any other is resumed, which settles the
+    // batch or sends it again.
+    if (answered && (answered.delivered || (agentState?.paused !== true && (await isAlive(normalizedId)).alive))) return answered;
   }
 
   // PAN-3879: conversations (conv-*) have no agents/<id>/state.json, so the
@@ -769,7 +795,11 @@ async function messageAgentNow(
     logAgentLifecycle(normalizedId, `messageAgent: account move failed: ${accountMove.error}`);
     return { delivered: false, ...saved, reason: `Could not move ${normalizedId} to the current Claude account: ${accountMove.error}` };
   }
-  if (accountMove.outcome === 'moved') agentState = getAgentState(normalizedId);
+  if (accountMove.outcome === 'moved') {
+    agentState = getAgentState(normalizedId);
+    const answered = opts.dedupKey === undefined ? null : await answerFromSavedMail(normalizedId, opts.dedupKey);
+    if (answered) return answered;
+  }
 
   // Claude Code uses its hook-driven runtime mirror (PAN-1594); on Herdr the
   // pane's agent_status answers as well (PAN-4186).

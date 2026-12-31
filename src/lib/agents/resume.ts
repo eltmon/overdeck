@@ -64,7 +64,7 @@ import {
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { withReviewLifecycleGuardForAgent } from '../review-lifecycle-guard.js';
 import { ensureOnCurrentClaudeAccount } from '../claude-account-use.js';
-import { claimSavedMail, waitForSentMail } from './saved-mail.js';
+import { claimSavedMail, retireSavedCopies, waitForSentMail } from './saved-mail.js';
 import { admitAgentRelaunch, isBudgetRefusal } from '../cloister/factory-limits-gate.js';
 import { adoptedRelaunchRefusal } from '../workspace-manager/issue-members.js';
 
@@ -787,6 +787,7 @@ async function resumeAgentWithinLifecycle(normalizedId: string, message?: string
       message: `${normalizedId} resumed.`, issueId: agentState.issueId,
     });
 
+    if (message) await retireSavedCopies(normalizedId, message);
     if (savedMail) {
       const answered = await waitForSentMail(normalizedId);
       logAgentLifecycle(normalizedId, answered

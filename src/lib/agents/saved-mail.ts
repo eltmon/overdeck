@@ -15,7 +15,7 @@
  * nothing: the next resume looks for the id before it sends a batch again.
  * See docs/MONITOR-TRANSPORT.md, "Saved messages".
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { logAgentLifecycle } from '../persistent-logger.js';
@@ -38,6 +38,8 @@ const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_MESSAGES = 10;
 /** Signals of the review round before; in a new round they would count a lane as finished. */
 const REVIEW_SIGNAL = /^REVIEWER_(READY|FAILED) /;
+
+const KEYED_PREFIX = 'dedup-';
 
 export interface SavedMailBatch { id: string; text: string }
 
@@ -147,6 +149,7 @@ async function claim(agentId: string, callerMessage: string | undefined, now: Da
     log(agentId, `no answer to ${id}; its messages are sent again`);
   }
 
+  const delivered = new Set(await list(agentMailReadDir(agentId)));
   const messages: SavedMessage[] = [];
   const held: string[] = [];
   const names = await list(mailDir);
@@ -155,6 +158,12 @@ async function claim(agentId: string, callerMessage: string | undefined, now: Da
   for (const name of names.filter(isSavedMailFile)) {
     const path = join(mailDir, name);
     const stem = stemOf(name);
+    // The same key was saved again while its first copy waited for the answer that is there now.
+    if (stem.startsWith(KEYED_PREFIX) && delivered.has(`${stem}.delivered.md`)) {
+      await move(agentId, path, join(agentMailReadDir(agentId), `${stem}.delivered.md`));
+      unsent -= 1;
+      continue;
+    }
     const content = await readFile(path, 'utf8').catch(() => null);
     if (content === null) {
       log(agentId, `could not read ${path}`);
@@ -210,5 +219,48 @@ export async function claimSavedMail(
   } catch (error) {
     log(agentId, `could not claim: ${error instanceof Error ? error.message : String(error)}`);
     return null;
+  }
+}
+
+/** The file name of a keyed message, without its suffix. A repeat of the key gives the same name. */
+export function keyedMailStem(dedupKey: string): string {
+  return `${KEYED_PREFIX}${createHash('sha256').update(dedupKey).digest('hex').slice(0, 24)}`;
+}
+
+/**
+ * What a resume did with the saved message of this key. `delivered`: the agent
+ * answered the prompt that had it. `sent`: it is in a prompt without an answer
+ * yet. `none`: no prompt contained its text.
+ */
+export async function savedMailState(agentId: string, dedupKey: string): Promise<'delivered' | 'sent' | 'none'> {
+  await settleSentMail(agentId);
+  const stem = keyedMailStem(dedupKey);
+  if ((await list(agentMailReadDir(agentId))).includes(`${stem}.delivered.md`)) return 'delivered';
+  for (const id of await list(agentMailSendingDir(agentId))) {
+    if ((await list(join(agentMailSendingDir(agentId), id))).includes(`${stem}.md`)) return 'sent';
+  }
+  return 'none';
+}
+
+/**
+ * A message reached the agent live: moves its saved copies to read/, so no
+ * resume sends them again. The text counts too, because a transport without
+ * keys gets the message again without its key.
+ */
+export async function retireSavedCopies(agentId: string, message: string, dedupKey?: string): Promise<void> {
+  const keyed = dedupKey === undefined ? null : keyedMailStem(dedupKey);
+  const sendingDir = agentMailSendingDir(agentId);
+  const dirs = [agentMailDir(agentId), ...(await list(sendingDir)).map((id) => join(sendingDir, id))];
+  for (const dir of dirs) {
+    for (const name of await list(dir)) {
+      if (!isSavedMailFile(name) && !isHeldMailFile(name)) continue;
+      const stem = stemOf(name);
+      if (stem !== keyed) {
+        const content = await readFile(join(dir, name), 'utf8').catch(() => null);
+        if (content === null || parseMailFile(content).body.trim() !== message.trim()) continue;
+      }
+      await mkdir(agentMailReadDir(agentId), { recursive: true }).catch(() => undefined);
+      await move(agentId, join(dir, name), join(agentMailReadDir(agentId), `${stem}.delivered.md`));
+    }
   }
 }
