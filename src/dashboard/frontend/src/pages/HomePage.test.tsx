@@ -20,7 +20,8 @@ const selectorMocks = vi.hoisted(() => ({
 }));
 
 // Home's status line reads the same selectors as the top bar (PAN-5292 FR-E8).
-vi.mock('../lib/selectors/needsYou', () => ({
+vi.mock('../lib/selectors/needsYou', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/selectors/needsYou')>()),
   useNeedsYouItems: () => selectorMocks.needsYou,
 }));
 vi.mock('../lib/selectors/agentsWorking', () => ({
