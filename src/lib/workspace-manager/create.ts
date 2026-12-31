@@ -38,6 +38,7 @@ import {
 } from './worktree-ops.js';
 import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
+import { prepareStackNetworks } from '../workspace/stack-subnets.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
 import { setupStepError } from './step-failure.js';
 import { writeWorkspaceEnvFile } from './workspace-env-file.js';
@@ -742,6 +743,7 @@ async function createWorkspaceHoldingReservation(
           // Don't pass -p: the compose file's `name:` field is the authority.
           // Passing -p with a different value creates a second Docker project
           // on container restart, splitting services onto separate networks.
+          await prepareStackNetworks({ composeFile: composePath });
           await execAsync(`docker compose -f "${composePath}" up -d --build`, { cwd: dirname(composePath), timeout: 300000 });
           result.steps.push(`Started containers from ${basename(composePath)}`);
         } catch (error) {
