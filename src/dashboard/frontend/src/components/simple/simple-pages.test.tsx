@@ -352,6 +352,86 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     });
   });
 
+  describe('one project (PAN-8034)', () => {
+    const PROJECTS = [{ key: 'overdeck', name: 'overdeck', path: '/o', linearTeam: 'PAN' }, { key: 'myn', name: 'mind-your-now', path: '/m', linearTeam: 'MIN' }];
+    const asks = (id: string) => makeAgent({
+      id: `agent-${id}`, issueId: id, pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'],
+      pendingAskUserQuestion: { toolUseId: `tu-${id}`, askedAt: new Date().toISOString(), questions: [{ question: `${id} asks?`, options: [] }] },
+    });
+    afterEach(() => window.history.replaceState({}, '', '/'));
+
+    function showProject(address: string, asking: string[] = ['MIN-1', 'PAN-1', 'PAN-2']) {
+      window.history.replaceState({}, '', address);
+      overrideFetch({ '/api/registered-projects': PROJECTS, '/api/disk-alert': { level: 'ok' }, '/api/costs/by-issue': { issues: [] } });
+      const issues = ['MIN-1', 'PAN-1', 'PAN-2', 'MIN-5', 'PAN-5'].map((id) => makeIssue({ identifier: id, title: `Issue ${id}` }));
+      seedMany(
+        issues,
+        Object.fromEntries([...asking.map(asks), ...['MIN-5', 'PAN-5'].map((id) => makeAgent({ id: `agent-${id}`, issueId: id }))].map((agent) => [agent.id, agent])),
+        { 'MIN-5': derived('working', { issueId: 'MIN-5' }), 'PAN-5': derived('working', { issueId: 'PAN-5' }) },
+        ['MIN-5', 'PAN-5'].map((id) => ({ ...workPane(), id: `pane-${id}`, issue: id })),
+      );
+      renderWithProviders(<SimpleHomePage />);
+    }
+    const waiting = () => screen.queryAllByTestId('simple-needs-you-card').map((row) => row.getAttribute('data-needs-you-key'));
+    const working = () => within(screen.getByRole('region', { name: 'Working now' })).getAllByRole('link', { name: /^Issue/ }).map((link) => link.textContent);
+
+    it('takes the choice from the address, for every section and every count, and says what waits outside', async () => {
+      showProject('/?project=myn');
+      await waitFor(() => expect(waiting()).toEqual(['issue:MIN-1']));
+      expect(working()).toEqual(['Issue MIN-5']);
+      expect(screen.getByTestId('home-status-needs-you')).toHaveTextContent('1need you');
+      expect(screen.getByTestId('home-status-working')).toHaveTextContent('1being worked on');
+      expect(screen.getByTestId('home-needs-outside')).toHaveTextContent('2 more wait outside mind-your-now.');
+      expect(screen.getByRole('button', { name: 'Project shown on Home' })).toHaveTextContent('mind-your-now');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Show all projects' }));
+      expect(window.location.search).toBe('');
+      expect(waiting()).toHaveLength(3);
+      expect(working()).toHaveLength(2);
+      expect(screen.queryByTestId('home-needs-outside')).toBeNull();
+    });
+
+    it('writes the choice of the list into the address', async () => {
+      showProject('/');
+      fireEvent.click(await screen.findByRole('button', { name: 'Project shown on Home' }));
+      fireEvent.click(await screen.findByTestId('project-choice-overdeck'));
+      expect(`${window.location.pathname}${window.location.search}`).toBe('/?project=overdeck');
+      await waitFor(() => expect(waiting()).toEqual(['issue:PAN-1', 'issue:PAN-2']));
+      expect(screen.getByTestId('home-needs-outside')).toHaveTextContent('1 more waits outside overdeck.');
+    });
+
+    it('says that nothing in the project needs you, never that nothing does', async () => {
+      showProject('/?project=myn', ['PAN-1']);
+      expect(await screen.findByText('Nothing in mind-your-now needs you.')).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing needs you right now/)).toBeNull();
+      expect(screen.getByTestId('home-needs-outside')).toHaveTextContent('1 more waits outside mind-your-now.');
+    });
+
+    it('treats an unknown key as a project without issues, and shows no welcome', async () => {
+      showProject('/?project=gone');
+      expect(await screen.findByText('Nothing in gone needs you.')).toBeInTheDocument();
+      expect(screen.getByTestId('home-needs-outside')).toHaveTextContent('3 more wait outside gone.');
+      expect(screen.queryByText('Things to try')).toBeNull();
+      expect(screen.queryByText('Working now')).toBeNull();
+    });
+
+    it('shows no section before the projects are read', async () => {
+      showProject('/?project=myn');
+      expect(screen.getByRole('status')).toHaveTextContent('Reading your projects…');
+      expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+      expect(await screen.findByRole('region', { name: 'Needs you' })).toBeInTheDocument();
+      expect(screen.queryByText('Reading your projects…')).toBeNull();
+    });
+
+    it('offers no choice with one project', async () => {
+      overrideFetch({ '/api/disk-alert': { level: 'ok' } });
+      seed({ issues: [makeIssue()] });
+      renderWithProviders(<SimpleHomePage />);
+      await screen.findByTestId('home-setup-strip');
+      expect(screen.queryByRole('button', { name: 'Project shown on Home' })).toBeNull();
+    });
+  });
+
   it('a stuck issue outside the Needs-you selector is a Working now trouble row', () => {
     seedMany(
       [makeIssue({ title: 'Flaky test investigation' })],

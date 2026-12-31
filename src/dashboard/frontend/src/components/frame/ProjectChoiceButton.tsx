@@ -1,6 +1,6 @@
 /**
- * The project choice of the Order books page (PAN-7687): a button that opens the shared
- * ProjectPickerList, with its search, stars and owner groups. The page offers All projects above the
+ * A button that chooses a project (PAN-7687, PAN-8034): it opens the shared ProjectPickerList, with
+ * its search, stars and owner groups. Home and the Order books page offer All projects above the
  * projects; the form for a new book does not, because a book belongs to one project.
  */
 import { useRef, useState } from 'react';
@@ -11,12 +11,12 @@ import { ChevronsUpDown } from 'lucide-react';
 import { useProjectPersonal } from '../../lib/projectPersonal';
 import { fetchRegisteredProjects } from '../../lib/registeredProjects';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL } from '../CommandDeck/projectsData';
-import { ProjectMark } from '../frame/ProjectMark';
-import { PROJECT_ROW_CLASS, ProjectPickerList, useDeckProjectList } from '../frame/ProjectPickerList';
+import { ProjectMark } from './ProjectMark';
+import { PROJECT_ROW_CLASS, ProjectPickerList, useDeckProjectList } from './ProjectPickerList';
 import { pickerProjects } from '../home/HomeComposerProjectChip';
 import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
 
-interface OrderBookProjectPickerProps {
+interface ProjectChoiceButtonProps {
   /** A registration key, `ALL_PROJECTS_KEY`, or null while nothing is chosen. */
   value: string | null;
   onChange: (key: string) => void;
@@ -29,7 +29,7 @@ interface OrderBookProjectPickerProps {
   className?: string;
 }
 
-export function OrderBookProjectPicker({ value, onChange, allowAll = false, label, placeholder, className = '' }: OrderBookProjectPickerProps) {
+export function ProjectChoiceButton({ value, onChange, allowAll = false, label, placeholder, className = '' }: ProjectChoiceButtonProps) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const registered = useQuery({ queryKey: ['registered-projects'], queryFn: fetchRegisteredProjects, staleTime: 60_000 });
@@ -74,8 +74,8 @@ export function OrderBookProjectPicker({ value, onChange, allowAll = false, labe
               projects={projects}
               isSelected={(project) => project.key === value}
               onPick={(project) => pick(project.key)}
-              rowTestId={(project) => `order-book-project-${project.key}`}
-              filterTestId="order-book-project-filter"
+              rowTestId={(project) => `project-choice-${project.key}`}
+              filterTestId="project-choice-filter"
               rowTitle={(project) => project.name}
               header={(
                 <>

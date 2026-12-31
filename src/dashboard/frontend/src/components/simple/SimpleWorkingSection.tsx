@@ -4,8 +4,8 @@
  * selector does not count, so they stay out of Needs you), then the operator's
  * own pauses. Never truncated. Presentational (D-12).
  */
-import type { AgentSnapshot } from '@overdeck/contracts';
 import type { SimpleIssueDerivation } from '../../lib/simple/derive';
+import type { HomePausedRow } from '../../lib/simple/homeRows';
 import type { SimpleSecondarySections } from '../../lib/simple/needsYouCards';
 import { FIX_FINDINGS_LABEL, FIX_FINDINGS_MESSAGE, RECOVER_LABEL, SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useSimpleActions } from '../../lib/simple/useSimpleActions';
@@ -17,11 +17,6 @@ import { ProgressBar } from './parts';
 
 const S = SIMPLE_STRINGS.home;
 
-export interface SimplePausedRow {
-  agent: AgentSnapshot;
-  derivation: SimpleIssueDerivation | undefined;
-}
-
 export function SimpleWorkingSection({
   working,
   trouble,
@@ -31,7 +26,7 @@ export function SimpleWorkingSection({
 }: {
   working: SimpleIssueDerivation[];
   trouble: SimpleSecondarySections['trouble'];
-  paused: SimplePausedRow[];
+  paused: HomePausedRow[];
   factsOf?: HomeRowFactsOf;
   onOpenIssue: (issueId: string) => void;
 }) {

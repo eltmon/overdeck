@@ -3,9 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ALL_PROJECTS_KEY } from '../../CommandDeck/projectsData';
-import { OrderBookProjectPicker } from '../OrderBookProjectPicker';
+import { ProjectChoiceButton } from '../ProjectChoiceButton';
 
-function open(count: number, props: Partial<Parameters<typeof OrderBookProjectPicker>[0]> = {}) {
+function open(count: number, props: Partial<Parameters<typeof ProjectChoiceButton>[0]> = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['registered-projects'], Array.from({ length: count }, (_, index) => ({ key: `p${index}`, name: `Project ${index}`, path: `/p/${index}` })));
   client.setQueryData(['command-deck-projects'], []);
@@ -13,7 +13,7 @@ function open(count: number, props: Partial<Parameters<typeof OrderBookProjectPi
   const onChange = vi.fn();
   render(
     <QueryClientProvider client={client}>
-      <OrderBookProjectPicker label="Order book project" placeholder="Choose a project" value={null} onChange={onChange} {...props} />
+      <ProjectChoiceButton label="Order book project" placeholder="Choose a project" value={null} onChange={onChange} {...props} />
     </QueryClientProvider>,
   );
   const button = screen.getByLabelText('Order book project');
@@ -25,7 +25,7 @@ function open(count: number, props: Partial<Parameters<typeof OrderBookProjectPi
 // The rows also ask which machines hold a project and which agents work in it.
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn(async () => Response.json([]))); });
 
-describe('OrderBookProjectPicker', () => {
+describe('ProjectChoiceButton', () => {
   it('offers All projects first', () => {
     const { rows, onChange, button } = open(3, { allowAll: true, value: 'p1' });
 

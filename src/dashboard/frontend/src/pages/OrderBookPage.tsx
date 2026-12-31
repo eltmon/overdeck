@@ -25,7 +25,7 @@ import { bookWorkOf, itemStatus, orderBookContext } from '../components/orders/i
 import { ChooseHomes } from '../components/orders/ChooseHomes';
 import { MoreSettings } from '../components/orders/MoreSettings';
 import { bookPath, errorMessage, orderBookRequest } from '../components/orders/orderBookApi';
-import { OrderBookProjectPicker } from '../components/orders/OrderBookProjectPicker';
+import { ProjectChoiceButton } from '../components/frame/ProjectChoiceButton';
 import type { BookListRow, OrderBookFindingView, OrderBookView } from '../components/orders/types';
 import { useOrderBooks } from '../components/orders/useOrderBooks';
 import { SettingsPathText } from '../components/settings-path/SettingsPathText';
@@ -131,7 +131,7 @@ export function OrderBookPage() {
         </div>
         <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
           Project
-          <OrderBookProjectPicker
+          <ProjectChoiceButton
             label="Order book project"
             placeholder={orders.loading ? 'Loading…' : 'Choose a project'}
             allowAll
