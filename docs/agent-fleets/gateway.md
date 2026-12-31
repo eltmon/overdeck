@@ -74,6 +74,12 @@ every answer the same id; reading a transcript again therefore adds nothing.
 `src/dashboard/server/services/agent-directory-gateway-usage.ts` puts the totals
 on the directory entries, and one unknown call makes a total unknown.
 
+Two readers walk `agents/<id>/sessions/`. The dashboard sweep
+(`cost-reconcile-service.ts`, source `ohmypi`, `src/lib/costs/ohmypi-collector.ts`)
+runs every 5 minutes, also when only conversations run. Cloister's reconcile runs
+while a native agent does. Both make their rows with `ohmypiSessionCostEvents`,
+so whichever comes second adds nothing.
+
 ## Tests
 
 | Item | Tests |
