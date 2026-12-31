@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8345",
   "created": "2026-12-31T18:46:10.946Z",
-  "updated": "2026-12-31T18:46:10.946Z",
+  "updated": "2026-12-31T18:48:13.705Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,30 @@
   "sessionHistory": [],
   "items": {
     "stop-through-pane-io": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-8345",
-      "claimedAt": "2026-12-31T18:46:10.946Z"
+      "claimedAt": "2026-12-31T18:46:10.946Z",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
+    },
+    "stop-through-pane-io.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-31T18:48:13.705Z"
     }
   }
 }
