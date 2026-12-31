@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-8269",
   "created": "2026-12-31T23:10:09.409Z",
-  "updated": "2026-12-31T23:11:43.712Z",
+  "updated": "2026-12-31T23:11:44.378Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "waiting-start-truth.ac5": {
       "status": "completed",
       "doneAt": "2026-12-31T23:11:43.711Z"
+    },
+    "stack-doors": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-8269",
+      "claimedAt": "2026-12-31T23:11:44.378Z"
     }
   }
 }
